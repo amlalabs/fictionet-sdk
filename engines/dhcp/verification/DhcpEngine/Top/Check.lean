@@ -1,5 +1,6 @@
 import DhcpEngine.Top.Rfc
 import DhcpRfcCheck
+import DhcpEngine.Record.Build
 
 /-! # Concrete witnesses and inputs for `engines/dhcp/verification/EngineDhcpAcceptance.lean`
 
@@ -29,9 +30,7 @@ def sliceClone : core.clone.Clone (Slice U8) :=
   { clone := fun s => ok s }
 
 /-- Deterministic zero entropy source (`Unit`). -/
-def zeroEntropy : Entropy Unit :=
-  { word := fun _ _ => ok 0#u32
-    bounded := fun _ _ _ => ok 0#u64 }
+def zeroEntropy : Entropy Unit := DhcpBuild.entropy
 
 /-- Empty `ClientConfig` for Ethernet MAC `02:00:00:00:00:01`. -/
 def sampleHw : List U8 := [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
@@ -43,40 +42,20 @@ def sampleChaddr : Std.Array U8 16#usize :=
   Array.make 16#usize (sampleHw ++ List.replicate 10 0#u8) (by simp [sampleHw])
 
 /-- An empty span of the values arena. -/
-def emptySpan : server.config.Span := { start := 0#usize, length := 0#usize }
+def emptySpan : server.config.Span := DhcpBuild.span
 
 def sampleConfig : ClientConfig :=
-  { htype := 1#u8
-    hlen := 6#u8
-    chaddr := sampleChaddr
-    client_id := ClientId.Absent
-    prl := none
-    vendor_class := none
-    requested_ip := none
-    requested_lease := none
-    known_server := none
-    maximum_size := 576#u16
-    can_receive_unconfigured_unicast := true
-    host := HostContext.STANDARD
-    acceptable_servers := none
-    required_offer_parameters := emptySpan
-    minimum_offer_lease := Duration.Seconds 60#u32
-    collect_milliseconds := 0#u64
-    request_attempts := 4#u64
-    reboot_fallback := true
-    transaction_identifiers := XidPolicy.Random
-    retransmission_identifiers := XidPolicy.Reuse }
+  DhcpBuild.clientConfig sampleChaddr (can_receive_unconfigured_unicast := true)
+    (required_offer_parameters := emptySpan) (minimum_offer_lease := Duration.Seconds 60#u32)
+    (reboot_fallback := true)
 
 /-- An empty `Queue T 8#usize` backed by `Array.repeat`. -/
-def emptyQueue (T : Type) : fictionet_core.queue.Queue T 8#usize :=
-  { slots := Array.repeat 8#usize none
-    head := 0#usize
-    len := 0#usize }
+def emptyQueue (T : Type) : fictionet_core.queue.Queue T 8#usize := DhcpBuild.emptyQueue T 8#usize
 
 theorem emptyQueue_holds (T : Type) : QueueProofs.Holds (emptyQueue T) [] := by
   have h8 : (8#usize).val = 8 := rfl
   have h0 : (0#usize).val = 0 := rfl
-  refine ⟨rfl, by simp [h8], ⟨fun _ => by simp [emptyQueue, h0, h8], ?_⟩,
+  refine ⟨rfl, by simp [h8], ⟨fun _ => by simp [emptyQueue, DhcpBuild.emptyQueue, h0, h8], ?_⟩,
     fun k hk => absurd hk (Nat.not_lt_zero _)⟩
   intro k _ hk
   rw [h8] at hk
@@ -85,7 +64,7 @@ theorem emptyQueue_holds (T : Type) : QueueProofs.Holds (emptyQueue T) [] := by
     simp [hk]
   change (emptyQueue T).slots.val[QueueProofs.pos (8#usize).val (0#usize).val k]? = some none
   rw [h8, h0, hpos]
-  simp only [emptyQueue, Array.repeat, h8]
+  simp only [emptyQueue, DhcpBuild.emptyQueue, Array.repeat, h8]
   rcases k with _ | _ | _ | _ | _ | _ | _ | _ | k <;> first | rfl | omega
 
 /-- Empty scratch arena of 512 bytes. -/
@@ -116,47 +95,16 @@ def emptySlice (T : Type) : Slice T := Slice.from [] (by simp)
 /-- The arenas of `sampleClient`: no configuration octets, defaults or
 vendor classes, and `sampleScratch`. -/
 def sampleArenas : Arenas Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) :=
-  { values := emptySlice U8
-    defaults := emptySlice Parameter
-    vendors := emptySlice server.config.Span
-    scratch := sampleScratch }
+  DhcpBuild.arenas (emptySlice U8) (emptySlice Parameter) (emptySlice server.config.Span)
+    sampleScratch
 
 /-- A clean client in the given phase. -/
 def sampleClient (ph : Phase := Phase.Init) :
     Client (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8)
       4#usize 8#usize :=
-  { now := 1000#u64
-    next_at := none
-    choose_at := none
-    phase := ph
-    xid := 0x12345678#u32
-    last_xid := none
-    entropy_index := 0#u64
-    tries := 1#u64
-    started_at := 0#u64
-    request_at := 1000#u64
-    discover_secs := 0#u16
-    discover_destination := BROADCAST
-    known_tried := false
-    discover_sent := false
-    reboot_rejected := false
-    inform_address := none
-    previous_address := none
-    offer_count := 0#usize
-    lease := none
-    candidate := none
-    chosen := none
-    remembered := none
-    releasing := none
-    release_ahead := 0#usize
-    offers := Array.repeat 4#usize none
-    outputs := emptyQueue (Output (Slice U8))
-    config := sampleConfig
-    host_rows := Codes.NONE
-    fallback_broadcast := false
-    fallback_mask := none
-    index := DhcpRfcCheck.emptyIndex
-    arenas := sampleArenas }
+  DhcpBuild.client sampleConfig DhcpRfcCheck.emptyIndex sampleArenas (phase := ph)
+    (now := 1000#u64) (xid := 0x12345678#u32) (tries := 1#u64) (request_at := 1000#u64)
+    (outputs := emptyQueue (Output (Slice U8)))
 
 /-- Host IP `192.0.2.10` (`0xC000020A`) and server IP `192.0.2.1` (`0xC0000201`). -/
 def clientIp : U32 := 3221225994#u32
@@ -164,22 +112,13 @@ def serverIp : U32 := 3221225985#u32
 def subnetMask24 : U32 := 4294967040#u32
 def network24 : U32 := 3221225984#u32
 
-def sampleConfigObj : Configuration (Slice U8) :=
-  { address := clientIp
-    source := none
-    vendor := false
-    covered := Codes.NONE
-    broadcast := none }
+def sampleConfigObj : Configuration (Slice U8) := DhcpBuild.configuration clientIp
 
 /-- A concrete lease for `192.0.2.10` from `192.0.2.1`, T1 = 1_801_000 ms,
 T2 = 3_151_000 ms, expiry = 3_601_000 ms (3600 s lease from t = 1000 ms). -/
 def sampleLease : Lease (Slice U8) :=
-  { configuration := sampleConfigObj
-    server := serverIp
-    origin := 1000#u64
-    t1 := some 1801000#u64
-    t2 := some 3151000#u64
-    expires := some 3601000#u64 }
+  DhcpBuild.lease sampleConfigObj serverIp (origin := 1000#u64) (t1 := some 1801000#u64)
+    (t2 := some 3151000#u64) (expires := some 3601000#u64)
 
 def sampleSpecLease : Dhcp.Lease :=
   { addr := UInt32.ofNat clientIp.val
@@ -189,17 +128,12 @@ def sampleSpecLease : Dhcp.Lease :=
     expiry := some 3601000 }
 
 def sampleTimes : Times :=
-  { server := serverIp
-    t1 := some 1801000#u64
-    t2 := some 3151000#u64
-    expires := some 3601000#u64 }
+  DhcpBuild.times serverIp (t1 := some 1801000#u64) (t2 := some 3151000#u64)
+    (expires := some 3601000#u64)
 
 def sampleFacts : Facts :=
-  { server_id := some serverIp
-    lease_time := some (Duration.Seconds 3600#u32)
-    renewal := none
-    rebinding := none
-    mask := some subnetMask24 }
+  DhcpBuild.facts (server_id := some serverIp) (lease_time := some (Duration.Seconds 3600#u32))
+    (mask := some subnetMask24)
 
 /-- Minimal spec `Dhcp.Message` representing a valid DHCPACK matching `sampleFacts`
 and `sampleLease` (server `192.0.2.1`, `yiaddr = 192.0.2.10`, lease 3600 s, mask `/24`). -/
@@ -346,7 +280,8 @@ theorem nakWire_fits (ph : Phase) :
     ∀ sc, sampleMemory.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
       (sampleClient ph).arenas.scratch = ok sc → nakWire.val.length ≤ sc.val.length := by
   intro sc h
-  simp only [sampleMemory, sampleClient, sampleArenas, Result.ok.injEq] at h
+  simp only [sampleMemory, sampleClient, DhcpBuild.client, sampleArenas, DhcpBuild.arenas,
+    Result.ok.injEq] at h
   subst h
   exact nakWire_len
 

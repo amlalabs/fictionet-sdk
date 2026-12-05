@@ -23,7 +23,7 @@ theorem sound_ok : sound sampleConfig 8#usize = ok true := by
   subst e0 e1 e2 e3
   unfold sound
   have hcfg : ({ sampleConfig with known_server := none } : ClientConfig) = sampleConfig := rfl
-  simp only [sampleConfig] at hb hb1 hb2 hb3 ⊢
+  simp only [sampleConfig, DhcpBuild.clientConfig] at hb hb1 hb2 hb3 ⊢
   simp [hb, hb1, hb2, hb3, DhcpEngineClient.limit_eq]
 
 
@@ -117,13 +117,13 @@ theorem fallback_ok : fallback_sound sampleConfig (emptySlice Parameter) = ok tr
 
 theorem inside_empty : inside (emptySlice U8) emptySpan = ok true := by
   unfold inside
-  simp only [len_empty, emptySpan, zz_sub, bind_ok]
+  simp only [len_empty, emptySpan, DhcpBuild.span, zz_sub, bind_ok]
   simp
 
 theorem spans_ok : spans_inside sampleConfig (emptySlice U8) (emptySlice Parameter)
     (emptySlice server.config.Span) = ok true := by
   unfold spans_inside spans_inside_loop0 spans_inside_loop1
-  simp only [sampleConfig, maybe_inside, inside_empty, bind_ok, len_empty]
+  simp only [sampleConfig, DhcpBuild.clientConfig, maybe_inside, inside_empty, bind_ok, len_empty]
   simp
 
 theorem values_ok : values_sound sampleConfig (emptySlice U8) = ok true := by
@@ -142,10 +142,8 @@ def bigScratch : Slice U8 :=
 /-- The arenas `Client::new` accepts with `sampleConfig`: no configuration
 octets, defaults or vendor classes, and `bigScratch`. -/
 def bigArenas : Arenas Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) :=
-  { values := emptySlice U8
-    defaults := emptySlice Parameter
-    vendors := emptySlice server.config.Span
-    scratch := bigScratch }
+  DhcpBuild.arenas (emptySlice U8) (emptySlice Parameter) (emptySlice server.config.Span)
+    bigScratch
 
 theorem big_val : bigScratch.val = List.replicate 65507 0#u8 := Slice.from_val _ _
 
@@ -156,7 +154,7 @@ theorem big_len : Slice.len bigScratch = 65507#usize := by
   rw [big_val, List.length_replicate]
   rfl
 
-theorem layout_ok : layout sampleConfig = ok { scratch_bytes := dhcp.MAX_MESSAGE } := rfl
+theorem layout_ok : layout sampleConfig = ok (DhcpBuild.layout dhcp.MAX_MESSAGE) := rfl
 
 /-- `Client::new` accepts `sampleConfig` on `bigArenas`. -/
 theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span)
@@ -175,8 +173,8 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
     rw [big_len]; scalar_tac
   unfold Client.new
   have h4 : ¬ ((4#usize : Usize) = 0#usize) := by decide
-  simp only [h4, ↓reduceIte, sound_ok, bind_ok, bigArenas]
-  simp only [sampleMemory, fallback_ok, spans_ok, values_ok, layout_ok, bind_ok, ↓reduceIte, hlt,
+  simp only [h4, ↓reduceIte, sound_ok, bind_ok, bigArenas, DhcpBuild.arenas]
+  simp only [sampleMemory, fallback_ok, spans_ok, values_ok, layout_ok, DhcpBuild.layout, bind_ok, ↓reduceIte, hlt,
     catalog_rows, fallback_row_empty, first_mask_empty, len_empty, hq]
   simp only [sampleMemory] at ha
   have hh : sampleConfig.host = HostContext.STANDARD := rfl

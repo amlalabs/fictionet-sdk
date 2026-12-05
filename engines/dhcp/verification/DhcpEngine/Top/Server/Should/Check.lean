@@ -25,8 +25,7 @@ variable {M B O D J : Type}
 /-- `Offer::EMPTY`: a row not yet written, held until 0 ms. -/
 def offerEmpty : server.Offer where
   pool := 0#usize
-  key := { kind := .Hardware, htype := 0#u8, length := 0#usize,
-           octets := Array.repeat 255#usize 0#u8 }
+  key := DhcpBuild.key
   address := 0#u32
   xid := 0#u32
   lease := .Infinity
@@ -49,7 +48,7 @@ offer row. -/
 theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (some s1) := by
   unfold server.Server.new
   simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
-    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas1, arenas0, restored0, bindings_ok,
+    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas1, arenas0, restored0, DhcpBuild.restored, bindings_ok,
     declined_ok, joined0_len, joined_bytes, decl0_len, lift, rows_cast, pool_addresses_ok,
     u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide), outside_cast, outside_ok,
     show (cfg.pools = pools0) from rfl]

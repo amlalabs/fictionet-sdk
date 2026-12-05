@@ -1,6 +1,7 @@
 import DhcpEngine.Top.Server.Rfc
 import DhcpEngine.Lemmas.Server.Budget
 import DhcpEngine.Lemmas.Server.Count
+import DhcpEngine.Record.Build
 
 /-! # Concrete witnesses for the server's acceptance test
 
@@ -117,8 +118,7 @@ def cfg : server.config.Config where
   classes := Slice.new server.config.ClassParam
   subnets := Slice.new server.config.SubnetParam
   recognized := Array.repeat 4#usize 0#u64
-  host := { ethernet := true, tcp_keepalive := false, router_discovery := false,
-            multicast := false, keepalive_interval_seconds := 7200#u32 }
+  host := DhcpBuild.hostContext (ethernet := true)
   default_lease := .Seconds 3600#u32
   maximum_lease := .Seconds 86400#u32
   lease_requests := .Honored
@@ -278,7 +278,7 @@ def key0 : server.Key where
 
 def params0 : server.Params where
   count := 0#usize
-  entries := Array.repeat 154#usize { code := 0#u8, start := 0#u16, length := 0#u8 }
+  entries := Array.repeat 154#usize DhcpBuild.stored
   octets := Array.repeat 308#usize 0#u8
 
 /-- The client's binding: 192.168.0.100 on pool 0, an infinite lease, live. -/
@@ -298,7 +298,7 @@ def rows0 : Slice server.Binding := Slice.from [row0] (by scalar_tac)
 
 /-- A declined row for each of the pool's 101 addresses. -/
 @[irreducible] def decl0 : Slice server.Declined :=
-  Slice.from (List.replicate 101 { address := 0#u32, at_s := 0#u64 })
+  Slice.from (List.replicate 101 DhcpBuild.declined)
     (by rw [List.length_replicate]; scalar_tac)
 
 def arenas0 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
@@ -308,7 +308,7 @@ def arenas0 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Sl
   declined := decl0
   joined := joined0
 
-def restored0 : server.Restored := { bindings := 1#usize, declined := 0#usize }
+def restored0 : server.Restored := DhcpBuild.restored (bindings := 1#usize)
 
 /-- The server `Server::new` makes at one second. -/
 def s0 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
@@ -405,7 +405,7 @@ binding at one second. -/
 theorem new_ok : server.Server.new mem cfg arenas0 1000#u64 restored0 = ok (some s0) := by
   unfold server.Server.new
   simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
-    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas0, restored0, bindings_ok,
+    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas0, restored0, DhcpBuild.restored, bindings_ok,
     declined_ok, joined0_len, joined_bytes, decl0_len, lift, rows_cast, pool_addresses_ok,
     u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide), outside_cast, outside_ok,
     show (cfg.pools = pools0) from rfl]
