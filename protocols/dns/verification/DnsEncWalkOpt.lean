@@ -68,26 +68,26 @@ theorem octs_length_opt (bytes : Slice U8) (p n : Nat) (h : p + n ≤ bytes.val.
 
 /-! ## Per-octet steps of `DataRule::plain_byte` on `Options` -/
 
-theorem byte_h0 (l lft : U16) (o : Usize) (x : U8) :
+theorem byte_code_high (l lft : U16) (o : Usize) (x : U8) :
     dns_message.DataRule.plain_byte (.Options 0#u8 l lft) x o =
       ok (.Ok (), .Options 1#u8 l lft) := by
   have h01 : (0#u8 : U8) + 1#u8 = ok 1#u8 := DnsRData.u8_add_ok 0#u8 1#u8 1#u8 rfl
   simp [dns_message.DataRule.plain_byte, h01]
 
-theorem byte_h1 (l lft : U16) (o : Usize) (x : U8) :
+theorem byte_code_low (l lft : U16) (o : Usize) (x : U8) :
     dns_message.DataRule.plain_byte (.Options 1#u8 l lft) x o =
       ok (.Ok (), .Options 2#u8 l lft) := by
   have h12 : (1#u8 : U8) + 1#u8 = ok 2#u8 := DnsRData.u8_add_ok 1#u8 1#u8 2#u8 rfl
   simp [dns_message.DataRule.plain_byte, h12]
 
-theorem byte_h2 (l lft : U16) (o : Usize) (x : U8) (z : U16)
+theorem byte_length_high (l lft : U16) (o : Usize) (x : U8) (z : U16)
     (hz : (core.convert.num.FromU16U8.from x) <<< 8#i32 = ok z) :
     dns_message.DataRule.plain_byte (.Options 2#u8 l lft) x o =
       ok (.Ok (), .Options 3#u8 z lft) := by
   have h23 : (2#u8 : U8) + 1#u8 = ok 3#u8 := DnsRData.u8_add_ok 2#u8 1#u8 3#u8 rfl
   simp [dns_message.DataRule.plain_byte, lift, hz, h23]
 
-theorem byte_h3 (z lft : U16) (o : Usize) (x : U8) (olen : U16)
+theorem byte_length_low (z lft : U16) (o : Usize) (x : U8) (olen : U16)
     (ho : z ||| core.convert.num.FromU16U8.from x = olen) :
     dns_message.DataRule.plain_byte (.Options 3#u8 z lft) x o =
       ok (.Ok (), .Options (if olen = 0#u16 then 0#u8 else 4#u8) olen olen) := by
@@ -155,10 +155,10 @@ theorem hdr_clean (l lft : U16) (p : Nat) (x0 x1 x2 x3 : U8) (D : List U8)
     rw [← ho, DnsTail.or_low z x3 x2.val hzv]
     omega
   refine ⟨olen, hol, ?_⟩
-  have c0 := byte_h0 l lft (⟨BitVec.ofNat _ p⟩ : Usize) x0
-  have c1 := byte_h1 l lft (⟨BitVec.ofNat _ (p + 1)⟩ : Usize) x1
-  have c2 := byte_h2 l lft (⟨BitVec.ofNat _ (p + 2)⟩ : Usize) x2 z hz
-  have c3 := byte_h3 z lft (⟨BitVec.ofNat _ (p + 3)⟩ : Usize) x3 olen ho
+  have c0 := byte_code_high l lft (⟨BitVec.ofNat _ p⟩ : Usize) x0
+  have c1 := byte_code_low l lft (⟨BitVec.ofNat _ (p + 1)⟩ : Usize) x1
+  have c2 := byte_length_high l lft (⟨BitVec.ofNat _ (p + 2)⟩ : Usize) x2 z hz
+  have c3 := byte_length_low z lft (⟨BitVec.ofNat _ (p + 3)⟩ : Usize) x3 olen ho
   have ha1 := off_succ p (by omega)
   have ha2 := off_succ (p + 1) (by omega)
   have ha3 := off_succ (p + 2) (by omega)

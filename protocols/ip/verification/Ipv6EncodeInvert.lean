@@ -155,7 +155,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
     subst hres
     refine ⟨[], l, by simp [chainOctets], trivial, by simp, ?_, by simp [chainOctets, Ipv6Tail.offset]⟩
     simp only [ChainOk, TailOk]
-    rw [k59] at c1
+    rw [nhNoNext_val] at c1
     subst c1
     exact ⟨by omega, by omega, by omega, by omega, Or.inl (by simp)⟩
   rw [if_f c1] at hres hfr
@@ -197,7 +197,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
           simp only [headerOctets, h, List.length_append, List.length_cons, List.length_nil, hdlen]
           omega
         have hnames : namesOf h = byteAt l 0 := by simp [namesOf, h, hu0]
-        have hkind : kindOf h = nh := by simp only [kindOf, h]; rw [c4, k43]
+        have hkind : kindOf h = nh := by simp only [kindOf, h]; rw [c4, nhRouting_val]
         have hshh : Shaped h d := by simp only [Shaped, h, hdlen]; omega
         refine ⟨(h, d) :: hs', body, ?_, ⟨hkind, by rw [hnames]; exact hlink⟩, ?_,
           ⟨hkind, hshh, ?_, ?_⟩, ?_⟩
@@ -242,12 +242,12 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
             by_cases h0 : nh = nhHopByHop <;> simp [namesOf, h, h0, hu0]
           have hkind : kindOf h = nh := by
             by_cases h0 : nh = nhHopByHop
-            · simp only [kindOf, h, h0, ↓reduceIte]; rw [k0]
+            · simp only [kindOf, h, h0, ↓reduceIte]; rw [nhHopByHop_val]
             · simp only [kindOf, h, h0, ↓reduceIte]
               have c3' := c3
-              rw [k0, k60, k43] at c3'
-              have h0' : nh ≠ 0 := by rw [k0] at h0; exact h0
-              have c4' : nh ≠ 43 := by rw [k43] at c4; exact c4
+              rw [nhHopByHop_val, nhDestination_val, nhRouting_val] at c3'
+              have h0' : nh ≠ 0 := by rw [nhHopByHop_val] at h0; exact h0
+              have c4' : nh ≠ 43 := by rw [nhRouting_val] at c4; exact c4
               omega
           have hshh : Shaped h d := by
             by_cases h0 : nh = nhHopByHop <;> simp only [Shaped, h, h0, ↓reduceIte, hclen] <;> omega
@@ -304,10 +304,10 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
       simp [headerOctets, h, FictionetSpec.Ip.Host.Witness.natBytes_length]
     have hshh : Shaped h [] := by
       simp only [Shaped, h, hov]; exact ⟨by omega, trivial⟩
-    have hkind : kindOf h = nh := by simp only [kindOf, h]; rw [c5, k44]
+    have hkind : kindOf h = nh := by simp only [kindOf, h]; rw [c5, nhFragment_val]
     have hnames : namesOf h = byteAt l 0 := by simp [namesOf, h, hu0]
     have hn0 : ¬ ((⟨BitVec.ofNat 16 (be16 l 2 / 8)⟩ : U16).val = 0 ∧ (u8 (byteAt l 0)).val = 0) := by
-      rw [hov, hu0]; rw [k0] at c6; exact c6
+      rw [hov, hu0]; rw [nhHopByHop_val] at c6; exact c6
     by_cases c7 : be16 l 2 / 8 = 0 ∧ ¬ (be16 l 2 % 2 = 1)
     · -- an atomic fragment: the walk goes on
       rw [if_t c7] at hres hfr
@@ -389,7 +389,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
       · rename_i ha
         simp only [Except.ok.injEq] at hres
         subst hres
-        rw [k51] at c8
+        rw [nhAuth_val] at c8
         subst c8
         exact Or.inr (Or.inl ⟨rfl, ha, rfl⟩)
       · simp at hres
@@ -409,7 +409,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
       simp only [Except.ok.injEq] at hres
       subst hres
       have c8' : nh ≠ 51 := by unfold nhAuth at c8; exact c8
-      rw [k58] at hu
+      rw [nhIcmpv6_val] at hu
       exact Or.inr (Or.inr (Or.inr ⟨c1', c8', c9, hu, rfl⟩))
     · simp at hres
   · simp only [chainOctets, List.length_nil, Nat.add_zero]

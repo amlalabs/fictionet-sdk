@@ -1,5 +1,5 @@
 import Ipv6EncodeFacts
-import Ipv6EncodeFacts2
+import Ipv6EncodeConverses
 import Ipv6Write
 
 /-! # Every packet `ipv6::valid` takes is an RFC 8200 encoding
@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace Ipv6EncodeSound
 
-open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeFacts2
+open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeConverses
 
 /-! ## What the walk of `ipv6::headers_valid` carries -/
 
@@ -555,7 +555,7 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
       obtain ⟨h51, -⟩ := hto
       have hfd' : s.fragment_data = false := by simpa using hfd
       obtain ⟨-, -, -, -, alt⟩ := htail hfd'
-      rw [k51] at h51
+      rw [nhAuth_val] at h51
       rcases alt with e | ⟨-, a, ha⟩ | ⟨e, -⟩ | ⟨-, e, -⟩
       · omega
       · exact ⟨a, ha⟩

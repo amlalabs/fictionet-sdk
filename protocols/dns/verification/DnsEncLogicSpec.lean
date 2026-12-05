@@ -60,7 +60,7 @@ theorem srv_of_fits {x : Dns.RR} (h : Dns.Wire.RRFits x) (ht : x.type.val = 33)
   rw [hfmt] at hf
   exact fits_srv hf
 
-theorem mem_rr_aux (xs : List Dns.AdditionalRecord) (r : Dns.RR) :
+theorem exists_rr_iff_mem (xs : List Dns.AdditionalRecord) (r : Dns.RR) :
     (∃ a ∈ xs, (match a with
       | .rr r' => some r'
       | .opt _ => none) = some r) ↔ Dns.AdditionalRecord.rr r ∈ xs := by
@@ -78,7 +78,7 @@ theorem mem_rr_aux (xs : List Dns.AdditionalRecord) (r : Dns.RR) :
 theorem mem_additionalRRs (m : Dns.Message) (r : Dns.RR) :
     r ∈ m.additionalRRs ↔ Dns.AdditionalRecord.rr r ∈ m.additional := by
   rw [Dns.Message.additionalRRs, List.mem_filterMap]
-  exact mem_rr_aux m.additional r
+  exact exists_rr_iff_mem m.additional r
 
 /-- The OPT record `Message.opt?` finds (its `findSome?` form). -/
 theorem opt?_eq (m : Dns.Message) : m.opt? = m.additional.findSome? optOfA := by

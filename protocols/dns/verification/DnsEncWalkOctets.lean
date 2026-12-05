@@ -358,7 +358,7 @@ theorem naptr_rl_skip (sk lf : U8) (st : U8) (rl : Usize) (hs : sk ≠ 0#u8)
   subst h
   exact DnsRData.u8_to_usize_val sk
 
-theorem rl4_eq (c left : U16) : dns_message.DataRule.run_length (.Options 4#u8 c left) =
+theorem run_length_option_data (c left : U16) : dns_message.DataRule.run_length (.Options 4#u8 c left) =
     (do let count ← ok (UScalar.cast .Usize left)
         if count = 0#usize then ok 1#usize else ok count) := by
   simp only [dns_message.DataRule.run_length]
@@ -486,7 +486,7 @@ theorem step_inside (r : dns_message.DataRule) (hnf : ∀ e, r ≠ .Failed e)
           rw [DnsRData.u16_to_usize_val]; simp)
         subst hl
         subst hh
-        rw [rl4_eq] at hrl
+        rw [run_length_option_data] at hrl
         simp [hc] at hrl
         subst hrl
         simp at hlt
@@ -497,7 +497,7 @@ theorem step_inside (r : dns_message.DataRule) (hnf : ∀ e, r ≠ .Failed e)
           have := congrArg UScalar.val h0; rw [DnsRData.u16_to_usize_val] at this
           simpa using this)
         subst hh
-        rw [rl4_eq] at hrl
+        rw [run_length_option_data] at hrl
         simp [hne] at hrl
         subst hrl
         have hlv' : left.val < 2 ^ 16 := by scalar_tac

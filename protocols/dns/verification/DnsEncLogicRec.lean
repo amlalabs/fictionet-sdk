@@ -325,13 +325,13 @@ theorem optCount_cons (a : Dns.AdditionalRecord) (xs : List Dns.AdditionalRecord
     Dns.optCount (a :: xs) = Dns.optCount xs + (if isOptA a = true then 1 else 0) := by
   cases a <;> simp [Dns.optCount, isOptA]
 
-theorem ok3_iff : ∀ (xs : List Dns.AdditionalRecord) (o m : Bool),
+theorem additionalPasses_iff : ∀ (xs : List Dns.AdditionalRecord) (o m : Bool),
     Ok3 o m xs ↔ ((m = true → xs = []) ∧ (o = true → Dns.optCount xs = 0) ∧
       (∀ a ∈ xs, PassA a) ∧ MetaLast xs ∧ Dns.optCount xs ≤ 1)
   | [], o, m => by
     simp [Ok3, metaLast_nil, Dns.optCount]
   | a :: xs, o, m => by
-    have ih := ok3_iff xs (o || isOptA a) (Dns.isTsigOrSig0 a)
+    have ih := additionalPasses_iff xs (o || isOptA a) (Dns.isTsigOrSig0 a)
     simp only [Ok3]
     rw [ih, metaLast_cons, optCount_cons]
     have hc1 : Dns.optCount xs = 0 → Dns.optCount xs ≤ 1 := fun h => by omega
@@ -339,9 +339,9 @@ theorem ok3_iff : ∀ (xs : List Dns.AdditionalRecord) (o m : Bool),
     | opt oo => cases m <;> cases o <;> simp [isOptA, PassA, Dns.isTsigOrSig0]; all_goals tauto
     | rr xx => cases m <;> cases o <;> simp [isOptA, PassA, Dns.isTsigOrSig0]; all_goals tauto
 
-theorem ok3_top (xs : List Dns.AdditionalRecord) :
+theorem additionalPasses_start (xs : List Dns.AdditionalRecord) :
     Ok3 false false xs ↔ ((∀ a ∈ xs, PassA a) ∧ MetaLast xs ∧ Dns.optCount xs ≤ 1) := by
-  rw [ok3_iff]
+  rw [additionalPasses_iff]
   simp
 
 /-! ## The section folds -/

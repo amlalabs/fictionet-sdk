@@ -262,7 +262,7 @@ theorem last_decide (headers : Slice ip.Extension) (i i2 : Usize)
 
 /-- The next octet after a header that is not a Fragment: `at'` plus its size,
 which its length octet gives (`ipv6::headers_valid` reads that octet). -/
-theorem at1_nonfrag (p : Slice U8) (pre X rest : Bytes) (at' : Usize)
+theorem next_at_nonfragment (p : Slice U8) (pre X rest : Bytes) (at' : Usize)
     (hpre : pre.length = at'.val) (hlay : (wire p.val) = pre ++ X ++ rest)
     (hX : 8 + 8 * byteAt X 1 = X.length) (hL : byteAt X 1 < 256)
     (hfit : at'.val + X.length ≤ p.length) :
@@ -381,7 +381,7 @@ theorem headers_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
             have hL : byteAt (headerOctets (.HopByHop nh sp) d) 1 < 256 := by
               rw [octet1_opts nh sp d hm]; omega
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-            apply WP.spec_bind (at1_nonfrag p pre (headerOctets (.HopByHop nh sp) d)
+            apply WP.spec_bind (next_at_nonfragment p pre (headerOctets (.HopByHop nh sp) d)
               (chainOctets rest ++ body) at' hpre
               (by rw [hlay']) hX hL hfit)
             intro at1 hat1
@@ -399,7 +399,7 @@ theorem headers_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
             have hL : byteAt (headerOctets (.DestinationOptions nh sp) d) 1 < 256 := by
               rw [octet1_dest nh sp d hm]; omega
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-            apply WP.spec_bind (at1_nonfrag p pre (headerOctets (.DestinationOptions nh sp) d)
+            apply WP.spec_bind (next_at_nonfragment p pre (headerOctets (.DestinationOptions nh sp) d)
               (chainOctets rest ++ body) at' hpre
               (by rw [hlay']) hX hL hfit)
             intro at1 hat1
@@ -417,7 +417,7 @@ theorem headers_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
             have hL : byteAt (headerOctets (.Routing nh rt sl sp) d) 1 < 256 := by
               rw [octet1_rout nh rt sl sp d hm]; omega
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-            apply WP.spec_bind (at1_nonfrag p pre (headerOctets (.Routing nh rt sl sp) d)
+            apply WP.spec_bind (next_at_nonfragment p pre (headerOctets (.Routing nh rt sl sp) d)
               (chainOctets rest ++ body) at' hpre
               (by rw [hlay']) hX hL hfit)
             intro at1 hat1

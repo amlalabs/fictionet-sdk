@@ -198,13 +198,13 @@ theorem fragment_layout (n o : Nat) (m : Bool) (i : Nat) (r : Bytes) (hn : n < 2
 
 /-! ## The walk -/
 
-theorem k0 : nhHopByHop = 0 := rfl
-theorem k43 : nhRouting = 43 := rfl
-theorem k44 : nhFragment = 44 := rfl
-theorem k60 : nhDestination = 60 := rfl
-theorem k59 : nhNoNext = 59 := rfl
-theorem k58 : nhIcmpv6 = 58 := rfl
-theorem k51 : nhAuth = 51 := rfl
+theorem nhHopByHop_val : nhHopByHop = 0 := rfl
+theorem nhRouting_val : nhRouting = 43 := rfl
+theorem nhFragment_val : nhFragment = 44 := rfl
+theorem nhDestination_val : nhDestination = 60 := rfl
+theorem nhNoNext_val : nhNoNext = 59 := rfl
+theorem nhIcmpv6_val : nhIcmpv6 = 58 := rfl
+theorem nhAuth_val : nhAuth = 51 := rfl
 
 /-- The walk at the end of the chain goes no further. -/
 theorem walk_tail (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Tail)
@@ -213,13 +213,13 @@ theorem walk_tail (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Tai
   obtain ⟨n0, n43, n44, n60, alt⟩ := h
   rw [walkChain.eq_def]
   rcases alt with ⟨e, ht⟩ | ⟨e, ha, ht⟩ | ⟨e, he, ht⟩ | ⟨e59, e51, e50, hu, ht⟩
-  · subst e; subst ht; simp [k59]
+  · subst e; subst ht; simp [nhNoNext_val]
   · subst e; subst ht
-    simp [k0, k43, k44, k60, k59, k51, ha]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, ha]
   · subst e; subst ht
-    simp [k0, k43, k44, k60, k59, k51, he]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, he]
   · subst ht
-    simp [k0, k43, k44, k60, k59, k51, k58, n0, n43, n44, n60, e59, e51, e50, hu]
+    simp [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val, nhAuth_val, nhIcmpv6_val, n0, n43, n44, n60, e59, e51, e50, hu]
 
 /-- One options header at `pos` of the octets `l`: the walk records it and
 goes on from the header after it. -/
@@ -244,9 +244,9 @@ theorem step_options (cfg : Ipv6Config) (pl base nh nhPos pos : Nat) (first : Bo
   · have hf := hfirst rfl
     subst hf
     have hs' : (walkOptions cfg true pos base (pos + 2) d).stop = none := by simpa using hstop
-    simp [k0, k43, k60, k59, hl2, lfit, l0, ld, l1, lc, hs']
+    simp [nhHopByHop_val, nhRouting_val, nhDestination_val, nhNoNext_val, hl2, lfit, l0, ld, l1, lc, hs']
   · have hs' : (walkOptions cfg false pos base (pos + 2) d).stop = none := by simpa using hstop
-    simp [k0, k43, k60, k59, hl2, lfit, l0, ld, l1, lc, hs']
+    simp [nhHopByHop_val, nhRouting_val, nhDestination_val, nhNoNext_val, hl2, lfit, l0, ld, l1, lc, hs']
 
 /-- One Routing header with no segments left at `pos` of `l`: the walk
 records it and goes on from the header after it. -/
@@ -263,7 +263,7 @@ theorem step_routing (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : Bool)
   have hl2 : ¬ l.length < 2 := by omega
   rw [l1] at lrt lsl ldat ld lfit
   rw [walkChain.eq_def]
-  simp only [k0, k43, k44, k60, k59]
+  simp only [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val]
   simp only [hl2, lfit, l0, lrt, lsl, ldat, ld, l1, ↓reduceIte, ↓reduceDIte]
   simp
 
@@ -280,7 +280,7 @@ theorem step_atomic (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : Bool) 
   have hl8 : ¬ l.length < 8 := by omega
   have hpl' : ¬ pl > 65535 := by omega
   rw [walkChain.eq_def]
-  simp only [k0, k43, k44, k60, k59]
+  simp only [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val]
   simp only [hl8, hpl', l0, l16, lm, l32, ld, hn, ↓reduceIte, ↓reduceDIte]
   simp
 
@@ -306,7 +306,7 @@ theorem step_fragment_end (cfg : Ipv6Config) (pl base nhPos pos : Nat) (first : 
     · have : ¬ m = true := by rw [← lm]; exact h
       simp only [h, decide_false]; cases m <;> simp_all
   rw [walkChain.eq_def]
-  simp only [k0, k43, k44, k60, k59]
+  simp only [nhHopByHop_val, nhRouting_val, nhFragment_val, nhDestination_val, nhNoNext_val]
   simp only [hl8, hpl', l0, l16, l32, ↓reduceIte, ↓reduceDIte]
   rw [if_f (show ¬ (o = 0 ∧ n = 0) from hn)]
   have hna : ¬ (o = 0 ∧ ¬ (be16 l 2 % 2 = 1)) := by

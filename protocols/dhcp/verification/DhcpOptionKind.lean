@@ -720,7 +720,7 @@ private theorem u16sOf_drop_step (value : Slice U8) (pos : Nat)
   simp only [List.map_cons, Dhcp.u16sOf]
   rw [be16_eq_w16 value pos h]
 
-private theorem addrsOf_drop_step4 (value : Slice U8) (pos : Nat)
+private theorem addrsOf_drop_cons (value : Slice U8) (pos : Nat)
     (h : pos + 3 < value.val.length) :
     Dhcp.addrsOf ((value.val.drop pos).map ofW) =
       UInt32.ofNat (w32 value.val pos) ::
@@ -730,12 +730,12 @@ private theorem addrsOf_drop_step4 (value : Slice U8) (pos : Nat)
   simp only [List.map_cons, Dhcp.addrsOf]
   rw [be32_eq_w32 value pos h]
 
-private theorem pairsOf_addrsOf_drop_step8 (value : Slice U8) (pos : Nat)
+private theorem pairsOf_addrsOf_drop_cons (value : Slice U8) (pos : Nat)
     (h : pos + 7 < value.val.length) :
     Dhcp.pairsOf (Dhcp.addrsOf ((value.val.drop pos).map ofW)) =
       (UInt32.ofNat (w32 value.val pos), UInt32.ofNat (w32 value.val (pos + 4))) ::
         Dhcp.pairsOf (Dhcp.addrsOf ((value.val.drop (pos + 8)).map ofW)) := by
-  rw [addrsOf_drop_step4 value pos (by omega), addrsOf_drop_step4 value (pos + 4) (by omega)]
+  rw [addrsOf_drop_cons value pos (by omega), addrsOf_drop_cons value (pos + 4) (by omega)]
   rfl
 
 private theorem routes_ok_loop_spec (value : Slice U8)
@@ -775,7 +775,7 @@ private theorem routes_ok_loop_spec (value : Slice U8)
     have hle : i <= Slice.len value := by change i.val ≤ value.val.length; omega
     simp only [hle, ↓reduceIte]
     obtain ⟨w, hw, hwv⟩ := be32_spec value pos (by omega)
-    rw [hw, bind_ok, ih _ i (by omega) (by omega), pairsOf_addrsOf_drop_step8 value pos.val (by omega)]
+    rw [hw, bind_ok, ih _ i (by omega) (by omega), pairsOf_addrsOf_drop_cons value pos.val (by omega)]
     have hne : (w != 0#u32) = (UInt32.ofNat (w32 value.val pos.val) != 0) := by
       rw [← hwv, Bool.eq_iff_iff]
       simp only [bne_iff_ne, ne_eq, u32_eq_iff, UInt32.ext_iff, u32_ofNat_toNat]

@@ -319,35 +319,35 @@ def Agrees (B : Bytes) : core.result.Result ipv4.Header ipv4.Error → Prop
   | .Err .BadTotalLength => decode4 B = .error .badTotalLength
   | .Err .Option => ∃ e, decode4 B = .error e ∧ optionKind e = true ∧ e.mandatory = true
 
-theorem d4_short {B : Bytes} (h : B.length < 20) : decode4 B = .error .truncated := by
+theorem decode4_short {B : Bytes} (h : B.length < 20) : decode4 B = .error .truncated := by
   unfold decode4; simp [h]
 
-theorem d4_version {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B ≠ 4) :
+theorem decode4_bad_version {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B ≠ 4) :
     decode4 B = .error .badVersion := by
   unfold decode4; simp [h1, h2]
 
-theorem d4_ihl {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : v4Ihl B < 5) :
+theorem decode4_bad_ihl {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : v4Ihl B < 5) :
     decode4 B = .error .badIhl := by
   unfold decode4; simp [h1, h2, h3]
 
-theorem d4_cut {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
+theorem decode4_header_cut {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
     (h4 : B.length < v4HeaderLen B) : decode4 B = .error .truncated := by
   unfold decode4; simp [h1, h2, h3, h4]
 
-theorem d4_sum {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
+theorem decode4_bad_checksum {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
     (h4 : ¬ B.length < v4HeaderLen B) (h5 : ¬ ChecksumVerifies (B.take (v4HeaderLen B))) :
     decode4 B = .error .badChecksum := by
   have h5' : ¬ Wire.onesSum (toWire (B.take (v4HeaderLen B))) = 65535 := h5
   unfold decode4; simp [h1, h2, h3, h4, h5']
 
-theorem d4_total {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
+theorem decode4_bad_total_length {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
     (h4 : ¬ B.length < v4HeaderLen B) (h5 : ChecksumVerifies (B.take (v4HeaderLen B)))
     (h6 : v4TotalLength B < v4HeaderLen B) : decode4 B = .error .badTotalLength := by
   unfold decode4
   have h5' : Wire.onesSum (toWire (B.take (v4HeaderLen B))) = 65535 := h5
   simp [h1, h2, h3, h4, h5', h6]
 
-theorem d4_past {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
+theorem decode4_total_past_end {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
     (h4 : ¬ B.length < v4HeaderLen B) (h5 : ChecksumVerifies (B.take (v4HeaderLen B)))
     (h6 : ¬ v4TotalLength B < v4HeaderLen B) (h7 : B.length < v4TotalLength B) :
     decode4 B = .error .truncated := by
@@ -355,7 +355,7 @@ theorem d4_past {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 :
   have h5' : Wire.onesSum (toWire (B.take (v4HeaderLen B))) = 65535 := h5
   simp [h1, h2, h3, h4, h5', h6, h7]
 
-theorem d4_options {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
+theorem decode4_options {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 4) (h3 : ¬ v4Ihl B < 5)
     (h4 : ¬ B.length < v4HeaderLen B) (h5 : ChecksumVerifies (B.take (v4HeaderLen B)))
     (h6 : ¬ v4TotalLength B < v4HeaderLen B) (h7 : ¬ B.length < v4TotalLength B) :
     (∀ e, (frame4 B).error = some e → decode4 B = .error e) ∧
@@ -426,7 +426,7 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   split
   · rename_i hne
     simp only [WP.spec_ok, Agrees]
-    apply d4_version n20
+    apply decode4_bad_version n20
     rw [hver]
     intro e; apply (bne_iff_ne).mp hne; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
   rename_i heq
@@ -444,7 +444,7 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   split
   · rename_i hlt
     simp only [WP.spec_ok, Agrees]
-    apply d4_ihl n20 ver4
+    apply decode4_bad_ihl n20 ver4
     have : hl.val < 20 := by rw [header_min] at hlt; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
@@ -456,7 +456,7 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   split
   · rename_i hcut
     simp only [WP.spec_ok, Agrees]
-    exact d4_cut n20 ver4 h5 (by rw [hB, ← hhlv]; scalar_tac)
+    exact decode4_header_cut n20 ver4 h5 (by rw [hB, ← hhlv]; scalar_tac)
   rename_i hin
   have hin' : ¬ (wire p.val).length < v4HeaderLen (wire p.val) := by rw [hB, ← hhlv]; scalar_tac
   step as ⟨hdr, hhdr, hhdrlen⟩
@@ -467,7 +467,7 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   split
   · rename_i hbad
     simp only [WP.spec_ok, Agrees]
-    apply d4_sum n20 ver4 h5 hin'
+    apply decode4_bad_checksum n20 ver4 h5 hin'
     rw [← cv]
     intro z; apply (bne_iff_ne).mp hbad; exact UScalar.eq_of_val_eq (by rw [z]; rfl)
   rename_i hgood
@@ -482,17 +482,17 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   split
   · rename_i hsmall
     simp only [WP.spec_ok, Agrees]
-    exact d4_total n20 ver4 h5 hin' csum (by rw [← htlv, ← hhlv]; scalar_tac)
+    exact decode4_bad_total_length n20 ver4 h5 hin' csum (by rw [← htlv, ← hhlv]; scalar_tac)
   rename_i hbig
   have h6 : ¬ v4TotalLength (wire p.val) < v4HeaderLen (wire p.val) := by
     rw [← htlv, ← hhlv]; scalar_tac
   split
   · rename_i hpast
     simp only [WP.spec_ok, Agrees]
-    exact d4_past n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
+    exact decode4_total_past_end n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
   rename_i hthere
   have h7 : ¬ (wire p.val).length < v4TotalLength (wire p.val) := by rw [hB, ← htlv]; scalar_tac
-  obtain ⟨d4f, d4i, d4o⟩ := d4_options n20 ver4 h5 hin' csum h6 h7
+  obtain ⟨d4f, d4i, d4o⟩ := decode4_options n20 ver4 h5 hin' csum h6 h7
   have h20' : 20 ≤ hl.val := by rw [hhlv]; rw [v4HeaderLen]; omega
   have h60 : hl.val ≤ 60 := by rw [hhlv, v4HeaderLen, hihl]; omega
   have hpl : hl.val ≤ p.length := by scalar_tac
@@ -533,7 +533,7 @@ theorem decode_spec (p : Slice U8) :
   · rename_i h
     simp only [WP.spec_ok, Agrees]
     rw [header_min] at h
-    exact d4_short (by rw [hB]; scalar_tac)
+    exact decode4_short (by rw [hB]; scalar_tac)
   rename_i h20
   rw [header_min] at h20
   have hp20 : 20 ≤ p.length := by scalar_tac
@@ -600,7 +600,7 @@ theorem decode_spec (p : Slice U8) :
   split
   · rename_i hbad
     simp only [WP.spec_ok, Agrees]
-    apply d4_sum n20 ver4 h5 hin'
+    apply decode4_bad_checksum n20 ver4 h5 hin'
     rw [← cv]
     intro z; apply (bne_iff_ne).mp hbad; exact UScalar.eq_of_val_eq (by rw [z]; rfl)
   rename_i hgood
@@ -627,7 +627,7 @@ theorem decode_spec (p : Slice U8) :
   · rename_i hsmall
     simp only [WP.spec_ok, Agrees]
     rw [header_min] at hsmall
-    exact d4_total n20 ver4 h5 hin' csum (by rw [hhlv, ← htlv]; scalar_tac)
+    exact decode4_bad_total_length n20 ver4 h5 hin' csum (by rw [hhlv, ← htlv]; scalar_tac)
   rename_i hbig
   rw [header_min] at hbig
   have h6 : ¬ v4TotalLength (wire p.val) < v4HeaderLen (wire p.val) := by
@@ -635,10 +635,10 @@ theorem decode_spec (p : Slice U8) :
   split
   · rename_i hpast
     simp only [WP.spec_ok, Agrees]
-    exact d4_past n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
+    exact decode4_total_past_end n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
   rename_i hthere
   have h7 : ¬ (wire p.val).length < v4TotalLength (wire p.val) := by rw [hB, ← htlv]; scalar_tac
-  obtain ⟨_, _, d4o⟩ := d4_options n20 ver4 h5 hin' csum h6 h7
+  obtain ⟨_, _, d4o⟩ := decode4_options n20 ver4 h5 hin' csum h6 h7
   step as ⟨i15, hi15, _⟩
   step as ⟨i18, hi18, _⟩
   step as ⟨i24, hi24, _⟩

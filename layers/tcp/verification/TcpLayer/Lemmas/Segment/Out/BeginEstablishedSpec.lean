@@ -153,7 +153,7 @@ theorem begin_established_spec (net : fictionet_proto_tcp.segment.Network)
   obtain rfl := Option.some.inj hs_eq
   subst hh4_eq
   have hi11v : i11.val = expected.val / 4 := div4_usize_ok _ _ hi11
-  have hh3_h20 : header3.val = TcpSegmentRfc.wr header.val 0 (TcpSegmentRfc.h20 o expected.val) := by
+  have hh3_h20 : header3.val = TcpSegmentRfc.wr header.val 0 (TcpSegmentRfc.fixedHeader o expected.val) := by
     have hi3v : i3.val = src.val * 281474976710656 := by
       have := shl64_ok _ 48#i32 48 rfl (by decide) _ hi3; rw [hfrom16] at this; omega
     have hi5v : i5.val = dst.val * 4294967296 := by
@@ -222,7 +222,7 @@ theorem begin_established_spec (net : fictionet_proto_tcp.segment.Network)
       have hhdr : header3.val = TcpSegmentRfc.hdrR o [] 20 := by
         rw [hh3_h20, hexpv]
         have hlen20 : header.val.length = 20 := hlen_eq.trans hexpv
-        simp only [TcpSegmentRfc.wr, List.take_zero, List.nil_append, TcpSegmentRfc.h20_length,
+        simp only [TcpSegmentRfc.wr, List.take_zero, List.nil_append, TcpSegmentRfc.fixedHeader_length,
           Nat.zero_add, List.drop_of_length_le (by omega : header.val.length ≤ 20), List.append_nil]
         simp [TcpSegmentRfc.hdrR, o, estSummary_optBytesR_none]
       refine ⟨by rw [hexpv]; exact hhdr, ?_, by omega⟩
@@ -266,7 +266,7 @@ theorem begin_established_spec (net : fictionet_proto_tcp.segment.Network)
         have hlen32 : header.val.length = 32 := hlen_eq.trans hexpv
         have hh3_len : header3.length = 32 := by
           show header3.val.length = 32
-          rw [hh3_h20, TcpSegmentRfc.wr_length _ _ _ (by simp only [TcpSegmentRfc.h20_length, hlen32]; omega)]
+          rw [hh3_h20, TcpSegmentRfc.wr_length _ _ _ (by simp only [TcpSegmentRfc.fixedHeader_length, hlen32]; omega)]
           exact hlen32
         have hh5_val : header5.val = TcpSegmentRfc.wr header3.val 20 (Wire.beBytes 8 i39.val) := by
           obtain ⟨z, hz, hzv⟩ := ok_of_spec (TcpSegmentRfc.put64_spec header3 20#usize i39 (by simp [hh3_len]))

@@ -38,7 +38,7 @@ abbrev entryRec (q : dns_message.Question) : dns_message.Record :=
   { «name» := q.name, kind := q.kind, «class» := q.class, ttl := 0#u32, data := fictionet_codec.parse.Span.EMPTY }
 
 /-- The owner's state with the fixed fields next. -/
-abbrev fixSt (P : dns_message.Pieces) (c : dns_message.Cursor) : dns_message.Pieces :=
+abbrev fixedState (P : dns_message.Pieces) (c : dns_message.Cursor) : dns_message.Pieces :=
   { P with cursor := c, part := .Fixed }
 
 /-- The state after the fixed fields of a record: its RDATA's names next. -/
@@ -527,7 +527,7 @@ theorem adv_question (qs : Slice dns_message.Question) (an ns ar : Slice dns_mes
   have hevr : ev = q.name.wire.end := UScalar.eq_of_val_eq hev
   subst hevr
   obtain ⟨i, hz, hv⟩ := usize_succ p.index hi
-  have hF := advance_fixed_q (fixSt (ownerSt p (entryRec q)) c1) qs an ns ar bytes ch rfl hsec
+  have hF := advance_fixed_q (fixedState (ownerSt p (entryRec q)) c1) qs an ns ar bytes ch rfl hsec
     i hz
   have _hmx := hmax
   refine ⟨_, adv_skip' hs0 hA (adv_give' hs0 hB
@@ -574,17 +574,17 @@ theorem adv_record (qs : Slice dns_message.Question) (an ns ar : Slice dns_messa
   have hevr : ev = r.name.wire.end := UScalar.eq_of_val_eq hev
   subst hevr
   have hdsna : r.data.start.val ≤ w.names.val := hnm
-  have hF := advance_fixed_rec (fixSt (ownerSt p r) c1) qs an ns ar bytes ch w rfl hsne hw h16
-  have hP := advance_prefix (recPrefix (fixSt (ownerSt p r) c1) w) qs an ns ar bytes ch rfl
-  have hs4 : (recPrefix (fixSt (ownerSt p r) c1) w).section.val < 4 := hs3
+  have hF := advance_fixed_rec (fixedState (ownerSt p r) c1) qs an ns ar bytes ch w rfl hsne hw h16
+  have hP := advance_prefix (recPrefix (fixedState (ownerSt p r) c1) w) qs an ns ar bytes ch rfl
+  have hs4 : (recPrefix (fixedState (ownerSt p r) c1) w).section.val < 4 := hs3
   have hzc : w.count.val = 0 → w.names.val = r.data.end.val ∧
-      (prefSt (recPrefix (fixSt (ownerSt p r) c1) w)).part = .Tail := by
+      (prefSt (recPrefix (fixedState (ownerSt p r) c1) w)).part = .Tail := by
     intro h0
     have hc0 : w.count = 0#u8 := UScalar.eq_of_val_eq h0
     refine ⟨hnone h0, ?_⟩
     show (if w.count = 0#u8 then dns_message.Part.Tail else dns_message.Part.Names) = _
     simp [hc0]
-  have hpos : 1 ≤ w.count.val → (prefSt (recPrefix (fixSt (ownerSt p r) c1) w)).part = .Names := by
+  have hpos : 1 ≤ w.count.val → (prefSt (recPrefix (fixedState (ownerSt p r) c1) w)).part = .Names := by
     intro h1
     have h0v : (0#u8).val = 0 := rfl
     have hc : ¬ (w.count = 0#u8) := by
@@ -594,7 +594,7 @@ theorem adv_record (qs : Slice dns_message.Question) (an ns ar : Slice dns_messa
     show (if w.count = 0#u8 then dns_message.Part.Tail else dns_message.Part.Names) = _
     simp [hc]
   obtain ⟨psn, P', hn, hnO, hnF, hnxq, hnqe, hnpt, hnend, hnsec, hnidx, hnhdr, hnrec⟩ :=
-    names_seg qs an ns ar bytes ch (prefSt (recPrefix (fixSt (ownerSt p r) c1) w)) w.names
+    names_seg qs an ns ar bytes ch (prefSt (recPrefix (fixedState (ownerSt p r) c1) w)) w.names
       r.data.end he w.count.val q hseq rfl rfl rfl hs3 hzc hpos
   have hP'sec : P'.section.val < 4 := by rw [hnsec]; exact hs3
   have hi' : P'.index.val + 1 ≤ Usize.max := by rw [hnidx]; exact hi

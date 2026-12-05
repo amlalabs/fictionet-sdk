@@ -1,6 +1,6 @@
 import Ipv6EncodeSound
 import Ipv6EncodeInvert
-import Ipv6EncodeFacts2
+import Ipv6EncodeConverses
 import Ipv6FragmentCfg
 import Ipv6FragmentOf
 
@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace Ipv6EncodeComplete
 
-open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeFacts2 Ipv6EncodeSound
+open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeConverses Ipv6EncodeSound
 
 /-- A Hop-by-Hop Options header first, with data `d`. -/
 def HbhFirst (hs : List (ip.Extension × Bytes)) (d : Bytes) : Prop :=
@@ -90,7 +90,7 @@ theorem seen_of_ok (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Ta
       have hos : OptsSendable pl seen0 (walkOptions cfg true pos base (pos + 2) d).options :=
         optsSendable_of pl seen0 _ hr0.1 hr0.2 (fun h => by simp [seen0] at h)
           (fun h => by simp [seen0] at h) (fun l hl => hj0 _ rfl l hl)
-          (walkOptions_hbh_no5 cfg pos base (pos + 2) d)
+          (walkOptions_hbh_alert_not_other cfg pos base (pos + 2) d)
       have hh : hdrSeen cfg base pl pos true rest.isEmpty (.HopByHop nh' sp) d body seen0 =
           some (seenAfter seen0 (walkOptions cfg true pos base (pos + 2) d).options) := by
         simp only [hdrSeen]
@@ -211,7 +211,7 @@ theorem seen_of_ok (cfg : Ipv6Config) (pl base : Nat) (body : Bytes) (t : Ipv6Ta
 end Ipv6EncodeComplete
 
 namespace Ipv6EncodeComplete
-open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeFacts2 Ipv6EncodeSound
+open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeConverses Ipv6EncodeSound
 
 theorem softs_nm (cfg : Ipv6Config) (base : Nat) (body : Bytes) :
     ∀ (hs : List (ip.Extension × Bytes)) (pos : Nat), ∀ e ∈ softs cfg base body pos hs,
@@ -307,7 +307,7 @@ theorem firstJumbo_mem : ∀ (opts : List Ipv6Option) (l : BitVec 32),
 end Ipv6EncodeComplete
 
 namespace Ipv6EncodeComplete
-open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeFacts2 Ipv6EncodeSound
+open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeConverses Ipv6EncodeSound
 
 /-- **Every encoding is a packet `ipv6::valid` takes.** -/
 theorem sendable_of_encodes (cfg : Ipv6Config) (q : Ipv6Packet) (b : Bytes)

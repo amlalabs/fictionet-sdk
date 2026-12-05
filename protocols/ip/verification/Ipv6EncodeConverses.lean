@@ -12,7 +12,7 @@ open fictionet_proto_ip FictionetSpec.Ip
 
 set_option autoImplicit false
 
-namespace Ipv6EncodeFacts2
+namespace Ipv6EncodeConverses
 
 open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts
 
@@ -197,18 +197,18 @@ theorem firstJumbo_walk (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes)
 #print axioms firstJumbo_walk
 
 /-- **The walk over Hop-by-Hop Options never reads an option of type 5 as `other`.** -/
-theorem walkOptions_hbh_no5 (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes) :
+theorem walkOptions_hbh_alert_not_other (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes) :
     ∀ d, Ipv6Option.other 5 d ∉ (walkOptions cfg true hs base pos area).options := by
   intro d hm
   exact (walk_hbh_inv cfg hs base area pos _ hm).2 d rfl
 
-#print axioms walkOptions_hbh_no5
+#print axioms walkOptions_hbh_alert_not_other
 
 /-! ## When an options area is sendable -/
 
 /-- The options of an options area are sendable when they meet the counts, the flags already
 seen, and the length and type-5 rules. -/
-theorem optsSendable_of_aux (payload : Nat) (opts : List Ipv6Option) : ∀ (s : ipv6.Seen),
+theorem optsSendable_of_all_seen (payload : Nat) (opts : List Ipv6Option) : ∀ (s : ipv6.Seen),
     (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1 →
     (opts.filter (fun o => match o with | .jumboPayload _ => true | _ => false)).length ≤ 1 →
     (s.alert = true → ∀ v, Ipv6Option.routerAlert v ∉ opts) →
@@ -317,7 +317,7 @@ theorem optsSendable_of (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Option)
     (hlen : ∀ l, Ipv6Option.jumboPayload l ∈ opts → l.toNat = payload)
     (h5 : ∀ d, Ipv6Option.other 5 d ∉ opts) :
     OptsSendable payload s opts :=
-  optsSendable_of_aux payload opts s ha hj halert hjumbo hlen h5
+  optsSendable_of_all_seen payload opts s ha hj halert hjumbo hlen h5
 
 #print axioms optsSendable_of
 
@@ -325,7 +325,7 @@ theorem optsSendable_of (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Option)
 
 /-- With no Router Alert in the options, `seenAfter` leaves Router Alert and Jumbo Payload
 flags as they were. -/
-theorem seenAfter_no_ra_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
+theorem seenAfter_no_alert_keeps : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     (∀ v, Ipv6Option.routerAlert v ∉ opts) →
     (seenAfter s opts).rsvp = s.rsvp ∧ (seenAfter s opts).alert = s.alert := by
   intro opts
@@ -349,7 +349,7 @@ theorem seenAfter_no_ra_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
       exact ih s (fun v hm => hno v (by simp [hm]))
 
 /-- The Router Alert flags `seenAfter` sets, from a list with one Router Alert `ofNat 16 1`. -/
-theorem seenAfter_ra_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
+theorem seenAfter_alert_one_sets_rsvp : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1 →
     Ipv6Option.routerAlert (BitVec.ofNat 16 1) ∈ opts →
     (seenAfter s opts).rsvp = true ∧ (seenAfter s opts).alert = true := by
@@ -375,7 +375,7 @@ theorem seenAfter_ra_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
         · exact (Ipv6Option.routerAlert.inj e).symm
         · exact absurd hr (hnoRA _)
       subst hv
-      obtain ⟨h1, h2⟩ := seenAfter_no_ra_aux rest
+      obtain ⟨h1, h2⟩ := seenAfter_no_alert_keeps rest
         { s with alert := true, rsvp := decide ((BitVec.ofNat 16 1).toNat = 1) } hnoRA
       simp only [seenAfter]
       exact ⟨h1.trans (by simp), h2⟩
@@ -421,7 +421,7 @@ theorem seenAfter_rsvp_of (s : ipv6.Seen) (opts : List Ipv6Option)
     (hra : Ipv6Option.routerAlert (BitVec.ofNat 16 1) ∈ opts)
     (ha : (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1) :
     (seenAfter s opts).rsvp = true ∧ (seenAfter s opts).alert = true :=
-  seenAfter_ra_aux opts s ha hra
+  seenAfter_alert_one_sets_rsvp opts s ha hra
 
 #print axioms seenAfter_rsvp_of
 
@@ -440,7 +440,7 @@ theorem seenAfter_jumbo_mono : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     | jumboPayload l => simp only [seenAfter]; exact ih _ rfl
     | other t d => simp only [seenAfter]; exact ih _ h
 
-theorem seenAfter_jumbo_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen) (l : BitVec 32),
+theorem seenAfter_jumbo_of_all_seen : ∀ (opts : List Ipv6Option) (s : ipv6.Seen) (l : BitVec 32),
     Ipv6Option.jumboPayload l ∈ opts → (seenAfter s opts).jumbo = true := by
   intro opts
   induction opts with
@@ -483,12 +483,12 @@ theorem seenAfter_jumbo_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen) (l : 
 /-- **A Jumbo Payload option in the options sets the `jumbo` flag.** -/
 theorem seenAfter_jumbo_of (s : ipv6.Seen) (opts : List Ipv6Option) (l : BitVec 32)
     (hl : Ipv6Option.jumboPayload l ∈ opts) : (seenAfter s opts).jumbo = true :=
-  seenAfter_jumbo_aux opts s l hl
+  seenAfter_jumbo_of_all_seen opts s l hl
 
 #print axioms seenAfter_jumbo_of
 
 /-- Options with no Router Alert and no Jumbo Payload leave `seenAfter` the same. -/
-theorem seenAfter_keeps_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
+theorem seenAfter_keeps_all_seen : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     (∀ o ∈ opts, (∀ v, o ≠ .routerAlert v) ∧ (∀ l, o ≠ .jumboPayload l)) →
     seenAfter s opts = s := by
   intro opts
@@ -515,7 +515,7 @@ theorem seenAfter_keeps_aux : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
 theorem seenAfter_keeps (s : ipv6.Seen) (opts : List Ipv6Option)
     (hno : ∀ o ∈ opts, (∀ v, o ≠ .routerAlert v) ∧ (∀ l, o ≠ .jumboPayload l)) :
     seenAfter s opts = s :=
-  seenAfter_keeps_aux opts s hno
+  seenAfter_keeps_all_seen opts s hno
 
 #print axioms seenAfter_keeps
 
@@ -542,7 +542,7 @@ theorem chainHasFragment_of_frag (body : Bytes) :
     · have hnh : nh = 44 := hk.symm.trans h44
       subst hnh
       rw [chainHasFragment.eq_def]
-      simp [k44]
+      simp [nhFragment_val]
     · have hex' : ∃ y ∈ xs, kindOf y.1 = 44 := by
         obtain ⟨y, hy, hy44⟩ := hex
         rcases List.mem_cons.mp hy with e | hy'
@@ -595,4 +595,4 @@ theorem chainHasFragment_of_frag (body : Bytes) :
 
 #print axioms chainHasFragment_of_frag
 
-end Ipv6EncodeFacts2
+end Ipv6EncodeConverses

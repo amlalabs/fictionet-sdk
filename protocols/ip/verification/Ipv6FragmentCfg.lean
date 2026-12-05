@@ -104,7 +104,7 @@ theorem walkOptions_soft_nm (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat) (b :
 
 /-- Where `C` reads an options area without stopping, every node reads it the
 same way. -/
-theorem walkOptions_cfg_aux (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat) (b : Bytes) :
+theorem walkOptions_cfg_all_pos (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat) (b : Bytes) :
     ∀ pos : Nat, (walkOptions Ipv6Walk.C hbh hs base pos b).stop = none →
       walkOptions cfg hbh hs base pos b = walkOptions Ipv6Walk.C hbh hs base pos b := by
   refine bytes_strong_rec (P := fun b => ∀ pos : Nat,
@@ -174,7 +174,7 @@ theorem walkOptions_cfg_aux (cfg : Ipv6Config) (hbh : Bool) (hs base : Nat) (b :
 theorem walkOptions_cfg (cfg : Ipv6Config) (hbh : Bool) (hs base pos : Nat) (l : Bytes)
     (h : (walkOptions Ipv6Walk.C hbh hs base pos l).stop = none) :
     walkOptions cfg hbh hs base pos l = walkOptions Ipv6Walk.C hbh hs base pos l :=
-  walkOptions_cfg_aux cfg hbh hs base l pos h
+  walkOptions_cfg_all_pos cfg hbh hs base l pos h
 
 /-- A chain walk of `C` that ends at a fragment's data ends the same way under any
 node `cfg`: the same extension headers, the same result, and only non-mandatory

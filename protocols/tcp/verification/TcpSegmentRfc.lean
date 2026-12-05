@@ -2412,14 +2412,14 @@ theorem copy_loop_spec (extra : Slice U8) (e : Usize) :
     simp [hx, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : at'.val < extra.val.length)]
 
 /-- The twenty octets of the fixed header `put_header` writes, checksum zero. -/
-def h20 (o : segment.Outgoing) (hl : Nat) : List U8 :=
+def fixedHeader (o : segment.Outgoing) (hl : Nat) : List U8 :=
   Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
     Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++
     [Wire.byte (hl / 4 * 16), o.flags] ++ Wire.beBytes 2 o.window.val ++ [0#u8, 0#u8] ++
     Wire.beBytes 2 o.urgent.val
 
-@[simp] theorem h20_length (o : segment.Outgoing) (hl : Nat) : (h20 o hl).length = 20 := by
-  simp [h20, Wire.beBytes]
+@[simp] theorem fixedHeader_length (o : segment.Outgoing) (hl : Nat) : (fixedHeader o hl).length = 20 := by
+  simp [fixedHeader, Wire.beBytes]
 
 theorem wr_set' (l : List U8) (a i : Nat) (w : List U8) (x : U8) (hi : i = a + w.length)
     (h : a + w.length + 1 ≤ l.length) : (wr l a w).set i x = wr l a (w ++ [x]) := by
@@ -2431,7 +2431,7 @@ theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice
     (hpad : hl.val < 24 + (optBytesR o.options).length + extra.length) (h64 : hl.val < 64)
     (hlb : hl.val ≤ bytes.length) :
     segment.put_header bytes o extra hl ⦃ b =>
-      b.val = wr bytes.val 0 (h20 o hl.val ++ optBytesR o.options ++ extra.val ++
+      b.val = wr bytes.val 0 (fixedHeader o hl.val ++ optBytesR o.options ++ extra.val ++
         List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8) ⦄ := by
   have hav : bytes.val.length = bytes.length := rfl
   have hev : extra.val.length = extra.length := rfl
@@ -2535,8 +2535,8 @@ theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice
   have hH : Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
       Wire.beBytes 4 o.sequence.val ++ (Wire.beBytes 4 o.acknowledgment.val ++
       ([Wire.byte (hl.val / 4 * 16), o.flags] ++ Wire.beBytes 2 o.window.val)) ++
-      ([0#u8, 0#u8] ++ Wire.beBytes 2 o.urgent.val) = h20 o hl.val := by
-    simp [h20]
+      ([0#u8, 0#u8] ++ Wire.beBytes 2 o.urgent.val) = fixedHeader o hl.val := by
+    simp [fixedHeader]
   rw [hH] at hb3
   have hb3l : b3.length = bytes.length := hlen b3 _ _ _ hZl (by rw [hb3, hb0, hi]) (by simp; omega)
   -- The options and `extra`.
@@ -2548,16 +2548,16 @@ theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice
   rw [hb4, he, Nat.add_zero, List.drop_zero, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb5
   rw [hb5, hb0, hi]
   rw [wr_pad bytes.val hl.val _ (by omega) (by simp; omega) (by simp; omega) (by omega)]
-  have hc : hl.val - (h20 o hl.val ++ optBytesR o.options ++ extra.val).length =
+  have hc : hl.val - (fixedHeader o hl.val ++ optBytesR o.options ++ extra.val).length =
       hl.val - 20 - (optBytesR o.options).length - extra.length := by
-    simp only [List.length_append, h20_length, hev]
+    simp only [List.length_append, fixedHeader_length, hev]
     omega
   rw [hc]
 
 /-- `fixed_sum` is the sum of the fixed header's words, modulo 65535. -/
 theorem fixed_sum_spec (o : segment.Outgoing) (hl : Usize) (h64 : hl.val < 64) :
     segment.fixed_sum o hl ⦃ v =>
-      v.val % 65535 = (Wire.words16 (h20 o hl.val)).sum % 65535 ∧ v.val < 17179869184 ⦄ := by
+      v.val % 65535 = (Wire.words16 (fixedHeader o hl.val)).sum % 65535 ∧ v.val < 17179869184 ⦄ := by
   have m1 := words16_beBytes_mod 1 o.source_port.val
   have m2 := words16_beBytes_mod 1 o.destination_port.val
   have m3 := words16_beBytes_mod 2 o.sequence.val
@@ -2566,11 +2566,11 @@ theorem fixed_sum_spec (o : segment.Outgoing) (hl : Usize) (h64 : hl.val < 64) :
   have m6 := words16_beBytes_mod 1 o.urgent.val
   simp only [show 2 * 2 = 4 from rfl, show 2 * 1 = 2 from rfl, show (65536 : Nat) ^ 2 = 4294967296 from rfl,
     pow_one] at m1 m2 m3 m4 m5 m6
-  have hw : (Wire.words16 (h20 o hl.val)).sum = (Wire.words16 (Wire.beBytes 2 o.source_port.val)).sum +
+  have hw : (Wire.words16 (fixedHeader o hl.val)).sum = (Wire.words16 (Wire.beBytes 2 o.source_port.val)).sum +
       (Wire.words16 (Wire.beBytes 2 o.destination_port.val)).sum + (Wire.words16 (Wire.beBytes 4 o.sequence.val)).sum +
       (Wire.words16 (Wire.beBytes 4 o.acknowledgment.val)).sum + (hl.val / 4 * 16 * 256 + o.flags.val) +
       (Wire.words16 (Wire.beBytes 2 o.window.val)).sum + (Wire.words16 (Wire.beBytes 2 o.urgent.val)).sum := by
-    simp only [h20]
+    simp only [fixedHeader]
     rw [Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
       Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
       Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
@@ -3006,7 +3006,7 @@ theorem options_sum_spec (s : segment.Summary) (hs : s.sack_len.val ≤ 4) :
 
 /-- The octets `begin` writes into a header of `length` octets. -/
 def hdrR (o : segment.Outgoing) (extra : List U8) (length : Nat) : List U8 :=
-  h20 o length ++ optBytesR o.options ++ extra ++
+  fixedHeader o length ++ optBytesR o.options ++ extra ++
     List.replicate (length - 20 - (optBytesR o.options).length - extra.length) 0#u8
 
 /-- The words of the header `put_header` writes: the fixed header's, the
@@ -3014,7 +3014,7 @@ options', and those of `extra` weighed by where it starts; the padding
 adds nothing. -/
 theorem words16_hdrR (net : segment.Network) (o : segment.Outgoing) (extra : List U8) (len hl : Nat) :
     (Wire.words16 (pseudoBytes net len ++ hdrR o extra hl)).sum =
-      (Wire.words16 (pseudoBytes net len)).sum + (Wire.words16 (h20 o hl)).sum +
+      (Wire.words16 (pseudoBytes net len)).sum + (Wire.words16 (fixedHeader o hl)).sum +
         (wt (optBytesR o.options) true + wt extra ((optBytesR o.options).length % 2 = 0)) := by
   unfold hdrR
   rw [Wire.words16_sum_append _ _ (pseudoBytes_even _ _), List.append_assoc, List.append_assoc,
@@ -3213,10 +3213,10 @@ def hdr0 (o : segment.Outgoing) : TcpProtoSpec.Header :=
     dataOffset := 0, reserved := 0, flags := TcpProtoSpec.Flags.ofNat o.flags.val,
     window := UInt16.ofNat o.window.val, checksum := 0, urgent := UInt16.ofNat o.urgent.val }
 
-theorem headerBytes_h20 (o : segment.Outgoing) (hl : Nat) (h : hl < 64) (c : UInt16) :
+theorem headerBytes_fixedHeader (o : segment.Outgoing) (hl : Nat) (h : hl < 64) (c : UInt16) :
     TcpProtoSpec.WireRoundTrip.headerBytes { hdr0 o with dataOffset := hl / 4, reserved := 0, checksum := c } =
-      (tb (h20 o hl)).take 16 ++ [UInt8.ofNat (c.toNat / 256), UInt8.ofNat c.toNat] ++ (tb (h20 o hl)).drop 18 := by
-  simp only [TcpProtoSpec.WireRoundTrip.headerBytes, hdr0, h20, tb_append, tb_be2, tb_be4, u16_toNat, u32_toNat,
+      (tb (fixedHeader o hl)).take 16 ++ [UInt8.ofNat (c.toNat / 256), UInt8.ofNat c.toNat] ++ (tb (fixedHeader o hl)).drop 18 := by
+  simp only [TcpProtoSpec.WireRoundTrip.headerBytes, hdr0, fixedHeader, tb_append, tb_be2, tb_be4, u16_toNat, u32_toNat,
     flags_roundtrip _ (u8_lt o.flags)]
   simp only [tb, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.take_succ_cons,
     List.take_zero, List.drop_succ_cons, List.drop_zero, List.append_nil]
@@ -3246,16 +3246,16 @@ theorem encode_eq (net : segment.Network) (o : segment.Outgoing) (xs : List TcpP
     (extra payload : List U8) (hx : tb extra = TcpProtoSpec.WireRoundTrip.optionBytes xs)
     (hs : o.options.sack_len.val ≤ 4) (hL : (optBytesR o.options).length + extra.length ≤ 40) (hl : Nat)
     (hhl : hl = 20 + ((optBytesR o.options).length + extra.length + 3) / 4 * 4) :
-    tb (wr (h20 o hl ++ optBytesR o.options ++ extra ++
+    tb (wr (fixedHeader o hl ++ optBytesR o.options ++ extra ++
         List.replicate (hl - 20 - (optBytesR o.options).length - extra.length) 0#u8) 16
         (Wire.beBytes 2 (Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++
-          (h20 o hl ++ optBytesR o.options ++ extra ++
+          (fixedHeader o hl ++ optBytesR o.options ++ extra ++
             List.replicate (hl - 20 - (optBytesR o.options).length - extra.length) 0#u8) ++ payload))) ++
       payload) = TcpProtoSpec.WireRoundTrip.encode (netOf net) (segOf o xs payload) := by
   have hpad : hl - 20 - (optBytesR o.options).length - extra.length =
       (4 - ((optBytesR o.options).length + extra.length) % 4) % 4 := by omega
   rw [hpad]
-  generalize hR : h20 o hl ++ optBytesR o.options ++ extra ++
+  generalize hR : fixedHeader o hl ++ optBytesR o.options ++ extra ++
     List.replicate ((4 - ((optBytesR o.options).length + extra.length) % 4) % 4) 0#u8 = R
   have hRl : R.length = hl := by rw [← hR]; simp; omega
   have harea := area_eq o xs extra hx hs
@@ -3268,9 +3268,9 @@ theorem encode_eq (net : segment.Network) (o : segment.Outgoing) (xs : List TcpP
     congr 1
     omega
   have h0 : TcpProtoSpec.WireRoundTrip.headerBytes (TcpProtoSpec.WireRoundTrip.frame (segOf o xs payload) 0) =
-      tb (h20 o hl) := by
-    rw [hframe, headerBytes_h20 _ _ (by omega)]
-    simp [h20, tb, Wire.beBytes]
+      tb (fixedHeader o hl) := by
+    rw [hframe, headerBytes_fixedHeader _ _ (by omega)]
+    simp [fixedHeader, tb, Wire.beBytes]
   have hraw : TcpProtoSpec.WireRoundTrip.raw (segOf o xs payload) = tb (R ++ payload) := by
     unfold TcpProtoSpec.WireRoundTrip.raw
     rw [h0, ← hR]
@@ -3279,21 +3279,21 @@ theorem encode_eq (net : segment.Network) (o : segment.Outgoing) (xs : List TcpP
       Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++ R ++ payload) := by
     unfold TcpProtoSpec.WireRoundTrip.checksumOf
     have h16 : (R ++ payload)[16]! = 0#u8 := by
-      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, h20, Wire.beBytes]
+      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, fixedHeader, Wire.beBytes]
     have h17 : (R ++ payload)[17]! = 0#u8 := by
-      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, h20, Wire.beBytes]
+      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, fixedHeader, Wire.beBytes]
     rw [hraw, computed_eq net _ (by simp; omega) h16 h17]
     rw [UInt16.toNat_ofNat_of_lt' (by unfold Wire.internetChecksum; simp [UInt16.size]; omega)]
     simp [hRl, List.append_assoc]
   unfold TcpProtoSpec.WireRoundTrip.encode
-  rw [hframe, headerBytes_h20 _ _ (by omega), hcs]
+  rw [hframe, headerBytes_fixedHeader _ _ (by omega), hcs]
   generalize Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++ R ++ payload) = X
   simp only [segOf]
   rw [harea, ← tb_be2]
   have hbl : (Wire.beBytes 2 X).length = 2 := by simp [Wire.beBytes]
-  have h20l := h20_length o hl
+  have h20l := fixedHeader_length o hl
   unfold wr
-  rw [hbl, ← hR, List.append_assoc (h20 o hl), List.append_assoc (h20 o hl),
+  rw [hbl, ← hR, List.append_assoc (fixedHeader o hl), List.append_assoc (fixedHeader o hl),
     List.take_append_of_le_length (by omega), List.drop_append_of_le_length (by omega)]
   simp only [tb_append, tb_take, tb_drop, List.append_assoc]
 
@@ -3331,7 +3331,7 @@ theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra p
       show sl.val.length = 60
       rw [hsl, Array.repeat_val]; simp
     step with put_header_spec sl o extra hl hs (by omega) (by omega) (by omega) (by omega) as ⟨s1, hs1⟩
-    generalize hR : h20 o hl.val ++ optBytesR o.options ++ extra.val ++
+    generalize hR : fixedHeader o hl.val ++ optBytesR o.options ++ extra.val ++
       List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8 = R at hs1
     have hRl : R.length = hl.val := by rw [← hR]; simp; omega
     have hs1l : s1.val.length = 60 := by

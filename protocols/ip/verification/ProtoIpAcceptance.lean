@@ -135,37 +135,37 @@ def v4Example : Slice U8 :=
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
 
 /-- An IPv4 header with every field zero, no data and no options. -/
-def h0 : ip.Ipv4 :=
+def zeroHeader4 : ip.Ipv4 :=
   { traffic_class := 0#u8, payload_length := 0#u16, identification := 0#u16,
     dont_fragment := false, more_fragments := false, fragment_offset := 0#u16, ttl := 0#u8,
     protocol := 0#u8, source := zero4, destination := zero4, options := ⟨0#usize, 0#usize⟩ }
 
 #rfc_acceptance Ipv4Encode.ipv4_header_encode
-  (witness := ⟨h0, sl [], trivial⟩)
+  (witness := ⟨zeroHeader4, sl [], trivial⟩)
   (mutant ip.PutIpv4.new := fun _ _ => ok (.Ok ⟨Std.Array.repeat 60#usize 0#u8, 20#usize, 0#usize⟩))
   (refutes := fun claim => by
-    have hc := claim h0 (sl [])
+    have hc := claim zeroHeader4 (sl [])
     rw [WP.spec_ok] at hc
     obtain ⟨-, -, enc⟩ := hc _ rfl
-    obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
+    obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [zeroHeader4])
     exact valid .badVersion ⟨by decide, by decide⟩)
   (pin := 11229938849887831579)
 
-/-- `h0` with eight octets of data: the header of `rfc/ip`'s `loopWire`, a
+/-- `zeroHeader4` with eight octets of data: the header of `rfc/ip`'s `loopWire`, a
 twenty-octet header with no options, not a fragment, and eight octets of
 data. -/
-def h8 : ip.Ipv4 := { h0 with payload_length := 8#u16 }
+def loopHeader4 : ip.Ipv4 := { zeroHeader4 with payload_length := 8#u16 }
 
 #rfc_acceptance Ipv4EncodeComplete.ipv4_header_encode_complete
-  (witness := ⟨h8, sl [], trivial⟩)
+  (witness := ⟨loopHeader4, sl [], trivial⟩)
   (mutant ip.PutIpv4.new := fun _ _ => ok (.Err .Length))
   (refutes := fun claim => by
-    have hc := claim h8 (sl [])
+    have hc := claim loopHeader4 (sl [])
     rw [WP.spec_ok] at hc
-    obtain ⟨put, hp⟩ := hc _ _ AuditClaudeWitnesses.loopWire_encodes (by simp [h8, h0])
-      (by simp [h8, h0]) (by simp [h8, h0, Wire.Span.of, Wire.Span.len]; decide +kernel)
-      (by simp [h8]; decide +kernel) (by simp [h8, h0]; decide +kernel)
-      (by simp [h8, h0]; decide +kernel)
+    obtain ⟨put, hp⟩ := hc _ _ AuditClaudeWitnesses.loopWire_encodes (by simp [loopHeader4, zeroHeader4])
+      (by simp [loopHeader4, zeroHeader4]) (by simp [loopHeader4, zeroHeader4, Wire.Span.of, Wire.Span.len]; decide +kernel)
+      (by simp [loopHeader4]; decide +kernel) (by simp [loopHeader4, zeroHeader4]; decide +kernel)
+      (by simp [loopHeader4, zeroHeader4]; decide +kernel)
     cases hp)
   (pin := 686969812026632628)
 
@@ -548,13 +548,13 @@ def v4Other : Slice U8 :=
   (pin := 3365311360060794428)
 
 /-- The packet `ipv6::decode` gives in the mutant: every field zero, no next header. -/
-def k0 : ipv6.Packet :=
+def zeroPacket6 : ipv6.Packet :=
   { «end» := 0#usize, tail := .NoNext 0#usize, field := 0#usize, source := 0#u128,
     destination := 0#u128 }
 
 #rfc_acceptance Ipv6Valid.ipv6_datagram_decode
   (witness := ⟨sl [], trivial⟩)
-  (mutant ipv6.decode := fun {R} _ _ => ok (.Ok k0))
+  (mutant ipv6.decode := fun {R} _ _ => ok (.Ok zeroPacket6))
   (refutes := fun claim => by
     have h := claim (sl [])
     rw [WP.spec_ok] at h
@@ -586,13 +586,13 @@ def k0 : ipv6.Packet :=
 
 /-- The packet `ipv6::decode` gives in the mutant: a Fragment header at offset 40, and a
 Source Address of 1 for a 56-octet slice, 0 otherwise. -/
-def k6Frag (p : Slice U8) : ipv6.Packet :=
+def fragmentPacket6 (p : Slice U8) : ipv6.Packet :=
   { «end» := 0#usize, tail := .Fragment 40#usize, field := 6#usize,
     source := (if p.length = 56 then 1#u128 else 0#u128), destination := 0#u128 }
 
 #rfc_acceptance Ipv6Fragment.same_ipv6_packet
   (witness := ⟨sl [], sl [], trivial⟩)
-  (mutant ipv6.decode := fun {R} _ p => ok (.Ok (k6Frag p)))
+  (mutant ipv6.decode := fun {R} _ p => ok (.Ok (fragmentPacket6 p)))
   (refutes := fun claim => by
     have h := claim IpAcceptanceFacts.frag6aS IpAcceptanceFacts.frag6bS
     simp only [WP.spec_ok] at h

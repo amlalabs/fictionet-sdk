@@ -179,7 +179,7 @@ theorem rd_names_two {bytes : Slice U8} {e p q : Nat} {r r' : dns_message.DataRu
 
 /-- The pass from a walk at the RDATA's start up to the first name (or the
 end) and the octets after it, with no name field: the walk ends at `e`. -/
-theorem rd_pass_k0 (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
+theorem rd_pass_no_name (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
     (r0 r1 : dns_message.DataRule) (p : Nat)
     (hnew : dns_message.DataRule.new record.kind record.class
       ⟨BitVec.ofNat _ (record.data.end.val - record.data.start.val)⟩ record.data.start =
@@ -231,7 +231,7 @@ theorem rd_pass_k0 (record : dns_message.Record) (bytes : Slice U8) (ch : dns_me
     · intro _; rw [hn]
 
 /-- The pass over one name field (then the octets after it). -/
-theorem rd_pass_k1 (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
+theorem rd_pass_one_name (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
     (r0 r1 r2 r3 : dns_message.DataRule) (p q : Nat) {n : Dns.Name} {t : Dns.Table}
     (hnew : dns_message.DataRule.new record.kind record.class
       ⟨BitVec.ofNat _ (record.data.end.val - record.data.start.val)⟩ record.data.start =
@@ -295,7 +295,7 @@ theorem rd_pass_k1 (record : dns_message.Record) (bytes : Slice U8) (ch : dns_me
     · intro h; rw [hcnt] at h; omega
 
 /-- The pass over two name fields in a row (then the octets after them). -/
-theorem rd_pass_k2 (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
+theorem rd_pass_two_names (record : dns_message.Record) (bytes : Slice U8) (ch : dns_message.Chains)
     (r0 r1 r1' r2 r3 : dns_message.DataRule) (p p1 q : Nat) {n1 n2 : Dns.Name}
     {t1 t2 : Dns.Table}
     (hnew : dns_message.DataRule.new record.kind record.class
@@ -399,13 +399,13 @@ theorem rdata_check_path (record : dns_message.Record) (bytes : Slice U8) (ch : 
       rw [show record.data.end.val - q = 0 by omega, octs_nil]
     rw [hz] at hc2
     have hr3 : r3 = r1 := (clean_nil_eq hc2).trans hr2
-    refine rd_pass_k0 record bytes ch r0 r1 p hnew hse he hmax hsp hc1 hpE hat ?_
+    refine rd_pass_no_name record bytes ch r0 r1 p hnew hse he hmax hsp hc1 hpE hat ?_
     rw [← hr3]; exact hfin
   · obtain ⟨n, t, hat, hd, htk⟩ := rd_names_one hnp
-    exact rd_pass_k1 record bytes ch r0 r1 r2 r3 p q hnew hse he hmax hsp hc1 hat hd htk
+    exact rd_pass_one_name record bytes ch r0 r1 r2 r3 p q hnew hse he hmax hsp hc1 hat hd htk
       (hk2c (by norm_num)) hc2 hfin
   · obtain ⟨n1, t1, p1, n2, t2, r1', hat, hd1, htk1, hat2, hd2, htk2⟩ := rd_names_two hnp
-    exact rd_pass_k2 record bytes ch r0 r1 r1' r2 r3 p p1 q hnew hse he hmax hsp hc1 hat hd1
+    exact rd_pass_two_names record bytes ch r0 r1 r1' r2 r3 p p1 q hnew hse he hmax hsp hc1 hat hd1
       htk1 hat2 hd2 htk2 hc2 hfin
 
 end DnsEncWalk

@@ -372,7 +372,7 @@ theorem est_ts_bytes (hl : List U8) (o : fictionet_proto_tcp.segment.Outgoing) (
     (w1 w2 : Nat)
     (hw1 : w1 = 2058 * 281474976710656 + val.val * 65536 + echo.val / 65536)
     (hw2 : w2 = echo.val % 65536 * 65536) :
-    TcpSegmentRfc.wr (TcpSegmentRfc.wr (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.h20 o 32)) 20 (Wire.beBytes 8 w1))
+    TcpSegmentRfc.wr (TcpSegmentRfc.wr (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.fixedHeader o 32)) 20 (Wire.beBytes 8 w1))
       28 (Wire.beBytes 4 w2) = TcpSegmentRfc.hdrR o [] 32 := by
   have hval_lt : val.val < 4294967296 := by scalar_tac
   have hecho_lt : echo.val < 4294967296 := by scalar_tac
@@ -392,30 +392,30 @@ theorem est_ts_bytes (hl : List U8) (o : fictionet_proto_tcp.segment.Outgoing) (
     conv_rhs => rw [e1, show (4 : Nat) = 2 + 2 from rfl]
     exact (TcpSegmentRfc.be_split 2 2 _ _ (by omega)).symm
   rw [hbe_ts1, hbe_ts2]
-  have hp1 := TcpSegmentRfc.wr_wr hl 0 (TcpSegmentRfc.h20 o 32)
+  have hp1 := TcpSegmentRfc.wr_wr hl 0 (TcpSegmentRfc.fixedHeader o 32)
     ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))
     (by simp [Wire.beBytes]; omega)
-  have hp1' : TcpSegmentRfc.wr (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.h20 o 32)) 20
+  have hp1' : TcpSegmentRfc.wr (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.fixedHeader o 32)) 20
       ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536)) =
-      TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.h20 o 32 ++
+      TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.fixedHeader o 32 ++
         ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))) := by
-    simpa [TcpSegmentRfc.h20_length] using hp1
+    simpa [TcpSegmentRfc.fixedHeader_length] using hp1
   rw [hp1']
   have hp2 := TcpSegmentRfc.wr_wr hl 0
-    (TcpSegmentRfc.h20 o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536)))
+    (TcpSegmentRfc.fixedHeader o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536)))
     (Wire.beBytes 2 (echo.val % 65536) ++ [0#u8, 0#u8])
     (by simp [Wire.beBytes]; omega)
   have hp2' : TcpSegmentRfc.wr
-      (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.h20 o 32 ++
+      (TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.fixedHeader o 32 ++
         ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))))
       28 (Wire.beBytes 2 (echo.val % 65536) ++ [0#u8, 0#u8]) =
       TcpSegmentRfc.wr hl 0
-        ((TcpSegmentRfc.h20 o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))) ++
+        ((TcpSegmentRfc.fixedHeader o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))) ++
           (Wire.beBytes 2 (echo.val % 65536) ++ [0#u8, 0#u8])) := by
     simpa [Wire.beBytes] using hp2
   rw [hp2']
   simp only [TcpSegmentRfc.wr, List.take_zero, List.nil_append, Nat.zero_add]
-  have hl32 : ((TcpSegmentRfc.h20 o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))) ++
+  have hl32 : ((TcpSegmentRfc.fixedHeader o 32 ++ ([8#u8, 10#u8] ++ Wire.beBytes 4 val.val ++ Wire.beBytes 2 (echo.val / 65536))) ++
       (Wire.beBytes 2 (echo.val % 65536) ++ [0#u8, 0#u8])).length = 32 := by simp [Wire.beBytes]
   rw [hl32, List.drop_of_length_le (by omega), List.append_nil]
   simp only [TcpSegmentRfc.hdrR, hopt, estSummary_optBytesR_some, List.append_nil,

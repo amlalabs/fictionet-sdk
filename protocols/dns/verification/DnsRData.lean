@@ -531,7 +531,7 @@ theorem data_byte_of_plain (r r' : dns_message.DataRule) (b : U8) (off : Usize)
   | Opaque | Characters _ _ _ | Naptr _ _ _ | A6 | Names _ _ _ _ | Options _ _ _ =>
     cases res <;> simp [dns_message.DataRule.byte, hadv]
 
-theorem loop_options_step1 (m : RM) (bytes : Slice U8) (taken : Usize) (b : U8) (ys rest : List U8)
+theorem loop_options_one_byte (m : RM) (bytes : Slice U8) (taken : Usize) (b : U8) (ys rest : List U8)
     (r' : dns_message.DataRule)
     (hs : m.stage = .Data) (ho : m.out = none)
     (hdrop : bytes.val.drop taken.val = (b :: ys) ++ rest)
@@ -634,7 +634,7 @@ theorem loop_options_from (bytes : Slice U8) (rest : List U8) :
         split
         · exact absurd rfl hne4
         · simp
-      exact loop_options_step1 m0 bytes tk x xs rest r' hs0 ho0 hdr0 hE0 hmx0 hs10 hs30 hcnt0
+      exact loop_options_one_byte m0 bytes tk x xs rest r' hs0 ho0 hdr0 hE0 hmx0 hs10 hs30 hcnt0
         (by rw [hd0]; rfl) (by rw [hd0]; exact hrl0) (by rw [hd0]; exact hsk0 h0 a0 b0)
         (by rw [hd0]; exact data_byte_of_plain _ _ _ _ _ _ (fun _ h => by cases h) rfl _ hp0) hnf0
     have h01 : (0#u8 : U8) + 1#u8 = ok 1#u8 := u8_add_ok 0#u8 1#u8 1#u8 rfl

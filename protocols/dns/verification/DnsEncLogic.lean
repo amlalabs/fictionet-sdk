@@ -191,7 +191,7 @@ theorem spec_split (m : Dns.Message) (hqv : ∀ q ∈ m.question, q.qname.Valid)
     · intro x hx
       exact ⟨hauth x hx, hS3 x (mem_records_auth m hx), hS4 x (mem_records_auth m hx),
         hS8 x (List.mem_append_right _ hx), hS7 x (List.mem_append_right _ hx)⟩
-    · rw [ok3_top]
+    · rw [additionalPasses_start]
       refine ⟨?_, hS11, hopt⟩
       intro a ha
       cases a with
@@ -209,7 +209,7 @@ theorem spec_split (m : Dns.Message) (hqv : ∀ q ∈ m.question, q.qname.Valid)
           exact findSome_opt_of_mem m.additional o ha hopt
         exact ⟨hadd (.opt o) ha, (hS10 o hmo).1, (hS10 o hmo).2⟩
   · rintro ⟨⟨hz, hcnt, hop⟩, hans, hauth, hadd, hrc⟩
-    obtain ⟨hPA, hML, hOC⟩ := (ok3_top m.additional).mp hadd
+    obtain ⟨hPA, hML, hOC⟩ := (additionalPasses_start m.additional).mp hadd
     refine ⟨⟨hqv, fun x hx => (hans x hx).1, fun x hx => (hauth x hx).1,
       fun a ha => ?_, hOC, hcnt⟩, hz, hrc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hML, hop⟩
     · cases a with

@@ -559,7 +559,7 @@ theorem est_fixed_bytes (hl : List U8) (o : fictionet_proto_tcp.segment.Outgoing
     (hw1 : w1 = o.source_port.val * 281474976710656 + o.destination_port.val * 4294967296 + o.sequence.val)
     (hw2 : w2 = o.acknowledgment.val * 4294967296 + exp / 4 * 268435456 + o.flags.val * 65536 + o.window.val) :
     TcpSegmentRfc.wr (TcpSegmentRfc.wr (TcpSegmentRfc.wr hl 0 (Wire.beBytes 8 w1)) 8 (Wire.beBytes 8 w2))
-      16 (Wire.beBytes 4 0) = TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.h20 o exp) := by
+      16 (Wire.beBytes 4 0) = TcpSegmentRfc.wr hl 0 (TcpSegmentRfc.fixedHeader o exp) := by
   have hsp : o.source_port.val < 65536 := by scalar_tac
   have hdp : o.destination_port.val < 65536 := by scalar_tac
   have hsq : o.sequence.val < 4294967296 := by scalar_tac
@@ -609,14 +609,14 @@ theorem est_fixed_bytes (hl : List U8) (o : fictionet_proto_tcp.segment.Outgoing
           ([0#u8, 0#u8] ++ Wire.beBytes 2 0)) := by
     simpa [Wire.beBytes] using hp2
   rw [hp2']
-  simp only [TcpSegmentRfc.h20, hurg, List.append_assoc]
+  simp only [TcpSegmentRfc.fixedHeader, hurg, List.append_assoc]
   rfl
 
 theorem est_fixed_sum_mod (o : fictionet_proto_tcp.segment.Outgoing) (exp : Nat)
     (hurg : o.urgent = 0#u16) (hexp : exp = 20 ∨ exp = 32) :
     (o.source_port.val + o.destination_port.val + o.sequence.val + o.acknowledgment.val +
       (exp / 4 * 4096 + o.flags.val) + o.window.val) % 65535 =
-    (Wire.words16 (TcpSegmentRfc.h20 o exp)).sum % 65535 := by
+    (Wire.words16 (TcpSegmentRfc.fixedHeader o exp)).sum % 65535 := by
   have hsp : o.source_port.val < 65536 := by scalar_tac
   have hdp : o.destination_port.val < 65536 := by scalar_tac
   have hsq : o.sequence.val < 4294967296 := by scalar_tac
@@ -629,11 +629,11 @@ theorem est_fixed_sum_mod (o : fictionet_proto_tcp.segment.Outgoing) (exp : Nat)
   have m5 := TcpSegmentRfc.words16_beBytes_mod 1 o.window.val
   simp only [show 2 * 2 = 4 from rfl, show 2 * 1 = 2 from rfl, show (65536 : Nat) ^ 2 = 4294967296 from rfl,
     pow_one] at m1 m2 m3 m4 m5
-  have hw : (Wire.words16 (TcpSegmentRfc.h20 o exp)).sum =
+  have hw : (Wire.words16 (TcpSegmentRfc.fixedHeader o exp)).sum =
       (Wire.words16 (Wire.beBytes 2 o.source_port.val)).sum + (Wire.words16 (Wire.beBytes 2 o.destination_port.val)).sum +
       (Wire.words16 (Wire.beBytes 4 o.sequence.val)).sum + (Wire.words16 (Wire.beBytes 4 o.acknowledgment.val)).sum +
       (exp / 4 * 16 * 256 + o.flags.val) + (Wire.words16 (Wire.beBytes 2 o.window.val)).sum := by
-    simp only [TcpSegmentRfc.h20, hurg]
+    simp only [TcpSegmentRfc.fixedHeader, hurg]
     rw [Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
       Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
       Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),

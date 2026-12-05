@@ -96,7 +96,7 @@ theorem fj_tlv (p : Nat) (t len : UInt8) (data : Bytes) (h0 : t.toNat ≠ 0) :
   conv_lhs => rw [findJumboPayload.eq_def]
   simp [h0]
 
-theorem find_jumbo_aux (cfg : Ipv6Config) (hs base : Nat) (area : Bytes) :
+theorem find_jumbo_walk_all_pos (cfg : Ipv6Config) (hs base : Nat) (area : Bytes) :
     ∀ pos : Nat, (walkOptions cfg true hs base pos area).stop = none →
       (findJumboPayload pos area).map Prod.snd =
         (firstJumbo (walkOptions cfg true hs base pos area).options).map BitVec.toNat := by
@@ -165,7 +165,7 @@ theorem find_jumbo_walk (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes)
     (h : (walkOptions cfg true hs base pos area).stop = none) :
     (findJumboPayload pos area).map Prod.snd =
       (firstJumbo (walkOptions cfg true hs base pos area).options).map BitVec.toNat :=
-  find_jumbo_aux cfg hs base area pos h
+  find_jumbo_walk_all_pos cfg hs base area pos h
 
 #print axioms find_jumbo_walk
 
@@ -255,7 +255,7 @@ theorem optsSendable_jumbo (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Opti
 
 #print axioms optsSendable_jumbo
 
-theorem optsSendable_counts_aux (payload : Nat) (opts : List Ipv6Option) :
+theorem optsSendable_counts_by_seen (payload : Nat) (opts : List Ipv6Option) :
     ∀ s : ipv6.Seen, OptsSendable payload s opts →
       (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤
           (if s.alert then 0 else 1) ∧
@@ -292,7 +292,7 @@ theorem optsSendable_counts (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Opt
     (h : OptsSendable payload s opts) (ha : s.alert = false) (hj : s.jumbo = false) :
     (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1 ∧
     (opts.filter (fun o => match o with | .jumboPayload _ => true | _ => false)).length ≤ 1 := by
-  obtain ⟨h1, h2⟩ := optsSendable_counts_aux payload opts s h
+  obtain ⟨h1, h2⟩ := optsSendable_counts_by_seen payload opts s h
   exact ⟨by simpa [ha] using h1, by simpa [hj] using h2⟩
 
 #print axioms optsSendable_counts
@@ -421,15 +421,15 @@ theorem chf_skip (nh n : Nat) (l r : Bytes) (hnh : nh = 0 ∨ nh = 43 ∨ nh = 6
     (lfit : 8 + 8 * byteAt l 1 ≤ l.length) :
     chainHasFragment nh l = chainHasFragment n r := by
   have hnf : ¬ nh = nhFragment := by
-    rw [k44]
+    rw [nhFragment_val]
     rcases hnh with e | e | e <;> subst e <;> decide
   have hext : extSize nh (byteAt l 1) = 8 + 8 * byteAt l 1 := by
     rcases hnh with e | e | e <;> subst e <;> simp [extSize, nhFragment, nhAuth]
   have hcond : nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhAuth := by
     rcases hnh with e | e | e
-    · subst e; exact Or.inl k0.symm
-    · subst e; exact Or.inr (Or.inl k43.symm)
-    · subst e; exact Or.inr (Or.inr (Or.inl k60.symm))
+    · subst e; exact Or.inl nhHopByHop_val.symm
+    · subst e; exact Or.inr (Or.inl nhRouting_val.symm)
+    · subst e; exact Or.inr (Or.inr (Or.inl nhDestination_val.symm))
   have hlen : ¬ l.length < 2 := by omega
   have hx : extSize nh (byteAt l 1) ≤ l.length := by rw [hext]; exact lfit
   conv_lhs => rw [chainHasFragment.eq_def]

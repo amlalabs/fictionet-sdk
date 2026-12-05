@@ -253,7 +253,7 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   split
   · rename_i hne
     simp only [WP.spec_ok, AgreesD]
-    apply d4_version n20
+    apply decode4_bad_version n20
     rw [hver]
     intro e; apply (bne_iff_ne).mp hne; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
   rename_i heq
@@ -271,7 +271,7 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   split
   · rename_i hlt
     simp only [WP.spec_ok, AgreesD]
-    apply d4_ihl n20 ver4
+    apply decode4_bad_ihl n20 ver4
     have : hl.val < 20 := by rw [header_min] at hlt; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
@@ -283,7 +283,7 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   split
   · rename_i hcut
     simp only [WP.spec_ok, AgreesD]
-    exact d4_cut n20 ver4 h5 (by rw [hB, ← hhlv]; scalar_tac)
+    exact decode4_header_cut n20 ver4 h5 (by rw [hB, ← hhlv]; scalar_tac)
   rename_i hin
   have hin' : ¬ (wire p.val).length < v4HeaderLen (wire p.val) := by rw [hB, ← hhlv]; scalar_tac
   step as ⟨hdr, hhdr, hhdrlen⟩
@@ -294,7 +294,7 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   split
   · rename_i hbad
     simp only [WP.spec_ok, AgreesD]
-    apply d4_sum n20 ver4 h5 hin'
+    apply decode4_bad_checksum n20 ver4 h5 hin'
     rw [← cv]
     intro z; apply (bne_iff_ne).mp hbad; exact UScalar.eq_of_val_eq (by rw [z]; rfl)
   rename_i hgood
@@ -309,17 +309,17 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   split
   · rename_i hsmall
     simp only [WP.spec_ok, AgreesD]
-    exact d4_total n20 ver4 h5 hin' csum (by rw [← htlv, ← hhlv]; scalar_tac)
+    exact decode4_bad_total_length n20 ver4 h5 hin' csum (by rw [← htlv, ← hhlv]; scalar_tac)
   rename_i hbig
   have h6 : ¬ v4TotalLength (wire p.val) < v4HeaderLen (wire p.val) := by
     rw [← htlv, ← hhlv]; scalar_tac
   split
   · rename_i hpast
     simp only [WP.spec_ok, AgreesD]
-    exact d4_past n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
+    exact decode4_total_past_end n20 ver4 h5 hin' csum h6 (by rw [hB, ← htlv]; scalar_tac)
   rename_i hthere
   have h7 : ¬ (wire p.val).length < v4TotalLength (wire p.val) := by rw [hB, ← htlv]; scalar_tac
-  obtain ⟨d4f, d4i, d4o⟩ := d4_options n20 ver4 h5 hin' csum h6 h7
+  obtain ⟨d4f, d4i, d4o⟩ := decode4_options n20 ver4 h5 hin' csum h6 h7
   have h20' : 20 ≤ hl.val := by rw [hhlv]; rw [v4HeaderLen]; omega
   have h60 : hl.val ≤ 60 := by rw [hhlv, v4HeaderLen, hihl]; omega
   have hpl : hl.val ≤ p.length := by scalar_tac
@@ -439,7 +439,7 @@ theorem decode_deliver_spec (p : Slice U8) :
   split
   · rename_i h
     simp only [WP.spec_ok, AgreesD]
-    exact d4_short (by rw [hB]; scalar_tac)
+    exact decode4_short (by rw [hB]; scalar_tac)
   rename_i h20
   have hp20 : 20 ≤ p.length := by scalar_tac
   step with be32_spec p 0#usize (by scalar_tac) as ⟨w0, hw0⟩

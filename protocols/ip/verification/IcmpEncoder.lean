@@ -325,7 +325,7 @@ private theorem bind_eq_of {α β : Type} {a : Result α} {x : α} {f : α → R
 
 /-- When `check_sent_code`, `check_next_hop_mtu`, and `sent_length` all succeed
 with `n ≤ 20`, `icmp.write` on the 20-byte zero buffer succeeds with `n`. -/
-theorem write_z20_ok (m : icmp.Message) (fam : icmp.Family) (k c : U8) (n : Usize)
+theorem write_zero_buffer_ok (m : icmp.Message) (fam : icmp.Family) (k c : U8) (n : Usize)
     (hkc : icmp.kind_and_code m = ok (fam, k, c))
     (hsc : icmp.check_sent_code fam k c = ok (.Ok ()))
     (hmtu : icmp.check_next_hop_mtu m = ok (.Ok ()))
@@ -424,7 +424,7 @@ theorem write_stream4_ok (m : icmp.Message) (body : FictionetSpec.Ip.Bytes)
       byteAt out 0 = k.val ∧
       byteAt out 1 = c.val ∧
       (∀ j, 4 ≤ j → byteAt out j = byteAt (wire ([k, c] ++ Wire.beBytes 2 0 ++ fieldsOf m ++ toWire body)) j) := by
-  obtain ⟨buf, hw, hnf, hbuflen, htake⟩ := write_z20_ok m fam k c n hkc hsc hmtu hsl hn20
+  obtain ⟨buf, hw, hnf, hbuflen, htake⟩ := write_zero_buffer_ok m fam k c n hkc hsc hmtu hsl hn20
   set msg0 : List U8 := buf.val.take n.val ++ toWire body
   have htake_len : (buf.val.take n.val).length = n.val := by
     rw [htake]; simp [Wire.length_beBytes]; omega
@@ -501,7 +501,7 @@ theorem write_stream6_ok (s d : U128) (m : icmp.Message) (body : FictionetSpec.I
       byteAt out 0 = k.val ∧
       byteAt out 1 = c.val ∧
       (∀ j, 4 ≤ j → byteAt out j = byteAt (wire ([k, c] ++ Wire.beBytes 2 0 ++ fieldsOf m ++ toWire body)) j) := by
-  obtain ⟨buf, hw, hnf, hbuflen, htake⟩ := write_z20_ok m fam k c n hkc hsc hmtu hsl hn20
+  obtain ⟨buf, hw, hnf, hbuflen, htake⟩ := write_zero_buffer_ok m fam k c n hkc hsc hmtu hsl hn20
   set msg0 : List U8 := buf.val.take n.val ++ toWire body
   have htake_len : (buf.val.take n.val).length = n.val := by
     rw [htake]; simp [Wire.length_beBytes]; omega
@@ -1290,7 +1290,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
             have heq4 : icmpCode m = 4 := by by_contra hne; have h2 := hmean.2.1; simp [hne] at h2
             have heq4' : (UScalar.mk c : U8) = 4#u8 := UScalar.eq_of_val_eq (by show c.toNat = 4; omega)
             simp [nmtu, icmp.check_next_hop_mtu, heq4']
-        obtain ⟨buf1, hw1, _⟩ := write_z20_ok (.V4DestinationUnreachable (UScalar.mk c) nmtu)
+        obtain ⟨buf1, hw1, _⟩ := write_zero_buffer_ok (.V4DestinationUnreachable (UScalar.mk c) nmtu)
           .V4 3#u8 (UScalar.mk c) 8#usize rfl
           (check_sent_code_v4_ok 3#u8 (UScalar.mk c) (Or.inl ⟨rfl, hc15⟩)) hmtu_ok rfl (by scalar_tac)
         rw [hw1] at hw0
@@ -1394,7 +1394,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
         rw [finishEncode4_err hw0, WP.spec_ok]
         refine ⟨fun _ h => (by cases h), ?_⟩
         rintro ⟨m, _, _, _, _, _, hc3⟩
-        obtain ⟨buf1, hw1, _⟩ := write_z20_ok (.V4Redirect (UScalar.mk c) garr)
+        obtain ⟨buf1, hw1, _⟩ := write_zero_buffer_ok (.V4Redirect (UScalar.mk c) garr)
           .V4 5#u8 (UScalar.mk c) 8#usize rfl
           (check_sent_code_v4_ok 5#u8 (UScalar.mk c) (Or.inr (Or.inl ⟨rfl, hc3⟩))) rfl rfl (by scalar_tac)
         rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1448,7 +1448,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
         rw [finishEncode4_err hw0, WP.spec_ok]
         refine ⟨fun _ h => (by cases h), ?_⟩
         rintro ⟨m, _, _, _, _, _, hc1⟩
-        obtain ⟨buf1, hw1, _⟩ := write_z20_ok (.V4TimeExceeded (UScalar.mk c))
+        obtain ⟨buf1, hw1, _⟩ := write_zero_buffer_ok (.V4TimeExceeded (UScalar.mk c))
           .V4 11#u8 (UScalar.mk c) 8#usize rfl
           (check_sent_code_v4_ok 11#u8 (UScalar.mk c) (Or.inr (Or.inr (Or.inl ⟨Or.inl rfl, hc1⟩)))) rfl rfl (by scalar_tac)
         rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1500,7 +1500,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
         rw [finishEncode4_err hw0, WP.spec_ok]
         refine ⟨fun _ h => (by cases h), ?_⟩
         rintro ⟨m, _, _, _, _, _, hc1⟩
-        obtain ⟨buf1, hw1, _⟩ := write_z20_ok (.V4ParameterProblem (UScalar.mk c) (UScalar.mk ptr))
+        obtain ⟨buf1, hw1, _⟩ := write_zero_buffer_ok (.V4ParameterProblem (UScalar.mk c) (UScalar.mk ptr))
           .V4 12#u8 (UScalar.mk c) 8#usize rfl
           (check_sent_code_v4_ok 12#u8 (UScalar.mk c) (Or.inr (Or.inr (Or.inl ⟨Or.inr rfl, hc1⟩)))) rfl rfl (by scalar_tac)
         rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1679,7 +1679,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
       have hc6 : c.toNat ≤ 6 := by
         have := hc1 ht; have hlt256 : icmpCode m < 256 := byteAt_lt m 1
         rw [← hmean.1]; simp [Nat.mod_eq_of_lt hlt256]; omega
-      obtain ⟨_, hw1, _⟩ := write_z20_ok (.V6DestinationUnreachable (UScalar.mk c))
+      obtain ⟨_, hw1, _⟩ := write_zero_buffer_ok (.V6DestinationUnreachable (UScalar.mk c))
         .V6 1#u8 (UScalar.mk c) 8#usize rfl
         (check_sent_code_v6_ok 1#u8 (UScalar.mk c) (Or.inl ⟨rfl, hc6⟩)) rfl rfl (by scalar_tac)
       rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1745,7 +1745,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
       have hc1' : c.toNat ≤ 1 := by
         have := hc3 ht; have hlt256 : icmpCode m < 256 := byteAt_lt m 1
         rw [← hmean.1]; simp [Nat.mod_eq_of_lt hlt256]; omega
-      obtain ⟨_, hw1, _⟩ := write_z20_ok (.V6TimeExceeded (UScalar.mk c))
+      obtain ⟨_, hw1, _⟩ := write_zero_buffer_ok (.V6TimeExceeded (UScalar.mk c))
         .V6 3#u8 (UScalar.mk c) 8#usize rfl
         (check_sent_code_v6_ok 3#u8 (UScalar.mk c) (Or.inr (Or.inr (Or.inl ⟨rfl, hc1'⟩)))) rfl rfl (by scalar_tac)
       rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1789,7 +1789,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
       have hc3' : c.toNat ≤ 3 := by
         have := hc4 ht; have hlt256 : icmpCode m < 256 := byteAt_lt m 1
         rw [← hmean.1]; simp [Nat.mod_eq_of_lt hlt256]; omega
-      obtain ⟨_, hw1, _⟩ := write_z20_ok (.V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr))
+      obtain ⟨_, hw1, _⟩ := write_zero_buffer_ok (.V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr))
         .V6 4#u8 (UScalar.mk c) 8#usize rfl
         (check_sent_code_v6_ok 4#u8 (UScalar.mk c) (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, hc3'⟩))))) rfl rfl (by scalar_tac)
       rw [hw1] at hw0; cases (Prod.mk.inj (ok_inj hw0)).1
@@ -1951,7 +1951,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
             rw [hv]
             simp [htk]
           unfold icmp.sent_length; dsimp only; rw [hL, hL4]; simp
-        obtain ⟨_, hw1, _⟩ := write_z20_ok (.V6Unknown (UScalar.mk t) (UScalar.mk c))
+        obtain ⟨_, hw1, _⟩ := write_zero_buffer_ok (.V6Unknown (UScalar.mk t) (UScalar.mk c))
           .V6 (UScalar.mk t) (UScalar.mk c) 4#usize rfl
           (check_sent_code_v6_ok (UScalar.mk t) (UScalar.mk c) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr htk))))))
           rfl hsl (by scalar_tac)
@@ -2049,7 +2049,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
             rw [hv]
             simp [htk]
           unfold icmp.sent_length; dsimp only; rw [hL, hL4]; simp
-        obtain ⟨_, hw1, _⟩ := write_z20_ok (.V6Unknown (UScalar.mk t) (UScalar.mk c))
+        obtain ⟨_, hw1, _⟩ := write_zero_buffer_ok (.V6Unknown (UScalar.mk t) (UScalar.mk c))
           .V6 (UScalar.mk t) (UScalar.mk c) 4#usize rfl
           (check_sent_code_v6_ok (UScalar.mk t) (UScalar.mk c) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr htk))))))
           rfl hsl (by scalar_tac)
