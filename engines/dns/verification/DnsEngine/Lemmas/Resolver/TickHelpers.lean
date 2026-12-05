@@ -30,46 +30,18 @@ variable {L S A C Q P X : Usize}
 
 /-! ## Rows -/
 
-theorem rotate_same (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
-    Ok (lookup.rotate p server retry all_in) (SameKey p) := by
-  intro p' h
-  have hr : SameKey p (DnsEffect.Lookup.restarted p all_in) := by
-    unfold DnsEffect.Lookup.restarted; split <;> exact ⟨rfl, rfl, rfl⟩
-  cases (DnsEffect.Lookup.rotate_effect p p' server retry all_in).mp h with
-  | placed => exact hr
-  | unplaced => split <;> exact hr
-
-theorem count_send_same (p : Pending S A) (server : Usize) :
-    Ok (lookup.count_send p server) (SameKey p) := by
-  intro p' h
-  cases (DnsEffect.Lookup.count_send_effect p p' server).mp h <;> exact ⟨rfl, rfl, rfl⟩
-
 theorem SameKey.trans {p q r : Pending S A} (h1 : SameKey p q) (h2 : SameKey q r) :
     SameKey p r :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
-/-- `arm_server` writes only the row's `server_next`. -/
-theorem arm_server_frame (p : Pending S A) (server : Usize) :
-    Ok (lookup.arm_server p server) (fun p' => ∃ sn, p' = { p with server_next := sn }) := by
-  intro p' h
-  rw [DnsEffect.Lookup.arm_server_eq, ok_eq_ok] at h
-  subst h
-  unfold DnsEffect.Lookup.armed
-  split
-  · exact ⟨p.server_next, rfl⟩
-  · split
-    · exact ⟨_, rfl⟩
-    · exact ⟨p.server_next, rfl⟩
-
+/-- `record` keeps a row's question, current name and offered size. -/
 theorem record_same (p : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) :
     Ok (lookup.record p server attempt delay retry all_in) (SameKey p) := by
   intro p' h
-  match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
-  | .mk (rot := rot) (cnt := cnt) (arm := arm) .. =>
-    obtain ⟨sn, rfl⟩ := arm_server_frame _ _ _ arm
-    exact (rotate_same p server retry all_in _ rot).trans
-      (SameKey.trans ⟨rfl, rfl, rfl⟩ ((count_send_same _ server _ cnt).trans ⟨rfl, rfl, rfl⟩))
+  have k := ((DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h).same
+  have hq : p'.request = p.request := k .request (by decide)
+  exact ⟨by rw [hq], k .current (by decide), k .udp_size (by decide)⟩
 
 /-! ## The record of transmissions (RFC 1035 7.1) -/
 
@@ -141,99 +113,6 @@ theorem sendsIn_snoc (es : List Sent) (e : Sent) (j : Nat) (tcp : Bool) :
       · exact Or.inl h1
     simp [List.filter_cons, this]
 
-/-- What `rotate` keeps of a row: its record of transmissions, its counts,
-its work left and its transport. -/
-structure RotateKeeps (p p' : Pending S A) : Prop where
-  sent : p'.sent = p.sent
-  sent_count : p'.sent_count = p.sent_count
-  udp_sends : p'.udp_sends = p.udp_sends
-  tcp_sends : p'.tcp_sends = p.tcp_sends
-  remaining : p'.remaining = p.remaining
-  tcp : p'.tcp = p.tcp
-
-theorem rotate_keeps (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
-    Ok (lookup.rotate p server retry all_in) (RotateKeeps p) := by
-  intro p' h
-  have k : RotateKeeps p (DnsEffect.Lookup.restarted p all_in) := by
-    unfold DnsEffect.Lookup.restarted
-    split <;> exact {
-      sent := rfl
-      sent_count := rfl
-      udp_sends := rfl
-      tcp_sends := rfl
-      remaining := rfl
-      tcp := rfl }
-  have k' : RotateKeeps p { DnsEffect.Lookup.restarted p all_in with round_count := 0#usize } := {
-    sent := k.sent
-    sent_count := k.sent_count
-    udp_sends := k.udp_sends
-    tcp_sends := k.tcp_sends
-    remaining := k.remaining
-    tcp := k.tcp }
-  cases (DnsEffect.Lookup.rotate_effect p p' server retry all_in).mp h with
-  | placed =>
-    exact {
-      sent := k.sent
-      sent_count := k.sent_count
-      udp_sends := k.udp_sends
-      tcp_sends := k.tcp_sends
-      remaining := k.remaining
-      tcp := k.tcp }
-  | unplaced =>
-    split
-    · exact k'
-    · exact k
-
-theorem rotate_frame (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
-    Ok (lookup.rotate p server retry all_in) (fun p' => p'.sent = p.sent ∧
-      p'.sent_count = p.sent_count ∧ p'.udp_sends = p.udp_sends ∧ p'.tcp_sends = p.tcp_sends ∧
-      p'.remaining = p.remaining ∧ p'.tcp = p.tcp) := by
-  intro p' h
-  have k := rotate_keeps p server retry all_in p' h
-  simp only [k.sent, k.sent_count, k.udp_sends, k.tcp_sends, k.remaining, k.tcp, and_self]
-
-/-- `count_send`: one more send to `server` on the row's transport. -/
-structure CountSendSpec (p p' : Pending S A) (server : Usize) : Prop where
-  sent : p'.sent = p.sent
-  sent_count : p'.sent_count = p.sent_count
-  remaining : p'.remaining = p.remaining
-  tcp : p'.tcp = p.tcp
-  counts : ∀ j (hj : j < S.val),
-    (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
-      (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val +
-        (if j = server.val ∧ p.tcp = false then 1 else 0) ∧
-    (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
-      (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val +
-        (if j = server.val ∧ p.tcp = true then 1 else 0)
-
-theorem count_send_spec (p : Pending S A) (server : Usize) (hs : server.val < S.val)
-    (p' : Pending S A) (h : lookup.count_send p server = ok p') :
-    CountSendSpec p p' server := by
-  match (DnsEffect.Lookup.count_send_effect p p' server).mp h with
-  | .outside (h := hout) => omega
-  | .tcp (tcp := ht) (read := read) (inc := inc) .. =>
-    obtain ⟨_, hieq⟩ := arr_index _ _ _ read
-    have hv := u32_succ inc
-    rw [hieq] at hv
-    refine {
-      sent := rfl, sent_count := rfl, remaining := rfl, tcp := rfl,
-      counts := fun j hj => ⟨by simp [ht], ?_⟩ }
-    simp only [Std.Array.set_val_eq]
-    by_cases hjs : j = server.val
-    · subst hjs; simp [hv, ht]
-    · rw [List.getElem_set_ne (Ne.symm hjs)]; simp [hjs]
-  | .udp (udp := ht) (read := read) (inc := inc) .. =>
-    obtain ⟨_, hieq⟩ := arr_index _ _ _ read
-    have hv := u32_succ inc
-    rw [hieq] at hv
-    refine {
-      sent := rfl, sent_count := rfl, remaining := rfl, tcp := rfl,
-      counts := fun j hj => ⟨?_, by simp [ht]⟩ }
-    simp only [Std.Array.set_val_eq]
-    by_cases hjs : j = server.val
-    · subst hjs; simp [hv, ht]
-    · rw [List.getElem_set_ne (Ne.symm hjs)]; simp [hjs]
-
 /-- A server `is_next` picks has had fewer than `retry_limit` sends on the
 row's transport (`lookup::eligible`). -/
 theorem is_next_elig (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool)
@@ -271,25 +150,28 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
     Ok (lookup.record p server attempt delay retry all_in) (RowOk cfg) := by
   intro p' h
   have hk := record_same p server attempt delay retry all_in p' h
-  match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
-  | .mk (p1 := p1) (p2 := p2) (atts := atts) (ac := ac) (sents := sents) (sc := sc) (n := n)
-      (r := r) (rot := rot) (log := log) (cnt := cnt) (work := work) (arm := arm) .. =>
-  obtain ⟨sn, hfin⟩ := arm_server_frame _ _ _ arm
-  have e1 : p'.sent = p2.sent := by rw [hfin]
-  have e2 : p'.sent_count = p2.sent_count := by rw [hfin]
-  have e3 : p'.udp_sends = p2.udp_sends := by rw [hfin]
-  have e4 : p'.tcp_sends = p2.tcp_sends := by rw [hfin]
-  have e5 : p'.remaining = r := by rw [hfin]
-  have k1 := rotate_keeps p server retry all_in p1 rot
-  have hs1 := k1.sent; have hsc1 := k1.sent_count; have hu1 := k1.udp_sends
-  have ht1 := k1.tcp_sends; have hr1 := k1.remaining; have htcp1 := k1.tcp
-  have hcs := count_send_spec _ server hs p2 cnt
-  have hs2 := hcs.sent; have hsc2 := hcs.sent_count; have hr2 := hcs.remaining
-  have htcp2 := hcs.tcp; have hcnt2 := hcs.counts
-  simp only at hs2 hsc2 hr2 htcp2 hcnt2
+  have run := (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h
+  have hcn := run.counts
+  match run with
+  | .mk (p1 := p1) (p2 := p2) (sents := sents) (sc := sc) (n := n) (r := r) (rot := rot)
+      (log := log) (cnt := cnt) (arm := arm) .. =>
+  rw [DnsEffect.Lookup.arm_server_eq, ok.injEq] at arm
+  have fa := DnsEffect.Lookup.armed_frame
+    { p2 with
+      next := n, remaining := r, middle_size_tried := DnsEffect.Lookup.middleTried p2,
+      preferred := none } server
+  have k1 := ((DnsEffect.Lookup.rotate_effect _ _ _ _ _).mp rot).same
+  have k2 := ((DnsEffect.Lookup.count_send_effect _ _ _).mp cnt).same
+  have f1 : p'.sent = p2.sent := by rw [← arm]; exact fa .sent (by decide)
+  have f2 : p'.sent_count = p2.sent_count := by rw [← arm]; exact fa .sent_count (by decide)
+  have e1 : p'.sent = sents := f1.trans (k2 .sent (by decide))
+  have e2 : p'.sent_count = sc := f2.trans (k2 .sent_count (by decide))
+  have hs1 : p1.sent = p.sent := k1 .sent (by decide)
+  have hsc1 : p1.sent_count = p.sent_count := k1 .sent_count (by decide)
+  have htcp1 : p1.tcp = p.tcp := k1 .tcp (by decide)
+  have hwork := hcn.work
   have hcur := hrow.current; have hnm := hrow.name_ok; have hqt := hrow.not_axfr
   have hud := hrow.udp_size_le; obtain ⟨hw, hj⟩ := hrow.count_ok
-  have hrem : r.val + 1 = p.remaining.val := by rw [u32_pred work, hr2, hr1]
   have hlt : p1.sent_count.val < A.val := by rw [hsc1]; omega
   cases log with
   | full hf => omega
@@ -304,7 +186,7 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
   have hxt : (DnsEffect.Lookup.sentEntry server p1.tcp).tcp = p.tcp := htcp1
   have hrec : recordOf p' = recordOf p ++ [DnsEffect.Lookup.sentEntry server p1.tcp] := by
     unfold recordOf
-    rw [e1, e2, hs2, hsc2, Std.Array.set_val_eq, hsc, take_set_succ _ _ _ hlen, hs1, hsc1]
+    rw [e1, e2, Std.Array.set_val_eq, hsc, take_set_succ _ _ _ hlen, hs1, hsc1]
   obtain ⟨hq, hc, hu⟩ := hk
   refine {
     current := (by rw [hc, hq, hcur]),
@@ -312,7 +194,7 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
     not_axfr := (by rw [hq]; exact hqt),
     udp_size_le := (by rw [hu]; exact hud),
     count_ok := ⟨?_, fun j => ?_⟩ }
-  · rw [e2, e5, hsc2, hsc, hsc1]
+  · rw [e2, hsc, hsc1]
     omega
   · rw [hrec, sendsIn_snoc, sendsIn_snoc]
     simp only [hxt, hcast']
@@ -333,8 +215,7 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
         omega
       · simp only [hc1, ↓reduceIte]; exact hjj.1.2
     · obtain ⟨c1, c2⟩ := hjj.2 hjS
-      obtain ⟨d1, d2⟩ := hcnt2 j hjS
-      simp only [e3, e4, d1, d2, hu1, ht1, htcp1, c1, c2]
+      simp only [hcn.udp j hjS, hcn.tcp j hjS, c1, c2]
       refine ⟨?_, ?_⟩
       · by_cases hjs : j = server.val
         · subst hjs; simp
