@@ -1,4 +1,6 @@
 import DnsEngine.Inv.Responder.Frame
+import DnsEngine.Effect.Responder.Store.Kinds
+import DnsEngine.Effect.Responder.Store.DnameAbove
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderRecord
@@ -55,8 +57,8 @@ theorem addrRow_of_test (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
   rw [hr]
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hc
   rcases hc with ⟨hk | ⟨-, hk⟩, -⟩
-  · left; rw [hk]; unfold responder.store.A; rfl
-  · right; rw [hk]; unfold responder.store.AAAA; rfl
+  · left; rw [hk, DnsEffect.Responder.Store.A_eq]; rfl
+  · right; rw [hk, DnsEffect.Responder.Store.AAAA_eq]; rfl
 
 /-- `add` keeps the invariant, the record added at the end of `part`. -/
 structure AddInv (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
@@ -105,7 +107,8 @@ theorem add_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads, RespInvPart.allReply] at htf
     · exact hg'
     · exact ⟨_, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (addrRow_type hk hil hy _),
-        open_add _ (open_mono ho hph)⟩), hil, y, ⟨hy, hdl, hat⟩⟩
+        open_add _ (open_mono ho hph)⟩), ?_⟩
+  exact ⟨hil, y, hy, hdl, hat⟩
 
 /-- The last authority row, rewritten with another TTL, stands for its RR
 with that TTL. -/
@@ -140,18 +143,15 @@ theorem built_ttl (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     cases fNx with | cons h _ => exact h
   -- `put` succeeds: `n` is a row
   have hbt : b = true := by
-    unfold responder.write.Server.put at h
     obtain ⟨rows', back, hm, _hr10⟩ := hlaw.sections s.arenas.sections; obtain ⟨hr, -⟩ := _hr10
     rw [hrows, ok.injEq] at hr; subst hr
-    obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
-    rw [hm, ok.injEq, Prod.mk.injEq] at hm1
-    obtain ⟨rfl, rfl⟩ := hm1
-    simp only [uncurry_apply_pair] at h
-    have : ¬ n ≥ Slice.len rows := by scalar_tac
-    simp only [this, ↓reduceIte] at h
-    obtain ⟨rows1, -, h⟩ := bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq] at h
-    exact h.1.symm
+    cases (DnsEffect.Responder.Write.put_effect MI s n _ b _).mp h with
+    | outside view out =>
+      rw [hm, ok.injEq, Prod.mk.injEq] at view
+      obtain ⟨e1, -⟩ := view
+      subst e1
+      exfalso; omega
+    | stored view inside => rfl
   subst hbt
   obtain ⟨-, hrows'⟩ := hput rfl
   have hv' : (rows.set n { rows.val[n.val]'(by omega) with ttl := t }).val =
@@ -228,6 +228,17 @@ theorem soa_ttl_le (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   · exact le_refl _
   · rename_i hlt; have := hlt; scalar_tac
 
+/-- `soa_ttl_le`, with the TTL `negative` computes (`soaTtl`). -/
+theorem soa_ttl_le_soaTtl (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) {j : Usize} (hj : j.val < s.records_len.val)
+    (hil : j.val < (recordRows MI s).length) {y : Dns.RR}
+    (hy : rrOf (octetsOf MI s) ((recordRows MI s)[j.val]'hil) = some y) {row : responder.RecordRow}
+    (hrow : responder.store.Server.record MI s j = ok row) (minimum : U32) :
+    (fin32 (DnsEffect.Responder.Resolve.soaTtl row.ttl minimum)).val ≤ y.ttlRaw.val :=
+  soa_ttl_le MI hlaw hg hj hil hy hrow (clamped := DnsEffect.Responder.Resolve.clampOf minimum)
+    (by unfold DnsEffect.Responder.Resolve.soaTtl; split <;> rfl)
+
 /-- `negative`: the zone's SOA, with the negative answer's TTL, at the end
 of the authority section, and `rcode`; or `Full`. -/
 theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -252,41 +263,24 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have hsoa : ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val < s.records_len.val := by
     have := (List.getElem?_eq_some_iff.mp hrs).1
     rw [DnsResponderStore.recordRows_length MI (hg.toW MI none)] at this; exact this
-  unfold responder.resolve.Server.negative at h
-  obtain ⟨zr, hzr', h⟩ := bind_eq_ok h
-  rw [hzr, ok.injEq] at hzr'; subst hzr'
-  obtain ⟨row, hrow, h⟩ := bind_eq_ok h
-  obtain ⟨oc, -, h⟩ := bind_eq_ok h
-  obtain ⟨i, -, h⟩ := bind_eq_ok h
-  obtain ⟨i1, -, h⟩ := bind_eq_ok h
-  obtain ⟨mn, -, h⟩ := bind_eq_ok h
-  obtain ⟨cl, -, h⟩ := bind_eq_ok h
-  obtain ⟨ttl, httl, h⟩ := bind_eq_ok h
-  obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  have hb' : Built MI s { rp with rcode := rcode } L := hb.withHead rfl rfl rfl rfl rfl rfl
-  obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg { rp with rcode := rcode } L .Authority _ .Own [] hsoa hb'
-    ⟨hg0, he0⟩ (fun a l h => by cases h) h1
-  obtain ⟨Ls1, hLs1⟩ := stageLen_of MI hlaw s
-  obtain ⟨hm1, -⟩ := add_moves MI hlaw s { rp with rcode := rcode } .Authority _ .Own 0 (Nat.zero_le _) Ls1 hLs1 h1
-  obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hg
-  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-  split at h
-  · have hr1 := branch_cont hcf
-    obtain ⟨hil, y, hy, _hr7⟩ := hadd _ hr1; obtain ⟨hb1, -, -⟩ := _hr7
-    obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
-    obtain ⟨n, hn, h⟩ := bind_eq_ok h
-    obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-    obtain ⟨⟨b, s2⟩, hp, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl, rfl⟩ := h
-    have hi2v := DnsResponderStore.add_val hi2
-    have hnv := DnsResponderStore.sub_val hn
-    have h1v : (1#usize : Usize).val = 1 := rfl
-    have hbN : Built MI s1 rp1 { L with ns := L.ns ++ [{ y with «name» := y.name }] } := by
+  cases (DnsEffect.Responder.Resolve.negative_effect MI s rp z rcode r s' rp').mp h with
+  | full soa add => cases hr
+  | @added zr row minimum d n s1 s2 rp1 r1 b soa add fits last readRow put =>
+    cases soa with
+    | mk zone read octets fitsData lastData readMinimum =>
+    rw [hzr, ok.injEq] at zone
+    subst zone
+    have hb' : Built MI s { rp with rcode := rcode } L := hb.withHead rfl rfl rfl rfl rfl rfl
+    obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg { rp with rcode := rcode } L .Authority _ .Own [] hsoa
+      hb' ⟨hg0, he0⟩ (fun a l h => by cases h) add
+    obtain ⟨Ls1, hLs1⟩ := stageLen_of MI hlaw s
+    obtain ⟨hm1, -⟩ := add_moves MI hlaw s { rp with rcode := rcode } .Authority _ .Own 0 (Nat.zero_le _)
+      Ls1 hLs1 add
+    obtain ⟨hil, y, hy, _hr7⟩ := hadd _ rfl; obtain ⟨hb1, -, -⟩ := _hr7
+    have hbN : Built MI s1 rp' { L with ns := L.ns ++ [{ y with «name» := y.name }] } := by
       have := hb1; simp only [Secs.add] at this; exact this
-    have hb2 := built_ttl MI hlaw hbN hg0 he0 n (by omega) ttl hr2 hp
-    have hk2 := put_keeps MI hlaw s1 n _ 0 hp
+    have hb2 := built_ttl MI hlaw hbN hg0 he0 _ last _ readRow put
+    have hk2 := put_keeps MI hlaw _ _ _ 0 put
     obtain ⟨hg2, hd2⟩ := keeps_good MI (hm1.keeps.trans hk2) hg
     have hyh := held_of_row MI s _ hil hy
     have hty : y.type.val = Dns.RRType.soa := by
@@ -297,8 +291,8 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     rw [hd] at hyh
     have haf : AllFrom held { L with ns := L.ns } :=
       ⟨fun x hx => hf.1 x (by simpa [Secs.all] using hx), fun x hx => hf.2 x (by simpa using hx)⟩
-    have hfz : FromZones held { y with ttlRaw := fin32 ttl } :=
-      Or.inr (Or.inl ⟨y, hyh, hty, ⟨soa_ttl_le MI hlaw hg hsoa hil hy hrow httl, rfl⟩⟩)
+    have hfz : FromZones held { y with ttlRaw := fin32 (DnsEffect.Responder.Resolve.soaTtl row.ttl minimum) } :=
+      Or.inr (Or.inl ⟨y, hyh, hty, ⟨soa_ttl_le_soaTtl MI hlaw hg hsoa hil hy read minimum, rfl⟩⟩)
     refine ⟨Inv.frame hI (.phase :: .server .stage :: .server .sections :: RespInvPart.allReply) (by
       intro p hp; cases p with
       | server q => exact serverPart_same_of_keeps (hm1.keeps.trans hk2) q (by intro hq; simp_all)
@@ -307,11 +301,6 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads, RespInvPart.allReply] at htf
       · exact hg2
       · exact ⟨_, hb2, allFrom_ns haf hfz, ⟨hg0, he0⟩⟩), e1, e2, e3⟩
-  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-    obtain ⟨e, rfl⟩ := from_residual_err hr2
-    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -, -⟩ := h
-    cases hr
 
 /-! ## Additional addresses and referrals -/
 
@@ -324,67 +313,43 @@ theorem SameHead.refl (rp : responder.write.Reply) : SameHead rp rp := ⟨rfl, r
 theorem SameHead.trans {a b c : responder.write.Reply} (h1 : SameHead a b) (h2 : SameHead b c) :
     SameHead a c := ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
-theorem addresses_of_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (t : Usize) (six : Bool) (cls : U16)
-    (part : responder.resolve.Part) :
-    ∀ n ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Usize) r s' rp',
-      s.records_len.val - i.val ≤ n → Inv MI config held ph s rp → rank ph ≤ rank part →
-      responder.resolve.Server.addresses_of_loop MI s rp t six cls part i = ok (r, s', rp') →
+/-- What zone row `i` is, as the walk of `addresses_of` reads it. -/
+theorem addr_at_read {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {t : Usize} {six : Bool} {cls : U16} {i : Usize} {row : responder.RecordRow}
+    (cell : DnsEffect.Responder.Resolve.AddressesOf.At MI s t six cls i row true) :
+    i.val < s.records_len.val ∧ responder.store.Server.record MI s i = ok row ∧
+      DnsEffect.Responder.Resolve.wantedB row six cls = true := by
+  cases cell with
+  | wanted lt read wanted octets view owner => exact ⟨lt, read, wanted⟩
+
+/-- The walk of `addresses_of` keeps the invariant, its rows added to
+`part`. -/
+theorem addresses_of_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {t : Usize} {six : Bool} {cls : U16}
+    {part : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    {i : Usize} {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
+    ∀ ph, Inv MI config held ph s rp → rank ph ≤ rank part →
       SameHead rp rp' ∧ (r = .Ok () → Inv MI config held part s' rp') := by
-  intro n
-  induction n with
-  | zero =>
-    intro ph s rp i r s' rp' hn hI hph h
-    rw [responder.resolve.Server.addresses_of_loop] at h
-    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨SameHead.refl rp, fun _ => hI.mono hph⟩
-  | succ n ih =>
-    intro ph s rp i r s' rp' hn hI hph h
-    rw [responder.resolve.Server.addresses_of_loop] at h
-    split at h
-    · rename_i hlt
-      have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, hrow, h⟩ := bind_eq_ok h
-      split at h
-      · rename_i hcond
-        obtain ⟨oc, -, h⟩ := bind_eq_ok h
-        obtain ⟨st, -, h⟩ := bind_eq_ok h
-        obtain ⟨b, -, h⟩ := bind_eq_ok h
-        split at h
-        · obtain ⟨b1, -, h⟩ := bind_eq_ok h
-          obtain ⟨b2, -, h⟩ := bind_eq_ok h
-          split at h
-          · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            have _hadd := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
-              (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
-            have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
-            have hadd := _hadd.on_ok
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-            split at h
-            · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-              have := add_one_val hi1
-              obtain ⟨I1, -⟩ := hadd _ (branch_cont hcf)
-              obtain ⟨hs, hr⟩ := ih part s1 rp1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega) I1 le_rfl h
-              exact ⟨SameHead.trans ⟨e1, e2, e3⟩ hs, hr⟩
-            · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-              obtain ⟨e, rfl⟩ := from_residual_err hr2
-              rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl, rfl⟩ := h
-              exact ⟨⟨e1, e2, e3⟩, fun h => by cases h⟩
-          · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-            have := add_one_val hi1
-            exact ih ph s rp i1 r s' rp' (by omega) hI hph h
-        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-          have := add_one_val hi1
-          exact ih ph s rp i1 r s' rp' (by omega) hI hph h
-      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-        have := add_one_val hi1
-        exact ih ph s rp i1 r s' rp' (by omega) hI hph h
-    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨SameHead.refl rp, fun _ => hI.mono hph⟩
+  induction w with
+  | done past => intro ph hI hph; exact ⟨SameHead.refl _, fun _ => hI.mono hph⟩
+  | pass at_ step rest ih => exact ih
+  | present at_ rrset record inReply step rest ih => exact ih
+  | added at_ rrset record add step rest ih =>
+    intro ph hI hph
+    obtain ⟨hi, hrow, hcond⟩ := addr_at_read at_
+    have _hadd := add_inv MI hlaw hI _ hph _ .Own [] hi (fun a l h => by cases h)
+      (addrRow_of_test MI hlaw hI.good _ _ hi hrow hcond) add
+    obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
+    obtain ⟨hs, hr⟩ := ih _ I1 le_rfl
+    exact ⟨SameHead.trans ⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩ hs, hr⟩
+  | full at_ rrset record add =>
+    intro ph hI hph
+    obtain ⟨hi, hrow, hcond⟩ := addr_at_read at_
+    have _hadd := add_inv MI hlaw hI _ hph _ .Own [] hi (fun a l h => by cases h)
+      (addrRow_of_test MI hlaw hI.good _ _ hi hrow hcond) add
+    exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩
 
 /-- The section `addresses_of` puts addresses in. -/
 def addrPart (glue : Bool) : responder.resolve.Part := if glue then .Glue else .Extra
@@ -394,13 +359,9 @@ theorem addresses_of_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held ph s rp)
     (t : Usize) (six : Bool) (cls : U16) (glue : Bool) (hph : rank ph ≤ rank (addrPart glue)) {r s' rp'}
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
-    SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (addrPart glue) s' rp') := by
-  unfold responder.resolve.Server.addresses_of at h
-  obtain ⟨part, hpart, h⟩ := bind_eq_ok h
-  have hp : part = addrPart glue := by
-    unfold addrPart; split at hpart <;> rename_i hg <;> simp only [ok.injEq] at hpart <;> subst hpart <;> simp [hg]
-  subst hp
-  exact addresses_of_loop_inv MI hlaw t six cls _ _ ph s rp 0#usize r s' rp' le_rfl hI hph h
+    SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (addrPart glue) s' rp') :=
+  addresses_of_walk_inv MI hlaw
+    ((DnsEffect.Responder.Resolve.addresses_of_effect MI s rp t six cls glue r s' rp').mp h) ph hI hph
 
 /-- The section a pass of `addresses` adds to. -/
 def pickPart (pick : responder.resolve.Pick) : responder.resolve.Part :=
@@ -408,60 +369,32 @@ def pickPart (pick : responder.resolve.Pick) : responder.resolve.Part :=
   | .Glue => .Glue
   | _ => .Extra
 
-theorem addresses_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (upto : Usize) (pick : responder.resolve.Pick) :
-    ∀ m ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (n : Usize) r s' rp',
-      upto.val - n.val ≤ m → Inv MI config held ph s rp → rank ph ≤ rank (pickPart pick) →
-      responder.resolve.Server.addresses_loop MI s rp upto pick n = ok (r, s', rp') →
+/-- The walk of `addresses` keeps the invariant, its addresses added to
+`pickPart pick`. -/
+theorem addresses_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {stop : Usize} {pick : responder.resolve.Pick}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {n : Usize}
+    {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI stop pick s rp n r s' rp') :
+    ∀ ph, Inv MI config held ph s rp → rank ph ≤ rank (pickPart pick) →
       SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (pickPart pick) s' rp') := by
-  intro m
-  induction m with
-  | zero =>
-    intro ph s rp n r s' rp' hn hI hph h
-    rw [responder.resolve.Server.addresses_loop.eq_def] at h
-    simp only [lt_false (by omega : upto.val ≤ n.val), ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨SameHead.refl rp, fun _ => hI.mono hph⟩
-  | succ m ih =>
-    intro ph s rp n r s' rp' hn hI hph h
-    rw [responder.resolve.Server.addresses_loop.eq_def] at h
-    split at h
-    · obtain ⟨row, -, h⟩ := bind_eq_ok h
-      obtain ⟨st, -, h⟩ := bind_eq_ok h
-      obtain ⟨o, -, h⟩ := bind_eq_ok h
-      split at h
-      · obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
-        have := add_one_val hn1
-        exact ih ph s rp n1 r s' rp' (by omega) hI hph h
-      · obtain ⟨b, -, h⟩ := bind_eq_ok h
-        obtain ⟨taken, -, h⟩ := bind_eq_ok h
-        split at h
-        · obtain ⟨glue, hglue, h⟩ := bind_eq_ok h
-          have hgp : addrPart glue = pickPart pick := by
-            cases pick <;> simp only [ok.injEq] at hglue <;> subst hglue <;> rfl
-          obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨hs1, hI1⟩ := addresses_of_inv MI hlaw hI _ _ _ glue (by rw [hgp]; exact hph) h1
-          obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-          split at h
-          · obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
-            have := add_one_val hn1
-            have I1 := hI1 (branch_cont hcf)
-            rw [hgp] at I1
-            obtain ⟨hs, hr⟩ := ih _ s1 rp1 n1 r s' rp' (by omega) I1 le_rfl h
-            exact ⟨hs1.trans hs, hr⟩
-          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-            obtain ⟨e, rfl⟩ := from_residual_err hr2
-            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact ⟨hs1, fun h => by cases h⟩
-        · obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
-          have := add_one_val hn1
-          exact ih ph s rp n1 r s' rp' (by omega) hI hph h
-    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨SameHead.refl rp, fun _ => hI.mono hph⟩
+  have hgp : addrPart (DnsEffect.Responder.Resolve.glueOf pick) = pickPart pick := by cases pick <;> rfl
+  induction w with
+  | done past => intro ph hI hph; exact ⟨SameHead.refl _, fun _ => hI.mono hph⟩
+  | noTarget at_ step rest ih => exact ih
+  | notTaken at_ notTaken step rest ih => exact ih
+  | taken at_ taken addrs step rest ih =>
+    intro ph hI hph
+    obtain ⟨hs1, hI1⟩ := addresses_of_inv MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) addrs
+    have I1 := hI1 rfl
+    rw [hgp] at I1
+    obtain ⟨hs, hr⟩ := ih _ I1 le_rfl
+    exact ⟨hs1.trans hs, hr⟩
+  | full at_ taken addrs =>
+    intro ph hI hph
+    obtain ⟨hs1, -⟩ := addresses_of_inv MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) addrs
+    exact ⟨hs1, fun h => by cases h⟩
 
 theorem addresses_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
@@ -469,98 +402,59 @@ theorem addresses_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     (fr upto : Usize) (pick : responder.resolve.Pick) (hph : rank ph ≤ rank (pickPart pick)) {r s' rp'}
     (h : responder.resolve.Server.addresses MI s rp fr upto pick = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (pickPart pick) s' rp') :=
-  addresses_loop_inv MI hlaw upto pick _ ph s rp fr r s' rp' le_rfl hI hph h
+  addresses_walk_inv MI hlaw
+    ((DnsEffect.Responder.Resolve.addresses_effect MI s rp fr upto pick r s' rp').mp h) ph hI hph
 
 theorem additional_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held ph s rp)
     {r s' rp'} (h : responder.resolve.Server.additional MI s rp = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Extra s' rp') := by
-  unfold responder.resolve.Server.additional at h
+  rw [DnsEffect.Responder.Resolve.additional_eq] at h
   exact addresses_inv MI hlaw hI _ _ .All (by cases ph <;> simp [rank, pickPart]) h
 
-/-- The end of `referral`: the glue, then the other addresses. -/
-theorem referral_tail_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held ph s rp)
-    (hph : rank ph ≤ rank .Glue) (fr upto : Usize) {r1 s1 rp1}
-    (h1 : responder.resolve.Server.addresses MI s rp fr upto .Glue = ok (r1, s1, rp1)) {res}
-    (h : (do
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        responder.resolve.Server.addresses MI s1 rp1 fr upto responder.resolve.Pick.NotGlue
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        do
-        let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Unit
-          (core.convert.FromSame responder.resolve.Full) residual
-        ok (r2, s1, rp1)) = ok res) :
-    SameHead rp res.2.2 ∧ (res.1 = .Ok () → Inv MI config held .Extra res.2.1 res.2.2) := by
-  obtain ⟨hs1, hI1⟩ := addresses_inv MI hlaw hI fr upto .Glue hph h1
-  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-  split at h
-  · obtain ⟨hs2, hI2⟩ := addresses_inv MI hlaw (hI1 (branch_cont hcf)) fr upto .NotGlue (by simp [rank, pickPart]) h
-    exact ⟨hs1.trans hs2, hI2⟩
-  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-    obtain ⟨e, rfl⟩ := from_residual_err hr2
-    rw [ok.injEq] at h; subst h
-    exact ⟨hs1, fun h => by cases h⟩
+/-- What zone row `i` is, as the walk of `referral` reads it. -/
+theorem cut_read {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {z owner i : Usize} {row : responder.RecordRow} {b : Bool}
+    (cut : DnsEffect.Responder.Resolve.Referral.Cut MI s z owner i row b) :
+    i.val < s.records_len.val ∧ responder.store.Server.record MI s i = ok row := by
+  cases cut with
+  | other lt read notNs => exact ⟨lt, read⟩
+  | ns lt read isNs octets owned => exact ⟨lt, read⟩
 
-theorem referral_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z owner : Usize) :
-    ∀ n ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Usize) r s' rp',
-      s.records_len.val - i.val ≤ n → Inv MI config held ph s rp → rank ph ≤ rank .Authority →
-      responder.resolve.Server.referral_loop MI s rp z owner i = ok (r, s', rp') →
+/-- The walk of `referral`: the cut's NS rows in the authority section, then
+the glue, then the other addresses. -/
+theorem referral_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {z owner : Usize}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize}
+    {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.Referral.Walk MI z owner s rp i r s' rp') :
+    ∀ ph, Inv MI config held ph s rp → rank ph ≤ rank .Authority →
       SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Extra s' rp') := by
-  intro n
-  induction n with
-  | zero =>
-    intro ph s rp i r s' rp' hn hI hph h
-    rw [responder.resolve.Server.referral_loop] at h
-    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte] at h
-    obtain ⟨upto, -, h⟩ := bind_eq_ok h
-    obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    exact referral_tail_inv MI hlaw hI (by cases ph <;> simp_all [rank]) _ _ h1 h
-  | succ n ih =>
-    intro ph s rp i r s' rp' hn hI hph h
-    rw [responder.resolve.Server.referral_loop] at h
-    split at h
-    · rename_i hlt
-      have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, -, h⟩ := bind_eq_ok h
-      split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
-        obtain ⟨b, -, h⟩ := bind_eq_ok h
-        split at h
-        · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          have _hadd := add_inv MI hlaw hI .Authority hph i .Own [] hi
-            (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-          have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
-          have hadd := _hadd.on_ok
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-          split at h
-          · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-            have := add_one_val hi1
-            obtain ⟨I1, -⟩ := hadd _ (branch_cont hcf)
-            obtain ⟨hs, hr⟩ := ih .Authority s1 rp1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega) I1 le_rfl h
-            exact ⟨SameHead.trans ⟨e1, e2, e3⟩ hs, hr⟩
-          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-            obtain ⟨e, rfl⟩ := from_residual_err hr2
-            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact ⟨⟨e1, e2, e3⟩, fun h => by cases h⟩
-        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-          have := add_one_val hi1
-          exact ih ph s rp i1 r s' rp' (by omega) hI hph h
-      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-        have := add_one_val hi1
-        exact ih ph s rp i1 r s' rp' (by omega) hI hph h
-    · obtain ⟨upto, -, h⟩ := bind_eq_ok h
-      obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      simp only [uncurry_apply_pair] at h
-      exact referral_tail_inv MI hlaw hI (by cases ph <;> simp_all [rank]) _ _ h1 h
+  induction w with
+  | pass cut step rest ih => exact ih
+  | added cut add step rest ih =>
+    intro ph hI hph
+    have _hadd := add_inv MI hlaw hI .Authority hph _ .Own [] (cut_read cut).1
+      (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) add
+    obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
+    obtain ⟨hs, hr⟩ := ih .Authority I1 le_rfl
+    exact ⟨SameHead.trans ⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩ hs, hr⟩
+  | full cut add =>
+    intro ph hI hph
+    have _hadd := add_inv MI hlaw hI .Authority hph _ .Own [] (cut_read cut).1
+      (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) add
+    exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩
+  | glueFull past stop_ glue =>
+    intro ph hI hph
+    obtain ⟨hs1, -⟩ := addresses_inv MI hlaw hI _ _ .Glue (by cases ph <;> simp_all [rank, pickPart]) glue
+    exact ⟨hs1, fun h => by cases h⟩
+  | tail past stop_ glue others =>
+    intro ph hI hph
+    obtain ⟨hs1, hI1⟩ := addresses_inv MI hlaw hI _ _ .Glue (by cases ph <;> simp_all [rank, pickPart]) glue
+    obtain ⟨hs2, hI2⟩ := addresses_inv MI hlaw (hI1 rfl) _ _ .NotGlue (by simp [rank, pickPart]) others
+    exact ⟨hs1.trans hs2, hI2⟩
 
 theorem referral_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
@@ -569,11 +463,11 @@ theorem referral_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (h : responder.resolve.Server.referral MI s rp z cut = ok (r, s', rp')) :
     rp'.rcode = responder.write.NOERROR ∧ rp'.aa = rp.aa ∧ rp'.blocked = rp.blocked ∧
       (r = .Ok () → Inv MI config held .Extra s' rp') := by
-  unfold responder.resolve.Server.referral at h
-  obtain ⟨rr, -, h⟩ := bind_eq_ok h
-  have hI' := hI.head responder.write.NOERROR rp.aa rp.blocked
-  obtain ⟨⟨e1, e2, e3⟩, hr⟩ := referral_loop_inv MI hlaw z rr.owner _ ph s _ 0#usize r s' rp' le_rfl hI' hph h
-  exact ⟨e1, e2, e3, hr⟩
+  cases (DnsEffect.Responder.Resolve.referral_effect MI s rp z cut r s' rp').mp h with
+  | mk read walk =>
+    have hI' := hI.head responder.write.NOERROR rp.aa rp.blocked
+    obtain ⟨⟨e1, e2, e3⟩, hr⟩ := referral_walk_inv MI hlaw walk ph hI' hph
+    exact ⟨e1, e2, e3, hr⟩
 
 /-! ## The rows the lookup finds -/
 
@@ -599,68 +493,31 @@ theorem dname_above_some (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     (h : responder.store.Server.dname_above MI s z x a = ok (some d)) :
     ∃ (hj : d.val < (recordRows MI s).length) (y : Dns.RR), DnameAboveSomeAt MI s z n d hj y := by
   have hg' := hg.toW MI none
-  obtain ⟨o, ho, -, hhit⟩ := scan_hit s.records_len.val
-    (responder.store.Server.dname_above_loop MI s z x a) none
-    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = z ∧ ((recordRows MI s)[j]'hj).kind = responder.store.DNAME ∧
-      Dns.Name.AtOrBelow n y.name ∧ ¬ Dns.Name.Equiv n y.name)
-    (fun j v => (∀ e, v = some e → e.val = j) ∧ ∃ hj : j < (recordRows MI s).length, ∃ y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = z ∧ ((recordRows MI s)[j]'hj).kind = responder.store.DNAME ∧
-      Dns.Name.AtOrBelow n y.name ∧ ¬ Dns.Name.Equiv n y.name)
-    (by
-      intro i hi
-      obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg' i hi
-      obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-      have hf := responder.store.Server.dname_above_loop.eq_1 MI s z x a i
-      have hlt : i < s.records_len := by simpa using hi
-      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
-      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.dname_above_loop MI s z x a) i
-        (records_room hi)
-      split at hf
-      · rename_i hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨b, hb, hbv⟩ := DnsResponderNames.strictly_below_rfc x oc a _ n y.name _ _ hv
-          hy.owner.1 hx (drop_of_nameAt oc hov hy.owner)
-        simp only [hoc, hb, bind_ok] at hf
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hf
-          right
-          refine ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
-          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-          exact absurd (hbv.mpr he) (by simp)
-        · simp only [↓reduceIte] at hf
-          left
-          have hP : ∃ hj : i.val < (recordRows MI s).length, ∃ y,
-              rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hj) = some y ∧
-              ((recordRows MI s)[i.val]'hj).zone = z ∧
-              ((recordRows MI s)[i.val]'hj).kind = responder.store.DNAME ∧
-              Dns.Name.AtOrBelow n y.name ∧ ¬ Dns.Name.Equiv n y.name :=
-            ⟨hil, y, hy.rr, ⟨hc.1, hc.2, hbv.mp rfl⟩⟩
-          exact ⟨hP, some i, hf, ⟨by simp, fun e he => by simp only [Option.some.injEq] at he; rw [he], hP⟩⟩
-      · rename_i hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc
-        right
-        refine ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, ⟨hz, hk, -⟩⟩
-        exact hc hz hk)
-    (by
-      intro i hi
-      have hf := responder.store.Server.dname_above_loop.eq_1 MI s z x a i
-      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
-      simp only [this, ↓reduceIte] at hf
-      exact hf)
-    (s.records_len.val + 1) 0#usize (by omega)
-  have ho' : responder.store.Server.dname_above MI s z x a = ok o := ho
-  rw [h, ok.injEq] at ho'; subst ho'
-  obtain ⟨j, _, hjl, _hr4⟩ := hhit (by simp); obtain ⟨hd, hj, y, _hr5⟩ := _hr4
-  obtain ⟨hy, hz, hk, _hr6⟩ := _hr5; obtain ⟨hb, hne⟩ := _hr6
-  have := hd d rfl
-  subst this
-  exact ⟨hj, y, {
-    in_records := hjl, rr_eq := hy, zone_eq := hz, kind_dname := hk, at_or_below := hb, ne_name := hne }⟩
+  rcases DnsEffect.Responder.Store.Scan.first
+      ((DnsEffect.Responder.Store.dname_above_effect MI s z x a (some d)).mp h) with
+    ⟨j, _hj⟩ | ⟨hsome, -⟩
+  swap
+  · cases hsome
+  obtain ⟨-, hjl, -, hhit⟩ := _hj
+  obtain ⟨hsome, hhit⟩ := hhit
+  cases hsome
+  cases hhit with
+  | mk read cond octets test =>
+    obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg' _ hjl
+    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+    rw [hrec, ok.injEq] at read
+    subst read
+    rw [hoc, ok.injEq] at octets
+    subst octets
+    obtain ⟨b, hb, hbv⟩ := DnsResponderNames.strictly_below_rfc x oc a _ n y.name _ _ hv
+      hy.owner.1 hx (drop_of_nameAt oc hov hy.owner)
+    rw [hb, ok.injEq] at test
+    subst test
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
+    obtain ⟨hab, hne⟩ := hbv.mp rfl
+    exact ⟨hil, y, {
+      in_records := hjl, rr_eq := hy.rr, zone_eq := cond.1, kind_dname := cond.2, at_or_below := hab,
+      ne_name := hne }⟩
 
 open DnsResponderStore in
 /-- `first_at` found row `c`: a row of zone `z` (of TYPE `k` when given)
@@ -683,101 +540,27 @@ theorem first_at_some (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     (h : responder.store.Server.first_at MI s z x a k = ok (some c)) :
     ∃ (hj : c.val < (recordRows MI s).length) (y : Dns.RR), FirstAtSomeAt MI s z k n c hj y := by
   have hg' := hg.toW MI none
-  obtain ⟨o, ho, -, hhit⟩ := scan_hit s.records_len.val
-    (responder.store.Server.first_at_loop MI s z x a k) none
-    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = z ∧ (∀ kk, k = some kk → ((recordRows MI s)[j]'hj).kind = kk) ∧
-      Dns.Name.Equiv y.name n)
-    (fun j v => (∀ e, v = some e → e.val = j) ∧ ∃ hj : j < (recordRows MI s).length, ∃ y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = z ∧ (∀ kk, k = some kk → ((recordRows MI s)[j]'hj).kind = kk) ∧
-      Dns.Name.Equiv y.name n)
-    (by
-      intro i hi
-      obtain ⟨hil, y, b, _hr3⟩ := owned_by_spec MI hlaw hg' i hi x a n rest hv hx
-      obtain ⟨hrec, hy, hown, hb⟩ := _hr3
-      have hf := responder.store.Server.first_at_loop.eq_1 MI s z x a k i
-      have hlt : i < s.records_len := by simpa using hi
-      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
-      rw [hf]
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hnext : ∃ i2 : Usize, i2.val = i.val + 1 ∧
-          (do let i3 ← i + 1#usize; responder.store.Server.first_at_loop MI s z x a k i3) =
-            responder.store.Server.first_at_loop MI s z x a k i2 :=
-        ⟨i1, by scalar_tac, by simp only [hi1, bind_ok]⟩
-      have hit : ∀ (hP : ∃ hj : i.val < (recordRows MI s).length, ∃ y,
-          rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hj) = some y ∧
-          ((recordRows MI s)[i.val]'hj).zone = z ∧
-          (∀ kk, k = some kk → ((recordRows MI s)[i.val]'hj).kind = kk) ∧ Dns.Name.Equiv y.name n),
-          (∃ v, (ok (some i) : Result (Option Usize)) = ok v ∧ v ≠ none ∧
-            ((∀ e, v = some e → e.val = i.val) ∧ ∃ hj : i.val < (recordRows MI s).length, ∃ y,
-              rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hj) = some y ∧
-              ((recordRows MI s)[i.val]'hj).zone = z ∧
-              (∀ kk, k = some kk → ((recordRows MI s)[i.val]'hj).kind = kk) ∧ Dns.Name.Equiv y.name n)) :=
-        fun hP => ⟨some i, rfl, by simp, ⟨fun e he => by simp only [Option.some.injEq] at he; rw [he], hP⟩⟩
-      by_cases hz : ((recordRows MI s)[i.val]'hil).zone = z
-      · rw [ite_t hz]
-        cases k with
-        | none =>
-          simp only [bind_ok, hown, Bool.true_and]
-          cases b
-          · right
-            refine ⟨?_, hnext⟩
-            rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
-            rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-            exact absurd (hb.mpr he) (by simp)
-          · left
-            have hP := (⟨hil, y, hy.rr, ⟨hz, by simp, hb.mp rfl⟩⟩ : ∃ hj : i.val < (recordRows MI s).length, ∃ y,
-              rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hj) = some y ∧
-              ((recordRows MI s)[i.val]'hj).zone = z ∧
-              (∀ kk, (none : Option U16) = some kk → ((recordRows MI s)[i.val]'hj).kind = kk) ∧
-              Dns.Name.Equiv y.name n)
-            exact ⟨hP, by simpa using hit hP⟩
-        | some kk =>
-          simp only [bind_ok, hown]
-          by_cases hk : ((recordRows MI s)[i.val]'hil).kind = kk
-          · simp only [show (((recordRows MI s)[i.val]'hil).kind = kk) = True from eq_true hk,
-              decide_true, Bool.true_and]
-            cases b
-            · right
-              refine ⟨?_, hnext⟩
-              rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
-              rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-              exact absurd (hb.mpr he) (by simp)
-            · left
-              have hP := (⟨hil, y, hy.rr, ⟨hz, by simp [hk], hb.mp rfl⟩⟩ : ∃ hj : i.val < (recordRows MI s).length,
-                ∃ y, rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hj) = some y ∧
-                ((recordRows MI s)[i.val]'hj).zone = z ∧
-                (∀ k2, some kk = some k2 → ((recordRows MI s)[i.val]'hj).kind = k2) ∧
-                Dns.Name.Equiv y.name n)
-              exact ⟨hP, by simpa using hit hP⟩
-          · simp only [show (((recordRows MI s)[i.val]'hil).kind = kk) = False from eq_false hk,
-              decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-            right
-            refine ⟨?_, hnext⟩
-            rintro ⟨h, y', -, ⟨-, hkk, -⟩⟩
-            exact hk (hkk kk rfl)
-      · rw [ite_f hz]
-        right
-        refine ⟨?_, hnext⟩
-        rintro ⟨h, y', -, ⟨hz', -⟩⟩
-        exact hz hz')
-    (by
-      intro i hi
-      rw [responder.store.Server.first_at_loop]
-      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
-      simp [this])
-    (s.records_len.val + 1) 0#usize (by omega)
-  have ho' : responder.store.Server.first_at MI s z x a k = ok o := ho
-  rw [h, ok.injEq] at ho'; subst ho'
-  obtain ⟨j, _, hjl, _hr1⟩ := hhit (by simp); obtain ⟨hd, hj, y, _hr2⟩ := _hr1
-  obtain ⟨hy, hz, hk, he⟩ := _hr2
-  have := hd c rfl
-  subst this
-  exact ⟨hj, y, {
-    in_records := hjl, rr_eq := hy, zone_eq := hz, kind_eq := hk, name_equiv := he }⟩
+  rcases DnsEffect.Responder.Store.Scan.first
+      ((DnsEffect.Responder.Store.first_at_effect MI s z x a k (some c)).mp h) with
+    ⟨j, _hj⟩ | ⟨hsome, -⟩
+  swap
+  · cases hsome
+  obtain ⟨-, hjl, -, hhit⟩ := _hj
+  obtain ⟨hsome, hhit⟩ := hhit
+  cases hsome
+  cases hhit with
+  | mk read zone type owned =>
+    obtain ⟨hil, y, b, _hr3⟩ := owned_by_spec MI hlaw hg' _ hjl x a n rest hv hx
+    obtain ⟨hrec, hy, hown, hb⟩ := _hr3
+    rw [hrec, ok.injEq] at read
+    subst read
+    rw [hown, ok.injEq] at owned
+    subst owned
+    refine ⟨hil, y, {
+      in_records := hjl, rr_eq := hy.rr, zone_eq := zone, kind_eq := fun kk hkk => ?_,
+      name_equiv := hb.mp rfl }⟩
+    subst hkk
+    simpa [DnsEffect.Responder.Store.kindMatch] using type
 
 
 end DnsResponderLookupBuilt

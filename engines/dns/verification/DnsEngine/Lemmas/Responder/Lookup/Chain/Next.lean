@@ -406,7 +406,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
         exact ⟨t, by simp, hce.symm⟩
     · intro h5' h255'
       obtain ⟨x, hx, hxs⟩ := hall j y hat
-      obtain ⟨⟨hxn, hxc, hxt, ⟨-, -⟩⟩, hxd⟩ := hxs
+      obtain ⟨⟨hxn, hxc, hxt, -⟩, hxd⟩ := hxs
       have hxd' : x.rdata.canon = .cname (Dns.Name.canon t) := by
         have : ({ y with «name» := m } : Dns.RR).rdata = .cname t := hyt
         rw [hxd, this]; rfl
@@ -416,7 +416,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
       exact .equiv t2 t (.cname x t2 hx hxcl hx5 hxr
         (.equiv m x.name (answerName_mono (hW.reach h5' h255') hAA) (eqv_symm hxn)) h5' h255') hct
     · obtain ⟨x, hx, hxs⟩ := hall j y hat
-      obtain ⟨⟨hxn, hxc, hxt, ⟨-, -⟩⟩, hxd⟩ := hxs
+      obtain ⟨⟨hxn, hxc, hxt, -⟩, hxd⟩ := hxs
       have hxd' : x.rdata.canon = .cname (Dns.Name.canon t) := by
         have : ({ y with «name» := m } : Dns.RR).rdata = .cname t := hyt
         rw [hxd, this]; rfl
@@ -438,8 +438,9 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
         rw [hxr] at hu
         cases hu
         exact hce.trans hct.symm
-  rcases hout with ⟨k, -, -, ⟨-, -, hw, hnx⟩⟩ | ⟨-, hnx⟩
-  · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
+  rcases hout with ⟨k, -, -, _hk⟩ | ⟨-, hnx⟩
+  · obtain ⟨-, -, hw, hnx⟩ := _hk
+    by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
     · obtain ⟨cn, -, hw'⟩ := hw hwo
       exact hwild _ cn hw'
     · exact absurd rfl ((hnx hwo).2 a l)
@@ -578,10 +579,12 @@ theorem answerName_visited {qn : Dns.Question} {full : Dns.Message} {V : List Dn
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
         ∃ v ∈ V, Dns.Name.Equiv v t)
     {n : Dns.Name} (han : Dns.AnswerName qn full.answer qn.qclass n) : ∃ v ∈ V, Dns.Name.Equiv v n := by
-  rcases answerName_cases han with hn | ⟨h5, h255, x, ⟨hx, hxc, hxt, ⟨t, hxd, htn⟩⟩⟩
+  rcases answerName_cases han with hn | ⟨h5, h255, x, _hx⟩
   · obtain ⟨v, hv, hvq⟩ := hqn
     exact ⟨v, hv, eqv_trans' hvq (eqv_symm hn)⟩
-  · obtain ⟨v, hv, hvt⟩ := hcn h5 h255 x hx hxc hxt t hxd
+  · obtain ⟨hx, hxc, hxt, _ht⟩ := _hx
+    obtain ⟨t, hxd, htn⟩ := _ht
+    obtain ⟨v, hv, hvt⟩ := hcn h5 h255 x hx hxc hxt t hxd
     exact ⟨v, hv, eqv_trans' hvt htn⟩
 
 /-- The names a completed walk visited: every name reached along the answer

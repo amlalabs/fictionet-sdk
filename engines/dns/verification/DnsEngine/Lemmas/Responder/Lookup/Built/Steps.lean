@@ -84,6 +84,40 @@ theorem stepOk_done (MI : responder.Memory M Z R B O S X) {config : responder.Co
     (h : Inv MI config held ph s rp) : StepOk MI config held s rp (.Ok .Done) :=
   ⟨fun _ => h.mono (by cases ph <;> simp [rank]), fun _ _ h => (by cases h)⟩
 
+theorem Keeps.zones_len {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    (h : Keeps MI k s s') : s'.zones_len = s.zones_len := by
+  obtain ⟨t, t2, rfl, -⟩ := h
+  rfl
+
+theorem stepOk_doneOr (MI : responder.Memory M Z R B O S X) {config : responder.Config} {held : List Dns.RR}
+    {ph : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    {r : core.result.Result Unit responder.resolve.Full} (h : r = .Ok () → Inv MI config held ph s rp) :
+    StepOk MI config held s rp (DnsEffect.Responder.Resolve.doneOr r) := by
+  cases r with
+  | Ok u => exact stepOk_done MI (h rfl)
+  | Err e => exact stepOk_err MI config held s rp ()
+
+/-- The walk of `add_once` adds zone row `d` to the answer unless it is
+there. -/
+theorem add_once_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    {d : Usize} (hd : d.val < s.records_len.val) {row : responder.RecordRow} {n : Usize}
+    {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d row n r s' rp') :
+    SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') := by
+  induction w with
+  | present lt read same => exact ⟨SameHead.refl _, fun _ => hI⟩
+  | next lt read same step rest ih => exact ih
+  | added past add =>
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h)
+      (addrRow_low _ (by simp [rank])) add
+    exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun _ => (_hadd.on_ok _ rfl).1⟩
+  | full past add =>
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h)
+      (addrRow_low _ (by simp [rank])) add
+    exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩
+
 /-- `add_once` adds zone row `d` to the answer unless it is there. -/
 theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
@@ -91,296 +125,61 @@ theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
     (h : responder.resolve.Server.add_once MI s rp d = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') := by
-  unfold responder.resolve.Server.add_once at h
-  obtain ⟨row, -, h⟩ := bind_eq_ok h
-  suffices H : ∀ m (n : Usize) r s' rp', rp.answers.val - n.val ≤ m →
-      responder.resolve.Server.add_once_loop MI s rp d row n = ok (r, s', rp') →
-      SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') from H _ 0#usize r s' rp' le_rfl h
-  intro m
-  induction m with
-  | zero =>
-    intro n r s' rp' hn h
-    rw [responder.resolve.Server.add_once_loop] at h
-    simp only [lt_false (by omega : rp.answers.val ≤ n.val), ↓reduceIte] at h
-    obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-    have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-    have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked; have hadd := _hadd.on_ok
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨⟨e1, e2, e3⟩, fun _ => (hadd _ (branch_cont hcf)).1⟩
-    · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-      obtain ⟨e, rfl⟩ := from_residual_err hr2
-      rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨⟨e1, e2, e3⟩, fun h => by cases h⟩
-  | succ m ih =>
-    intro n r s' rp' hn h
-    rw [responder.resolve.Server.add_once_loop] at h
-    split at h
-    · obtain ⟨r1, -, h⟩ := bind_eq_ok h
-      obtain ⟨b, -, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact ⟨SameHead.refl rp, fun _ => hI⟩
-      · obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
-        have := add_one_val hn1
-        exact ih n1 r s' rp' (by omega) h
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-      have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked; have hadd := _hadd.on_ok
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact ⟨⟨e1, e2, e3⟩, fun _ => (hadd _ (branch_cont hcf)).1⟩
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        obtain ⟨e, rfl⟩ := from_residual_err hr2
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact ⟨⟨e1, e2, e3⟩, fun h => by cases h⟩
+  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d r s' rp').mp h with
+  | mk read walk => exact add_once_walk_inv MI hlaw hI hd walk
 
-theorem node_loop0_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ : Usize) (qtype : U16) (fresh : Bool) :
-    ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (added : I32) (i : Usize) r s' rp',
-      s.records_len.val - i.val ≤ n → Inv MI config held .Answer s rp → z.val < s.zones_len.val →
-      responder.resolve.Server.node_loop0 MI s rp z at_ qtype fresh added i = ok (r, s', rp') →
-      StepOk MI config held s' rp' r := by
-  intro n
-  induction n with
-  | zero =>
-    intro s rp added i r s' rp' hn hI hz h
-    rw [responder.resolve.Server.node_loop0] at h
-    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte] at h
-    split at h
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_done MI (hn1 (branch_cont hcf)).1
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_res MI config held _ _ hr2
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_done MI (hn1 (branch_cont hcf))
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_res MI config held _ _ hr2
-  | succ n ih =>
-    intro s rp added i r s' rp' hn hI hz h
-    rw [responder.resolve.Server.node_loop0] at h
-    split at h
-    · rename_i hlt
-      have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, -, h⟩ := bind_eq_ok h
-      obtain ⟨b, -, h⟩ := bind_eq_ok h
-      split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
-        obtain ⟨st, -, h⟩ := bind_eq_ok h
-        obtain ⟨b1, -, h⟩ := bind_eq_ok h
-        split at h
-        · split at h
-          · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-              (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-            have hm1 := _hadd.moves; have hadd := _hadd.on_ok
-            obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-            split at h
-            · obtain ⟨a1, -, h⟩ := bind_eq_ok h
-              obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-              have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr11⟩ := hm1.keeps
-                                                          obtain ⟨-, -⟩ := _hr11; rfl
-              exact ih s1 rp1 a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega)
-                (hadd _ (branch_cont hcf)).1 (by rw [hzl]; exact hz) h
-            · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-              rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl, rfl⟩ := h
-              exact stepOk_res MI config held _ _ hr2
-          · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi h1
-            have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec h1
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-            split at h
-            · obtain ⟨a1, -, h⟩ := bind_eq_ok h
-              obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-              have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr10⟩ := hmv.keeps
-                                                          obtain ⟨-, -⟩ := _hr10; rfl
-              exact ih s1 rp1 a1 i1 r s' rp' (by rw [hmv.keeps.records_len]; omega)
-                (hadd (branch_cont hcf)) (by rw [hzl]; exact hz) h
-            · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-              rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl, rfl⟩ := h
-              exact stepOk_res MI config held _ _ hr2
-        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-          have := add_one_val hi1
-          exact ih s rp added i1 r s' rp' (by omega) hI hz h
-      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-        have := add_one_val hi1
-        exact ih s rp added i1 r s' rp' (by omega) hI hz h
-    · split at h
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf)).1
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf))
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
+/-- Zone row `i` that `node`'s walk takes is a zone row. -/
+theorem node_at_lt {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {z at_ : Usize} {qtype : U16} {i : Usize} {row : responder.RecordRow}
+    (cell : DnsEffect.Responder.Resolve.Node.At MI s z at_ qtype i row true) : i.val < s.records_len.val := by
+  cases cell with
+  | taken lt read selects taken octets view owner => exact lt
 
-theorem node_loop1_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ : Usize) (qtype : U16) (fresh : Bool) :
-    ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (added : I32) (i : Usize) r s' rp',
-      s.records_len.val - i.val ≤ n → Inv MI config held .Answer s rp → z.val < s.zones_len.val →
-      responder.resolve.Server.node_loop1 MI s rp z at_ qtype fresh added i = ok (r, s', rp') →
-      StepOk MI config held s' rp' r := by
-  intro n
-  induction n with
-  | zero =>
-    intro s rp added i r s' rp' hn hI hz h
-    rw [responder.resolve.Server.node_loop1] at h
-    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte] at h
-    split at h
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_done MI (hn1 (branch_cont hcf)).1
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_res MI config held _ _ hr2
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_done MI (hn1 (branch_cont hcf))
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_res MI config held _ _ hr2
-  | succ n ih =>
-    intro s rp added i r s' rp' hn hI hz h
-    rw [responder.resolve.Server.node_loop1] at h
-    split at h
-    · rename_i hlt
-      have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, -, h⟩ := bind_eq_ok h
-      obtain ⟨b, -, h⟩ := bind_eq_ok h
-      split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
-        obtain ⟨st, -, h⟩ := bind_eq_ok h
-        obtain ⟨b1, -, h⟩ := bind_eq_ok h
-        split at h
-        · split at h
-          · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-              (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-            have hm1 := _hadd.moves; have hadd := _hadd.on_ok
-            obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-            split at h
-            · obtain ⟨a1, -, h⟩ := bind_eq_ok h
-              obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-              have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr9⟩ := hm1.keeps
-                                                          obtain ⟨-, -⟩ := _hr9; rfl
-              exact ih s1 rp1 a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega)
-                (hadd _ (branch_cont hcf)).1 (by rw [hzl]; exact hz) h
-            · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-              rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl, rfl⟩ := h
-              exact stepOk_res MI config held _ _ hr2
-          · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi h1
-            have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec h1
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-            split at h
-            · obtain ⟨a1, -, h⟩ := bind_eq_ok h
-              obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-              have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr8⟩ := hmv.keeps
-                                                          obtain ⟨-, -⟩ := _hr8; rfl
-              exact ih s1 rp1 a1 i1 r s' rp' (by rw [hmv.keeps.records_len]; omega)
-                (hadd (branch_cont hcf)) (by rw [hzl]; exact hz) h
-            · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-              rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl, rfl⟩ := h
-              exact stepOk_res MI config held _ _ hr2
-        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-          have := add_one_val hi1
-          exact ih s rp added i1 r s' rp' (by omega) hI hz h
-      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-        have := add_one_val hi1
-        exact ih s rp added i1 r s' rp' (by omega) hI hz h
-    · split at h
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf)).1
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf))
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
+/-- Where `node` puts a zone row keeps the invariant. -/
+theorem node_put_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    {i : Usize} (hi : i.val < s.records_len.val) {fresh : Bool}
+    {r : core.result.Result Unit responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
+    {rp1 : responder.write.Reply} (put : DnsEffect.Responder.Resolve.Node.Put MI s rp i fresh r s1 rp1) :
+    (r = .Ok () → Inv MI config held .Answer s1 rp1) ∧ s1.zones_len = s.zones_len := by
+  cases put with
+  | add isFresh add =>
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi (fun a l h => by cases h)
+      (addrRow_low _ (by simp [rank])) add
+    exact ⟨fun _ => (_hadd.on_ok _ rfl).1, (Keeps.zones_len _hadd.moves.keeps)⟩
+  | addFull isFresh add =>
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi (fun a l h => by cases h)
+      (addrRow_low _ (by simp [rank])) add
+    exact ⟨fun h => (by cases h), (Keeps.zones_len _hadd.moves.keeps)⟩
+  | once notFresh once =>
+    obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi once
+    have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec once
+    exact ⟨hadd, (Keeps.zones_len hmv.keeps)⟩
+
+/-- The walk of `node` over the zone rows keeps the invariant. -/
+theorem node_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {fresh : Bool}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize}
+    {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    Inv MI config held .Answer s rp → z.val < s.zones_len.val → StepOk MI config held s' rp' r := by
+  induction w with
+  | pass cell step rest ih => exact ih
+  | put cell put count step rest ih =>
+    intro hI hz
+    obtain ⟨I1, hzl⟩ := node_put_inv MI hlaw hI (node_at_lt cell) put
+    exact ih (I1 rfl) (by rw [hzl]; exact hz)
+  | full cell put => intro _ _; exact stepOk_err MI config held _ _ ()
+  | nodata past neg =>
+    intro hI hz
+    obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
+    exact stepOk_doneOr MI (fun h => (hn1 h).1)
+  | answered past some addl =>
+    intro hI hz
+    obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI addl
+    exact stepOk_doneOr MI hn1
 
 theorem rdataFormat_cname (c : Nat) : Dns.rdataFormat 5 c = .cname := by
   unfold Dns.rdataFormat; simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname]
@@ -392,7 +191,7 @@ theorem cname_target {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow} {
     ∃ t : Dns.Name, y.rdata = .cname t ∧ t.Valid ∧ y.type.val = Dns.RRType.cname := by
   obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
   have h5 : y.type.val = 5 := by rw [hty, DnsResponderStore.fin16_val, hk]; exact DnsResponderStore.CNAME_val
-  have hfits := (DnsResponderStore.rowOk_rrFits hrow hlim).1.2.2.1
+  obtain ⟨-, -, hfits, -⟩ := (DnsResponderStore.rowOk_rrFits hrow hlim).1
   rw [h5, rdataFormat_cname] at hfits
   cases hr : y.rdata
   case cname t => rw [hr] at hfits; exact ⟨t, rfl, hfits, h5⟩
@@ -434,43 +233,28 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
-  unfold responder.resolve.Server.node at h
-  obtain ⟨bb, -, h⟩ := bind_eq_ok h
-  split at h
-  · obtain ⟨st, hst, h⟩ := bind_eq_ok h
-    obtain ⟨o, ho, h⟩ := bind_eq_ok h
-    split at h
-    · exact node_loop0_inv MI hlaw z at_ _ _ _ s rp 0#i32 0#usize r s' rp' le_rfl hI hz h
-    · rename_i c
-      obtain ⟨m, hmv, -, hmat⟩ := hn
-      obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
-      obtain ⟨hil, y, _hfas⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c ho
-      have hc := _hfas.in_records; have hy := _hfas.rr_eq; have hk := _hfas.kind_eq
-      obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      have _hadd := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-      have hm1 := _hadd.moves; have hadd := _hadd.on_ok
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-      split at h
-      · rename_i val
-        have hr1 := branch_cont hcf
-        obtain ⟨I1, hil', y', _hr7⟩ := hadd val hr1; obtain ⟨hy', hdl, hat⟩ := _hr7
-        obtain ⟨row, hrow, h⟩ := bind_eq_ok h
-        rw [hm1.keeps.record] at hrow
-        obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) c hc
-        rw [hrec, ok.injEq] at hrow; subst hrow
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        rw [hy, Option.some.injEq] at hy'; subst hy'
-        refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-        simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
-        obtain ⟨rfl, rfl⟩ := hal
-        exact ⟨I1, cname_next MI hlaw hI.good c val hil hc y hy (hk _ rfl) hdl hat⟩
-      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact stepOk_res MI config held _ _ hr2
-  · exact node_loop1_inv MI hlaw z at_ _ _ _ s rp 0#i32 0#usize r s' rp' le_rfl hI hz h
+  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
+  | @cname b st c d s1 rp1 row beside wanted view first add read =>
+    obtain ⟨m, hmv, -, hmat⟩ := hn
+    obtain ⟨rest, hrest⟩ := drop_of_at (hmat st view)
+    obtain ⟨hil, y, _hfas⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c first
+    have hc := _hfas.in_records; have hy := _hfas.rr_eq; have hk := _hfas.kind_eq
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h)
+      (addrRow_low _ (by simp [rank])) add
+    obtain ⟨I1, hil', y', _hr7⟩ := _hadd.on_ok d rfl; obtain ⟨hy', hdl, hat⟩ := _hr7
+    rw [_hadd.moves.keeps.record] at read
+    obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) c hc
+    rw [hrec, ok.injEq] at read
+    subst read
+    rw [hy, Option.some.injEq] at hy'
+    subst hy'
+    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+    obtain ⟨rfl, rfl⟩ := hal
+    exact ⟨I1, cname_next MI hlaw hI.good c _ hil hc y hy (hk _ rfl) hdl hat⟩
+  | cnameFull beside wanted view first add => exact stepOk_err MI config held _ _ ()
+  | noCname beside wanted view first walk => exact node_walk_inv MI hlaw walk hI hz
+  | data beside notWanted walk => exact node_walk_inv MI hlaw walk hI hz
 
 theorem nameIn_owner {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {a l : Usize} (h : NameIn MI s rp a l) :
@@ -483,142 +267,53 @@ theorem nameIn_owner {MI : responder.Memory M Z R B O S X} {s : responder.Server
     obtain ⟨rfl, rfl⟩ := he
     exact ⟨hv, hl, hat⟩⟩
 
-theorem wildcard_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool) :
-    ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
-      (added : I32) (i : Usize) r s' rp',
-      s.records_len.val - i.val ≤ n → Inv MI config held .Answer s rp → z.val < s.zones_len.val →
-      NameIn MI s rp at_ len → (∀ a l, next = some (a, l) → NameIn MI s rp a l) →
-      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp') →
-      StepOk MI config held s' rp' r := by
-  intro n
-  induction n with
-  | zero =>
-    intro s rp next added i r s' rp' hn hI hz hat hnext h
-    rw [responder.resolve.Server.wildcard_loop.eq_def] at h
-    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte] at h
-    split at h
-    · split at h
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf)).1
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
-      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-        obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_done MI (hn1 (branch_cont hcf))
-        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact stepOk_res MI config held _ _ hr2
-    · rename_i pp
-      obtain ⟨pa, pl⟩ := pp
-      have h' : core.result.Result.Ok (responder.resolve.Step.Next pa pl) = r ∧ s = s' ∧ rp = rp' := by
-        simpa using h
-      obtain ⟨rfl, rfl, rfl⟩ := h'
-      refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-      simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+/-- The walk of `wildcard` keeps the invariant; the CNAME target it goes on
+to follow is a name in the stage. -/
+theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype : U16} {cname : Bool}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {next : Option (Usize × Usize)}
+    {added : I32} {i : Usize} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
+    Inv MI config held .Answer s rp → z.val < s.zones_len.val → NameIn MI s rp at_ len →
+      (∀ a l, next = some (a, l) → NameIn MI s rp a l) → StepOk MI config held s' rp' r := by
+  induction w with
+  | pass cell step rest ih => exact ih
+  | @added s s1 s2 rp rp1 rp2 next added added1 i i1 d row res cell add count step rest ih =>
+    intro hI hz hat hnext
+    obtain ⟨hi, hrow⟩ := wild_at_read cell
+    obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) i hi
+    rw [hrec, ok.injEq] at hrow
+    subst hrow
+    obtain ⟨m, hown⟩ := nameIn_owner hat
+    have _hadd := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) add
+    have hm1 := _hadd.moves
+    obtain ⟨I1, hil, y, _hr5⟩ := _hadd.on_ok d rfl; obtain ⟨hy, hdl, hat1⟩ := _hr5
+    refine ih I1 (by rw [(Keeps.zones_len hm1.keeps)]; exact hz) (hat.moves hm1 hlaw) ?_
+    intro a l hal
+    unfold DnsEffect.Responder.Resolve.nextOf at hal
+    split at hal
+    · rename_i hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at hal
       obtain ⟨rfl, rfl⟩ := hal
-      exact ⟨hI, hnext _ _ rfl⟩
-  | succ n ih =>
-    intro s rp next added i r s' rp' hn hI hz hat hnext h
-    rw [responder.resolve.Server.wildcard_loop.eq_def] at h
-    split at h
-    · rename_i hlt
-      have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, hrow, h⟩ := bind_eq_ok h
-      obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) i hi
-      rw [hrec, ok.injEq] at hrow; subst hrow
-      obtain ⟨b, -, h⟩ := bind_eq_ok h
-      split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
-        obtain ⟨st, -, h⟩ := bind_eq_ok h
-        obtain ⟨b1, -, h⟩ := bind_eq_ok h
-        split at h
-        · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨m, hown⟩ := nameIn_owner hat
-          have _hadd := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) h1
-          have hm1 := _hadd.moves; have hadd := _hadd.on_ok
-          have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr6⟩ := hm1.keeps
-                                                      obtain ⟨-, -⟩ := _hr6; rfl
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-          split at h
-          · rename_i val
-            obtain ⟨I1, hil, y, _hr5⟩ := hadd val (branch_cont hcf); obtain ⟨hy, hdl, hat1⟩ := _hr5
-            obtain ⟨a1, -, h⟩ := bind_eq_ok h
-            obtain ⟨nx, hnx, h⟩ := bind_eq_ok h
-            obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-            have := add_one_val hi1
-            refine ih s1 rp1 nx a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega) I1
-              (by rw [hzl]; exact hz) (hat.moves hm1 hlaw) ?_ h
-            intro a l hal
-            split at hnx
-            · rename_i hc
-              simp only [ok.injEq] at hnx; subst hnx
-              simp only [Option.some.injEq, Prod.mk.injEq] at hal
-              obtain ⟨rfl, rfl⟩ := hal
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-              exact cname_next MI hlaw hI.good i val hil hi y hy hc.1.1 hdl hat1
-            · simp only [ok.injEq] at hnx; subst hnx
-              exact (hnext a l hal).moves hm1 hlaw
-          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact stepOk_res MI config held _ _ hr2
-        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-          have := add_one_val hi1
-          exact ih s rp next added i1 r s' rp' (by omega) hI hz hat hnext h
-      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-        have := add_one_val hi1
-        exact ih s rp next added i1 r s' rp' (by omega) hI hz hat hnext h
-    · split at h
-      · split at h
-        · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ h1
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact stepOk_done MI (hn1 (branch_cont hcf)).1
-          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact stepOk_res MI config held _ _ hr2
-        · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI h1
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact stepOk_done MI (hn1 (branch_cont hcf))
-          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            exact stepOk_res MI config held _ _ hr2
-      · rename_i pp
-        obtain ⟨pa, pl⟩ := pp
-        have h' : core.result.Result.Ok (responder.resolve.Step.Next pa pl) = r ∧ s = s' ∧ rp = rp' := by
-          simpa using h
-        obtain ⟨rfl, rfl, rfl⟩ := h'
-        refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-        simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
-        obtain ⟨rfl, rfl⟩ := hal
-        exact ⟨hI, hnext _ _ rfl⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      exact cname_next MI hlaw hI.good i d hil hi y hy hc.1.1 hdl hat1
+    · exact (hnext a l hal).moves hm1 hlaw
+  | full cell add => intro _ _ _ _; exact stepOk_err MI config held _ _ ()
+  | follow past =>
+    intro hI hz hat hnext
+    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+    obtain ⟨rfl, rfl⟩ := hal
+    exact ⟨hI, hnext _ _ rfl⟩
+  | nodata past neg =>
+    intro hI hz _ _
+    obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
+    exact stepOk_doneOr MI (fun h => (hn1 h).1)
+  | answered past some addl =>
+    intro hI hz _ _
+    obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI addl
+    exact stepOk_doneOr MI hn1
 
 /-! ## Staging names -/
 
@@ -684,23 +379,9 @@ theorem stage_again_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (h : responder.write.Server.stage_again MI s rp fr len = ok (o, s', rp')) :
     ∃ t, s' = { s with arenas := { s.arenas with stage := t } } ∧
       ((o = none ∧ rp' = rp) ∨ ∃ i : Usize, o = some rp.staged ∧ rp' = { rp with staged := i }) := by
-  obtain ⟨out, back, hm, _hr3⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr3
-  unfold responder.write.Server.stage_again at h
-  obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
-  rw [hm, ok.injEq, Prod.mk.injEq] at hm1
-  obtain ⟨rfl, rfl⟩ := hm1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨i, -, h⟩ := bind_eq_ok h
-  obtain ⟨i3, -, h⟩ := bind_eq_ok h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
-  · obtain ⟨out1, -, h⟩ := bind_eq_ok h
-    obtain ⟨i4, -, h⟩ := bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨_, rfl, Or.inr ⟨i4, rfl, rfl⟩⟩
+  cases (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len o s' rp').mp h with
+  | copied view source room copy grown => exact ⟨_, rfl, Or.inr ⟨_, rfl, rfl⟩⟩
+  | refused view below staged tooLong => exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 theorem stage_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (x : Slice U8) (fr len : Usize)
@@ -708,21 +389,9 @@ theorem stage_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (h : responder.write.Server.stage MI s rp x fr len = ok (o, s', rp')) :
     ∃ t, s' = { s with arenas := { s.arenas with stage := t } } ∧
       ((o = none ∧ rp' = rp) ∨ ∃ i : Usize, o = some rp.staged ∧ rp' = { rp with staged := i }) := by
-  obtain ⟨st, _, _, _hr2⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr2
-  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
-  have hstg : rp.staged.val ≤ st.length ∨ st.length < rp.staged.val := le_or_gt _ _
-  unfold responder.write.Server.stage at h
-  obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
-  obtain ⟨⟨b, out1⟩, hc1, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨i, -, h⟩ := bind_eq_ok h
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨_, rfl, Or.inr ⟨i, rfl, rfl⟩⟩
-  · simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  cases (DnsEffect.Responder.Write.stage_effect MI s rp x fr len o s' rp').mp h with
+  | copied view copy grown => exact ⟨_, rfl, Or.inr ⟨_, rfl, rfl⟩⟩
+  | refused view copy => exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 theorem reply_staged_self (rp : responder.write.Reply) : ({ rp with staged := rp.staged } : responder.write.Reply) = rp := rfl
 
@@ -760,47 +429,70 @@ theorem nxdomain_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (ask : responder.Ask) {r s' rp'}
     (h : responder.resolve.Server.nxdomain MI s rp z at_ len ask = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
-  unfold responder.resolve.Server.nxdomain at h
-  obtain ⟨st, -, h⟩ := bind_eq_ok h
-  obtain ⟨b, -, h⟩ := bind_eq_ok h
-  have tail : ∀ (rp0 : responder.write.Reply), Inv MI config held .Answer s rp0 → ∀ {r1 s1 rp1},
-      responder.resolve.Server.negative MI s rp0 z responder.write.NXDOMAIN = ok (r1, s1, rp1) →
-      ∀ {res}, (do
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok responder.resolve.Step.Done, s1, rp1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          do
-          let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            responder.resolve.Step (core.convert.FromSame responder.resolve.Full) residual
-          ok (r1, s1, rp1)) = ok res → StepOk MI config held res.2.1 res.2.2 res.1 := by
-    intro rp0 hI0 r1 s1 rp1 h1 res h
-    obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI0 (by simp [rank]) z hz _ h1
-    obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-    split at h
-    · rw [ok.injEq] at h; subst h
-      exact stepOk_done MI (hn1 (branch_cont hcf)).1
-    · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-      rw [ok.injEq] at h; subst h
-      exact stepOk_res MI config held _ _ hr2
-  split at h
-  · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    exact tail _ (hI.head rp.rcode rp.aa true) h1 h
-  · obtain ⟨b1, -, h⟩ := bind_eq_ok h
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
-    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      simp only [uncurry_apply_pair] at h
-      exact tail _ hI h1 h
+  cases (DnsEffect.Responder.Resolve.nxdomain_effect MI s rp z at_ len ask r s' rp').mp h with
+  | blocked view isBlocked neg =>
+    obtain ⟨-, hn1⟩ := negative_inv MI hlaw (hI.head rp.rcode rp.aa true) (by simp [rank]) z hz _ neg
+    exact stepOk_doneOr MI (fun h => (hn1 h).1)
+  | missing view notBlocked asks => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+  | negative view notBlocked never neg =>
+    obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
+    exact stepOk_doneOr MI (fun h => (hn1 h).1)
 
 theorem stage_le {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X} {L : Nat}
     (hL : StageLen MI s L) {n : Nat} (h : n ≤ L) :
     ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st → n ≤ st.length :=
   fun st hst => by rw [hL st hst]; exact h
+
+/-- What `closest` stages, the wildcard's name at the closest encloser,
+keeps: the invariant, the name in the stage, the zones; and the reply with
+the staged octets put back keeps the invariant too. -/
+structure ClosestStaged (MI : responder.Memory M Z R B O S X) (config : responder.Config)
+    (held : List Dns.RR) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (z at_ len : Usize)
+    (s2 : responder.Server M Z R B O S X) (rp2 : responder.write.Reply) : Prop where
+  inv : Inv MI config held .Answer s2 rp2
+  named : NameIn MI s2 rp2 at_ len
+  zone : z.val < s2.zones_len.val
+  back : { rp2 with staged := rp.staged } = rp
+  back_inv : Inv MI config held .Answer s2 rp
+
+theorem closest_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    {z at_ len : Usize} (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) {ancestor : Usize}
+    {s2 : responder.Server M Z R B O S X} {rp2 : responder.write.Reply}
+    (staged : DnsEffect.Responder.Resolve.Closest.Staged MI s rp ancestor true s2 rp2) :
+    ClosestStaged MI config held s rp z at_ len s2 rp2 := by
+  cases staged with
+  | @staged st e rest a a2 s1 s2 rp1 rp2 view nameEnd rest_ stage again =>
+    obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
+    obtain ⟨hm1, ho1, -⟩ := stage_len_moves MI hlaw s rp _ _ _ rp.staged.val le_rfl Ls hLs stage
+    have hsh1 := stage_shape MI hlaw s rp _ _ _ stage
+    have I1 := inv_staged hlaw hI hsh1 hm1
+      (fun a ha => stage_le hLs (by rw [(ho1 a ha).2.1]; exact (ho1 a ha).2.2))
+    have hL1 := hm1.keeps.stageLen hLs hlaw
+    obtain ⟨hm2, ho2, -⟩ := stage_again_moves MI hlaw s1 rp1 _ _ rp1.staged.val le_rfl Ls hL1 again
+    have hsh2 := stage_again_shape MI hlaw s1 rp1 _ _ again
+    have I2 := inv_staged hlaw I1 hsh2 hm2
+      (fun a ha => stage_le hL1 (by rw [(ho2 a ha).2.1]; exact (ho2 a ha).2.2))
+    have hn2 := (hn.moves hm1 hlaw).moves hm2 hlaw
+    have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
+    have hz2 : z.val < s2.zones_len.val := by rw [(Keeps.zones_len hm12.keeps)]; exact hz
+    obtain ⟨t1, hs1, hc1⟩ := hsh1
+    obtain ⟨t2, hs2, hc2⟩ := hsh2
+    have e : ({ rp2 with staged := rp.staged } : responder.write.Reply) = rp := by
+      rcases hc1 with ⟨-, e1⟩ | ⟨i1, -, e1⟩ <;> rcases hc2 with ⟨-, e2⟩ | ⟨i2, -, e2⟩ <;>
+        rw [e2, e1]
+    have es : s2 = { s with arenas := { s.arenas with stage := t2 } } := by rw [hs2, hs1]
+    have hm2' : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t2 } }
+        { rp with staged := rp.staged } := by
+      rw [← es]
+      exact Moves.of_keeps hm12.keeps le_rfl rfl rfl rfl rfl rfl (hm12.keeps.room (le_refl _))
+    have I3 := inv_restage hlaw hI t2 rp.staged hm2' (fun st hst => by
+      obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+      have hst' := _hba.stage_ref; have hstg := _hba.staged_le
+      rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)
+    rw [← es] at I3
+    exact { inv := I2, named := hn2, zone := hz2, back := e, back_inv := I3 }
 
 /-- `closest`: the wildcard below the closest encloser, or NXDOMAIN. -/
 theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -811,97 +503,30 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (h : responder.resolve.Server.closest MI s rp z nm ancestor ask = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
   obtain ⟨at_, len⟩ := nm
-  unfold responder.resolve.Server.closest at h
-  obtain ⟨st, -, h⟩ := bind_eq_ok h
-  obtain ⟨i, -, h⟩ := bind_eq_ok h
-  obtain ⟨rest, -, h⟩ := bind_eq_ok h
-  obtain ⟨x, -, h⟩ := bind_eq_ok h
-  obtain ⟨⟨o1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
-  obtain ⟨hm1, ho1, -⟩ := stage_len_moves MI hlaw s rp x _ _ rp.staged.val le_rfl Ls hLs h1
-  have hsh1 := stage_shape MI hlaw s rp x _ _ h1
-  have I1 := inv_staged hlaw hI hsh1 hm1 (fun a ha => stage_le hLs (by rw [(ho1 a ha).2.1]; exact (ho1 a ha).2.2))
-  have hL1 := hm1.keeps.stageLen hLs hlaw
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_err MI config held _ _ _
-  · obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
-    obtain ⟨hm2, ho2, -⟩ := stage_again_moves MI hlaw s1 rp1 _ _ rp1.staged.val le_rfl Ls hL1 h2
-    have hsh2 := stage_again_shape MI hlaw s1 rp1 _ _ h2
-    have I2 := inv_staged hlaw I1 hsh2 hm2 (fun a ha => stage_le hL1 (by rw [(ho2 a ha).2.1]; exact (ho2 a ha).2.2))
-    have hn2 := (hn.moves hm1 hlaw).moves hm2 hlaw
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact stepOk_err MI config held _ _ _
-    · obtain ⟨st2, -, h⟩ := bind_eq_ok h
-      obtain ⟨b2, -, h⟩ := bind_eq_ok h
-      have hz2 : z.val < s2.zones_len.val := by
-        obtain ⟨t, t2, rfl, _hr1⟩ := (hm1.trans (moves_mono hm2 hm1.staged)).keeps; obtain ⟨-, -⟩ := _hr1; exact hz
-      split at h
-      · unfold responder.resolve.Server.wildcard at h
-        obtain ⟨bb, -, h⟩ := bind_eq_ok h
-        exact wildcard_loop_inv MI hlaw z at_ len rp.staged rp2.qtype _ _ s2 rp2 none 0#i32 0#usize r s' rp'
-          le_rfl I2 hz2 hn2 (fun _ _ h => by cases h) h
-      · have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
-        obtain ⟨t1, hs1, hc1⟩ := hsh1
-        obtain ⟨t2, hs2, hc2⟩ := hsh2
-        have e : ({ rp2 with staged := rp.staged } : responder.write.Reply) = rp := by
-          rcases hc1 with ⟨-, e1⟩ | ⟨i1, -, e1⟩ <;> rcases hc2 with ⟨-, e2⟩ | ⟨i2, -, e2⟩ <;>
-            rw [e2, e1]
-        have es : s2 = { s with arenas := { s.arenas with stage := t2 } } := by rw [hs2, hs1]
-        rw [e] at h
-        have hm2' : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t2 } }
-            { rp with staged := rp.staged } := by
-          rw [← es]; exact {
-            keeps := hm12.keeps,
-            staged := le_rfl,
-            qname_len := rfl,
-            echo := rfl,
-            qtype := rfl,
-            qclass := rfl,
-            opt := rfl,
-            room := hm12.keeps.room (le_refl _) }
-        have I3 := inv_restage hlaw hI t2 rp.staged hm2' (fun st hst => by
-          obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
-          have hst' := _hba.stage_ref; have hstg := _hba.staged_le
-          rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)
-        rw [← es] at I3
-        exact nxdomain_inv MI hlaw I3 z at_ len hz2 ask h
+  cases (DnsEffect.Responder.Resolve.closest_effect MI s rp z at_ len ancestor ask r s' rp').mp h with
+  | full staged => exact stepOk_err MI config held _ _ ()
+  | wildcard staged view held wild =>
+    have cs := closest_staged MI hlaw hI hz hn staged
+    cases (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
+    | mk beside walk => exact wildcard_walk_inv MI hlaw walk cs.inv cs.zone cs.named (fun _ _ h => by cases h)
+  | nxdomain staged view notHeld nx =>
+    have cs := closest_staged MI hlaw hI hz hn staged
+    rw [cs.back] at nx
+    exact nxdomain_inv MI hlaw cs.back_inv z at_ len cs.zone ask nx
 
-theorem absent_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+/-- The walk of `absent` up the name's ancestors. -/
+theorem absent_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
-    (s : responder.Server M Z R B O S X) (z at_ len : Usize) (ask : responder.Ask)
-    (stage : Slice U8) (labels : Usize) (hz : z.val < s.zones_len.val) :
-    ∀ m (rp : responder.write.Reply) (j : Usize) r s' rp', labels.val + 1 - j.val ≤ m →
-      Inv MI config held .Answer s rp → NameIn MI s rp at_ len →
-      responder.resolve.Server.absent_loop MI s.zones_len s.records_len s.blocked_len s.octets_len s.config
-        s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections
-        s.scratch rp z at_ len ask stage labels j = ok (r, s', rp') →
-      StepOk MI config held s' rp' r := by
-  intro m
-  induction m with
-  | zero =>
-    intro rp j r s' rp' hn hI hat h
-    rw [responder.resolve.Server.absent_loop] at h
-    have : ¬ j ≤ labels := by scalar_tac
-    simp only [this, ↓reduceIte] at h
-    exact nxdomain_inv MI hlaw hI z at_ len hz ask h
-  | succ m ih =>
-    intro rp j r s' rp' hn hI hat h
-    rw [responder.resolve.Server.absent_loop] at h
-    split at h
-    · obtain ⟨anc, -, h⟩ := bind_eq_ok h
-      obtain ⟨b, -, h⟩ := bind_eq_ok h
-      split at h
-      · exact closest_inv MI hlaw hI z hz (at_, len) hat anc ask h
-      · obtain ⟨j1, hj1, h⟩ := bind_eq_ok h
-        have := add_one_val hj1
-        exact ih rp j1 r s' rp' (by omega) hI hat h
-    · exact nxdomain_inv MI hlaw hI z at_ len hz ask h
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    {z at_ len : Usize} (hz : z.val < s.zones_len.val) (hat : NameIn MI s rp at_ len) {ask : responder.Ask}
+    {st : Slice U8} {labels j : Usize} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (w : DnsEffect.Responder.Resolve.Absent.Walk MI s rp z at_ len ask st labels j r s' rp') :
+    StepOk MI config held s' rp' r := by
+  induction w with
+  | up le skip notHeld step rest ih => exact ih
+  | closest le skip held found => exact closest_inv MI hlaw hI z hz (at_, len) hat _ ask found
+  | none past nx => exact nxdomain_inv MI hlaw hI z at_ len hz ask nx
 
 /-- `absent`: the closest encloser's wildcard, or NXDOMAIN. -/
 theorem absent_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -910,10 +535,8 @@ theorem absent_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hat : NameIn MI s rp at_ len) (ask : responder.Ask)
     {r s' rp'} (h : responder.resolve.Server.absent MI s rp z at_ len ask = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
-  unfold responder.resolve.Server.absent at h
-  obtain ⟨st, -, h⟩ := bind_eq_ok h
-  obtain ⟨labels, -, h⟩ := bind_eq_ok h
-  exact absent_loop_inv MI hlaw s z at_ len ask st labels hz _ rp 1#usize r s' rp' le_rfl hI hat h
+  cases (DnsEffect.Responder.Resolve.absent_effect MI s rp z at_ len ask r s' rp').mp h with
+  | mk view count walk => exact absent_walk_inv MI hlaw hI hz hat walk
 
 
 end DnsResponderLookupBuilt

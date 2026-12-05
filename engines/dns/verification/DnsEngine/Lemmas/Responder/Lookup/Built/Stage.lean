@@ -1,4 +1,6 @@
 import DnsEngine.Lemmas.Responder.Lookup.Frame.Follow
+import DnsEngine.Effect.Responder.Write.Additional
+import DnsEngine.Effect.Responder.Write.Records
 
 /-! # The rows the zone lookup stages stand for RRs of the zones
 
@@ -178,30 +180,34 @@ theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   obtain ⟨b, out1, hc, _hr6⟩ := DnsResponderEcho.copy_spec x st fr len rp.staged
     (slice_len_le st) (slice_len_le x)
   obtain ⟨hiff, hb1, hb0⟩ := _hr6
-  unfold responder.write.Server.stage at h
-  obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
-  rw [hm, ok.injEq, Prod.mk.injEq] at hm1
-  obtain ⟨rfl, rfl⟩ := hm1
-  obtain ⟨⟨b, out1⟩, hc1, h⟩ := bind_eq_ok h
-  rw [hc, ok.injEq, Prod.mk.injEq] at hc1
-  obtain ⟨rfl, rfl⟩ := hc1
-  cases b
-  · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
+  cases (DnsEffect.Responder.Write.stage_effect MI s rp x fr len o s' rp').mp h with
+  | @refused out0 out' back0 view copy =>
+    rw [hm, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨e1, e2⟩ := view
+    subst e1 e2
+    rw [hc, ok.injEq, Prod.mk.injEq] at copy
+    obtain ⟨e3, e4⟩ := copy
+    subst e3 e4
     rw [hb0 rfl]
-    exact ⟨back st, st, rfl, ⟨hback st rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩⟩
-  · have hfit := hiff.mp rfl
-    simp only [uncurry_apply_pair, ↓reduceIte] at h
-    obtain ⟨i, hi, h⟩ := bind_eq_ok h
-    have hiv := DnsResponderStore.add_val hi
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨back st, st, rfl, ?_⟩
+    exact ⟨hback st rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+  | @copied out0 out' back0 i view copy grown =>
+    rw [hm, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨e1, e2⟩ := view
+    subst e1 e2
+    rw [hc, ok.injEq, Prod.mk.injEq] at copy
+    obtain ⟨e3, e4⟩ := copy
+    subst e3 e4
+    have hfit := hiff.mp rfl
     have hl1 : out1.length = st.length := by
       simp only [Slice.length]; rw [hb1 rfl]
       exact DnsResponderEcho.copied_length _ _ _ _ _ (by simpa [Slice.length] using hfit.1)
         (by simpa [Slice.length] using hfit.2)
-    refine ⟨back out1, out1, rfl, ⟨hback out1 hl1, hl1, Or.inr ⟨rfl, hfit.1, hfit.2, ⟨i, hiv, rfl, ?_⟩⟩⟩⟩
-    rw [hb1 rfl, hiv]
+    refine ⟨back out1, out1, rfl, ?_⟩
+    refine ⟨hback out1 hl1, hl1, Or.inr ?_⟩
+    refine ⟨rfl, hfit.1, hfit.2, ?_⟩
+    refine ⟨i, grown, rfl, ?_⟩
+    rw [hb1 rfl, grown]
     unfold DnsResponderEcho.copied
     have h1 : (st.val.take rp.staged.val).length = rp.staged.val := by
       simp only [List.length_take, Slice.length] at hstg ⊢; omega
@@ -209,6 +215,28 @@ theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       simp only [List.length_take, List.length_drop, Slice.length] at hfit ⊢; omega
     rw [List.take_append_of_le_length (by simp only [List.length_append]; omega)]
     rw [List.take_of_length_le (by simp only [List.length_append]; omega)]
+
+/-- `stage_octets` is `stage` of the octets arena. -/
+theorem stage_of_stage_octets {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {fr len : Usize} {oc : Slice U8}
+    (hoc : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref s.arenas.octets = ok oc)
+    {o : Option Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.write.Server.stage_octets MI s rp fr len = ok (o, s', rp')) :
+    responder.write.Server.stage MI s rp oc fr len = ok (o, s', rp') := by
+  apply (DnsEffect.Responder.Write.stage_effect MI s rp oc fr len o s' rp').mpr
+  cases (DnsEffect.Responder.Write.stage_octets_effect MI s rp fr len o s' rp').mp h with
+  | copied read view copy grown =>
+    rw [hoc, ok.injEq] at read; subst read; exact .copied view copy grown
+  | refused read view copy =>
+    rw [hoc, ok.injEq] at read; subst read; exact .refused view copy
+
+/-- What `stage_octets` keeps of the reply's head. -/
+theorem stage_octets_head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {fr len : Usize}
+    {o : Option Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.write.Server.stage_octets MI s rp fr len = ok (o, s', rp')) :
+    rp'.rcode = rp.rcode ∧ rp'.aa = rp.aa ∧ rp'.blocked = rp.blocked := by
+  cases (DnsEffect.Responder.Write.stage_octets_effect MI s rp fr len o s' rp').mp h <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- `stage_octets`: `stage` from the octets arena. -/
 theorem stage_octets_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -223,13 +251,8 @@ theorem stage_octets_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
       ((o = none ∧ rp' = rp ∧ st'.val.take rp.staged.val = st.val.take rp.staged.val) ∨
        (o = some rp.staged ∧ fr.val + len.val ≤ oc.length ∧ rp.staged.val + len.val ≤ st.length ∧
         ∃ i : Usize, i.val = rp.staged.val + len.val ∧ rp' = { rp with staged := i } ∧
-        st'.val.take i.val = st.val.take rp.staged.val ++ (oc.val.drop fr.val).take len.val)) := by
-  unfold responder.write.Server.stage_octets at h
-  obtain ⟨x, hx, h⟩ := bind_eq_ok h
-  rw [hoc, ok.injEq] at hx; subst hx
-  have h' : responder.write.Server.stage MI s rp oc fr len = ok (o, s', rp') := by
-    unfold responder.write.Server.stage; exact h
-  exact stage_prefix MI hlaw s rp oc fr len st hst hstg h'
+        st'.val.take i.val = st.val.take rp.staged.val ++ (oc.val.drop fr.val).take len.val)) :=
+  stage_prefix MI hlaw s rp oc fr len st hst hstg (stage_of_stage_octets hoc h)
 
 /-! ## Putting a row -/
 
@@ -244,43 +267,29 @@ theorem put_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
         MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok (rows.set n rec)) := by
   obtain ⟨rows', back, hm, _hr5⟩ := hlaw.sections s.arenas.sections; obtain ⟨hr, hback⟩ := _hr5
   rw [hrows, ok.injEq] at hr; subst hr
-  unfold responder.write.Server.put at h
-  obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
-  rw [hm, ok.injEq, Prod.mk.injEq] at hm1
-  obtain ⟨rfl, rfl⟩ := hm1
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+  cases (DnsEffect.Responder.Write.put_effect MI s n rec b s').mp h with
+  | @outside rows0 back0 view out =>
+    rw [hm, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨e1, e2⟩ := view
+    subst e1 e2
     exact ⟨back rows, rfl, fun hb => by cases hb⟩
-  · obtain ⟨rows1, hu, h⟩ := bind_eq_ok h
-    obtain ⟨hlt, rfl⟩ := update_ok hu
-    rw [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨back (rows.set n rec), rfl, fun _ => ⟨hlt,
+  | @stored rows0 back0 view inside =>
+    rw [hm, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨e1, e2⟩ := view
+    subst e1 e2
+    exact ⟨back (rows.set n rec), rfl, fun _ => ⟨inside,
       hback _ (by simp [Slice.set, Slice.setAtNat, Slice.length])⟩⟩
 
 theorem optN_le (rp : responder.write.Reply) : optN rp ≤ 1 := by unfold optN; split <;> omega
 
 theorem additional_val (rp : responder.write.Reply) {i : Usize}
-    (h : responder.write.Reply.additional rp = ok i) : i.val = optN rp + rp.glue.val + rp.extra.val := by
-  unfold responder.write.Reply.additional at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok h
-  have e1 := DnsResponderStore.add_val hb
-  have e2 := DnsResponderStore.add_val h
-  have : o.val = optN rp := by
-    unfold optN; split at ho <;> rename_i hopt <;> simp only [ok.injEq] at ho <;> subst ho <;> simp [hopt]
-  omega
+    (h : responder.write.Reply.additional rp = ok i) : i.val = optN rp + rp.glue.val + rp.extra.val :=
+  (DnsEffect.Responder.Write.additional_effect rp i).mp h
 
 theorem records_val (rp : responder.write.Reply) {i : Usize} (h : responder.write.Reply.records rp = ok i) :
     i.val = rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val := by
-  unfold responder.write.Reply.records at h
-  obtain ⟨a, ha, h⟩ := bind_eq_ok h
-  obtain ⟨c, hc, h⟩ := bind_eq_ok h
-  have := DnsResponderStore.add_val ha
-  have := additional_val rp hc
-  have := DnsResponderStore.add_val h
+  obtain ⟨a, ha, hi⟩ := (DnsEffect.Responder.Write.records_effect rp i).mp h
+  have := additional_val rp ha
   omega
 
 /-- Where `push` puts a record of `part`: after the rows of the sections up
@@ -324,72 +333,26 @@ theorem push_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val + 1 ≤ rows.length ∧
         ∃ n : Usize, n.val = posOf part rp ∧
           MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok (rows.set n rec)) := by
-  unfold responder.resolve.Server.push at h
-  obtain ⟨opt, hopt, h⟩ := bind_eq_ok h
-  obtain ⟨sec, hsec, h⟩ := bind_eq_ok h
-  rw [hrows, ok.injEq] at hsec; subst hsec
-  obtain ⟨i, hi, h⟩ := bind_eq_ok h
-  obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-  obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
-  obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
-  have hiv := records_val rp hi
-  have hi1v := DnsResponderStore.add_val hi1
-  have hi3v := DnsResponderStore.add_val hi3
-  have hoptv : opt.val = optN rp := by
-    unfold optN; split at hopt <;> rename_i ho <;> simp only [ok.injEq] at hopt <;> subst hopt <;>
-      simp [ho]
-  have hi2v : i2.val = 1 - optN rp := by
-    have := DnsResponderStore.sub_val hi2
-    have := optN_le rp
-    have h1 : (1#usize : Usize).val = 1 := rfl
-    rw [← hoptv]; omega
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨s.arenas.sections, rfl, Or.inl ⟨⟨(), rfl⟩, rfl⟩⟩
-  rename_i hroom
-  have hroom' : i3.val ≤ rows.length := by
-    simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hroom; exact hroom
-  have hol := optN_le rp
-  obtain ⟨n, hn, h⟩ := bind_eq_ok h
-  have hnv : n.val = posOf part rp := by
-    cases part <;> simp only [posOf] at hn ⊢
-    · simp only [ok.injEq] at hn; rw [hn]
-    · exact DnsResponderStore.add_val hn
-    · obtain ⟨a, ha, hn⟩ := bind_eq_ok hn
-      obtain ⟨b, hb, hn⟩ := bind_eq_ok hn
-      have := DnsResponderStore.add_val ha
-      have := DnsResponderStore.add_val hb
-      have := DnsResponderStore.add_val hn
-      omega
-    · obtain ⟨a, ha, hn⟩ := bind_eq_ok hn
-      obtain ⟨b, hb, hn⟩ := bind_eq_ok hn
-      obtain ⟨c, hc, hn⟩ := bind_eq_ok hn
-      have := DnsResponderStore.add_val ha
-      have := DnsResponderStore.add_val hb
-      have := DnsResponderStore.add_val hc
-      have := DnsResponderStore.add_val hn
-      omega
-  obtain ⟨⟨b, s1⟩, hput, h⟩ := bind_eq_ok h
-  obtain ⟨t2, rfl, hput'⟩ := put_rows MI hlaw s n rec rows hrows hput
-  simp only [uncurry_apply_pair] at h
-  by_cases hbt : b = true
-  · subst hbt
+  cases (DnsEffect.Responder.Resolve.push_effect s rp part rec r s' rp').mp h with
+  | full view fits over => exact ⟨s.arenas.sections, rfl, Or.inl ⟨⟨(), rfl⟩, rfl⟩⟩
+  | refused view room at_ put =>
+    obtain ⟨t2, rfl, -⟩ := put_rows MI hlaw s _ rec rows hrows put
+    exact ⟨t2, rfl, Or.inl ⟨⟨(), rfl⟩, rfl⟩⟩
+  | @pushed rows0 n s1 rp1 view room at_ put grown =>
+    rw [hrows, ok.injEq] at view
+    subst view
+    obtain ⟨t2, rfl, hput'⟩ := put_rows MI hlaw s n rec rows hrows put
     obtain ⟨hnl, hrows'⟩ := hput' rfl
-    simp only [↓reduceIte] at h
-    have hpos : posOf part rp < rows.length := by rw [← hnv]; exact hnl
+    have hopt : DnsEffect.Responder.Resolve.optRow rp = optN rp := rfl
+    have hslot : DnsEffect.Responder.Resolve.slot rp part = posOf part rp := by cases part <;> rfl
+    have hpos : posOf part rp < rows.length := by rw [← hslot, ← at_]; exact hnl
     have hcnt : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val + 1 ≤
         rows.length := by
-      have h1 : (1#usize : Usize).val = 1 := rfl
+      simp only [DnsEffect.Responder.Resolve.needed, hopt] at room
       omega
-    cases part <;> simp only at h <;>
-    · obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
-      rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨t2, rfl, Or.inr ⟨rfl, i4, DnsResponderStore.add_val hi4, ⟨rfl, hpos, hcnt, ⟨n, hnv, hrows'⟩⟩⟩⟩
-  · simp only [hbt, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨t2, rfl, Or.inl ⟨⟨(), rfl⟩, rfl⟩⟩
+    refine ⟨t2, rfl, Or.inr ⟨rfl, ?_⟩⟩
+    cases grown <;> rename_i i count <;> refine ⟨i, count, rfl, ?_⟩ <;> refine ⟨hpos, hcnt, ?_⟩ <;>
+      exact ⟨n, by rw [at_, hslot], hrows'⟩
 
 theorem optN_bump (part : responder.resolve.Part) (rp : responder.write.Reply) (i : Usize) :
     optN (bump part rp i) = optN rp := by cases part <;> rfl
@@ -582,9 +545,11 @@ theorem push_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
   have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   obtain ⟨t2, rfl, hcase⟩ := push_spec MI hlaw s rp part rec rows hrows h
-  rcases hcase with ⟨⟨e, rfl⟩, rfl⟩ | ⟨rfl, i, hi, ⟨rfl, hpos, hcnt', ⟨n, hn, hrows'⟩⟩⟩
+  rcases hcase with ⟨⟨e, rfl⟩, rfl⟩ | ⟨rfl, i, hi, _hpush⟩
   · exact {
       staged := rfl, rcode := rfl, aa := rfl, blocked := rfl, built_ok := fun hr => by cases hr }
+  obtain ⟨rfl, hpos, hcnt', _hrow⟩ := _hpush
+  obtain ⟨n, hn, hrows'⟩ := _hrow
   have hfl : ∀ q : responder.write.Reply, (bump part rp i).rcode = rp.rcode ∧ (bump part rp i).aa = rp.aa ∧
       (bump part rp i).blocked = rp.blocked := fun _ => by cases part <;> exact ⟨rfl, rfl, rfl⟩
   obtain ⟨h1, h2, h3⟩ := hfl rp
@@ -698,6 +663,17 @@ theorem held_of_row (MI : responder.Memory M Z R B O S X) (s : responder.Server 
   simp only [dataOf, List.mem_filterMap]
   exact ⟨_, List.getElem_mem hj, hy⟩
 
+/-- What the naming of the owner keeps of the reply's head. -/
+theorem named_head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {row : responder.RecordRow} {owner : responder.resolve.Owner}
+    {o : Option (Usize × Usize)} {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    (named : DnsEffect.Responder.Resolve.Add.Named MI s rp row owner o s1 rp1) :
+    rp1.rcode = rp.rcode ∧ rp1.aa = rp.aa ∧ rp1.blocked = rp.blocked := by
+  cases named with
+  | own stage end_ => exact stage_octets_head stage
+  | ownFull stage => exact stage_octets_head stage
+  | staged end_ => exact ⟨rfl, rfl, rfl⟩
+
 /-- `add` stages zone row `i` (its owner, or the staged name `m` it is
 given) and puts its record at the end of `part`; or it ends with `Full`.
 The record stands for the row's RR with that owner, and the RDATA it staged
@@ -724,13 +700,9 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   obtain ⟨oc, hoc, hov⟩ := DnsResponderStore.octets_ok MI hlaw s
   have hoc' : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref s.arenas.octets = ok oc := hoc
   have hlim : s.octets_len.val ≤ (octetsOf MI s).length := hg.sizes.octets
-  have hheld := held_of_row MI s i.val hil hrow.rr
   have hb0 := hb
   obtain ⟨st, rows, _hba⟩ := hb
-  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le
-  unfold responder.resolve.Server.add at h
-  obtain ⟨row', hrow', h⟩ := bind_eq_ok h
-  rw [hrec, ok.injEq] at hrow'; subst hrow'
+  have hst := _hba.stage_ref; have hstg := _hba.staged_le
   have hseg : ∀ fr len : Usize, wireOf ((oc.val.drop fr.val).take len.val) =
       Dns.slice (octetsOf MI s) fr.val len.val := fun fr len => by rw [hov, wireOf_seg]
   have hstl : (st.val.take rp.staged.val).length = rp.staged.val := by
@@ -745,157 +717,114 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
       (x = { y with «name» := ownerName owner y.name m }) →
       dd.val + ((recordRows MI s)[i.val]'hil).data_len.val = rp2.staged.val →
       ∀ {r3 s3 rp3}, responder.resolve.Server.push MI s2 rp2 part rec = ok (r3, s3, rp3) →
-      ∀ {res}, (do
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok dd, s3, rp3)
-          | core.ops.control_flow.ControlFlow.Break residual => do
-            let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame responder.resolve.Full) residual
-            ok (r1, s3, rp3)) = ok res →
-      res.2.2.rcode = rp2.rcode ∧ res.2.2.aa = rp2.aa ∧ res.2.2.blocked = rp2.blocked ∧
-      ∀ d, res.1 = .Ok d → ∃ (hil : i.val < (recordRows MI s).length) (y' : Dns.RR),
+      rp3.rcode = rp2.rcode ∧ rp3.aa = rp2.aa ∧ rp3.blocked = rp2.blocked ∧
+      ∀ d, DnsEffect.Responder.Resolve.withData r3 dd = .Ok d →
+        ∃ (hil : i.val < (recordRows MI s).length) (y' : Dns.RR),
         rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hil) = some y' ∧
-        Built MI res.2.1 res.2.2 (L.add part { y' with «name» := ownerName owner y'.name m }) ∧
-        d.val + ((recordRows MI s)[i.val]'hil).data_len.val = res.2.2.staged.val ∧
-        ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref res.2.1.arenas.stage = ok st →
-          Dns.Wire.At (wireOf (st.val.take res.2.2.staged.val)) d.val (Dns.flatRData y'.rdata) := by
-    intro s2 rp2 x rec dd P D st2 hb2 hst2 hP hdd hD hx hxe hdl r3 s3 rp3 h3 res hres
+        Built MI s3 rp3 (L.add part { y' with «name» := ownerName owner y'.name m }) ∧
+        d.val + ((recordRows MI s)[i.val]'hil).data_len.val = rp3.staged.val ∧
+        ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s3.arenas.stage = ok st →
+          Dns.Wire.At (wireOf (st.val.take rp3.staged.val)) d.val (Dns.flatRData y'.rdata) := by
+    intro s2 rp2 x rec dd P D st2 hb2 hst2 hP hdd hD hx hxe hdl r3 s3 rp3 h3
     have hx2 : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s2.arenas.stage = ok st →
         RowFlat (st.val.take rp2.staged.val) rec x := by
       intro st' h'; rw [hst2, ok.injEq] at h'; subst h'; rw [hP]; exact hx
     have _hpb := push_built MI hlaw s2 rp2 L part rec x hb2 hopen hx2 h3
-    have e1 := _hpb.staged; have e2 := _hpb.rcode; have e3 := _hpb.aa; have e4 := _hpb.blocked; have hpush := _hpb.built_ok
-    obtain ⟨cf, hcf, hres⟩ := bind_eq_ok hres
-    split at hres
-    · rw [ok.injEq] at hres; subst hres
-      have hr3 := branch_cont hcf
-      refine ⟨e2, e3, e4, fun d hd => ?_⟩
-      simp only [core.result.Result.Ok.injEq] at hd; subst hd
-      refine ⟨hil, y, hrow.rr, ⟨hxe ▸ hpush hr3, by rw [e1]; exact hdl, fun st' h' => ?_⟩⟩
+    refine ⟨_hpb.rcode, _hpb.aa, _hpb.blocked, fun d hd => ?_⟩
+    cases r3 with
+    | Err u => simp [DnsEffect.Responder.Resolve.withData] at hd
+    | Ok u =>
+      simp only [DnsEffect.Responder.Resolve.withData, core.result.Result.Ok.injEq] at hd
+      subst hd
+      refine ⟨hil, y, hrow.rr, ?_⟩
+      refine ⟨hxe ▸ _hpb.built_ok rfl, by rw [_hpb.staged]; exact hdl, fun st' h' => ?_⟩
       have hs3 : s3.arenas.stage = s2.arenas.stage := by
         obtain ⟨_, rows0, _hba2⟩ := hb2
         have hrows0 := _hba2.sections_ref
         obtain ⟨t2, rfl, -⟩ := push_spec MI hlaw s2 rp2 part rec _ hrows0 h3
         rfl
       rw [hs3, hst2, ok.injEq] at h'; subst h'
-      rw [e1, hP, hdd]
+      rw [_hpb.staged, hP, hdd]
       have := at_mid P D []
       rwa [List.append_nil, hD] at this
-    · obtain ⟨r1, hr1, hres⟩ := bind_eq_ok hres
-      obtain ⟨e, rfl⟩ := from_residual_err hr1
-      rw [ok.injEq] at hres; subst hres
-      exact ⟨e2, e3, e4, fun d hd => by cases hd⟩
   have hoD : (Dns.flatRData y.rdata) = Dns.slice (octetsOf MI s) ((recordRows MI s)[i.val]'hil).data.val
       ((recordRows MI s)[i.val]'hil).data_len.val := hrow.flat.symm
-  have hdlen : (Dns.flatRData y.rdata).length = ((recordRows MI s)[i.val]'hil).data_len.val := by
-    have := congrArg List.length hrow.flat
-    have hd := hrow.data
-    simp only [Dns.slice, List.length_take, List.length_drop] at this
-    omega
-  cases owner with
-  | Own =>
-    obtain ⟨⟨o1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨t1, st1, hs1, _hr3⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h1
-    obtain ⟨ht1, hl1, hc1⟩ := _hr3
-    subst hs1
-    rcases hc1 with ⟨ho1, hrp1, -⟩ | ⟨ho1, hfit1, hroom1, ⟨i1, hi1, hrp1, hP1⟩⟩
-    · subst ho1; rw [hrp1] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨hr, -, hrp⟩ := h
-      subst hr hrp
-      exact ⟨rfl, rfl, rfl, fun d hd => by cases hd⟩
-    subst ho1 hrp1
-    simp only at h
-    obtain ⟨e1, he1, h⟩ := bind_eq_ok h
-    obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨t2, st2, hs2, _hr2⟩ := stage_octets_prefix MI hlaw
-      { s with arenas := { s.arenas with stage := t1 } } { rp with staged := i1 } _ _ st1 ht1
-      (by rw [hl1, hi1]; exact hroom1) oc hoc' h2
-    obtain ⟨ht2, hl2, hc2⟩ := _hr2
-    subst hs2
-    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, ⟨i2, hi2, hrp2, hP2⟩⟩
-    · subst ho2; rw [hrp2] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨hr, -, hrp⟩ := h
-      subst hr hrp
-      exact ⟨rfl, rfl, rfl, fun d hd => by cases hd⟩
-    subst ho2 hrp2
-    simp only at h
-    obtain ⟨e2, he2, h⟩ := bind_eq_ok h
-    obtain ⟨⟨r3, s3, rp3⟩, h3, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    have hb1 := built_grow MI hb0 t1 st st1 hst ht1 hl1 i1 _ hP1 (by rw [hi1]; exact hroom1)
-    have hb2 := built_grow MI hb1 t2 st1 st2 ht1 ht2 hl2 i2 _ hP2 (by rw [hi2]; exact hroom2)
-    simp only at hb2
-    have hP : st2.val.take i2.val = (st.val.take rp.staged.val ++
-        (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
-          ((recordRows MI s)[i.val]'hil).owner_len.val) ++
-        (oc.val.drop ((recordRows MI s)[i.val]'hil).data.val).take
-          ((recordRows MI s)[i.val]'hil).data_len.val := by
-      rw [hP2]; rw [hP1]
-    have hown' : Dns.Wire.At (wireOf (st.val.take rp.staged.val ++
-        (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
-          ((recordRows MI s)[i.val]'hil).owner_len.val)) rp.staged.val y.name.flat := by
-      have := at_mid (st.val.take rp.staged.val) ((oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
-          ((recordRows MI s)[i.val]'hil).owner_len.val) []
-      obtain ⟨-, -, -, hown_slice⟩ := hrow.owner
-      rw [List.append_nil, hseg, hown_slice, hstl] at this
-      exact this
-    have he1v := DnsResponderStore.add_val he1
-    have he2v := DnsResponderStore.add_val he2
-    have hlen1 : (st.val.take rp.staged.val ++
-        (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
-          ((recordRows MI s)[i.val]'hil).owner_len.val).length = i1.val := by
-      rw [List.length_append, hstl, List.length_take, List.length_drop, hi1]
-      simp only [Slice.length] at hfit1; omega
-    have hx := rowFlat_staged hrow hlim _ y.name rp.staged.val hrow.owner.1 hown' _
-      (hseg _ _)
-      ({ responder.write.EMPTY with
-         «name».wire.start := rp.staged, «name».wire.«end» := e1,
-         kind := ((recordRows MI s)[i.val]'hil).kind,
-         «class» := ((recordRows MI s)[i.val]'hil).«class»,
-         ttl := ((recordRows MI s)[i.val]'hil).ttl, data.start := i1, data.«end» := e2 })
-      rfl rfl rfl rfl (by show e1.val = _; rw [he1v, hrow.owner.2.1]) (by show i1.val = _; rw [hlen1])
-      (by show e2.val = _; rw [he2v, hlen1])
-    exact finish _ _ y _ _ _ _ st2 hb2 ht2 hP hlen1.symm (by rw [hseg, ← hoD]) hx rfl
-      (by show i1.val + _ = i2.val; rw [hi2]) h3 h
-  | Staged a l =>
-    obtain ⟨hmv, hml, hmat⟩ := hown a l rfl
-    obtain ⟨e1, he1, h⟩ := bind_eq_ok h
-    obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨t2, st2, hs2, _hr1⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h2
-    obtain ⟨ht2, hl2, hc2⟩ := _hr1
-    subst hs2
-    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, ⟨i2, hi2, hrp2, hP2⟩⟩
-    · subst ho2; rw [hrp2] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨hr, -, hrp⟩ := h
-      subst hr hrp
-      exact ⟨rfl, rfl, rfl, fun d hd => by cases hd⟩
-    subst ho2 hrp2
-    simp only at h
-    obtain ⟨e2, he2, h⟩ := bind_eq_ok h
-    obtain ⟨⟨r3, s3, rp3⟩, h3, h⟩ := bind_eq_ok h
-    simp only [uncurry_apply_pair] at h
-    have hb2 := built_grow MI hb0 t2 st st2 hst ht2 hl2 i2 _ hP2 (by rw [hi2]; exact hroom2)
-    have he1v := DnsResponderStore.add_val he1
-    have he2v := DnsResponderStore.add_val he2
-    have hx := rowFlat_staged hrow hlim _ m a.val hmv (hmat st hst) _
-      (hseg _ _)
-      ({ responder.write.EMPTY with
-         «name».wire.start := a, «name».wire.«end» := e1,
-         kind := ((recordRows MI s)[i.val]'hil).kind,
-         «class» := ((recordRows MI s)[i.val]'hil).«class»,
-         ttl := ((recordRows MI s)[i.val]'hil).ttl, data.start := rp.staged, data.«end» := e2 })
-      rfl rfl rfl rfl (by show e1.val = _; rw [he1v, hml]) (by show rp.staged.val = _; rw [hstl])
-      (by show e2.val = _; rw [he2v, hstl])
-    exact finish _ _ _ _ _ _ _ st2 hb2 ht2 hP2 hstl.symm (by rw [hseg, ← hoD]) hx rfl
-      (by show rp.staged.val + _ = i2.val; rw [hi2]) h3 h
+  cases (DnsEffect.Responder.Resolve.add_effect MI s rp part i owner r s' rp').mp h with
+  | noOwner read named =>
+    obtain ⟨e1, e2, e3⟩ := named_head named
+    exact ⟨e1, e2, e3, fun d hd => by cases hd⟩
+  | noData read named stage =>
+    obtain ⟨e1, e2, e3⟩ := named_head named
+    obtain ⟨f1, f2, f3⟩ := stage_octets_head stage
+    exact ⟨f1.trans e1, f2.trans e2, f3.trans e3, fun d hd => by cases hd⟩
+  | pushed read named stage dataEnd built push =>
+    rw [hrec, ok.injEq] at read
+    subst read
+    cases named with
+    | own stage1 end_ =>
+      obtain ⟨t1, st1, hs1, _hr3⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' stage1
+      obtain ⟨ht1, hl1, hc1⟩ := _hr3
+      subst hs1
+      rcases hc1 with ⟨ho1, -, -⟩ | ⟨ho1, hfit1, hroom1, _hr4⟩
+      · cases ho1
+      obtain ⟨i1, hi1, hrp1, hP1⟩ := _hr4
+      cases ho1
+      subst hrp1
+      obtain ⟨t2, st2, hs2, _hr2⟩ := stage_octets_prefix MI hlaw
+        { s with arenas := { s.arenas with stage := t1 } } { rp with staged := i1 } _ _ st1 ht1
+        (by rw [hl1, hi1]; exact hroom1) oc hoc' stage
+      obtain ⟨ht2, hl2, hc2⟩ := _hr2
+      subst hs2
+      rcases hc2 with ⟨ho2, -, -⟩ | ⟨ho2, hfit2, hroom2, _hr5⟩
+      · cases ho2
+      obtain ⟨i2, hi2, hrp2, hP2⟩ := _hr5
+      cases ho2
+      subst hrp2
+      have hb1 := built_grow MI hb0 t1 st st1 hst ht1 hl1 i1 _ hP1 (by rw [hi1]; exact hroom1)
+      have hb2 := built_grow MI hb1 t2 st1 st2 ht1 ht2 hl2 i2 _ hP2 (by rw [hi2]; exact hroom2)
+      simp only at hb2
+      have hP : st2.val.take i2.val = (st.val.take rp.staged.val ++
+          (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
+            ((recordRows MI s)[i.val]'hil).owner_len.val) ++
+          (oc.val.drop ((recordRows MI s)[i.val]'hil).data.val).take
+            ((recordRows MI s)[i.val]'hil).data_len.val := by
+        rw [hP2]; rw [hP1]
+      have hown' : Dns.Wire.At (wireOf (st.val.take rp.staged.val ++
+          (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
+            ((recordRows MI s)[i.val]'hil).owner_len.val)) rp.staged.val y.name.flat := by
+        have := at_mid (st.val.take rp.staged.val) ((oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
+            ((recordRows MI s)[i.val]'hil).owner_len.val) []
+        obtain ⟨-, -, -, hown_slice⟩ := hrow.owner
+        rw [List.append_nil, hseg, hown_slice, hstl] at this
+        exact this
+      have hlen1 : (st.val.take rp.staged.val ++
+          (oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
+            ((recordRows MI s)[i.val]'hil).owner_len.val).length = i1.val := by
+        rw [List.length_append, hstl, List.length_take, List.length_drop, hi1]
+        simp only [Slice.length] at hfit1; omega
+      have hx := rowFlat_staged hrow hlim _ y.name rp.staged.val hrow.owner.1 hown' _ (hseg _ _) _
+        built.kind built.class_ built.ttl (by rw [built.name_start])
+        (by rw [built.name_end, end_, hrow.owner.2.1]) (by rw [built.data_start, hlen1])
+        (by rw [built.data_end, dataEnd, hlen1])
+      exact finish _ _ y _ _ _ _ st2 hb2 ht2 hP hlen1.symm (by rw [hseg, ← hoD]) hx rfl
+        (by show i1.val + _ = i2.val; rw [hi2]) push
+    | staged end_ =>
+      obtain ⟨hmv, hml, hmat⟩ := hown _ _ rfl
+      obtain ⟨t2, st2, hs2, _hr1⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' stage
+      obtain ⟨ht2, hl2, hc2⟩ := _hr1
+      subst hs2
+      rcases hc2 with ⟨ho2, -, -⟩ | ⟨ho2, hfit2, hroom2, _hr6⟩
+      · cases ho2
+      obtain ⟨i2, hi2, hrp2, hP2⟩ := _hr6
+      cases ho2
+      subst hrp2
+      have hb2 := built_grow MI hb0 t2 st st2 hst ht2 hl2 i2 _ hP2 (by rw [hi2]; exact hroom2)
+      have hx := rowFlat_staged hrow hlim _ m _ hmv (hmat st hst) _ (hseg _ _) _
+        built.kind built.class_ built.ttl (by rw [built.name_start])
+        (by rw [built.name_end, end_, hml]) (by rw [built.data_start, hstl])
+        (by rw [built.data_end, dataEnd, hstl])
+      exact finish _ _ _ _ _ _ _ st2 hb2 ht2 hP2 hstl.symm (by rw [hseg, ← hoD]) hx rfl
+        (by show rp.staged.val + _ = i2.val; rw [hi2]) push
 
 
 end DnsResponderLookupBuilt

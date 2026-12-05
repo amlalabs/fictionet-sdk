@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Store
+import DnsEngine.Effect.Responder.Write.Rcodes
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
@@ -16,9 +17,9 @@ section Walk
 
 variable (MI : responder.Memory M Z R B O S X)
 
-theorem noerror_val : responder.write.NOERROR.val = 0 := by unfold responder.write.NOERROR; rfl
-theorem nxdomain_val : responder.write.NXDOMAIN.val = 3 := by unfold responder.write.NXDOMAIN; rfl
-theorem yxdomain_val : responder.write.YXDOMAIN.val = 6 := by unfold responder.write.YXDOMAIN; rfl
+theorem noerror_val : responder.write.NOERROR.val = 0 := DnsEffect.Responder.Write.NOERROR_val
+theorem nxdomain_val : responder.write.NXDOMAIN.val = 3 := DnsEffect.Responder.Write.NXDOMAIN_val
+theorem yxdomain_val : responder.write.YXDOMAIN.val = 6 := DnsEffect.Responder.Write.YXDOMAIN_val
 
 theorem inz_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns.Message} {qn : Dns.Question}
     {zd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {v w : Dns.Name} (h : InZ Zs q qn zd v)
@@ -443,7 +444,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
           · right; left; rw [hfr, h, nxdomain_val]; rfl
           · obtain ⟨notCname, notAny⟩ := hW.later_qtype hf
             exact Or.inr (Or.inr (Or.inl ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, ⟨h39, hcl, m, ⟨answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx), hb, hne, ⟨t2, ht2, hsub⟩⟩⟩⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨by rw [hfr, h]; unfold responder.write.SERVFAIL Dns.Rcode.servFail; rfl,
+          · exact Or.inr (Or.inr (Or.inr ⟨by rw [hfr, h, DnsEffect.Responder.Write.SERVFAIL_val]; rfl,
               by rw [hfa]; exact cycle⟩))
         exact settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
           (by rw [hfaa]; exact haa hf)

@@ -65,7 +65,7 @@ theorem WalkInv.loopOut (hlaw : DnsResponderArena.MemoryLawful MI)
 
 theorem ne_noerror {rc : U16} (h : rc.val ≠ 0) : rc ≠ responder.write.NOERROR := fun e => h (by rw [e, noerror_val])
 
-theorem servfail_val : responder.write.SERVFAIL.val = 2 := by unfold responder.write.SERVFAIL; rfl
+theorem servfail_val : responder.write.SERVFAIL.val = 2 := DnsEffect.Responder.Write.SERVFAIL_val
 
 /-- At a name ≡ a cut of served zone `zd` (DS question, `zd` of its class),
 the branch `one_name` takes: a zone is found, and `ds_zone` answers from `zd`,
@@ -223,7 +223,7 @@ theorem done_loop (hlaw : DnsResponderArena.MemoryLawful MI) (hW : WalkInv MI co
     (fun _ _ _ => ne_noerror (by show responder.write.SERVFAIL.val ≠ 0; rw [servfail_val]; decide))
   intro full hfa hfr hfaa zd hin
   exact nameRules_congr (eqv_symm hmv) (settled_rules (hW.hZ MI) (hW.settled v hv) zd (inz_congr hin hmv)
-    (fun y hy => by rw [hfa, hLA]; exact hy) (Or.inr (Or.inr (Or.inr ⟨by rw [hfr]; unfold responder.write.SERVFAIL Dns.Rcode.servFail; rfl,
+    (fun y hy => by rw [hfa, hLA]; exact hy) (Or.inr (Or.inr (Or.inr ⟨by rw [hfr]; show responder.write.SERVFAIL.val = _; rw [servfail_val]; rfl,
       by rw [hfa]; exact cycle⟩)))
     (by rw [hfaa]; exact (hW.later hf).1))
 
