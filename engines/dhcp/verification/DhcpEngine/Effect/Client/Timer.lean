@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Client_broadcast_tried
+import DhcpEngine.Effect.Result
 import DhcpEngine.Effect.Client.TimerAfterExpiry
 
 /-! # `Client::timer`, the one place proofs read it
@@ -63,3 +64,128 @@ theorem timer_eq (c : Client B M V D W S OFFERS OUT)
     · simp [reached_eq, hx]
 
 end DhcpClientTimers
+
+namespace DhcpClientStart
+
+section Moved_9289
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- A start, a choice or a give-up that `Client.timer` names is the one
+`Client.timer_after_expiry` names, with no lease under check. -/
+theorem timer_ordinary (c : Client B M V D W S OFFERS OUT) (t : Timer)
+    (h : Client.timer asRef cl inst c = ok (some t)) (ht : t = .Start ∨ t = .Choose ∨ t = .GiveUp) :
+    c.candidate = none ∧ ∃ b2 b1, Client.timer_after_expiry asRef cl inst c false b2 b1 =
+      ok (some t) := by
+  unfold Client.timer at h
+  obtain ⟨⟨b, b2, b1⟩, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+  simp only [uncurry_apply_pair] at h
+  cases b with
+  | true =>
+    rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at h
+    subst h
+    rcases ht with h | h | h <;> cases h
+  | false =>
+    rw [ite_eq_right (by simp)] at h
+    cases hc : c.candidate with
+    | none =>
+      rw [hc] at h
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      refine ⟨rfl, b2, b1, ?_⟩
+      have hself : { c with candidate := (none : Option (Lease B)) } = c := by
+        rw [← hc]
+      rw [hself] at h
+      exact h
+    | some l =>
+      rw [hc] at h
+      simp only [reached_eq, bind_ok, uncurry_apply_pair] at h
+      split at h
+      · rw [Result.ok.injEq, Option.some.injEq] at h
+        subst h
+        rcases ht with h | h | h <;> cases h
+      · have hself : { c with candidate := some l } = c := by rw [← hc]
+        rw [hself] at h
+        have := (timer_after_expiry_spec asRef cl inst c true b2 b1 t h ht).1
+        cases this
+
+end Moved_9289
+
+end DhcpClientStart
+
+namespace DhcpClientStageRenew
+
+section Moved_4556
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- The lease facts `Client.timer` reads. -/
+structure LeaseRead (c : Client B M V D W S OFFERS OUT) (expired t2 t1 : Bool) : Prop where
+  none_case : c.lease = none → expired = false ∧ t2 = false ∧ t1 = false
+  some_case : ∀ l, c.lease = some l →
+    expired = reachedB c.now l.expires ∧ t2 = reachedB c.now l.t2 ∧ t1 = reachedB c.now l.t1
+
+/-- `Client.timer` reads the lease, then (unless it expired) the lease under
+check, then hands the rest to `Client.timer_after_expiry`. -/
+theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
+    (h : Client.timer asRef cl inst c = ok r) :
+    ∃ expired t2 t1, LeaseRead c expired t2 t1 ∧
+      (expired = true → r = some .Expire) ∧
+      (expired = false →
+        (∀ l, c.candidate = some l → reachedB c.now l.expires = true → r = some .CandidateExpire) ∧
+        (∀ l, c.candidate = some l → reachedB c.now l.expires = false →
+          Client.timer_after_expiry asRef cl inst c true t2 t1 = ok r) ∧
+        (c.candidate = none → Client.timer_after_expiry asRef cl inst c false t2 t1 = ok r)) := by
+  unfold Client.timer at h
+  obtain ⟨⟨expired, t2, t1⟩, hlt, h⟩ := DhcpEffect.bind_eq_ok.mp h
+  simp only [uncurry_apply_pair] at h
+  have hread : LeaseRead c expired t2 t1 := by
+    constructor
+    · intro hl
+      rw [hl] at hlt
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hlt
+      exact ⟨hlt.1.symm, hlt.2.1.symm, hlt.2.2.symm⟩
+    · intro l hl
+      rw [hl] at hlt
+      simp only [reached_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hlt
+      exact ⟨hlt.1.symm, hlt.2.1.symm, hlt.2.2.symm⟩
+  refine ⟨expired, t2, t1, ⟨hread, ?_, ?_⟩⟩
+  · intro he
+    subst he
+    simp only [↓reduceIte, Result.ok.injEq] at h
+    exact h.symm
+  · intro he
+    subst he
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨⟨o, cand, cexp⟩, hct, h⟩ := DhcpEffect.bind_eq_ok.mp h
+    simp only [uncurry_apply_pair] at h
+    refine ⟨?_, ?_, ?_⟩
+    · intro l hc hx
+      rw [hc] at hct
+      simp only [reached_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hct
+      obtain ⟨-, -, rfl⟩ := hct
+      simp only [hx, ↓reduceIte, Result.ok.injEq] at h
+      exact h.symm
+    · intro l hc hx
+      rw [hc] at hct
+      simp only [reached_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hct
+      obtain ⟨rfl, rfl, rfl⟩ := hct
+      simp only [hx, Bool.false_eq_true, ↓reduceIte] at h
+      rw [show ({ c with candidate := some l } : Client B M V D W S OFFERS OUT) = c by
+        rw [← hc]] at h
+      exact h
+    · intro hc
+      rw [hc] at hct
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hct
+      obtain ⟨rfl, rfl, rfl⟩ := hct
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      rw [show ({ c with candidate := none } : Client B M V D W S OFFERS OUT) = c by
+        rw [← hc]] at h
+      exact h
+
+end Moved_4556
+
+end DhcpClientStageRenew

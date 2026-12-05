@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Renew.Code
+import DhcpEngine.Effect.Client.FireTimer
 
 /-! # A stage that is one step
 
@@ -89,23 +90,7 @@ theorem fire_begin (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : T
     (ht : Client.timer asRef cl inst c = ok (some t))
     (h : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
     Client.begin_renewal asRef cl inst EInst c entropy rb = ok c₁ := by
-  unfold Client.fire at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  rw [ht] at ho
-  obtain rfl := (ok_inj ho).symm
-  obtain ⟨⟨o1, address⟩, hl, h⟩ := bind_eq_ok _ _ _ h
-  rw [uncurry_apply_pair] at h
-  have ho1 : o1 = c.lease := by
-    cases hc : c.lease <;> rw [hc] at hl <;> simp only [Result.ok.injEq, Prod.mk.injEq] at hl <;>
-      exact hl.1.symm
-  rw [with_lease_self c o1 ho1] at h
-  rcases ht0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · obtain ⟨c', hb, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact hb
-  · obtain ⟨c', hb, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact hb
+  exact DhcpClientStart.fire_begin asRef cl inst EInst entropy c c₁ t rb ht0 ht h
 
 /-- `Client.fire` on a due retransmission, with room for its output, is
 `Client.retry`. -/
@@ -114,25 +99,8 @@ theorem fire_retry (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
     Client.output_room asRef cl inst c = ok true ∧
       Client.retry asRef cl inst EInst c entropy = ok c₁ := by
-  unfold Client.fire at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  rw [ht] at ho
-  obtain rfl := (ok_inj ho).symm
-  obtain ⟨⟨o1, address⟩, hl, h⟩ := bind_eq_ok _ _ _ h
-  rw [uncurry_apply_pair] at h
-  have ho1 : o1 = c.lease := by
-    cases hc : c.lease <;> rw [hc] at hl <;> simp only [Result.ok.injEq, Prod.mk.injEq] at hl <;>
-      exact hl.1.symm
-  rw [with_lease_self c o1 ho1] at h
-  unfold Client.fire_ordinary at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok _ _ _ h
-  cases b with
-  | false => simp at h
-  | true =>
-    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-    obtain ⟨c', hr, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨hb, hr⟩
+  rw [DhcpClientStart.fire_retry_ordinary asRef cl inst EInst entropy c ht] at h
+  exact DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ .Retry h
 
 /-- A configuration `sound` accepts names only a host address as its known
 server. -/

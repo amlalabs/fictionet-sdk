@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Client_broadcast_tried
+import DhcpEngine.Effect.Result
 
 /-! # `Client::broadcast_tried`, the one place proofs read it
 

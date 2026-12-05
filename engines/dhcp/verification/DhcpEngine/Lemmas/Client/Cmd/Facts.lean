@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Cmd.Code
+import DhcpEngine.Effect.Client.OutputRoom
 
 /-! # Facts the probe and command stages share
 
@@ -53,22 +54,7 @@ theorem sound_known (config : ClientConfig) (out : Usize) (h : sound config out 
 theorem room_of_ok (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
     xs.length + 6 ≤ OUT.val := by
-  unfold Client.output_room at h
-  by_cases hge : OUT ≥ 6#usize
-  · have hge' : 6 ≤ OUT.val := by
-      have := (UScalar.le_equiv _ _).1 hge
-      simpa using this
-    simp only [hge, ↓reduceIte] at h
-    obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec c.outputs xs hq
-    rw [hn, bind_ok] at h
-    obtain ⟨r, hr, hrv⟩ :=
-      Library.ok_of_spec (Usize.sub_spec (x := OUT) (y := 6#usize) (by scalar_tac))
-    rw [hr, bind_ok, Result.ok.injEq, decide_eq_true_eq] at h
-    have hle := (UScalar.le_equiv _ _).1 h
-    have h6 : (6#usize).val = 6 := rfl
-    omega
-  · simp only [hge, ↓reduceIte, Result.ok.injEq] at h
-    cases h
+  exact DhcpEffect.output_room_room asRef cl inst hq h
 
 /-- No timer is due for a client with no lease, no lease under check, not
 collecting offers, whose retransmission moment (if any) is ahead. -/

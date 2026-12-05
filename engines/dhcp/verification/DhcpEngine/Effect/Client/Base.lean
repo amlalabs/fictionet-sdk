@@ -1,4 +1,5 @@
 import FictionetEngineDhcp
+import DhcpEngine.Effect.Client.OutputRoom
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Address
 import DhcpEngine.Effect.Values.Times
@@ -159,18 +160,9 @@ theorem output_room_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs)
-    (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val) :
+    (_hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val) :
     Client.output_room asRef cl inst self = ok true := by
-  unfold Client.output_room
-  have hge : OUT ≥ 6#usize := (UScalar.le_equiv _ _).2 (by simpa using hOUT)
-  simp only [hge, ↓reduceIte]
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec self.outputs xs hq
-  rw [hn, bind_ok]
-  obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (Usize.sub_spec (x := OUT) (y := 6#usize) (by scalar_tac))
-  rw [hr, bind_ok]
-  have h6 : (6#usize).val = 6 := rfl
-  have hle : n ≤ r := (UScalar.le_equiv _ _).2 (by omega)
-  simp [hle]
+  exact DhcpEffect.output_room_of_room asRef cl inst hq hlen
 
 theorem push_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)

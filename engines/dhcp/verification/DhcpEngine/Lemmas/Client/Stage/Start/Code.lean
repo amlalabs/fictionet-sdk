@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Timer
 
 /-! # `Client.start`, read as the client it leaves
@@ -31,27 +32,14 @@ started: the entropy source's word at the client's index, and one word
 drawn. -/
 theorem select_xid_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c'))
-    (hl : c.last_xid = none) (he : c.entropy_index.val < 2 ^ 63) :
+    (hl : c.last_xid = none) (_he : c.entropy_index.val < 2 ^ 63) :
     ∃ ei : U64, EInst.word entropy c.entropy_index = ok x ∧
       ei.val = c.entropy_index.val + 1 ∧
       c' = { c with last_xid := some x, entropy_index := ei } := by
-  unfold Client.select_xid Client.transaction_sequence at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  have hon : o = none := by
-    cases hp : c.config.transaction_identifiers <;>
-      simp only [hp, hl, Result.ok.injEq] at ho <;> exact ho.symm
-  subst hon
-  obtain ⟨⟨c2, w⟩, hw, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨w', hw', hw2⟩ := bind_eq_ok _ _ _ hw
-  simp only [Result.ok.injEq, Prod.mk.injEq] at hw2
-  obtain ⟨rfl, rfl⟩ := hw2
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec
-    (U64.add_spec (x := c.entropy_index) (y := 1#u64) (by scalar_tac))
-  rw [hi, bind_ok] at h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨i, hw', by simpa using hiv, rfl⟩
+  obtain ⟨ei, e, hei, hx⟩ := DhcpEffect.select_xid_reads asRef cl inst EInst h
+  rcases hx with ⟨-, hw⟩ | ⟨-, prev, hp, -⟩
+  · exact ⟨ei, hw, hei, e⟩
+  · rw [hl] at hp; cases hp
 
 /-- `Client.new_transaction` from a client that has picked no 'xid' since
 it started: the word at the client's index is the new 'xid', the request
@@ -64,12 +52,10 @@ theorem new_transaction_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFE
       c' = { c with
         xid := w, last_xid := some w, entropy_index := ei, tries := 1#u64,
         request_at := c.now } := by
-  unfold Client.new_transaction at h
-  obtain ⟨⟨x, c2⟩, hs, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨ei, hw, hei, rfl⟩ := select_xid_fresh_spec asRef cl inst EInst entropy c c2 x hs hl he
-  simp only [uncurry_apply_pair] at h
-  simp only [Result.ok.injEq] at h
-  exact ⟨x, ei, hw, ⟨hei, h.symm⟩⟩
+  cases (DhcpEffect.new_transaction_effect asRef cl inst EInst c entropy c').mp h with
+  | @run x c2 hs =>
+    obtain ⟨ei, hw, hei, rfl⟩ := select_xid_fresh_spec asRef cl inst EInst entropy c c2 x hs hl he
+    exact ⟨x, ei, hw, ⟨hei, rfl⟩⟩
 
 /-- `draw` answering `ok` read a bounded word, clamped to the bound. -/
 theorem draw_ok_spec (entropy : E) (index upper j : U64)

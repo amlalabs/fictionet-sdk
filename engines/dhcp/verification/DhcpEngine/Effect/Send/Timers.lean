@@ -2,6 +2,7 @@ import DhcpEngine.Effect.Send.Defs
 import DhcpEngine.Effect.Client.ClearOffers
 import DhcpEngine.Effect.Client.Restart
 import DhcpEngine.Effect.Client.ScheduleRetry
+import DhcpEngine.Effect.Client.TransactionSequence
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -553,19 +554,6 @@ theorem restart_decline_delay_should
 
 /-- The identity map on 32-bit random words satisfies `Dhcp.XidMapMust` (RFC 2131 §4.1). -/
 theorem xidMap_id_must : Dhcp.XidMapMust id := fun _ _ h => h
-
-/-- Exact behavior of `Client.transaction_sequence`. -/
-theorem transaction_sequence_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    Client.transaction_sequence coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-      ok (match self.config.transaction_identifiers with
-          | .Sequential => self.last_xid
-          | .Random | .Reuse => none) := by
-  unfold Client.transaction_sequence
-  cases self.config.transaction_identifiers <;> rfl
 
 /-- Result of `Client.new_transaction`: selects a fresh or sequential `xid` and
 resets the retry state. -/

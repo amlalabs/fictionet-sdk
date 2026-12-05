@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Frame
+import DhcpEngine.Effect.Client.OutputRoom
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -59,23 +60,10 @@ theorem room_facts (c : Client B M V D W S OFFERS OUT) (hq : QueueProofs.Holds c
   | false => simp at h
   | true =>
     simp only [↓reduceIte] at h
-    have hor := hb
-    unfold Client.output_room at hb
-    by_cases hge : OUT ≥ 6#usize
-    · simp only [hge, ↓reduceIte] at hb
-      obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec c.outputs _ hq
-      rw [hn, bind_ok] at hb
-      obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (Usize.sub_spec (x := OUT) (y := 6#usize) (by scalar_tac))
-      rw [hr, bind_ok] at hb
-      have hle : n ≤ r := by simpa using hb
-      have hle' := (UScalar.le_equiv _ _).1 hle
-      have h6 : (6#usize).val = 6 := rfl
-      have hge' := (UScalar.le_equiv _ _).1 hge
-      refine ⟨by omega, hor, fun hp => ?_⟩
-      rw [hp] at h
-      have := (UScalar.lt_equiv _ _).1 (by simpa using h)
-      exact this
-    · simp [hge] at hb
+    have hroom := DhcpEffect.output_room_room asRef cl inst hq hb
+    refine ⟨hroom, hb, fun hp => ?_⟩
+    rw [hp] at h
+    exact (UScalar.lt_equiv _ _).1 (by simpa using h)
 
 /-- What every receive stage starts from: the invariant, a client that is
 not stopped and whose pump settled with room for six outputs (so no timer

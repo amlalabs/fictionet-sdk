@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.One
+import DhcpEngine.Effect.Client.OutputRoom
 import DhcpEngine.Lemmas.Client.Encode.Send
 
 /-! # Facts a start step uses
@@ -104,18 +105,7 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 theorem output_room_true (c : Client B M V D W S OFFERS OUT)
     (h : Client.output_room asRef cl inst c = ok true) (xs : List (Output B))
     (hq : QueueProofs.Holds c.outputs xs) : xs.length + 6 ≤ OUT.val := by
-  unfold Client.output_room at h
-  split at h
-  · rename_i hge
-    have h6 : (6#usize).val ≤ OUT.val := (UScalar.le_equiv _ _).1 hge
-    obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec c.outputs xs hq
-    obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := OUT) (y := 6#usize) (by scalar_tac))
-    rw [hn, bind_ok, hr, bind_ok, Result.ok.injEq, decide_eq_true_eq] at h
-    have := (UScalar.le_equiv _ _).1 h
-    have h6' : (6#usize).val = 6 := rfl
-    omega
-  · simp at h
+  exact DhcpEffect.output_room_room asRef cl inst hq h
 
 /-- The octets of a message the client builds conform to its spec message
 and fit its datagram (`DhcpClientEncode.message_conforms`). -/

@@ -1,4 +1,6 @@
+import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Code
+import DhcpEngine.Effect.Client.OutputRoom
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -18,23 +20,7 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 theorem output_room_inv (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
     xs.length + 6 ≤ OUT.val := by
-  unfold Client.output_room at h
-  split at h
-  · rename_i hge
-    have hge' : 6 ≤ OUT.val := by
-      have : (6#usize).val = 6 := rfl
-      have := (UScalar.le_equiv _ _).1 hge
-      omega
-    obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec c.outputs xs hq
-    rw [hn, bind_ok] at h
-    obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (Usize.sub_spec (x := OUT) (y := 6#usize)
-      (by have : (6#usize).val = 6 := rfl; omega))
-    rw [hr, bind_ok] at h
-    have hle : n ≤ r := of_decide_eq_true (ok_inj h)
-    have hle' := (UScalar.le_equiv _ _).1 hle
-    have : (6#usize).val = 6 := rfl
-    omega
-  · simp at h
+  exact DhcpEffect.output_room_room asRef cl inst hq h
 
 /-- The 'xid' of a retransmission meets `Dhcp.XidMust`: the outstanding one,
 the entropy word, or the next sequential one after the outstanding one, the
@@ -59,18 +45,6 @@ theorem xidMust_of_retry (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : 
     refine ⟨hstart, ofU32 c.xid, by rw [hlast]; rfl, ?_⟩
     rw [hx]
     exact DhcpEngineSend.u32Of_wrapping_add_one c.xid
-
-theorem resend_renewing (c : Client B M V D W S OFFERS OUT) (l : Lease B)
-    (hp : c.phase = .Renewing) (hl : c.lease = some l) :
-    Client.resend asRef cl inst c = ok (.Renewal (.Renew l.configuration.address l.server) l.t2) := by
-  unfold Client.resend
-  rw [hp, hl]
-
-theorem resend_rebinding (c : Client B M V D W S OFFERS OUT) (l : Lease B)
-    (hp : c.phase = .Rebinding) (hl : c.lease = some l) :
-    Client.resend asRef cl inst c = ok (.Renewal (.Rebind l.configuration.address) l.expires) := by
-  unfold Client.resend
-  rw [hp, hl]
 
 /-- What a due retransmission's round starts from: the timer's facts, the
 room `Client.fire_ordinary` checked, and `Client.retry` up to its send. -/

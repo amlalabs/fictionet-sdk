@@ -79,3 +79,92 @@ theorem retry_timer_ok {c : Client B M V D W S OFFERS OUT} {o : Option Timer}
   ((retry_timer_effect asRef cl inst c o).mp h).2
 
 end DhcpClientTimers
+
+namespace DhcpClientStart
+
+section Moved_5002
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- The timer `Client.retry_timer` names in each phase: a start in INIT and
+INIT-REBOOT, a give-up only in REQUESTING, REBOOTING and INFORMING. -/
+theorem retry_timer_spec (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+    (h : Client.retry_timer asRef cl inst c = ok o) :
+    (o = some .Start → c.phase = .Init ∨ c.phase = .InitReboot) ∧
+      (o = some .GiveUp →
+        ((c.phase = .Requesting ∨ c.phase = .Rebooting) ∧
+          c.config.request_attempts.val ≤ c.tries.val ∧
+          Client.broadcast_tried asRef cl inst c = ok true) ∨
+        (c.phase = .Informing ∧ Client.broadcast_tried asRef cl inst c = ok true)) ∧
+      o ≠ some .Choose := by
+  unfold Client.retry_timer at h
+  cases hp : c.phase <;> rw [hp] at h
+  case Requesting | Rebooting =>
+    rcases retry_or_give_up_spec asRef cl inst c o h with rfl | ⟨rfl, ha, hb⟩
+    · exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
+    · exact ⟨(fun h => by cases h), (fun _ => Or.inl ⟨by simp, ha, hb⟩), (fun h => by cases h)⟩
+  case Informing =>
+    obtain ⟨i, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+    obtain ⟨b, hb, h⟩ := DhcpEffect.bind_eq_ok.mp h
+    split at h
+    · rename_i hc
+      rw [Result.ok.injEq] at h
+      subst h
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨(fun h => by cases h), (fun _ => Or.inr ⟨rfl, by rw [hb, hc.2]⟩), (fun h => by cases h)⟩
+    · rw [Result.ok.injEq] at h
+      subst h
+      exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
+  all_goals
+    rw [Result.ok.injEq] at h
+    subst h
+    simp
+
+end Moved_5002
+
+end DhcpClientStart
+
+namespace DhcpClientStageRenew
+
+section Moved_x
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- `Client.retry_timer` answers no timer, a start, a retransmission or a
+give-up; a retransmission only in a phase with an exchange. -/
+theorem retry_timer_cases (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+    (h : Client.retry_timer asRef cl inst c = ok o) :
+    (o = none ∨ o = some .Start ∨ o = some .Retry ∨ o = some .GiveUp) ∧
+    (o = some .Retry → c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
+      c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing) := by
+  unfold Client.retry_timer at h
+  cases hp : c.phase <;> simp only [hp] at h
+  case Init | InitReboot =>
+    rw [← DhcpEffect.ok_inj h]
+    exact ⟨Or.inr (Or.inl rfl), fun h' => by cases h'⟩
+  case Bound | Informed | Stopped =>
+    rw [← DhcpEffect.ok_inj h]
+    exact ⟨Or.inl rfl, fun h' => by cases h'⟩
+  case Selecting | Renewing | Rebinding =>
+    rw [← DhcpEffect.ok_inj h]
+    exact ⟨Or.inr (Or.inr (Or.inl rfl)), fun _ => by simp⟩
+  case Requesting | Rebooting =>
+    rcases retry_or_give_up_cases asRef cl inst c o h with rfl | rfl
+    · exact ⟨Or.inr (Or.inr (Or.inr rfl)), fun h' => by cases h'⟩
+    · exact ⟨Or.inr (Or.inr (Or.inl rfl)), fun _ => by simp⟩
+  case Informing =>
+    obtain ⟨i, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+    obtain ⟨b, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+    split at h
+    · rw [← DhcpEffect.ok_inj h]
+      exact ⟨Or.inr (Or.inr (Or.inr rfl)), fun h' => by cases h'⟩
+    · rw [← DhcpEffect.ok_inj h]
+      exact ⟨Or.inr (Or.inr (Or.inl rfl)), fun _ => by simp⟩
+
+end Moved_x
+
+end DhcpClientStageRenew

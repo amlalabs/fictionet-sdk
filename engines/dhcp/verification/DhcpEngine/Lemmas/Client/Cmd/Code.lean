@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.OneStep
 
 /-! # What the probe and command code leaves
@@ -34,50 +35,15 @@ theorem add_one_of_ok (x i : U64) (hx : x.val ≤ 2 ^ 62) (h : x + 1#u64 = ok i)
 word at the client's index, or, with sequential identifiers, the one after
 the last it picked; the client records it and moves past one word. -/
 theorem select_xid_of_ok (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (xid : U32)
-    (he : c.entropy_index.val ≤ 2 ^ 62)
+    (_he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (xid, c')) :
     ∃ ei', c' = { c with last_xid := some xid, entropy_index := ei' } ∧
       ei'.val = c.entropy_index.val + 1 ∧
       (EInst.word entropy c.entropy_index = ok xid ∨
         (c.config.transaction_identifiers = .Sequential ∧
           ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
-  unfold Client.select_xid at h
-  rw [DhcpEngineSend.transaction_sequence_spec, bind_ok] at h
-  obtain ⟨⟨s1, x1⟩, hm, h⟩ := bind_eq_ok _ _ _ h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨i, hi, h⟩ := bind_eq_ok _ _ _ h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  have hcase : s1 = c ∧ (EInst.word entropy c.entropy_index = ok x1 ∨
-      (c.config.transaction_identifiers = .Sequential ∧
-        ∃ prev, c.last_xid = some prev ∧ x1 = U32.wrapping_add prev 1#u32)) := by
-    cases hp : c.config.transaction_identifiers with
-    | Random | Reuse =>
-      simp only [hp] at hm
-      obtain ⟨w, hw, hm⟩ := bind_eq_ok _ _ _ hm
-      simp only [Result.ok.injEq, Prod.mk.injEq] at hm
-      obtain ⟨rfl, rfl⟩ := hm
-      exact ⟨rfl, Or.inl hw⟩
-    | Sequential =>
-      simp only [hp] at hm
-      cases hl : c.last_xid with
-      | none =>
-        simp only [hl] at hm
-        obtain ⟨w, hw, hm⟩ := bind_eq_ok _ _ _ hm
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hm
-        obtain ⟨rfl, rfl⟩ := hm
-        exact ⟨rfl, Or.inl hw⟩
-      | some prev =>
-        simp only [hl] at hm
-        obtain ⟨w, hw, hm⟩ := bind_eq_ok _ _ _ hm
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hm
-        obtain ⟨rfl, rfl⟩ := hm
-        have hlift : lift (core.num.U32.wrapping_add prev 1#u32) =
-            ok (U32.wrapping_add prev 1#u32) := rfl
-        rw [hlift, Result.ok.injEq] at hw
-        exact ⟨rfl, Or.inr ⟨rfl, prev, rfl, hw.symm⟩⟩
-  obtain ⟨rfl, hx⟩ := hcase
-  exact ⟨i, rfl, add_one_of_ok _ _ he hi, hx⟩
+  obtain ⟨ei, e, hei, hx⟩ := DhcpEffect.select_xid_reads asRef cl inst EInst h
+  exact ⟨ei, e, hei, hx.imp (fun h => h.2) id⟩
 
 /-- `Client.restart` that returned `ok`: INIT, everything of the exchange
 dropped, the next start after the delay plus one to ten seconds. The index

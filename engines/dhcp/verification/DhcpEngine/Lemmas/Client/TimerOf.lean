@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage
+import DhcpEngine.Effect.Client.FireOrdinary
 import DhcpEngine.Effect.Client.FireTimer
 import DhcpEngine.Effect.Client.Wake
 import Wakes
@@ -32,14 +33,6 @@ theorem bind_ok_inv {α β : Type} (x : Result α) (f : α → Result β) (y : �
   | ret a => exact ⟨a, rfl, by simpa using h⟩
   | vis e k => simp at h
   | div => simp at h
-
-/-- `Client.fire_ordinary` with no room for an output fires nothing. -/
-theorem fire_ordinary_full (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)
-    (h : Client.output_room asRef cl inst c = ok false) :
-    Client.fire_ordinary asRef cl inst EInst c entropy t = ok (false, c) := by
-  unfold Client.fire_ordinary
-  rw [h, bind_ok]
-  rfl
 
 /-- The timers that fire whatever the queue holds. -/
 def leaseKind : Timer → Bool

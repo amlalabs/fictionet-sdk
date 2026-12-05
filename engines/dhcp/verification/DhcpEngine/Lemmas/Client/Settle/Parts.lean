@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Client.TimerOf
+import DhcpEngine.Effect.Client.FireOrdinary
+import DhcpEngine.Effect.Client.NewTransaction
 
 /-! # What each timer's code leaves, read forward
 
@@ -167,36 +169,15 @@ theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (tg : Opt
 theorem select_xid_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c₁)) :
     ∃ ei, c₁ = { c with last_xid := some x, entropy_index := ei } := by
-  unfold Client.select_xid at h
-  obtain ⟨o, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨⟨s1, xid⟩, hs1, h⟩ := bind_ok_inv _ _ _ h
-  rw [uncurry_apply_pair] at h
-  obtain ⟨i, -, h⟩ := bind_ok_inv _ _ _ h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  have hs : s1 = c := by
-    cases o with
-    | none =>
-      obtain ⟨w, -, hw⟩ := bind_ok_inv _ _ _ hs1
-      simp only [Result.ok.injEq, Prod.mk.injEq] at hw
-      exact hw.1.symm
-    | some p =>
-      obtain ⟨w, -, hw⟩ := bind_ok_inv _ _ _ hs1
-      simp only [Result.ok.injEq, Prod.mk.injEq] at hw
-      exact hw.1.symm
-  subst hs
-  exact ⟨i, rfl⟩
+  obtain ⟨ei, e, -, -⟩ := DhcpEffect.select_xid_reads asRef cl inst EInst h
+  exact ⟨ei, e⟩
 
 theorem new_transaction_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.new_transaction asRef cl inst EInst c entropy = ok c₁) :
     ∃ x ei, c₁ = { c with
       xid := x, last_xid := some x, entropy_index := ei, tries := 1#u64, request_at := c.now } := by
-  unfold Client.new_transaction at h
-  obtain ⟨⟨x, c₂⟩, hx, h⟩ := bind_ok_inv _ _ _ h
-  rw [uncurry_apply_pair] at h
-  simp only [Result.ok.injEq] at h
-  obtain ⟨ei, rfl⟩ := select_xid_post asRef cl inst EInst c c₂ entropy x hx
-  exact ⟨x, ei, h.symm⟩
+  obtain ⟨x, ei, ⟨e, -, -⟩⟩ := DhcpEffect.new_transaction_reads asRef cl inst EInst h
+  exact ⟨x, ei, e⟩
 
 /-- Timer-relevant fields after `Client.begin_renewal`. -/
 structure BeginRenewalPost (c c₁ : Client B M V D W S OFFERS OUT) (rb : Bool) : Prop where
@@ -522,30 +503,15 @@ theorem fire_ordinary_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E
     (t = .Retry ∧ Client.retry asRef cl inst EInst c entropy = ok c₁) ∨
     ((t ≠ .Choose ∧ t ≠ .Start ∧ t ≠ .Retry) ∧
       Client.give_up asRef cl inst EInst c entropy = ok c₁) := by
-  unfold Client.fire_ordinary at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv _ _ _ h
-  cases b with
-  | false => simp at h
-  | true =>
-    simp only [↓reduceIte] at h
-    cases t <;>
-      first
-      | (obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-         simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at h
-         subst h
-         first
-         | exact Or.inr (Or.inr (Or.inr ⟨⟨by simp, by simp, by simp⟩, hc₂⟩))
-         | exact Or.inr (Or.inl ⟨rfl, hc₂⟩)
-         | exact Or.inr (Or.inr (Or.inl ⟨rfl, hc₂⟩)))
-      | (obtain ⟨row, -, h⟩ := bind_ok_inv _ _ _ h
-         split at h
-         · obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-           simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at h
-           subst h
-           exact Or.inl ⟨rfl, Or.inl ⟨row, hc₂⟩⟩
-         · simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at h
-           subst h
-           exact Or.inl ⟨rfl, Or.inr rfl⟩)
+  obtain ⟨-, hm⟩ := DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ t h
+  cases t
+  case Choose =>
+    obtain ⟨row, -, hr | ⟨-, e⟩⟩ := hm
+    · exact Or.inl ⟨rfl, Or.inl ⟨row, hr.2⟩⟩
+    · exact Or.inl ⟨rfl, Or.inr e⟩
+  case Start => exact Or.inr (Or.inl ⟨rfl, hm⟩)
+  case Retry => exact Or.inr (Or.inr (Or.inl ⟨rfl, hm⟩))
+  all_goals exact Or.inr (Or.inr (Or.inr ⟨⟨by simp, by simp, by simp⟩, hm⟩))
 
 end Parts
 

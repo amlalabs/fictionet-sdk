@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Cmd.Apply
+import DhcpEngine.Effect.Client.NewTransaction
 
 /-! # The commands that send
 
@@ -31,11 +32,10 @@ theorem new_transaction_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS 
       (EInst.word entropy c.entropy_index = ok x ∨
         (c.config.transaction_identifiers = .Sequential ∧
           ∃ prev, c.last_xid = some prev ∧ x = U32.wrapping_add prev 1#u32)) := by
-  unfold Client.new_transaction at h
-  obtain ⟨⟨x, c'⟩, hs, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨ei, rfl, hei, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy c c' x he hs
-  simp only [uncurry_apply_pair, Result.ok.injEq] at h
-  exact ⟨x, ei, h.symm, ⟨hei, hx⟩⟩
+  cases (DhcpEffect.new_transaction_effect asRef cl inst EInst c entropy c₁).mp h with
+  | @run x c' select =>
+    obtain ⟨ei, rfl, hei, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy c c' x he select
+    exact ⟨x, ei, rfl, ⟨hei, hx⟩⟩
 
 /-- `Client.emit` that returned `ok`, with room in the queue. -/
 theorem emit_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (kind : Kind) (xs : List (Output B))

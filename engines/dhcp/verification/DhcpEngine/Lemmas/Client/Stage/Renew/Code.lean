@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Renew.Timer
 
 /-! # The client after a renewal starts
@@ -32,40 +33,16 @@ def XidPick (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32) : Prop :
 
 /-- `Client.select_xid` read back from its answer. -/
 theorem select_xid_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (x : U32)
-    (he : c.entropy_index.val < 2 ^ 63)
+    (_he : c.entropy_index.val < 2 ^ 63)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c')) :
     ∃ ei', c' = { c with last_xid := some x, entropy_index := ei' } ∧
       ei'.val = c.entropy_index.val + 1 ∧ XidPick EInst entropy c x := by
-  unfold Client.select_xid at h
-  rw [DhcpEngineSend.transaction_sequence_spec, bind_ok] at h
-  have hb : c.entropy_index.val + (1#u64).val ≤ U64.max := by scalar_tac
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.add_spec (x := c.entropy_index) (y := 1#u64) hb)
-  have h1 : (1#u64).val = 1 := rfl
-  cases hpol : c.config.transaction_identifiers with
-  | Random | Reuse =>
-    simp only [hpol] at h
-    obtain ⟨⟨s1, xid⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨w, hw, h1⟩ := bind_eq_ok _ _ _ h1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-    simp only [bind_ok, uncurry, hi1, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨i1, rfl, by omega, by simp only [XidPick, hpol]; exact hw⟩
-  | Sequential =>
-    cases hlast : c.last_xid with
-    | none =>
-      simp only [hpol, hlast] at h
-      obtain ⟨⟨s1, xid⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-      obtain ⟨w, hw, h1⟩ := bind_eq_ok _ _ _ h1
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      simp only [bind_ok, uncurry, hi1, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨i1, rfl, by omega, by simp only [XidPick, hpol, hlast]; exact hw⟩
-    | some prev =>
-      have hlift : lift (core.num.U32.wrapping_add prev 1#u32) = ok (U32.wrapping_add prev 1#u32) :=
-        rfl
-      simp only [hpol, hlast, hlift, bind_ok, uncurry, hi1, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨i1, rfl, by omega, by simp only [XidPick, hpol, hlast]⟩
+  obtain ⟨ei, e, hei, hx⟩ := DhcpEffect.select_xid_reads asRef cl inst EInst h
+  refine ⟨ei, e, hei, ?_⟩
+  unfold XidPick
+  rcases hx with ⟨hn, hw⟩ | ⟨hs, prev, hp, rfl⟩
+  · cases hpol : c.config.transaction_identifiers <;> cases hl : c.last_xid <;> simp_all
+  · rw [hs, hp]
 
 /-- `Client.new_transaction` read back from its answer. -/
 theorem new_transaction_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
@@ -75,11 +52,10 @@ theorem new_transaction_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
         xid := x, last_xid := some x, entropy_index := ei', tries := 1#u64,
         request_at := c.now } ∧
       ei'.val = c.entropy_index.val + 1 ∧ XidPick EInst entropy c x := by
-  unfold Client.new_transaction at h
-  obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨ei', rfl, hei, hx⟩ := select_xid_inv asRef cl inst EInst entropy c c1 x he h1
-  simp only [uncurry_apply_pair, Result.ok.injEq] at h
-  exact ⟨x, ei', h.symm, ⟨hei, hx⟩⟩
+  cases (DhcpEffect.new_transaction_effect asRef cl inst EInst c entropy c').mp h with
+  | @run x c1 select =>
+    obtain ⟨ei', rfl, hei, hx⟩ := select_xid_inv asRef cl inst EInst entropy c c1 x he select
+    exact ⟨x, ei', rfl, ⟨hei, hx⟩⟩
 
 /-- `Client.schedule_renewal` changes only the retransmission moment. -/
 theorem schedule_renewal_inv (c c' : Client B M V D W S OFFERS OUT) (t : Option U64)

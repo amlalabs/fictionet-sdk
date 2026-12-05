@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage
+import DhcpEngine.Effect.Client.FireTimer
 
 /-! # A call of the DHCP client cut into its stages
 
@@ -47,55 +48,18 @@ theorem with_lease_self (c : Client B M V D W S OFFERS OUT) (o : Option (Lease B
 theorem fire_ordinary_false_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (false, c₁)) : c₁ = c := by
-  unfold Client.fire_ordinary at h
-  obtain ⟨b, -, h⟩ := bind_eq_ok _ _ _ h
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    exact h.2.symm
-  | true =>
-    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-    cases t with
-    | Choose =>
-      obtain ⟨row, -, h⟩ := bind_eq_ok _ _ _ h
-      split at h
-      · exact absurd h (bind_true_ne _ _)
-      · simp [Result.ok.injEq] at h
-    | _ => exact absurd h (bind_true_ne _ _)
+  exact DhcpClientStart.fire_ordinary_false asRef cl inst EInst entropy c c₁ t h
 
 /-- `Client.fire` answers false only with the client unchanged. -/
 theorem fire_false_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.fire asRef cl inst EInst c entropy = ok (false, c₁)) : c₁ = c := by
-  unfold Client.fire at h
-  obtain ⟨o, -, h⟩ := bind_eq_ok _ _ _ h
-  cases o with
-  | none => simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm
-  | some t =>
-    obtain ⟨⟨o1, address⟩, hl, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    have ho1 : o1 = c.lease := by
-      cases hc : c.lease <;> rw [hc] at hl <;> simp only [Result.ok.injEq, Prod.mk.injEq] at hl <;>
-        exact hl.1.symm
-    rw [with_lease_self c o1 ho1] at h
-    cases t with
-    | Expire => exact absurd h (bind_true_ne _ _)
-    | CandidateExpire => exact absurd h (bind_true_ne _ _)
-    | Rebind => exact absurd h (bind_true_ne _ _)
-    | Renew => exact absurd h (bind_true_ne _ _)
-    | Choose => exact fire_ordinary_false_spec asRef cl inst EInst entropy c c₁ _ h
-    | Start => exact fire_ordinary_false_spec asRef cl inst EInst entropy c c₁ _ h
-    | Retry => exact fire_ordinary_false_spec asRef cl inst EInst entropy c c₁ _ h
-    | GiveUp => exact fire_ordinary_false_spec asRef cl inst EInst entropy c c₁ _ h
+  exact DhcpClientStart.fire_false asRef cl inst EInst entropy c c₁ h
 
 /-- `Client.fire` answers true only when a timer is due. -/
 theorem fire_true_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
     ∃ t, Client.timer asRef cl inst c = ok (some t) := by
-  unfold Client.fire at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  cases o with
-  | none => simp [Result.ok.injEq] at h
-  | some t => exact ⟨t, ho⟩
+  exact DhcpClientStart.fire_true asRef cl inst EInst entropy c c₁ h
 
 /-- The pump's loop with nothing left to run. -/
 theorem pump_loop_zero (entropy : E) (c : Client B M V D W S OFFERS OUT) :

@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Inv.Client.Frame
@@ -24,11 +25,6 @@ section RetrySelect
 variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
-
-theorem resend_selecting (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Selecting) :
-    Client.resend asRef cl inst c = ok (.Backoff .Discover) := by
-  unfold Client.resend
-  rw [hp]
 
 /-- Result of a `Selecting` retransmission: prepares the discover state, queues
 `DHCPDISCOVER`, and schedules the next backoff moment. -/

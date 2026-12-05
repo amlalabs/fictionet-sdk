@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 import DhcpEngine.Inv.Client.Frame
 
@@ -32,12 +33,6 @@ theorem session_of_inform (config : ClientConfig) (vals : Slice U8) (send : Send
   simp [Dhcp.Message.msgType, Dhcp.Message.value, Dhcp.kindOf, Dhcp.Kind.decode,
     Dhcp.Kind.lengthOk, DhcpEngineSend.sendToMessage, DhcpEngineSend.sendTypeToMessageType, hk,
     Dhcp.MessageType.code, Dhcp.MessageType.ofCode, Dhcp.byteAt] at h
-
-theorem resend_informing (c : Client B M V D W S OFFERS OUT) (a : U32)
-    (hp : c.phase = .Informing) (ha : c.inform_address = some a) :
-    Client.resend asRef cl inst c = ok (.Backoff (.Inform a)) := by
-  unfold Client.resend
-  rw [hp, ha]
 
 /-- A retransmission in INFORMING (`Timer.Retry`) meets its round's
 contract. -/

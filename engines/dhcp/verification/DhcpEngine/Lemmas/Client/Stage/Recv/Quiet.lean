@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Round
+import DhcpEngine.Effect.Client.FireOrdinary
 
 /-! # A receive starts where the pump settled
 
@@ -44,16 +45,10 @@ theorem quiet_timer_none (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcal
       unfold Quiet at hq
       rw [fire_eq_some asRef cl inst EInst entropy c t hs ht] at hq
       cases t <;> simp only [leaseKind, Bool.true_eq_false] at hk <;>
-        simp only [fireBody] at hq <;> unfold Client.fire_ordinary at hq <;>
-        rw [hroom, bind_ok] at hq <;> simp only [↓reduceIte] at hq
-      · obtain ⟨row, -, hq⟩ := bind_ok_inv _ _ _ hq
-        split at hq
-        · obtain ⟨c1, -, hq⟩ := bind_ok_inv _ _ _ hq
-          simp at hq
-        · simp at hq
-      all_goals
-        obtain ⟨c1, -, hq⟩ := bind_ok_inv _ _ _ hq
-        simp at hq
+        simp only [fireBody] at hq <;>
+        exact absurd (DhcpEffect.ok_inj (hroom.symm.trans
+          (DhcpClientStart.fire_ordinary_false_room asRef cl inst EInst entropy c c _ hq).2))
+          (by simp)
 
 /-- What no due timer says: no lease deadline has come, none of the lease
 under check, and, with no lease under check, no retransmission moment in a

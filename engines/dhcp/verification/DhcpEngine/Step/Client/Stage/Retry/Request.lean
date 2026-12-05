@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 import DhcpEngine.Inv.Client.Frame
 
@@ -20,13 +21,6 @@ section RetryRequest
 variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
-
-theorem resend_requesting (c : Client B M V D W S OFFERS OUT) (o : Offer B)
-    (hp : c.phase = .Requesting) (ho : c.chosen = some o) :
-    Client.resend asRef cl inst c = ok (.Backoff (.Select o.message.reading.header.xid o.server
-      o.message.reading.header.yiaddr)) := by
-  unfold Client.resend
-  rw [hp, ho]
 
 /-- The client a waiting phase's retransmission leaves: `retryClient` with
 its message queued and the next backoff moment drawn. -/
