@@ -146,7 +146,6 @@ pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
 
 /// `syn_ignored` of a SYN. Out of line: a SYN is rare, and the test on
 /// every other segment stays one instruction where it is made.
-#[inline(never)]
 const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     if matches!(syns, Syns::Ignored) {
         return true;
@@ -716,8 +715,6 @@ impl<M: Memory> Tcp<M> {
 
     /// Queues a reset for `ends` with per-connection `tos`, `hop_limit`, and
     /// optional RFC 7323 Timestamps option, unless the queue is full.
-    #[cold]
-    #[inline(never)]
     #[allow(clippy::too_many_arguments)]
     fn owe_with_ts(
         &mut self,
@@ -1087,8 +1084,6 @@ impl<M: Memory> Tcp<M> {
     /// Advances row `at`'s clock and ticks any due timers before general segment
     /// arrival, returning whether the row is now `State::Closed` (so an arriving
     /// segment can re-dispatch to any `Listen` slot on the port).
-    #[cold]
-    #[inline(never)]
     fn tick_row_for_take(&mut self, at: usize, now: u64) -> bool {
         let (closed, expired_reported, expired_advised) = match self.rows.row_mut(at) {
             Some(row) => {
@@ -2520,8 +2515,6 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 /// The timestamp offset (`send_cold.ts_offset`) is already seated when the
 /// row acquires its four-tuple (`open_active`, `listen`, or TIME-WAIT reopen).
-#[cold]
-#[inline(never)]
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
@@ -2704,8 +2697,6 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
 /// ACK answered with a reset, a SYN taken.
-#[cold]
-#[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,

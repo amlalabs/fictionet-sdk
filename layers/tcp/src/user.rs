@@ -418,8 +418,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
     /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
     /// ISN chosen then.
-    #[cold]
-    #[inline(never)]
     pub fn accept_syn(
         &mut self,
         mss: Option<u16>,

@@ -199,8 +199,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// peer's MSS option or the default, window scaling when both sides
     /// sent the option, timestamps when both did. After a lost SYN the
     /// initial window is one SMSS (RFC 5681 section 3.1).
-    #[cold]
-    #[inline(never)]
     pub const fn agree(
         &mut self,
         mss: Option<u16>,
@@ -364,8 +362,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The SYN was acknowledged: its RTT sample (RFC 6298 section 2, from
     /// the echoed timestamp when agreed or Karn's non-timestamp measurement)
     /// and the retransmission timer stopped while nothing else is outstanding.
-    #[cold]
-    #[inline(never)]
     fn syn_acked(&mut self, seg: &Seg) {
         self.incarnation.rtt = Estimator::begin_data(self.incarnation.rtt);
         self.sample_from_ack(seg.stamps, self.incarnation.send.una);
@@ -428,7 +424,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// 4.1): the segment it echoes was sent at that time on this end's
     /// clock. Uses 32-bit wrapping subtraction so samples succeed across
     /// 2^32 ms clock wraps.
-    #[inline(never)]
     fn sample(&mut self, echo: u32) {
         let r = self.tx_tsval().wrapping_sub(echo);
         if r >= 0x8000_0000 {
@@ -903,8 +898,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
-    #[cold]
-    #[inline(never)]
     pub const fn listen_again(&mut self) {
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
@@ -928,8 +921,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
-    #[cold]
-    #[inline(never)]
     pub const fn close_row(&mut self) {
         self.incarnation.state = State::Closed;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
@@ -950,8 +941,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window this end offers from now on: `window_offered`, scaled,
     /// and never shrinking (section 3.8.6.2.2).
-    #[cold]
-    #[inline(never)]
     pub fn offer_window(&mut self) {
         let shift = self.incarnation.agreed.receive_shift;
         let field = min64(self.window_offered() >> shift, 65535);
@@ -961,8 +950,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window a SYN,ACK offers, unscaled (RFC 7323 section 2.2), offered
     /// from RCV.NXT: no scaling is in force before that SYN,ACK has gone.
-    #[cold]
-    #[inline(never)]
     pub fn offer_syn_window(&mut self) {
         self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
     }
@@ -1133,8 +1120,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// General RFC 9293 section 3.10.7.4 arrival path for every segment
     /// outside the header-predicted cases (with no incoming SACK blocks).
-    #[cold]
-    #[inline(never)]
     fn arrive_open_general(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let empty = [SackBlock { left: 0, right: 0 }; 4];
         self.arrive_open_general_with(seg, bytes, &empty, 0, false)
@@ -1533,8 +1518,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4). In every state
     /// the window is taken from this segment, whatever SND.WL1 and SND.WL2
     /// hold: SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
-    #[cold]
-    #[inline(never)]
     const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
         if matches!(self.incarnation.state, State::SynReceived) {
             self.incarnation.state = if matches!(self.incarnation.send.fin, Fin::None) {
@@ -1804,8 +1787,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// SND.UNA moved from `una`, at ISS or ISS + 1, to `ack`: past the SYN,
     /// data's RTT measurement begins; past ISS + 1, the initial window ends
     /// (RFC 5681 section 3.1). `COLD_IW` is set while SND.UNA = ISS + 1.
-    #[cold]
-    #[inline(never)]
     const fn left_handshake_edge(&mut self, una: u64, ack: u64) {
         if (una == self.incarnation.send.iss) && (ack > self.incarnation.send.iss) {
             self.incarnation.rtt = Estimator::begin_data(self.incarnation.rtt);
@@ -2529,8 +2510,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The eighth check, a FIN in order (section 3.10.7.4).
-    #[cold]
-    #[inline(never)]
     const fn arrive_fin(&mut self) {
         if self.incarnation.recv.fin {
             if matches!(self.incarnation.state, State::TimeWait) {

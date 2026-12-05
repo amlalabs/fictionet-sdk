@@ -240,8 +240,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Cold-path planner for `SYN-RECEIVED`: emits the `SYN,ACK` while unsent,
     /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4),
     /// else any owed ACK.
-    #[cold]
-    #[inline(never)]
     const fn plan_syn_received(&self) -> Planned {
         if self.incarnation.send.next == self.incarnation.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
@@ -1181,8 +1179,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Writes a SYN or SYN,ACK header (handshake options), out of line.
-    #[cold]
-    #[inline(never)]
     fn begin_syn(&self, built: &Built, header: &mut [u8], text: usize) -> Option<Internet> {
         let outgoing = self.outgoing(&built.plan, built.window);
         segment::begin(&self.incarnation.ends.network, &outgoing, &[], header, text)
@@ -1554,8 +1550,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The state a FIN's going moves to (section 3.10.4).
-    #[cold]
-    #[inline(never)]
     const fn after_fin_sent(&mut self) {
         match self.incarnation.state {
             State::Established => self.incarnation.state = State::FinWait1,

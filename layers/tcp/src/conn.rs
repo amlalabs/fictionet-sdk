@@ -1772,8 +1772,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the 2 MSL deadline and stops the others (section 3.10.7.4,
     /// eighth check: "turn off the other timers").
-    #[cold]
-    #[inline(never)]
     #[cfg_attr(feature = "trace", traced(conn::enter_time_wait))]
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.incarnation.state = State::TimeWait;
