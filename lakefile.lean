@@ -974,7 +974,7 @@ input_file protoSshAcceptancePins where
   roots := #[`ProtoSshAcceptance]
   needs := #[libraries, protoSshAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
-  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
 
 @[default_target] lean_lib FictionetProtoTcp where
   srcDir := "protocols/tcp/verification/generated"
