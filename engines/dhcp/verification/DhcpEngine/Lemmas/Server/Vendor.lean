@@ -1,6 +1,12 @@
 import DhcpEngine.Inv.Server
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Effect.Server.Config.ClassesVendor
+import DhcpEngine.Effect.Server.Config.ClientsVendor
+import DhcpEngine.Effect.Server.Config.ExplicitVendor
+import DhcpEngine.Effect.Server.Config.SubnetsVendor
+import DhcpEngine.Effect.Server.Config.VendorSound
+import DhcpEngine.Effect.Server.Config.VendorValueSound
 
 /-! # The vendor rules of RFC 2132 sections 8.4 and 9.13
 
@@ -172,145 +178,18 @@ theorem reply_enc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (rx : Dh
 encapsulated. -/
 theorem value_enc (s : Slice U8)
     (h : server.config.vendor_value_sound .Several 43#u8 s = ok true) : VendorEnc (octs s.val) := by
-  unfold server.config.vendor_value_sound at h
-  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-  rw [DhcpRfc.encapsulated_rfc, ok.injEq, decide_eq_true_eq] at h
-  exact h
+  rw [DhcpServerEffect.vendor_value_sound_eq] at h
+  split at h
+  · simp only [DhcpServerEffect.vendorValueCheck] at h
+    rw [DhcpRfc.encapsulated_rfc, ok.injEq, decide_eq_true_eq] at h
+    exact h
+  · rename_i hne
+    exact absurd rfl hne
 
 theorem oct_43 {x : U8} (h : oct x = 43) : x = 43#u8 :=
   DhcpServerReplyMsg.oct_inj (y := 43#u8) h
 
 /-! ## The configuration's tables (`vendor_sound`) -/
-
-theorem explicit_vendor_loop_ok (arena : Slice U8) (items : server.config.VendorItems)
-    (rows : Slice server.config.Param) :
-    ∀ (n : Nat) (i : Usize), rows.val.length - i.val = n →
-      server.config.explicit_vendor_loop arena items rows i = ok true →
-      ∀ k (hk : k < rows.val.length), i.val ≤ k →
-        ∀ s, server.config.octets arena (rows.val[k]).value = ok s →
-          server.config.vendor_value_sound items (rows.val[k]).code s = ok true := by
-  intro n
-  induction n with
-  | zero => intro i hn _ k hk hik; omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < rows.val.length := by omega
-    rw [server.config.explicit_vendor_loop] at h
-    simp only [lt_len i rows hi, ↓reduceIte, DhcpServerSound.index_ok rows i hi, bind_ok] at h
-    obtain ⟨s0, hs0, h⟩ := DhcpServerSound.bind_ok_inv h
-    obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨i2, hi2, hi2v⟩ := succ_ok i rows.val.length hi (slice_max rows)
-      rw [hi2, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i2 (by omega) h k hk (by omega)
-      · subst heq
-        intro s hs
-        rw [hs0, ok.injEq] at hs
-        subst hs
-        exact hb
-
-theorem clients_vendor_loop_ok (arena : Slice U8) (items : server.config.VendorItems)
-    (rows : Slice server.config.ClientParam) :
-    ∀ (n : Nat) (i : Usize), rows.val.length - i.val = n →
-      server.config.clients_vendor_loop arena items rows i = ok true →
-      ∀ k (hk : k < rows.val.length), i.val ≤ k →
-        ∀ s, server.config.octets arena (rows.val[k]).value = ok s →
-          server.config.vendor_value_sound items (rows.val[k]).code s = ok true := by
-  intro n
-  induction n with
-  | zero => intro i hn _ k hk hik; omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < rows.val.length := by omega
-    rw [server.config.clients_vendor_loop] at h
-    simp only [lt_len i rows hi, ↓reduceIte, DhcpServerSound.index_ok rows i hi, bind_ok] at h
-    obtain ⟨s0, hs0, h⟩ := DhcpServerSound.bind_ok_inv h
-    obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨i2, hi2, hi2v⟩ := succ_ok i rows.val.length hi (slice_max rows)
-      rw [hi2, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i2 (by omega) h k hk (by omega)
-      · subst heq
-        intro s hs
-        rw [hs0, ok.injEq] at hs
-        subst hs
-        exact hb
-
-theorem classes_vendor_loop_ok (arena : Slice U8) (items : server.config.VendorItems)
-    (rows : Slice server.config.ClassParam) :
-    ∀ (n : Nat) (i : Usize), rows.val.length - i.val = n →
-      server.config.classes_vendor_loop arena items rows i = ok true →
-      ∀ k (hk : k < rows.val.length), i.val ≤ k →
-        dhcp.option_defined (rows.val[k]).code = ok true ∧
-        ∀ s, server.config.octets arena (rows.val[k]).value = ok s →
-          server.config.vendor_value_sound items (rows.val[k]).code s = ok true := by
-  intro n
-  induction n with
-  | zero => intro i hn _ k hk hik; omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < rows.val.length := by omega
-    rw [server.config.classes_vendor_loop] at h
-    simp only [lt_len i rows hi, ↓reduceIte, DhcpServerSound.index_ok rows i hi, bind_ok] at h
-    obtain ⟨d, hd, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases d with
-    | false => simp at h
-    | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨s0, hs0, h⟩ := DhcpServerSound.bind_ok_inv h
-    obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨i2, hi2, hi2v⟩ := succ_ok i rows.val.length hi (slice_max rows)
-      rw [hi2, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i2 (by omega) h k hk (by omega)
-      · subst heq
-        refine ⟨hd, fun s hs => ?_⟩
-        rw [hs0, ok.injEq] at hs
-        subst hs
-        exact hb
-
-theorem subnets_vendor_loop_ok (arena : Slice U8) (items : server.config.VendorItems)
-    (rows : Slice server.config.SubnetParam) :
-    ∀ (n : Nat) (i : Usize), rows.val.length - i.val = n →
-      server.config.subnets_vendor_loop arena items rows i = ok true →
-      ∀ k (hk : k < rows.val.length), i.val ≤ k →
-        ∀ s, server.config.octets arena (rows.val[k]).value = ok s →
-          server.config.vendor_value_sound items (rows.val[k]).code s = ok true := by
-  intro n
-  induction n with
-  | zero => intro i hn _ k hk hik; omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < rows.val.length := by omega
-    rw [server.config.subnets_vendor_loop] at h
-    simp only [lt_len i rows hi, ↓reduceIte, DhcpServerSound.index_ok rows i hi, bind_ok] at h
-    obtain ⟨s0, hs0, h⟩ := DhcpServerSound.bind_ok_inv h
-    obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨i2, hi2, hi2v⟩ := succ_ok i rows.val.length hi (slice_max rows)
-      rw [hi2, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i2 (by omega) h k hk (by omega)
-      · subst heq
-        intro s hs
-        rw [hs0, ok.injEq] at hs
-        subst hs
-        exact hb
 
 /-- What `vendor_sound` checks, row by row. -/
 structure VendorOk (c : server.config.Config) : Prop where
@@ -326,31 +205,36 @@ structure VendorOk (c : server.config.Config) : Prop where
 
 theorem vendor_sound_ok (c : server.config.Config) (h : server.config.vendor_sound c = ok true) :
     VendorOk c := by
-  unfold server.config.vendor_sound at h
-  obtain ⟨b1, hb1, h⟩ := DhcpServerSound.bind_ok_inv h
-  cases b1 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨b2, hb2, h⟩ := DhcpServerSound.bind_ok_inv h
-  cases b2 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨b3, hb3, h⟩ := DhcpServerSound.bind_ok_inv h
-  cases b3 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  refine ⟨fun r hr => ?_, fun r hr => ?_, fun r hr => ?_, fun r hr => ?_⟩
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hr
-    exact explicit_vendor_loop_ok _ _ _ _ 0#usize rfl hb1 k hk (by simp)
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hr
-    exact clients_vendor_loop_ok _ _ _ _ 0#usize rfl hb2 k hk (by simp)
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hr
-    exact classes_vendor_loop_ok _ _ _ _ 0#usize rfl hb3 k hk (by simp)
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hr
-    exact subnets_vendor_loop_ok _ _ _ _ 0#usize rfl h k hk (by simp)
+  have r := (DhcpServerEffect.vendor_sound_true c).1 h
+  have h1 := (DhcpServerEffect.explicit_vendor_true _ _ _).1 r.explicit
+  have h2 := (DhcpServerEffect.clients_vendor_true _ _ _).1 r.clients
+  have h3 := (DhcpServerEffect.classes_vendor_true _ _ _).1 r.classes
+  have h4 := (DhcpServerEffect.subnets_vendor_true _ _ _).1 r.subnets
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
+  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+    intro s hs
+    obtain ⟨s', hs', hv⟩ := h1 k hk
+    rw [hs, ok.injEq] at hs'
+    subst hs'
+    exact hv
+  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+    intro s hs
+    obtain ⟨s', hs', hv⟩ := h2 k hk
+    rw [hs, ok.injEq] at hs'
+    subst hs'
+    exact hv
+  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+    refine ⟨(h3 k hk).defined, fun s hs => ?_⟩
+    obtain ⟨s', hs', hv⟩ := (h3 k hk).value
+    rw [hs, ok.injEq] at hs'
+    subst hs'
+    exact hv
+  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+    intro s hs
+    obtain ⟨s', hs', hv⟩ := h4 k hk
+    rw [hs, ok.injEq] at hs'
+    subst hs'
+    exact hv
 
 /-- A sound configuration passed `vendor_sound`. -/
 theorem sound_vendor (c : server.config.Config) (h : server.config.sound c = ok true) :

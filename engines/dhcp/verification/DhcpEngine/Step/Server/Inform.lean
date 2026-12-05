@@ -1,6 +1,11 @@
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Config.OnPool
+import DhcpEngine.Effect.Server.Config.PoolOf
+import DhcpEngine.Effect.Server.Config.PoolSound
+import DhcpEngine.Effect.Server.Config.PoolsSound
+import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)
 
@@ -67,64 +72,14 @@ def holds (p : server.config.Pool) (a : Dhcp.IPv4) : Bool := (a &&& ip p.mask) =
 
 theorem on_pool_spec (p : server.config.Pool) (a : U32) :
     server.config.on_pool p a = ok (holds p (ip a)) := by
-  unfold server.config.on_pool holds
+  rw [DhcpServerEffect.on_pool_eq]
+  unfold holds
   rw [← ip_and, ip_beq]
-  simp only [lift, bind_ok]
 
-private theorem index_pool (pools : Slice server.config.Pool) (i : Usize)
-    (h : i.val < pools.val.length) : Slice.index_usize pools i = ok (pools.val[i.val]'h) := by
-  simp [Slice.index_usize, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
-
-/-- `pool_of_loop` from row `i`: the first row at or after `i` whose subnet
-holds `a`, none when there is none. -/
-theorem pool_of_loop_spec (pools : Slice server.config.Pool) (a : U32) :
-    ∀ k (i : Usize), pools.val.length - i.val = k →
-      ∃ r, server.config.pool_of_loop pools a i = ok r ∧
-        match r with
-        | none => ∀ j (hj : j < pools.val.length), i.val ≤ j → holds pools.val[j] (ip a) = false
-        | some j => i.val ≤ j.val ∧ ∃ hj : j.val < pools.val.length,
-            holds pools.val[j.val] (ip a) = true ∧
-            ∀ j' (hj' : j' < j.val), i.val ≤ j' →
-              holds (pools.val[j']'(Nat.lt_trans hj' hj)) (ip a) = false := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hk
-    refine ⟨none, ?_, fun j hj hij => absurd hj (by omega)⟩
-    rw [server.config.pool_of_loop]
-    have hnot : ¬ (i < Slice.len pools) := by
-      simp only [not_lt]
-      scalar_tac
-    simp only [hnot, ↓reduceIte]
-  | succ k ih =>
-    intro i hk
-    have hlt : i.val < pools.val.length := by omega
-    have hlt_u : i < Slice.len pools := by scalar_tac
-    rw [server.config.pool_of_loop]
-    simp only [hlt_u, ↓reduceIte]
-    rw [index_pool pools i hlt, bind_ok, on_pool_spec, bind_ok]
-    cases hh : holds pools.val[i.val] (ip a)
-    · obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hi2, bind_ok]
-      obtain ⟨r, hr, hrs⟩ := ih i2 (by omega)
-      refine ⟨r, hr, ?_⟩
-      cases r with
-      | none =>
-        intro j hj hij
-        by_cases he : j = i.val
-        · subst he; exact hh
-        · exact hrs j hj (by omega)
-      | some j =>
-        obtain ⟨hij, hj, hjt, hbefore⟩ := hrs
-        refine ⟨by omega, hj, hjt, fun j' hj' hij' => ?_⟩
-        by_cases he : j' = i.val
-        · subst he; exact hh
-        · exact hbefore j' hj' (by omega)
-    · simp only [↓reduceIte]
-      exact ⟨some i, rfl, le_refl _, ⟨hlt, hh, fun j' hj' hij' => absurd hj' (by omega)⟩⟩
+theorem holds_ip (p : server.config.Pool) (a : U32) :
+    holds p (ip a) = DhcpServerEffect.onPool a p := by
+  unfold holds DhcpServerEffect.onPool
+  rw [← ip_and, ip_beq]
 
 /-- `config::pool_of`: the row `poolAt` finds. -/
 theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
@@ -132,94 +87,31 @@ theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
       match r with
       | none => poolAt pools.val (ip a) = none
       | some j => j.val < pools.val.length ∧ poolAt pools.val (ip a) = pools.val[j.val]? := by
-  obtain ⟨r, hr, hrs⟩ := pool_of_loop_spec pools a _ 0#usize rfl
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.pool_of_ok pools a
   refine ⟨r, hr, ?_⟩
+  have hfind := hf.find
+  have hpa : poolAt pools.val (ip a) = pools.val.find? (DhcpServerEffect.onPool a) := by
+    unfold poolAt
+    congr 1
+    funext p
+    exact holds_ip p a
   cases r with
-  | none =>
-    unfold poolAt
-    rw [List.find?_eq_none]
-    intro p hp
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-    have := hrs j hj (Nat.zero_le _)
-    simpa [holds] using this
-  | some j =>
-    obtain ⟨-, hj, hjt, hbefore⟩ := hrs
-    refine ⟨hj, ?_⟩
-    unfold poolAt
-    rw [List.getElem?_eq_getElem hj, List.find?_eq_some_iff_getElem]
-    refine ⟨by simpa [holds] using hjt, j.val, hj, ⟨rfl, fun j' hj' => ?_⟩⟩
-    have := hbefore j' hj' (Nat.zero_le _)
-    simpa [holds] using this
+  | none => exact hpa.trans hfind.symm
+  | some j => exact ⟨hf.lt, hpa.trans hfind.symm⟩
 
 /-- A pool `pool_sound` accepts has a subnet number inside its mask. -/
 theorem pool_sound_masked (p : server.config.Pool) (h : server.config.pool_sound p = ok true) :
-    p.network &&& p.mask = p.network := by
-  unfold server.config.pool_sound at h
-  obtain ⟨b, -, h⟩ := DhcpEncode.bind_eq_ok h
-  cases b with
-  | false => simp at h
-  | true =>
-    simp only [↓reduceIte, lift, bind_ok] at h
-    by_contra hne
-    simp [hne] at h
-
-/-- `pools_sound_loop` from row `i`, when it answers true: `pool_sound`
-accepts every row from `i`. -/
-theorem pools_sound_loop_ok (pools : Slice server.config.Pool) :
-    ∀ k (i : Usize), pools.val.length - i.val = k →
-      server.config.pools_sound_loop pools i = ok true →
-      ∀ j (hj : j < pools.val.length), i.val ≤ j →
-        server.config.pool_sound pools.val[j] = ok true := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hk _ j hj hij
-    omega
-  | succ k ih =>
-    intro i hk h j hj hij
-    have hlt : i.val < pools.val.length := by omega
-    have hlt_u : i < Slice.len pools := by scalar_tac
-    rw [server.config.pools_sound_loop] at h
-    simp only [hlt_u, ↓reduceIte] at h
-    rw [index_pool pools i hlt, bind_ok] at h
-    obtain ⟨b, hp, h⟩ := DhcpEncode.bind_eq_ok h
-    cases b with
-    | false => simp at h
-    | true =>
-      by_cases he : j = i.val
-      · subst he; exact hp
-      simp only [↓reduceIte] at h
-      obtain ⟨c, -, h⟩ := DhcpEncode.bind_eq_ok h
-      cases c with
-      | true => simp at h
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨b2, -, h⟩ := DhcpEncode.bind_eq_ok h
-        cases b2
-        case true => simp at h
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨i2, hi2, h⟩ := DhcpEncode.bind_eq_ok h
-        obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-          (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-        rw [hi3] at hi2
-        have he2 : i3 = i2 := Result.ok_injective hi2
-        subst he2
-        have hi3v' : i3.val = i.val + 1 := by simpa using hi3v
-        exact ih i3 (by omega) h j hj (by omega)
+    p.network &&& p.mask = p.network :=
+  ((DhcpServerEffect.pool_sound_true p).1 h).network
 
 /-- In a configuration `sound` accepts, every pool's subnet number is inside
 its mask. -/
 theorem sound_masked (c : server.config.Config) (h : server.config.sound c = ok true) :
     ∀ p ∈ c.pools.val, ip p.network &&& ip p.mask = ip p.network := by
-  have hpools : server.config.pools_sound c.pools = ok true := by
-    unfold server.config.sound at h
-    obtain ⟨b, hp, h⟩ := DhcpEncode.bind_eq_ok h
-    cases b with
-    | true => exact hp
-    | false => simp at h
+  have hpools := ((DhcpServerEffect.sound_true c).1 h).pools
   intro p hp
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-  have hs := pools_sound_loop_ok c.pools _ 0#usize rfl hpools j hj (Nat.zero_le _)
+  have hs := (DhcpServerEffect.pools_sound_rows hpools j hj).1
   rw [← ip_and, pool_sound_masked _ hs]
 
 /-! ## The method -/

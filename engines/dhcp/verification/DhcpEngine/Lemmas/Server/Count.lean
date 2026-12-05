@@ -1,5 +1,7 @@
 import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Effect.Values.Decode
+import DhcpEngine.Effect.Server.Config.Leased
+import DhcpEngine.Effect.Server.Config.PoolAddresses
 
 /-! # Counting declined rows
 
@@ -14,6 +16,7 @@ inside the pools has no row (`inside_lt`). `room_inside` and
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv
+open DhcpServerEffect (leasedIn leased_eq)
 
 namespace DhcpServerCount
 
@@ -169,10 +172,6 @@ private theorem index_row (rows : Slice server.Declined) (i : Usize)
     (h : i.val < rows.val.length) : Slice.index_usize rows i = ok (rows.val[i.val]'h) := by
   simp [Slice.index_usize, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
 
-/-- Whether some pool of `pools` leases `a`, as the translation tests it. -/
-def leasedIn (pools : List server.config.Pool) (a : U32) : Bool :=
-  pools.any (fun p => decide (p.first ≤ a) && decide (a ≤ p.last))
-
 theorem leasedBy_decide (p : server.config.Pool) (a : U32) :
     decide (leasedBy p (ip a)) = (decide (p.first ≤ a) && decide (a ≤ p.last)) := by
   rw [Bool.eq_iff_iff, decide_eq_true_iff, Bool.and_eq_true, decide_eq_true_iff,
@@ -188,43 +187,10 @@ theorem outside_eq (pools : List server.config.Pool) (a : U32) :
   | nil => rfl
   | cons p ps ih => rw [List.any_cons, List.any_cons, ih, leasedBy_decide]
 
-theorem leased_loop_spec (pools : Slice server.config.Pool) (a : U32) :
-    ∀ k (i : Usize), pools.val.length - i.val = k →
-      server.config.leased_loop pools a i = ok (leasedIn (pools.val.drop i.val) a) := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hk
-    rw [server.config.leased_loop]
-    have hnot : ¬ (i < Slice.len pools) := by
-      simp only [not_lt]
-      scalar_tac
-    simp only [hnot, ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega)]
-    rfl
-  | succ k ih =>
-    intro i hk
-    have hlt : i.val < pools.val.length := by omega
-    have hlt_u : i < Slice.len pools := by scalar_tac
-    rw [server.config.leased_loop]
-    simp only [hlt_u, ↓reduceIte]
-    rw [index_pool pools i hlt, bind_ok, List.drop_eq_getElem_cons hlt]
-    split
-    · rename_i hc
-      simp only [leasedIn, List.any_cons, hc, Bool.true_or]
-    · rename_i hc
-      obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
-      rw [hi2, bind_ok, ih i2 (by omega), hi2v']
-      simp only [leasedIn, List.any_cons, Bool.eq_false_iff.mpr hc, Bool.false_or]
-
 /-- `config::leased`: some pool leases `a`. -/
 theorem leased_spec (pools : Slice server.config.Pool) (a : U32) :
     server.config.leased pools a = ok (!outside pools.val (ip a)) := by
-  unfold server.config.leased
-  rw [leased_loop_spec pools a _ 0#usize rfl, outside_eq]
-  simp
+  rw [leased_eq, outside_eq, Bool.not_not]
 
 theorem outside_rows_loop_spec (rows : Slice server.Declined) (len : Usize)
     (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
@@ -284,114 +250,6 @@ theorem outside_rows_spec (rows : Slice server.Declined) (len : Usize)
   obtain ⟨r, hr, hrv⟩ := outside_rows_loop_spec rows len pools hlen _ 0#usize 0#usize rfl
     (by simp) (by simp)
   exact ⟨r, hr, by simpa using hrv⟩
-
-theorem addresses_val : server.config.ADDRESSES.val = 4294967296 := by
-  unfold server.config.ADDRESSES
-  rfl
-
-/-- A computation that returns `t` with `Q t`, followed by one that
-returns `r` with `P r` from every such `t`. -/
-theorem bind_ex {α β : Type} {X : Result α} {f : α → Result β} {P : β → Prop} {Q : α → Prop}
-    (hX : ∃ t, X = ok t ∧ Q t) (hf : ∀ t, Q t → ∃ r, f t = ok r ∧ P r) :
-    ∃ r, (X >>= f) = ok r ∧ P r := by
-  obtain ⟨t, rfl, hq⟩ := hX
-  obtain ⟨r, hr, hp⟩ := hf t hq
-  exact ⟨r, by simp [hr], hp⟩
-
-/-- One pool's addresses added to `total`. -/
-theorem pool_step (p : server.config.Pool) (total : U64) (ht : total.val < 2 ^ 32) :
-    ∃ t1 : U64, (if p.first ≤ p.last then do
-          let i2 ← p.last - p.first
-          let i3 ← lift (UScalar.cast .U64 i2)
-          let i4 ← i3 + 1#u64
-          total + i4
-        else ok total) = ok t1 ∧ t1.val = total.val + (p.last.val + 1 - p.first.val) := by
-    by_cases hle : p.first ≤ p.last
-    · have hle' : p.first.val ≤ p.last.val := (UScalar.le_equiv _ _).1 hle
-      simp only [hle, ↓reduceIte]
-      obtain ⟨d, hd, hdv⟩ := Library.ok_of_spec
-        (U32.sub_spec (x := p.last) (y := p.first) (by scalar_tac))
-      rw [hd, bind_ok]
-      simp only [lift, bind_ok]
-      have hdv' : d.val = p.last.val - p.first.val := hdv.1
-      have hcast : (UScalar.cast .U64 d : U64).val = d.val := by
-        rw [UScalar.cast_val_eq]
-        apply Nat.mod_eq_of_lt
-        have := d.hBounds
-        simp [UScalarTy.numBits] at this ⊢
-        omega
-      obtain ⟨e, he, hev⟩ := Library.ok_of_spec
-        (U64.add_spec (x := UScalar.cast .U64 d) (y := 1#u64) (by
-          have := d.hBounds; scalar_tac))
-      rw [he, bind_ok]
-      have hev' : e.val = d.val + 1 := by simpa [hcast] using hev
-      obtain ⟨t1, ht1, ht1v⟩ := Library.ok_of_spec
-        (U64.add_spec (x := total) (y := e) (by
-          have := d.hBounds; scalar_tac))
-      refine ⟨t1, ht1, ?_⟩
-      have : t1.val = total.val + e.val := by simpa using ht1v
-      omega
-    · have hle' : ¬ p.first.val ≤ p.last.val := fun h => hle ((UScalar.le_equiv _ _).2 h)
-      simp only [hle, ↓reduceIte]
-      exact ⟨total, rfl, by omega⟩
-
-theorem pool_addresses_loop_spec (pools : Slice server.config.Pool) :
-    ∀ k (total : U64) (i : Usize), pools.val.length - i.val = k → i.val ≤ pools.val.length →
-      total.val < 2 ^ 32 →
-      ∃ r : U64, server.config.pool_addresses_loop pools total i = ok r ∧
-        r.val = min (total.val + ((pools.val.drop i.val).map
-          (fun p => p.last.val + 1 - p.first.val)).sum) (2 ^ 32) := by
-  intro k
-  induction k with
-  | zero =>
-    intro total i hk hi ht
-    rw [server.config.pool_addresses_loop]
-    have hnot : ¬ (i < Slice.len pools) := by
-      simp only [not_lt]
-      scalar_tac
-    simp only [hnot, ↓reduceIte]
-    refine ⟨total, rfl, ?_⟩
-    rw [List.drop_eq_nil_of_le (by omega)]
-    simp
-    omega
-  | succ k ih =>
-    intro total i hk hi ht
-    have hlt : i.val < pools.val.length := by omega
-    have hlt_u : i < Slice.len pools := by scalar_tac
-    rw [server.config.pool_addresses_loop]
-    simp only [hlt_u, ↓reduceIte]
-    rw [index_pool pools i hlt, bind_ok, List.drop_eq_getElem_cons hlt]
-    apply bind_ex (pool_step pools.val[i.val] total ht)
-    intro t1 ht1v
-    by_cases hbig : t1 ≥ server.config.ADDRESSES
-    · have hbig' : 4294967296 ≤ t1.val := by
-        have := (UScalar.le_equiv _ _).1 hbig; rw [addresses_val] at this; exact this
-      simp only [hbig, ↓reduceIte]
-      refine ⟨_, rfl, ?_⟩
-      simp only [List.map_cons, List.sum_cons]
-      rw [addresses_val]
-      omega
-    · have hbig' : t1.val < 4294967296 := by
-        have : ¬ server.config.ADDRESSES.val ≤ t1.val := fun h => hbig ((UScalar.le_equiv _ _).2 h)
-        rw [addresses_val] at this
-        omega
-      simp only [hbig, ↓reduceIte]
-      obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
-      rw [hi2, bind_ok]
-      obtain ⟨r, hr, hrv⟩ := ih t1 i2 (by omega) (by omega) (by omega)
-      refine ⟨r, hr, ?_⟩
-      rw [hrv, hi2v', ht1v]
-      simp only [List.map_cons, List.sum_cons]
-      congr 1
-      omega
-
-/-- `config::pool_addresses`: `poolCount`. -/
-theorem pool_addresses_spec (pools : Slice server.config.Pool) :
-    ∃ r : U64, server.config.pool_addresses pools = ok r ∧ r.val = poolCount pools.val := by
-  obtain ⟨r, hr, hrv⟩ := pool_addresses_loop_spec pools _ 0#u64 0#usize rfl (by simp) (by simp)
-  exact ⟨r, hr, by rw [hrv]; simp [poolCount]⟩
 
 /-- The first `len` rows hold no row of `a` when `declined_row` finds none. -/
 theorem none_of_first {rows : List server.Declined} {len : Nat} {a : U32}

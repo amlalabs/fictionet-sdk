@@ -1,4 +1,11 @@
 import DhcpEngine.Lemmas.Server.MaskR
+import DhcpEngine.Effect.Server.Config.LeaseSound
+import DhcpEngine.Effect.Server.Config.OwnAddress
+import DhcpEngine.Effect.Server.Config.PoolOf
+import DhcpEngine.Effect.Server.Config.PoolSound
+import DhcpEngine.Effect.Server.Config.PoolsSound
+import DhcpEngine.Effect.Server.Config.SettingsSound
+import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # What a sound configuration gives the server
 
@@ -12,6 +19,8 @@ and `net_of_spec` (`netOf`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerStep DhcpServerTableR DhcpServerMaskR
+open DhcpServerEffect (pool_sound_true pools_sound_rows overlap_false lease_sound_eq leaseOk
+  settings_sound_true sound_true on_pool_eq overlap_eq pool_of_ok own_address_eq)
 
 namespace DhcpServerConfigR
 
@@ -51,117 +60,30 @@ theorem SoundFacts.distinct {c : server.config.Config} (h : SoundFacts c) :
   exact h.net q (List.mem_of_getElem? hq)
 
 theorem pool_sound_net (p : server.config.Pool) (h : server.config.pool_sound p = ok true) :
-    server.config.contiguous p.mask = ok true ∧ (p.network &&& p.mask) = p.network := by
-  unfold server.config.pool_sound at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-  split at h
-  · rename_i hbt
-    rw [hbt] at hb
-    simp only [lift, bind_ok] at h
-    split at h
-    · simp at h
-    · rename_i hne
-      exact ⟨hb, by simpa only [bne_iff_ne, ne_eq, not_not] using hne⟩
-  · simp at h
+    server.config.contiguous p.mask = ok true ∧ (p.network &&& p.mask) = p.network :=
+  ⟨((pool_sound_true p).1 h).contiguous, ((pool_sound_true p).1 h).network⟩
 
 theorem overlap_spec (a b : server.config.Pool) :
     server.config.overlap a b = ok (decide ((a.network &&& b.mask) = b.network) ||
-      decide ((b.network &&& a.mask) = a.network)) := by
-  simp [server.config.overlap, lift]
-
-theorem overlaps_later_false (pools : Slice server.config.Pool) (i : Usize) (p : server.config.Pool)
-    (hp : pools.val[i.val]? = some p) (h : server.config.overlaps_later pools i = ok false) :
-    ∀ j q, i.val < j → pools.val[j]? = some q →
-      ¬ ((p.network &&& q.mask) = q.network) ∧ ¬ ((q.network &&& p.mask) = p.network) := by
-  have hi : i.val < pools.val.length := (List.getElem?_eq_some_iff.1 hp).1
-  unfold server.config.overlaps_later at h
-  obtain ⟨j0, hj0, h⟩ := bind_eq_ok.1 h
-  obtain ⟨j1, hj1, hv⟩ := succ_of i (Slice.len pools) (by rw [len_eq]; exact hi)
-  rw [hj0] at hj1
-  simp only [ok.injEq] at hj1
-  subst hj1
-  obtain ⟨e, he, hno, _⟩ := any_loop
-    (fun q => decide ((p.network &&& q.mask) = q.network) ||
-      decide ((q.network &&& p.mask) = p.network))
-    pools.val (Slice.len pools) (server.config.overlaps_later_loop pools i)
-    (by
-      intro j hj
-      rw [len_eq] at hj
-      refine ⟨pools.val[j.val], List.getElem?_eq_getElem hj, ?_⟩
-      have hlt : j < Slice.len pools := (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hj)
-      rw [server.config.overlaps_later_loop]; rw [ite_eq_left hlt]
-      simp only [index_of pools i p hp, index_of pools j _ (List.getElem?_eq_getElem hj), bind_ok,
-        overlap_spec])
-    (by
-      intro j hj
-      have hnlt : ¬ (j < Slice.len pools) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h
-        omega
-      rw [server.config.overlaps_later_loop]; rw [ite_eq_right hnlt])
-    j0 (by rw [len_eq, hv]; omega)
-  rw [he] at h
-  simp only [ok.injEq] at h
-  subst h
-  intro j q hij hq
-  have hjl : j < pools.val.length := (List.getElem?_eq_some_iff.1 hq).1
-  have := hno rfl j q (by omega) (by rw [len_eq]; exact hjl) hq
-  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at this
-  exact this
-
-theorem pools_sound_loop_true (pools : Slice server.config.Pool) :
-    ∀ n (i : Usize), pools.val.length - i.val = n →
-      server.config.pools_sound_loop pools i = ok true →
-      ∀ (k : Nat) p, i.val ≤ k → pools.val[k]? = some p →
-        server.config.pool_sound p = ok true ∧
-        ∃ ku : Usize, ku.val = k ∧ server.config.overlaps_later pools ku = ok false := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k p hik hp
-    have := (List.getElem?_eq_some_iff.1 hp).1
-    omega
-  | succ n ih =>
-    intro i hn h k p hik hp
-    have hil : i.val < pools.val.length := by omega
-    have hlt : i < Slice.len pools := (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hil)
-    rw [server.config.pools_sound_loop] at h; rw [ite_eq_left hlt,
-      index_of pools i _ (List.getElem?_eq_getElem hil), bind_ok] at h
-    obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
-      cases b1 with
-      | true => simp at h
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨b2, -, h⟩ := bind_eq_ok.1 h
-        cases b2
-        case true => simp at h
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨i1, hi1, hv⟩ := succ_of i (Slice.len pools) hlt
-        rw [hi1, bind_ok] at h
-        by_cases hki : k = i.val
-        · subst hki
-          rw [List.getElem?_eq_getElem hil] at hp
-          cases hp
-          exact ⟨hb, i, rfl, hb1⟩
-        · exact ih i1 (by omega) h k p (by omega) hp
+      decide ((b.network &&& a.mask) = a.network)) :=
+  overlap_eq a b
 
 theorem disjoint_of (pools : Slice server.config.Pool)
     (h : server.config.pools_sound pools = ok true) :
     Disjoint pools.val ∧ ∀ p ∈ pools.val, (p.network &&& p.mask) = p.network := by
-  have hall := pools_sound_loop_true pools _ 0#usize rfl h
   have hpool : ∀ (k : Nat) p, pools.val[k]? = some p →
-      server.config.contiguous p.mask = ok true ∧ (p.network &&& p.mask) = p.network :=
-    fun k p hp => pool_sound_net p (hall k p (Nat.zero_le _) hp).1
+      server.config.contiguous p.mask = ok true ∧ (p.network &&& p.mask) = p.network := by
+    intro k p hp
+    obtain ⟨hk, hkp⟩ := List.getElem?_eq_some_iff.1 hp
+    subst hkp
+    exact pool_sound_net _ (pools_sound_rows h k hk).1
   have hlt : ∀ (i j : Nat) p q (a : U32), i < j → pools.val[i]? = some p → pools.val[j]? = some q →
       (a &&& p.mask) = p.network → (a &&& q.mask) = q.network → False := by
     intro i j p q a hij hp hq hap haq
-    obtain ⟨_, ku, hku, hov⟩ := hall i p (Nat.zero_le _) hp
-    subst hku
-    obtain ⟨h1, h2⟩ := overlaps_later_false pools ku p hp hov j q hij hq
+    obtain ⟨hi, hip⟩ := List.getElem?_eq_some_iff.1 hp
+    obtain ⟨hj, hjq⟩ := List.getElem?_eq_some_iff.1 hq
+    obtain ⟨h1, h2⟩ := overlap_false ((pools_sound_rows h i hi).2 j hj hij)
+    rw [hip, hjq] at h1 h2
     rcases shared_overlap p.network p.mask q.network q.mask a (hpool _ p hp).1 (hpool _ q hq).1
       hap haq with h | h
     · exact h1 h
@@ -177,51 +99,28 @@ theorem disjoint_of (pools : Slice server.config.Pool)
     exact (hpool k p (by rw [List.getElem?_eq_getElem hk, hkp])).2
 
 theorem lease_ok_of (d : Duration) (h : server.config.lease_sound d = ok true) : LeaseOk d := by
+  rw [lease_sound_eq, ok.injEq] at h
   cases d with
   | Infinity => trivial
-  | Seconds n =>
-    simp only [server.config.lease_sound, ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨h1, h2⟩ := h
-    have e1 : (1#u32).val = 1 := rfl
-    have e2 : (4294967295#u32).val = 4294967295 := rfl
-    have := (UScalar.le_equiv _ _).1 h1
-    have := (UScalar.lt_equiv _ _).1 h2
-    exact ⟨by omega, by omega⟩
+  | Seconds n => simpa [leaseOk, LeaseOk] using h
 
 theorem settings_leases (c : server.config.Config) (h : server.config.settings_sound c = ok true) :
-    LeaseOk c.default_lease ∧ LeaseOk c.maximum_lease := by
-  unfold server.config.settings_sound at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-  cases b with
-  | false => simp at h
-  | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
-    cases b1 with
-    | false => simp at h
-    | true => exact ⟨lease_ok_of _ hb, lease_ok_of _ hb1⟩
+    LeaseOk c.default_lease ∧ LeaseOk c.maximum_lease :=
+  ⟨lease_ok_of _ ((settings_sound_true c).1 h).defaultLease,
+    lease_ok_of _ ((settings_sound_true c).1 h).maximumLease⟩
 
 theorem sound_facts (c : server.config.Config) (h : server.config.sound c = ok true) :
     SoundFacts c := by
-  unfold server.config.sound at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-  cases b with
-  | false => simp at h
-  | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
-    cases b1 with
-    | false => simp at h
-    | true =>
-      obtain ⟨hd, hn⟩ := disjoint_of c.pools hb
-      obtain ⟨h1, h2⟩ := settings_leases c hb1
-      exact ⟨hd, hn, h1, h2⟩
+  have r := (sound_true c).1 h
+  obtain ⟨hd, hn⟩ := disjoint_of c.pools r.pools
+  obtain ⟨h1, h2⟩ := settings_leases c r.settings
+  exact ⟨hd, hn, h1, h2⟩
 
 /-! ## Pool lookups -/
 
 theorem on_pool_spec (p : server.config.Pool) (a : U32) :
-    server.config.on_pool p a = ok (decide ((a &&& p.mask) = p.network)) := by
-  simp [server.config.on_pool, lift]
+    server.config.on_pool p a = ok (decide ((a &&& p.mask) = p.network)) :=
+  on_pool_eq p a
 
 theorem on_pool_ip (p : server.config.Pool) (a : U32) :
     ((ip a &&& ip p.mask) == ip p.network) = decide ((a &&& p.mask) = p.network) := by
@@ -235,73 +134,26 @@ theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
     ∃ r, server.config.pool_of pools a = ok r ∧
       poolAt pools.val (ip a) = r.bind (fun j => pools.val[j.val]?) ∧
       ∀ j, r = some j → j.val < pools.val.length := by
-  unfold server.config.pool_of
-  obtain ⟨r, hr, hfound⟩ := search_loop (fun p => decide ((a &&& p.mask) = p.network)) pools.val
-    (Slice.len pools) (server.config.pool_of_loop pools a)
-    (by
-      intro i hi
-      rw [len_eq] at hi
-      refine ⟨pools.val[i.val], List.getElem?_eq_getElem hi, ?_⟩
-      have hlt : i < Slice.len pools := (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hi)
-      rw [server.config.pool_of_loop]; rw [ite_eq_left hlt]
-      simp only [index_of pools i _ (List.getElem?_eq_getElem hi), bind_ok, on_pool_spec])
-    (by
-      intro i hi
-      have hnlt : ¬ (i < Slice.len pools) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h
-        omega
-      rw [server.config.pool_of_loop]; rw [ite_eq_right hnlt])
-    0#usize (Nat.zero_le _)
-  refine ⟨r, hr, ?_, ?_⟩
-  · have hf := found_find _ pools.val _ r (le_of_eq (len_eq _)) hfound
-    rw [len_eq, List.take_length] at hf
+  obtain ⟨r, hr, hf⟩ := pool_of_ok pools a
+  refine ⟨r, hr, ?_, fun j hj => ?_⟩
+  · rw [hf.find]
     unfold poolAt
-    rw [← hf]
     congr 1
     funext p
     exact on_pool_ip p a
-  · intro j hj
-    have := (hfound.hit j hj).2.1
-    rw [len_eq] at this
-    exact this
+  · subst hj
+    exact hf.lt
 
 theorem own_address_spec (pools : Slice server.config.Pool) (a : U32) :
     ∃ b, server.config.own_address pools a = ok b ∧
       (b = true ↔ ∃ p ∈ pools.val, ip p.server_address = ip a) := by
-  unfold server.config.own_address
-  obtain ⟨b, hb, hno, hyes⟩ := any_loop (fun p => p.server_address == a) pools.val
-    (Slice.len pools) (server.config.own_address_loop pools a)
-    (by
-      intro i hi
-      rw [len_eq] at hi
-      refine ⟨pools.val[i.val], List.getElem?_eq_getElem hi, ?_⟩
-      have hlt : i < Slice.len pools := (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hi)
-      rw [server.config.own_address_loop]; rw [ite_eq_left hlt]
-      simp only [index_of pools i _ (List.getElem?_eq_getElem hi), bind_ok]
-      simp)
-    (by
-      intro i hi
-      have hnlt : ¬ (i < Slice.len pools) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h
-        omega
-      rw [server.config.own_address_loop]; rw [ite_eq_right hnlt])
-    0#usize (Nat.zero_le _)
-  refine ⟨b, hb, ?_⟩
+  refine ⟨_, own_address_eq pools a, ?_⟩
+  rw [decide_eq_true_iff]
   constructor
-  · intro hbt
-    obtain ⟨k, x, _, ⟨_, hx, hpx⟩⟩ := hyes hbt
-    refine ⟨x, List.mem_of_getElem? hx, ?_⟩
-    simp only [beq_iff_eq] at hpx
-    rw [hpx]
-  · intro ⟨p, hp, hpa⟩
-    cases b with
-    | true => rfl
-    | false =>
-      obtain ⟨k, hk, hkp⟩ := List.getElem_of_mem hp
-      have := hno rfl k p (Nat.zero_le _) (by rw [len_eq]; exact hk)
-        (by rw [List.getElem?_eq_getElem hk, hkp])
-      rw [(ip_inj _ _).1 hpa] at this
-      simp at this
+  · rintro ⟨p, hp, he⟩
+    exact ⟨p, hp, by rw [he]⟩
+  · rintro ⟨p, hp, he⟩
+    exact ⟨p, hp, (ip_inj _ _).1 he⟩
 
 theorem authority_spec (c : server.config.Config) (a : U32) :
     ∃ b, server.receive.authority c a = ok b ∧ (b = true ↔ (specCfg c).authority (ip a)) := by

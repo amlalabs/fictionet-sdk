@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Reply.Cfg
 import DhcpEngine.Lemmas.Server.Reply.Msg
+import DhcpEngine.Effect.Server.Config.Octets
 
 /-! # The table lookups of the selection (`engines/dhcp/src/server/select.rs`)
 
@@ -34,21 +35,8 @@ theorem oct_beq (a b : U8) : (oct a == oct b) = (a == b) := by
 
 /-- `config::octets` of a span inside the arena. -/
 theorem octets_spec (arena : Slice U8) (sp : server.config.Span) (h : SpanIn arena sp) :
-    ∃ s, server.config.octets arena sp = ok s ∧ s.val = spanList arena.val sp := by
-  unfold server.config.octets
-  have hmax := slice_max arena
-  unfold SpanIn at h
-  obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (Usize.add_spec (x := sp.start) (y := sp.length)
-    (by omega))
-  rw [hi, bind_ok]
-  obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := sp.start, «end» := i }
-      arena (by change sp.start.val ≤ i.val; omega) (by change i.val ≤ arena.val.length; omega))
-  refine ⟨s, hs, ?_⟩
-  rw [hsv.1]
-  simp only [List.slice, spanList, hiv]
-  congr 1
-  omega
+    ∃ s, server.config.octets arena sp = ok s ∧ s.val = spanList arena.val sp :=
+  DhcpServerEffect.octets_eq arena sp h
 
 theorem same_octets_loop_spec (a b : Slice U8) (hl : a.val.length = b.val.length) :
     ∀ n (i : Usize), a.val.length - i.val = n → i.val ≤ a.val.length →

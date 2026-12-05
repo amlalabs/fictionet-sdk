@@ -3,6 +3,7 @@ import DhcpEngine.Lemmas.Server.Run
 import DhcpEngine.Lemmas.Server.Grant.Dest
 import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Count
+import DhcpEngine.Effect.Server.Config.OnPool
 
 /-! # `Server::new` establishes the invariant
 
@@ -193,7 +194,7 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   split_ifs at h with h3
   · simp at h
-  rw [index_ok config.pools b.pool hpool, bind_ok, on_pool_eq, bind_ok] at h
+  rw [index_ok config.pools b.pool hpool, bind_ok, DhcpServerEffect.on_pool_eq, bind_ok] at h
   split_ifs at h with h4
   swap
   · simp at h
@@ -499,7 +500,7 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
       rcases System.Platform.numBits_eq with h | h <;> simp [h]
     simp only [Slice.len, UScalarTy.numBits, Usize.ofNatCore, UScalar.val]
     omega
-  obtain ⟨inside, hin, hinv⟩ := DhcpServerCount.pool_addresses_spec config.pools
+  obtain ⟨inside, hin, hinv⟩ := DhcpServerEffect.pool_addresses_spec config.pools
   rw [hin, bind_ok] at h
   split_ifs at h with hlt
   · simp at h

@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.TableR
+import DhcpEngine.Effect.Server.Config.Contiguous
 
 /-! # Contiguous subnet masks
 
@@ -53,7 +54,7 @@ theorem not_val (m : U32) : (~~~m).val = 2 ^ 32 - 1 - m.val := by
 
 theorem contiguous_true (m : U32) (h : server.config.contiguous m = ok true) :
     ∃ k, k ≤ 32 ∧ m.val = 2 ^ 32 - 2 ^ k := by
-  simp only [server.config.contiguous, lift, bind_ok, ok.injEq, decide_eq_true_eq] at h
+  simp only [DhcpServerEffect.contiguous_eq, ok.injEq, decide_eq_true_eq] at h
   have hv := congrArg UScalar.val h
   rw [UScalar.val_and, core.num.U32.wrapping_add_val_eq, not_val, UScalar.size_def] at hv
   have e1 : (1#u32).val = 1 := rfl

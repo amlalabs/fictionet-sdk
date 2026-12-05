@@ -2,6 +2,25 @@ import DhcpEngine.Top.Server.Rfc
 import DhcpEngine.Lemmas.Server.Budget
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Record.Build
+import DhcpEngine.Effect.Server.Config.BootSound
+import DhcpEngine.Effect.Server.Config.ClassesSound
+import DhcpEngine.Effect.Server.Config.ClassesVendor
+import DhcpEngine.Effect.Server.Config.ClientsSound
+import DhcpEngine.Effect.Server.Config.ClientsVendor
+import DhcpEngine.Effect.Server.Config.ExplicitSound
+import DhcpEngine.Effect.Server.Config.ExplicitVendor
+import DhcpEngine.Effect.Server.Config.Leased
+import DhcpEngine.Effect.Server.Config.LeaseSound
+import DhcpEngine.Effect.Server.Config.OnPool
+import DhcpEngine.Effect.Server.Config.PoolSound
+import DhcpEngine.Effect.Server.Config.PoolsSound
+import DhcpEngine.Effect.Server.Config.SettingsSound
+import DhcpEngine.Effect.Server.Config.Sound
+import DhcpEngine.Effect.Server.Config.SubnetsSound
+import DhcpEngine.Effect.Server.Config.SubnetsVendor
+import DhcpEngine.Effect.Server.Config.TimerSound
+import DhcpEngine.Effect.Server.Config.Contiguous
+import DhcpEngine.Effect.Server.Config.VendorSound
 
 /-! # Concrete witnesses for the server's acceptance test
 
@@ -20,7 +39,7 @@ run from `s0` drops the client's live lease. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpEngineRfc
+open DhcpEngineRfc DhcpServerEffect
 
 namespace DhcpServerCheck
 
@@ -149,45 +168,76 @@ theorem pools0_len : Slice.len pools0 = 1#usize := len_one _ _
 
 theorem pools0_idx : Slice.index_usize pools0 0#usize = ok pool0 := index_one _ _
 
+theorem pools0_val : pools0.val = [pool0] := Slice.from_val _ _
+
 theorem pool_sound_ok : server.config.pool_sound pool0 = ok true := by
-  simp +decide [server.config.pool_sound, server.config.contiguous, server.config.on_pool,
-    server.config.timer_sound, DhcpEngineValues.usable_spec, pool0, lift, DhcpEngineValues.host_address_spec, Dhcp.hostAddress]
+  rw [pool_sound_true]
+  exact {
+    contiguous := by simp +decide [contiguous_eq, pool0]
+    network := by decide
+    host := by simp +decide [DhcpEngineValues.host_address_spec, Dhcp.hostAddress, pool0]
+    order := by decide
+    firstOn := by simp +decide [on_pool_eq, pool0]
+    lastOn := by simp +decide [on_pool_eq, pool0]
+    firstUsable := by simp +decide [DhcpEngineValues.usable_spec, pool0]
+    lastUsable := by simp +decide [DhcpEngineValues.usable_spec, pool0]
+    renewal := by simp [timer_sound_eq, timerOk, pool0]
+    rebinding := by simp [timer_sound_eq, timerOk, pool0] }
 
 theorem leased_ok : server.config.leased pools0 pool0.server_address = ok false := by
-  unfold server.config.leased
-  rw [server.config.leased_loop]
-  simp +decide only [pools0_idx, bind_ok, ↓reduceIte, pool0,
-    usize_add 0#usize 1#usize 1#usize rfl]
-  rw [server.config.leased_loop]
-  simp +decide only [↓reduceIte]
+  rw [leased_eq, pools0_val]
+  simp +decide [leasedIn, pool0]
 
 theorem pools_ok : server.config.pools_sound cfg.pools = ok true := by
-  simp only [server.config.pools_sound, cfg]
-  rw [server.config.pools_sound_loop]
-  simp +decide only [pools0_idx, pool_sound_ok, bind_ok, ↓reduceIte,
-    server.config.overlaps_later, usize_add 0#usize 1#usize 1#usize rfl]
-  rw [server.config.overlaps_later_loop]
-  simp +decide only [bind_ok, ↓reduceIte]
-  rw [server.config.pools_sound_loop]
-  simp +decide only [↓reduceIte, leased_ok, bind_ok]
+  rw [pools_sound_true]
+  intro j hj
+  have hv : cfg.pools.val = [pool0] := pools0_val
+  have hj0 : j = 0 := by simp [hv] at hj; omega
+  subst hj0
+  have h0 : cfg.pools.val[0] = pool0 := by simp [hv]
+  exact {
+    sound := by rw [h0]; exact pool_sound_ok
+    alone := fun u hu => by
+      have hd : cfg.pools.val.drop (u.val + 1) = [] := List.drop_eq_nil_of_le (by rw [hv]; simp)
+      rw [overlaps_later_eq _ _ (by rw [hu]; exact hj)]
+      simp only [hd, List.any_nil]
+    free := by rw [h0]; exact leased_ok }
 
 theorem settings_ok : server.config.settings_sound cfg = ok true := by
-  simp +decide [server.config.settings_sound, server.config.lease_sound, dur_le, cfg,
-    DhcpEngineClient.limit_eq]
+  rw [settings_sound_true]
+  exact {
+    defaultLease := by simp +decide [lease_sound_eq, leaseOk, cfg]
+    maximumLease := by simp +decide [lease_sound_eq, leaseOk, cfg]
+    leaseOrder := by simp +decide [dur_le, cfg]
+    offerHold := by simp [cfg]
+    clientIdMax := by simp [cfg]
+    keepalive := by simp [cfg, DhcpBuild.hostContext]
+    probation := fun p hp => by simp [cfg] at hp }
 
 theorem boot_ok : server.config.boot_sound cfg = ok true := by
-  simp only [server.config.boot_sound, server.config.no_nul, cfg]
-  rw [server.config.no_nul_loop]
-  simp +decide
+  rw [boot_sound_true]
+  exact {
+    nameShort := by simp [cfg]
+    fileShort := by simp [cfg]
+    nameText := by simp [no_nul_eq, cfg]
+    fileText := by simp [no_nul_eq, cfg] }
 
 theorem tables_ok :
     server.config.explicit_sound cfg = ok true ∧ server.config.clients_sound cfg = ok true ∧
       server.config.classes_sound cfg = ok true ∧ server.config.subnets_sound cfg = ok true := by
-  simp only [server.config.explicit_sound, server.config.clients_sound,
-    server.config.classes_sound, server.config.subnets_sound, cfg]
-  rw [server.config.explicit_sound_loop, server.config.clients_sound_loop,
-    server.config.classes_sound_loop, server.config.subnets_sound_loop]
-  simp [len_new]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [explicit_sound_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [clients_sound_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [classes_sound_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [subnets_sound_true]
+    intro j hj
+    simp [cfg] at hj
 
 /-! ## `budget::fits` on `cfg` -/
 
@@ -256,16 +306,26 @@ theorem fits_ok : server.budget.fits cfg = ok true := by
   simp only [server.budget.fits, sizes_ok, broadcasts_ok, bind_ok, ↓reduceIte]
 
 theorem vendor_ok : server.config.vendor_sound cfg = ok true := by
-  simp only [server.config.vendor_sound, server.config.explicit_vendor,
-    server.config.clients_vendor, server.config.classes_vendor, server.config.subnets_vendor, cfg]
-  rw [server.config.explicit_vendor_loop, server.config.clients_vendor_loop,
-    server.config.classes_vendor_loop, server.config.subnets_vendor_loop]
-  simp [len_new]
+  rw [vendor_sound_true]
+  refine { explicit := ?_, clients := ?_, classes := ?_, subnets := ?_ }
+  · rw [explicit_vendor_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [clients_vendor_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [classes_vendor_true]
+    intro j hj
+    simp [cfg] at hj
+  · rw [subnets_vendor_true]
+    intro j hj
+    simp [cfg] at hj
 
 theorem sound_ok : server.config.sound cfg = ok true := by
   obtain ⟨h1, h2, h3, h4⟩ := tables_ok
-  simp only [server.config.sound, pools_ok, settings_ok, boot_ok, h1, h2, h3, h4, vendor_ok,
-    fits_ok, bind_ok, ↓reduceIte]
+  rw [sound_true]
+  exact { pools := pools_ok, settings := settings_ok, boot := boot_ok, explicit := h1,
+          clients := h2, classes := h3, subnets := h4, vendor := vendor_ok, fits := fits_ok }
 
 /-! ## The restored binding and the server -/
 
@@ -340,7 +400,7 @@ theorem stored_ok : server.table.stored_sound .Several params0 = ok true := by
 theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
   unfold server.table.binding_sound
   simp +decide only [cfg, pools0_idx, row0, key0, server.KEY_BYTES_MAX, bind_ok,
-    ↓reduceIte, server.config.on_pool, lift, pool0, stored_ok]
+    ↓reduceIte, on_pool_eq, pool0, stored_ok]
 
 theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true := by
   unfold server.table.sole_holder
@@ -381,7 +441,7 @@ theorem outside_cast : UScalar.cast .Usize (0#u64 : U64) = 0#usize :=
 
 /-- The pool leases 101 addresses, .100 to .200. -/
 theorem pool_addresses_ok : server.config.pool_addresses pools0 = ok 101#u64 := by
-  obtain ⟨r, hr, hrv⟩ := DhcpServerCount.pool_addresses_spec pools0
+  obtain ⟨r, hr, hrv⟩ := DhcpServerEffect.pool_addresses_spec pools0
   rw [hr]
   congr 1
   apply UScalar.eq_of_val_eq
