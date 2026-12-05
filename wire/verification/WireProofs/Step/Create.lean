@@ -1,25 +1,16 @@
 module
 
-public import WireProofs.Lemmas.Model
+public import WireProofs.Effect.Network.Prepare
+public import WireProofs.Effect.Core.Address
 
 @[expose] public section
 
 /-! # Creating a machine
 
-`Network::new` over the caller's memory, and `create`, which loads a spec
-configuration the way a world does: it asks the translated `Size::of` how
-much memory the configuration needs, makes that memory, builds the
-configuration with the translated setup calls (`attach`, `route`,
-`mark_gateway`) and hands it, with the network's own memory, to the
-translated `Network::new`. The adapter only converts: natural numbers to
-machine integers, the spec's records to the translation's.
-
-Two results. Over any memory at least as large as the configuration needs,
-the setup calls and `Network::new` never refuse (`build_spec`, `new_some`).
-Over exactly that memory, the machine stands for the spec's initial state
-(`new_inv`, `created`). The loader needs the configuration's sizes to fit a
-machine word (`Room`); the spec's portable floor does (`small_room`), and
-every valid configuration within it is created (`creates`).
+`new_inv` and `create`, which loads a spec configuration the way a world does:
+it asks `Size::of` how much memory the configuration needs, makes that memory,
+builds the configuration with `attach`, `route`, and `mark_gateway`, and hands
+it, with the network's own memory, to `Network::new`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -28,142 +19,6 @@ open fictionet_codec.machine
 
 namespace NetCreate
 
-/-! ## `prepare` -/
-
-theorem prepare_loop_unfold (cfg : NetSetup.Config) (lanes : Slice Lane) (ports port : Usize) :
-    fictionet_network.prepare_loop mem cfg lanes ports port =
-      Std.bind (fictionet_network.prepare_loop.body mem cfg ports lanes port) (fun r =>
-        match r with
-        | cont x => fictionet_network.prepare_loop mem cfg x.1 ports x.2
-        | done x => ok x) := by
-  unfold fictionet_network.prepare_loop
-  conv_lhs => rw [loop]
-  congr 1
-  funext r
-  rcases r with ⟨a, b⟩ | x <;> rfl
-
-/-- A lane as `prepare` leaves it: nothing scheduled, the first `holds`
-rows empty, and the rest as they were. -/
-def Emptied (holds : Nat) (before after : Lane) : Prop :=
-  after.scheduled.val = 0 ∧ after.rows.val.length = before.rows.val.length ∧
-    ∀ i, after.rows.val[i]? = if i < holds then some none else before.rows.val[i]?
-
-/-- Each lane of a port from `port` on has a row for each packet its link
-holds. -/
-def Roomy (c : NetworkSpec.Config) (lanes : Slice Lane) (port : Nat) : Prop :=
-  ∀ t (ht : t < lanes.val.length), port ≤ t → t < c.links.length →
-    roomOf c t ≤ (lanes.val[t]).rows.val.length
-
-theorem link_holds (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (port : Usize) (hp : port.val < c.links.length) :
-    fictionet_network.setup.Config.link mem cfg port ⦃ o =>
-      ∃ l, o = some l ∧ l.holds.val = roomOf c port.val ⦄ := by
-  apply WP.spec_mono (link_spec cfg c h port)
-  intro o ho
-  cases o with
-  | none =>
-    rw [Option.map_none, eq_comm, List.getElem?_eq_none_iff] at ho
-    omega
-  | some l =>
-    refine ⟨l, rfl, ?_⟩
-    simp only [roomOf, ← ho, Option.map_some, Option.getD_some, specLink]
-
-/-- The loop empties the lanes of the ports from `port` on and leaves the
-others. -/
-theorem prepare_loop_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (ports : Usize) (hports : ports.val = c.links.length) :
-    ∀ (n : Nat) (lanes : Slice Lane) (port : Usize), ports.val - port.val = n →
-      port.val ≤ ports.val → ports.val ≤ lanes.val.length → Roomy c lanes port.val →
-      fictionet_network.prepare_loop mem cfg lanes ports port ⦃ r =>
-        r.1 = true ∧ r.2.val.length = lanes.val.length ∧
-        ∀ t (ht : t < lanes.val.length) (ht' : t < r.2.val.length),
-          (port.val ≤ t → t < ports.val →
-            Emptied (roomOf c t) (lanes.val[t]) (r.2.val[t])) ∧
-          (¬ (port.val ≤ t ∧ t < ports.val) → r.2.val[t] = lanes.val[t]) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro lanes port hn hle hlen hroomy
-    rw [prepare_loop_unfold]
-    simp only [fictionet_network.prepare_loop.body]
-    have hge : ¬ port < ports := by scalar_tac
-    simp only [hge, ↓reduceIte, bind_ok]
-    rw [spec_ok]
-    exact ⟨rfl, rfl, fun t ht ht' => ⟨fun h1 h2 => by omega, fun _ => rfl⟩⟩
-  | succ n ih =>
-    intro lanes port hn hle hlen hroomy
-    rw [prepare_loop_unfold]
-    simp only [fictionet_network.prepare_loop.body]
-    have hlt : port < ports := by scalar_tac
-    have hpl : port.val < c.links.length := by scalar_tac
-    simp only [hlt, ↓reduceIte]
-    step with link_holds cfg c h port hpl as ⟨o, l, ho, hl⟩
-    subst ho
-    simp only [bind_ok, mem, asMut_ok, uncurry_apply_pair]
-    have hpt : port.val < lanes.val.length := by omega
-    rw [index_mut_eq lanes port hpt]
-    simp only [bind_ok, uncurry_apply_pair]
-    have hroom := hroomy port.val hpt (le_refl _) hpl
-    step with NetRanked.vacate_spec (lanes.val[port.val]).rows l.holds as ⟨v, hb, hl1, hr1⟩
-    rcases v with ⟨b, rows1⟩
-    simp only at hb hl1 hr1 ⊢
-    have hbt : b = true := by rw [hb]; simp; omega
-    subst hbt
-    simp only [uncurry_apply_pair, ↓reduceIte]
-    step as ⟨port1, hport1⟩
-    set lanes1 : Slice Lane := lanes.set port ⟨rows1, 0#usize⟩ with hlanes1
-    have hlen1 : lanes1.val.length = lanes.val.length := by simp [lanes1, Slice.set_val_eq]
-    apply WP.spec_mono (ih lanes1 port1 (by omega) (by omega) (by omega) (fun t ht h1 h2 => ?_))
-    · rintro ⟨b2, r2⟩ ⟨hb2, hlen2, hr2⟩
-      refine ⟨hb2, by rw [hlen2, hlen1], fun t ht ht' => ⟨fun h1 h2 => ?_, fun hout => ?_⟩⟩
-      · by_cases htp : t = port.val
-        · subst htp
-          have ⟨_, keep⟩ := hr2 port.val (by omega) ht'
-          rw [keep (by omega)]
-          simp only [lanes1, Slice.set_val_eq, List.getElem_set_self]
-          refine ⟨rfl, hl1, fun i => ?_⟩
-          rw [hr1 i, hl]
-          simp
-        · have e := (hr2 t (by omega) ht').1 (by omega) h2
-          simp only [lanes1, Slice.set_val_eq] at e
-          rwa [List.getElem_set_ne (by omega)] at e
-      · have ⟨_, keep⟩ := hr2 t (by omega) ht'
-        rw [keep (by omega)]
-        simp only [lanes1, Slice.set_val_eq]
-        rw [List.getElem_set_ne (by omega)]
-    · simp only [lanes1, Slice.set_val_eq] at ht ⊢
-      rw [List.getElem_set_ne (by omega)]
-      exact hroomy t (by simpa using ht) (by omega) h2
-
-/-- `prepare` empties the lanes of every attached port, over lanes with a
-row for each packet each link holds. -/
-theorem prepare_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (lanes : Slice Lane) (hlen : c.links.length ≤ lanes.val.length) (hroomy : Roomy c lanes 0) :
-    fictionet_network.prepare mem cfg lanes ⦃ r =>
-      r.1 = true ∧ r.2.val.length = lanes.val.length ∧
-      ∀ t (ht : t < lanes.val.length) (ht' : t < r.2.val.length),
-        (t < c.links.length → Emptied (roomOf c t) (lanes.val[t]) (r.2.val[t])) ∧
-        (c.links.length ≤ t → r.2.val[t] = lanes.val[t]) ⦄ := by
-  unfold fictionet_network.prepare
-  step with ports_spec cfg c h as ⟨ports, hports⟩
-  split
-  · rename_i hlt
-    have : lanes.val.length < ports.val := by scalar_tac
-    omega
-  · apply WP.spec_mono (prepare_loop_spec cfg c h ports hports _ lanes 0#usize rfl (by simp)
-      (by omega) (by simpa using hroomy))
-    rintro r ⟨h1, h2, h3⟩
-    exact ⟨h1, h2, fun t ht ht' => ⟨fun hlt => (h3 t ht ht').1 (by simp) (by omega),
-      fun hge => (h3 t ht ht').2 (by omega)⟩⟩
-
-/-! ## `Network::new` -/
-
-/-- A `Ranked` as `Ranked::new` gives it over `n` rows in each part: no id
-has a row or a time. -/
-def Fresh (r : NetRanked.Rk) (n : Nat) : Prop :=
-  r.len.val = 0 ∧ r.order.val.length = n ∧ r.rows.val.length = n ∧ r.times.val.length = n ∧
-    NetRanked.Empty r.rows.val ∧ NetRanked.Empty r.times.val
-
 theorem empty_get {T : Type} {l : List (Option T)} (h : NetRanked.Empty l) (i : Nat) :
     (l[i]?).getD none = none := by
   rcases h i with e | e <;> rw [e] <;> rfl
@@ -171,57 +26,30 @@ theorem empty_get {T : Type} {l : List (Option T)} (h : NetRanked.Empty l) (i : 
 /-- No rows make a heap. -/
 theorem heap_empty {T : Type} (lt : T → T → Bool) {rows : List (Option T)}
     (h : ∀ i, NetHeap.get rows i = none) : NetHeap.Heap lt rows 0 :=
-  ⟨Nat.zero_le _, fun i hi => absurd hi (Nat.not_lt_zero i), fun i _ => h i,
-    fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+  { le := Nat.zero_le _
+    full := fun i hi => absurd hi (Nat.not_lt_zero i)
+    vacant := fun i _ => h i
+    order := fun i hi => absurd hi (Nat.not_lt_zero i) }
 
 /-- A fresh `Ranked` is a `Ranked` over its ids. -/
 theorem fresh_rinv (lt : U128 → U128 → Bool) {r : NetRanked.Rk} {n : Nat} (h : Fresh r n) :
     NetRanked.RInv lt r n := by
-  obtain ⟨hl, ho, hr, ht, er, et⟩ := h
   have hrow : ∀ id, NetRanked.rowOf r id = none := by
-    intro id; simp [NetRanked.rowOf, empty_get er]
-  have hkey : ∀ id, NetRanked.keyOf r id = none := fun id => empty_get et id
-  refine ⟨⟨hr, ht, by rw [hl]; exact Nat.zero_le _, ho, fun i hi => by omega,
-    fun id i e => (by rw [hrow] at e; cases e), fun id => (by rw [hkey, hrow]; rfl),
-    fun id _ => hrow id⟩, ?_⟩
-  have hks : NetRanked.ks r = [] := by simp [NetRanked.ks, hl]
-  rw [hks, hl]
-  exact heap_empty lt (fun i => by simp [NetHeap.get])
-
-/-- Over memory at least as large as the configuration needs, `Network::new`
-makes a machine: the configuration given, the lanes emptied, a fresh
-`firsts`, at time zero with every count zero. -/
-theorem new_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (memory : Tables) (hlanes : c.links.length ≤ memory.lanes.val.length)
-    (hroomy : Roomy c memory.lanes 0) (horder : c.links.length ≤ memory.order.val.length)
-    (hplaces : c.links.length ≤ memory.places.val.length)
-    (htimes : c.links.length ≤ memory.times.val.length) :
-    fictionet_network.Network.new mem cfg memory ⦃ r => ∃ m : Net, r = some m ∧
-      m.config = cfg ∧ m.lanes.val.length = memory.lanes.val.length ∧
-      (∀ t (ht : t < c.links.length) (ht' : t < m.lanes.val.length),
-        Emptied (roomOf c t) (memory.lanes.val[t]'(by omega)) (m.lanes.val[t])) ∧
-      m.firsts.len.val = 0 ∧ m.firsts.order = memory.order ∧
-      m.firsts.rows.val.length = memory.places.val.length ∧
-      m.firsts.times.val.length = memory.times.val.length ∧
-      NetRanked.Empty m.firsts.rows.val ∧ NetRanked.Empty m.firsts.times.val ∧
-      m.at.val = 0 ∧ tval m.now = 0 ∧ m.held.val = 0 ∧ m.taken.val = 0 ∧
-      m.delivered.val = 0 ∧ m.drops = ⟨0#u64, 0#u64, 0#u64⟩ ⦄ := by
-  unfold fictionet_network.Network.new
-  simp only [mem_lanes_mut, asMut_ok, bind_ok, uncurry_apply_pair]
-  step with prepare_spec cfg c h memory.lanes hlanes hroomy as ⟨b, lanes1, h1, h2, h3⟩
-  subst h1
-  simp only [↓reduceIte]
-  step with ports_spec cfg c h as ⟨ports, hports⟩
-  simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut, mem_times_ref,
-    mem_times_mut]
-  step with NetRanked.new_spec memory.order memory.places memory.times ports as ⟨o, hs, ho⟩
-  have hsome : o.isSome := by rw [hs]; exact ⟨by omega, by omega, by omega⟩
-  obtain ⟨firsts, rfl⟩ := Option.isSome_iff_exists.mp hsome
-  obtain ⟨f1, f2, f3, f4, f5, f6⟩ := ho firsts rfl
-  dsimp only
-  rw [spec_ok]
-  refine ⟨_, rfl, rfl, h2, fun t ht ht' => (h3 t (by omega) ht').1 ht, f1, f2, f3, f4, f5, f6,
-    rfl, rfl, rfl, rfl, rfl, rfl⟩
+    intro id; simp [NetRanked.rowOf, empty_get h.rows_empty]
+  have hkey : ∀ id, NetRanked.keyOf r id = none := fun id => empty_get h.times_empty id
+  have hlinks : NetRanked.Links r n :=
+    { rows_len := h.rows_len
+      times_len := h.times_len
+      le := by rw [h.len_zero]; exact Nat.zero_le _
+      cap := h.order_len
+      fwd := fun i hi => by have := h.len_zero; omega
+      bwd := fun id i e => by rw [hrow] at e; cases e
+      keyed := fun id => by rw [hkey, hrow]; rfl
+      outside := fun id _ => hrow id }
+  have hks : NetRanked.ks r = [] := by simp [NetRanked.ks, h.len_zero]
+  exact
+    { links := hlinks
+      heap := by rw [hks, h.len_zero]; exact heap_empty lt (fun i => by simp [NetHeap.get]) }
 
 /-- Over exactly the memory the configuration needs, `Network::new` makes a
 machine that stands for the initial state. -/
@@ -236,61 +64,49 @@ theorem new_inv (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c
       Inv c m (NetworkSpec.initial c) ∧ m.config = cfg ⦄ := by
   apply WP.spec_mono (new_spec cfg c h memory (by omega)
     (fun t ht _ _ => by rw [hrows t ht]) (by omega) (by omega) (by omega))
-  rintro r ⟨m, rfl, hcfg, hl, he, f1, f2, f3, f4, f5, f6, _, hnow, hheld, htaken, hdel, hdrops⟩
-  refine ⟨m, rfl, ?_, hcfg⟩
-  subst hcfg
+  rintro r ⟨m, rfl, hp⟩
+  refine ⟨m, rfl, ?_, hp.config_eq⟩
+  have hcfg := hp.config_eq
+  have hfp := hp.firsts_post
   have hfresh : Fresh m.firsts c.links.length :=
-    ⟨f1, by rw [f2]; exact horder, by rw [f3]; exact hplaces, by rw [f4]; exact htimes, f5, f6⟩
-  have hkey : ∀ t, NetRanked.keyOf m.firsts t = none := fun t => empty_get f6 t
+    { len_zero := hfp.len_zero
+      order_len := by rw [hfp.order_eq]; exact horder
+      rows_len := by rw [hfp.rows_len]; exact hplaces
+      times_len := by rw [hfp.times_len]; exact htimes
+      rows_empty := hfp.rows_empty
+      times_empty := hfp.times_empty }
+  have hkey : ∀ t, NetRanked.keyOf m.firsts t = none := fun t => empty_get hfp.times_empty t
+  have hml : m.lanes.val.length = c.links.length := by rw [hp.lanes_len, hlanes]
   have hempty : ∀ t (ht : t < m.lanes.val.length),
       (m.lanes.val[t]).scheduled.val = 0 ∧ (m.lanes.val[t]).rows.val.length = roomOf c t ∧
         ∀ i, NetHeap.get (m.lanes.val[t]).rows.val i = none := by
     intro t ht
     have ht0 : t < c.links.length := by omega
-    obtain ⟨s0, len0, rows0⟩ := he t ht0 ht
-    have hr := hrows t (by omega)
-    refine ⟨s0, by rw [len0, hr], fun i => ?_⟩
-    simp only [NetHeap.get, rows0 i]
+    have htm : t < memory.lanes.val.length := by omega
+    have he := hp.lanes_emptied t ht0 ht htm
+    have hr := hrows t htm
+    refine ⟨he.scheduled_zero, by rw [he.rows_len, hr], fun i => ?_⟩
+    simp only [NetHeap.get, he.rows_at i]
     by_cases hi : i < roomOf c t
     · rw [iteT hi]; rfl
     · rw [iteF hi, List.getElem?_eq_none (by omega)]; rfl
-  refine ⟨h, by omega, fun t ht => (hempty t ht).2.1, fresh_rinv _ hfresh, hnow, htaken, hdel,
-    by rw [hdrops]; rfl, hheld, fun t ht => ?_⟩
+  refine
+    { config := by rw [hcfg]; exact h
+      lanes_len := hml
+      lane_len := fun t ht => (hempty t ht).2.1
+      firsts := fresh_rinv _ hfresh
+      now := hp.now_zero
+      taken := hp.taken_zero
+      delivered := hp.delivered_zero
+      drops := hp.drops_zero
+      held := hp.held_zero
+      lanes := fun t ht => ?_ }
   obtain ⟨s0, _, rows0⟩ := hempty t ht
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [s0]; exact heap_empty _ rows0
-  · rw [s0]
-    simp [NetHeap.contents, NetModel.dueOf, NetworkSpec.initial]
-  · rw [s0]; simp [NetworkSpec.occupancy, NetworkSpec.initial]
-  · rw [hkey, rows0]; rfl
-
-/-! ## The memory a configuration needs -/
-
-/-- `Size::of` answers the rows a configuration of `ports` ports, `v4`
-IPv4 routes and `v6` IPv6 routes needs, when they fit a machine word. -/
-theorem size_of_spec (ports v4 v6 : Usize) (h4 : v4.val ≤ (Usize.max - 1) / 32)
-    (h6 : v6.val ≤ (Usize.max - 1) / 128) (hs : v4.val + v6.val ≤ Usize.max) :
-    fictionet_network.setup.Size.of ports v4 v6 ⦃ o => ∃ size, o = some size ∧
-      size.ports = ports ∧ size.routes.val = v4.val + v6.val ∧
-      size.v4_nodes.val = 1 + 32 * v4.val ∧ size.v6_nodes.val = 1 + 128 * v6.val ⦄ := by
-  unfold fictionet_network.setup.Size.of
-  have hmax : (core.num.Usize.MAX).val = Usize.max := rfl
-  step as ⟨i, hi⟩
-  step as ⟨i1, hi1⟩
-  have c4 : ¬ v4 > i1 := by scalar_tac
-  simp only [c4, ↓reduceIte]
-  step as ⟨i2, hi2⟩
-  have c6 : ¬ v6 > i2 := by scalar_tac
-  simp only [c6, ↓reduceIte]
-  step as ⟨i3, hi3⟩
-  have cs : ¬ v4 > i3 := by scalar_tac
-  simp only [cs, ↓reduceIte]
-  step as ⟨i4, hi4⟩
-  step as ⟨i5, hi5⟩
-  step as ⟨i6, hi6⟩
-  step as ⟨i7, hi7⟩
-  step as ⟨i8, hi8⟩
-  exact ⟨_, rfl, rfl, hi4, by rw [hi6, hi5], by rw [hi8, hi7]⟩
+  exact
+    { heap := by rw [s0]; exact heap_empty _ rows0
+      rows := by rw [s0]; simp [NetHeap.contents, NetModel.dueOf, NetworkSpec.initial]
+      count := by rw [s0]; simp [NetworkSpec.occupancy, NetworkSpec.initial]
+      first := by rw [hkey, rows0]; rfl }
 
 /-! ## Loading a configuration -/
 
@@ -319,9 +135,15 @@ def sliceOf {α : Type} (l : List α) : Slice α := Slice.from (l.take Usize.max
 theorem sliceOf_val {α : Type} {l : List α} (h : l.length ≤ Usize.max) : (sliceOf l).val = l := by
   simp [sliceOf, List.take_of_length_le h]
 
+def zeroLink : fictionet_network.setup.Link :=
+  fictionet_network.setup.Link.mk 0#u64 0#usize
+
+def zeroPrefix : fictionet_core.addresses.Prefix :=
+  fictionet_core.addresses.Prefix.mk (.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u8
+
 def linkOf (l : NetworkSpec.Link) : Option fictionet_network.setup.Link :=
   match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
-  | some d, some h => some ⟨d, h⟩
+  | some d, some h => some (fictionet_network.setup.Link.mk d h)
   | _, _ => none
 
 def addressOf : NetworkSpec.Address → Option fictionet_core.addresses.Address
@@ -357,11 +179,12 @@ def gatewayAll : NetSetup.Config → List NetworkSpec.Port → Result NetSetup.C
 starts as anything, here a zero link, no gateway, the default route and a
 leaf. -/
 def setupOf (size : fictionet_network.setup.Size) : Setup :=
-  { links := sliceOf (List.replicate size.ports.val ⟨0#u64, 0#usize⟩),
-    gateways := sliceOf (List.replicate size.ports.val false),
-    routes := sliceOf (List.replicate size.routes.val (⟨.V4 (core.num.U32.to_be_bytes 0#u32), 0#u8⟩, 0#usize)),
-    v4 := sliceOf (List.replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF),
-    v6 := sliceOf (List.replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF) }
+  fictionet_network.setup.Setup.mk
+    (sliceOf (List.replicate size.ports.val zeroLink))
+    (sliceOf (List.replicate size.ports.val false))
+    (sliceOf (List.replicate size.routes.val (zeroPrefix, 0#usize)))
+    (sliceOf (List.replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF))
+    (sliceOf (List.replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF))
 
 /-- The configuration, built over the memory it is given with the translated
 setup calls. -/
@@ -385,19 +208,63 @@ def build (c : NetworkSpec.Config) : Result NetSetup.Config := do
 /-- The network's own memory for a configuration: a lane per link with a row
 for each packet it holds, and a row per link in each part of `firsts`. -/
 def tablesOf (c : NetworkSpec.Config) : Tables :=
-  { lanes := sliceOf (c.links.map (fun l => ⟨sliceOf (List.replicate l.holds none), 0#usize⟩)),
-    order := sliceOf (List.replicate c.links.length 0#usize),
-    places := sliceOf (List.replicate c.links.length none),
-    times := sliceOf (List.replicate c.links.length none) }
+  fictionet_network.Tables.mk
+    (sliceOf (c.links.map (fun l => fictionet_network.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize)))
+    (sliceOf (List.replicate c.links.length 0#usize))
+    (sliceOf (List.replicate c.links.length none))
+    (sliceOf (List.replicate c.links.length none))
 
 /-- The configuration's sizes fit a machine word. -/
-def Room (c : NetworkSpec.Config) : Prop :=
-  c.links.length ≤ Usize.max ∧ routesOf false c.routes ≤ (Usize.max - 1) / 32 ∧
-    routesOf true c.routes ≤ (Usize.max - 1) / 128 ∧
-    routesOf false c.routes + routesOf true c.routes ≤ Usize.max ∧
-    ∀ l ∈ c.links, l.holds ≤ Usize.max
+structure Room (c : NetworkSpec.Config) : Prop where
+  links_fit : c.links.length ≤ Usize.max
+  v4_fit : routesOf false c.routes ≤ (Usize.max - 1) / 32
+  v6_fit : routesOf true c.routes ≤ (Usize.max - 1) / 128
+  routes_fit : routesOf false c.routes + routesOf true c.routes ≤ Usize.max
+  holds_fit : ∀ l ∈ c.links, l.holds ≤ Usize.max
 
-instance (c : NetworkSpec.Config) : Decidable (Room c) := by unfold Room; infer_instance
+instance (c : NetworkSpec.Config) : Decidable (Room c) :=
+  if h1 : c.links.length ≤ Usize.max then
+    if h2 : routesOf false c.routes ≤ (Usize.max - 1) / 32 then
+      if h3 : routesOf true c.routes ≤ (Usize.max - 1) / 128 then
+        if h4 : routesOf false c.routes + routesOf true c.routes ≤ Usize.max then
+          if h5 : ∀ l ∈ c.links, l.holds ≤ Usize.max then
+            isTrue { links_fit := h1, v4_fit := h2, v6_fit := h3, routes_fit := h4, holds_fit := h5 }
+          else isFalse (fun h => h5 h.holds_fit)
+        else isFalse (fun h => h4 h.routes_fit)
+      else isFalse (fun h => h3 h.v6_fit)
+    else isFalse (fun h => h2 h.v4_fit)
+  else isFalse (fun h => h1 h.links_fit)
+
+/-- Postcondition of `buildOver`: `CInv` holds and all memory capacities match `memory`. -/
+structure BuildOverPost (c : NetworkSpec.Config) (memory : Setup) (cfg : NetSetup.Config) : Prop where
+  inv : CInv cfg c
+  links_cap : cfg.links.val.length = memory.links.val.length
+  gateways_cap : cfg.gateways.val.length = memory.gateways.val.length
+  routes_cap : cfg.routing.routes.val.length = memory.routes.val.length
+  v4_cap : cfg.routing.v4.val.length = memory.v4.val.length
+  v6_cap : cfg.routing.v6.val.length = memory.v6.val.length
+
+/-- The configuration's memory is the memory `Size::of` says it needs. -/
+structure Sized (cfg : NetSetup.Config) (c : NetworkSpec.Config) : Prop where
+  links : cfg.links.val.length = c.links.length
+  gateways : cfg.gateways.val.length = c.links.length
+  routes : cfg.routing.routes.val.length = c.routes.length
+  v4 : cfg.routing.v4.val.length = 1 + 32 * routesOf false c.routes
+  v6 : cfg.routing.v6.val.length = 1 + 128 * routesOf true c.routes
+
+/-- `tablesOf c` has exactly the lane and ranked-heap capacities `new_inv` asks for. -/
+structure TablesFit (c : NetworkSpec.Config) (t : Tables) : Prop where
+  lanes_len : t.lanes.val.length = c.links.length
+  lane_rows : ∀ i (hi : i < t.lanes.val.length), (t.lanes.val[i]).rows.val.length = roomOf c i
+  order_len : t.order.val.length = c.links.length
+  places_len : t.places.val.length = c.links.length
+  times_len : t.times.val.length = c.links.length
+
+/-- Postcondition of `create_spec`. -/
+structure CreatePost (c : NetworkSpec.Config) (m : Net) : Prop where
+  inv : Inv c m (NetworkSpec.initial c)
+  built : build c = ok m.config
+  sized : Sized m.config c
 
 theorem routesOf_app (six : Bool) (a b : List NetworkSpec.Route) :
     routesOf six (a ++ b) = routesOf six a + routesOf six b := by
@@ -430,12 +297,16 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
     obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .Usize) (n := l.holds)
       (lt_usize (hfit l (by simp)))
     simp only [attachAll, linkOf, hd', hk', need, bind_ok]
-    step with attach_spec cfg c0 h ⟨d, k⟩ as ⟨o, cfg1, hsm, _, hsome, hroom⟩
+    let link : fictionet_network.setup.Link := fictionet_network.setup.Link.mk d k
+    apply WP.spec_bind (attach_spec cfg c0 h link)
+    intro res hres
+    obtain ⟨o, cfg1⟩ := res
+    obtain ⟨hsm, _, hsome, hroom⟩ := hres
     simp only [List.length_cons] at hl hg
     obtain ⟨port, e⟩ := Option.isSome_iff_exists.mp (hroom (by omega) (by omega))
     obtain ⟨_, h1⟩ := hsome port e
-    have hlink : specLink ⟨d, k⟩ = l := by
-      cases l; simp [specLink, hdv, hkv]
+    have hlink : specLink link = l := by
+      cases l; simp [link, specLink, hdv, hkv]
     rw [hlink] at h1
     apply WP.spec_mono (ih _ cfg1 h1 (by simp; rw [hsm.links]; omega)
       (by simp; rw [hsm.gateways]; omega) (fun x hx => hv x (List.mem_cons_of_mem _ hx))
@@ -482,13 +353,14 @@ theorem routeAll_spec (c0 : NetworkSpec.Config) :
       (lt_usize (Nat.le_of_lt (Nat.lt_of_lt_of_le hport hlinks)))
     simp only [routeAll, ha, hl, hp, need, bind_ok]
     have hlenw : len.val ≤ (NetHeader.specAddress a).width := by rw [hav', hlv]; exact hlw
-    step with prefix_new_spec a len as ⟨o, ho⟩
-    rw [iteT hlenw] at ho
-    subst ho
+    apply WP.spec_bind (WireEffectCore.prefix_new_spec a len)
+    intro o ho
+    obtain ⟨hsome, _⟩ := ho
+    obtain ⟨pref, hpref, hpa, hpl⟩ := hsome hlenw
+    subst hpref
     simp only [bind_ok]
-    have hroute : specRoute (⟨a, len⟩, p) = ⟨⟨address, length⟩, port⟩ := by
-      simp [specRoute, hav', hlv, hpv]
-    -- The memory has a row for the route and the nodes its prefix adds.
+    have hroute : specRoute (pref, p) = ⟨⟨address, length⟩, port⟩ := by
+      simp [specRoute, hpa, hpl, hav', hlv, hpv]
     have hadded : cfg.routing.added.val = c0.routes.length := by
       have := congrArg List.length h.routes
       simp only [List.length_map, addedOf, List.length_take] at this
@@ -498,23 +370,25 @@ theorem routeAll_spec (c0 : NetworkSpec.Config) :
     have h4o := h4
     have h6o := h6
     rw [routesOf_app, routesOf_cons] at h4 h6
-    have room : RouteRoom cfg ⟨a, len⟩ := by
+    have room : RouteRoom cfg pref := by
       refine ⟨by omega, fun f => ?_, fun f => ?_⟩
       · have := h.v4
-        simp only [hav'] at f
+        simp only [hpa, hav'] at f
         rw [iteT f] at h4
         omega
       · have := h.v6
-        simp only [hav'] at f
+        simp only [hpa, hav'] at f
         rw [iteT f] at h6
         omega
-    step with route_spec cfg c0 h ⟨a, len⟩ p (by rw [hroute]; exact ⟨hav, hlw⟩)
-      as ⟨b, cfg1, hsm, _, htrue, hb⟩
+    apply WP.spec_bind (route_spec cfg c0 h pref p (by rw [hroute]; exact ⟨hav, hlw⟩))
+    intro res hres
+    obtain ⟨b, cfg1⟩ := res
+    obtain ⟨hsm, _, htrue, hb⟩ := hres
     have hbt := hb (by rw [hpv]; exact hport) room
     subst hbt
     obtain ⟨_, h1⟩ := htrue rfl
-    simp only [iteT]
     rw [hroute] at h1
+    change routeAll cfg1 rs ⦃ _ ⦄
     apply WP.spec_mono (ih _ cfg1 h1 (by simp; rw [hsm.routes]; omega)
       (by rw [hsm.v4]; simpa using h4o) (by rw [hsm.v6]; simpa using h6o)
       hlinks (fun x hx => hv x (List.mem_cons_of_mem _ hx)))
@@ -538,11 +412,14 @@ theorem gatewayAll_spec (c0 : NetworkSpec.Config) :
     obtain ⟨p, hp, hpv⟩ := scalarOf_fits (ty := .Usize) (n := g)
       (lt_usize (Nat.le_of_lt (Nat.lt_of_lt_of_le hg hlinks)))
     simp only [gatewayAll, hp, need, bind_ok]
-    step with mark_gateway_spec cfg c0 h p as ⟨b, cfg1, hsm, hpost, _⟩
+    apply WP.spec_bind (mark_gateway_spec cfg c0 h p)
+    intro res hres
+    obtain ⟨b, cfg1⟩ := res
+    obtain ⟨hsm, hpost, _⟩ := hres
     obtain ⟨hb, h1⟩ := hpost (by rw [hpv]; exact hg)
     subst hb
-    simp only [iteT]
     rw [hpv] at h1
+    change gatewayAll cfg1 gs ⦃ _ ⦄
     apply WP.spec_mono (ih _ cfg1 h1 hlinks (fun x hx => hv x (List.mem_cons_of_mem _ hx)))
     rintro r ⟨hr, hm⟩
     exact ⟨by simpa using hr, hm.trans hsm⟩
@@ -565,100 +442,101 @@ theorem buildOver_spec (c : NetworkSpec.Config) (valid : c.Valid) (memory : Setu
     (hv4 : 1 + 32 * routesOf false c.routes ≤ memory.v4.val.length)
     (hv6 : 1 + 128 * routesOf true c.routes ≤ memory.v6.val.length)
     (hholds : ∀ l ∈ c.links, l.holds ≤ Usize.max) :
-    buildOver c memory ⦃ cfg => CInv cfg c ∧
-      cfg.links.val.length = memory.links.val.length ∧
-      cfg.gateways.val.length = memory.gateways.val.length ∧
-      cfg.routing.routes.val.length = memory.routes.val.length ∧
-      cfg.routing.v4.val.length = memory.v4.val.length ∧
-      cfg.routing.v6.val.length = memory.v6.val.length ⦄ := by
+    buildOver c memory ⦃ cfg => BuildOverPost c memory cfg ⦄ := by
   obtain ⟨vl, vr, vg⟩ := valid
   have fits : c.links.length ≤ Usize.max := Nat.le_trans hlinks memory.links.property
   unfold buildOver
   step with NetSetup.new_spec memory as ⟨o, hiff, hpost⟩
   obtain ⟨cfg0, rfl⟩ := Option.isSome_iff_exists.mp (hiff.2 ⟨by omega, by omega⟩)
-  obtain ⟨h0, el, eg, er, e4, e6⟩ := hpost _ rfl
+  have hp0 := hpost _ rfl
   simp only [need, bind_ok]
-  step with attachAll_spec empty c.links cfg0 h0 (by simp [empty]; rw [el]; omega)
-    (by simp [empty]; rw [eg]; omega) vl hholds as ⟨cfg1, h1, s1⟩
+  step with attachAll_spec empty c.links cfg0 hp0.inv (by simp [empty]; rw [hp0.links_eq]; omega)
+    (by simp [empty]; rw [hp0.gateways_eq]; omega) vl hholds as ⟨cfg1, h1, s1⟩
   simp only [empty, List.nil_append] at h1
-  step with routeAll_spec _ c.routes cfg1 h1 (by simp; rw [s1.routes, er]; omega)
-    (by simp; rw [s1.v4, e4]; omega) (by simp; rw [s1.v6, e6]; omega) fits vr
+  step with routeAll_spec _ c.routes cfg1 h1 (by simp; rw [s1.routes, hp0.routes_eq]; omega)
+    (by simp; rw [s1.v4, hp0.v4_cap]; omega) (by simp; rw [s1.v6, hp0.v6_cap]; omega) fits vr
     as ⟨cfg2, h2, s2⟩
   simp only [List.nil_append] at h2
   apply WP.spec_mono (gatewayAll_spec _ c.gateways cfg2 h2 fits vg)
   rintro cfg3 ⟨h3, s3⟩
   have s := s3.trans (s2.trans s1)
   simp only [List.nil_append] at h3
-  exact ⟨h3, by rw [s.links, el], by rw [s.gateways, eg], by rw [s.routes, er],
-    by rw [s.v4, e4], by rw [s.v6, e6]⟩
+  exact
+    { inv := h3
+      links_cap := by rw [s.links, hp0.links_eq]
+      gateways_cap := by rw [s.gateways, hp0.gateways_eq]
+      routes_cap := by rw [s.routes, hp0.routes_eq]
+      v4_cap := by rw [s.v4, hp0.v4_cap]
+      v6_cap := by rw [s.v6, hp0.v6_cap] }
 
 theorem sliceOf_replicate {α : Type} (n : Nat) (a : α) (h : n ≤ Usize.max) :
     (sliceOf (List.replicate n a)).val.length = n := by
   rw [sliceOf_val (by simpa using h), List.length_replicate]
 
-/-- The configuration's memory is the memory `Size::of` says it needs. -/
-structure Sized (cfg : NetSetup.Config) (c : NetworkSpec.Config) : Prop where
-  links : cfg.links.val.length = c.links.length
-  gateways : cfg.gateways.val.length = c.links.length
-  routes : cfg.routing.routes.val.length = c.routes.length
-  v4 : cfg.routing.v4.val.length = 1 + 32 * routesOf false c.routes
-  v6 : cfg.routing.v6.val.length = 1 + 128 * routesOf true c.routes
-
 /-- `build` builds every valid configuration with room, over exactly the
 memory `Size::of` says it needs. -/
 theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     build c ⦃ cfg => CInv cfg c ∧ Sized cfg c ⦄ := by
-  obtain ⟨rl, r4, r6, rs, rh⟩ := room
-  obtain ⟨ports, hp, hpv⟩ := scalarOf_fits (ty := .Usize) (lt_usize rl)
+  obtain ⟨ports, hp, hpv⟩ := scalarOf_fits (ty := .Usize) (lt_usize room.links_fit)
   obtain ⟨v4, h4, h4v⟩ := scalarOf_fits (ty := .Usize) (n := routesOf false c.routes)
-    (lt_usize (by omega))
+    (lt_usize (by have := room.v4_fit; omega))
   obtain ⟨v6, h6, h6v⟩ := scalarOf_fits (ty := .Usize) (n := routesOf true c.routes)
-    (lt_usize (by omega))
+    (lt_usize (by have := room.v6_fit; omega))
   unfold build
   simp only [hp, h4, h6, need, bind_ok]
-  step with size_of_spec ports v4 v6 (by omega) (by omega) (by omega)
-    as ⟨o, size, ho, sp, sr, s4, s6⟩
-  subst ho
+  apply WP.spec_bind (size_of_spec ports v4 v6 (by have := room.v4_fit; omega)
+    (by have := room.v6_fit; omega) (by have := room.routes_fit; omega))
+  intro o ho
+  obtain ⟨size, rfl, hs⟩ := ho
   dsimp only
   rw [bind_ok]
   have split := routesOf_split c.routes
-  have sp' : size.ports.val = c.links.length := by rw [sp, hpv]
-  rw [h4v, h6v] at sr
-  rw [h4v] at s4
-  rw [h6v] at s6
-  have l1 := sliceOf_replicate size.ports.val (⟨0#u64, 0#usize⟩ : fictionet_network.setup.Link)
-    (by scalar_tac)
+  have sp' : size.ports.val = c.links.length := by rw [hs.ports_eq, hpv]
+  have sr : size.routes.val = routesOf false c.routes + routesOf true c.routes := by
+    rw [hs.routes_eq, h4v, h6v]
+  have s4 : size.v4_nodes.val = 1 + 32 * routesOf false c.routes := by
+    rw [hs.v4_nodes_eq, h4v]
+  have s6 : size.v6_nodes.val = 1 + 128 * routesOf true c.routes := by
+    rw [hs.v6_nodes_eq, h6v]
+  have l1 := sliceOf_replicate size.ports.val zeroLink (by scalar_tac)
   have l2 := sliceOf_replicate size.ports.val false (by scalar_tac)
-  have l3 := sliceOf_replicate size.routes.val
-    ((⟨.V4 (core.num.U32.to_be_bytes 0#u32), 0#u8⟩, 0#usize) : fictionet_core.addresses.Prefix × Usize) (by scalar_tac)
+  have l3 := sliceOf_replicate size.routes.val (zeroPrefix, 0#usize) (by scalar_tac)
   have l4 := sliceOf_replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
   have l5 := sliceOf_replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
   apply WP.spec_mono (buildOver_spec c valid (setupOf size) (by simp only [setupOf]; omega)
     (by simp only [setupOf]; omega) (by simp only [setupOf]; omega)
-    (by simp only [setupOf]; omega) (by simp only [setupOf]; omega) rh)
-  rintro cfg ⟨h, e1, e2, e3, e4, e5⟩
+    (by simp only [setupOf]; omega) (by simp only [setupOf]; omega) room.holds_fit)
+  intro cfg hbo
+  have e1 := hbo.links_cap
+  have e2 := hbo.gateways_cap
+  have e3 := hbo.routes_cap
+  have e4 := hbo.v4_cap
+  have e5 := hbo.v6_cap
   simp only [setupOf] at e1 e2 e3 e4 e5
-  exact ⟨h, by omega, by omega, by omega, by omega, by omega⟩
+  exact
+    ⟨hbo.inv,
+      { links := by omega
+        gateways := by omega
+        routes := by omega
+        v4 := by omega
+        v6 := by omega }⟩
 
 /-- The network's own memory for a configuration with room is the memory
 `new_inv` asks for. -/
-theorem tablesOf_spec (c : NetworkSpec.Config) (room : Room c) :
-    (tablesOf c).lanes.val.length = c.links.length ∧
-    (∀ t (ht : t < (tablesOf c).lanes.val.length),
-      ((tablesOf c).lanes.val[t]).rows.val.length = roomOf c t) ∧
-    (tablesOf c).order.val.length = c.links.length ∧
-    (tablesOf c).places.val.length = c.links.length ∧
-    (tablesOf c).times.val.length = c.links.length := by
-  obtain ⟨rl, _, _, _, rh⟩ := room
+theorem tablesOf_spec (c : NetworkSpec.Config) (room : Room c) : TablesFit c (tablesOf c) := by
   have lanes : (tablesOf c).lanes.val =
-      c.links.map (fun l => (⟨sliceOf (List.replicate l.holds none), 0#usize⟩ : Lane)) :=
-    sliceOf_val (by simpa using rl)
-  refine ⟨by rw [lanes, List.length_map], fun t ht => ?_, sliceOf_replicate _ _ rl,
-    sliceOf_replicate _ _ rl, sliceOf_replicate _ _ rl⟩
+      c.links.map (fun l => fictionet_network.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize) :=
+    sliceOf_val (by simpa using room.links_fit)
+  refine
+    { lanes_len := by rw [lanes, List.length_map]
+      lane_rows := fun t ht => ?_
+      order_len := sliceOf_replicate _ _ room.links_fit
+      places_len := sliceOf_replicate _ _ room.links_fit
+      times_len := sliceOf_replicate _ _ room.links_fit }
   have ht' : t < c.links.length := by rw [lanes, List.length_map] at ht; exact ht
   simp only [lanes, List.getElem_map, roomOf, List.getElem?_eq_getElem ht', Option.map_some,
     Option.getD_some]
-  exact sliceOf_replicate _ _ (rh _ (List.getElem_mem ht'))
+  exact sliceOf_replicate _ _ (room.holds_fit _ (List.getElem_mem ht'))
 
 /-! ## `create` -/
 
@@ -694,15 +572,15 @@ theorem create_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     (do
       let cfg ← build c
       fictionet_network.Network.new mem cfg (tablesOf c)) ⦃ r =>
-      ∃ m : Net, r = some m ∧ Inv c m (NetworkSpec.initial c) ∧ build c = ok m.config ∧
-        Sized m.config c ⦄ := by
+      ∃ m : Net, r = some m ∧ CreatePost c m ⦄ := by
   have hb := build_spec c valid room
   obtain ⟨cfg, hcfg, hc, hs⟩ := toOption_spec hb
   rw [toOption_eq hcfg, bind_ok]
-  obtain ⟨l1, l2, l3, l4, l5⟩ := tablesOf_spec c room
-  apply WP.spec_mono (new_inv cfg c hc (tablesOf c) l1 l2 l3 l4 l5)
+  have tf := tablesOf_spec c room
+  apply WP.spec_mono (new_inv cfg c hc (tablesOf c) tf.lanes_len tf.lane_rows tf.order_len
+    tf.places_len tf.times_len)
   rintro r ⟨m, rfl, inv, e⟩
-  exact ⟨m, rfl, inv, by rw [e], by rw [e]; exact hs⟩
+  exact ⟨m, rfl, { inv := inv, built := by rw [e]; exact toOption_eq hcfg, sized := by rw [e]; exact hs }⟩
 
 /-- A machine `create` gives stands for the initial state, and its
 configuration is the one `build` builds, over the memory `Size::of` says it
@@ -712,16 +590,18 @@ theorem created (c : NetworkSpec.Config) (valid : c.Valid) (m : Net) (made : cre
   unfold create at made
   split at made
   · rename_i room
-    obtain ⟨r, hr, m', e, inv, b, sized⟩ := toOption_spec (create_spec c valid room)
+    obtain ⟨r, hr, hcp⟩ := toOption_spec (create_spec c valid room)
+    obtain ⟨m', e, hpost⟩ := hcp
     rw [hr, Option.join, e] at made
     cases made
-    exact ⟨inv, b, sized⟩
+    exact ⟨hpost.inv, hpost.built, hpost.sized⟩
   · cases made
 
 /-- A valid configuration with room is created. -/
 theorem creates (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     ∃ m, create c = some m := by
-  obtain ⟨r, hr, m, e, _⟩ := toOption_spec (create_spec c valid room)
+  obtain ⟨r, hr, hcp⟩ := toOption_spec (create_spec c valid room)
+  obtain ⟨m, e, _⟩ := hcp
   refine ⟨m, ?_⟩
   simp only [create, room, ite_true, hr, e]
   rfl
@@ -731,14 +611,14 @@ theorem small_room (c : NetworkSpec.Config) (small : c.Small) : Room c := by
   obtain ⟨sl, sr, sh⟩ := small
   have hb : 4294967295 ≤ Usize.max := by scalar_tac
   have split := routesOf_split c.routes
-  refine ⟨by omega, by omega, by omega, by omega, fun l hl => ?_⟩
-  have := sh l hl
-  omega
+  exact
+    { links_fit := by omega
+      v4_fit := by omega
+      v6_fit := by omega
+      routes_fit := by omega
+      holds_fit := fun l hl => by have := sh l hl; omega }
 
-#print axioms prepare_spec
-#print axioms new_spec
 #print axioms new_inv
-#print axioms size_of_spec
 #print axioms buildOver_spec
 #print axioms build_spec
 #print axioms created

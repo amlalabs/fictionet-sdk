@@ -2,7 +2,7 @@ module
 
 public import WireProofs.Lemmas.Setup
 public import WireProofs.Lemmas.Heap
-public import WireProofs.Lemmas.RankedOps
+public import WireProofs.Lemmas.Ranked
 public import WireProofs.Lemmas.Reach
 
 @[expose] public section
@@ -126,5 +126,39 @@ structure Inv (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) : Prop 
   drops : countsOf m.drops = s.drops
   held : m.held.val = s.held.length
   lanes : ∀ t (ht : t < m.lanes.val.length), LaneInv s t (m.lanes.val[t]) (keyOf m.firsts t)
+
+/-- Postcondition of `Network::schedule`: one lane gains `row`, its key in
+`firsts` becomes its first due time, and every other field is unchanged. -/
+structure SchedulePost (m : Net) (target : Usize) (row : fictionet_network.Due Packet) (n : Nat)
+    (ht : target.val < m.lanes.val.length) (m' : Net) (lane : Lane) : Prop where
+  lanes_eq : m'.lanes.val = m.lanes.val.set target.val lane
+  sched_eq : lane.scheduled.val = (m.lanes.val[target.val]).scheduled.val + 1
+  rows_len : lane.rows.val.length = (m.lanes.val[target.val]).rows.val.length
+  heap : Heap dueLt lane.rows.val lane.scheduled.val
+  perm : (contents lane.rows.val lane.scheduled.val).Perm
+    (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++ [row])
+  firsts : RInv u128Lt m'.firsts n
+  keys_eq : ∀ j, keyOf m'.firsts j =
+    if j = target.val then (get lane.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j
+  config_eq : m'.config = m.config
+  at_eq : m'.«at» = m.«at»
+  now_eq : m'.now = m.now
+  held_eq : m'.held = m.held
+  taken_eq : m'.taken = m.taken
+  delivered_eq : m'.delivered = m.delivered
+  drops_eq : m'.drops = m.drops
+
+/-- The machine's fixed memory footprint, determined solely by `c`. -/
+structure MemoryBound (c : NetworkSpec.Config) (m : Net) : Prop where
+  lanes_len : m.lanes.val.length = c.links.length
+  lane_len : ∀ t (ht : t < m.lanes.val.length), (m.lanes.val[t]).rows.val.length = roomOf c t
+  firsts_order : m.firsts.order.val.length = c.links.length
+  firsts_rows : m.firsts.rows.val.length = c.links.length
+  firsts_times : m.firsts.times.val.length = c.links.length
+  config_links : m.config.links.val.length = c.links.length
+  config_gateways : m.config.gateways.val.length = c.links.length
+  config_routes : m.config.routing.routes.val.length = c.routes.length
+  config_v4 : m.config.routing.v4.val.length = 1 + 32 * routesOf false c.routes
+  config_v6 : m.config.routing.v6.val.length = 1 + 128 * routesOf true c.routes
 
 end NetModel

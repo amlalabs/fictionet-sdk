@@ -64,11 +64,20 @@ theorem take_cons (s : State) (source : Port) (b : Bytes) (bs : List Bytes) :
 
 /-! ## What `NetworkRuns` leaves out of a row -/
 
+/-- Named link-delay witness for a held row. -/
+structure LinkWitness (c : Config) (p : Packet) (h : Held) (near far : Link) : Prop where
+  source_link : c.links[p.source]? = some near
+  target_link : c.links[h.target]? = some far
+  due_eq : h.due = p.accepted + near.delay + far.delay
+
+/-- The source and target links that gave a held row its due time. -/
+structure LinkPair (c : Config) (p : Packet) (h : Held) : Prop where
+  has_links : ∃ near far, LinkWitness c p h near far
+
 /-- The links a kept packet crosses exist, and their delays give its due
 time. -/
 theorem fate_linked {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h) :
-    ∃ a b, s.config.links[p.source]? = some a ∧ s.config.links[h.target]? = some b ∧
-      h.due = p.accepted + a.delay + b.delay := by
+    LinkPair s.config p h := by
   unfold fate at hf
   split at hf
   · cases hf
@@ -79,8 +88,20 @@ theorem fate_linked {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h
         split at hf
         · cases hf
         · cases hf
-          exact ⟨fromLink, toLink, hfrom, hto, rfl⟩
+          exact { has_links := ⟨fromLink, toLink,
+            { source_link := hfrom, target_link := hto, due_eq := rfl }⟩ }
       · cases hf
+
+/-- A held row was taken no later than `s.now` over two configured links whose
+delays determine its due time. -/
+structure RowLinked (s : State) (h : Held) : Prop where
+  accepted_le : h.packet.accepted ≤ s.now
+  links : LinkPair s.config h.packet h
+
+theorem RowLinked.of_same {s s' : State} {h : Held} (r : RowLinked s h)
+    (hc : s'.config = s.config) (hn : s.now ≤ s'.now) : RowLinked s' h :=
+  { accepted_le := Nat.le_trans r.accepted_le hn
+    links := hc ▸ r.links }
 
 /-! ## The invariant `NetworkRuns` does not have -/
 
@@ -89,36 +110,34 @@ has not reached its limit, and each row was taken no later than now, over two
 links that exist and give its due time. -/
 structure Keeps (s : State) : Prop where
   room : s.taken < Limit
-  linked : ∀ h ∈ s.held, h.packet.accepted ≤ s.now ∧ ∃ a b,
-    s.config.links[h.packet.source]? = some a ∧ s.config.links[h.target]? = some b ∧
-    h.due = h.packet.accepted + a.delay + b.delay
+  linked : ∀ h ∈ s.held, RowLinked s h
 
 theorem keeps_initial (c : Config) : Keeps (initial c) :=
-  ⟨by simp [initial, Limit], by simp [initial]⟩
+  { room := by simp [initial, Limit]
+    linked := by simp [initial] }
 
 theorem keeps_advance {s : State} (k : Keeps s) (now : Time) :
-    Keeps (NetworkSpec.advance s now) := by
-  refine ⟨k.room, ?_⟩
-  intro h m
-  obtain ⟨le, rest⟩ := k.linked h m
-  exact ⟨Nat.le_trans le (Nat.le_max_left _ _), rest⟩
+    Keeps (NetworkSpec.advance s now) :=
+  { room := k.room
+    linked := fun h m => (k.linked h m).of_same rfl (Nat.le_max_left _ _) }
 
 theorem keeps_arrive {s : State} (k : Keeps s) (source : Port) (bytes : Bytes)
     (room : s.taken + 1 < Limit) : Keeps (NetworkSpec.arrive s source bytes).1 := by
   rcases arrive_cases s source bytes with ⟨reason, e⟩ | ⟨h, hf, e⟩
   · rw [e]
-    exact ⟨room, k.linked⟩
+    exact { room := room, linked := fun x m => (k.linked x m).of_same rfl (Nat.le_refl _) }
   · rw [e]
     obtain ⟨hp, _⟩ := fate_keep hf
-    obtain ⟨a, b, la, lb, base⟩ := fate_linked hf
-    refine ⟨room, ?_⟩
+    have hlp := fate_linked hf
+    refine { room := room, linked := ?_ }
     intro x m
     rcases List.mem_append.1 m with m | m
-    · exact k.linked x m
+    · exact (k.linked x m).of_same rfl (Nat.le_refl _)
     · have e := List.mem_singleton.1 m
       subst e
-      rw [hp]
-      exact ⟨Nat.le_refl _, a, b, la, lb, base⟩
+      exact
+        { accepted_le := by rw [hp]
+          links := by rw [hp]; exact hlp }
 
 theorem keeps_take {s : State} (k : Keeps s) (source : Port) (packets : List Bytes)
     (drops : List DropNote) : Keeps (take s source packets drops).1 := by
@@ -137,7 +156,9 @@ theorem keeps_next {s : State} (k : Keeps s) (port : Port) :
   · rw [q]
     exact k
   · rw [q]
-    exact ⟨k.room, fun x m => k.linked x (List.mem_filter.1 m).1⟩
+    exact
+      { room := k.room
+        linked := fun x m => (k.linked x (List.mem_filter.1 m).1).of_same rfl (Nat.le_refl _) }
 
 theorem keeps_evaluate {s : State} (k : Keeps s) (a : Action) : Keeps (evaluate s a).1 := by
   cases a with
@@ -219,10 +240,11 @@ theorem timely {c : Config} {s : State} (valid : c.Valid) (r : Reach c s) :
   intro h m
   have cfg := (good r).config
   subst cfg
-  obtain ⟨le, a, b, la, lb, base⟩ := (keeps r).linked h m
-  have da := (valid.1 a (List.mem_of_getElem? la)).1
-  have db := (valid.1 b (List.mem_of_getElem? lb)).1
-  exact ⟨(List.getElem?_eq_some_iff.1 la).1, le, within base da db⟩
+  have row := (keeps r).linked h m
+  obtain ⟨a, b, w⟩ := row.links.has_links
+  have da := (valid.1 a (List.mem_of_getElem? w.source_link)).1
+  have db := (valid.1 b (List.mem_of_getElem? w.target_link)).1
+  exact ⟨(List.getElem?_eq_some_iff.1 w.source_link).1, row.accepted_le, within w.due_eq da db⟩
 
 theorem taken_lt {c : Config} {s : State} (r : Reach c s) : s.taken < Limit :=
   (keeps r).room
@@ -313,7 +335,6 @@ theorem fate_room (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) 
 
 /-! ## Rows of the model, by port -/
 
-
 theorem occupancy_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (t : Nat) :
     occupancy s' t = occupancy s t + if h.target = t then 1 else 0 := by
   unfold occupancy
@@ -346,7 +367,6 @@ theorem arrive_keep (s : State) (source : Port) (bytes : Bytes) (row : Held)
     arrive s source bytes = ({ s with taken := s.taken + 1, held := s.held ++ [row] }, none) := by
   have h' : fate s ⟨s.taken, source, s.now, bytes⟩ = .keep row := h
   simp only [arrive, h']
-
 
 end NetTake
 

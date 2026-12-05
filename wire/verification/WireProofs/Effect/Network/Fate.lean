@@ -1,18 +1,16 @@
 module
 
-public import WireProofs.Lemmas.Basics
+public import WireProofs.Effect.Network.Schedule
+public import WireProofs.Effect.Header.Destination
+public import WireProofs.Effect.Setup.Config
 
 @[expose] public section
 
-/-! # What happens to a packet the network takes
+/-! # Effect lemma for `Network::fate`
 
-Theorems about the Aeneas translation of `Network::fate` in
-`network/src/lib.rs`. `fate` answers the spec's `fate` for the packet the
-model takes next: the same drop reason, or the same row with its port and
-due time, on a link with room.
-
-The facts about the spec these theorems and `arrive` use live in
-`NetReach`, which imports no translation.
+`fate_spec` states the effect of `Network::fate` in `network/src/lib.rs`: it
+answers the spec's `fate` for the arriving packet, and any kept row's target
+link has room.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP

@@ -1,0 +1,255 @@
+module
+
+public import WireProofs.Lemmas.Header
+public import WireProofs.Effect.Core.Address
+
+@[expose] public section
+
+/-! # Effect lemmas for `fictionet_network.header`
+
+The only module in `wire` that unfolds `header.ipv4_loop`, `header.ipv6_loop`,
+`header.ipv4`, `header.ipv6`, and `header.destination`.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow WP
+open fictionet_core NetHeader
+
+namespace NetHeader
+
+/-- From byte `at'` on, the loop finishes the big-endian number of bytes
+16 to 19. -/
+theorem ipv4_loop_spec (bytes : Slice U8) (hlen : 20 ≤ bytes.val.length) :
+    ∀ (k : Nat) (value : U32) (at' : Usize), 20 - at'.val = k → 16 ≤ at'.val → at'.val ≤ 20 →
+      value.val = Wire.beNat ((bytes.val.drop 16).take (at'.val - 16)) →
+      fictionet_network.header.ipv4_loop bytes value at' ⦃ v =>
+        v.val = Wire.beNat ((bytes.val.drop 16).take 4) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro value at' hk h16 h20 hv
+    have he : at'.val = 20 := by omega
+    rw [fictionet_network.header.ipv4_loop, loop]
+    simp only [fictionet_network.header.ipv4_loop.body]
+    have hn : ¬ at' < 20#usize := by scalar_tac
+    simp only [hn, ↓reduceIte, bind_ok, spec_ok]
+    rw [hv, he]
+  | succ k ih =>
+    intro value at' hk h16 h20 hv
+    have hlt : at'.val < 20 := by omega
+    rw [fictionet_network.header.ipv4_loop, loop]
+    simp only [fictionet_network.header.ipv4_loop.body]
+    have hc : at' < 20#usize := by scalar_tac
+    simp only [hc, ↓reduceIte]
+    have hb := beNat_take_lt bytes.val 16 (at'.val - 16)
+    have hpow : 256 ^ (at'.val - 16) ≤ 256 ^ 3 := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have hbyte := Wire.val_lt (bytes.val[at'.val]'(by omega))
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    have hi2v : i2.val = bytes.val[at'.val].val := by
+      rw [hi2, hi1]; simp
+    step as ⟨value1, hvalue1⟩
+    step as ⟨at1, hat1⟩
+    change fictionet_network.header.ipv4_loop bytes value1 at1 ⦃ v =>
+      v.val = Wire.beNat ((bytes.val.drop 16).take 4) ⦄
+    apply ih value1 at1 (by omega) (by omega) (by omega)
+    have hstep := beNat_take_succ bytes.val 16 (at'.val - 16) (by omega)
+    rw [show at1.val - 16 = at'.val - 16 + 1 by omega, hstep]
+    simp only [show 16 + (at'.val - 16) = at'.val by omega]
+    omega
+
+/-- From byte `at'` on, the loop finishes the big-endian number of bytes
+24 to 39. -/
+theorem ipv6_loop_spec (bytes : Slice U8) (hlen : 40 ≤ bytes.val.length) :
+    ∀ (k : Nat) (value : U128) (at' : Usize), 40 - at'.val = k → 24 ≤ at'.val → at'.val ≤ 40 →
+      value.val = Wire.beNat ((bytes.val.drop 24).take (at'.val - 24)) →
+      fictionet_network.header.ipv6_loop bytes value at' ⦃ v =>
+        v.val = Wire.beNat ((bytes.val.drop 24).take 16) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro value at' hk h24 h40 hv
+    have he : at'.val = 40 := by omega
+    rw [fictionet_network.header.ipv6_loop, loop]
+    simp only [fictionet_network.header.ipv6_loop.body]
+    have hn : ¬ at' < 40#usize := by scalar_tac
+    simp only [hn, ↓reduceIte, bind_ok, spec_ok]
+    rw [hv, he]
+  | succ k ih =>
+    intro value at' hk h24 h40 hv
+    have hlt : at'.val < 40 := by omega
+    rw [fictionet_network.header.ipv6_loop, loop]
+    simp only [fictionet_network.header.ipv6_loop.body]
+    have hc : at' < 40#usize := by scalar_tac
+    simp only [hc, ↓reduceIte]
+    have hb := beNat_take_lt bytes.val 24 (at'.val - 24)
+    have hpow : 256 ^ (at'.val - 24) ≤ 256 ^ 15 := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have hbyte := Wire.val_lt (bytes.val[at'.val]'(by omega))
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    have hi2v : i2.val = bytes.val[at'.val].val := by
+      rw [hi2, hi1]; simp
+    step as ⟨value1, hvalue1⟩
+    step as ⟨at1, hat1⟩
+    change fictionet_network.header.ipv6_loop bytes value1 at1 ⦃ v =>
+      v.val = Wire.beNat ((bytes.val.drop 24).take 16) ⦄
+    apply ih value1 at1 (by omega) (by omega) (by omega)
+    have hstep := beNat_take_succ bytes.val 24 (at'.val - 24) (by omega)
+    rw [show at1.val - 24 = at'.val - 24 + 1 by omega, hstep]
+    simp only [show 24 + (at'.val - 24) = at'.val by omega]
+    omega
+
+theorem ipv4_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val) 0 / 16 = 4) :
+    fictionet_network.header.ipv4 bytes ⦃ r =>
+      r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
+  unfold fictionet_network.header.ipv4
+  have hspec : NetworkSpec.destination (specBytes bytes.val) =
+      if 20 ≤ NetworkSpec.byte (specBytes bytes.val) 0 % 16 * 4 ∧
+          NetworkSpec.byte (specBytes bytes.val) 0 % 16 * 4 ≤
+            NetworkSpec.number (specBytes bytes.val) 2 2 ∧
+          NetworkSpec.number (specBytes bytes.val) 2 2 = (specBytes bytes.val).length then
+        some (.v4 (NetworkSpec.number (specBytes bytes.val) 16 4))
+      else none := by
+    simp only [NetworkSpec.destination, hv, ↓reduceIte]
+  rw [hspec, length_specBytes, number_specBytes, number_specBytes]
+  by_cases hl : bytes.val.length < 20
+  · have hc : Slice.len bytes < 20#usize := by scalar_tac
+    simp only [hc, ↓reduceIte, spec_ok, Option.map_none]
+    exact ite_none _ (by omega)
+  · have hc : ¬ Slice.len bytes < 20#usize := by scalar_tac
+    simp only [hc, ↓reduceIte]
+    have hb0 := byte_specBytes bytes.val 0 (by omega)
+    have hb2 := Wire.val_lt (bytes.val[2]'(by omega))
+    have hb3 := Wire.val_lt (bytes.val[3]'(by omega))
+    have htotal : Wire.beNat ((bytes.val.drop 2).take 2) =
+        bytes.val[2].val * 256 + bytes.val[3].val := beNat_two bytes.val 2 (by omega)
+    rw [hb0, htotal]
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1, _⟩
+    step as ⟨i2, hi2⟩
+    have hi2v : i2.val = bytes.val[0].val % 16 := by
+      rw [hi2, U8.cast_Usize_val_eq, hi1, UScalar.val_and, hi]
+      have : (15#u8).val = 2 ^ 4 - 1 := rfl
+      rw [this, Nat.and_two_pow_sub_one_eq_mod]
+    step as ⟨header, hheader⟩
+    step as ⟨i3, hi3⟩
+    step as ⟨i4, hi4⟩
+    have hi4v : i4.val = bytes.val[2].val := by
+      rw [hi4, U8.cast_Usize_val_eq, hi3]
+    step as ⟨i5, hi5⟩
+    step as ⟨i6, hi6⟩
+    step as ⟨i7, hi7⟩
+    have hi7v : i7.val = bytes.val[3].val := by
+      rw [hi7, U8.cast_Usize_val_eq, hi6]
+    step as ⟨total, htot⟩
+    have hhv : header.val = bytes.val[0].val % 16 * 4 := by rw [hheader, hi2v]
+    have htv : total.val = bytes.val[2].val * 256 + bytes.val[3].val := by
+      rw [htot, hi5, hi4v, hi7v]
+    by_cases h1 : header < 20#usize
+    · simp only [h1, ↓reduceIte, spec_ok, Option.map_none]
+      exact ite_none _ (by scalar_tac)
+    · simp only [h1, ↓reduceIte]
+      by_cases h2 : total < header
+      · simp only [h2, ↓reduceIte, spec_ok, Option.map_none]
+        exact ite_none _ (by scalar_tac)
+      · simp only [h2, ↓reduceIte]
+        by_cases h3 : total.val = bytes.val.length
+        · have he : total = Slice.len bytes := UScalar.eq_of_val_eq (by simp [h3])
+          simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          rw [ite_some]
+          swap
+          · scalar_tac
+          step with (ipv4_loop_spec bytes (by omega) 4 0#u32 16#usize rfl
+            (by simp) (by simp) (by simp)) as ⟨v, hv⟩
+          rw [WireEffectCore.address_v4_eq, bind_ok]
+          simp [specAddress, AddressOctets.u32_from_to, hv]
+        · have he : (total != Slice.len bytes) = true := by
+            simp only [bne_iff_ne, ne_eq]
+            intro e; apply h3; rw [e]; simp
+          simp only [he, ↓reduceIte, spec_ok, Option.map_none]
+          exact ite_none _ (by scalar_tac)
+
+theorem ipv6_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val) 0 / 16 = 6) :
+    fictionet_network.header.ipv6 bytes ⦃ r =>
+      r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
+  unfold fictionet_network.header.ipv6
+  have hspec : NetworkSpec.destination (specBytes bytes.val) =
+      if 40 ≤ (specBytes bytes.val).length ∧
+          40 + NetworkSpec.number (specBytes bytes.val) 4 2 = (specBytes bytes.val).length then
+        some (.v6 (NetworkSpec.number (specBytes bytes.val) 24 16))
+      else none := by
+    simp only [NetworkSpec.destination, hv, Nat.reduceEqDiff, ↓reduceIte]
+  rw [hspec, length_specBytes, number_specBytes, number_specBytes]
+  by_cases hl : bytes.val.length < 40
+  · have hc : Slice.len bytes < 40#usize := by scalar_tac
+    simp only [hc, ↓reduceIte, spec_ok, Option.map_none]
+    exact ite_none _ (by omega)
+  · have hc : ¬ Slice.len bytes < 40#usize := by scalar_tac
+    simp only [hc, ↓reduceIte]
+    have hb4 := Wire.val_lt (bytes.val[4]'(by omega))
+    have hb5 := Wire.val_lt (bytes.val[5]'(by omega))
+    rw [beNat_two bytes.val 4 (by omega)]
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1⟩
+    have hi1v : i1.val = bytes.val[4].val := by
+      rw [hi1, U8.cast_Usize_val_eq, hi]
+    step as ⟨i2, hi2⟩
+    step as ⟨i3, hi3⟩
+    step as ⟨i4, hi4⟩
+    have hi4v : i4.val = bytes.val[5].val := by
+      rw [hi4, U8.cast_Usize_val_eq, hi3]
+    step as ⟨payload, hpayload⟩
+    step as ⟨i5, hi5⟩
+    have hpv : payload.val = bytes.val[4].val * 256 + bytes.val[5].val := by
+      rw [hpayload, hi2, hi1v, hi4v]
+    simp only [Slice.len_val] at hi5
+    by_cases h1 : i5.val = payload.val
+    · have he : i5 = payload := UScalar.eq_of_val_eq h1
+      simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      rw [ite_some]
+      swap
+      · scalar_tac
+      step with (ipv6_loop_spec bytes (by omega) 16 0#u128 24#usize rfl
+        (by simp) (by simp) (by simp)) as ⟨v, hv⟩
+      rw [WireEffectCore.address_v6_eq, bind_ok]
+      simp [specAddress, AddressOctets.u128_from_to, hv]
+    · have he : (i5 != payload) = true := by
+        simp only [bne_iff_ne, ne_eq]
+        intro e; apply h1; rw [e]
+      simp only [he, ↓reduceIte, spec_ok, Option.map_none]
+      exact ite_none _ (by scalar_tac)
+
+theorem destination_spec (bytes : Slice U8) :
+    fictionet_network.header.destination bytes ⦃ r =>
+      r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
+  unfold fictionet_network.header.destination
+  by_cases h0 : bytes.val.length = 0
+  · have hz : Slice.len bytes = 0#usize := by scalar_tac
+    simp only [hz, ↓reduceIte, spec_ok, Option.map_none]
+    have : bytes.val = [] := List.eq_nil_of_length_eq_zero h0
+    simp [this, specBytes, NetworkSpec.destination, NetworkSpec.byte]
+  · have hz : ¬ Slice.len bytes = 0#usize := by scalar_tac
+    simp only [hz, ↓reduceIte]
+    have hb0 := byte_specBytes bytes.val 0 (by omega)
+    step as ⟨i, hi⟩
+    step as ⟨version, hversion⟩
+    have hvv : version.val = bytes.val[0].val / 16 := by
+      rw [hversion, hi]; simp [Nat.shiftRight_eq_div_pow]
+    by_cases h4 : version = 4#u8
+    · simp only [h4, ↓reduceIte]
+      apply ipv4_spec
+      rw [hb0, ← hvv, h4]; rfl
+    · simp only [h4, ↓reduceIte]
+      by_cases h6 : version = 6#u8
+      · simp only [h6, ↓reduceIte]
+        apply ipv6_spec
+        rw [hb0, ← hvv, h6]; rfl
+      · simp only [h6, ↓reduceIte, spec_ok, Option.map_none]
+        have h4' : version.val ≠ 4 := fun e => h4 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+        have h6' : version.val ≠ 6 := fun e => h6 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+        simp only [NetworkSpec.destination, hb0, ← hvv, h4', h6', ↓reduceIte]
+
+#print axioms destination_spec
+
+end NetHeader

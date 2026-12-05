@@ -1,22 +1,20 @@
 module
 
-public import WireProofs.Lemmas.Basics
+public import WireProofs.Effect.Network.Wake
+public import WireProofs.Effect.Network.Schedule
 
 @[expose] public section
 
 /-! # The wake time
 
 `Network::wake` answers the spec's `wake`: the earliest time at which a held
-row can change. The spec folds over the held rows; each asks for its due
-time, or now if it is overdue. The first part of this file is about the spec
-alone: `wake` is the least of what the rows ask for, and nothing when no row
-asks. The second part reads the same least time off the machine's `firsts`
-heap.
+row can change. The first part is about the spec alone; the second part reads
+the same least time off `WireEffectNetwork.wake_effect`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup
-open NetHeap NetRanked NetModel NetBasics
+open NetHeap NetRanked NetModel NetBasics WireEffectNetwork
 
 namespace NetWake
 
@@ -234,16 +232,10 @@ theorem wake_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
     fictionet_network.Network.wake mem m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
   have bounded := NetReach.bounded r
-  unfold fictionet_network.Network.wake
-  simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut, mem_times_ref,
-    mem_times_mut]
-  step with least_spec m.firsts _ inv.firsts as ⟨x1, n1, s1⟩
-  rcases x1 with _ | ⟨id1, k1⟩
-  · simp only [spec_ok]
-    exact least_wake inv r bounded none n1 s1
-  · step with later_spec as ⟨due, hdue⟩
-    simp only [Option.map_some, hdue, inv.now]
-    exact least_wake inv r bounded (some (id1, k1)) n1 s1
+  apply WP.spec_mono (wake_effect m c.links.length inv.firsts)
+  intro w ⟨least, hw⟩
+  rw [hw.wake_eq, inv.now]
+  exact least_wake inv r bounded least hw.none_iff hw.some_min
 
 #print axioms wake_spec
 
