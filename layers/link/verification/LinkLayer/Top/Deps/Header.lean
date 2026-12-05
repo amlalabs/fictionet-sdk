@@ -552,9 +552,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       obtain ⟨esF, qF, hrunsF, hsilF, hclkF, hndF, invF, hfreshF, hstep⟩ : ∃ esF qF,
           Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) esF qF ∧
           (∀ e ∈ esF,
-            (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-            (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-            (_root_.Link.Calls.rfc c).time e = none) ∧
+            LinkSilentUntimed c e) ∧
           qF.arp.clock = q.arp.clock ∧ qF.nd = q.nd ∧ StateInv c s qF ∧
           (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
@@ -655,13 +653,13 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (esF ++ [ev]) qF :=
         runs_append hrunsF (runs_single hstep)
       have hbF : esF.flatMap (_root_.Link.Calls.rfc c).below = [] :=
-        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).1)
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).below_nil)
       have haF : esF.flatMap (_root_.Link.Calls.rfc c).above = [] :=
-        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.1)
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).above_nil)
       have huF : esF.flatMap (_root_.Link.Calls.rfc c).up = [] :=
-        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.2.1)
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).up_nil)
       have hdF : esF.flatMap (_root_.Link.Calls.rfc c).down = [] :=
-        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.2.2.1)
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).down_nil)
       have hkept' := kept_extend hrun hrun_es hkept
         (xs := [.above (.request rq), .up (.never f)])
         (by rw [List.flatMap_append, hbF]; simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
@@ -678,7 +676,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, hcap, hfreshF⟩,
         at_of_time_eq (fun e he => ?_), hon⟩
       rcases List.mem_append.mp he with h | h
-      · exact Or.inl (hsilF e h).2.2.2.2
+      · exact Or.inl (hsilF e h).time_eq
       · simp only [List.mem_singleton] at h; subst h
         left; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   | V6 a =>

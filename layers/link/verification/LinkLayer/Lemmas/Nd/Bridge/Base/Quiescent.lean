@@ -98,7 +98,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [inv.dad_one]; decide
   obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
     (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
-  have hsent_le1 := (inv.own_dad_inv at'.val hat o ho htent).1
+  have hsent_le1 := (inv.own_dad_inv at'.val hat o ho htent).sent_le
   have h1_u32 : (1#u32).val = 1 := rfl
   have hdt_u := hdt
   unfold discovery.Link.dad_timer at hdt_u
@@ -237,7 +237,7 @@ theorem timers_loop0_quiescent {c : _root_.Link.Calls.Config} :
             rfl, le_refl _, fun _ _ _ => rfl, fun _ => rfl, ?_, inv⟩
           intro o1 ho1 ht1 hs1
           rw [ho_get, Option.some.injEq] at ho1; subst ho1
-          have hdl_eq := (inv.own_dad_inv at'.val hlt_nat o ho_get hst).2.2.2.2 hs1
+          have hdl_eq := (inv.own_dad_inv at'.val hlt_nat o ho_get hst).sent_once hs1
           have hact_le := activeAt_le (o.last.val + s.nd.retrans_ms.val)
           have hlt_dl : s.now.val < o.deadline.val := by
             by_contra hge; exact hdl (by scalar_tac)
@@ -302,9 +302,9 @@ theorem cachePure_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
    inv.owed_start_lt, inv.owed_len_le,
    inv.owed_up_start_lt, inv.owed_up_len_le,
    inv.cache_nodup,
-   fun n hn hnz hlive _ => (inv.cache_fields n hn hnz).2.2.2.2.2.2.2.2.1 hlive,
+   fun n hn hnz hlive _ => (inv.cache_fields n hn hnz).deadline_eq hlive,
    fun n hn hnz hwn =>
-     ⟨LinkLayerNdCore.live_of_want inv hn hnz hwn, ((inv.cache_fields n hn hnz).2.2.2.2.2.2.1 hwn).2⟩⟩
+     ⟨LinkLayerNdCore.live_of_want inv hn hnz hwn, ((inv.cache_fields n hn hnz).want_ns_sent hwn).2⟩⟩
 
 /-- Pure loop preservation for `resolve_owed_na_loop`: leaves every non-`owed` field unchanged
 and preserves `owed_start < 8` and `owed_len ≤ 8`. -/

@@ -69,16 +69,7 @@ def OwnFld.holds (f : OwnFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
         ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Duplicate ∧ ip6Of o.address = a
   | .dupsFalse => ∀ p ∈ q.dups, p.2 = false
   | .ownDadInv => ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
-        o.dad.sent.val ≤ 1 ∧
-        o.dad.received = 0#u32 ∧
-        q.nd.started (ip6Of o.address) ≤ s.now.val ∧
-        (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
-          o.deadline.val = activeAt (max (q.nd.started (ip6Of o.address))
-            (ownRetryAt o s.nd.retrans_ms))) ∧
-        (o.dad.sent.val = 1 →
-          q.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
-          o.last.val ≤ s.now.val ∧
-          o.deadline.val = activeAt (o.last.val + s.nd.retrans_ms.val))
+        OwnDadFacts s.now.val s.nd.retrans_ms (q.nd.started (ip6Of o.address)) (q.nd.dadTimes (ip6Of o.address)) o
   | .ownRefusedInv => (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
         o.state = .Tentative →
         q.nd.dadRefused (ip6Of o.address) =

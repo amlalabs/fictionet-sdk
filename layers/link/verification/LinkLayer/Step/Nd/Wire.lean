@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
+import LinkLayer.Record.Clause.Sender
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -209,9 +210,9 @@ theorem owed_na_emit_spec
   have hsrc_ass : (q.nd.sender c).assigned (ip6Of out.source) := by
     change q.nd.assigned (ip6Of out.source) = true
     rw [hout_src, htarget_ip6]; exact hsol_ass
-  have hsrc_wf := hwf.2.2.2.1 (ip6Of out.source) (Or.inl hsrc_ass)
+  have hsrc_wf := hwf.addresses_ok (ip6Of out.source) (Or.inl hsrc_ass)
   have hnot_dad : ¬ (q.nd.sender c).dadInProgress sol.target := fun hd =>
-    hwf.2.2.2.2 sol.target hd hsol_ass
+    hwf.dad_unassigned sol.target hd hsol_ass
   have hmtu_fit : 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ (q.nd.sender c).linkMtu := by
     change 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ q.nd.vars.linkMtu
     rw [inv.vars_eq, hout_hdr]
@@ -399,7 +400,7 @@ theorem dad_refused_spec
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hle4 := inv.own_len_le
   have hdad_inv := inv.own_dad_inv idx.val hidx o ho hst
-  have hdad0 := hdad_inv.2.2.2.1 hsent0
+  have hdad0 := hdad_inv.unsent hsent0
   have href := inv.own_refused_inv idx.val hidx o ho hst
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
@@ -439,11 +440,11 @@ theorem dad_refused_spec
     | Never =>
       rw [hr] at hr1
       simp only [List.getLast?_nil, _root_.Link.Calls.NdState.dadRetryAt, hr1]
-      exact max_le hdad_inv.2.2.1 (Nat.zero_le _)
+      exact max_le hdad_inv.started_le (Nat.zero_le _)
     | At t =>
       rw [hr] at hr1
       simp only [List.getLast?_nil, _root_.Link.Calls.NdState.dadRetryAt, hr1, hrt]
-      exact max_le hdad_inv.2.2.1 (hrefused t hr)
+      exact max_le hdad_inv.started_le (hrefused t hr)
   · -- the invariant
     have inv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
     have htake : (ownArr'.val.take s.nd.own_len.val) =
@@ -518,12 +519,15 @@ theorem dad_refused_spec
                 · subst heq
                   simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
                   subst hx
-                  refine ⟨hdad_inv.1, hdad_inv.2.1, hdad_inv.2.2.1, fun _ => ⟨hdad0.1, ?_⟩,
-                    fun h => by simp only [o'] at h; omega⟩
+                  refine { sent_le := hdad_inv.sent_le
+                           received_zero := hdad_inv.received_zero
+                           started_le := hdad_inv.started_le
+                           unsent := fun _ => ⟨hdad0.1, ?_⟩
+                           sent_once := fun h => by simp only [o'] at h; omega }
                   simp only [o', ownRetryAt]
                   rw [hdlv, u64_saturating_add_val]
                   unfold activeAt
-                  have := hdad_inv.2.2.1
+                  have := hdad_inv.started_le
                   omega
                 · simp only [heq, ↓reduceIte] at hx
                   exact inv.own_dad_inv i hi x hx hxs
@@ -537,7 +541,7 @@ theorem dad_refused_spec
                   subst hx
                   refine ⟨by simp [o'], fun t ht => ?_⟩
                   simp only [o', When.At.injEq] at ht; subst ht
-                  exact ⟨hsent0, hdad_inv.2.2.1, le_refl _⟩
+                  exact ⟨hsent0, hdad_inv.started_le, le_refl _⟩
                 · simp only [heq, ↓reduceIte] at hx
                   have hne : ip6Of x.address ≠ ip6Of o.address := fun e =>
                     inv.own_addr_ne hi hidx (Ne.symm heq) hx ho (ip6Of_inj e)

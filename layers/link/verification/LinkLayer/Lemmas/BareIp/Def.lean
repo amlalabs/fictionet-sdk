@@ -15,6 +15,14 @@ namespace LinkLayerBareIp
 
 /-! ## Section 1: Invariant and relation -/
 
+/-- What `BareIpInv` says of each own address `o`, by name. -/
+structure OwnAssignedFacts (o : nd.Own) : Prop where
+  nonzero : o.address ≠ 0#u128
+  not_loopback : o.address ≠ 1#u128
+  not_multicast : o.address.val / 2 ^ 120 ≠ 0xff
+  assigned : o.state = .Assigned
+  deadline_max : o.deadline = core.num.U64.MAX
+
 /-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). -/
 structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (q : _root_.Link.Calls.State) : Prop where
@@ -54,9 +62,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   s_retrans_pos : 0 < s.nd.retrans_ms.val
   own_len_le : s.nd.own_len.val ≤ 4
   own_nodup : ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
-  own_assigned : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
-    o.address ≠ 0#u128 ∧ o.address ≠ 1#u128 ∧ o.address.val / 2 ^ 120 ≠ 0xff ∧
-    o.state = .Assigned ∧ o.deadline = core.num.U64.MAX
+  own_assigned : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → OwnAssignedFacts o
   own_eq : q.nd.own = (s.nd.own.val.take s.nd.own_len.val).map fun o =>
     ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
   cache_empty : ∀ n ∈ s.nd.cache.val, n.address = 0#u128

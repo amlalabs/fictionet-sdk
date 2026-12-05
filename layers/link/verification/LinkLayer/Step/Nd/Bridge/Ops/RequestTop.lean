@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Nd.Bridge.Base.ClockConst
+import LinkLayer.Record.Clause.Sender
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -73,7 +74,7 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
         | none =>
           have hnone := List.findSome?_eq_none_iff.mp hf o ho
           simp [hst] at hnone
-    exact hwf.2.2.2.1 o.address (hmem.elim Or.inl (fun h => Or.inr (Or.inr h)))
+    exact hwf.addresses_ok o.address (hmem.elim Or.inl (fun h => Or.inr (Or.inr h)))
   obtain ⟨hnm', hnod'⟩ := step_request_preserves_not_overdue hstep hclean.1 hclean.2.1 hown_valid
   have := cleanAt_of_not_overdue inv' hnm' (by rw [hs'_now]; exact hnod')
   rwa [hs'_now] at this

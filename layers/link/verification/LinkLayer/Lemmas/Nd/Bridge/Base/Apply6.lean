@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Record.Clause.Sender
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -78,7 +79,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hnot_dad : ¬ (q.nd.sender c).dadInProgress (ip6Of target) := by
     rw [htgt_eq]
     intro hdad
-    exact (hwf.2.2.2.2 sol.target hdad) (by simpa [_root_.Link.Calls.NdState.sender] using hass)
+    exact (hwf.dad_unassigned sol.target hdad) (by simpa [_root_.Link.Calls.NdState.sender] using hass)
   have hmtu_ge : 1280 ≤ (q.nd.sender c).linkMtu := by
     have := inv.mtu_bounds.1
     simpa [_root_.Link.Calls.NdState.sender, inv.vars_eq] using this
@@ -102,7 +103,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · simp [hu, hnlb_src]
   have hsrc_nlb : _root_.Link.Nd.isLoopback (ip6Of out.source) = false := by
     rw [hsrc, htgt_eq]
-    exact (hwf.2.2.2.1 sol.target (Or.inl (by simp [_root_.Link.Calls.NdState.sender, hass]))).2.1
+    exact (hwf.addresses_ok sol.target (Or.inl (by simp [_root_.Link.Calls.NdState.sender, hass]))).2.1
   have hdst_mc_sol :
       _root_.Link.Nd.isMulticast (ip6Of out.destination) = true →
       (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
@@ -489,9 +490,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
                 · exact Or.inr h2
               case cacheFields =>
                 exact fun nb hnb hnz => by
-                    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := inv.cache_fields nb hnb hnz
-                    exact ⟨fun hfl => by rw [hq_col_since nb hnb hnz]; exact h1 hfl, h2,
-                      fun hfl => by rw [hq_col_sent nb hnb hnz]; exact h3 hfl, h4, h5, h6, h7, h8, h9, h10⟩
+                    rw [hq_col_since nb hnb hnz, hq_col_sent nb hnb hnz]; exact inv.cache_fields nb hnb hnz
               case ndCooldown =>
                 exact NdCooldownInv.clearWithoutFailure inv.nd_cooldown
                     (fun row hrow _ heq _ => absurd heq (habs row hrow))

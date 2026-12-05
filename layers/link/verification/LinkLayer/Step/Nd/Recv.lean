@@ -148,13 +148,13 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
           intro nb hnb hnz
           have hcf := inv.cache_fields nb hnb hnz
           have hne : ip6Of nb.address ≠ ip6Of addr := fun h => hnorow nb hnb (ip6Of_inj h)
-          refine ⟨fun hl => ?_, hcf.2.1, fun hl => ?_, hcf.2.2.2⟩
+          refine { hcf with since_eq := fun hl => ?_, sent_eq := fun hl => ?_ }
           · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
               ↓reduceIte]
-            exact hcf.1 hl
+            exact hcf.since_eq hl
           · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
               ↓reduceIte]
-            exact hcf.2.2.1 hl
+            exact hcf.sent_eq hl
         case ndCooldown =>
           exact inv.nd_cooldown.clearWithoutFailure
               (key := addr) (fun row member _ same _ => (hnorow row member same).elim) (by
@@ -165,34 +165,6 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
                 · have different : ip6Of address ≠ ip6Of addr := fun h => same (ip6Of_inj h)
                   simp [nX, n1, _root_.Link.Calls.NdState.setObservedEntry,
                     _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act, same, different])))
-
-private theorem own_any_anycast_of_without (own : List _root_.Link.Nd.Host.OwnAddress)
-    (a target : _root_.Link.Nd.Ip6)
-    (h : ((_root_.Link.Nd.Host.without own a).any fun o => o.address == target && o.anycast) = true) :
-    (own.any fun o => o.address == target && o.anycast) = true := by
-  simp only [_root_.Link.Nd.Host.without, List.any_eq_true, List.mem_filter] at h ⊢
-  obtain ⟨o, ⟨ho, -⟩, hpred⟩ := h
-  exact ⟨o, ho, hpred⟩
-
-private theorem test_of_without_some (own : List _root_.Link.Nd.Host.OwnAddress)
-    (a b : _root_.Link.Nd.Ip6) (d : _root_.Link.Nd.Host.Dad)
-    (h : ((_root_.Link.Nd.Host.without own a).findSome? fun o => if o.address = b then
-      match o.status with | .tentative d' => some d' | .assigned _ => none else none) = some d) :
-    (own.findSome? fun o => if o.address = b then
-      match o.status with | .tentative d' => some d' | .assigned _ => none else none) = some d ∨
-    ∃ o ∈ own, o.address = b ∧ o.status = .tentative d := by
-  rw [List.findSome?_eq_some_iff] at h
-  obtain ⟨l1, o, l2, hsplit, hsome, -⟩ := h
-  have ho : o ∈ _root_.Link.Nd.Host.without own a := by rw [hsplit]; simp
-  rw [_root_.Link.Nd.Host.without, List.mem_filter] at ho
-  split at hsome
-  · rename_i hab
-    cases hst : o.status with
-    | assigned _ => rw [hst] at hsome; cases hsome
-    | tentative d' =>
-      rw [hst] at hsome; cases hsome
-      exact Or.inr ⟨o, ho.1, hab, hst⟩
-  · cases hsome
 
 /-- Full refinement of `discovery.Link.discovery`:
 * Returns `(false, s)` iff `ndwire.envelope p = ok none` (not an ND packet).

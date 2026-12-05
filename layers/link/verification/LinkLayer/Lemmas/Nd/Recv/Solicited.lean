@@ -133,7 +133,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, ho]
     cases host : o.state with
     | Tentative =>
-      have hrz : o.dad.received = 0#u32 := (inv.own_dad_inv idx.val hlt_val o ho host).2.1
+      have hrz : o.dad.received = 0#u32 := (inv.own_dad_inv idx.val hlt_val o ho host).received_zero
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).1 host
       have hmut_idx : Slice.index_mut_usize s.nd.own.to_slice idx =
           ok (o, fun v => s.nd.own.to_slice.set idx v) := by

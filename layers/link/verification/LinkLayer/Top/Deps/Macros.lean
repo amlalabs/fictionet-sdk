@@ -936,13 +936,13 @@ theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
     | Multicast =>
       rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
       obtain ⟨rfl, rfl⟩ := hfn
-      have hr := hcf.2.2.2.2.2.1 hwn
+      have hr := hcf.multicast_incomplete hwn
       exact ⟨readEntry n.entry, hcache_n, Or.inl ⟨rfl, by simp [readEntry, readReach, hr]⟩⟩
     | Unicast =>
       rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
       obtain ⟨rfl, rfl⟩ := hfn
-      have hne_inc := hcf.2.2.2.2.1 hwn
-      have hreach := (hcf.2.2.2.2.2.2.1 (by rw [hwn]; intro hc; cases hc)).2
+      have hne_inc := hcf.unicast_resolved hwn
+      have hreach := (hcf.want_ns_sent (by rw [hwn]; intro hc; cases hc)).2
       have hprobe : n.entry.reach = .Probe := hreach.resolve_left hne_inc
       exact ⟨readEntry n.entry, hcache_n, Or.inr ⟨rfl, by simp [readEntry, readReach, hprobe]⟩⟩
 

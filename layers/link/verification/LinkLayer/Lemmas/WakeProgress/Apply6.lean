@@ -460,9 +460,9 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     have hv_unique_iff : v = .Unique ↔ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val := by
       have h1 : (1#u32).val = 1 := rfl
       have hrec0 : o.dad.received.val = 0 := by
-        have := (inv.own_dad_inv at'.val hat o ho hst).2.1
+        have := (inv.own_dad_inv at'.val hat o ho hst).received_zero
         rw [this]; rfl
-      have hsent_le : o.dad.sent.val ≤ 1 := (inv.own_dad_inv at'.val hat o ho hst).1
+      have hsent_le : o.dad.sent.val ≤ 1 := (inv.own_dad_inv at'.val hat o ho hst).sent_le
       unfold _root_.Link.Nd.Host.dadDone at hv_rfc
       rw [h1, hrec0] at hv_rfc
       constructor
@@ -680,7 +680,9 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
           have hd_dl : decide (o.deadline ≤ s.now) = true := decide_eq_true hdl
           simp only [Std.bind_ok, Bool.true_and, hd_dl, ↓reduceIte, hdad]
         · have hnow_lt_dl : s.now.val < o.deadline.val := by scalar_tac
-          obtain ⟨hsent_le, -, -, -, hsent1⟩ := inv.own_dad_inv at'.val hlt_nat o ho_get hst
+          have h_dad := inv.own_dad_inv at'.val hlt_nat o ho_get hst
+          have hsent_le := h_dad.sent_le
+          have hsent1 := h_dad.sent_once
           refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, le_refl _, fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv, id⟩
           · have hd_dl : decide (o.deadline ≤ s.now) = false := decide_eq_false hdl
             simp only [Std.bind_ok, Bool.true_and, hd_dl, Bool.false_eq_true, ↓reduceIte]

@@ -318,7 +318,7 @@ theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
             hlive.imp_right (fun h => h.imp_right (fun h2 => h2.1))
           by_cases hwn : n.want_ns = .Nothing
-          · have hdl := (inv.cache_fields n hn hnz).2.2.2.2.2.2.2.2.1 hnf
+          · have hdl := (inv.cache_fields n hn hnz).deadline_eq hnf
             have hlt : n.deadline.val < U64.max := by
               rw [hdl]; unfold cacheDeadline
               rcases hact with h | h | h <;> simp only [h, hwn] <;>
@@ -331,11 +331,11 @@ theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Config}
       · have hdb := inv.due_bound.2.1 i hi o ho htent
         have hdad := inv.own_dad_inv i hi o ho htent
         have hlt : o.deadline.val < U64.max := by
-          have hle1 : o.dad.sent.val ≤ 1 := hdad.1
+          have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
           by_cases hs0 : o.dad.sent.val = 0
-          · have hd0 := (hdad.2.2.2.1 hs0).2; rw [hd0]; unfold activeAt; have := u64_max_nat; omega
+          · have hd0 := (hdad.unsent hs0).2; rw [hd0]; unfold activeAt; have := u64_max_nat; omega
           · have hs1 : o.dad.sent.val = 1 := by omega
-            have hd1 := (hdad.2.2.2.2 hs1).2.2; rw [hd1]; unfold activeAt; have := u64_max_nat; omega
+            have hd1 := (hdad.sent_once hs1).2.2; rw [hd1]; unfold activeAt; have := u64_max_nat; omega
         omega
     split_ifs with hlt
     · have : s.arp_due.val < s.due.val := hlt; omega
@@ -621,7 +621,7 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
               rcases hlive0 with ⟨hfl0, _⟩ | ⟨hnf0, hlive0⟩
               · have := (inv.cache_failed n0 hn0_mem hnz0 hfl0).2.2; omega
               · by_cases hwn : n0.want_ns = .Nothing
-                · have hdl := (inv.cache_fields n0 hn0_mem hnz0).2.2.2.2.2.2.2.2.1 hnf0
+                · have hdl := (inv.cache_fields n0 hn0_mem hnz0).deadline_eq hnf0
                   have hact0 : n0.entry.reach = .Incomplete ∨ n0.entry.reach = .Delay ∨ n0.entry.reach = .Probe :=
                     hlive0.imp_right (fun h => h.imp_right (fun h2 => h2.1))
                   have hdl_lt : n0.deadline.val < U64.max := by

@@ -140,9 +140,9 @@ theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hwn_nz : nb.want_ns ≠ .Nothing := by
         cases hw : nb.want_ns <;> simp [hw, readSolicit] at hact' ⊢
       have hcf_all := inv.cache_fields nb hnb hnz
-      have hcf_u := hcf_all.2.2.2.2.1
-      have hcf_m := hcf_all.2.2.2.2.2.1
-      have hcf_nz := hcf_all.2.2.2.2.2.2.1 hwn_nz
+      have hcf_u := hcf_all.unicast_resolved
+      have hcf_m := hcf_all.multicast_incomplete
+      have hcf_nz := hcf_all.want_ns_sent hwn_nz
       obtain ⟨idx, hidx, hget⟩ := List.getElem_of_mem hnb
       have hidx8 : idx < 8 := by rw [cache_len_8] at hidx; exact hidx
       have hfind : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) = some nb := by

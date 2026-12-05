@@ -656,7 +656,7 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
         have hinc := (inv'.cache_failed n hn hnz hfl).1
         rw [hinc] at hrc; cases hrc
     have hdl_val : n.deadline.val = U64.max := by
-      rw [hcf.2.2.2.2.2.2.2.2.1 hnf]; simp [cacheDeadline, hrc]
+      rw [hcf.deadline_eq hnf]; simp [cacheDeadline, hrc]
     rw [hdl]; exact UScalar.eq_of_val_eq (by rw [hdl_val, u64_max_val])
   · rw [hnd_eq] at hn
     exact absurd (hall_stale n hn hnz).2 hwn

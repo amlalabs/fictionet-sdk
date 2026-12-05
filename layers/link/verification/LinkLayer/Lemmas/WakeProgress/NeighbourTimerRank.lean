@@ -406,7 +406,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     by_cases hel : n.since.val + s.nd.retrans_ms.val ≤ s.now.val
     · have hel_t : elapsed s.now n.since s.nd.retrans_ms = ok true := by
         rw [elapsed_spec, decide_eq_true hel]
-      have hsent_le3 : n.sent.val ≤ 3 := hn_cf.2.2.2.1
+      have hsent_le3 : n.sent.val ≤ 3 := hn_cf.sent_le
       by_cases hlt3 : n.sent.val < 3
       · -- RetransTimeout with `sent < 3`: re-solicit!
         let sol_a : nd.Solicit := match n.entry.reach with | .Incomplete => .Multicast | _ => .Unicast

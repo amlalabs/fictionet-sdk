@@ -167,7 +167,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
                 Bool.false_eq_true, Bool.true_and, hd_dl]
             · intro n' hn' _ _ live
               rw [hn_get, Option.some.injEq] at hn'; subst hn'
-              have hdl_eq := hcf.2.2.2.2.2.2.2.2.1 live
+              have hdl_eq := hcf.deadline_eq live
               refine ⟨fun hr => ?_, fun hr => ?_, fun hr _ => ?_, fun hw => absurd hwn hw⟩
               · simp only [cacheDeadline, hr, activeAt] at hdl_eq
                 have := Nat.min_le_left (n.since.val + s.nd.reachable_ms.val) (U64.max - 1); omega
@@ -176,7 +176,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
               · rcases hr with hr | hr <;> simp only [cacheDeadline, hr, hwn, activeAt] at hdl_eq <;>
                   have := Nat.min_le_left (n.since.val + s.nd.retrans_ms.val) (U64.max - 1) <;> omega
             · intro _ _ live
-              have hdl_eq := hcf.2.2.2.2.2.2.2.2.1 live
+              have hdl_eq := hcf.deadline_eq live
               rintro (⟨-, ⟨hr, hle⟩ | ⟨hr, hle⟩ | ⟨hr | hr, hle⟩⟩ | ⟨hwn', -⟩)
               · exfalso; simp only [cacheDeadline, hr, activeAt] at hdl_eq
                 have := Nat.min_le_left (n.since.val + s.nd.reachable_ms.val) (U64.max - 1); omega
@@ -212,8 +212,8 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
             have hen0_eq : en0 = n := by
               have h := List.getElem?_eq_getElem (by rw [hcache8]; exact hpl8 : place.val < s.nd.cache.val.length)
               rw [hn_get] at h; simp only [Array.val_to_slice] at hen0v; rw [hen0v]; exact Option.some.inj h.symm
-            have hreach_ip := (hcf.2.2.2.2.2.2.1 hwn_nz).2
-            have hsent_lt3 := (hcf.2.2.2.2.2.2.1 hwn_nz).1
+            have hreach_ip := (hcf.want_ns_sent hwn_nz).2
+            have hsent_lt3 := (hcf.want_ns_sent hwn_nz).1
             have hd_as0 : decide (asrc = 0#u128) = true := decide_eq_true has0
             let n_new : nd.Neighbour6 :=
               { n with since := s.now, deadline := dl1, sent := core.num.U8.saturating_add n.sent 1#u8, want_ns := .Nothing }
@@ -281,7 +281,7 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
               have same : isPendingNd n_new = isPendingNd n := rfl
               rw [same, hs1_def]
           · have hd_as0 : decide (asrc = 0#u128) = false := decide_eq_false has0
-            have hreach_ip := (hcf.2.2.2.2.2.2.1 hwn_nz).2
+            have hreach_ip := (hcf.want_ns_sent hwn_nz).2
             refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, le_refl _, le_refl _, le_refl _,
               fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv,
               futureFailedAt_unfailed hn_get (live_of_want inv (List.mem_of_getElem? hn_get) hnz hwn_nz), id⟩

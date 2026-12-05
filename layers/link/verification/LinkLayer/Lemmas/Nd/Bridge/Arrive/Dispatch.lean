@@ -148,7 +148,7 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
       · intro e he; simp only [List.mem_singleton] at he; subst he; rfl
     | Tentative =>
       simp only [bind_ok_pair, ↓reduceIte]
-      have hrz : o.dad.received = 0#u32 := (inv.own_dad_inv idx.val hlt_val o ho host).2.1
+      have hrz : o.dad.received = 0#u32 := (inv.own_dad_inv idx.val hlt_val o ho host).received_zero
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).1 host
       have hmut_idx : Slice.index_mut_usize s.nd.own.to_slice idx =
           ok (o, fun v => s.nd.own.to_slice.set idx v) := by

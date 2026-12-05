@@ -678,7 +678,10 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Option.some.injEq] at hox
         subst hox
         have hdl_gt := hown o ho_take hst
-        obtain ⟨hsent_le, -, -, hsent0, hsent1⟩ := inv.own_dad_inv i hi_len o ho_get hst
+        have i_dad := inv.own_dad_inv i hi_len o ho_get hst
+        have hsent_le := i_dad.sent_le
+        have hsent0 := i_dad.unsent
+        have hsent1 := i_dad.sent_once
         rcases hcase with ⟨hlt1, hlt2⟩ | ⟨heq1, hlt2⟩
         · have hs0 : o.dad.sent.val = 0 := by dsimp only at hlt1; omega
           obtain ⟨hdt, hdl⟩ := hsent0 hs0
@@ -720,7 +723,10 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hn_pred := List.find?_some hfind
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
-      obtain ⟨hsince, -, -, -, -, -, hwn_reach, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
+      have n_cf := inv.cache_fields n hn_mem hnz
+      have hsince := n_cf.since_eq
+      have hwn_reach := n_cf.want_ns_sent
+      have hdl := n_cf.deadline_eq
       replace hsince := hsince hlive
       replace hdl := hdl hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
@@ -781,7 +787,7 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · exact hn_eq.1
         · exact hn_eq.1
       have hsn : n.since.val = q.nd.since a :=
-        haeq ▸ (inv.cache_fields n hn_mem hnz).1 (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
+        haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
       have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
           q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with

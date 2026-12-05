@@ -356,11 +356,11 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     runs_append hrun_es hrunf
   have hkept_all : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading (l ++ (es ++ esf)) (h ++ xs) := by
     apply kept_extend hrun hrun_all hkept
-    · rw [List.flatMap_append, hb, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).1), List.append_nil]
-    · rw [List.flatMap_append, ha, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).2.1), List.append_nil]
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).2.2.1), List.append_nil]
+    · rw [List.flatMap_append, hb, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).below_nil), List.append_nil]
+    · rw [List.flatMap_append, ha, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).above_nil), List.append_nil]
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).up_nil), List.append_nil]
       exact hu
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).2.2.2.1), List.append_nil]
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).down_nil), List.append_nil]
       exact hd
   have hclk := clock_eq_max hrun inv now
   have hat_all : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) (es ++ esf) := by
@@ -369,7 +369,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     intro e he
     rcases List.mem_append.mp he with h1 | h2
     · exact htime e h1
-    · exact Or.inr (by rw [(hsilf e h2).2.2.2.2, hclk_eq])
+    · exact Or.inr (by rw [(hsilf e h2).time_eq, hclk_eq])
   have hclean_all : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' qf (max s.now.val (min now.val (U64.max - 1))) :=
     fun hcl => hcleanf (max s.now.val (min now.val (U64.max - 1))) (le_of_eq hclk_eq) (hclean hcl)
   have hon_all : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (es ++ esf)
@@ -434,10 +434,7 @@ private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
   ∃ s2 arpEvents q2,
     (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept) = ok s2 ∧
     Machines.Rfc.Runs (fun x => x = sweptState) (_root_.Link.Calls.Step c) arpEvents q2 ∧
-    (∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
-      (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
-      (_root_.Link.Calls.rfc c).down e = [] ∧
-      ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now1.val)) ∧
+    (∀ e ∈ arpEvents, LinkSilentAt c now1.val e) ∧
     StateInv c s2 q2 ∧ SolicitAtInv s2 ∧ s2.now = now1 ∧
     (CleanAt c swept sweptState now1.val → CleanAt c s2 q2 now1.val) ∧
     (s2.owed_up_len = 0#usize → s2 = swept) := by
@@ -544,19 +541,19 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   let es2 := tickEvents ++ arpEvents
   have hrun2 := runs_append tickRun scanRun
   have hb2 : es2.flatMap (_root_.Link.Calls.rfc c).below = [] := by
-    rw [List.flatMap_append, tickBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).1), List.nil_append]
+    rw [List.flatMap_append, tickBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).below_nil), List.nil_append]
   have ha2 : es2.flatMap (_root_.Link.Calls.rfc c).above = [] := by
-    rw [List.flatMap_append, tickAbove, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.1), List.nil_append]
+    rw [List.flatMap_append, tickAbove, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).above_nil), List.nil_append]
   have hu2 : es2.flatMap (_root_.Link.Calls.rfc c).up = [] := by
-    rw [List.flatMap_append, tickUp, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.2.1), List.nil_append]
+    rw [List.flatMap_append, tickUp, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).up_nil), List.nil_append]
   have hd2 : es2.flatMap (_root_.Link.Calls.rfc c).down = [] := by
-    rw [List.flatMap_append, tickDown, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.2.2.1), List.nil_append]
+    rw [List.flatMap_append, tickDown, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).down_nil), List.nil_append]
   have ht2 : ∀ e ∈ es2, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some now1.val := by
     intro e member
     rcases List.mem_append.mp member with ticked | scanned
     · exact tickTime e ticked
-    · exact (quiet e scanned).2.2.2.2
+    · exact (quiet e scanned).time_eq
   have hclean2 := scanClean ∘ sweptClean
   have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
     rw [unchanged empty]

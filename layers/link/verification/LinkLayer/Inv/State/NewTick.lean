@@ -501,18 +501,22 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             change q.arp.clock ≤ now'.val
             rw [inv.clock_eq]; exact hle
         case ownDadInv =>
-          exact fun i hi o ho ht => by
-              obtain ⟨h1, h1r, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
-              exact ⟨h1, h1r, Nat.le_trans h2 hle, h3, fun h =>
-                let ⟨a, b, c⟩ := h4 h; ⟨a, Nat.le_trans b hle, c⟩⟩
+          exact fun i hi o ho ht =>
+              have o_dad := inv.own_dad_inv i hi o ho ht
+              { o_dad with
+                started_le := Nat.le_trans o_dad.started_le hle
+                sent_once := fun h =>
+                  let ⟨a, b, c⟩ := o_dad.sent_once h; ⟨a, Nat.le_trans b hle, c⟩ }
         case ownRefusedInv =>
           exact fun i hi o ho ht => by
               obtain ⟨h1, h2⟩ := inv.own_refused_inv i hi o ho ht
               exact ⟨h1, fun t ht => let ⟨a, b, c⟩ := h2 t ht; ⟨a, b, Nat.le_trans c hle⟩⟩
         case cacheFields =>
-          exact fun n hn hnz => by
-              obtain ⟨h1, h2, h3, h4, h5, h5a, h5b, h5c, h6, h7⟩ := inv.cache_fields n hn hnz
-              exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5a, h5b, h5c, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
+          exact fun n hn hnz =>
+              have n_cf := inv.cache_fields n hn hnz
+              { n_cf with
+                since_le := Nat.le_trans n_cf.since_le hle
+                spaced_le := fun t ht => Nat.le_trans (n_cf.spaced_le t ht) hle }
         case ndCooldown =>
           exact inv.nd_cooldown.later hle
         case nsUnheldLe =>
@@ -624,9 +628,7 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
 structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = some q.arp.clock)
+      LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
@@ -707,9 +709,7 @@ theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : Array
 structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = some q.arp.clock)
+      LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
@@ -729,9 +729,7 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
 structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
   quiet : (∀ e ∈ es,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = none)
+      LinkSilentUntimed c e)
   clock_eq : q'.arp.clock = q.arp.clock
   addrs4_eq : q'.addrs4 = q.addrs4
   nd_eq : q'.nd = q.nd

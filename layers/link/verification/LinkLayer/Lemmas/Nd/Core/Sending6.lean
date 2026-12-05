@@ -266,7 +266,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hwn_nb : nb.entry.reach = .Reachable → nb.want_ns = .Nothing := by
       intro hre
       by_contra hne
-      rcases (hnb_cf.2.2.2.2.2.2.1 hne).2 with h | h <;> rw [hre] at h <;> cases h
+      rcases (hnb_cf.want_ns_sent hne).2 with h | h <;> rw [hre] at h <;> cases h
     have hbody : discovery.Link.sending6 Mem s s.now address destination =
         (if nb.entry.reach = .Reachable then
           (do let self2 ← discovery.Link.neighbour_timer Mem s1 s.now nb
@@ -433,7 +433,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hre := hreach_reachable.mp hre'
         have hnot : ¬ nb.since.val + s1.nd.reachable_ms.val ≤ s.now.val := fun h => haged ⟨hre, h⟩
         have hsince : nb.since.val = q1.nd.since (ip6Of address) := by
-          have h := hnb_cf.1 hlive
+          have h := hnb_cf.since_eq hlive
           rw [hqd_d1] at h
           rw [hnb_addr] at h
           exact h

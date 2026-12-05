@@ -122,6 +122,30 @@ structure LinkSilentAt (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link
   down_nil : (_root_.Link.Calls.rfc c).down e = []
   time_eq : (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t
 
+/-- A silent event at time `t` that is stamped `t`. -/
+structure LinkSilentStamped (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link.Calls.Ev) : Prop where
+  below_nil : (_root_.Link.Calls.rfc c).below e = []
+  above_nil : (_root_.Link.Calls.rfc c).above e = []
+  up_nil : (_root_.Link.Calls.rfc c).up e = []
+  down_nil : (_root_.Link.Calls.rfc c).down e = []
+  time_eq : (_root_.Link.Calls.rfc c).time e = some t
+
+/-- A silent event with no time stamp. -/
+structure LinkSilentUntimed (c : _root_.Link.Calls.Config) (e : _root_.Link.Calls.Ev) : Prop where
+  below_nil : (_root_.Link.Calls.rfc c).below e = []
+  above_nil : (_root_.Link.Calls.rfc c).above e = []
+  up_nil : (_root_.Link.Calls.rfc c).up e = []
+  down_nil : (_root_.Link.Calls.rfc c).down e = []
+  time_eq : (_root_.Link.Calls.rfc c).time e = none
+
+theorem LinkSilentStamped.silentAt {c : _root_.Link.Calls.Config} {t : Nat} {e : _root_.Link.Calls.Ev}
+    (h : LinkSilentStamped c t e) : LinkSilentAt c t e :=
+  { h with time_eq := Or.inr h.time_eq }
+
+theorem LinkSilentUntimed.silentAt {c : _root_.Link.Calls.Config} {e : _root_.Link.Calls.Ev}
+    (h : LinkSilentUntimed c e) (t : Nat) : LinkSilentAt c t e :=
+  { h with time_eq := Or.inl h.time_eq }
+
 /-- Fields of `RsFieldsKept`, parameterized only by the five RS fields it reads
 so unrelated updates to `ArrayLink` preserve it definitionally. -/
 structure RsFieldsKeptFields (sols : U8) (enAt rsDelay : U64) (lastRs : When) (solAt : U64)
@@ -415,6 +439,37 @@ theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : 
   · rw [ite_eq_right hs]
     exact inv address valid deadline hclock
 
+/-- What `StateInv` says of one live Neighbor Cache row `n`, by name. It
+takes only the values it reads (the clock `now`, the row's expected
+`deadline`, and the RFC record's `since` and `sent` at its address), so a
+step that keeps those keeps it. -/
+structure CacheFields (now deadline since sent : Nat) (n : nd.Neighbour6) : Prop where
+  since_eq : n.failed = false → n.since.val = since
+  since_le : n.since.val ≤ now
+  sent_eq : n.failed = false → n.sent.val = sent
+  sent_le : n.sent.val ≤ 3
+  unicast_resolved : n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete
+  multicast_incomplete : n.want_ns = .Multicast → n.entry.reach = .Incomplete
+  want_ns_sent : n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
+  not_loopback : (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128
+  deadline_eq : n.failed = false → n.deadline.val = deadline
+  spaced_le : ∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ now
+
+/-- What `StateInv` says of the Duplicate Address Detection of one
+tentative own address `o`, by name. It takes only the values it reads (the
+clock `now`, `RetransTimer` `retrans`, and the RFC record's `started` and
+`dadTimes` at the address). -/
+structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List Nat) (o : nd.Own) : Prop where
+  sent_le : o.dad.sent.val ≤ 1
+  received_zero : o.dad.received = 0#u32
+  started_le : started ≤ now
+  unsent : o.dad.sent.val = 0 → times = [] ∧
+    o.deadline.val = activeAt (max started (ownRetryAt o retrans))
+  sent_once : o.dad.sent.val = 1 →
+    times = [o.last.val] ∧
+    o.last.val ≤ now ∧
+    o.deadline.val = activeAt (o.last.val + retrans.val)
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -518,16 +573,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Duplicate ∧ ip6Of o.address = a
   dups_false : ∀ p ∈ q.dups, p.2 = false
   own_dad_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
-    o.dad.sent.val ≤ 1 ∧
-    o.dad.received = 0#u32 ∧
-    q.nd.started (ip6Of o.address) ≤ s.now.val ∧
-    (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
-      o.deadline.val = activeAt (max (q.nd.started (ip6Of o.address))
-        (ownRetryAt o s.nd.retrans_ms))) ∧
-    (o.dad.sent.val = 1 →
-      q.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
-      o.last.val ≤ s.now.val ∧
-      o.deadline.val = activeAt (o.last.val + s.nd.retrans_ms.val))
+    OwnDadFacts s.now.val s.nd.retrans_ms (q.nd.started (ip6Of o.address)) (q.nd.dadTimes (ip6Of o.address)) o
   own_refused_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
     o.state = .Tentative →
     q.nd.dadRefused (ip6Of o.address) =
@@ -545,16 +591,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       (s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
         (fun n => if n.failed then none else some (readEntry n.entry))
   cache_fields : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
-    (n.failed = false → n.since.val = q.nd.since (ip6Of n.address)) ∧
-    n.since.val ≤ s.now.val ∧
-    (n.failed = false → n.sent.val = q.nd.sent (ip6Of n.address)) ∧
-    n.sent.val ≤ 3 ∧
-    (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
-    (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
-    (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
-    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-    (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
-    (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
+    CacheFields s.now.val (cacheDeadline s.nd n) (q.nd.since (ip6Of n.address)) (q.nd.sent (ip6Of n.address)) n
   /-- A row whose address resolution failed (hidden from the cache view while
   its cooldown runs) was INCOMPLETE with no solicitation owed. -/
   cache_failed : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
@@ -709,12 +746,12 @@ theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
     o.deadline.val = dadDeadlineVal o s.nd.retrans_ms := by
   have hd := inv.own_dad_inv i hi o ho ht
   have hr := inv.own_refused_inv i hi o ho ht
-  have hle1 : o.dad.sent.val ≤ 1 := hd.1
+  have hle1 : o.dad.sent.val ≤ 1 := hd.sent_le
   unfold dadDeadlineVal
   cases href : o.refused with
   | At t =>
     obtain ⟨h0, hst, -⟩ := hr.2 t href
-    rw [(hd.2.2.2.1 h0).2]
+    rw [(hd.unsent h0).2]
     simp only [ownRetryAt, href]
     congr 1
     exact Nat.max_eq_right (by omega)
@@ -723,7 +760,7 @@ theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · simp only [h0, ↓reduceIte]
     · have h1 : o.dad.sent.val = 1 := by omega
       simp only [h0, ↓reduceIte]
-      exact (hd.2.2.2.2 h1).2.2
+      exact (hd.sent_once h1).2.2
 
 /-- What the reading's retry time of a tentative address is in the Rust
 state. -/

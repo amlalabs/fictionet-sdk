@@ -233,7 +233,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
             · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
                 hlive.imp_right (fun h => h.imp_right (fun h2 => h2.1))
               by_cases hwn : n.want_ns = .Nothing
-              · have hdl := (inv4.cache_fields n hn hnz).2.2.2.2.2.2.2.2.1 hnf
+              · have hdl := (inv4.cache_fields n hn hnz).deadline_eq hnf
                 have hlt : n.deadline.val < U64.max := by
                   rw [hdl]; unfold cacheDeadline
                   rcases hact with h | h | h <;> simp only [h, hwn] <;> (unfold activeAt; have := u64_max_nat; omega)
@@ -242,10 +242,10 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
           · right; have hdb := inv4.due_bound.2.1 i hi o ho htent
             have hdad := inv4.own_dad_inv i hi o ho htent
             have hlt : o.deadline.val < U64.max := by
-              have hle1 : o.dad.sent.val ≤ 1 := hdad.1
+              have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
               by_cases hs0 : o.dad.sent.val = 0
-              · rw [(hdad.2.2.2.1 hs0).2]; unfold activeAt; have := u64_max_nat; omega
-              · rw [(hdad.2.2.2.2 (by omega)).2.2]; unfold activeAt; have := u64_max_nat; omega
+              · rw [(hdad.unsent hs0).2]; unfold activeAt; have := u64_max_nat; omega
+              · rw [(hdad.sent_once (by omega)).2.2]; unfold activeAt; have := u64_max_nat; omega
             omega
         refine ⟨w, hw, ?_⟩
         rw [hw_eq]

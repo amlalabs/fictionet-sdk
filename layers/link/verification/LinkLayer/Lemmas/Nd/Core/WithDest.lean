@@ -146,9 +146,10 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
     (previous : ∀ entry, after = some entry → entry.reach = .Incomplete →
       ∃ row ∈ s.nd.cache.val, isPendingNd row = true ∧ row.address = address)
     (cap : ResolutionCapacity s) : ResolutionCapacity later := by
-  obtain ⟨_, _, other, selected, _, _, _, noNotices, _⟩ := post
+  have other := post.other_cache_mem
+  have selected := post.target_cache_entry
   have upper : later.owed_up_len = s.owed_up_len :=
-    (noNotices (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).2.2.2.2
+    (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).2.2.2.2
   have count : pendingNdCount later ≤ pendingNdCount s := by
     apply pending_nd_count_le_of_addresses valid
     intro row member pending
@@ -248,13 +249,13 @@ theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
         · cases hfp
         · cases hfp
           have hnb_a : nb.address = address := ip6Of_inj hp1
-          have hinc := hcf_nb.2.2.2.2.2.1 hwn
+          have hinc := hcf_nb.multicast_incomplete hwn
           have hrc_eq : en.reach = .incomplete := by rw [← hnb_entry_eq hnb_a]; simp [readEntry, readReach, hinc]
           rcases hrc with h | h | h <;> rw [hrc_eq] at h <;> cases h
         · cases hfp
           have hnb_a : nb.address = address := ip6Of_inj hp1
           have hpr : nb.entry.reach = .Probe :=
-            (hcf_nb.2.2.2.2.2.2.1 (by simp [hwn])).2.resolve_left (hcf_nb.2.2.2.2.1 hwn)
+            (hcf_nb.want_ns_sent (by simp [hwn])).2.resolve_left (hcf_nb.unicast_resolved hwn)
           have hrc_eq : en.reach = .probe := by rw [← hnb_entry_eq hnb_a]; simp [readEntry, readReach, hpr]
           simp [hrc_eq]
     · rfl

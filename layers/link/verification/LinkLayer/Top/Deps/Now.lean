@@ -307,7 +307,7 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     | false => rfl
     | true => exact (hn_want (inv.cache_failed n hn_mem hn_nz hfailed).2.1).elim
   have hcf := inv.cache_fields n hn_mem hn_nz
-  obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.2.2.2.2.2.2.1 hn_want
+  obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.want_ns_sent hn_want
   unfold discovery.Link.emit_ns at hemit
   simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit

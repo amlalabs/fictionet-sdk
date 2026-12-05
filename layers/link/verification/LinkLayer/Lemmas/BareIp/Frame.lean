@@ -178,9 +178,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .sRetransPos => 0 < s.nd.retrans_ms.val
   | .ownLenLe => s.nd.own_len.val ≤ 4
   | .ownNodup => ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
-  | .ownAssigned => ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
-        o.address ≠ 0#u128 ∧ o.address ≠ 1#u128 ∧ o.address.val / 2 ^ 120 ≠ 0xff ∧
-        o.state = .Assigned ∧ o.deadline = core.num.U64.MAX
+  | .ownAssigned => ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → OwnAssignedFacts o
   | .ownEq => q.nd.own = (s.nd.own.val.take s.nd.own_len.val).map fun o =>
         ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
   | .cacheEmpty => ∀ n ∈ s.nd.cache.val, n.address = 0#u128

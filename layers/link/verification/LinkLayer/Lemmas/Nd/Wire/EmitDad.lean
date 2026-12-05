@@ -130,7 +130,7 @@ theorem emit_dad_spec
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
   have hnonzero := inv.own_nonzero idx.val hidx o ho
   have hdad_inv := inv.own_dad_inv idx.val hidx o ho hst
-  have hdad0 := hdad_inv.2.2.2.1 hsent0
+  have hdad0 := hdad_inv.unsent hsent0
   -- Build the ND message
   obtain ⟨group, solicited_node_post⟩ := solicited_node_spec o.address
   have hgroup := solicited_node_post.run
@@ -287,11 +287,11 @@ theorem emit_dad_spec
       | Never =>
         rw [hr] at href
         simp only [List.getLast?_nil, _root_.Link.Calls.NdState.dadRetryAt, href]
-        exact max_le hdad_inv.2.2.1 (Nat.zero_le _)
+        exact max_le hdad_inv.started_le (Nat.zero_le _)
       | At t =>
         rw [hr] at href
         simp only [List.getLast?_nil, _root_.Link.Calls.NdState.dadRetryAt, href, hrt]
-        exact max_le hdad_inv.2.2.1 (hrefused t hr)
+        exact max_le hdad_inv.started_le (hrefused t hr)
     · simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by
@@ -436,9 +436,11 @@ theorem emit_dad_spec
             · subst heq
               simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
               cases hx
-              refine ⟨by simp [o', hsent1v, hsent0], by simp [o', hdad_inv.2.1], hdad_inv.2.2.1,
-                fun h => by simp [o', hsent1v, hsent0] at h,
-                fun _ => ?_⟩
+              refine { sent_le := by simp [o', hsent1v, hsent0]
+                       received_zero := by simp [o', hdad_inv.received_zero]
+                       started_le := hdad_inv.started_le
+                       unsent := fun h => by simp [o', hsent1v, hsent0] at h
+                       sent_once := fun _ => ?_ }
               refine ⟨?_, le_refl _, ?_⟩
               · simp [o', hdad0.1]
               · simp only [o', hdlv, u64_saturating_add_val]

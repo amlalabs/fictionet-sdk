@@ -281,10 +281,7 @@ def requestHeaderAfterScan (s : ArrayLink) :
 
 abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
     (es : List _root_.Link.Calls.Ev) : Prop :=
-  ∀ e ∈ es, (_root_.Link.Calls.rfc c).below e = [] ∧
-    (_root_.Link.Calls.rfc c).above e = [] ∧
-    (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-    ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now.val)
+  ∀ e ∈ es, LinkSilentAt c now.val e
 
 /-- A silent ARP scan may append upper notices while preserving current IPv6 work. -/
 def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
@@ -353,11 +350,11 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     · intro event found
       rcases List.mem_append.mp found with first | suffix
       · rcases List.mem_append.mp first with earlier | current
-        · obtain ⟨below, above, up, down, time⟩ := quietFlush event earlier
-          exact ⟨below, above, up, down, Or.inr (by rw [time, inv.clock_eq, clock])⟩
+        · have quiet := quietFlush event earlier
+          exact { quiet with time_eq := Or.inr (by rw [quiet.time_eq, inv.clock_eq, clock]) }
         · simp only [List.mem_singleton] at current
           subst event
-          exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
+          exact { below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_eq := Or.inl rfl }
       · exact quietRest event suffix
     · calc
         final = { updated with
@@ -631,36 +628,32 @@ before it, the reception itself, and the hold-back after it. -/
 theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Link.Calls.Ev}
     {ev : _root_.Link.Calls.Ev} {now : Nat} {b : _root_.Link.Bytes}
     (h1 : ∀ e ∈ es1,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = some now)
+      LinkSilentStamped c now e)
     (h2 : ∀ e ∈ es2,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = none)
+      LinkSilentUntimed c e)
     (hb : (_root_.Link.Calls.rfc c).below ev = [.frame b]) (ha : (_root_.Link.Calls.rfc c).above ev = [])
     (hu : (_root_.Link.Calls.rfc c).up ev = []) (hd : (_root_.Link.Calls.rfc c).down ev = [])
     (ht : (_root_.Link.Calls.rfc c).time ev = some now) :
     ArpRunsSidesPost c es1 es2 ev now b := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).1),
-      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).1)]
+  refine { below_eq := ?_, above_nil := ?_, up_nil := ?_, down_nil := ?_, time_ok := ?_ }
+  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).below_nil),
+      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).below_nil)]
     simp [hb]
-  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).2.1),
-      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).2.1)]
+  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).above_nil),
+      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).above_nil)]
     simp [ha]
-  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).2.2.1),
-      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).2.2.1)]
+  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).up_nil),
+      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).up_nil)]
     simp [hu]
-  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).2.2.2.1),
-      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).2.2.2.1)]
+  · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).down_nil),
+      List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).down_nil)]
     simp [hd]
   · intro e he
     simp only [List.mem_append, List.mem_singleton] at he
     rcases he with (h | rfl) | h
-    · exact Or.inr (h1 e h).2.2.2.2
+    · exact Or.inr (h1 e h).time_eq
     · exact Or.inr ht
-    · exact Or.inl (h2 e h).2.2.2.2
+    · exact Or.inl (h2 e h).time_eq
 
 theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}
@@ -748,13 +741,11 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
       runs_append hruns0 hrunsU
     have hsil1 : ∀ e ∈ es1,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some q.arp.clock) := by
+        LinkSilentAt c q.arp.clock e := by
       intro e he
       rcases List.mem_append.mp he with h | h
-      · obtain ⟨h1, h2, h3, h4, h5⟩ := hsil0 e h; exact ⟨h1, h2, h3, h4, Or.inr h5⟩
-      · obtain ⟨h1, h2, h3, h4, h5⟩ := hsilU e h; exact ⟨h1, h2, h3, h4, Or.inl h5⟩
+      · exact (hsil0 e h).silentAt
+      · exact (hsilU e h).silentAt _
     have hno_tbl : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = a.val.map _root_.Link.ofWire := by
       rintro ⟨ea, hea, -, hspa⟩
       exact hnone ea hea (by rw [hspa, hbytes_a])
@@ -777,13 +768,13 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
                                                                                                    down_out := ?_,
                                                                                                    time_ok := ?_,
                                                                                                    inv := inv1 }⟩
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.2.1)]; rfl
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).below_nil)]; rfl
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).above_nil)]; rfl
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).up_nil)]; rfl
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).down_nil)]; rfl
     · intro ev hev
       rcases List.mem_append.mp hev with h1 | h2
-      · rcases (hsil1 ev h1).2.2.2.2 with h | h
+      · rcases (hsil1 ev h1).time_eq with h | h
         · exact Or.inl h
         · exact Or.inr (by rw [h, inv.clock_eq])
       · simp at h2; subst h2; exact Or.inl rfl

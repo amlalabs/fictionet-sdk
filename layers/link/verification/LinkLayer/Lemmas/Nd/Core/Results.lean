@@ -63,4 +63,15 @@ structure SetDestPurePost (n : ArrayNd) (dst : U128) (hop : U128) (n' : ArrayNd)
   case : ((∃ d, n.dests.val[at2.val]? = some d ∧ (d.destination = dst ∨ d.destination = 0#u128)) ∨
       (∃ d, n.dests.val[at2.val]? = some d ∧ d.destination ≠ 0#u128 ∧ d.destination ≠ dst))
 
+/-- What `install_spec` knows of the own address `o` it writes for
+`address`. -/
+structure InstalledOwn (transmits now : Nat) (address : U128) (anycast : Bool) (o : nd.Own) : Prop where
+  address_eq : o.address = address
+  anycast_eq : o.anycast = anycast
+  tentative_or_assigned : o.state = .Tentative ∨ o.state = .Assigned
+  tentative_iff : o.state = .Tentative ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = true
+  assigned_iff : o.state = .Assigned ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = false
+  fresh : o.state = .Tentative → o.dad = ⟨0#u32, 0#u32⟩ ∧ o.deadline.val = activeAt now ∧
+    o.refused = .Never
+
 end LinkLayerNdCore

@@ -903,12 +903,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               have hnz0 : n.address ≠ 0#u128 := by rw [heq] at hnz; exact hnz
               have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz0
               rw [hsf_f.keeps.now]
-              refine ⟨by rw [heq]; exact hcf.1, by rw [heq]; exact hcf.2.1,
-                by rw [heq]; exact hcf.2.2.1, by rw [heq]; exact hcf.2.2.2.1,
-                by rw [heq]; exact hcf.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.1,
-                by rw [heq]; exact hcf.2.2.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.2.2.1,
-                fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩,
-                by rw [heq]; exact hcf.2.2.2.2.2.2.2.2.2⟩
+              refine { since_eq := ?_, since_le := ?_, sent_eq := ?_, sent_le := ?_, unicast_resolved := ?_,
+                       multicast_incomplete := ?_, want_ns_sent := ?_, not_loopback := ?_, spaced_le := ?_,
+                       deadline_eq := fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩ } <;> rw [heq]
+              exacts [hcf.since_eq, hcf.since_le, hcf.sent_eq, hcf.sent_le, hcf.unicast_resolved,
+                hcf.multicast_incomplete, hcf.want_ns_sent, hcf.not_loopback, hcf.spaced_le]
             case cacheFailed =>
               intro n' hn' hnz hfl
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
@@ -1111,7 +1110,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have hcd_eq : cacheDeadline s4.nd n = cacheDeadline s1_rl.nd n := by
           simp [cacheDeadline, hs4_f.nd_reachable_ms,
             hs4_f.nd_retrans_ms, hreach_eq_old, hretrans_eq_old]
-        rw [hcd_eq]; exact hcf.2.2.2.2.2.2.2.2.1 hnf
+        rw [hcd_eq]; exact hcf.deadline_eq hnf
       · refine ⟨?_, ?_, ?_, ?_⟩
         · rw [hs4_due, hs4_sol]
           split

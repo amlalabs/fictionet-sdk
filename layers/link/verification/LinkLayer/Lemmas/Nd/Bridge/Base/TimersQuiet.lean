@@ -84,7 +84,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
       rw [h1] at hu
       cases h2 : n.ns_spaced_from with
       | Never => rw [h2] at hu; simp [whenMax] at hu
-      | At v => rw [h2] at hu; simp only [whenMax, When.At.injEq] at hu; subst hu; exact hcf.2.2.2.2.2.2.2.2.2 v h2
+      | At v => rw [h2] at hu; simp only [whenMax, When.At.injEq] at hu; subst hu; exact hcf.spaced_le v h2
     | At v1 =>
       rw [h1] at hu
       cases h2 : n.ns_spaced_from with
@@ -93,7 +93,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
         rw [h2] at hu; dsimp only [whenMax] at hu
         split_ifs at hu with hge
         · cases hu; exact inv.ns_unheld_le _ h1
-        · cases hu; exact hcf.2.2.2.2.2.2.2.2.2 _ h2
+        · cases hu; exact hcf.spaced_le _ h2
   refine
     (LinkStateFrame.inv_frame inv [.ndCache, .ndNsUnheld] [.ndCache]
       (by frame_same [hs'_eq, hs'_nd, hfl, hfind_eq, hs'_now])

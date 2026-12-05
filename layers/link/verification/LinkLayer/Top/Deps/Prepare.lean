@@ -360,11 +360,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   let hbuild_emit_unsent := @build_emit_unsent c l h now
   -- Shared `none` finishing helper
   have appendArp : ∀ {arpEvents : List _root_.Link.Calls.Ev},
-      (∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
-        (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
-        (_root_.Link.Calls.rfc c).down e = [] ∧
-        ((_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))) →
+      (∀ e ∈ arpEvents, LinkSilentAt c (max s.now.val (min now.val (U64.max - 1))) e) →
       ((es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).below = [] ∧
         (es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).above = [] ∧
         (es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).up = [] ∧
@@ -373,14 +369,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
     intro arpEvents quiet
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · rw [List.flatMap_append, hb13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).1), List.nil_append]
-    · rw [List.flatMap_append, ha13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).2.1), List.nil_append]
-    · rw [List.flatMap_append, hu13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).2.2.1), List.nil_append]
-    · rw [List.flatMap_append, hd13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).2.2.2.1), List.nil_append]
+    · rw [List.flatMap_append, hb13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).below_nil), List.nil_append]
+    · rw [List.flatMap_append, ha13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).above_nil), List.nil_append]
+    · rw [List.flatMap_append, hu13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).up_nil), List.nil_append]
+    · rw [List.flatMap_append, hd13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).down_nil), List.nil_append]
     · intro e member
       rcases List.mem_append.mp member with setup | arp
       · exact ht13 e setup
-      · exact (quiet e arp).2.2.2.2
+      · exact (quiet e arp).time_eq
   have arpClean : ∀ {before after : ArrayLink} {qAfter : _root_.Link.Calls.State},
       before.now = now1 → after.now = now1 → ArpPreservesNdAt c before.now q3 qAfter →
       StateInv c after qAfter →
@@ -402,11 +398,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (hclean' : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
       (hprep_eq : linkLayer.prepare s now = ok (none, s'))
       (arpRun : Machines.Rfc.Runs (fun x => x = q3) (_root_.Link.Calls.Step c) arpEvents q')
-      (quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
-        (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
-        (_root_.Link.Calls.rfc c).down e = [] ∧
-        ((_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))),
+      (quiet : ∀ e ∈ arpEvents, LinkSilentAt c (max s.now.val (min now.val (U64.max - 1))) e),
       ∃ o s_out es_out, linkLayer.prepare s now = ok (o, s_out) ∧
         TopRel c s_out (l ++ es_out) h ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_out ∧
@@ -684,11 +676,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have stateClock : s4.now = now1 := by rw [fields, seedClock]
           have invClock : q4.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by rw [inv4.clock_eq, stateClock, hnow1_val]
           have hsol4 : SolicitAtInv s4 := by rw [fields]; exact hsol3d
-          have quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
-              (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
-              (_root_.Link.Calls.rfc c).down e = [] ∧
-              ((_root_.Link.Calls.rfc c).time e = none ∨
-                (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
+          have quiet : ∀ e ∈ arpEvents, LinkSilentAt c (max s.now.val (min now.val (U64.max - 1))) e := by
             intro e found
             simpa only [seedClock, hnow1_val] using silent e found
           have clean := arpClean seedClock stateClock stable inv4
@@ -758,11 +746,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have stateClock : s4.now = now1 := by rw [fields, seedClock]
         have invClock : q4.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by rw [inv4.clock_eq, stateClock, hnow1_val]
         have hsol4 : SolicitAtInv s4 := by rw [fields]; exact hsol3
-        have quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
-            (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
-            (_root_.Link.Calls.rfc c).down e = [] ∧
-            ((_root_.Link.Calls.rfc c).time e = none ∨
-              (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
+        have quiet : ∀ e ∈ arpEvents, LinkSilentAt c (max s.now.val (min now.val (U64.max - 1))) e := by
           intro e found
           simpa only [seedClock, hnow1_val] using silent e found
         have clean := arpClean seedClock stateClock stable inv4

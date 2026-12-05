@@ -186,7 +186,7 @@ theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : ArrayLin
   have hdue_v : s.due.val = U64.max := by rw [hdue]; exact u64_max_val
   cases hwn : nb.want_ns with
   | Nothing =>
-    have hdl := hcf.2.2.2.2.2.2.2.2.1 hnb_live'
+    have hdl := hcf.deadline_eq hnb_live'
     unfold cacheDeadline at hdl
     rw [hwn] at hdl
     cases hrc : nb.entry.reach with

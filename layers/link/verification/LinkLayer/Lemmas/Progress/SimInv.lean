@@ -112,7 +112,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           obtain ⟨u0, hu0, rfl⟩ := hu
           have hv := si.own_valid u0 hu0
           split
-          · exact ⟨hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2.1, fun b hb => by cases hb; rfl⟩
+          · exact { hv with not_optimistic := fun b hb => by cases hb; rfl }
           · exact hv
         dad_inv := fun u hu d' hst' => by
           simp only [q', n', own', List.mem_map] at hu

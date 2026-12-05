@@ -407,7 +407,7 @@ theorem bare_next_due_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hd_eq : d = core.num.U64.MAX := by
     rcases hwit with rfl | ⟨i, hi, o, ho, hst, -⟩ | ⟨n, hn, hnz, -⟩ | ⟨r, hr, hrz, -⟩
     · exact inv.solicit_at_max
-    · have := (inv.own_assigned i hi o ho).2.2.2.1; rw [this] at hst; cases hst
+    · have := (inv.own_assigned i hi o ho).assigned; rw [this] at hst; cases hst
     · exact absurd (inv.cache_empty n hn) hnz
     · exact absurd (inv.routers_empty r hr) hrz
   rwa [hd_eq] at hd
@@ -437,7 +437,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (Slice.index_usize_spec s.nd.own.to_slice i (by simp [Slice.length, Array.val_to_slice, s.nd.own.property]; exact hi4))
       have ho_get : s.nd.own.val[i.val]? = some o := by
         rw [List.getElem?_eq_getElem (by rw [s.nd.own.property]; exact hi4)]; simp only [Array.val_to_slice] at hov; rw [hov]
-      have hst : o.state = .Assigned := (inv.own_assigned i.val (by omega) o ho_get).2.2.2.1
+      have hst : o.state = .Assigned := (inv.own_assigned i.val (by omega) o ho_get).assigned
       obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (bare_usize_add1_bound (by omega)))
       have hi1e : i1.val = i.val + 1 := by simpa using hi1v
       rw [discovery.Link.timers_loop0, ite_eq_left hlt, bare_own_ref, Std.bind_ok, ho, Std.bind_ok]
@@ -562,7 +562,7 @@ private theorem bare_nd_ready_len_zero {c : _root_.Link.Calls.Config} {s : Array
     apply UScalar.eq_of_val_eq; by_contra hne
     have hlt : dad.val < s.nd.own_len.val := by omega
     obtain ⟨o, ho, hst, -, -⟩ := hlt_d hlt
-    have := (inv.own_assigned dad.val hlt o ho).2.2.2.1; rw [this] at hst; cases hst
+    have := (inv.own_assigned dad.val hlt o ho).assigned; rw [this] at hst; cases hst
   have hns_eq : ns = 8#usize := by
     obtain ⟨ns', src', ready_ns_post⟩ := LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
     have hsrc' := ready_ns_post.assigned

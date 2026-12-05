@@ -79,6 +79,15 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
       exact ⟨[], q, (fun _ h => by cases h), (fun _ h => by cases h), Machines.Rfc.Runs.nil rfl,
         rfl, hclk, rfl, rfl, rfl, hexp⟩
 
+/-- What `SimInv` says of each own address `o` of the RFC record, by name. -/
+structure OwnValid (o : _root_.Link.Nd.Host.OwnAddress) : Prop where
+  specified : isUnspecified o.address = false
+  not_loopback : isLoopback o.address = false
+  not_multicast : isMulticast o.address = false
+  valid_none : o.validUntil = none
+  preferred_none : o.preferredUntil = none
+  not_optimistic : ∀ b, o.status = .assigned b → b = false
+
 /-- Simulation invariant for constructive `Recoverable` (`sim_finish`). -/
 structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
     (q : _root_.Link.Calls.State) (cur_t : Nat) : Prop where
@@ -93,9 +102,7 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
   bareIp_false : c.bareIp = false
   mtu_bounds : minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ maxEthernetMtu
   own_nodup : (q.nd.own.map (·.address)).Nodup
-  own_valid : ∀ o ∈ q.nd.own,
-    isUnspecified o.address = false ∧ isLoopback o.address = false ∧ isMulticast o.address = false ∧
-    o.validUntil = none ∧ o.preferredUntil = none ∧ (∀ b, o.status = .assigned b → b = false)
+  own_valid : ∀ o ∈ q.nd.own, OwnValid o
   dad_inv : ∀ o ∈ q.nd.own, ∀ d, o.status = .tentative d → d.sent ≤ 1
   cache_dom : ∀ a en, q.nd.cache a = some en →
     (en.reach = .incomplete ∨ en.reach = .delay ∨ en.reach = .probe) → a ∈ dom
@@ -164,13 +171,13 @@ theorem SimInv.sender_wf {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       obtain ⟨o, ho, hmatch⟩ := hass
       simp only [Bool.and_eq_true, beq_iff_eq] at hmatch
       have hv := si.own_valid o ho
-      rw [← hmatch.1]; exact ⟨hv.1, hv.2.1, hv.2.2.1⟩
+      rw [← hmatch.1]; exact ⟨hv.specified, hv.not_loopback, hv.not_multicast⟩
     · cases hprox
     · simp only [_root_.Link.Calls.NdState.sender, _root_.Link.Calls.NdState.tentative, Option.isSome_iff_exists] at hdad
       obtain ⟨d, hd⟩ := hdad
       obtain ⟨o, ho, haeq, -⟩ := si.mem_of_test hd
       have hv := si.own_valid o ho
-      rw [← haeq]; exact ⟨hv.1, hv.2.1, hv.2.2.1⟩
+      rw [← haeq]; exact ⟨hv.specified, hv.not_loopback, hv.not_multicast⟩
   · intro a hdad hass
     simp only [_root_.Link.Calls.NdState.sender, _root_.Link.Calls.NdState.tentative, Option.isSome_iff_exists] at hdad
     obtain ⟨d, hd⟩ := hdad
@@ -805,7 +812,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           have hv := si.own_valid u0 hu0
           split
           · cases hst0 : u0.status with
-            | tentative _ => exact ⟨hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2.1, fun b hb => by cases hb⟩
+            | tentative _ => exact { hv with not_optimistic := fun b hb => by cases hb }
             | assigned _ => exact hv
           · exact hv
         dad_inv := fun u hu d' hst' => by

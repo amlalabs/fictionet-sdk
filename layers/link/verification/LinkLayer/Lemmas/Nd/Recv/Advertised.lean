@@ -270,9 +270,9 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         cases hr : nb.entry.reach with
         | Reachable => exact Or.inl (by simp [readEntry, readReach, hr])
         | Stale => exact Or.inr (by simp [readEntry, readReach, hr])
-        | Incomplete => exact absurd hnb1 (hcf.2.2.2.2.2.2.2.1 (Or.inl hr))
-        | Delay => exact absurd hnb1 (hcf.2.2.2.2.2.2.2.1 (Or.inr (Or.inl hr)))
-        | Probe => exact absurd hnb1 (hcf.2.2.2.2.2.2.2.1 (Or.inr (Or.inr hr)))
+        | Incomplete => exact absurd hnb1 (hcf.not_loopback (Or.inl hr))
+        | Delay => exact absurd hnb1 (hcf.not_loopback (Or.inr (Or.inl hr)))
+        | Probe => exact absurd hnb1 (hcf.not_loopback (Or.inr (Or.inr hr)))
     rw [ha] at hrl_eq
     have hre_not : (readEntry en).reach = .reachable ∨ (readEntry en).reach = .stale := by
       cases hc1 : q.nd.cache (ip6Of 1#u128) with
@@ -784,16 +784,8 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
         (j < s1.nd.own_len.val ∧ o.state = .Tentative → o'.deadline.val = dadDeadlineVal o r) ∧
         (¬ (j < s1.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) :
     (∀ i < sf.nd.own_len.val, ∀ o, sf.nd.own.val[i]? = some o → o.state = .Tentative →
-      o.dad.sent.val ≤ 1 ∧
-      o.dad.received = 0#u32 ∧
-      qf.nd.started (ip6Of o.address) ≤ sf.now.val ∧
-      (o.dad.sent.val = 0 → qf.nd.dadTimes (ip6Of o.address) = [] ∧
-        o.deadline.val = activeAt (max (qf.nd.started (ip6Of o.address))
-          (ownRetryAt o sf.nd.retrans_ms))) ∧
-      (o.dad.sent.val = 1 →
-        qf.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
-        o.last.val ≤ sf.now.val ∧
-        o.deadline.val = activeAt (o.last.val + sf.nd.retrans_ms.val))) ∧
+      OwnDadFacts sf.now.val sf.nd.retrans_ms (qf.nd.started (ip6Of o.address))
+        (qf.nd.dadTimes (ip6Of o.address)) o) ∧
     (∀ i < sf.nd.own_len.val, ∀ o, sf.nd.own.val[i]? = some o → o.state = .Tentative →
       qf.nd.dadRefused (ip6Of o.address) =
         (match o.refused with | .Never => none | .At t => some t.val) ∧
@@ -812,10 +804,13 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
     have hsent' : o'.dad = o.dad := by rw [heq]
     have hlast' : o'.last = o.last := by rw [heq]
     have href' : o'.refused = o.refused := by rw [heq]
-    rw [haddr, hsent', hlast']
-    refine ⟨hdi.1, hdi.2.1, hdi.2.2.1, ?_, ?_⟩
+    rw [haddr]
+    refine { sent_le := ?_, received_zero := ?_, started_le := hdi.started_le, unsent := ?_, sent_once := ?_ } <;>
+      (try rw [hsent']) <;> (try rw [hlast'])
+    · exact hdi.sent_le
+    · exact hdi.received_zero
     · intro hs0
-      refine ⟨(hdi.2.2.2.1 hs0).1, ?_⟩
+      refine ⟨(hdi.unsent hs0).1, ?_⟩
       rw [hdl]
       unfold dadDeadlineVal ownRetryAt
       rw [href']
@@ -825,12 +820,12 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
         rw [Nat.max_eq_right (show q1.nd.started (ip6Of o.address) ≤ t.val + r.val by omega)]
       | Never =>
         simp only [hs0, ↓reduceIte]
-        have h2 := (hdi.2.2.2.1 hs0).2
+        have h2 := (hdi.unsent hs0).2
         unfold ownRetryAt at h2
         rw [href] at h2
         exact h2
     · intro hs1
-      have h1 := hdi.2.2.2.2 hs1
+      have h1 := hdi.sent_once hs1
       refine ⟨h1.1, h1.2.1, ?_⟩
       have hnv : o.refused = .Never := by
         cases href : o.refused with

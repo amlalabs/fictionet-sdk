@@ -1157,11 +1157,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     · exact Or.inr hrest))
             obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := q') (w' := s3.unheld_since)
               inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw3
-            obtain ⟨hb1, hb2, hb3, hb4, hb5⟩ := arp_runs_sides (es1 := es1) (es2 := es2)
+            have sides := arp_runs_sides (es1 := es1) (es2 := es2)
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
-              (fun e he => let h := hsil1 e he; ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, by rw [h.2.2.2.2, inv.clock_eq]⟩)
+              (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := hb1, above_out := hb2, up_out := hb3, down_out := hb4, time_ok := hb5, inv := hinv4 }⟩
+            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv4 }⟩
           · rw [ite_eq_right_of_eq_false _ _ (eq_false hop1)] at hR
             have hpkt_op_ne : pkt.op ≠ 1 := fun e => hop1 (UScalar.eq_of_val_eq e)
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
@@ -1173,11 +1173,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               rw [hrecv_eq]; simp [q2_tbl, table2]
             obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := q2_tbl') (w' := s3.unheld_since)
               inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw3
-            obtain ⟨hb1, hb2, hb3, hb4, hb5⟩ := arp_runs_sides (es1 := es1) (es2 := es2)
+            have sides := arp_runs_sides (es1 := es1) (es2 := es2)
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
-              (fun e he => let h := hsil1 e he; ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, by rw [h.2.2.2.2, inv.clock_eq]⟩)
+              (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := hb1, above_out := hb2, up_out := hb3, down_out := hb4, time_ok := hb5, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
+            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
         · -- We are NOT the target
           simp only [ht_ours, decide_false, Bool.not_false, ↓reduceIte] at hR
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
@@ -1192,10 +1192,10 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             rw [hrecv_unfold]; simp [hnot_cont, qa, table1, tbl1]
           obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := qa) (w' := s2.unheld_since)
             inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw2
-          obtain ⟨hb1, hb2, hb3, hb4, hb5⟩ := arp_runs_sides (es1 := es1) (es2 := es2)
+          have sides := arp_runs_sides (es1 := es1) (es2 := es2)
             (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
-            (fun e he => let h := hsil1 e he; ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, by rw [h.2.2.2.2, inv.clock_eq]⟩)
+            (fun e he => let h := hsil1 e he; { h with time_eq := by rw [h.time_eq, inv.clock_eq] })
             hsil2 rfl rfl rfl rfl rfl
-          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := hb1, above_out := hb2, up_out := hb3, down_out := hb4, time_ok := hb5, inv := hinv_s2.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
+          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := hR0.trans hR.symm, runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv_s2.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) }⟩
 
 end LinkLayerArp

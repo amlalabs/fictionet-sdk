@@ -765,7 +765,7 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
          rw [hnd3, hnd1]
          exact ages_of_valid_none q3.arp.clock q.nd.own (fun o ho => by
            have hv := si.own_valid o ho
-           exact ⟨hv.2.2.2.1, hv.2.2.2.2.1, hv.2.2.2.2.2⟩)⟩⟩
+           exact ⟨hv.valid_none, hv.preferred_none, hv.not_optimistic⟩)⟩⟩
 
 /-- The default routers listed, counted over `rdom`: what `routerExpires`
 steps still have to discard. -/

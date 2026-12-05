@@ -658,7 +658,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
         intro en' ha' hrc
         rw [hafter1] at ha'; simp only [Option.map_some, Option.some.injEq] at ha'; subst ha'
         cases hrc0 : en.reach <;> simp [hrc0] at hrc
-        rw [← hnb_addr]; exact hnb_cf.2.2.2.2.2.2.2.1 (Or.inl (hnb_en ▸ hrc0))
+        rw [← hnb_addr]; exact hnb_cf.not_loopback (Or.inl (hnb_en ▸ hrc0))
       have hinc_sol : ∀ en', after1 = some en' → (en'.reach = .Incomplete ∨ en'.reach = .Probe) →
           (∀ nb' ∈ s.nd.cache.val, nb'.address = confirm.neighbor →
             nb'.failed = true ∨ nb'.entry.reach ≠ en'.reach) →
@@ -768,7 +768,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .reachableTimeout)
       (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m) := by
     refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inl rfl, timer := ?_, missed := hm, next := ?_ }⟩
-    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
+    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
     · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
       rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
       have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) .reachableTimeout =

@@ -601,7 +601,7 @@ private theorem na_update_after_lb {c : _root_.Link.Calls.Config}
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hpred
       have hnb1 : nb.address = 1#u128 := ip6Of_inj hpred.2
       have hcf := inv.cache_fields nb hmem hpred.1
-      have hna_lb := hcf.2.2.2.2.2.2.2.1
+      have hna_lb := hcf.not_loopback
       rw [← hc1]
       cases hr : nb.entry.reach with
       | Reachable => exact Or.inl (by simp [readEntry, readReach, hr])

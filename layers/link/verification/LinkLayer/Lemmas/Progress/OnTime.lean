@@ -185,7 +185,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
               · exact Or.inl rfl
               · exact Or.inr (Or.inl rfl)
               · exact Or.inr (Or.inr rfl)
-            have hne1 := (inv.cache_fields n hn_mem hcond.1).2.2.2.2.2.2.2.1 hact
+            have hne1 := (inv.cache_fields n hn_mem hcond.1).not_loopback hact
             exact ⟨by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hcond.1,
                    by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hne1,
                    by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm⟩
@@ -220,16 +220,18 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases hs' : o'.state with
         | Tentative =>
           simp only [hs', Option.some.injEq] at ho'_eq; subst ho'_eq
-          exact ⟨by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn0,
-                 by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn1,
-                 by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm,
-                 rfl, rfl, fun b hb => by cases hb⟩
+          exact { specified := by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn0
+                  not_loopback := by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn1
+                  not_multicast := by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm
+                  valid_none := rfl, preferred_none := rfl
+                  not_optimistic := fun b hb => by cases hb }
         | Assigned =>
           simp only [hs', Option.some.injEq] at ho'_eq; subst ho'_eq
-          exact ⟨by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn0,
-                 by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn1,
-                 by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm,
-                 rfl, rfl, fun b hb => by cases hb; rfl⟩
+          exact { specified := by rw [isUnspecified_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn0
+                  not_loopback := by rw [isLoopback_ip6Of]; simp only [decide_eq_false_iff_not]; exact hn1
+                  not_multicast := by rw [isMulticast_ip6Of]; simp only [decide_eq_false_iff_not]; exact hnm
+                  valid_none := rfl, preferred_none := rfl
+                  not_optimistic := fun b hb => by cases hb; rfl }
         | Duplicate => simp [hs'] at ho'_eq
       dad_inv := fun o ho d hst => by
         rw [inv.own_eq, List.mem_filterMap] at ho
@@ -245,7 +247,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | Tentative =>
           simp only [hs', Option.some.injEq] at ho'_eq; subst ho'_eq
           cases hst
-          exact (inv.own_dad_inv i hi_len o' ho'_get hs').1
+          exact (inv.own_dad_inv i hi_len o' ho'_get hs').sent_le
         | Assigned => simp only [hs', Option.some.injEq] at ho'_eq; subst ho'_eq; cases hst
         | Duplicate => simp [hs'] at ho'_eq
       cache_dom := fun a en hc hr => by
@@ -265,7 +267,9 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | Reachable | Stale | Delay | Probe => exact ⟨macOf n.entry.link, by simp [readEntry, hnr]⟩
       sent_le := fun a en hc _ => by
         obtain ⟨n, hn_mem, hnz, ha_eq, hlive, -⟩ := hfind_cache a en hc
-        obtain ⟨-, -, hsent_eq, hsent_le, -⟩ := inv.cache_fields n hn_mem hnz
+        have n_cf := inv.cache_fields n hn_mem hnz
+        have hsent_eq := n_cf.sent_eq
+        have hsent_le := n_cf.sent_le
         rw [← ha_eq, ← hsent_eq hlive]; exact hsent_le
       owedNs_nodup := inv.owedNs_perm.nodup_iff.mpr howedNs_nodup_raw
       owedNs_uniq := fun a act₁ act₂ h1 h2 => by
@@ -300,7 +304,10 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           | Multicast =>
             simp only [hwn, readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hneq
             obtain ⟨ha_eq, hact_eq⟩ := hneq
-            obtain ⟨-, -, hsent_eq, -, -, hwm, hwn_inv, -⟩ := inv.cache_fields n hn_mem hnz
+            have n_cf := inv.cache_fields n hn_mem hnz
+            have hsent_eq := n_cf.sent_eq
+            have hwm := n_cf.multicast_incomplete
+            have hwn_inv := n_cf.want_ns_sent
             have hlive := LinkLayerNdCore.live_of_want inv hn_mem hnz (by rw [hwn]; intro h; cases h)
             have hinc : n.entry.reach = .Incomplete := hwm hwn
             have hslt : n.sent.val < 3 := (hwn_inv (by rw [hwn]; intro h; cases h)).1
@@ -323,7 +330,10 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           | Unicast =>
             simp only [hwn, readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hneq
             obtain ⟨ha_eq, hact_eq⟩ := hneq
-            obtain ⟨-, -, hsent_eq, -, hwu, -, hwn_inv, -⟩ := inv.cache_fields n hn_mem hnz
+            have n_cf := inv.cache_fields n hn_mem hnz
+            have hsent_eq := n_cf.sent_eq
+            have hwu := n_cf.unicast_resolved
+            have hwn_inv := n_cf.want_ns_sent
             have hlive := LinkLayerNdCore.live_of_want inv hn_mem hnz (by rw [hwn]; intro h; cases h)
             have hne_inc : n.entry.reach ≠ .Incomplete := hwu hwn
             have hwn_res := hwn_inv (by rw [hwn]; intro h; cases h)

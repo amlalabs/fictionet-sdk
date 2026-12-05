@@ -626,15 +626,15 @@ theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨nb, hnb, hnz, hx, hws⟩ := hfind .multicastNs hm
     have hw : nb.want_ns = .Multicast := by cases h : nb.want_ns <;> simp [readSolicit, h] at hws; rfl
     have hcf := inv.cache_fields nb hnb hnz
-    have hinc := hcf.2.2.2.2.2.1 hw
+    have hinc := hcf.multicast_incomplete hw
     have he := hnb_eq nb hnb hnz hx
     rw [← he]; simp [readEntry, hinc, readReach]
   · intro hu
     obtain ⟨nb, hnb, hnz, hx, hws⟩ := hfind .unicastNs hu
     have hw : nb.want_ns = .Unicast := by cases h : nb.want_ns <;> simp [readSolicit, h] at hws; rfl
     have hcf := inv.cache_fields nb hnb hnz
-    have hne_inc := hcf.2.2.2.2.1 hw
-    have hip := (hcf.2.2.2.2.2.2.1 (by rw [hw]; intro h; cases h)).2
+    have hne_inc := hcf.unicast_resolved hw
+    have hip := (hcf.want_ns_sent (by rw [hw]; intro h; cases h)).2
     have hpr : nb.entry.reach = .Probe := by rcases hip with h | h; exact absurd h hne_inc; exact h
     have he := hnb_eq nb hnb hnz hx
     rw [← he]; simp [readEntry, hpr, readReach]

@@ -492,7 +492,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     · obtain ⟨j, hj, hget⟩ := List.getElem_of_mem h1
                       have hj_lt : j < s1.nd.own_len.val := by rw [List.length_take, hs1own4] at hj; omega
                       exact inv1.own_assigned j hj_lt o (by have h := List.getElem?_eq_getElem hj; rwa [List.getElem?_take_of_lt hj_lt, hget] at h)
-                    · exact ⟨hnz, hne1, hnm, rfl, by simp [newOwn, nd.NO_OWN]⟩
+                    · exact { nonzero := hnz, not_loopback := hne1, not_multicast := hnm, assigned := rfl,
+                               deadline_max := by simp [newOwn, nd.NO_OWN] }
                   case ownEq =>
                     change own' = (arr1.val.take l1.val).map _
                     rw [htake1, List.map_append, List.map_singleton, ← inv1.own_eq]
@@ -685,7 +686,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         have h1 := List.getElem?_eq_getElem (show pl.val < s1.nd.own.val.length by rw [s1.nd.own.property]; exact hpl4)
         rw [hop_get] at h1; simp only [Array.val_to_slice] at ho0v; rw [ho0v]; exact Option.some.inj h1.symm
       subst ho0_eq
-      have hst_ass := (inv1.own_assigned pl.val hplt_v o0 hop_get).2.2.2.1
+      have hst_ass := (inv1.own_assigned pl.val hplt_v o0 hop_get).assigned
       rw [bare_own_ref, Std.bind_ok, ho0, Std.bind_ok, hst_ass, Std.bind_ok]
       have hrep_some : q1.reportOf (ip6Of addr).toList = some (.assigned (ip6Of addr).toList) := by
         unfold _root_.Link.Calls.State.reportOf

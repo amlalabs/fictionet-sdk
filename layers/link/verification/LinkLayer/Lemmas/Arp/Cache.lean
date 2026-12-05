@@ -131,9 +131,7 @@ theorem holdBack_tail {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Stat
     ∃ es, Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es
         { q with arp := { q.arp with heldBack := heldOf w' } } ∧
       ∀ e ∈ es,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        (_root_.Link.Calls.rfc c).time e = none := by
+        LinkSilentUntimed c e := by
   rcases hw with rfl | ⟨rfl, ea, hea, hstamp⟩
   · refine ⟨[], .nil ?_, by simp⟩
     rw [← hhb]

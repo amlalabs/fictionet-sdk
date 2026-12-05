@@ -695,7 +695,7 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
       split at hox
       · rename_i haeq
         simp only [Option.some.injEq] at hox; subst hox
-        obtain ⟨-, -, -, -, hsent1⟩ := inv.own_dad_inv i hi_len o ho_get hst
+        have hsent1 := (inv.own_dad_inv i hi_len o ho_get hst).sent_once
         rcases hown i hi_len o ho_get hst with ⟨hs1, hlt_last⟩ | ⟨hs0, hlt_retry⟩
         · obtain ⟨hdt, -, -⟩ := hsent1 hs1
           rcases hcase with ⟨hlt1, -⟩ | ⟨-, hlt2⟩
@@ -727,7 +727,9 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
       have hn_pred := List.find?_some hfind
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
-      obtain ⟨hsince, -, -, -, -, -, hwn_reach, -, -, -⟩ := inv.cache_fields n hn_mem hnz
+      have n_cf := inv.cache_fields n hn_mem hnz
+      have hsince := n_cf.since_eq
+      have hwn_reach := n_cf.want_ns_sent
       replace hsince := hsince hlive
       obtain ⟨hc_del, hc_ip⟩ := hcache n hn_mem hnz hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
@@ -773,7 +775,7 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
         · exact hn_eq.1
         · exact hn_eq.1
       have hsn : n.since.val = q.nd.since a :=
-        haeq ▸ (inv.cache_fields n hn_mem hnz).1 (live_of_want inv hn_mem hnz hwn)
+        haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq (live_of_want inv hn_mem hnz hwn)
       have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
         | Never => rw [hl] at hns_gt; exact False.elim hns_gt

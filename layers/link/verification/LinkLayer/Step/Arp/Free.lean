@@ -274,13 +274,11 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     runs_append hruns0 hrunsU
   have hclk1 : q1.arp.clock = q.arp.clock := by rw [hclkU, hclk0]
   have hsil1 : ∀ e ∈ es1,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some q.arp.clock) := by
+      LinkSilentAt c q.arp.clock e := by
     intro e he
     rcases List.mem_append.mp he with h | h
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := hsil0 e h; exact ⟨h1, h2, h3, h4, Or.inr h5⟩
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := hsilU e h; exact ⟨h1, h2, h3, h4, Or.inl h5⟩
+    · exact (hsil0 e h).silentAt
+    · exact (hsilU e h).silentAt _
   have hq1_clk : q1.arp.clock = s.now.val := by rw [hclk1, inv.clock_eq]
   -- Build the RFC ARP request packet & Eth request
   let pkt : _root_.Link.Arp.Packet :=
@@ -571,13 +569,13 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)]
     simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok]
     exact hrun
-  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
-  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
-  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
-  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.2.1)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).below_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).above_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).up_nil)]; rfl
+  · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).down_nil)]; rfl
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · rcases (hsil1 e h1).2.2.2.2 with h | h
+    · rcases (hsil1 e h1).time_eq with h | h
       · exact Or.inl h
       · exact Or.inr (by rw [h, inv.clock_eq])
     · simp only [List.mem_singleton] at h2; subst h2; exact Or.inr rfl
@@ -597,7 +595,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     rw [sameNd, clear, ← missed]
   · intro event found produces t a opts ip icmp request wire same
     rcases List.mem_append.mp found with old | current
-    · exact produces (hsil1 event old).2.2.2.1
+    · exact produces (hsil1 event old).down_nil
     · have value := List.mem_singleton.mp current
       rw [value] at same
       simp [ev_req] at same

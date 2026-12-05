@@ -73,7 +73,11 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     rw [inv.dad_one]; exact from_u32_u8_one
   obtain ⟨v, hv_exec, hv_rfc⟩ := LinkStationSend.ok_of_spec
     (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
-  obtain ⟨hsent_le1, _, hstarted_le, hsent0, hsent1⟩ := inv.own_dad_inv at'.val hat o ho hst
+  have h_dad := inv.own_dad_inv at'.val hat o ho hst
+  have hsent_le1 := h_dad.sent_le
+  have hstarted_le := h_dad.started_le
+  have hsent0 := h_dad.unsent
+  have hsent1 := h_dad.sent_once
   have h1_u32 : (1#u32).val = 1 := rfl
   have hc_tr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   by_cases hv_u : v = .Unique

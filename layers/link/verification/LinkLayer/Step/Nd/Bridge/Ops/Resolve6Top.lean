@@ -186,7 +186,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               by_cases hwn : (s.nd.cache.val[j]'hj).want_ns = .Nothing
               · right; right
                 have hdb := (inv.due_bound.2.2.1 _ hnb_mem hnz).1
-                have hdl := (inv.cache_fields _ hnb_mem hnz).2.2.2.2.2.2.2.2.1 hnf
+                have hdl := (inv.cache_fields _ hnb_mem hnz).deadline_eq hnf
                 have hlt_now : s.now.val < s.due.val := by have : ¬ (s.due.val ≤ s.now.val) := hnot; omega
                 rw [hdl] at hdb; unfold cacheDeadline at hdb
                 simp only [hwn, hrc] at hdb; unfold activeAt at hdb; omega
@@ -283,7 +283,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 · by_cases hdl : (s.nd.cache.val[j]'hj).deadline ≤ s.now
                   · exact Or.inr (hall_ok j hj8 _ (List.getElem?_eq_getElem hj) hnz hnf hrc hwn hdl)
                   · right; right
-                    have hdl_eq := (inv.cache_fields _ hnb_mem hnz).2.2.2.2.2.2.2.2.1 hnf
+                    have hdl_eq := (inv.cache_fields _ hnb_mem hnz).deadline_eq hnf
                     have hgt : s.now.val < (s.nd.cache.val[j]'hj).deadline.val := by have : ¬ ((s.nd.cache.val[j]'hj).deadline.val ≤ s.now.val) := hdl; omega
                     rw [hdl_eq] at hgt; unfold cacheDeadline at hgt
                     simp only [hwn, hrc] at hgt; unfold activeAt at hgt; omega
@@ -767,7 +767,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   by_cases hwn : (s.nd.cache.val[j]'hj).want_ns = .Nothing
                   · right; right
                     have hdb := (inv.due_bound.2.2.1 _ hnb_mem hnz).1
-                    have hdl := (inv.cache_fields _ hnb_mem hnz).2.2.2.2.2.2.2.2.1 hnf
+                    have hdl := (inv.cache_fields _ hnb_mem hnz).deadline_eq hnf
                     have hlt_now : s.now.val < s.due.val := by have : ¬ (s.due.val ≤ s.now.val) := hdue; omega
                     rw [hdl] at hdb; unfold cacheDeadline at hdb
                     simp only [hwn, hrc] at hdb; unfold activeAt at hdb; omega
@@ -846,7 +846,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     · exact absurd ⟨Or.inl hrc0, hwn0⟩ hslot0.2
                     · simp [hslot0.1, hnf0]
                     · simp [hslot0.1, hnf0]
-                  · rcases (hcf0.2.2.2.2.2.2.1 hwn0).2 with h | h <;> simp [hslot0.1, hnf0, h]
+                  · rcases (hcf0.want_ns_sent hwn0).2 with h | h <;> simp [hslot0.1, hnf0, h]
                 have := hac1_zero hhat1; omega
               have hv_lt8 : v.val < 8 := by have : v.val ≠ 8 := fun h => hv_ne8 (UScalar.eq_of_val_eq h); omega
               rw [hv, Std.bind_ok, ite_eq_right hv_ne8] at hres_u'

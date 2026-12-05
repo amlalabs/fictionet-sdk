@@ -107,7 +107,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
           rw [hol3] at hi; rw [ho3] at ho; rw [hnow3, hret3]
-          obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
+          have i_dad := inv2.own_dad_inv i hi o ho hst
+          have hsle := i_dad.sent_le
+          have hs1 := i_dad.sent_once
           by_cases h0 : o.dad.sent.val = 0
           · exact Or.inl h0
           · right
@@ -120,7 +122,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rcases hcm3 n hn hnz with hn2 | ⟨hrc, hsn, hwn, asrc, hasrc, hne⟩
           · have hcf2 := inv2.cache_fields n hn2 hnz
             have hdb2 := inv2.due_bound.2.2.1 n hn2 hnz
-            have hdl2 := hcf2.2.2.2.2.2.2.2.2.1 live
+            have hdl2 := hcf2.deadline_eq live
             rw [hnow3, hret3]
             refine ⟨fun hr => ?_, fun hr hwn => ?_, fun hwn => ?_⟩
             · simp only [cacheDeadline, hr] at hdl2
@@ -151,7 +153,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hlt1 : s1.now.val < s1.due.val := by omega
         refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
-          obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
+          have i_dad := inv2.own_dad_inv i hi o ho hst
+          have hsle := i_dad.sent_le
+          have hs1 := i_dad.sent_once
           by_cases h0 : o.dad.sent.val = 0
           · exact Or.inl h0
           · right
@@ -163,7 +167,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · intro n hn hnz live
           have hcf := inv2.cache_fields n hn hnz
           have hdb := inv2.due_bound.2.2.1 n hn hnz
-          have hdl := hcf.2.2.2.2.2.2.2.2.1 live
+          have hdl := hcf.deadline_eq live
           refine ⟨fun hr => ?_, fun hr hwn => ?_, fun hwn => ?_⟩
           · simp only [cacheDeadline, hr] at hdl
             have : n.deadline.val ≤ n.since.val + 5000 := hdl ▸ Nat.min_le_left _ _
@@ -272,7 +276,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hs'_nd] at hi ho ⊢; rw [hs'_now]
         have hdad_not := hdad_prev i (by omega) o ho
         have htr1 : s3.nd.dad_transmits.val = 1 := by rw [inv3.dad_one]; rfl
-        have hsent_le : o.dad.sent.val ≤ 1 := (inv3.own_dad_inv i hi o ho hst).1
+        have hsent_le : o.dad.sent.val ≤ 1 := (inv3.own_dad_inv i hi o ho hst).sent_le
         by_cases h0 : o.dad.sent.val = 0
         · right
           refine ⟨h0, ?_⟩

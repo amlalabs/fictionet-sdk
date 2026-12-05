@@ -146,7 +146,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           (apply6QBase s q n.address after1 acts discovery.Confirmed.No m) := by
         refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inl rfl), timer := ?_, missed := hm, next := ?_ }⟩
         · dsimp only [_root_.Link.Nd.Host.TimerAfter, _root_.Link.Nd.Host.delayFirstProbeTime]
-          rw [← hn_cf.1 hlive]; exact hel
+          rw [← hn_cf.since_eq hlive]; exact hel
         · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
           rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
           have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) .delayTimeout =
@@ -170,7 +170,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               (q.nd.setEntry s.now.val (ip6Of n.address) (after1.map readEntry) false).act (ip6Of n.address) (readActions acts) c.resolutionOwedUp := by
             simp [acts, LinkEffect.no_actions_eq, readActions, _root_.Link.Calls.NdState.act]
           rw [hact_eq]; simp only [hsince_eq]
-      have hne1 : n.address ≠ 1#u128 := hn_cf.2.2.2.2.2.2.2.1 (Or.inr (Or.inl hrc))
+      have hne1 : n.address ≠ 1#u128 := hn_cf.not_loopback (Or.inr (Or.inl hrc))
       obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
         apply6_spec inv n.address after1 acts discovery.Confirmed.No m hm
           hnz hn_nm
@@ -226,9 +226,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
-          have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := (hn_cf.2.2.1 hlive).symm
+          have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := (hn_cf.sent_eq hlive).symm
           refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
-          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
+          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
           · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
             have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout n.sent.val) =
@@ -252,7 +252,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               simp [_root_.Link.Calls.NdState.act, hnu']
             rw [hact_eq]
         have hne1 : n.address ≠ 1#u128 := by
-          apply hn_cf.2.2.2.2.2.2.2.1; rw [hrc]; simp
+          apply hn_cf.not_loopback; rw [hrc]; simp
         obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
           apply6_spec inv n.address (some n.entry) acts discovery.Confirmed.No m hm
             hnz hn_nm
@@ -278,7 +278,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             frame := hs'_eq,
             due_le := hpost.due_le,
             inv := hinv' }⟩
-      · have hsent3_val : n.sent.val = 3 := by have := hn_cf.2.2.2.1; omega
+      · have hsent3_val : n.sent.val = 3 := by have := hn_cf.sent_le; omega
         have hsent3 : n.sent = 3#u8 := UScalar.eq_of_val_eq hsent3_val
         let acts : nd.Actions :=
           { routers := .Keep
@@ -298,9 +298,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           else apply6QBase s q n.address none acts discovery.Confirmed.No m
         have hstep_nud (hspace : acts.queued = .Unreachable → s.owed_up_len.val < 32) :
             _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3)) qNext := by
-          have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.2.2.1 hlive, hsent3_val]
+          have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.sent_eq hlive, hsent3_val]
           refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
-          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
+          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
           · rw [state_at_self q s.now.val inv.clock_eq]
             unfold _root_.Link.Calls.NdState.applyNud
             rw [hq_cache_n]
@@ -449,7 +449,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
   intro sent1
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn_get
   have hn_cf := inv.cache_fields n hn_mem hnz
-  obtain ⟨hsent_lt3, hreach_ip⟩ := hn_cf.2.2.2.2.2.2.1 hwn_nz
+  obtain ⟨hsent_lt3, hreach_ip⟩ := hn_cf.want_ns_sent hwn_nz
   obtain ⟨act, hact_eq⟩ : ∃ act, readSolicit n.want_ns = some act := by
     cases h : n.want_ns <;> simp [h, readSolicit] at hwn_nz ⊢
   obtain ⟨dl1, hdl1, hdl1v, hdl1_lt⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
@@ -546,12 +546,16 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
           by_cases hjp : j = place.val
           · subst hjp; rw [List.getElem_set_self]
             have hlive_n : n.failed = false := live_of_want inv (List.mem_of_getElem? hn_get) hnz hwn_nz
-            refine ⟨fun _ => by simp [s', n1, q'], by simp [s', n1],
-              fun _ => by simp [s', n1, q', hsent1_val, hn_cf.2.2.1 hlive_n], by simp [s', n1, hsent1_val]; omega,
-              by simp [s', n1], by simp [s', n1], by simp [s', n1],
-              fun h => hn_cf.2.2.2.2.2.2.2.1 h,
-              fun _ => by dsimp only [s', n1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val],
-              hn_cf.2.2.2.2.2.2.2.2.2⟩
+            refine { since_eq := fun _ => by simp [s', n1, q']
+                     since_le := by simp [s', n1]
+                     sent_eq := fun _ => by simp [s', n1, q', hsent1_val, hn_cf.sent_eq hlive_n]
+                     sent_le := by simp [s', n1, hsent1_val]; omega
+                     unicast_resolved := by simp [s', n1]
+                     multicast_incomplete := by simp [s', n1]
+                     want_ns_sent := by simp [s', n1]
+                     not_loopback := fun h => hn_cf.not_loopback h
+                     deadline_eq := fun _ => by dsimp only [s', n1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val]
+                     spaced_le := hn_cf.spaced_le }
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
             have hne_a := hother_ne j hj8 hjp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8))
             have hne_ip : ip6Of (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)).address ≠ ip6Of n.address :=
@@ -617,7 +621,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
           intro nb hnb hnbz l hl; change nb ∈ c_arr.val at hnb; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           by_cases hjp : j = place.val
-          · subst hjp; rw [List.getElem_set_self] at hl ⊢; exact hn_cf.2.2.2.2.2.2.2.2.2 l hl
+          · subst hjp; rw [List.getElem_set_self] at hl ⊢; exact hn_cf.spaced_le l hl
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hl ⊢
             exact inv.cache_spaced_le_since _ (List.getElem_mem (by simpa using hj)) hnbz l hl
         case dueBoundFld =>
@@ -754,7 +758,7 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
             have hen0_eq : en0 = n := by
               have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8 : place.val < s.nd.cache.val.length)
               rw [hn_get] at h; simp only [Array.val_to_slice] at hen0v; rw [hen0v]; exact Option.some.inj h.symm
-            have hreach_ip := ((inv.cache_fields n (List.mem_of_getElem? hn_get) hnz).2.2.2.2.2.2.1 hwn_nz).2
+            have hreach_ip := ((inv.cache_fields n (List.mem_of_getElem? hn_get) hnz).want_ns_sent hwn_nz).2
             have hd_as0 : decide (asrc = 0#u128) = true := decide_eq_true has0
             refine ⟨s1, es1, q1, ?_, hr1, hs1, by rw [hs1_def], by rw [hs1_def], hinv1⟩
             simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nf, hd_nF, hd_as0, Bool.true_and,

@@ -139,13 +139,13 @@ theorem timersQuiescent_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
   refine ⟨?_, ?_, ?_⟩
   · intro i hi o ho htent hsent
     have hdue := inv.due_bound.2.1 i hi o ho htent
-    have hd := (inv.own_dad_inv i hi o ho htent).2.2.2.2 hsent
+    have hd := (inv.own_dad_inv i hi o ho htent).sent_once hsent
     have hle := activeAt_le (o.last.val + s.nd.retrans_ms.val)
     omega
   · intro n hn hnz hlive hwn
     have hdue := (inv.due_bound.2.2.1 n hn hnz).1
     have hcf := inv.cache_fields n hn hnz
-    have hdl : n.deadline.val = cacheDeadline s.nd n := hcf.2.2.2.2.2.2.2.2.1 hlive
+    have hdl : n.deadline.val = cacheDeadline s.nd n := hcf.deadline_eq hlive
     refine ⟨?_, ?_, ?_⟩
     · intro hr
       simp only [cacheDeadline, hr] at hdl

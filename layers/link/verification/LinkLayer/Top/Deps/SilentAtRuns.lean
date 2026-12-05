@@ -365,7 +365,9 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
     have hdb := inv.due_bound.2.1 dad.val hlt_d o ho htent
     have hdad1 : s.nd.dad_transmits.val = 1 := by rw [inv.dad_one]; rfl
     have hs0 : o.dad.sent.val = 0 := by omega
-    obtain ⟨-, -, hst_le, hsent0, -⟩ := inv.own_dad_inv dad.val hlt_d o ho htent
+    have h_dad := inv.own_dad_inv dad.val hlt_d o ho htent
+    have hst_le := h_dad.started_le
+    have hsent0 := h_dad.unsent
     obtain ⟨-, hdl⟩ := hsent0 hs0
     have hra : ownRetryAt o s.nd.retrans_ms ≤ s.now.val := by
       unfold ownRetryAt
@@ -422,9 +424,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
 structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
-      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-      (_root_.Link.Calls.rfc c).time e = some q.arp.clock)
+      LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
@@ -635,7 +635,7 @@ theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · rename_i haeq
       simp only [Option.some.injEq] at hox; subst hox
       have hs0 : o.dad.sent.val = 0 := by dsimp only at hlt_tr; omega
-      obtain ⟨hdt, -⟩ := (inv.own_dad_inv i hi_len o ho_get hst).2.2.2.1 hs0
+      obtain ⟨hdt, -⟩ := (inv.own_dad_inv i hi_len o ho_get hst).unsent hs0
       rw [← haeq, hdt, inv.dadRetryAt_eq hi_len ho_get hst] at hdue
       simp only [List.getLast?_nil] at hdue
       apply hprev i (by omega) o ho_get

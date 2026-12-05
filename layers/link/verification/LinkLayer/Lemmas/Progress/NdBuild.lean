@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Record.Clause.Sender
 
 /-! # Building Neighbor Discovery frames for `Link.Nd.EncodesInEthernet`
 
@@ -56,8 +57,8 @@ theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
     (hmcast : isMulticast ip.dst = true → dstMac = multicastMac ip.dst) :
     ∃ r w, r.dst = dstMac ∧ EncodesInEthernet s cause body opts ip icmp r w := by
   have hwf : s.WellFormed := henc.1
-  have hhop : ip.hopLimit = 255 := henc.2.2.2.2.2.2.2.2.2.1
-  have hmtu_le : ip.packetSize icmp.length ≤ s.linkMtu := henc.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hhop : ip.hopLimit = 255 := henc.hop_limit
+  have hmtu_le : ip.packetSize icmp.length ≤ s.linkMtu := henc.size_le_mtu
   have hmtu_max : s.linkMtu ≤ maxEthernetMtu := hwf.2.1
   have hpsize : ip.packetSize icmp.length = 40 + icmp.length := by
     simp [IpFields.packetSize, hext, hsec]
@@ -310,7 +311,7 @@ theorem build_dadNs_encodes {s : Sender} (hwf : s.WellFormed)
   let ip : IpFields := ⟨unspecified, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) []
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
-  have htarget_ok := hwf.2.2.2.1 target (Or.inr (Or.inr htent))
+  have htarget_ok := hwf.addresses_ok target (Or.inr (Or.inr htent))
   have hlen24 : icmp.length = 24 := by simpa [icmp] using hlen
   have henc : _root_.Link.Nd.Encodes s .none (.ns target) [] ip icmp := by
     refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen24], h0, h1, hbody, hdrop, hres, hcs,
@@ -344,7 +345,7 @@ theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
   let ip : IpFields := ⟨src, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) [opt]
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target [opt]
-  have hsrc_ok := hwf.2.2.2.1 src (Or.inl hsrc)
+  have hsrc_ok := hwf.addresses_ok src (Or.inl hsrc)
   have hlen32 : icmp.length = 32 := by
     simpa [icmp, opt, RawOption.bytes] using hlen
   have henc : _root_.Link.Nd.Encodes s .none (.ns target) [opt] ip icmp := by
@@ -386,7 +387,7 @@ theorem build_ns_unicast_encodes {s : Sender} (hwf : s.WellFormed)
   let ip : IpFields := ⟨src, target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) []
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
-  have hsrc_ok := hwf.2.2.2.1 src (Or.inl hsrc)
+  have hsrc_ok := hwf.addresses_ok src (Or.inl hsrc)
   have hlen24 : icmp.length = 24 := by simpa [icmp] using hlen
   have henc : _root_.Link.Nd.Encodes s .none (.ns target) [] ip icmp := by
     refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen24], h0, h1, hbody, hdrop, hres, hcs,

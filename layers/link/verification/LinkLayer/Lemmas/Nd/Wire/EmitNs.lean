@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Sender
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -53,13 +54,13 @@ theorem emit_ns_spec
     | true => exact (hn_want (inv.cache_failed n hn_mem hn_nz failed).2.1).elim
   have hcf := inv.cache_fields n hn_mem hn_nz
   have hnm := inv.cache_nonmcast n hn_mem hn_nz
-  obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.2.2.2.2.2.2.1 hn_want
+  obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.want_ns_sent hn_want
   have hne1 : n.address ≠ 1#u128 :=
-    hcf.2.2.2.2.2.2.2.1 (by rcases hreach_ip with h | h <;> simp [h])
+    hcf.not_loopback (by rcases hreach_ip with h | h <;> simp [h])
   have hsrc_ass : q.nd.assigned (ip6Of src) = true :=
     (assigned_source_iff_assigned inv hsrc).1 hsrc_nz
   have hwf := sender_wellFormed inv
-  have hsrc_wf := hwf.2.2.2.1 (ip6Of src) (Or.inl hsrc_ass)
+  have hsrc_wf := hwf.addresses_ok (ip6Of src) (Or.inl hsrc_ass)
   -- `q.nd.cache (ip6Of n.address) = some (readEntry n.entry)`
   have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
     simpa [hn_live] using nd_model_read_at inv n.address hn_nz hplace hn rfl
@@ -91,7 +92,7 @@ theorem emit_ns_spec
         by simp only [hgroup, hmacArr, Std.bind_ok], ⟨hgroup_ip6, hmacArr_eq⟩⟩
     | Unicast =>
       exact ⟨.unicastNs, n.address, n.entry.link, rfl, rfl,
-        ⟨rfl, hcf.2.2.2.2.1 hwn, rfl⟩⟩
+        ⟨rfl, hcf.unicast_resolved hwn, rfl⟩⟩
   obtain ⟨act, dst, toMac, hact_read, hbranch, hact_props⟩ := hact_cases
   let msg : ndwire.NdOut :=
     { header := .NeighborSolicitation n.address,
@@ -340,13 +341,16 @@ theorem emit_ns_spec
                 exact inv.cache_nodup j place.val (by omega) hplace (by omega) _ n hgx hn hxz hn_nz
               have hne_ip : ip6Of x.address ≠ ip6Of n.address := fun e => hne_addr (ip6Of_inj e)
               simpa [q', s', cacheDeadline, hne_ip] using inv.cache_fields x hmem_old hxz
-            · refine ⟨fun _ => by simp [q', n'], le_refl _,
-                fun _ => by simp [q', n', hsent1v, hcf.2.2.1 hn_live],
-                by simp [n', hsent1v]; omega,
-                fun h => by simp [n'] at h,
-                fun h => by simp [n'] at h,
-                fun h => by simp [n'] at h,
-                fun _ => hne1, ?_, fun t ht => by simp [n'] at ht; rw [← ht]⟩
+            · refine { since_eq := fun _ => by simp [q', n']
+                       since_le := le_refl _
+                       sent_eq := fun _ => by simp [q', n', hsent1v, hcf.sent_eq hn_live]
+                       sent_le := by simp [n', hsent1v]; omega
+                       unicast_resolved := fun h => by simp [n'] at h
+                       multicast_incomplete := fun h => by simp [n'] at h
+                       want_ns_sent := fun h => by simp [n'] at h
+                       not_loopback := fun _ => hne1
+                       deadline_eq := ?_
+                       spaced_le := fun t ht => by simp [n'] at ht; rw [← ht] }
               intro _
               simp only [cacheDeadline, n', hdlv, u64_saturating_add_val]
               rcases hreach_ip with hr | hr <;> simp only [hr] <;> exact activeAt_min_u64_max _
@@ -405,7 +409,7 @@ theorem emit_ns_spec
               rcases ht with hold | rfl
               · rcases inv.nsTimes_bound (ip6Of n.address) t hold with
                   ⟨n0, hn0_mem, hn0_nz, hn0_ip, l, hl_at, ht_le⟩ | ⟨hnc, -⟩
-                · have := (inv.cache_fields n0 hn0_mem hn0_nz).2.2.2.2.2.2.2.2.2 l hl_at; omega
+                · have := (inv.cache_fields n0 hn0_mem hn0_nz).spaced_le l hl_at; omega
                 · exact absurd rfl (hnc n hn_mem hn_nz)
               · exact le_refl _
             · simp only [ha, ↓reduceIte] at ht
@@ -480,7 +484,7 @@ theorem emit_rs_spec
     · exact Or.inl ((assigned_source_iff_assigned inv hsrc).1 h0)
   have hsrc_nl : _root_.Link.Nd.isLoopback (ip6Of src) = false := by
     rcases hsrc_ok with hass | ⟨hu, -⟩
-    · exact (hwf.2.2.2.1 (ip6Of src) (Or.inl hass)).2.1
+    · exact (hwf.addresses_ok (ip6Of src) (Or.inl hass)).2.1
     · have h0 : src = 0#u128 := by rw [isUnspecified_ip6Of] at hu; simpa using hu
       rw [h0, isLoopback_ip6Of]; decide
   have hlen_msg : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by

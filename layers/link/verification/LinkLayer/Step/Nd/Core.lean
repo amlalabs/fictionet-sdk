@@ -223,9 +223,9 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       have hdad := inv.own_dad_inv i hi o ho ht
       have hdl_lt : o.deadline.val < U64.max := by
         by_cases hs0 : o.dad.sent.val = 0
-        · rw [(hdad.2.2.2.1 hs0).2]; exact hact_lt _
-        · have hs1 : o.dad.sent.val = 1 := by omega
-          rw [(hdad.2.2.2.2 hs1).2.2]; exact hact_lt _
+        · rw [(hdad.unsent hs0).2]; exact hact_lt _
+        · have hs1 : o.dad.sent.val = 1 := by have := hdad.sent_le; omega
+          rw [(hdad.sent_once hs1).2.2]; exact hact_lt _
       omega
     · intro n hn hnz
       obtain ⟨hnl, hnw⟩ := h3 n hn hnz
@@ -243,7 +243,7 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         have := (inv.cache_failed n hn hnz hfl).2.2
         omega
       | false =>
-        have hdl_eq := hcf.2.2.2.2.2.2.2.2.1 hfl
+        have hdl_eq := hcf.deadline_eq hfl
         rw [hdl_eq] at hnl
         cases hrc : n.entry.reach with
         | Stale => rfl
@@ -274,7 +274,7 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           cases hf : n.failed
           · rfl
           · have := (inv.cache_failed n hn hnz hf).1; rw [hst] at this; cases this
-        have hdl := hcf.2.2.2.2.2.2.2.2.1 hfl
+        have hdl := hcf.deadline_eq hfl
         simp only [cacheDeadline, hst] at hdl
         exact UScalar.eq_of_val_eq (hdl.trans hmax.symm)
       · exact absurd hwn hne

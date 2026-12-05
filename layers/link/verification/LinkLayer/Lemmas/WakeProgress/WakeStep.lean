@@ -145,7 +145,10 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
   · -- Witness 2: tentative own address `o.deadline`
     have hdad_not := hdad_prev i (by rw [hdad_eq]; exact hi) o ho
     have htr1 : s.nd.dad_transmits.val = 1 := by rw [inv.dad_one]; rfl
-    obtain ⟨hsent_le, -, -, hsent0, hsent1⟩ := inv.own_dad_inv i hi o ho hst
+    have i_dad := inv.own_dad_inv i hi o ho hst
+    have hsent_le := i_dad.sent_le
+    have hsent0 := i_dad.unsent
+    have hsent1 := i_dad.sent_once
     by_cases h0 : o.dad.sent.val = 0
     · have hnp : ¬ LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o :=
         fun hp => hdad_not ⟨hst, by omega, Or.inl h0, hp⟩
@@ -163,7 +166,7 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
     cases failed : n.failed with
     | true => exact hc n hn hnz failed hhalf
     | false =>
-      have hdl := (inv.cache_fields n hn hnz).2.2.2.2.2.2.2.2.1 failed
+      have hdl := (inv.cache_fields n hn hnz).deadline_eq failed
       obtain ⟨c1, c2, c3, -⟩ := hcache n hn hnz failed
       rw [hdl]
       cases hrc : n.entry.reach with
@@ -383,7 +386,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         refine ⟨?_, ?_, ?_, ?_⟩
         · intro i hi o ho hst
           rw [hol3] at hi; rw [ho3] at ho; rw [hnow3, hret3]
-          obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
+          have i_dad := inv2.own_dad_inv i hi o ho hst
+          have hsle := i_dad.sent_le
+          have hs1 := i_dad.sent_once
           by_cases h0 : o.dad.sent.val = 0
           · exact Or.inl h0
           · right
@@ -396,7 +401,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rcases hcm3 n hn hnz with hn2 | ⟨hrc, hsn, hwn, asrc, hasrc, hne⟩
           · have hcf2 := inv2.cache_fields n hn2 hnz
             have hdb2 := inv2.due_bound.2.2.1 n hn2 hnz
-            have hdl2 := hcf2.2.2.2.2.2.2.2.2.1 live
+            have hdl2 := hcf2.deadline_eq live
             rw [hnow3, hret3, hrch3]
             refine ⟨fun hr => ?_, fun hr => ?_, fun hr hwn => ?_, fun hwn => ?_⟩
             · simp only [cacheDeadline, hr] at hdl2
@@ -435,7 +440,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hlt1 : s1.now.val < s1.due.val := by omega
         refine ⟨?_, ?_, ?_, ?_⟩
         · intro i hi o ho hst
-          obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
+          have i_dad := inv2.own_dad_inv i hi o ho hst
+          have hsle := i_dad.sent_le
+          have hs1 := i_dad.sent_once
           by_cases h0 : o.dad.sent.val = 0
           · exact Or.inl h0
           · right
@@ -447,7 +454,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · intro n hn hnz _ live
           have hcf := inv2.cache_fields n hn hnz
           have hdb := inv2.due_bound.2.2.1 n hn hnz
-          have hdl := hcf.2.2.2.2.2.2.2.2.1 live
+          have hdl := hcf.deadline_eq live
           refine ⟨fun hr => ?_, fun hr => ?_, fun hr hwn => ?_, fun hwn => ?_⟩
           · simp only [cacheDeadline, hr] at hdl
             have : n.deadline.val ≤ n.since.val + s1.nd.reachable_ms.val := hdl ▸ Nat.min_le_left _ _

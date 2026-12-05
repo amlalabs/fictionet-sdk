@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
 import LinkLayer.Lemmas.Progress.NdBuild
+import LinkLayer.Record.Clause.Sender
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -71,8 +72,8 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
   let icmp := build ip (.na rep.router rep.solicited rep.override rep.target) [opt]
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ :=
     build_common_na ip rep.router rep.solicited rep.override rep.target [opt]
-  have htgt_ok := hwf.2.2.2.1 sol.target (Or.inl hass)
-  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.2.2.2.2 sol.target hd hass
+  have htgt_ok := hwf.addresses_ok sol.target (Or.inl hass)
+  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.dad_unassigned sol.target hd hass
   have hdst_unspec : isUnspecified rep.destination = false := by
     rw [hdst_eq]
     cases hu : isUnspecified sol.ip.src
@@ -389,7 +390,11 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Option.some.injEq] at hox
         subst hox
         have hd_le := inv.due_bound.2.1 i hi_len o ho_get hst
-        obtain ⟨hsent_le, -, hstart_le, hsent0, hsent1⟩ := inv.own_dad_inv i hi_len o ho_get hst
+        have i_dad := inv.own_dad_inv i hi_len o ho_get hst
+        have hsent_le := i_dad.sent_le
+        have hstart_le := i_dad.started_le
+        have hsent0 := i_dad.unsent
+        have hsent1 := i_dad.sent_once
         rcases hcase with ⟨hlt1, hlt2⟩ | ⟨heq1, hlt2⟩
         · have hs0 : o.dad.sent.val = 0 := by dsimp only at hlt1; omega
           obtain ⟨hdt, hdl⟩ := hsent0 hs0
@@ -430,9 +435,9 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).1
-      obtain ⟨hsince, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
-      replace hsince := hsince hlive
-      replace hdl := hdl hlive
+      have n_cf := inv.cache_fields n hn_mem hnz
+      have hsince := n_cf.since_eq hlive
+      have hdl := n_cf.deadline_eq hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         simp only [cacheDeadline, hnr] at hdl
@@ -482,7 +487,7 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
       have ht_le := hdue_bound _ hdb
       have hsn : n.since.val = q.nd.since a :=
-        haeq ▸ (inv.cache_fields n hn_mem hnz).1 (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
+        haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
       have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
           q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
@@ -605,8 +610,7 @@ theorem quiescent_owed_empty_of_pruned {c : _root_.Link.Calls.Config} {s : Array
     have hreach_inc : n.entry.reach = .Incomplete := by
       cases hr : n.entry.reach <;> simp [readEntry, readReach, hr] at hall_inc
       rfl
-    obtain ⟨-, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
-    replace hdl := hdl hfl
+    have hdl := (inv.cache_fields n hn_mem hnz).deadline_eq hfl
     cases hwn : n.want_ns with
     | Nothing =>
       simp only [cacheDeadline, hreach_inc, hwn, activeAt] at hdl
@@ -693,7 +697,10 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases hs' : o'.state with
     | Tentative =>
       have hdb := inv.due_bound.2.1 i hi_len o' ho'_get hs'
-      obtain ⟨hsent_le, -, -, hsent0, hsent1⟩ := inv.own_dad_inv i hi_len o' ho'_get hs'
+      have i_dad := inv.own_dad_inv i hi_len o' ho'_get hs'
+      have hsent_le := i_dad.sent_le
+      have hsent0 := i_dad.unsent
+      have hsent1 := i_dad.sent_once
       by_cases h0 : o'.dad.sent.val = 0
       · have hdl := (hsent0 h0).2; unfold activeAt at hdl; omega
       · have hdl := (hsent1 (by omega)).2.2; unfold activeAt at hdl; omega
@@ -718,7 +725,7 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hp := List.find?_some hf
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
       obtain ⟨hdb1, hdb2⟩ := inv.due_bound.2.2.1 n hn_mem hp.1
-      obtain ⟨-, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hp.1
+      have hdl := (inv.cache_fields n hn_mem hp.1).deadline_eq
       replace hdl := hdl hlive
       cases hr : n.entry.reach with
       | Reachable => exact Or.inl (by simp [readEntry, readReach, hr])

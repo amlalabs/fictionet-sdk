@@ -71,16 +71,7 @@ def CacheFld.holds (f : CacheFld) (c : _root_.Link.Calls.Config) (s : ArrayLink)
           (s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
             (fun n => if n.failed then none else some (readEntry n.entry))
   | .cacheFields => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
-        (n.failed = false → n.since.val = q.nd.since (ip6Of n.address)) ∧
-        n.since.val ≤ s.now.val ∧
-        (n.failed = false → n.sent.val = q.nd.sent (ip6Of n.address)) ∧
-        n.sent.val ≤ 3 ∧
-        (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
-        (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
-        (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
-        ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-        (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
-        (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
+        CacheFields s.now.val (cacheDeadline s.nd n) (q.nd.since (ip6Of n.address)) (q.nd.sent (ip6Of n.address)) n
   | .cacheFailed => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
         n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max
   | .ndCooldown => NdCooldownInv s.nd.cache.val s.now.val q.nd
