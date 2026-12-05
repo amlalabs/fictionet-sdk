@@ -295,7 +295,7 @@ theorem send_sim
             receiver_limit := none, initializing := false } with hodef
         have hans : answerUp (some (.Sent (.Sent o (some loc))), out)
             (.taken (sendOf req) (some (toAddress loc))) := by
-          refine ⟨sendOf req, rfl, rfl, ?_, ?_, rfl⟩
+          refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, dont_fragment := rfl }⟩
           · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [hodef, h, sendOf]
         have hup : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) i =

@@ -178,7 +178,9 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
         cases so with
         | Sent o rep =>
           simp only [Udp.Host.udpReading, upRel, answerUp]
-          cases o.destination <;> (rcases rep with _ | ⟨_⟩ | ⟨_⟩ <;> rfl)
+          rw [show Udp.Host.udpToAddress = toAddress from funext udpToAddress_eq]
+          exact ⟨fun ⟨req, h1, h2, h3, h4, h5⟩ => ⟨req, ⟨h1, h2, h3, h4, h5⟩⟩,
+            fun ⟨req, h⟩ => ⟨req, h.taken, h.destination, h.tos, h.ttl, h.dont_fragment⟩⟩
         | Refused r => simp only [Udp.Host.udpReading, upRel, answerUp, udpSendRefusalOf_eq]
       | Reply r =>
         cases r with

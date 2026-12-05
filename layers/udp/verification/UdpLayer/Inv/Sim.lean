@@ -187,14 +187,27 @@ def bootstrapOf : fictionet_interface_datagrams_with_ports.BootstrapOutcome → 
   | .Refused => .refused
   | .Ended => .ended
 
+/-- A send the layer took (`o`, from `rep`) stands for `rfc/udp`'s `u`, its
+request `req` taken. -/
+structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
+    (rep : Option fictionet_core.addresses.Address) (u : Udp.Host.Up Msg)
+    (req : Udp.Host.SendRequest) : Prop where
+  /-- `rfc/udp` takes the request. -/
+  taken : u = .taken req (rep.map toAddress)
+  /-- The destination. -/
+  destination : toAddress o.destination = req.destination
+  /-- The type of service. -/
+  tos : o.tos.val = Udp.Host.sendTos req.tos
+  /-- The hop limit. -/
+  ttl : o.hop_limit.map (·.val) = req.ttl.map UInt8.toNat
+  /-- Whether IP may fragment it. -/
+  dont_fragment : o.dont_fragment = req.dontFragment
+
 /-- An answer to a call stands for this result of `rfc/udp`. -/
 def answerUp : An → Udp.Host.Up Msg → Prop
   | (some (.Bound o _), _), u => u = .result (.bind (outcomeOf o))
   | (some (.Closed _), _), u => u = .result .closed
-  | (some (.Sent (.Sent o rep)), _), u => ∃ req, u = .taken req (rep.map toAddress) ∧
-      toAddress o.destination = req.destination ∧ o.tos.val = Udp.Host.sendTos req.tos ∧
-      o.hop_limit.map (·.val) = req.ttl.map UInt8.toNat ∧
-      o.dont_fragment = req.dontFragment
+  | (some (.Sent (.Sent o rep)), _), u => ∃ req, SentUp o rep u req
   | (some (.Sent (.Refused r)), _), u => u = .result (.send (.refused (udpSendRefusalOf r)))
   | (some (.Reply r), _), u => u = .result (.reply (replyOf r))
   | (some (.Received _ none), _), u => u = .result (.received none)
