@@ -18,6 +18,11 @@ import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # Row emit: the planner sets no URG, ECE or CWR bit
 
@@ -79,10 +84,9 @@ theorem planSyn_nh {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (fl : U8) (p : output.Plan) (hlt : fl.val < 32)
     (h : output.Conn.plan_syn bR bM eR eM c fl = ok (some p)) : NoHigh p := by
-  unfold output.Conn.plan_syn at h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact hlt
-  · exact planAck_nh bR bM eR eM c p h
+  cases (TcpLayerPlanSyn.plan_syn_effect bR bM eR eM c fl _).mp h with
+  | syn _ => exact hlt
+  | ack _ ack => exact planAck_nh bR bM eR eM c p ack
 
 theorem nh_again {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -335,7 +339,7 @@ theorem nh_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
@@ -412,67 +416,46 @@ theorem plan_noHigh {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) : NoHigh pl := by
-  have ackTail : ∀ (c1 : conn.Conn B E), (do
-      let o ← output.Conn.plan_ack bR bM eR eM c1
-      output.segment_or_nothing o) = ok (.Segment pl) → NoHigh pl := by
-    intro c1 ht
-    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
-    cases o with
-    | none => cases ok_inj ht
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-      exact planAck_nh bR bM eR eM c1 _ ho
-  have synTail : ∀ (fl : U8), fl.val < 32 → (do
-      let o ← output.Conn.plan_syn bR bM eR eM c fl
-      output.segment_or_nothing o) = ok (.Segment pl) → NoHigh pl := by
-    intro fl hlt ht
-    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
-    cases o with
-    | none => cases ok_inj ht
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-      exact planSyn_nh bR bM eR eM c fl p hlt ho
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · exact ackTail c h
-  · exact ackTail c h
-  · exact synTail _ syn_lt h
-  · unfold output.Conn.plan_syn_received at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      exact synTail _ (lt32_or syn_lt ack_lt) h
-    · obtain ⟨⟨f, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      split at h
-      · split at h
-        · simp only [lift, bind_ok] at h
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          nh_close
-        · exact ackTail _ h
-      · exact ackTail _ h
-  any_goals (
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      exact synTail _ (lt32_or syn_lt ack_lt) h
-    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      split at h
-      · exact nh_new bR bM eR eM _ pl h
-      · unfold output.Conn.plan_owed at h
-        obtain ⟨op, hop, h⟩ := bind_ok_inv h
-        cases op with
-        | none => exact nh_new bR bM eR eM _ pl h
-        | some p =>
-          obtain ⟨sh, hsh, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-            cases o1 with
-            | none => cases ok_inj h
-            | some a =>
-              obtain rfl := output.Planned.Segment.inj (ok_inj h)
-              exact planAck_nh bR bM eR eM _ _ ho1
-          · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact nh_resend bR bM eR eM _ p hop)
-  all_goals exact ackTail c h
+  have ackSeg : ∀ (c1 : conn.Conn B E) (o : Option output.Plan),
+      output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) →
+      NoHigh pl := by
+    intro c1 o ho seg
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    exact planAck_nh bR bM eR eM c1 _ ho
+  have synSeg : ∀ (fl : U8) (o : Option output.Plan), fl.val < 32 →
+      output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) →
+      NoHigh pl := by
+    intro fl o hlt ho seg
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    exact planSyn_nh bR bM eR eM c fl pl hlt ho
+  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  | ack _ ack seg => exact ackSeg c _ ack seg
+  | syn _ syn seg => exact synSeg _ _ syn_lt syn seg
+  | synReceived _ run =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp run with
+    | syn _ syn seg => exact synSeg _ _ (lt32_or syn_lt ack_lt) syn seg
+    | fin _ _ _ => nh_close
+    | ack _ _ ack seg => exact ackSeg c _ ack seg
+  | opened _ run =>
+    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp run with
+    | syn _ syn seg => exact synSeg _ _ (lt32_or syn_lt ack_lt) syn seg
+    | fresh _ _ h => exact nh_new bR bM eR eM _ pl h
+    | owed _ _ h =>
+      unfold output.Conn.plan_owed at h
+      obtain ⟨op, hop, h⟩ := bind_ok_inv h
+      cases op with
+      | none => exact nh_new bR bM eR eM _ pl h
+      | some p =>
+        obtain ⟨sh, hsh, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+          cases o1 with
+          | none => cases ok_inj h
+          | some a =>
+            obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            exact planAck_nh bR bM eR eM _ _ ho1
+        · obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact nh_resend bR bM eR eM _ p hop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}

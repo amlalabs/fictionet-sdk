@@ -24,6 +24,9 @@ import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,8 +55,7 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro htw
     have htw' : row.incarnation.state = .TimeWait := htw
     have hrun := hp
-    rw [output.Conn.plan, htw'] at hrun
-    dsimp only at hrun
+    rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr htw'))] at hrun
     obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
     have htxt := plan_text_zero_of_plan_ack bR bM eR eM row o plan ho hseg
     rw [htxt] at hpos
@@ -61,8 +63,7 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro hss
     have hss' : row.incarnation.state = .SynSent := hss
     have hrun := hp
-    rw [output.Conn.plan, hss'] at hrun
-    dsimp only at hrun
+    rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hss'] at hrun
     obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
     have htxt := plan_text_zero_of_plan_syn bR bM eR eM row arrive.SYN o plan ho hseg
     rw [htxt] at hpos
@@ -70,35 +71,14 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro hsr
     have hsr' : row.incarnation.state = .SynReceived := hsr
     have hrun := hp
-    rw [output.Conn.plan, hsr'] at hrun
-    dsimp only at hrun
-    unfold output.Conn.plan_syn_received at hrun
-    split at hrun
-    · obtain ⟨flags, _, hrun⟩ := bind_ok_inv hrun
-      obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
-      have htxt := plan_text_zero_of_plan_syn bR bM eR eM row flags o plan ho hseg
-      rw [htxt] at hpos
-      exact absurd hpos (by decide)
-    · obtain ⟨⟨f, b⟩, _, hrun⟩ := bind_ok_inv hrun
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at hrun
-        split at hrun
-        · obtain ⟨flags, _, hrun⟩ := bind_ok_inv hrun
-          have heq := output.Planned.Segment.inj (ok_inj hrun)
-          have htxt : plan.text = 0#u64 := by rw [← heq]
-          rw [htxt] at hpos
-          exact absurd hpos (by decide)
-        · obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
-          have htxt := plan_text_zero_of_plan_ack bR bM eR eM _ o plan ho hseg
-          rw [htxt] at hpos
-          exact absurd hpos (by decide)
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-        obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
-        have htxt := plan_text_zero_of_plan_ack bR bM eR eM _ o plan ho hseg
-        rw [htxt] at hpos
-        exact absurd hpos (by decide)
+    rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hsr'] at hrun
+    have htxt : plan.text = 0#u64 := by
+      cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM row _).mp hrun with
+      | syn _ ho hseg => exact plan_text_zero_of_plan_syn bR bM eR eM row _ _ plan ho hseg
+      | fin _ _ _ => rfl
+      | ack _ _ ho hseg => exact plan_text_zero_of_plan_ack bR bM eR eM _ _ plan ho hseg
+    rw [htxt] at hpos
+    exact absurd hpos (by decide)
 
 private theorem plan_new_text_zero_of_empty {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -306,129 +286,120 @@ theorem plan_open_zero_of_empty {B E : Type}
     plan.text = 0#u64 := by
   have hcast : UScalar.cast .U64 row.send_buffer.len = 0#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
-  unfold output.Conn.plan_open at hrun
-  split at hrun
-  · obtain ⟨flags, _, hrun⟩ := bind_ok_inv hrun
-    obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
-    exact plan_text_zero_of_plan_syn bR bM eR eM row flags o plan ho hseg
-  · obtain ⟨⟨r, b⟩, _, hrun⟩ := bind_ok_inv hrun
-    let source : conn.Conn B E := { row with incarnation.resend := r }
-    cases b with
-    | true =>
-      simp only [↓reduceIte] at hrun
-      exact plan_new_zero_of_empty bR bM eR eM source plan hempty hrun
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-      unfold output.Conn.plan_owed at hrun
-      obtain ⟨o, ho, hrun⟩ := bind_ok_inv hrun
-      cases o with
-      | none => exact plan_new_zero_of_empty bR bM eR eM source plan hempty hrun
-      | some p =>
-        dsimp only at hrun
-        obtain ⟨b0, _, hrun⟩ := bind_ok_inv hrun
-        split at hrun
-        · obtain ⟨o1, ho1, hrun⟩ := bind_ok_inv hrun
-          cases o1 with
-          | none => simp only [ok.injEq, reduceCtorEq] at hrun
-          | some a =>
-            have heq := output.Planned.Segment.inj (ok_inj hrun)
-            rw [← heq]
-            exact plan_text_zero_of_plan_ack bR bM eR eM _ (some a) a ho1 rfl
-        · have heq := output.Planned.Segment.inj (ok_inj hrun)
+  cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM row _).mp hrun with
+  | syn _ ho hseg => exact plan_text_zero_of_plan_syn bR bM eR eM row _ _ plan ho hseg
+  | fresh _ _ hrun => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
+  | owed _ _ hrun =>
+    unfold output.Conn.plan_owed at hrun
+    obtain ⟨o, ho, hrun⟩ := bind_ok_inv hrun
+    cases o with
+    | none => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
+    | some p =>
+      dsimp only at hrun
+      obtain ⟨b0, _, hrun⟩ := bind_ok_inv hrun
+      split at hrun
+      · obtain ⟨o1, ho1, hrun⟩ := bind_ok_inv hrun
+        cases o1 with
+        | none => simp only [ok.injEq, reduceCtorEq] at hrun
+        | some a =>
+          have heq := output.Planned.Segment.inj (ok_inj hrun)
           rw [← heq]
-          unfold output.Conn.plan_resend at ho
-          obtain ⟨⟨rr, br⟩, _, ho⟩ := bind_ok_inv ho
-          cases br with
-          | true =>
-            simp only [↓reduceIte] at ho
-            unfold output.Conn.plan_lost at ho
+          exact plan_text_zero_of_plan_ack bR bM eR eM _ (some a) a ho1 rfl
+      · have heq := output.Planned.Segment.inj (ok_inj hrun)
+        rw [← heq]
+        unfold output.Conn.plan_resend at ho
+        obtain ⟨⟨rr, br⟩, _, ho⟩ := bind_ok_inv ho
+        cases br with
+        | true =>
+          simp only [↓reduceIte] at ho
+          unfold output.Conn.plan_lost at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
+          simp only [uncurry_apply_pair] at ho
+          split at ho
+          · cases ok_inj ho
+          · simp only [lift, bind_ok, hcast] at ho
+            obtain ⟨i1, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨held, hheld, ho⟩ := bind_ok_inv ho
+            rw [seq_sub0_zero_left] at hheld
+            obtain rfl := ok_inj hheld
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
-            simp only [uncurry_apply_pair] at ho
-            split at ho
-            · cases ok_inj ho
-            · simp only [lift, bind_ok, hcast] at ho
-              obtain ⟨i1, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨held, hheld, ho⟩ := bind_ok_inv ho
+            obtain ⟨i3, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
+            rw [seq_min64_zero_right] at hi4
+            obtain rfl := ok_inj hi4
+            obtain ⟨i5, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨i6, hi6, ho⟩ := bind_ok_inv ho
+            rw [seq_min64_zero_left] at hi6
+            obtain rfl := ok_inj hi6
+            obtain ⟨text, htxt, ho⟩ := bind_ok_inv ho
+            rw [seq_min64_zero_left] at htxt
+            obtain rfl := ok_inj htxt
+            simp only [show decide (0#u64 = 0#u64) = true by decide, Bool.true_or, ↓reduceIte] at ho
+            cases ok_inj ho
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at ho
+          unfold output.Conn.plan_first at ho
+          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          obtain ⟨u0, hu0, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho
+          · rename_i hc
+            exfalso
+            obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
+            have hu0' : conn.Conn.unsent bR bM eR eM row = ok u0 := hu0
+            rw [hu1] at hu0'
+            obtain rfl := ok_inj hu0'
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+            have hupos : 0 < u1.val := hc.1.2
+            have hlen0 : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
+            omega
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨start, avail⟩, hav, ho⟩ := bind_ok_inv ho
+          have hav0 : avail = 0#u64 := by
+            split at hav
+            · simp only [lift, bind_ok, hcast] at hav
+              obtain ⟨i2, _, hav⟩ := bind_ok_inv hav
+              obtain ⟨held, hheld, hav⟩ := bind_ok_inv hav
               rw [seq_sub0_zero_left] at hheld
               obtain rfl := ok_inj hheld
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨i3, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
+              obtain ⟨_, _, hav⟩ := bind_ok_inv hav
+              obtain ⟨i4, hi4, hav⟩ := bind_ok_inv hav
               rw [seq_min64_zero_right] at hi4
               obtain rfl := ok_inj hi4
-              obtain ⟨i5, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨i6, hi6, ho⟩ := bind_ok_inv ho
-              rw [seq_min64_zero_left] at hi6
-              obtain rfl := ok_inj hi6
-              obtain ⟨text, htxt, ho⟩ := bind_ok_inv ho
-              rw [seq_min64_zero_left] at htxt
-              obtain rfl := ok_inj htxt
-              simp only [show decide (0#u64 = 0#u64) = true by decide, Bool.true_or, ↓reduceIte] at ho
-              cases ok_inj ho
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at ho
-            unfold output.Conn.plan_first at ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨u0, hu0, ho⟩ := bind_ok_inv ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              exact (Prod.mk.inj (ok_inj hav)).2.symm
+            · simp only [lift, bind_ok, hcast] at hav
+              obtain ⟨i1, _, hav⟩ := bind_ok_inv hav
+              obtain ⟨i3, hi3, hav⟩ := bind_ok_inv hav
+              rw [seq_min64_zero_right] at hi3
+              obtain rfl := ok_inj hi3
+              exact (Prod.mk.inj (ok_inj hav)).2.symm
+          subst hav0
+          simp only [lift, bind_ok] at ho
+          obtain ⟨room, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨i2, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨i3, hi3, ho⟩ := bind_ok_inv ho
+          rw [seq_min64_zero_left] at hi3
+          obtain rfl := ok_inj hi3
+          obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
+          rw [seq_min64_zero_left] at hi4
+          obtain rfl := ok_inj hi4
+          obtain ⟨p', hp', ho⟩ := bind_ok_inv ho
+          have hpeq : p' = p := by
             split at ho
-            · rename_i hc
-              exfalso
-              obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
-              have hu0' : conn.Conn.unsent bR bM eR eM row = ok u0 := hu0
-              rw [hu1] at hu0'
-              obtain rfl := ok_inj hu0'
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-              have hupos : 0 < u1.val := hc.1.2
-              have hlen0 : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
-              omega
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨start, avail⟩, hav, ho⟩ := bind_ok_inv ho
-            have hav0 : avail = 0#u64 := by
-              split at hav
-              · simp only [lift, bind_ok, hcast] at hav
-                obtain ⟨i2, _, hav⟩ := bind_ok_inv hav
-                obtain ⟨held, hheld, hav⟩ := bind_ok_inv hav
-                rw [seq_sub0_zero_left] at hheld
-                obtain rfl := ok_inj hheld
-                obtain ⟨_, _, hav⟩ := bind_ok_inv hav
-                obtain ⟨i4, hi4, hav⟩ := bind_ok_inv hav
-                rw [seq_min64_zero_right] at hi4
-                obtain rfl := ok_inj hi4
-                exact (Prod.mk.inj (ok_inj hav)).2.symm
-              · simp only [lift, bind_ok, hcast] at hav
-                obtain ⟨i1, _, hav⟩ := bind_ok_inv hav
-                obtain ⟨i3, hi3, hav⟩ := bind_ok_inv hav
-                rw [seq_min64_zero_right] at hi3
-                obtain rfl := ok_inj hi3
-                exact (Prod.mk.inj (ok_inj hav)).2.symm
-            subst hav0
-            simp only [lift, bind_ok] at ho
-            obtain ⟨room, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨i2, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨i3, hi3, ho⟩ := bind_ok_inv ho
-            rw [seq_min64_zero_left] at hi3
-            obtain rfl := ok_inj hi3
-            obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
-            rw [seq_min64_zero_left] at hi4
-            obtain rfl := ok_inj hi4
-            obtain ⟨p', hp', ho⟩ := bind_ok_inv ho
-            have hpeq : p' = p := by
-              split at ho
-              · cases ok_inj ho
-              · exact Option.some.inj (ok_inj ho)
-            subst hpeq
-            unfold output.Conn.plan_again at hp'
-            obtain ⟨fin, _, hp'⟩ := bind_ok_inv hp'
-            have hf0 : decide (0#u64 > 0#u64) = false := by decide
-            simp only [hf0, show ¬(0#u64 > 0#u64) by decide, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hp'
-            split at hp'
-            · rw [← ok_inj hp']
-            · rw [← ok_inj hp']
+            · cases ok_inj ho
+            · exact Option.some.inj (ok_inj ho)
+          subst hpeq
+          unfold output.Conn.plan_again at hp'
+          obtain ⟨fin, _, hp'⟩ := bind_ok_inv hp'
+          have hf0 : decide (0#u64 > 0#u64) = false := by decide
+          simp only [hf0, show ¬(0#u64 > 0#u64) by decide, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hp'
+          split at hp'
+          · rw [← ok_inj hp']
+          · rw [← ok_inj hp']
 
 end PlannerState
 

@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Output.PlanSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -119,10 +120,11 @@ theorem plan_ack_fin (c : conn.Conn B E) (pl : output.Plan)
 
 theorem plan_syn_fin_span (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
     (h : output.Conn.plan_syn iR iM eR eM c f = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
-  unfold output.Conn.plan_syn at h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact ⟨finOk_of_bit0 c _ hf, no_text_span c _ rfl⟩
-  · exact plan_ack_fin_span iR iM eR eM c pl h
+  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  | syn _ =>
+    exact ⟨finOk_of_bit0 c _ hf, no_text_span c _ rfl⟩
+  | ack _ h =>
+    exact plan_ack_fin_span iR iM eR eM c pl h
 
 theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)

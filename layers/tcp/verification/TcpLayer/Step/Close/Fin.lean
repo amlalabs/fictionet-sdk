@@ -16,6 +16,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
@@ -360,9 +362,9 @@ theorem fin_queued_goes (c : conn.Conn B E)
         by cases hp : c.incarnation.send_cold.ep_partial <;> simp_all⟩
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    unfold output.Conn.plan_open output.Conn.plan_new
-    simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
-    rw [hu_any { c with incarnation.resend := conn.Resend.No } rfl rfl]
+    refine (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres ?_)
+    unfold output.Conn.plan_new
+    rw [hu_any c rfl rfl]
     choose dmf hdmf using hdm_cold
     choose tsf htsf using hts_room
     cases hk : c.incarnation.keep_alive_owed
@@ -391,7 +393,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
               have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
                 show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
                 exact Nat.lt_of_not_ge hlt
-              simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
+              simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, hres, output.Conn.fin_goes, lift]
               intro repair seen
               exact (repairsClear hrec repair seen).elim
             · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
@@ -408,14 +410,15 @@ theorem fin_queued_goes (c : conn.Conn B E)
             have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
               show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
               exact Nat.lt_of_not_ge hlt
-            simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
+            simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, hres, output.Conn.fin_goes, lift]
             intro repair seen
             exact (repairsClear hrec repair seen).elim
           · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
       · unfold output.Conn.plan_new_text
         simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
-  · unfold output.Conn.plan
+  · refine (TcpLayerPlan.plan_effect iR iM eR eM c _).mpr (.opened ?_ hopen)
+    unfold TcpLayerPlan.Opened
     cases hs : c.incarnation.state <;> simp_all
   · simp [arrive.ACK, arrive.FIN]
 

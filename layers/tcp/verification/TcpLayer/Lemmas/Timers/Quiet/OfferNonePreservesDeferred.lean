@@ -19,6 +19,10 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,7 +46,7 @@ theorem plan_text_le_1460 {B E : Type}
     (hp : output.Conn.plan iR iM eR eM c = ok (output.Planned.Segment pl)) :
     pl.text.val ≤ 1460 := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (output.Planned.Segment pl) → o = some pl := by
-    intro o h; unfold output.segment_or_nothing at h
+    intro o h; rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
     cases o with
     | none => cases ok_inj h
     | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); rfl
@@ -312,117 +316,95 @@ theorem plan_text_le_1460 {B E : Type}
       pl.text.val ≤ 1460 := by
     intro hft hns hntw h
     have hm := hmss hft hns hntw
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    | syn _ ho h => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ h ▸ ho)]; exact Nat.zero_le _
+    | fresh _ _ h => exact hnew c hm h
+    | owed _ _ h =>
+      unfold output.Conn.plan_owed at h
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg o h ▸ ho)]; exact Nat.zero_le _
-    · obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      split at h
-      · exact hnew { c with incarnation.resend := r } hm h
-      · unfold output.Conn.plan_owed at h
-        obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        cases o with
-        | none => exact hnew { c with incarnation.resend := r } hm h
-        | some p =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-            cases o1 with
-            | none => cases ok_inj h
-            | some a =>
-              obtain rfl := output.Planned.Segment.inj (ok_inj h)
-              rw [plan_ack_text_zero iR iM eR eM _ _ ho1]; exact Nat.zero_le _
-          have hp_eq : p = pl := output.Planned.Segment.inj (ok_inj h)
-          subst hp_eq
-          unfold output.Conn.plan_resend at ho
+      cases o with
+      | none => exact hnew c hm h
+      | some p =>
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+          cases o1 with
+          | none => cases ok_inj h
+          | some a =>
+            obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            rw [plan_ack_text_zero iR iM eR eM _ _ ho1]; exact Nat.zero_le _
+        have hp_eq : p = pl := output.Planned.Segment.inj (ok_inj h)
+        subst hp_eq
+        unfold output.Conn.plan_resend at ho
+        obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+        split at ho
+        · unfold output.Conn.plan_lost at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
           obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
           split at ho
-          · unfold output.Conn.plan_lost at ho
+          · cases ok_inj ho
+          · simp only [lift, bind_ok] at ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            split at ho
-            · cases ok_inj ho
-            · simp only [lift, bind_ok] at ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨m, hm_ok, ho⟩ := bind_ok_inv ho
-              obtain ⟨i6, hi6, ho⟩ := bind_ok_inv ho
-              obtain ⟨txt, htxt, ho⟩ := bind_ok_inv ho
-              split at ho
-              · cases ok_inj ho
-              · obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
-                obtain rfl := Option.some.inj (ok_inj ho)
-                have hte := plan_again_text_eq iR iM eR eM _ _ txt p1 hp1
-                have hm_le := data_mss_le iR iM eR eM _ m hm_ok
-                have hi6_le := min64_val hi6
-                have htxt_le := min64_val htxt
-                rw [hte]; dsimp only at hm_le; omega
-          · unfold output.Conn.plan_first at ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨m0, hm0_ok, ho⟩ := bind_ok_inv ho
-            split at ho
-            · rename_i hc
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain rfl := Option.some.inj (ok_inj ho)
-              have hm_le := data_mss_le iR iM eR eM _ m0 hm0_ok
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-              have hpos : 0 < m0.val := hc.2
-              have h1 : (1#u64 : U64).val = 1 := rfl
-              dsimp only at hm_le ⊢; omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            simp only [lift, bind_ok] at ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨m, hm_ok, ho⟩ := bind_ok_inv ho
-            obtain ⟨i3, hi3, ho⟩ := bind_ok_inv ho
-            obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
-            obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
+            obtain ⟨i6, hi6, ho⟩ := bind_ok_inv ho
+            obtain ⟨txt, htxt, ho⟩ := bind_ok_inv ho
             split at ho
             · cases ok_inj ho
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              have hte := plan_again_text_eq iR iM eR eM _ _ i4 p1 hp1
+            · obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              have hte := plan_again_text_eq iR iM eR eM _ _ txt p1 hp1
               have hm_le := data_mss_le iR iM eR eM _ m hm_ok
-              have hi3_le := min64_val hi3
-              have hi4_le := min64_val hi4
+              have hi6_le := min64_val hi6
+              have htxt_le := min64_val htxt
               rw [hte]; dsimp only at hm_le; omega
-  unfold output.Conn.plan at hp
-  cases hst : c.incarnation.state <;> rw [hst] at hp <;> dsimp only at hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    rw [plan_ack_text_zero iR iM eR eM c pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    rw [plan_ack_text_zero iR iM eR eM c pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-  · unfold output.Conn.plan_syn_received at hp
-    split at hp
-    · simp only [lift, bind_ok] at hp
-      obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-      rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-    · obtain ⟨⟨_, _⟩, _, hp⟩ := bind_ok_inv hp; simp only [uncurry_apply_pair] at hp
-      split at hp
-      · split at hp
-        · simp only [lift, bind_ok] at hp; obtain rfl := output.Planned.Segment.inj (ok_inj hp)
-          have : (0#u64).val = 0 := rfl; dsimp only; omega
-        · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-          rw [plan_ack_text_zero iR iM eR eM _ pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-      · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-        rw [plan_ack_text_zero iR iM eR eM _ pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · exact hopen (by rw [hst]; trivial) (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    rw [plan_ack_text_zero iR iM eR eM c pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
+        · unfold output.Conn.plan_first at ho
+          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨m0, hm0_ok, ho⟩ := bind_ok_inv ho
+          split at ho
+          · rename_i hc
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain rfl := Option.some.inj (ok_inj ho)
+            have hm_le := data_mss_le iR iM eR eM _ m0 hm0_ok
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+            have hpos : 0 < m0.val := hc.2
+            have h1 : (1#u64 : U64).val = 1 := rfl
+            dsimp only at hm_le ⊢; omega
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          simp only [lift, bind_ok] at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨m, hm_ok, ho⟩ := bind_ok_inv ho
+          obtain ⟨i3, hi3, ho⟩ := bind_ok_inv ho
+          obtain ⟨i4, hi4, ho⟩ := bind_ok_inv ho
+          obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
+          split at ho
+          · cases ok_inj ho
+          · obtain rfl := Option.some.inj (ok_inj ho)
+            have hte := plan_again_text_eq iR iM eR eM _ _ i4 p1 hp1
+            have hm_le := data_mss_le iR iM eR eM _ m hm_ok
+            have hi3_le := min64_val hi3
+            have hi4_le := min64_val hi4
+            rw [hte]; dsimp only at hm_le; omega
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp hp with
+  | ack _ ho hp => rw [plan_ack_text_zero iR iM eR eM c pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
+  | syn _ ho hp => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
+  | synReceived _ hp =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hp with
+    | syn _ ho hp => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
+    | fin _ _ _ => have : (0#u64).val = 0 := rfl; dsimp only; omega
+    | ack _ _ ho hp => rw [plan_ack_text_zero iR iM eR eM _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
+  | opened state hp =>
+    exact hopen (by rcases state with e | e | e | e | e | e <;> rw [e] <;> trivial)
+      (by rcases state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h)
+      (by rcases state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h) hp
 
 section QuietHost
 

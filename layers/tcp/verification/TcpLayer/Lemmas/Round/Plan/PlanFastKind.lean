@@ -17,6 +17,10 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanOpen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -259,7 +263,7 @@ theorem new_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       rw [ho_eq, hf_eq] at ho
-      unfold output.segment_or_nothing at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       cases o with
       | none => cases (ok_inj h)
       | some p =>
@@ -314,7 +318,7 @@ theorem plan_fast_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
       output.Conn.plan_ack iR iM eR eM c = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → FastPlanKind iR iM eR eM c pl := by
     intro o ho h
-    unfold output.segment_or_nothing at h
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
     cases o with
     | none => cases (ok_inj h)
     | some p =>
@@ -324,36 +328,23 @@ theorem plan_fast_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
       output.Conn.plan_syn iR iM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → FastPlanKind iR iM eR eM c pl := by
     intro fl o ho h
-    unfold output.Conn.plan_syn at ho
-    split at ho
-    · rename_i heq; exact absurd heq hni
-    · exact ack_or_nothing o ho h
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing o ho h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing o ho h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact syn_ack _ o ho h
-  · exact absurd hst hsr
-  all_goals first
-  | (
-    unfold output.Conn.plan_open at h
-    split at h
-    · rename_i heq; exact absurd heq hni
-    · obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases hr : c.incarnation.resend <;> rw [hr] at hrb <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;>
-        simp only [↓reduceIte, Bool.false_eq_true] at h <;>
-        (have hc_eq : ({ c with incarnation := { c.incarnation with resend := c.incarnation.resend } } :
-            conn.Conn B E) = c := rfl
-         rw [← hr] at h
-         rw [hc_eq] at h)
-      · rcases new_kind iR iM eR eM c pl F h with hq | ⟨h1, h2, h3⟩
-        · exact Or.inl hq
-        · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3⟩))
-      · exact owed_kind iR iM eR eM c pl F (by rw [hr]; intro h0; cases h0) h
-      · exact owed_kind iR iM eR eM c pl F (by rw [hr]; intro h0; cases h0) h)
-  | (obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing o ho h)
+    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+    | syn heq =>
+      exact absurd heq hni
+    | ack _ ho =>
+      exact ack_or_nothing o ho h
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack _ ack seg => exact ack_or_nothing _ ack seg
+  | syn _ planned seg => exact syn_ack _ _ planned seg
+  | synReceived state _ => exact absurd state hsr
+  | opened _ run =>
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp run with
+    | syn atIss _ _ => exact absurd atIss hni
+    | fresh _ _ h =>
+      rcases new_kind iR iM eR eM c pl F h with hq | ⟨h1, h2, h3⟩
+      · exact Or.inl hq
+      · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3⟩))
+    | owed _ resend h => exact owed_kind iR iM eR eM c pl F resend h
 
 end Kind
 end TcpLayerTopRoundPlan

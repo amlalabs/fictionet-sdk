@@ -62,6 +62,10 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -232,16 +236,20 @@ theorem offer_tail_single_pass_plus
     have hPlanSeated : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst seated = ok (.Segment synPlan) := by
-      unfold output.Conn.plan
       rcases hSeats.2.1 with hs | hs
       · have hs' : row.incarnation.state = .SynSent := hs
-        rw [hSeatEq]; dsimp only; rw [hs']
-        unfold output.Conn.plan_syn output.segment_or_nothing
-        simp [synPlan, synFlags, hs']
+        rw [hSeatEq]
+        refine (TcpLayerPlan.plan_effect _ _ _ _ _ _).mpr
+          (.syn (by simp [hs']) (TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)
+        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq]
+        simp [synPlan, synFlags, hs', TcpLayerSegmentOrNothing.planned]
       · have hs' : row.incarnation.state = .SynReceived := hs
-        rw [hSeatEq]; dsimp only; rw [hs']
-        unfold output.Conn.plan_syn_received output.Conn.plan_syn output.segment_or_nothing
-        simp [synPlan, synFlags, hs', lift, bind_ok]
+        rw [hSeatEq]
+        refine (TcpLayerPlan.plan_effect _ _ _ _ _ _).mpr (.synReceived (by simp [hs'])
+          ((TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mpr
+            (.syn (by simp) (TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)))
+        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq]
+        simp [synPlan, synFlags, hs', TcpLayerSegmentOrNothing.planned]
     have hSynBit : (synPlan.flags &&& arrive.SYN) ≠ 0#u8 := by
       dsimp only [synPlan, synFlags]
       cases row.incarnation.state <;> simp only [arrive.SYN, arrive.ACK] <;> decide

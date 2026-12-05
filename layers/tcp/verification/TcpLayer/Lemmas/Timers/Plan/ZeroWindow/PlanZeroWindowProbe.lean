@@ -13,6 +13,8 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanNewColdZero
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,16 +122,10 @@ theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan_open at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    exact seg_or_nothing_zero h (plan_syn_text ho)
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · exact (plan_new_zero h hw hun).of_same rfl rfl rfl rfl rfl
-    · exact (plan_owed_zero lwE h hlen hw hun).of_same rfl rfl rfl rfl rfl
+  cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM row _).mp h with
+  | syn _ ho h => exact seg_or_nothing_zero h (plan_syn_text ho)
+  | fresh _ _ h => exact plan_new_zero h hw hun
+  | owed _ _ h => exact plan_owed_zero lwE h hlen hw hun
 
 /-- **Text planned into a zero send window** (RFC 9293 section 3.8.6.1). On a
 row whose send window is zero, with SND.UNA <= SND.NXT and the SACK
@@ -142,12 +138,11 @@ theorem plan_zero_window (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan at h
-  split at h
-  all_goals first
-    | exact plan_open_zero lwE h hlen hw hun
-    | exact plan_syn_received_zero h
-    | (obtain ⟨o, ho, h⟩ := bind_ok_inv h; first | exact seg_or_nothing_zero h (plan_ack_text ho) | exact seg_or_nothing_zero h (plan_syn_text ho))
+  cases (TcpLayerPlan.plan_effect iR iM eR eM row _).mp h with
+  | ack _ ho h => exact seg_or_nothing_zero h (plan_ack_text ho)
+  | syn _ ho h => exact seg_or_nothing_zero h (plan_syn_text ho)
+  | synReceived _ h => exact plan_syn_received_zero h
+  | opened _ h => exact plan_open_zero lwE h hlen hw hun
 
 #print axioms plan_zero_window
 

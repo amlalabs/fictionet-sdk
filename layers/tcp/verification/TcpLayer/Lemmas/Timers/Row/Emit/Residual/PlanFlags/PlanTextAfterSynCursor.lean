@@ -21,6 +21,10 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.RoomNewTx
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,21 +66,10 @@ theorem plan_held_below {B E : Type}
         have h1 : c.incarnation.send.max.val = c.incarnation.send.iss.val := congrArg UScalar.val hmax
         have h2 : c.incarnation.send.una.val = c.incarnation.send.iss.val := congrArg UScalar.val huna
         omega
-      unfold output.Conn.plan at h
-      rw [hsr] at h
-      unfold output.Conn.plan_syn_received at h
-      rw [ite_eq_left hni] at h
-      simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases ok_inj h
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        unfold output.Conn.plan_syn at ho
-        rw [ite_eq_left hni] at ho
-        obtain rfl := Option.some.inj (ok_inj ho)
-        exact or_bit_true_left syn_bit1_true,
+      rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hsr,
+        TcpLayerPlanSynReceived.plan_syn_received_at_iss _ _ _ _ hni] at h
+      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      exact or_bit_true_left syn_bit1_true,
     fun lw hiss hun hnm htext hsf =>
       TcpLayerTopTimersOfferRow.plan_segment_quiet bR bM eR eM lw c pl hiss hun hnm h htext hsf⟩
   intro hold cold issFree synUna finLt hiss_una huna_next hlost occ
@@ -85,54 +78,37 @@ theorem plan_held_below {B E : Type}
   have openState : ∀ (st : conn.State), c.incarnation.state = st →
       (st = .SynSent ∨ st = .SynReceived) → False := fun st hst hs =>
     notIss (synUna (by rw [hst]; exact hs))
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases ok_inj h
-    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases ok_inj h
-    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
-  · exact (openState _ hst (Or.inl rfl)).elim
-  · exact (openState _ hst (Or.inr rfl)).elim
-  any_goals (
-    unfold output.Conn.plan_open at h
-    split at h
-    · rename_i hni
+  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  | ack _ ho h =>
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+  | syn hst _ _ => exact (openState _ hst (Or.inl rfl)).elim
+  | synReceived hst _ => exact (openState _ hst (Or.inr rfl)).elim
+  | opened _ h =>
+    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp h with
+    | syn hni _ _ =>
       have : c.incarnation.send.una = c.incarnation.send.iss := by
         apply UScalar.eq_of_val_eq
         have := congrArg UScalar.val hni
         omega
       exact (notIss this).elim
-    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hr_eq : r_res = c.incarnation.resend := by
-        cases hr : c.incarnation.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
-      have hc_id : { c with incarnation.resend := r_res } = c := by rw [hr_eq]
-      split at h
-      · rw [hc_id] at h
-        exact held_new bR bM eR eM c pl hold cold finLt occ h
-      · rw [hc_id] at h
-        unfold output.Conn.plan_owed at h
-        obtain ⟨op, hop, h⟩ := bind_ok_inv h
-        cases op with
-        | none => exact held_new bR bM eR eM c pl hold cold finLt occ h
-        | some p =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-            cases o1 with
-            | none => cases ok_inj h
-            | some a =>
-              obtain rfl := output.Planned.Segment.inj (ok_inj h)
-              exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
-          · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact held_resend bR bM eR eM c _ finLt hlost occ hop)
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases ok_inj h
-    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+    | fresh _ _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h
+    | owed _ _ h =>
+      unfold output.Conn.plan_owed at h
+      obtain ⟨op, hop, h⟩ := bind_ok_inv h
+      cases op with
+      | none => exact held_new bR bM eR eM c pl hold cold finLt occ h
+      | some p =>
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+          cases o1 with
+          | none => cases ok_inj h
+          | some a =>
+            obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
+        · obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact held_resend bR bM eR eM c _ finLt hlost occ hop
 
 /-- A plan carrying text already has a send cursor beyond the SYN. -/
 theorem plan_text_after_syn_cursor {B E : Type}
@@ -145,42 +121,27 @@ theorem plan_text_after_syn_cursor {B E : Type}
   intro same
   have facts := plan_flag_facts bR bM eR eM row plan run
   have impossibleOpen (openRun : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan)) : False := by
-    unfold output.Conn.plan_open at openRun
-    simp only [same, ↓reduceIte, lift, bind_ok] at openRun
-    obtain ⟨chosen, chosenRun, result⟩ := bind_ok_inv openRun
-    unfold output.segment_or_nothing at result
-    cases chosen with
-    | none => cases ok_inj result
-    | some syn =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj result)
-      rw [output.Conn.plan_syn, ite_eq_left same] at chosenRun
-      obtain rfl := Option.some.inj (ok_inj chosenRun)
+    rw [TcpLayerPlanOpen.plan_open_at_iss _ _ _ _ same] at openRun
+    obtain rfl := output.Planned.Segment.inj (ok_inj openRun)
+    exact Nat.lt_irrefl 0 positive
+  cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp run with
+  | opened _ run => exact impossibleOpen run
+  | syn state _ _ =>
+    have zero := facts.synSent_only state
+    rw [zero.1] at positive
+    exact Nat.lt_irrefl 0 positive
+  | synReceived state _ =>
+    have zero := facts.synRecv_no_text state
+    rw [zero] at positive
+    exact Nat.lt_irrefl 0 positive
+  | ack _ chosenRun result =>
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp result
+    unfold output.Conn.plan_ack at chosenRun
+    obtain ⟨_, _, chosenRun⟩ := bind_ok_inv chosenRun
+    split at chosenRun
+    · obtain rfl := Option.some.inj (ok_inj chosenRun)
       exact Nat.lt_irrefl 0 positive
-  unfold output.Conn.plan at run
-  cases state : row.incarnation.state <;> simp only [state] at run
-  all_goals first
-    | exact impossibleOpen run
-    | have zero := facts.synSent_only state
-      rw [zero.1] at positive
-      exact Nat.lt_irrefl 0 positive
-    | have zero := facts.synRecv_no_text state
-      rw [zero] at positive
-      exact Nat.lt_irrefl 0 positive
-    | have zero := facts.tw_ack_only state
-      rw [zero.1] at positive
-      exact Nat.lt_irrefl 0 positive
-    | obtain ⟨chosen, chosenRun, result⟩ := bind_ok_inv run
-      unfold output.segment_or_nothing at result
-      cases chosen with
-      | none => cases ok_inj result
-      | some ack =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj result)
-        unfold output.Conn.plan_ack at chosenRun
-        obtain ⟨_, _, chosenRun⟩ := bind_ok_inv chosenRun
-        split at chosenRun
-        · obtain rfl := Option.some.inj (ok_inj chosenRun)
-          exact Nat.lt_irrefl 0 positive
-        · cases ok_inj chosenRun
+    · cases ok_inj chosenRun
 
 /-- **Unconditional `no_rst_bit` for `output.Conn.plan`**. -/
 theorem plan_no_rst_bit {B E : Type}

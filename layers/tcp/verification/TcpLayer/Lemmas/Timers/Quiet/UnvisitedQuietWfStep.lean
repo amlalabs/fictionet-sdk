@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.OfferNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -603,10 +605,12 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       by_contra hn
       have hcl_li : row_p.incarnation.state = .Closed ∨ row_p.incarnation.state = .Listen := by
         cases hs : row_p.incarnation.state <;> simp [HasFourTuple, hs] at hn ⊢
-      unfold output.Conn.plan at hp
-      rcases hcl_li with h1 | h1 <;> rw [h1] at hp
-      · obtain ⟨o, _, hp⟩ := bind_ok_inv hp; unfold output.segment_or_nothing at hp; cases o <;> cases ok_inj hp
-      · obtain ⟨o, _, hp⟩ := bind_ok_inv hp; unfold output.segment_or_nothing at hp; cases o <;> cases ok_inj hp
+      have ackOnly : TcpLayerPlan.AckOnly row_p.incarnation.state := by
+        rcases hcl_li with h1 | h1
+        · exact Or.inl h1
+        · exact Or.inr (Or.inl h1)
+      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ ackOnly] at hp
+      obtain ⟨o, _, hp⟩ := bind_ok_inv hp; rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp; cases o <;> cases ok_inj hp
     have hhp := hold_quiet_timers
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

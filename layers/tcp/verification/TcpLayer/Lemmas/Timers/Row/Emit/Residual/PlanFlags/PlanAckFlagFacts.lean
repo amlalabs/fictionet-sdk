@@ -17,6 +17,11 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,46 +446,33 @@ theorem plan_next_iss {B E : Type}
     split at ho
     · obtain rfl := Option.some.inj (ok_inj ho); rfl
     · cases ok_inj ho
-  have ackTail : (do
-      let o ← output.Conn.plan_ack bR bM eR eM c
-      output.segment_or_nothing o) = ok (.Segment pl) →
+  have ackSeg : ∀ o, output.Conn.plan_ack bR bM eR eM c = ok o →
+      output.segment_or_nothing o = ok (.Segment pl) →
       pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
-    intro ht
-    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
-    cases o with
-    | none => cases ok_inj ht
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-      exact Or.inr (ackLeaf _ ho)
-  have synTail : ∀ (fl : U8), fl.val.testBit 1 = true → (do
-      let o ← output.Conn.plan_syn bR bM eR eM c fl
-      output.segment_or_nothing o) = ok (.Segment pl) →
+    intro o ho seg
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    exact Or.inr (ackLeaf _ ho)
+  have synSeg : ∀ (fl : U8) o, fl.val.testBit 1 = true → output.Conn.plan_syn bR bM eR eM c fl = ok o →
+      output.segment_or_nothing o = ok (.Segment pl) →
       pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
-    intro fl h1 ht
-    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
-    cases o with
-    | none => cases ok_inj ht
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-      unfold output.Conn.plan_syn at ho
-      split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); exact Or.inl h1)
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · exact ackTail h
-  · exact ackTail h
-  · exact synTail _ syn_bit1_true h
-  · unfold output.Conn.plan_syn_received at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      exact synTail _ (or_bit_true_left syn_bit1_true) h
-    · rename_i hne; exact absurd hni hne
-  any_goals (
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      exact synTail _ (or_bit_true_left syn_bit1_true) h
-    · rename_i hne; exact absurd hni hne)
-  all_goals exact ackTail h
+    intro fl o h1 ho seg
+    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at ho
+    obtain rfl := Option.some.inj (ok_inj ho)
+    exact Or.inl h1
+  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  | ack _ ack seg => exact ackSeg _ ack seg
+  | syn _ syn seg => exact synSeg _ _ syn_bit1_true syn seg
+  | synReceived _ run =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp run with
+    | syn _ syn seg => exact synSeg _ _ (or_bit_true_left syn_bit1_true) syn seg
+    | fin past _ _ => exact absurd hni past
+    | ack past _ _ _ => exact absurd hni past
+  | opened _ run =>
+    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp run with
+    | syn _ syn seg => exact synSeg _ _ (or_bit_true_left syn_bit1_true) syn seg
+    | owed past _ _ => exact absurd hni past
+    | fresh past _ _ => exact absurd hni past
 
 theorem quiet_not_occ {pl : output.Plan} (t : pl.text = 0#u64)
     (f : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8)

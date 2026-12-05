@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
 import TcpLayer.Lemmas.Timers.Row.Unsent.TextBound
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.Plan
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -642,10 +644,14 @@ theorem prepare_row_buf_bound {mem : memory.Memory M Bf Rn Rw Ow}
               cases hcs : row.incarnation.state <;> simp [HasFourTuple, hcs] at hno ⊢
             have hs_cl : source.incarnation.state = .Closed ∨ source.incarnation.state = .Listen := by
               rw [hs_st]; exact hcl_or_li
-            unfold output.Conn.plan at hplan
-            rcases hs_cl with h1 | h1 <;> simp only [h1] at hplan <;>
+            have ackOnly : TcpLayerPlan.AckOnly source.incarnation.state := by
+              rcases hs_cl with h1 | h1
+              · exact Or.inl h1
+              · exact Or.inr (Or.inl h1)
+            rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ ackOnly] at hplan
+            rcases hs_cl with h1 | h1 <;>
               obtain ⟨o0, ho0, hplan⟩ := bind_ok_inv hplan <;>
-              unfold output.segment_or_nothing at hplan <;>
+              rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hplan <;>
               (cases o0 with
                | none => cases ok_inj hplan
                | some p0 =>

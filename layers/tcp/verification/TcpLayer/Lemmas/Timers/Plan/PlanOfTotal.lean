@@ -21,6 +21,11 @@ import TcpLayer.Lemmas.Timers.Plan.PlanFirstTotal
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -234,7 +239,7 @@ private theorem plan_new_held_buffer_positive (row : conn.Conn B E)
   simp only [uncurry_apply_pair] at run
   split at run
   · obtain ⟨ack, _, run⟩ := bind_ok_inv run
-    cases ack <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+    cases ack <;> rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at run <;> cases ok_inj run
   · exact planNewBody_zero_not_held iR iM eR eM
       { row with incarnation.keep_alive_owed := keep, incarnation.send := { row.incarnation.send with fin := fin } } run
 
@@ -292,27 +297,10 @@ private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
     (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (run : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Held) :
     0 < row.send_buffer.len.val := by
-  unfold output.Conn.plan_open at run
-  split at run
-  · simp only [lift, bind_ok] at run
-    obtain ⟨candidate, _, run⟩ := bind_ok_inv run
-    cases candidate <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
-  · cases resend : row.incarnation.resend with
-    | No =>
-      simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-      have same : ({ row with incarnation.resend := .No } : conn.Conn B E) = row := by rw [← resend]
-      rw [same] at run
-      exact plan_new_held_buffer_positive iR iM eR eM row run
-    | First =>
-      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      have same : ({ row with incarnation.resend := .First } : conn.Conn B E) = row := by rw [← resend]
-      rw [same] at run
-      exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
-    | Lost =>
-      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      have same : ({ row with incarnation.resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
-      rw [same] at run
-      exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
+  cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM row _).mp run with
+  | syn _ _ run => exact absurd run TcpLayerSegmentOrNothing.segment_or_nothing_not_held
+  | fresh _ _ run => exact plan_new_held_buffer_positive iR iM eR eM row run
+  | owed _ _ run => exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -336,36 +324,15 @@ theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
     exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
       (lower.trans upper) (span_of_room span) run
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
-  unfold output.Conn.plan at held
-  cases state : row.incarnation.state with
-  | Closed | Listen | SynSent | TimeWait =>
-    rw [state] at held
-    obtain ⟨candidate, _, held⟩ := bind_ok_inv held
-    cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
-  | SynReceived =>
-    rw [state] at held
-    unfold output.Conn.plan_syn_received at held
-    by_cases initial : row.incarnation.send.next = row.incarnation.send.iss
-    · simp only [initial, ↓reduceIte, lift, bind_ok] at held
-      obtain ⟨candidate, _, held⟩ := bind_ok_inv held
-      cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
-    · simp only [initial, ↓reduceIte] at held
-      cases fin : row.incarnation.send.fin with
-      | None | Sent at_ =>
-        simp only [fin, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at held
-        obtain ⟨candidate, _, held⟩ := bind_ok_inv held
-        cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
-      | Queued =>
-        simp only [fin, bind_ok, uncurry_apply_pair, ↓reduceIte] at held
-        by_cases empty : row.send_buffer.len = 0#usize
-        · simp only [empty, ↓reduceIte, lift, bind_ok] at held
-          cases ok_inj held
-        · simp only [empty, ↓reduceIte] at held
-          obtain ⟨candidate, _, held⟩ := bind_ok_inv held
-          cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
-  | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    rw [state] at held
-    exact openCase (by rw [state]; trivial) held
+  cases (TcpLayerPlan.plan_effect _ _ _ _ _ _).mp held with
+  | ack _ _ run => exact absurd run TcpLayerSegmentOrNothing.segment_or_nothing_not_held
+  | syn _ _ run => exact absurd run TcpLayerSegmentOrNothing.segment_or_nothing_not_held
+  | synReceived _ held =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp held with
+    | syn _ _ run => exact absurd run TcpLayerSegmentOrNothing.segment_or_nothing_not_held
+    | ack _ _ _ run => exact absurd run TcpLayerSegmentOrNothing.segment_or_nothing_not_held
+  | opened state held =>
+    exact openCase (by rcases state with e | e | e | e | e | e <;> rw [e] <;> trivial) held
 
 #print axioms plan_held_buffer_positive
 
@@ -377,7 +344,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ p, planOf mem row = ok p := by
   have hwf := hRows.slot_wf i row hslot
-  unfold planOf output.Conn.plan
+  unfold planOf
   have hlim := limit_val
   have hcyc := cycle_val
   have hu64 := u64_max_val
@@ -405,22 +372,22 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega
     have hiss : row.incarnation.send.iss.val < U64.max := by omega
     have hmss : row.incarnation.congestion.mss.val ≤ 65535 := ((hRows.connected hslot h4).congestion_wf).1
-    unfold output.Conn.plan_open
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
-    · simp only [hni, ↓reduceIte, lift, bind_ok]
-      obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row (arrive.SYN ||| arrive.ACK)
-      rw [ho, bind_ok]; exact seg_or_nothing_total o
-    · simp only [hni, ↓reduceIte]
-      cases hr : row.incarnation.resend with
+    · obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row (arrive.SYN ||| arrive.ACK)
+      exact ⟨_, (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row _).mpr
+        (.syn hni ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
+    · cases hr : row.incarnation.resend with
       | No =>
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-        have hwith : ({ row with incarnation.resend := conn.Resend.No } : conn.Conn Bf Rn) = row := by rw [← hr]
-        rw [hwith]
-        exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+        obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+        exact ⟨p, (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row p).mpr (.fresh hni hr hp)⟩
       | First =>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        suffices owed : ∃ p, output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p by
+          obtain ⟨p, hp⟩ := owed
+          exact ⟨p, (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row p).mpr
+            (.owed hni (by rw [hr]; intro e; cases e) hp)⟩
         have hwith : ({ row with incarnation.resend := conn.Resend.First } : conn.Conn Bf Rn) = row := by rw [← hr]
-        rw [hwith]
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         rw [hwith]
@@ -438,10 +405,15 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             cases o1 <;> exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
         | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+
       | Lost =>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        suffices owed : ∃ p, output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p by
+          obtain ⟨p, hp⟩ := owed
+          exact ⟨p, (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row p).mpr
+            (.owed hni (by rw [hr]; intro e; cases e) hp)⟩
         have hwith : ({ row with incarnation.resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
-        rw [hwith]
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte]
         rw [hwith]
@@ -460,18 +432,20 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
           · exact ⟨_, rfl⟩
         | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
   cases hst : row.incarnation.state with
-  | Closed | Listen =>
+  | Closed | Listen | TimeWait =>
     obtain ⟨o, ho, _⟩ := plan_ack_total _ _ _ _ row
-    rw [ho, bind_ok]; exact seg_or_nothing_total o
+    exact ⟨_, (TcpLayerPlan.plan_effect _ _ _ _ row _).mpr
+      (.ack (by unfold TcpLayerPlan.AckOnly; simp [hst]) ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
   | SynSent =>
     obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row arrive.SYN
-    rw [ho, bind_ok]; exact seg_or_nothing_total o
-  | SynReceived => exact plan_syn_received_total _ _ _ _ row
+    exact ⟨_, (TcpLayerPlan.plan_effect _ _ _ _ row _).mpr (.syn hst ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
+  | SynReceived =>
+    obtain ⟨p, hp⟩ := plan_syn_received_total _ _ _ _ row
+    exact ⟨p, (TcpLayerPlan.plan_effect _ _ _ _ row p).mpr (.synReceived hst hp)⟩
   | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    exact hopen (by rw [hst]; trivial)
-  | TimeWait =>
-    obtain ⟨o, ho, _⟩ := plan_ack_total _ _ _ _ row
-    rw [ho, bind_ok]; exact seg_or_nothing_total o
+    obtain ⟨p, hp⟩ := hopen (by rw [hst]; trivial)
+    exact ⟨p, (TcpLayerPlan.plan_effect _ _ _ _ row p).mpr
+      (.opened (by unfold TcpLayerPlan.Opened; simp [hst]) hp)⟩
 
 end PlanTotal
 
@@ -529,7 +503,7 @@ private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
       rw [hoa] at ho'; obtain rfl := ok_inj ho'
       obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
       rw [hp'] at h
-      simp only [output.segment_or_nothing] at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       obtain rfl := ok_inj h; exact ⟨_, rfl⟩
     · exact planNewBody_ack_owed iR iM eR eM { row with incarnation.keep_alive_owed := o, incarnation.send := { row.incarnation.send with fin := f } } u p h ha h1 h2 h3
   · exact planNewBody_ack_owed iR iM eR eM row u p h ha h1 h2 h3
@@ -545,7 +519,18 @@ theorem ack_owed_plan_segment (mem : memory.Memory M Bf Rn Rw Ow)
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  unfold planOf output.Conn.plan at hp
+  unfold planOf at hp
+  have ackSeg : ∀ o : Option output.Plan,
+      output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok o →
+      output.segment_or_nothing o = ok p → ∃ pl, p = output.Planned.Segment pl := by
+    intro o hoa hp
+    obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row
+    rw [hoa] at ho'; obtain rfl := ok_inj ho'
+    obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+    rw [hp', TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp
+    obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
   have hopen : ∀ (h4 : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧ row.incarnation.state ≠ .SynSent),
       output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -553,85 +538,45 @@ theorem ack_owed_plan_segment (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p →
       ∃ pl, p = output.Planned.Segment pl := by
     intro ⟨hc, hl, hs⟩ ho
-    unfold output.Conn.plan_open at ho
-    by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
-    · simp only [hni, ↓reduceIte, lift, bind_ok] at ho
-      obtain ⟨o, hoa, ho⟩ := bind_ok_inv ho
-      unfold output.Conn.plan_syn at hoa
-      simp only [hni, ↓reduceIte] at hoa
+    cases (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row _).mp ho with
+    | syn hni hoa ho =>
+      rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at hoa
       obtain rfl := ok_inj hoa
-      simp only [output.segment_or_nothing] at ho
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at ho
       obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
-    · simp only [hni, ↓reduceIte] at ho
-      obtain ⟨⟨r, b⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-      split at ho
-      · exact plan_new_ack_owed _ _ _ _ { row with incarnation.resend := r } p ho ha hc hl hs
-      · unfold output.Conn.plan_owed at ho
-        obtain ⟨o, _, ho⟩ := bind_ok_inv ho
-        cases o with
-        | some _ =>
-          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · obtain ⟨o1, ho1, ho⟩ := bind_ok_inv ho
-            obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.resend := r }
-            rw [ho1] at ho'; obtain rfl := ok_inj ho'
-            obtain ⟨p', hp'⟩ := hsome ha hc hl hs
-            rw [hp'] at ho
-            obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
-          · obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
-        | none => exact plan_new_ack_owed _ _ _ _ { row with incarnation.resend := r } p ho ha hc hl hs
-  cases hst : row.incarnation.state with
-  | Closed => exact absurd hst h1
-  | Listen => exact absurd hst h2
-  | SynSent => exact absurd hst h3
-  | TimeWait =>
-    rw [hst] at hp
-    obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-    obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row
-    rw [hoa] at ho'; obtain rfl := ok_inj ho'
-    obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
-    rw [hp'] at hp
-    simp only [output.segment_or_nothing] at hp
-    obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
-  | SynReceived =>
-    rw [hst] at hp
-    unfold output.Conn.plan_syn_received at hp
-    by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
-    · simp only [hni, ↓reduceIte, lift, bind_ok] at hp
-      obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-      unfold output.Conn.plan_syn at hoa
-      simp only [hni, ↓reduceIte] at hoa
+    | fresh _ _ ho => exact plan_new_ack_owed _ _ _ _ row p ho ha hc hl hs
+    | owed _ _ ho =>
+      unfold output.Conn.plan_owed at ho
+      obtain ⟨o, _, ho⟩ := bind_ok_inv ho
+      cases o with
+      | some _ =>
+        obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+        split at ho
+        · obtain ⟨o1, ho1, ho⟩ := bind_ok_inv ho
+          obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row
+          rw [ho1] at ho'; obtain rfl := ok_inj ho'
+          obtain ⟨p', hp'⟩ := hsome ha hc hl hs
+          rw [hp'] at ho
+          obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
+        · obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
+      | none => exact plan_new_ack_owed _ _ _ _ row p ho ha hc hl hs
+  cases (TcpLayerPlan.plan_effect _ _ _ _ row _).mp hp with
+  | ack state hoa hp =>
+    rcases state with hst | hst | hst
+    · exact absurd hst h1
+    · exact absurd hst h2
+    · exact ackSeg _ hoa hp
+  | syn hst _ _ => exact absurd hst h3
+  | synReceived _ hp =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ row _).mp hp with
+    | syn hni hoa hp =>
+      rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at hoa
       obtain rfl := ok_inj hoa
-      simp only [output.segment_or_nothing] at hp
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp
       obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
-    · simp only [hni, ↓reduceIte] at hp
-      obtain ⟨⟨f, b⟩, _, hp⟩ := bind_ok_inv hp; simp only [uncurry_apply_pair] at hp
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at hp
-        by_cases hbl : row.send_buffer.len = 0#usize
-        · simp only [hbl, ↓reduceIte, lift, bind_ok] at hp
-          obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
-        · simp only [hbl, ↓reduceIte] at hp
-          obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-          obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.send := { row.incarnation.send with fin := f } }
-          rw [hoa] at ho'; obtain rfl := ok_inj ho'
-          obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
-          rw [hp'] at hp
-          simp only [output.segment_or_nothing] at hp
-          obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hp
-        obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-        obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.send := { row.incarnation.send with fin := f } }
-        rw [hoa] at ho'; obtain rfl := ok_inj ho'
-        obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
-        rw [hp'] at hp
-        simp only [output.segment_or_nothing] at hp
-        obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
-  | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    rw [hst] at hp
-    exact hopen ⟨h1, h2, h3⟩ hp
+    | fin _ _ _ => exact ⟨_, rfl⟩
+    | ack _ _ hoa hp => exact ackSeg _ hoa hp
+  | opened _ hp => exact hopen ⟨h1, h2, h3⟩ hp
 
 /-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
 its `planOf` is never `output.Planned.Nothing`. -/

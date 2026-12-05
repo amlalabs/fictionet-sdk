@@ -14,6 +14,9 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -166,13 +169,13 @@ theorem plan_ack_text {row : conn.Conn B E} {o : Option output.Plan}
 theorem plan_syn_text {row : conn.Conn B E} {flags : U8} {o : Option output.Plan}
     (h : output.Conn.plan_syn iR iM eR eM row flags = ok o) :
     ∀ q, o = some q → q.text = 0#u64 := by
-  unfold output.Conn.plan_syn at h
-  split at h
-  · intro q hq
-    rw [← ok_inj h] at hq
+  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  | syn _ =>
+    intro q hq
     cases hq
     rfl
-  · exact plan_ack_text h
+  | ack _ h =>
+    exact plan_ack_text h
 
 /-- `segment_or_nothing` of an option whose plans carry no text. -/
 theorem seg_or_nothing_zero {row : conn.Conn B E} {o : Option output.Plan}
@@ -181,11 +184,11 @@ theorem seg_or_nothing_zero {row : conn.Conn B E} {o : Option output.Plan}
   intro pl hpl hpos
   cases o with
   | none =>
-    simp only [output.segment_or_nothing] at h
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
     rw [← ok_inj h] at hpl
     cases hpl
   | some q =>
-    simp only [output.segment_or_nothing] at h
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
     rw [← ok_inj h] at hpl
     cases hpl
     exact (zero_text_absurd (ho _ rfl) hpos).elim
@@ -705,23 +708,12 @@ theorem plan_new_cold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
 
 theorem plan_syn_received_zero {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_syn_received iR iM eR eM row = ok p) : ZeroWinOk row p := by
-  unfold output.Conn.plan_syn_received at h
   intro pl hpl hpos
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    exact seg_or_nothing_zero (row := row) h (plan_syn_text ho) pl hpl hpos
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        rw [← ok_inj h] at hpl
-        cases hpl
-        exact (zero_text_absurd rfl hpos).elim
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        exact seg_or_nothing_zero (row := row) h (plan_ack_text ho) pl hpl hpos
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      exact seg_or_nothing_zero (row := row) h (plan_ack_text ho) pl hpl hpos
+  cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mp h with
+  | syn _ ho h => exact seg_or_nothing_zero (row := row) h (plan_syn_text ho) pl hpl hpos
+  | fin _ _ _ =>
+    cases hpl
+    exact (zero_text_absurd rfl hpos).elim
+  | ack _ _ ho h => exact seg_or_nothing_zero (row := row) h (plan_ack_text ho) pl hpl hpos
 
 end TcpLayerTopTimersPlanZeroWindow

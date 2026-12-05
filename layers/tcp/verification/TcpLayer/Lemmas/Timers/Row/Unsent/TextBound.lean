@@ -21,6 +21,11 @@ import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # TcpLayerTopTimersRowUnsent: the planned text fits the unsent bytes -/
 
@@ -186,11 +191,8 @@ theorem plan_text_le_unsent {B E : Type}
     (hp : output.Conn.plan iR iM eR eM source = ok (.Segment pl)) :
     source.incarnation.send.una.val ≤ pl.seq.val ∧
       (pl.seq.val - source.incarnation.send.una.val) + pl.text.val ≤ source.send_buffer.len.val := by
-  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
-    intro o ho; unfold output.segment_or_nothing at ho
-    cases o with
-    | none => simp at ho
-    | some x => cases ok_inj ho; rfl
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
   have hack_text0 : ∀ (c : conn.Conn B E),
       output.Conn.plan_ack iR iM eR eM c = ok (some pl) → False := by
     intro c ho
@@ -199,10 +201,11 @@ theorem plan_text_le_unsent {B E : Type}
   have hsyn_text0 : ∀ (c : conn.Conn B E) (f : U8),
       output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → False := by
     intro c f hs
-    unfold output.Conn.plan_syn at hs
-    split at hs
-    · have hq := ok_inj hs; cases hq; simp at hpos
-    · exact hack_text0 c hs
+    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hs with
+    | syn _ =>
+      simp at hpos
+    | ack _ hs =>
+      exact hack_text0 c hs
   have hnew_text : ∀ (u t : U64),
       u.val = source.send_buffer.len.val - (source.incarnation.send.next.val - source.incarnation.send.una.val) →
       t.val ≤ u.val →
@@ -531,77 +534,52 @@ theorem plan_text_le_unsent {B E : Type}
         · have hfin := hfinish_cold_or_fast false (by
             simp only [Bool.false_eq_true, ↓reduceIte]; exact hnw)
           exact ⟨hfin.1, by omega⟩
-    unfold output.Conn.plan_open at hopn
-    split at hopn
-    · obtain ⟨_, -, hopn⟩ := bind_ok_inv hopn
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM source _).mp hopn with
+    | syn _ ho hopn => exact (hsyn_text0 source _ (son _ hopn ▸ ho)).elim
+    | fresh _ _ hopn =>
+      obtain ⟨hseq, htu⟩ := hnew_case hopn
+      rw [hseq]
+      have hdiff_le : source.incarnation.send.next.val - source.incarnation.send.una.val ≤
+          source.send_buffer.len.val := by omega
+      omega
+    | owed _ _ hopn =>
+      unfold output.Conn.plan_owed at hopn
       obtain ⟨o, ho, hopn⟩ := bind_ok_inv hopn
-      exact (hsyn_text0 source _ (son o hopn ▸ ho)).elim
-    · obtain ⟨⟨r, _⟩, hr, hopn⟩ := bind_ok_inv hopn
-      have hr_eq : r = source.incarnation.resend := by
-        cases hrc : source.incarnation.resend <;> rw [hrc] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
-      subst hr_eq
-      have hce : { source with incarnation := { source.incarnation with resend := source.incarnation.resend } } = source := rfl
-      simp only [uncurry_apply_pair, hce] at hopn
-      split at hopn
-      · obtain ⟨hseq, htu⟩ := hnew_case hopn
+      cases o with
+      | none =>
+        obtain ⟨hseq, htu⟩ := hnew_case hopn
         rw [hseq]
         have hdiff_le : source.incarnation.send.next.val - source.incarnation.send.una.val ≤
             source.send_buffer.len.val := by omega
         omega
-      · unfold output.Conn.plan_owed at hopn
-        obtain ⟨o, ho, hopn⟩ := bind_ok_inv hopn
-        cases o with
-        | none =>
-          obtain ⟨hseq, htu⟩ := hnew_case hopn
-          rw [hseq]
-          have hdiff_le : source.incarnation.send.next.val - source.incarnation.send.una.val ≤
-              source.send_buffer.len.val := by omega
-          omega
-        | some p =>
-          obtain ⟨_, -, hopn⟩ := bind_ok_inv hopn
-          split at hopn
-          · obtain ⟨o1, ho1, hopn⟩ := bind_ok_inv hopn
-            cases o1 with
-            | none => cases ok_inj hopn
-            | some a =>
-              have e := ok_inj hopn; simp only [output.Planned.Segment.injEq] at e; subst e
-              exact (hack_text0 _ ho1).elim
-          · have e := ok_inj hopn; simp only [output.Planned.Segment.injEq] at e; subst e
-            rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM source] at ho
-            cases hr2 : source.incarnation.resend
-            · simp only [hr2] at ho
-              exact plan_first_buf_bound iR iM eR eM source p hpos ho
-            · simp only [hr2] at ho
-              exact plan_first_buf_bound iR iM eR eM source p hpos ho
-            · simp only [hr2] at ho
-              exact plan_lost_buf_bound iR iM eR eM source p hpos ho
-  unfold output.Conn.plan at hp
-  cases hst : source.incarnation.state <;> simp only [hst] at hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp; exact (hack_text0 _ (son o hp ▸ ho)).elim
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp; exact (hack_text0 _ (son o hp ▸ ho)).elim
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    exact (hsyn_text0 _ _ (son o hp ▸ ho)).elim
-  · unfold output.Conn.plan_syn_received at hp
-    split at hp
-    · obtain ⟨_, -, hp⟩ := bind_ok_inv hp
-      obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-      exact (hsyn_text0 _ _ (son o hp ▸ ho)).elim
-    · obtain ⟨⟨_, _⟩, _, hp⟩ := bind_ok_inv hp
-      simp only [uncurry_apply_pair] at hp
-      split at hp
-      · split at hp
-        · obtain ⟨_, -, hp⟩ := bind_ok_inv hp
-          have e := ok_inj hp; simp only [output.Planned.Segment.injEq] at e; subst e
-          simp at hpos
-        · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp; exact (hack_text0 _ (son o hp ▸ ho)).elim
-      · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp; exact (hack_text0 _ (son o hp ▸ ho)).elim
-  · exact hopen_case (by simp [hst]) hp
-  · exact hopen_case (by simp [hst]) hp
-  · exact hopen_case (by simp [hst]) hp
-  · exact hopen_case (by simp [hst]) hp
-  · exact hopen_case (by simp [hst]) hp
-  · exact hopen_case (by simp [hst]) hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp; exact (hack_text0 _ (son o hp ▸ ho)).elim
+      | some p =>
+        obtain ⟨_, -, hopn⟩ := bind_ok_inv hopn
+        split at hopn
+        · obtain ⟨o1, ho1, hopn⟩ := bind_ok_inv hopn
+          cases o1 with
+          | none => cases ok_inj hopn
+          | some a =>
+            have e := ok_inj hopn; simp only [output.Planned.Segment.injEq] at e; subst e
+            exact (hack_text0 _ ho1).elim
+        · have e := ok_inj hopn; simp only [output.Planned.Segment.injEq] at e; subst e
+          rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM source] at ho
+          cases hr2 : source.incarnation.resend
+          · simp only [hr2] at ho
+            exact plan_first_buf_bound iR iM eR eM source p hpos ho
+          · simp only [hr2] at ho
+            exact plan_first_buf_bound iR iM eR eM source p hpos ho
+          · simp only [hr2] at ho
+            exact plan_lost_buf_bound iR iM eR eM source p hpos ho
+  cases (TcpLayerPlan.plan_effect iR iM eR eM source _).mp hp with
+  | ack _ ho hp => exact (hack_text0 _ (son _ hp ▸ ho)).elim
+  | syn _ ho hp => exact (hsyn_text0 _ _ (son _ hp ▸ ho)).elim
+  | synReceived _ hp =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM source _).mp hp with
+    | syn _ ho hp => exact (hsyn_text0 _ _ (son _ hp ▸ ho)).elim
+    | fin _ _ _ => simp at hpos
+    | ack _ _ ho hp => exact (hack_text0 _ (son _ hp ▸ ho)).elim
+  | opened state hp =>
+    exact hopen_case (by rcases state with e | e | e | e | e | e <;> simp [e]) hp
 
 end Section4B_UnsentRel
 

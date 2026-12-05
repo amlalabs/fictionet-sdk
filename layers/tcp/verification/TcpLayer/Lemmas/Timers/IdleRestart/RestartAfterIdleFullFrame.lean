@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,11 +86,11 @@ theorem plan_text_zero_of_plan_ack {B E : Type}
   obtain ⟨b, _, hack⟩ := bind_ok_inv hack
   split at hack
   · obtain rfl := ok_inj hack
-    unfold output.segment_or_nothing at hseg
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
     have heq := output.Planned.Segment.inj (ok_inj hseg)
     rw [← heq]
   · obtain rfl := ok_inj hack
-    unfold output.segment_or_nothing at hseg
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
     cases ok_inj hseg
 
 theorem plan_text_zero_of_plan_syn {B E : Type}
@@ -98,13 +100,13 @@ theorem plan_text_zero_of_plan_syn {B E : Type}
     (hsyn : output.Conn.plan_syn bR bM eR eM row flags = ok o)
     (hseg : output.segment_or_nothing o = ok (.Segment plan)) :
     plan.text = 0#u64 := by
-  unfold output.Conn.plan_syn at hsyn
-  split at hsyn
-  · obtain rfl := ok_inj hsyn
-    unfold output.segment_or_nothing at hseg
+  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hsyn with
+  | syn _ =>
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
     have heq := output.Planned.Segment.inj (ok_inj hseg)
     rw [← heq]
-  · exact plan_text_zero_of_plan_ack bR bM eR eM row o plan hsyn hseg
+  | ack _ hsyn =>
+    exact plan_text_zero_of_plan_ack bR bM eR eM row o plan hsyn hseg
 
 theorem seq_sub0_zero_left (y : U64) :
     seq.sub0 0#u64 y = ok 0#u64 := by

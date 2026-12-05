@@ -40,6 +40,8 @@ import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -570,21 +572,24 @@ private theorem plan_row_ready_or_retry {B E : Type}
       by_contra hn
       have hcl_or_li : row1.state = .Closed ∨ row1.state = .Listen := by
         cases hs : row1.state <;> simp [HasFourTuple, hs] at hn ⊢
-      unfold output.Conn.plan at hp
+      have ackOnly : TcpLayerPlan.AckOnly row1.incarnation.state := by
+        rcases hcl_or_li with h1 | h1
+        · exact Or.inl h1
+        · exact Or.inr (Or.inl h1)
+      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ ackOnly] at hp
       rcases hcl_or_li with h1 | h1 <;>
-        change row1.incarnation.state = _ at h1 <;> simp only [h1] at hp <;>
+        change row1.incarnation.state = _ at h1 <;>
         obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp <;>
         unfold output.Conn.plan_ack at ho0 <;> simp [h1] at ho0 <;> subst ho0 <;>
-        unfold output.segment_or_nothing at hp <;> cases ok_inj hp
+        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp <;> cases ok_inj hp
     obtain ⟨_, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
     have twAck (tw : row1.state = .TimeWait) :
         output.Conn.plan_ack iR iM eR eM row1 = ok (some pl) := by
       have ack := hp
-      unfold output.Conn.plan at ack
       change row1.incarnation.state = .TimeWait at tw
-      simp only [tw] at ack
+      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr tw))] at ack
       obtain ⟨o0, observed, result⟩ := bind_ok_inv ack
-      unfold output.segment_or_nothing at result
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at result
       cases o0 with
       | none => cases ok_inj result
       | some planned =>

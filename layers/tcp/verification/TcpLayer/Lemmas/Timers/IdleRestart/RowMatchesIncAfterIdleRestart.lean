@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,7 +102,7 @@ theorem established_of_open_state
     · have hempty : row.send_buffer.len = 0#usize := hm.syn_unacked_no_text four heq_u h3
       have hrun := hp
       have h3' : row.incarnation.state = .FinWait1 := h3
-      rw [output.Conn.plan, h3'] at hrun
+      rw [TcpLayerPlan.plan_of_opened _ _ _ _ (Or.inr (Or.inl h3'))] at hrun
       have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun
@@ -110,7 +111,7 @@ theorem established_of_open_state
     · have hempty : row.send_buffer.len = 0#usize := hcnt h4 heq_u
       have hrun := hp
       have h4' : row.incarnation.state = .Closing := h4
-      rw [output.Conn.plan, h4'] at hrun
+      rw [TcpLayerPlan.plan_of_opened _ _ _ _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h4')))))] at hrun
       have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun

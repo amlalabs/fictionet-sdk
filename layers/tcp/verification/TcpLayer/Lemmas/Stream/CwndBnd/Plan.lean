@@ -20,6 +20,11 @@ import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # TcpLayerTopStreamCwndBndPlan: where a planned segment comes from, for `cwndBnd_new`
 
@@ -66,11 +71,11 @@ theorem plan_cwnd_walk {B E : Type}
     obtain ⟨facts, new⟩ := plan_syn_facts iR iM eR eM c flags p (hiss four) (huna_max four)
       (hiss_next four) (hnext_max four) bit run
     refine ⟨new, plan_initial_of_quiet facts.seq_le_max ?_⟩
-    unfold output.Conn.plan_syn at run
-    split at run
-    · obtain rfl := Option.some.inj (ok_inj run)
+    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp run with
+    | syn _ =>
       rfl
-    · exact (plan_ack_quiet iR iM eR eM c p run).1
+    | ack _ run =>
+      exact (plan_ack_quiet iR iM eR eM c p run).1
   have newPlan {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (openState : c.incarnation.state ≠ .TimeWait)
       (run : output.Conn.plan_new iR iM eR eM c = ok (.Segment p)) :
@@ -78,94 +83,48 @@ theorem plan_cwnd_walk {B E : Type}
     obtain ⟨⟨_, new⟩, count⟩ := plan_new_counted_facts iR iM eR eM c p (hiss four)
       (huna_max four) (hiss_next four) (hnext_max four) openState run
     exact ⟨new, count⟩
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · -- Closed
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
-    unfold output.segment_or_nothing at h; cases (ok_inj h)
-  · -- Listen
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
-    unfold output.segment_or_nothing at h; cases (ok_inj h)
-  · -- SynSent
+  have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun seg => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack state ho h =>
+    cases segOf h
+    rcases state with hst | hst | hst
+    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · exact Or.inl (ack (by rw [hst]; trivial) ho)
+  | syn hst ho h =>
+    cases segOf h
+    exact Or.inl <| syn (by rw [hst]; trivial) (by unfold arrive.SYN arrive.FIN; decide) ho
+  | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases (ok_inj h)
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact Or.inl <| syn hft
-        (by unfold arrive.SYN arrive.FIN; decide) ho
-  · -- SynReceived
-    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    unfold output.Conn.plan_syn_received at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl <| syn hft
-          (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
-    · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hf_eq : f = c.incarnation.send.fin := by
-        cases hf : c.incarnation.send.fin <;> rw [hf] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-      have hc_eq : { c with incarnation.send := { c.incarnation.send with fin := f } } = c := by rw [hf_eq]
-      split at h
-      · split at h
-        · simp only [lift, bind_ok] at h
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
-            unfold arrive.SYN arrive.ACK arrive.FIN; decide
-          have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
-            unfold arrive.SYN arrive.ACK arrive.FIN; decide
-          exact Or.inl ⟨fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩,
-            plan_initial_of_quiet (hnext_max hft) rfl⟩
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
-          unfold output.segment_or_nothing at h
-          cases o with
-          | none => cases (ok_inj h)
-          | some p =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact Or.inl (ack hft ho)
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
-        unfold output.segment_or_nothing at h
-        cases o with
-        | none => cases (ok_inj h)
-        | some p =>
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact Or.inl (ack hft ho)
-  -- Established, FinWait1, FinWait2, CloseWait, Closing, LastAck
-  any_goals (
-    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    have hntw : c.incarnation.state ≠ .TimeWait := by rw [hst]; intro hc; cases hc
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl <| syn hft
-          (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
-    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hr_eq : r_res = c.incarnation.resend := by
-        cases hr : c.incarnation.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
-      have hc_id : { c with incarnation.resend := r_res } = c := by rw [hr_eq]
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    | syn _ ho h =>
+      cases segOf h
+      exact Or.inl <| syn hft (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+    | fin _ _ _ =>
+      have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
+        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+      have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
+        unfold arrive.SYN arrive.ACK arrive.FIN; decide
+      exact Or.inl ⟨fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩,
+        plan_initial_of_quiet (hnext_max hft) rfl⟩
+    | ack _ _ ho h =>
+      cases segOf h
+      exact Or.inl (ack hft ho)
+  | opened state h =>
+    have hft : HasFourTuple c.incarnation.state := by
+      rcases state with hst | hst | hst | hst | hst | hst <;> rw [hst] <;> trivial
+    have hntw : c.incarnation.state ≠ .TimeWait := by
+      rcases state with hst | hst | hst | hst | hst | hst <;> rw [hst] <;> intro hc <;> cases hc
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    | syn _ ho h =>
+      cases segOf h
+      exact Or.inl <| syn hft (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
+    | fresh _ _ h => exact Or.inl (newPlan hft hntw h)
+    | owed _ resend h =>
       cases hres : c.incarnation.resend with
-      | No =>
-        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
-        simp only [↓reduceIte, hc_id] at h
-        exact Or.inl (newPlan hft hntw h)
+      | No => exact absurd hres resend
       | First =>
-        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
-        simp only [Bool.false_eq_true, ↓reduceIte, hc_id] at h
         unfold output.Conn.plan_owed at h
         obtain ⟨op, hop, h⟩ := bind_ok_inv h
         cases op with
@@ -185,12 +144,10 @@ theorem plan_cwnd_walk {B E : Type}
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
           rw [hres] at hrb2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb2)
           simp only [Bool.false_eq_true, ↓reduceIte] at hop
-          have hc2 : { c with incarnation.resend := conn.Resend.First } = c := by cases c; simp_all
+          have hc2 : { c with incarnation.resend := conn.Resend.First } = c := by rw [← hres]
           rw [hc2] at hop
           exact Or.inr (Or.inl ⟨rfl, hop⟩)
       | Lost =>
-        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
-        simp only [Bool.false_eq_true, ↓reduceIte, hc_id] at h
         unfold output.Conn.plan_owed at h
         obtain ⟨op, hop, h⟩ := bind_ok_inv h
         cases op with
@@ -210,18 +167,9 @@ theorem plan_cwnd_walk {B E : Type}
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
           rw [hres] at hrb2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb2)
           simp only [↓reduceIte] at hop
-          have hc2 : { c with incarnation.resend := conn.Resend.Lost } = c := by cases c; simp_all
+          have hc2 : { c with incarnation.resend := conn.Resend.Lost } = c := by rw [← hres]
           rw [hc2] at hop
-          exact Or.inr (Or.inr ⟨rfl, hop⟩))
-  · -- TimeWait
-    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases (ok_inj h)
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact Or.inl (ack hft ho)
+          exact Or.inr (Or.inr ⟨rfl, hop⟩)
 
 section Resends
 variable {B E : Type}

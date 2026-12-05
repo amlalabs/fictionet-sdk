@@ -23,6 +23,11 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -387,9 +392,17 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
     (initial : row.send.next = row.send.iss) : False := by
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
   rcases state with sent | received
-  · simp [output.Conn.plan, sent, output.Conn.plan_syn, output.segment_or_nothing, initial] at nothing
-  · simp [output.Conn.plan, received, output.Conn.plan_syn_received, output.Conn.plan_syn,
-      output.segment_or_nothing, initial, lift, bind_ok] at nothing
+  · rw [TcpLayerPlan.plan_of_synSent _ _ _ _ sent, TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial,
+      bind_ok, TcpLayerSegmentOrNothing.segment_or_nothing_eq] at nothing
+    cases ok_inj nothing
+  · rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ received] at nothing
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp nothing with
+    | syn _ ho seg =>
+      rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial] at ho
+      obtain rfl := ok_inj ho
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at seg
+      cases ok_inj seg
+    | ack past _ _ _ => exact past initial
 
 #print axioms plan_row_nothing_spec
 private theorem plan_new_text_empty_fin_not_nothing (row : conn.Conn Bf Rn)
@@ -528,23 +541,14 @@ theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ row.congestion.recovery = congestion.Recovery.Fast := by
-  unfold output.Conn.plan_open at run
-  split at run
-  · rename_i initial
-    simp only [lift, bind_ok] at run
-    unfold output.Conn.plan_syn at run
-    simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at run
+  cases (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row _).mp run with
+  | syn initial ho run =>
+    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial] at ho
+    obtain rfl := ok_inj ho
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at run
     cases ok_inj run
-  · cases resend : row.resend with
-    | No =>
-      simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-      exact plan_new_empty_fin_nothing_cap mem { row with incarnation.resend := conn.Resend.No } queued empty run
-    | First =>
-      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      exact plan_owed_empty_fin_nothing_cap mem { row with incarnation.resend := conn.Resend.First } queued empty run
-    | Lost =>
-      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      exact plan_owed_empty_fin_nothing_cap mem { row with incarnation.resend := conn.Resend.Lost } queued empty run
+  | fresh _ _ run => exact plan_new_empty_fin_nothing_cap mem row queued empty run
+  | owed _ _ run => exact plan_owed_empty_fin_nothing_cap mem row queued empty run
 
 #print axioms plan_owed_empty_fin_nothing_cap
 #print axioms plan_open_empty_fin_nothing_cap

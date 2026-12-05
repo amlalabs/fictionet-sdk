@@ -15,6 +15,10 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Plan.PlanFirstTotal
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -719,31 +723,26 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       exact text_ne { c1 with incarnation.agreed := a } text h
-  have hopen : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Nothing := by
-    unfold output.Conn.plan at hplan
-    rcases hst with h | h | h | h | h | h <;> rw [h] at hplan <;> exact hplan
-  unfold output.Conn.plan_open at hopen
-  split at hopen
-  · rename_i hni
-    simp only [lift, bind_ok] at hopen
-    obtain ⟨o, ho, hopen⟩ := bind_ok_inv hopen
-    unfold output.Conn.plan_syn at ho
-    split at ho
-    · obtain rfl := ok_inj ho; unfold output.segment_or_nothing at hopen; cases ok_inj hopen
-    · rename_i hne; exact absurd hni hne
-  · obtain ⟨⟨r, _⟩, _, hopen⟩ := bind_ok_inv hopen; simp only [uncurry_apply_pair] at hopen
-    split at hopen
-    · exact hnew_ne { row with incarnation.resend := r } hu hopen
-    · unfold output.Conn.plan_owed at hopen
-      obtain ⟨o, _, hopen⟩ := bind_ok_inv hopen
-      cases o with
-      | none => exact hnew_ne { row with incarnation.resend := r } hu hopen
-      | some _ =>
-        obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
-        split at hopen
-        · obtain ⟨ack, _, hopen⟩ := bind_ok_inv hopen
-          cases ack <;> cases ok_inj hopen
-        · cases ok_inj hopen
+  have opened : TcpLayerPlan.Opened row.incarnation.state := by
+    rcases hst with h | h | h | h | h | h <;> simp [TcpLayerPlan.Opened, h]
+  rw [TcpLayerPlan.plan_of_opened _ _ _ _ opened] at hplan
+  cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM row _).mp hplan with
+  | syn hni ho hopen =>
+    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at ho
+    obtain rfl := ok_inj ho
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hopen; cases ok_inj hopen
+  | fresh _ _ hopen => exact hnew_ne row hu hopen
+  | owed _ _ hopen =>
+    unfold output.Conn.plan_owed at hopen
+    obtain ⟨o, _, hopen⟩ := bind_ok_inv hopen
+    cases o with
+    | none => exact hnew_ne row hu hopen
+    | some _ =>
+      obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
+      split at hopen
+      · obtain ⟨ack, _, hopen⟩ := bind_ok_inv hopen
+        cases ack <;> cases ok_inj hopen
+      · cases ok_inj hopen
 
 #print axioms plan_ne_nothing_of_unsent_pos
 

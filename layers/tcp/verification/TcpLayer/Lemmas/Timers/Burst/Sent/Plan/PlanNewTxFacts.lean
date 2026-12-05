@@ -20,6 +20,11 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,10 +165,8 @@ theorem plan_syn_facts {B E : Type}
     (hsyn_bit : (((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true)
     (h : output.Conn.plan_syn iR iM eR eM c flags = ok (some pl)) :
     PlanFacts c pl ∧ PlanNew c pl := by
-  unfold output.Conn.plan_syn at h
-  split at h
-  · rename_i heq
-    obtain rfl := Option.some.inj (ok_inj h)
+  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  | syn heq =>
     have hni : c.incarnation.send.next.val = c.incarnation.send.iss.val := congrArg UScalar.val heq
     refine ⟨⟨Or.inl (by dsimp only; exact le_refl _), le_trans hiss_una huna_max, Or.inl ?_,
       fun hlt _ _ => absurd hlt (by dsimp only; rw [heq]; exact Nat.lt_irrefl _)⟩,
@@ -171,7 +174,8 @@ theorem plan_syn_facts {B E : Type}
     dsimp only; rw [hsyn_bit]; simp only [↓reduceIte]
     have h0 : (0#u64).val = 0 := rfl
     rw [h0]; split <;> constructor <;> omega
-  · exact plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max h
+  | ack _ h =>
+    exact plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max h
 
 /-- At an exhausted window, fallback payload stays below SND.MAX or uses an idle row. -/
 private def NonExtendingOrIdle {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -658,49 +662,37 @@ theorem plan_unsent_syn {B E : Type}
       output.Conn.plan_syn iR iM eR eM c fl = ok (some p) →
       p.flags.val.testBit 1 = true ∧ p.seq = c.incarnation.send.iss := by
     intro fl hfl p hp
-    unfold output.Conn.plan_syn at hp
-    split at hp
-    · obtain rfl := Option.some.inj (ok_inj hp); exact ⟨hfl, rfl⟩
-    · rename_i hne; exact absurd hni hne
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
-    unfold output.segment_or_nothing at h; cases (ok_inj h)
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
-    unfold output.segment_or_nothing at h; cases (ok_inj h)
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    unfold output.segment_or_nothing at h
-    cases o with
-    | none => cases (ok_inj h)
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact syn_case _ (by unfold arrive.SYN; decide) p ho
-  · unfold output.Conn.plan_syn_received at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) p ho
-    · rename_i hne; exact absurd hni hne
-  any_goals (
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) p ho
-    · rename_i hne; exact absurd hni hne)
-  exact absurd hst hntw
+    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hp with
+    | syn _ =>
+      exact ⟨hfl, rfl⟩
+    | ack hne _ =>
+      exact absurd hni hne
+  have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun seg => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack state ho h =>
+    cases segOf h
+    rcases state with hst | hst | hst
+    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · exact absurd hst hntw
+  | syn _ ho h =>
+    cases segOf h
+    exact syn_case _ (by unfold arrive.SYN; decide) pl ho
+  | synReceived _ h =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    | syn _ ho h =>
+      cases segOf h
+      exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) pl ho
+    | fin hne _ _ => exact absurd hni hne
+    | ack hne _ _ _ => exact absurd hni hne
+  | opened _ h =>
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    | syn _ ho h =>
+      cases segOf h
+      exact syn_case _ (by unfold arrive.SYN arrive.ACK; decide) pl ho
+    | owed hne _ _ => exact absurd hni hne
+    | fresh hne _ _ => exact absurd hni hne
 
 #print axioms plan_unsent_syn
 

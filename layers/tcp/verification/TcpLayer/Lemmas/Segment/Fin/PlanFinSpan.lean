@@ -15,6 +15,10 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,12 +39,8 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
-  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
-    intro o ho
-    unfold output.segment_or_nothing at ho
-    split at ho
-    · simp at ho
-    · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
     intro α P p _ a b r h ha hb
@@ -409,34 +409,20 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →
       c.incarnation.send.una.val + c.send_buffer.len.val ≤ at'.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
-  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
-    intro o ho
-    unfold output.segment_or_nothing at ho
-    split at ho
-    · simp at ho
-    · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → FinOk c pl ∧ PlanTextSpan c pl := by
     intro hs
-    unfold output.Conn.plan_open at hs
-    split at hs
-    · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
-      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-      have := son o hs; subst this
-      exact plan_syn_fin_span iR iM eR eM c i pl (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho
-    · obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
-      have hr : r = c.incarnation.resend := by
-        cases hc : c.incarnation.resend <;> rw [hc] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
-      subst hr
-      simp only [uncurry_apply_pair] at hs
-      split at hs
-      · have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
-        simpa using hf
-      · unfold output.Conn.plan_owed at hs
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp hs with
+    | syn _ ho hs =>
+      have := son _ hs; subst this
+      exact plan_syn_fin_span iR iM eR eM c _ pl (bit0_syn_ack _ rfl) ho
+    | fresh _ _ hs => exact plan_new_fin_span iR iM eR eM c pl hN hs
+    | owed _ _ hs =>
+        unfold output.Conn.plan_owed at hs
         obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
         cases o with
-        | none =>
-          have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
-          simpa using hf
+        | none => exact plan_new_fin_span iR iM eR eM c pl hN hs
         | some p =>
           obtain ⟨_, -, hs⟩ := bind_ok_inv hs
           split at hs
@@ -445,60 +431,34 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
             | none => cases ok_inj hs
             | some a =>
               have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-              have hf := plan_ack_fin_span iR iM eR eM _ _ ho1
-              simpa using hf
+              exact plan_ack_fin_span iR iM eR eM _ _ ho1
           · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-            have hf := plan_resend_fin_span iR iM eR eM _ p (by simpa using finAt) ho
-            simpa using hf
+            exact plan_resend_fin_span iR iM eR eM _ p finAt ho
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → FinOk c pl ∧ PlanTextSpan c pl := by
     intro hs
-    unfold output.Conn.plan_syn_received at hs
-    split at hs
-    · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
-      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-      have := son o hs; subst this
-      exact plan_syn_fin_span iR iM eR eM c i pl
-        (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho
-    · obtain ⟨⟨f, b⟩, hfb, hs⟩ := bind_ok_inv hs
-      have hfb_eq : f = c.incarnation.send.fin ∧ (b = true → c.incarnation.send.fin = conn.Fin.Queued) := by
-        cases hc : c.incarnation.send.fin <;> rw [hc] at hfb <;>
-          obtain ⟨h1, h2⟩ := Prod.mk.inj (ok_inj hfb) <;>
-          exact ⟨h1.symm, fun hb => by subst h2; first | rfl | cases hb⟩
-      rcases hfb_eq with ⟨hf, hbq⟩
-      subst hf
-      simp only [uncurry_apply_pair] at hs
-      split at hs
-      · rename_i hb
-        have hfinq : c.incarnation.send.fin = conn.Fin.Queued := hbq hb
-        split at hs
-        · rename_i hlen0
-          obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
-          have hpl := output.Planned.Segment.inj (ok_inj hs)
-          subst hpl
-          have hi_eq : i = arrive.FIN ||| arrive.ACK := by
-            simp only [lift] at hi; exact (ok_inj hi).symm
-          refine ⟨?_, no_text_span c _ rfl⟩
-          intro _
-          refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
-          · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]; decide
-          · have hlenv : c.send_buffer.len.val = 0 := by rw [hlen0]; rfl
-            simp [hlenv]; omega
-        · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-          have := son o hs; subst this
-          exact plan_ack_fin_span iR iM eR eM c pl ho
-      · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-        have := son o hs; subst this
-        exact plan_ack_fin_span iR iM eR eM c pl ho
-  unfold output.Conn.plan at h
-  split at h
-  all_goals first
-    | exact opn h
-    | exact syn_rcvd h
-    | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
-       have := son o h; subst this
-       first
-         | exact plan_ack_fin_span iR iM eR eM c pl ho
-         | exact plan_syn_fin_span iR iM eR eM c _ pl bit0_syn ho)
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hs with
+    | syn _ ho hs =>
+      have := son _ hs; subst this
+      exact plan_syn_fin_span iR iM eR eM c _ pl (bit0_syn_ack _ rfl) ho
+    | fin _ hfinq hlen0 =>
+      refine ⟨?_, no_text_span c _ rfl⟩
+      intro _
+      refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
+      · simp [arrive.FIN, arrive.ACK]; decide
+      · have hlenv : c.send_buffer.len.val = 0 := by rw [hlen0]; rfl
+        simp [hlenv]; omega
+    | ack _ _ ho hs =>
+      have := son _ hs; subst this
+      exact plan_ack_fin_span iR iM eR eM c pl ho
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack _ ho hs =>
+    have := son _ hs; subst this
+    exact plan_ack_fin_span iR iM eR eM c pl ho
+  | syn _ ho hs =>
+    have := son _ hs; subst this
+    exact plan_syn_fin_span iR iM eR eM c _ pl bit0_syn ho
+  | synReceived _ run => exact syn_rcvd run
+  | opened _ run => exact opn run
 
 end plan
 

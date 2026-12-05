@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,13 +139,12 @@ theorem plan_syn_flag_facts {B E : Type}
     (p.flags.val.testBit 1 = false → p.flags.val.testBit 4 = true) ∧
     (c.incarnation.state = .SynSent → p.flags.val.testBit 1 = true) ∧
     (c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss) := by
-  unfold output.Conn.plan_syn at h
-  split at h
-  · rename_i hni
-    obtain rfl := Option.some.inj (ok_inj h)
+  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  | syn hni =>
     exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl,
       (fun h1 => by rw [hfl1] at h1; cases h1), fun _ => hfl1, fun _ => hni⟩
-  · have hf := plan_ack_flag_facts bR bM eR eM c p h
+  | ack _ h =>
+    have hf := plan_ack_flag_facts bR bM eR eM c p h
     unfold output.Conn.plan_ack at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
@@ -469,7 +470,7 @@ theorem held_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
@@ -698,7 +699,7 @@ theorem psh_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      unfold output.segment_or_nothing at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>

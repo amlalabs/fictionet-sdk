@@ -15,6 +15,11 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # The text a plan carries fits the effective send MSS (`plan_text_fits`)
 
@@ -457,18 +462,13 @@ theorem plan_new_text_fits (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
 /-- **Every segment `plan` chooses carries at most `data_mss` octets of text.** -/
 theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : TextFits iR iM eR eM c pl := by
-  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
-    intro o ho
-    unfold output.segment_or_nothing at ho
-    split at ho
-    · simp at ho
-    · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
+    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
   have syn : ∀ f, output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → TextFits iR iM eR eM c pl := by
     intro f hs
-    unfold output.Conn.plan_syn at hs
-    split at hs
-    · obtain rfl := Option.some.inj (ok_inj hs); exact fits_of_zero iR iM eR eM c _ rfl
-    · exact plan_ack_fits iR iM eR eM c pl hs
+    cases (TcpLayerPlanSyn.plan_syn_effect iR iM eR eM c f _).mp hs with
+    | syn _ => exact fits_of_zero iR iM eR eM c _ rfl
+    | ack _ ack => exact plan_ack_fits iR iM eR eM c pl ack
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
     intro α P p _ a b r h ha hb
@@ -594,23 +594,12 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
       exact mask_tail i i1 i2 hi hi1 hi2 hs
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → TextFits iR iM eR eM c pl := by
     intro hs
-    unfold output.Conn.plan_open at hs
-    apply ite_ok hs
-    · intro hs
-      obtain ⟨i, -, hs⟩ := bind_ok_inv hs
-      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-      have := son o hs; subst this
-      exact syn _ ho
-    · intro hs
-      obtain ⟨⟨r, b⟩, hrb, hs⟩ := bind_ok_inv hs
-      have hr : r = c.incarnation.resend := by
-        cases hc : c.incarnation.resend <;> rw [hc] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
-      subst hr
-      have hce : ({ c with incarnation := { c.incarnation with resend := c.incarnation.resend } } : conn.Conn B E) = c := rfl
-      simp only [uncurry_apply_pair, hce] at hs
-      apply ite_ok hs
-      · intro hs; exact nw hs
-      · intro hs
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp hs with
+    | syn _ planned seg =>
+      have := son _ seg; subst this
+      exact syn _ planned
+    | fresh _ _ hs => exact nw hs
+    | owed _ _ hs =>
         unfold output.Conn.plan_owed at hs
         obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
         cases o with
@@ -635,43 +624,23 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) →
       TextFits iR iM eR eM c pl := by
     intro hs
-    unfold output.Conn.plan_syn_received at hs
-    apply ite_ok hs
-    · intro hs
-      obtain ⟨i, -, hs⟩ := bind_ok_inv hs
-      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-      have := son o hs; subst this
-      exact syn _ ho
-    · intro hs
-      obtain ⟨⟨f, b⟩, hfb, hs⟩ := bind_ok_inv hs
-      have hf : f = c.incarnation.send.fin := by
-        cases hc : c.incarnation.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-      subst hf
-      simp only [uncurry_apply_pair] at hs
-      apply ite_ok hs
-      · intro hs
-        apply ite_ok hs
-        · intro hs
-          obtain ⟨i, -, hs⟩ := bind_ok_inv hs
-          have hpl := output.Planned.Segment.inj (ok_inj hs)
-          subst hpl
-          exact fits_of_zero iR iM eR eM c _ rfl
-        · intro hs
-          obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-          have := son o hs; subst this
-          exact plan_ack_fits iR iM eR eM c pl ho
-      · intro hs
-        obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-        have := son o hs; subst this
-        exact plan_ack_fits iR iM eR eM c pl ho
-  unfold output.Conn.plan at h
-  split at h
-  all_goals first
-    | exact opn h
-    | exact syn_rcvd h
-    | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
-       have := son o h; subst this
-       first | exact plan_ack_fits iR iM eR eM c pl ho | exact syn _ ho)
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hs with
+    | syn _ planned seg =>
+      have := son _ seg; subst this
+      exact syn _ planned
+    | fin _ _ _ => exact fits_of_zero iR iM eR eM c _ rfl
+    | ack _ _ ack seg =>
+      have := son _ seg; subst this
+      exact plan_ack_fits iR iM eR eM c pl ack
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack _ ack seg =>
+    have := son _ seg; subst this
+    exact plan_ack_fits iR iM eR eM c pl ack
+  | syn _ planned seg =>
+    have := son _ seg; subst this
+    exact syn _ planned
+  | synReceived _ run => exact syn_rcvd run
+  | opened _ run => exact opn run
 
 end plan
 

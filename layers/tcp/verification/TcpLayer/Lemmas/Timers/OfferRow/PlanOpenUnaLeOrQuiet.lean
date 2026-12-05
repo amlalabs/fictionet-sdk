@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanOpen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -539,7 +541,7 @@ private theorem plan_new_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan
           send := { r.incarnation.send with fin := f } } }
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      exact Or.inr (plan_ack_quietAt bR bM eR eM r1 plan (segment_or_nothing_eq h ▸ ho))
+      exact Or.inr (plan_ack_quietAt bR bM eR eM r1 plan (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho))
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
@@ -563,108 +565,104 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (h : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan)) :
     UnaLeHot row plan ∨ QuietAt row plan := by
-  unfold output.Conn.plan_open at h
-  split at h
-  · simp only [lift, bind_ok] at h
+  cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM row _).mp h with
+  | syn _ ho h =>
+    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho)
+  | fresh _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
+  | owed _ _ h =>
+    unfold output.Conn.plan_owed at h
     obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (segment_or_nothing_eq h ▸ ho)
-  · obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    let source : conn.Conn B E := { row with incarnation.resend := r }
-    split at h
-    · exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
-    · unfold output.Conn.plan_owed at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      cases o with
-      | none => exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
-      | some p =>
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-          cases o1 with
-          | none => cases ok_inj h
-          | some a =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact Or.inr (plan_ack_quietAt bR bM eR eM _ a ho1)
-        · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          left
-          unfold UnaLeHot
-          unfold output.Conn.plan_resend at ho
-          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+    cases o with
+    | none => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
+    | some p =>
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+        cases o1 with
+        | none => cases ok_inj h
+        | some a =>
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact Or.inr (plan_ack_quietAt bR bM eR eM _ a ho1)
+      · obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        left
+        unfold UnaLeHot
+        unfold output.Conn.plan_resend at ho
+        obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+        split at ho
+        · unfold output.Conn.plan_lost at ho
+          obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
           split at ho
-          · unfold output.Conn.plan_lost at ho
-            obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            split at ho
-            · cases ok_inj ho
-            · simp only [lift, bind_ok] at ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              split at ho
-              · cases ok_inj ho
-              · rename_i hg
-                obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
-                obtain rfl := Option.some.inj (ok_inj ho)
-                have htxt := plan_again_text bR bM eR eM _ hs _ p1 hp1
-                rw [plan_again_seq bR bM eR eM _ hs _ p1 hp1]
-                have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-                  obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists
-                    row.incarnation.send.una row.incarnation.send_cold.rxt
-                  rw [hv] at hfrm; obtain rfl := ok_inj hfrm
-                  rw [hvv]; exact Nat.le_max_left _ _
-                have hpos : 0 < p1.text.val := by
-                  rw [htxt]
-                  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hg
-                  exact Nat.pos_of_ne_zero (fun h => hg.1 (UScalar.eq_of_val_eq h))
-                exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole), Or.inr (Or.inl hpos),
-                  Or.inl hpos⟩
-          · unfold output.Conn.plan_first at ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            split at ho
-            · obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-              obtain rfl := Option.some.inj (ok_inj ho)
-              exact ⟨Nat.le_refl _, Or.inr (Or.inl (by dsimp only; simp)), Or.inl (by dsimp only; simp)⟩
-            obtain ⟨i, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
-            obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨⟨start, _⟩, hstart, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            simp only [lift, bind_ok] at ho
+          · cases ok_inj ho
+          · simp only [lift, bind_ok] at ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             split at ho
             · cases ok_inj ho
             · rename_i hg
-              have hhot := again_hot (fun hA => hg (by rw [Bool.or_eq_true]; exact Or.inl hA))
+              obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
               obtain rfl := Option.some.inj (ok_inj ho)
-              rw [plan_again_seq bR bM eR eM _ start _ p1 hp1]
+              have htxt := plan_again_text bR bM eR eM _ hs _ p1 hp1
+              rw [plan_again_seq bR bM eR eM _ hs _ p1 hp1]
               have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-                obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists row.incarnation.send.una i
+                obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists
+                  row.incarnation.send.una row.incarnation.send_cold.rxt
                 rw [hv] at hfrm; obtain rfl := ok_inj hfrm
                 rw [hvv]; exact Nat.le_max_left _ _
-              split at hstart
-              · simp only [lift, bind_ok] at hstart
-                obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstart)
-                exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole), Or.inr hhot, occ_of_hot hhot⟩
-              · obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                simp only [lift, bind_ok] at hstart
-                obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
-                obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstart)
-                exact ⟨Nat.le_refl _, Or.inr hhot, occ_of_hot hhot⟩
+              have hpos : 0 < p1.text.val := by
+                rw [htxt]
+                simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hg
+                exact Nat.pos_of_ne_zero (fun h => hg.1 (UScalar.eq_of_val_eq h))
+              exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole), Or.inr (Or.inl hpos),
+                Or.inl hpos⟩
+        · unfold output.Conn.plan_first at ho
+          obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho
+          · obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain rfl := Option.some.inj (ok_inj ho)
+            exact ⟨Nat.le_refl _, Or.inr (Or.inl (by dsimp only; simp)), Or.inl (by dsimp only; simp)⟩
+          obtain ⟨i, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
+          obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          obtain ⟨⟨start, _⟩, hstart, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+          simp only [lift, bind_ok] at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          obtain ⟨p1, hp1, ho⟩ := bind_ok_inv ho
+          split at ho
+          · cases ok_inj ho
+          · rename_i hg
+            have hhot := again_hot (fun hA => hg (by rw [Bool.or_eq_true]; exact Or.inl hA))
+            obtain rfl := Option.some.inj (ok_inj ho)
+            rw [plan_again_seq bR bM eR eM _ start _ p1 hp1]
+            have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
+              obtain ⟨v, hv, hvv⟩ := TcpLayerTopTimersPlan.max64_exists row.incarnation.send.una i
+              rw [hv] at hfrm; obtain rfl := ok_inj hfrm
+              rw [hvv]; exact Nat.le_max_left _ _
+            split at hstart
+            · simp only [lift, bind_ok] at hstart
+              obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstart)
+              exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole), Or.inr hhot, occ_of_hot hhot⟩
+            · obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              simp only [lift, bind_ok] at hstart
+              obtain ⟨_, _, hstart⟩ := bind_ok_inv hstart
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstart)
+              exact ⟨Nat.le_refl _, Or.inr hhot, occ_of_hot hhot⟩
 
 end Helpers
 end TcpLayerTopTimersOfferRow

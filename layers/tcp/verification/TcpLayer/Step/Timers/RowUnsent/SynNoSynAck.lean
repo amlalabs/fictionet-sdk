@@ -23,6 +23,9 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.Plan
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -76,20 +79,19 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
       output.Conn.plan bR bM eR eM c = ok (.Segment pl) →
       (pl.flags &&& arrive.ACK) ≠ 0#u8 → (pl.flags &&& arrive.SYN) ≠ 0#u8 → False := by
     intro c pl hcst hpc hfa hfs
-    unfold output.Conn.plan at hpc
-    simp only [hcst] at hpc
+    rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hcst] at hpc
     obtain ⟨o, ho, hpc⟩ := bind_ok_inv hpc
-    unfold output.segment_or_nothing at hpc
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hpc
     cases o with
     | none => cases ok_inj hpc
     | some pl0 =>
       obtain rfl := output.Planned.Segment.inj (ok_inj hpc)
-      unfold output.Conn.plan_syn at ho
-      split at ho
-      · obtain rfl := Option.some.inj (ok_inj ho)
+      cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+      | syn _ =>
         have hzero : (arrive.SYN &&& arrive.ACK) = 0#u8 := by unfold arrive.SYN arrive.ACK; decide
         exact hfa hzero
-      · have hq := TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c pl0 ho
+      | ack _ ho =>
+        have hq := TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c pl0 ho
         have hzero : (pl0.flags &&& arrive.SYN) = 0#u8 := by
           have hq_flags : (pl0.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := hq.2
           apply UScalar.eq_of_val_eq

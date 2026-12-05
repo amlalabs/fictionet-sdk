@@ -165,7 +165,7 @@ theorem cwrProbe_of_ctx :
   dsimp only [emitTx]
   intro hcwr_t
   obtain ⟨_, _, _, _, _, _, hcwr, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
-    seg C.ready C.hspan (high_bits C).1 (high_bits C).2.1 (high_bits C).2.2 C.hwr C.hencs
+    seg C.ready C.hspan (TcpLayerTopEmitSendPlanNoHigh.high_bits C).1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.2 C.hwr C.hencs
   rw [hcwr] at hcwr_t
   cases hs : s'.built.plan.flags.val.testBit 1 with
   | true =>
@@ -196,7 +196,7 @@ theorem cwrPending_of_ctx :
   dsimp only [emitTx]
   intro hect_ev hcwr_p hnsyn hnew hnp
   obtain ⟨_, _, _, _, _, _, hcwr, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
-    seg C.ready C.hspan (high_bits C).1 (high_bits C).2.1 (high_bits C).2.2 C.hwr C.hencs
+    seg C.ready C.hspan (TcpLayerTopEmitSendPlanNoHigh.high_bits C).1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.2 C.hwr C.hencs
   obtain ⟨hect0, _, _, _, hcwr1, _, _⟩ := C.hrm0.ecn_sync C.hft
   have hon : row.agreed.ecn = .On := hect0 hect_ev
   have hcwr_ow : row.ecn.cwr_owed = true := hcwr1 hcwr_p
@@ -234,7 +234,7 @@ theorem ws_of_ctx :
   dsimp only [emitTx]
   intro c hc
   obtain ⟨_, hws, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
-    seg C.ready C.hspan (high_bits C).1 (high_bits C).2.1 (high_bits C).2.2 C.hwr C.hencs
+    seg C.ready C.hspan (TcpLayerTopEmitSendPlanNoHigh.high_bits C).1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.1 (TcpLayerTopEmitSendPlanNoHigh.high_bits C).2.2 C.hwr C.hencs
   rw [hws] at hc
   cases hcond : (s'.built.plan.flags.val.testBit 1 && (!s'.built.plan.flags.val.testBit 4 ||
       TcpLayerTopTimersRowEmitActive.scalingIsOn row.incarnation.agreed.scaling)) with

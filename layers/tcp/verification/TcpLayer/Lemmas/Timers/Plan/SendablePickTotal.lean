@@ -16,6 +16,9 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,44 +140,27 @@ theorem plan_ack_total (row : conn.Conn B E) :
 
 theorem plan_syn_total (row : conn.Conn B E) (flags : U8) :
     ∃ o, output.Conn.plan_syn iR iM eR eM row flags = ok o := by
-  unfold output.Conn.plan_syn
   by_cases h : row.incarnation.send.next = row.incarnation.send.iss
-  · exact ⟨some { seq := row.incarnation.send.iss, text := 0#u64, flags }, by simp [h]⟩
+  · exact ⟨_, TcpLayerPlanSyn.plan_syn_at_iss iR iM eR eM flags h⟩
   · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-    exact ⟨o, by simp [h, ho]⟩
+    exact ⟨o, (TcpLayerPlanSyn.plan_syn_effect iR iM eR eM row flags o).mpr (.ack h ho)⟩
 
 theorem seg_or_nothing_total (o : Option output.Plan) :
-    ∃ p, output.segment_or_nothing o = ok p := by
-  cases o <;> exact ⟨_, rfl⟩
+    ∃ p, output.segment_or_nothing o = ok p :=
+  ⟨_, TcpLayerSegmentOrNothing.segment_or_nothing_eq o⟩
 
 theorem plan_syn_received_total (row : conn.Conn B E) :
     ∃ p, output.Conn.plan_syn_received iR iM eR eM row = ok p := by
-  unfold output.Conn.plan_syn_received
   by_cases h : row.incarnation.send.next = row.incarnation.send.iss
-  · simp only [h, ↓reduceIte, lift, bind_ok]
-    obtain ⟨o, ho⟩ := plan_syn_total iR iM eR eM row (arrive.SYN ||| arrive.ACK)
-    rw [ho, bind_ok]; exact seg_or_nothing_total o
-  · simp only [h, ↓reduceIte]
-    cases hf : row.incarnation.send.fin with
-    | None =>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.None } }
-      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.None } }; output.segment_or_nothing o1) = ok p
-      rw [ho, bind_ok]; exact seg_or_nothing_total o
-    | Queued =>
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-      by_cases hbl : row.send_buffer.len = 0#usize
-      · simp only [hbl, ↓reduceIte]
-        cases row.incarnation.ecn.timer_hold <;> simp [lift]
-      · simp only [hbl, ↓reduceIte]
-        obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Queued } }
-        change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Queued } }; output.segment_or_nothing o1) = ok p
-        rw [ho, bind_ok]; exact seg_or_nothing_total o
-    | Sent at' =>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Sent at' } }
-      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Sent at' } }; output.segment_or_nothing o1) = ok p
-      rw [ho, bind_ok]; exact seg_or_nothing_total o
+  · obtain ⟨o, ho⟩ := plan_syn_total iR iM eR eM row (arrive.SYN ||| arrive.ACK)
+    exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
+      (.syn h ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
+  · by_cases fin : row.incarnation.send.fin = .Queued ∧ row.send_buffer.len = 0#usize
+    · exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
+        (.fin h fin.1 fin.2)⟩
+    · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
+      exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
+        (.ack h (fun q e => fin ⟨q, e⟩) ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
 
 theorem unsent_total (row : conn.Conn B E) :
     ∃ u, conn.Conn.unsent iR iM eR eM row = ok u ∧

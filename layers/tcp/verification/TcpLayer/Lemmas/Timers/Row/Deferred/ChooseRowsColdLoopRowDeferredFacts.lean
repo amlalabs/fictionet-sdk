@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -162,14 +164,13 @@ private theorem plan_row_result_live {B E : Type}
     dsimp only at run
     have selectedLive : selected.state ≠ .Closed := by
       intro hcl
-      unfold output.Conn.plan at planned
       change selected.incarnation.state = .Closed at hcl
-      simp only [hcl] at planned
+      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ (Or.inl hcl)] at planned
       obtain ⟨o0, ho0, planned⟩ := bind_ok_inv planned
       unfold output.Conn.plan_ack at ho0
       simp [hcl] at ho0
       subst ho0
-      unfold output.segment_or_nothing at planned
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at planned
       cases ok_inj planned
     by_cases hasText : plan.text > 0#u64
     case' neg =>

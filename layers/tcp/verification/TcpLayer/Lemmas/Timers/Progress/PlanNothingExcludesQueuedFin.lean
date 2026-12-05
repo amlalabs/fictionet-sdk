@@ -39,6 +39,11 @@ import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -138,8 +143,11 @@ theorem plan_nothing_no_reply
         | exact notSynSent state
         | exact tw state
         | exact plan_nothing_not_initial_syn mem row nothing (Or.inr state) initial
-        | simp [output.Conn.plan, state, output.Conn.plan_syn_received, output.Conn.plan_open,
-            output.Conn.plan_syn, output.segment_or_nothing, initial, lift, bind_ok] at nothing
+        | (cases (TcpLayerPlan.plan_effect _ _ _ _ _ _).mp nothing with
+           | ack s _ _ => rcases s with e | e | e <;> cases e.symm.trans state
+           | syn s _ _ => cases s.symm.trans state
+           | synReceived s _ => cases s.symm.trans state
+           | opened _ run => rw [TcpLayerPlanOpen.plan_open_at_iss _ _ _ _ initial] at run; cases ok_inj run)
   exact owed_replies_empty_without_ack_or_syn mem matchInc four noAck sentSyn
 
 #print axioms plan_nothing_no_reply
@@ -153,39 +161,39 @@ theorem plan_held_no_reply
     row.ack_owed = false ∧ owedReplies inc.agreed inc.proto = [] := by
   have neverHeld (result : Option output.Plan)
       (run : output.segment_or_nothing result = ok output.Planned.Held) : False := by
-    cases result <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+    cases result <;> rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at run <;> cases ok_inj run
   have planning := held
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at planning
-  unfold output.Conn.plan at planning
-  have notClosed : row.state ≠ .Closed := by
+  have run := (TcpLayerPlan.plan_effect _ _ _ _ _ _).mp planning
+  have notAck : ¬ TcpLayerPlan.AckOnly row.incarnation.state := by
     intro state
-    change row.incarnation.state = .Closed at state
-    rw [state] at planning
-    obtain ⟨result, _, run⟩ := bind_ok_inv planning
-    exact neverHeld result run
-  have notListen : row.state ≠ .Listen := by
-    intro state
-    change row.incarnation.state = .Listen at state
-    rw [state] at planning
-    obtain ⟨result, _, run⟩ := bind_ok_inv planning
-    exact neverHeld result run
+    cases run with
+    | ack _ _ seg => exact neverHeld _ seg
+    | syn s _ _ => rcases state with e | e | e <;> rw [s] at e <;> cases e
+    | synReceived s _ => rcases state with e | e | e <;> rw [s] at e <;> cases e
+    | opened s _ => rcases state with e | e | e <;> rcases s with f | f | f | f | f | f <;> rw [f] at e <;> cases e
+  have notClosed : row.state ≠ .Closed := fun state => notAck (Or.inl state)
+  have notListen : row.state ≠ .Listen := fun state => notAck (Or.inr (Or.inl state))
   have notSyn : row.state ≠ .SynSent := by
     intro state
-    change row.incarnation.state = .SynSent at state
-    rw [state] at planning
-    obtain ⟨result, _, run⟩ := bind_ok_inv planning
-    exact neverHeld result run
+    cases run with
+    | syn _ _ seg => exact neverHeld _ seg
+    | ack s _ _ => rcases s with e | e | e <;> cases e.symm.trans state
+    | synReceived s _ => cases s.symm.trans state
+    | opened s _ => rcases s with e | e | e | e | e | e <;> cases e.symm.trans state
   have connected : HasFourTuple row.state := by
     cases state : row.state <;> first | exact (notClosed state).elim | exact (notListen state).elim | trivial
   have sentSyn : row.send.next ≠ row.send.iss := by
     intro initial
-    cases state : row.state <;>
-      try (first | exact notClosed state | exact notListen state | exact notSyn state)
-    all_goals
-      simp [state, output.Conn.plan_syn_received, output.Conn.plan_open, output.Conn.plan_syn,
-        output.segment_or_nothing, initial, lift, bind_ok] at planning
-    obtain ⟨result, _, run⟩ := bind_ok_inv planning
-    exact neverHeld result run
+    cases run with
+    | ack _ _ seg => exact neverHeld _ seg
+    | syn _ _ seg => exact neverHeld _ seg
+    | synReceived _ run =>
+      rw [TcpLayerPlanSynReceived.plan_syn_received_at_iss _ _ _ _ initial] at run
+      cases ok_inj run
+    | opened _ run =>
+      rw [TcpLayerPlanOpen.plan_open_at_iss _ _ _ _ initial] at run
+      cases ok_inj run
   have noAck := TcpLayerTopTimersPlan.held_plan_ack_not_owed mem row held notClosed notListen notSyn
   exact ⟨noAck, owed_replies_empty_without_ack_or_syn mem matched connected noAck sentSyn⟩
 
@@ -219,24 +227,17 @@ theorem plan_nothing_excludes_queued_fin
       have hiss := congrArg UScalar.val sameIss
       omega
     change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    unfold output.Conn.plan at nothing
-    simp only [synSent] at nothing
-    unfold output.Conn.plan_syn at nothing
-    simp only [nextIss, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+    rw [TcpLayerPlan.plan_of_synSent _ _ _ _ synSent, TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ nextIss,
+      bind_ok, TcpLayerSegmentOrNothing.segment_or_nothing_eq] at nothing
     cases ok_inj nothing
   by_cases synReceived : row.state = .SynReceived
   · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    unfold output.Conn.plan at nothing
-    simp only [synReceived] at nothing
-    unfold output.Conn.plan_syn_received at nothing
-    split at nothing
-    · rename_i initial
-      simp only [lift, bind_ok] at nothing
-      unfold output.Conn.plan_syn at nothing
-      simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+    rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ synReceived] at nothing
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp nothing with
+    | syn initial _ _ =>
+      rw [TcpLayerPlanSynReceived.plan_syn_received_at_iss _ _ _ _ initial] at nothing
       cases ok_inj nothing
-    · simp only [queued, empty, bind_ok, uncurry_apply_pair, ↓reduceIte, lift] at nothing
-      cases ok_inj nothing
+    | ack _ noFin _ _ => exact noFin queued empty
   have finSeq : ourFinSeq inc.proto = none := (matched.fin_sent_iff four).2 (Or.inr queued)
   by_cases timeWaitState : row.state = .TimeWait
   · have acked := (matched.state_sync four).2.2.2
@@ -267,15 +268,15 @@ theorem plan_nothing_excludes_queued_fin
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing := by
     change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    unfold output.Conn.plan at nothing
-    cases state : row.state <;> simp only [state] at nothing
-    all_goals first
-      | exact False.elim (notClosed state)
-      | exact False.elim (listening state)
-      | exact False.elim (synSent state)
-      | exact False.elim (synReceived state)
-      | exact False.elim (timeWaitState state)
-      | exact nothing
+    cases (TcpLayerPlan.plan_effect _ _ _ _ _ _).mp nothing with
+    | ack state _ _ =>
+      rcases state with state | state | state
+      · exact False.elim (notClosed state)
+      · exact False.elim (listening state)
+      · exact False.elim (timeWaitState state)
+    | syn state _ _ => exact False.elim (synSent state)
+    | synReceived state _ => exact False.elim (synReceived state)
+    | opened _ run => exact run
   have cap := (plan_open_empty_fin_nothing_cap mem row queued empty openRun).resolve_left
     (by rw [notHeld]; decide)
   rcases fastRel.mp cap with recovery | episode

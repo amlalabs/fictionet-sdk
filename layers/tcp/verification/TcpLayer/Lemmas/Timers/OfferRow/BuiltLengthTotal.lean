@@ -23,6 +23,9 @@ import TcpLayer.Lemmas.Timers.OfferRow.PlanOpenUnaLeOrQuiet
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.Plan
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -275,7 +278,7 @@ theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
     UnaLeHot row plan ∨ QuietAt row plan := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (.Segment plan) → o = some plan :=
-    fun _ => segment_or_nothing_eq
+    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
   have hplan_syn : ∀ (r : conn.Conn B E) fl, fl.val.testBit 1 = true →
       r.incarnation.send.iss.val ≤ r.incarnation.send.una.val →
       r.incarnation.send.una.val ≤ r.incarnation.send.next.val →
@@ -285,37 +288,18 @@ theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
   have hplan_open : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan) →
       UnaLeHot row plan ∨ QuietAt row plan :=
     plan_open_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext
-  unfold output.Conn.plan at hp
-  cases hst : row.incarnation.state <;> simp only [hst] at hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    exact hplan_syn row _ (by simp only [arrive.SYN]; decide) hIssUna hUnaNext (hseg o hp ▸ ho)
-  · unfold output.Conn.plan_syn_received at hp
-    split at hp
-    · simp only [lift, bind_ok] at hp
-      obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-      exact hplan_syn row _ (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (hseg o hp ▸ ho)
-    · obtain ⟨⟨_, _⟩, _, hp⟩ := bind_ok_inv hp; simp only [uncurry_apply_pair] at hp
-      split at hp
-      · split at hp
-        · simp only [lift, bind_ok] at hp
-          obtain rfl := output.Planned.Segment.inj (ok_inj hp)
-          exact Or.inl ⟨hUnaNext, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK, arrive.FIN, arrive.SYN]; decide))⟩
-        · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-          exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg o hp ▸ ho))
-      · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-        exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg o hp ▸ ho))
-  · exact hplan_open hp
-  · exact hplan_open hp
-  · exact hplan_open hp
-  · exact hplan_open hp
-  · exact hplan_open hp
-  · exact hplan_open hp
-  · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
+  cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp hp with
+  | ack _ ho hp => exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg _ hp ▸ ho))
+  | syn _ ho hp =>
+    exact hplan_syn row _ (by simp only [arrive.SYN]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
+  | synReceived _ hp =>
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM row _).mp hp with
+    | syn _ ho hp =>
+      exact hplan_syn row _ (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
+    | fin _ _ _ =>
+      exact Or.inl ⟨hUnaNext, Or.inl (Nat.le_refl _), (Or.inr (by simp only [arrive.ACK, arrive.FIN, arrive.SYN]; decide))⟩
+    | ack _ _ ho hp => exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg _ hp ▸ ho))
+  | opened _ hp => exact hplan_open hp
 
 /-- Every planned segment that occupies sequence space (data, SYN, or FIN) starts
 at or above `SND.UNA`. Therefore `plan.seq < row.send.max` implies `SND.UNA < SND.MAX`. -/

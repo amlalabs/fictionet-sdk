@@ -36,6 +36,11 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Ecn.EcnHoldClockAfterEmit
+import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.Plan
 
 /-! # TcpLayerTopStreamEceHold: no new data under the ECN timer hold, and `eceTim_new`
 
@@ -230,7 +235,7 @@ theorem new_within (c : conn.Conn B E) (pl : output.Plan)
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       rw [ho_eq, hf_eq] at ho
-      unfold output.segment_or_nothing at h
+      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
       cases o with
       | none => cases (ok_inj h)
       | some p =>
@@ -313,7 +318,7 @@ theorem plan_hold_within (c : conn.Conn B E) (pl : output.Plan)
       output.Conn.plan_ack iR iM eR eM c' = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → WithinMax c pl := by
     intro c' o ho h
-    unfold output.segment_or_nothing at h
+    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
     cases o with
     | none => cases (ok_inj h)
     | some p =>
@@ -323,62 +328,28 @@ theorem plan_hold_within (c : conn.Conn B E) (pl : output.Plan)
       output.Conn.plan_syn iR iM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → WithinMax c pl := by
     intro fl o ho h
-    unfold output.Conn.plan_syn at ho
-    split at ho
-    · have e := ok_inj ho
-      unfold output.segment_or_nothing at h
-      cases o with
-      | none => cases e
-      | some p =>
-        obtain rfl := Option.some.inj e
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl rfl
-    · exact ack_or_nothing c o ho h
+    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+    | syn _ =>
+      cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+      exact Or.inl rfl
+    | ack _ ho =>
+      exact ack_or_nothing c o ho h
   have syn_received : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) →
       WithinMax c pl := by
     intro h
-    unfold output.Conn.plan_syn_received at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      exact syn_ok _ o ho h
-    · obtain ⟨⟨f, b⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      split at h
-      · split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact Or.inl rfl
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-          exact ack_or_nothing _ o ho h
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        exact ack_or_nothing _ o ho h
-  unfold output.Conn.plan at h
-  cases hst : c.incarnation.state <;> simp only [hst] at h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing c o ho h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing c o ho h
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact syn_ok _ o ho h
-  · exact syn_received h
-  all_goals first
-  | (
-    unfold output.Conn.plan_open at h
-    split at h
-    · simp only [lift, bind_ok] at h
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      exact syn_ok _ o ho h
-    · obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases hr : c.incarnation.resend <;> rw [hr] at hrb <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;>
-        simp only [↓reduceIte, Bool.false_eq_true] at h <;>
-        (have hc_eq : ({ c with incarnation := { c.incarnation with resend := c.incarnation.resend } } :
-            conn.Conn B E) = c := rfl
-         rw [← hr] at h
-         rw [hc_eq] at h)
-      · exact new_within iR iM eR eM c pl hold cold h
-      · exact owed_within iR iM eR eM c pl hold cold hlost h
-      · exact owed_within iR iM eR eM c pl hold cold hlost h)
-  | (obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing c o ho h)
+    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    | syn _ ho h => exact syn_ok _ _ ho h
+    | fin _ _ _ => exact Or.inl rfl
+    | ack _ _ ho h => exact ack_or_nothing _ _ ho h
+  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  | ack _ ho h => exact ack_or_nothing c _ ho h
+  | syn _ ho h => exact syn_ok _ _ ho h
+  | synReceived _ h => exact syn_received h
+  | opened _ h =>
+    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    | syn _ ho h => exact syn_ok _ _ ho h
+    | fresh _ _ h => exact new_within iR iM eR eM c pl hold cold h
+    | owed _ _ h => exact owed_within iR iM eR eM c pl hold cold hlost h
 
 end HoldPlan
 
