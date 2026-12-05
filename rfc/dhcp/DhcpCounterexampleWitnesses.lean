@@ -7,22 +7,22 @@ import DhcpServerProofs
 import DhcpSpecTests
 
 /-!
-# Claude Audit-3 Counterexample Witnesses (DHCP)
+# Counterexample witnesses (DHCP)
 
-Machine-checked negative and positive witnesses under the exact theorem names
-from `audit-claude-dhcp-dns-cx/dhcp-*.lean`, proving that every counterexample
-pattern is rejected by the fixed DHCP RFC spec (`rfc/dhcp`).
+Machine-checked negative and positive witnesses for counterexamples found by
+review of the DHCP spec, proving that every counterexample pattern is
+rejected by the fixed DHCP RFC spec (`rfc/dhcp`).
 
 Zero `sorry`, zero `axiom`, zero `native_decide`/`bv_decide`.
 -/
 
 namespace Dhcp
-namespace AuditClaudeWitnesses
+namespace CounterexampleWitnesses
 
 open Examples
 open Run
 
-/-! ## `dhcp-engine-1.lean` (D2): Non-vacuous rejection by `ClientExpiryMust`, `ClientTimersMust`, `ClientSendMust` -/
+/-! ## Non-vacuous rejection by `ClientExpiryMust`, `ClientTimersMust`, `ClientSendMust` -/
 
 /-- `ClientExpiryMust` holds on `.expire`, and rejects any non-`.expire` event
 once the bound lease's expiry (`3600000`) has arrived. -/
@@ -76,7 +76,7 @@ theorem inform_step_any :
   have hhas : badInformMsg.has 54 = true := by decide +kernel
   simp [clientOptionRule, Req.mustHold, hhas] at h54
 
-/-! ## `dhcp-params.lean` (D3): `ServerConfig.SelectOk` and `ServerParamsMust` reject unconfigured options -/
+/-! ## `ServerConfig.SelectOk` and `ServerParamsMust` reject unconfigured options -/
 
 /-- A server configured with nothing for any client, class, or subnet. -/
 def emptyCfg (base : ServerConfig) : ServerConfig :=
@@ -114,7 +114,7 @@ theorem params_must_any :
   refine ⟨fun c => by unfold Message.requests Message.prl; rw [show discoverMessage.opts 55 = none by decide +kernel]; rfl, ?_⟩
   exact SpecTests.d3_neg
 
-/-! ## `dhcp-unavail.lean` (D5): Decline probation clearing and early-clear rejection in `ServerRunOk` -/
+/-! ## Decline probation clearing and early-clear rejection in `ServerRunOk` -/
 
 private def probCfg : ServerConfig := { cfg with declineProbation := some 600 }
 
@@ -192,5 +192,5 @@ theorem unavailable_monotone :
 #print axioms params_must_any
 #print axioms unavailable_monotone
 
-end AuditClaudeWitnesses
+end CounterexampleWitnesses
 end Dhcp
