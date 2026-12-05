@@ -194,44 +194,4 @@ theorem class_loop_spec (vals : Slice U8) (s : Slice server.config.ClassParam) (
       simp only [hc, ↓reduceIte, hf, Bool.false_and, Bool.false_eq_true]
       rw [hi3, bind_ok, hrest]
 
-/-- The first stored parameter of a code (`param_of`), as a start and a
-length. -/
-def storedOf (prm : server.Params) (code : U8) : Option (Usize × Usize) :=
-  ((prm.entries.val.take prm.count.val).find? (fun e => e.code == code)).map
-    (fun e => (UScalar.cast .Usize e.start, UScalar.cast .Usize e.length))
-
-theorem param_of_loop_spec (prm : server.Params) (code : U8) (hc : prm.count.val ≤ 154) :
-    ∀ n (i : Usize), prm.count.val - i.val = n → i.val ≤ prm.count.val →
-      server.table.param_of_loop prm code i =
-        ok ((((prm.entries.val.take prm.count.val).drop i.val).find? (fun e => e.code == code)).map
-          (fun e => (UScalar.cast .Usize e.start, UScalar.cast .Usize e.length))) := by
-  have hel : prm.entries.val.length = 154 := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hle
-    rw [server.table.param_of_loop]
-    have : ¬ (i < prm.count) := by change ¬ (i.val < prm.count.val); omega
-    simp only [this, ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by simp; omega)]
-    rfl
-  | succ n ih =>
-    intro i hn hle
-    have hi : i.val < prm.count.val := by omega
-    have hil : i.val < (prm.entries.val.take prm.count.val).length := by simp; omega
-    rw [server.table.param_of_loop]
-    have hlt : i < prm.count := hi
-    simp only [hlt, ↓reduceIte, DhcpEncode.array_idx prm.entries i (by simp; omega), bind_ok]
-    rw [List.drop_eq_getElem_cons hil, List.find?_cons]
-    have hget : (prm.entries.val.take prm.count.val)[i.val] = prm.entries.val[i.val] := by
-      simp
-    rw [hget]
-    by_cases hce : prm.entries.val[i.val].code = code
-    · simp [hce, lift]
-    · have hf : (prm.entries.val[i.val].code == code) = false := by simpa using hce
-      simp only [hce, ↓reduceIte, hf]
-      obtain ⟨i1, hi1, hi1v⟩ := succ_ok i 154 (by omega) (by
-        have := DhcpEncode.usize_max_ge_2_32; omega)
-      rw [hi1, bind_ok, ih i1 (by omega) (by omega), hi1v]
-
 end DhcpServerPicks

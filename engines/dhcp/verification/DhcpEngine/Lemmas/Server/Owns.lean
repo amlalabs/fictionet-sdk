@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.ClientRow
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
+import DhcpEngine.Effect.Server.Table.OfferOf
 
 /-! # Whether an address is the client's (`Server::owns`)
 
@@ -24,34 +25,8 @@ theorem offer_of_spec (rows : Slice server.Offer) (len : Usize) (address : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ o, server.table.offer_of rows len address = ok o ∧
       FirstFrom rows.val len.val 0 (fun d => d.address = address) o := by
-  have hloop : ∀ n (i : Usize), len.val - i.val = n → ∃ o,
-      server.table.offer_of_loop rows len address i = ok o ∧
-      FirstFrom rows.val len.val i.val (fun d => d.address = address) o := by
-    intro n
-    induction n with
-    | zero =>
-      intro i hn
-      refine ⟨none, ?_, FirstFrom.stop (by omega)⟩
-      rw [server.table.offer_of_loop]
-      have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-      simp [hnlt]
-    | succ n ih =>
-      intro i hn
-      have hil : i.val < len.val := by omega
-      have hi : i.val < rows.val.length := by omega
-      rw [server.table.offer_of_loop]
-      have hlt : i < len := (UScalar.lt_equiv _ _).2 hil
-      simp only [hlt, ↓reduceIte, index_ok rows i hi, bind_ok]
-      by_cases hP : rows.val[i.val].address = address
-      · simp only [hP, ↓reduceIte]
-        exact ⟨some i, rfl, FirstFrom.here hil hi hP⟩
-      · simp only [hP, ↓reduceIte]
-        obtain ⟨i2, hi2, hi2v⟩ := usize_succ i (by scalar_tac)
-        rw [hi2, bind_ok]
-        obtain ⟨o, ho, hf⟩ := ih i2 (by omega)
-        refine ⟨o, ho, FirstFrom.next (fun _ => hP) ?_⟩
-        rwa [hi2v] at hf
-  exact hloop _ 0#usize rfl
+  obtain ⟨o, ho, hf⟩ := DhcpServerEffect.offer_of_ok rows len address hlen
+  exact ⟨o, ho, firstFrom_of_firstAt (fun _ => rfl) hlen hf⟩
 
 /-- No row on a pool whose key a key keeps has a client identifier longer
 than a key keeps. -/

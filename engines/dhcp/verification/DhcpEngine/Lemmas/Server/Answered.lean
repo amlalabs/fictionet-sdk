@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Lemmas.Server.Choice
+import DhcpEngine.Effect.Server.Table.OfferRow
 
 /-! # The offer a SELECTING DHCPREQUEST answers (RFC 2131 section 3.1 step 4)
 
@@ -27,52 +28,22 @@ def offerB (pool : Usize) (key : server.Key) (a xid : U32) (o : server.Offer) : 
 
 theorem is_offer_spec (o : server.Offer) (pool : Usize) (key : server.Key) (a xid : U32)
     (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    server.table.is_offer o pool key a xid = ok (offerB pool key a xid o) := by
-  unfold server.table.is_offer offerB
-  by_cases hp : o.pool = pool
-  · by_cases ha : o.address = a
-    · by_cases hx : o.xid = xid
-      · simp [hp, ha, hx, same_key_spec _ _ ho hk]
-      · simp [hp, ha, hx]
-    · simp [hp, ha]
-  · simp [hp]
+    server.table.is_offer o pool key a xid = ok (offerB pool key a xid o) :=
+  DhcpServerEffect.is_offer_eq o pool key a xid ho hk
 
-theorem offer_row_loop_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
+/-- `offer_row` finds, if any, a row of the first `len` holding the offer. -/
+theorem offer_row_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
     (key : server.Key) (a xid : U32) (hlen : len.val ≤ rows.val.length)
     (hrows : ∀ o ∈ rows.val.take len.val, o.key.length.val ≤ 255)
     (hk : key.length.val ≤ 255) :
-    ∀ n (i : Usize), len.val - i.val = n → i.val ≤ len.val →
-      ∃ r, server.table.offer_row_loop rows len pool key a xid i = ok r ∧
-        ∀ j, r = some j → ∃ h : j.val < rows.val.length, j.val < len.val ∧
-          offerB pool key a xid (rows.val[j.val]'h) = true := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hi
-    refine ⟨none, ?_, fun j hj => by cases hj⟩
-    rw [server.table.offer_row_loop]
-    have : ¬ (i < len) := by show ¬ (i.val < len.val); omega
-    simp only [this, ↓reduceIte]
-  | succ n ih =>
-    intro i hn hi
-    have hlt : i.val < len.val := by omega
-    have hilt : i < len := hlt
-    have hrl : i.val < rows.val.length := by omega
-    obtain ⟨o, ho, hov⟩ := Library.ok_of_spec (Slice.index_usize_spec rows i hrl)
-    have hok : o.key.length.val ≤ 255 := by
-      rw [hov]
-      exact hrows _ (getElem_mem_take _ _ _ hlt hrl)
-    rw [server.table.offer_row_loop]
-    simp only [hilt, ↓reduceIte, ho, bind_ok, is_offer_spec o pool key a xid hok hk]
-    cases hc : offerB pool key a xid o with
-    | true =>
-      refine ⟨some i, by simp, fun j hj => ?_⟩
-      cases hj
-      exact ⟨hrl, hlt, by rw [← hov]; exact hc⟩
-    | false =>
-      obtain ⟨i2, hi2, hi2v⟩ := add_one i len hlt
-      obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
-      exact ⟨r, by simp [hi2, hr], hrv⟩
+    ∃ r, server.table.offer_row rows len pool key a xid = ok r ∧
+      ∀ j, r = some j → ∃ h : j.val < rows.val.length, j.val < len.val ∧
+        offerB pool key a xid (rows.val[j.val]'h) = true := by
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.offer_row_ok rows len pool key a xid hlen hrows hk
+  refine ⟨r, hr, fun j hj => ?_⟩
+  subst hj
+  obtain ⟨hk', -, hit, -⟩ := hf.take_some hlen
+  exact ⟨by omega, hk', hit⟩
 
 /-- `answered`: for a SELECTING request, a held offer of the requested
 address to the client on its pool, for the request's 'xid'; none for the
@@ -98,10 +69,9 @@ theorem answered_spec (inst : server.Memory M B O D J)
       apply (hI.offers o _).key
       simp only [offersOf, hview]
       exact ho
-    obtain ⟨r, hr, hrv⟩ := offer_row_loop_spec so s.offers_len pool key a xid hlen hrows hk _
-      0#usize rfl (by simp)
+    obtain ⟨r, hr, hrv⟩ := offer_row_spec so s.offers_len pool key a xid hlen hrows hk
     simp only [href, bind_ok]
-    rw [server.table.offer_row, hr, bind_ok]
+    rw [hr, bind_ok]
     cases r with
     | none => exact ⟨none, rfl, fun o ho => by cases ho⟩
     | some j =>
@@ -129,9 +99,9 @@ theorem entry_conflicts_spec (a : server.Params) (e : server.Stored) (b : server
     (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
     ∃ r, server.table.entry_conflicts a e b = ok r ∧
       (r = false → ∀ w, paramsOf b (oct e.code) = some w → entryOf a e = w) := by
-  unfold server.table.entry_conflicts server.table.param_of
-  rw [DhcpServerPicks.param_of_loop_spec b e.code hb _ 0#usize rfl (by simp)]
-  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
+  unfold server.table.entry_conflicts
+  rw [DhcpServerEffect.param_of_eq b e.code hb]
+  simp only [DhcpServerEffect.paramOf]
   have hcongr : (b.entries.val.take b.count.val).find? (fun x => oct x.code == oct e.code) =
       (b.entries.val.take b.count.val).find? (fun x => x.code == e.code) :=
     DhcpServerChoice.find?_congr _ _ _ (fun x _ => DhcpServerPicks.oct_beq x.code e.code)

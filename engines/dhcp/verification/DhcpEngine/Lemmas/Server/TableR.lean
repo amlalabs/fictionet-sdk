@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.Active
 import DhcpEngine.Effect.Server.Table.BindingFor
 import DhcpEngine.Effect.Server.Table.DeclinedRow
+import DhcpEngine.Effect.Server.Table.BoundElsewhere
+import DhcpEngine.Effect.Server.Table.InactiveRow
 
 /-! # The server's tables as the spec's database
 
@@ -419,16 +421,15 @@ theorem bound_to_other_spec (pools : List server.config.Pool) (hd : Distinct poo
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     server.table.bound_to_other b pool key a t =
       ok (live b t.val && (b.address == a) && !(keyAt pools b == scopedOf pools pool key)) := by
-  unfold server.table.bound_to_other
-  rw [active_spec, bind_ok]
-  cases hl : live b t.val with
-  | false => simp
-  | true =>
-    by_cases ha : b.address = a
-    · subst ha
-      simp [is_client_spec pools hd b pool key hbp hp hb hk]
-    · have hne : (b.address != a) = true := by simp [ha]
-      simp [hne, ha]
+  rw [DhcpServerEffect.bound_to_other_eq b pool key a t hb hk]
+  have hl : DhcpServerEffect.activeAt b t.val = live b t.val :=
+    DhcpServerEffect.ok_inj ((DhcpServerEffect.active_eq b t).symm.trans (active_spec b t))
+  have hc : DhcpServerEffect.isClientOf pool key b = (keyAt pools b == scopedOf pools pool key) :=
+    DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq b pool key hb hk).symm.trans
+      (is_client_spec pools hd b pool key hbp hp hb hk))
+  have hd' : decide (b.address = a) = (b.address == a) := by
+    by_cases h : b.address = a <;> simp [h]
+  simp only [DhcpServerEffect.boundToOtherOf, hl, hc, hd']
 
 theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct pools)
     (rows : Slice server.Binding) (len pool : Usize) (key : server.Key) (a : U32) (t : U64)
@@ -437,39 +438,15 @@ theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct po
     ∃ e, server.table.bound_elsewhere rows len pool key a t = ok e ∧
       (e = false → ∀ b ∈ rows.val.take len.val, live b t.val = true → b.address = a →
         keyAt pools b = scopedOf pools pool key) := by
-  unfold server.table.bound_elsewhere
-  obtain ⟨e, he, hno, _⟩ := any_loop
-    (fun b => live b t.val && (b.address == a) && !(keyAt pools b == scopedOf pools pool key))
-    rows.val len (server.table.bound_elsewhere_loop rows len pool key a t)
-    (by
-      intro i hi
-      have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-      cases hx : rows.val[i.val]? with
-      | none =>
-        rw [List.getElem?_eq_none_iff] at hx
-        omega
-      | some x =>
-        refine ⟨x, rfl, ?_⟩
-        have hm := hrows x (mem_take_of _ _ _ _ hi hx)
-        rw [server.table.bound_elsewhere_loop, ite_eq_left hlt]
-        simp only [index_of rows i x hx, bind_ok,
-          bound_to_other_spec pools hd x pool key a t hm.1 hp hm.2 hk])
-    (by
-      intro i hi
-      have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-      rw [server.table.bound_elsewhere_loop, ite_eq_right hnlt])
-    0#usize (Nat.zero_le _)
-  refine ⟨e, he, ?_⟩
+  refine ⟨_, DhcpServerEffect.bound_elsewhere_eq rows len pool key a t hlen
+    (fun b hb => (hrows b hb).2) hk, ?_⟩
   intro hef b hb hlive haddr
-  obtain ⟨k, hk', hkb⟩ := List.getElem_of_mem hb
-  rw [List.length_take] at hk'
-  have hkx : rows.val[k]? = some b := by
-    rw [← hkb, List.getElem_take]
-    exact List.getElem?_eq_getElem _
-  have := hno hef k b (Nat.zero_le _) (by omega) hkx
-  simp only [hlive, haddr, beq_self_eq_true, Bool.true_and, Bool.not_eq_eq_eq_not,
-    Bool.not_false, beq_iff_eq] at this
-  exact this
+  have hm := hrows b hb
+  have hno := List.any_eq_false.1 hef b hb
+  have hv := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b pool key a t hm.2 hk).symm.trans
+    (bound_to_other_spec pools hd b pool key a t hm.1 hp hm.2 hk))
+  rw [hv] at hno
+  simpa [hlive, haddr] using hno
 
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
     (hlen : len.val ≤ rows.val.length) :
@@ -483,23 +460,9 @@ theorem inactive_row_spec (rows : Slice server.Binding) (len : Usize) (t : U64)
     (hlen : len.val ≤ rows.val.length) :
     ∃ r, server.table.inactive_row rows len t = ok r ∧
       Found (fun b => !live b t.val) rows.val len.val 0 r := by
-  unfold server.table.inactive_row
-  apply search_loop (f := server.table.inactive_row_loop rows len t)
-  · intro i hi
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    cases hx : rows.val[i.val]? with
-    | none =>
-      rw [List.getElem?_eq_none_iff] at hx
-      omega
-    | some x =>
-      refine ⟨x, rfl, ?_⟩
-      rw [server.table.inactive_row_loop, ite_eq_left hlt]
-      simp only [index_of rows i x hx, bind_ok, active_spec]
-      cases live x t.val <;> rfl
-  · intro i hi
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    rw [server.table.inactive_row_loop, ite_eq_right hnlt]
-  · exact Nat.zero_le _
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.inactive_row_ok rows len t hlen
+  refine ⟨r, hr, found_of_firstAt hlen (hf.congr fun b _ => ?_)⟩
+  rw [DhcpServerEffect.ok_inj ((DhcpServerEffect.active_eq b t).symm.trans (active_spec b t))]
 
 /-! ## Letting go of a client's offers -/
 

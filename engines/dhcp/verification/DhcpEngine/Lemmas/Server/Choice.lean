@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.HostReq
+import DhcpEngine.Effect.Server.Table.ParamOf
 
 /-! # The parameter choice (`select::choice`, RFC 2131 section 4.3.1)
 
@@ -235,9 +236,9 @@ theorem cast8_val (x : U8) : (UScalar.cast .Usize x).val = x.val := by
 theorem stored_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.stored_pick prm code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs = binding.bind (fun b => b.params (oct code)) := by
-  unfold server.select.stored_pick server.table.param_of
-  rw [param_of_loop_spec prm code h.count _ 0#usize rfl (by simp), h.bind]
-  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
+  unfold server.select.stored_pick
+  rw [DhcpServerEffect.param_of_eq prm code h.count, h.bind]
+  simp only [DhcpServerEffect.paramOf]
   have hcongr : (prm.entries.val.take prm.count.val).find? (fun e => oct e.code == oct code) =
       (prm.entries.val.take prm.count.val).find? (fun e => e.code == code) :=
     find?_congr _ _ _ (fun e _ => oct_beq e.code code)

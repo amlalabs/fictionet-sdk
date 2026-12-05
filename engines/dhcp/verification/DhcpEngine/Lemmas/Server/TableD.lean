@@ -3,6 +3,7 @@ import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.Active
 import DhcpEngine.Effect.Server.Table.BindingFor
 import DhcpEngine.Effect.Server.Table.DeclinedRow
+import DhcpEngine.Effect.Server.Table.BoundElsewhere
 
 /-! # The server's tables as the spec's database
 
@@ -200,59 +201,30 @@ def boundToOther (p : Usize) (key : server.Key) (a : U32) (now : Nat) (b : serve
 theorem bound_to_other_spec (b : server.Binding) (p : Usize) (key : server.Key) (a : U32)
     (n : U64) (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     server.table.bound_to_other b p key a n = ok (boundToOther p key a n.val b) := by
-  unfold server.table.bound_to_other boundToOther
-  rw [active_spec, bind_ok]
-  cases activeB b n.val with
-  | false => simp
-  | true =>
-    by_cases ha : b.address = a
-    · simp [ha, is_client_spec b p key hb hk]
-    · have hne : (b.address != a) = true := by simpa using ha
-      simp [hne, ha]
+  rw [DhcpServerEffect.bound_to_other_eq b p key a n hb hk]
+  have ha : DhcpServerEffect.activeAt b n.val = activeB b n.val :=
+    DhcpServerEffect.ok_inj ((DhcpServerEffect.active_eq b n).symm.trans (active_spec b n))
+  have hc : DhcpServerEffect.isClientOf p key b = clientB p key b :=
+    DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq b p key hb hk).symm.trans
+      (is_client_spec b p key hb hk))
+  simp only [DhcpServerEffect.boundToOtherOf, boundToOther, ha, hc]
 
-theorem bound_elsewhere_loop_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
+/-- `bound_elsewhere` finds no row: none of the first `len` rows is a live
+lease of `a` to another client. -/
+theorem bound_elsewhere_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
     (key : server.Key) (a : U32) (n : U64) (hlen : len.val ≤ rows.val.length)
     (hrows : ∀ b ∈ rows.val.take len.val, b.key.length.val ≤ 255)
     (hk : key.length.val ≤ 255) :
-    ∀ k (i : Usize), len.val - i.val = k → i.val ≤ len.val →
-      ∃ v, server.table.bound_elsewhere_loop rows len p key a n i = ok v ∧
-        (v = false → ∀ b ∈ (rows.val.take len.val).drop i.val,
-          boundToOther p key a n.val b = false) := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hk' hi
-    refine ⟨false, ?_, fun _ b hb => ?_⟩
-    · rw [server.table.bound_elsewhere_loop]
-      have : ¬ (i < len) := by show ¬ (i.val < len.val); omega
-      simp only [this, ↓reduceIte]
-    · rw [List.drop_eq_nil_of_le (by simp; omega)] at hb
-      simp at hb
-  | succ k ih =>
-    intro i hk' hi
-    have hlt : i.val < len.val := by omega
-    have hilt : i < len := hlt
-    have hrl : i.val < rows.val.length := by omega
-    have htl : i.val < (rows.val.take len.val).length := by simp; omega
-    obtain ⟨b, hb, hbv⟩ := Library.ok_of_spec (Slice.index_usize_spec rows i hrl)
-    have hdrop : (rows.val.take len.val).drop i.val =
-        rows.val[i.val] :: (rows.val.take len.val).drop (i.val + 1) := by
-      rw [List.drop_eq_getElem_cons htl, List.getElem_take]
-    have hbk : b.key.length.val ≤ 255 := by
-      rw [hbv]
-      exact hrows _ (getElem_mem_take _ _ _ hlt hrl)
-    rw [server.table.bound_elsewhere_loop]
-    simp only [hilt, ↓reduceIte, hb, bind_ok, bound_to_other_spec b p key a n hbk hk]
-    cases hc : boundToOther p key a n.val b with
-    | true => exact ⟨true, by simp, by simp⟩
-    | false =>
-      obtain ⟨i2, hi2, hi2v⟩ := add_one i len hlt
-      obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
-      refine ⟨r, by simp [hi2, hr], fun hn b' hb' => ?_⟩
-      rw [hdrop, ← hbv, List.mem_cons] at hb'
-      rcases hb' with rfl | hb'
-      · exact hc
-      · exact hrv hn b' (by rw [hi2v]; exact hb')
+    ∃ v, server.table.bound_elsewhere rows len p key a n = ok v ∧
+      (v = false → ∀ b ∈ rows.val.take len.val, boundToOther p key a n.val b = false) := by
+  refine ⟨_, DhcpServerEffect.bound_elsewhere_eq rows len p key a n hlen hrows hk,
+    fun hv b hb => ?_⟩
+  have hno := List.any_eq_false.1 hv b hb
+  have hbk := hrows b hb
+  have he := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b p key a n hbk hk).symm.trans
+    (bound_to_other_spec b p key a n hbk hk))
+  rw [he] at hno
+  simpa using hno
 
 /-! ## The tables of a server -/
 
@@ -315,9 +287,9 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
       intro b hb
       rw [Slice.len_val, List.take_length] at hb
       exact hrk b hb
-    obtain ⟨v, hv, hvv⟩ := bound_elsewhere_loop_spec t.bindings (Slice.len t.bindings) p key a q
-      (by rw [Slice.len_val]) hrk' hk _ 0#usize rfl (by simp)
-    refine ⟨decide (¬ v = true), by simp [hr, hq, server.table.bound_elsewhere, hv],
+    obtain ⟨v, hv, hvv⟩ := bound_elsewhere_spec t.bindings (Slice.len t.bindings) p key a q
+      (by rw [Slice.len_val]) hrk' hk
+    refine ⟨decide (¬ v = true), by simp [hr, hq, hv],
       fun hnv => ⟨hnd, fun b hb => ?_⟩⟩
     have := hvv (by simpa using hnv) b (by simpa using hb)
     rw [hqv] at this

@@ -2,6 +2,7 @@ import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Config.Leased
 import DhcpEngine.Effect.Server.Config.PoolAddresses
+import DhcpEngine.Effect.Server.Table.OutsideRows
 
 /-! # Counting declined rows
 
@@ -168,10 +169,6 @@ private theorem index_pool (pools : Slice server.config.Pool) (i : Usize)
     (h : i.val < pools.val.length) : Slice.index_usize pools i = ok (pools.val[i.val]'h) := by
   simp [Slice.index_usize, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
 
-private theorem index_row (rows : Slice server.Declined) (i : Usize)
-    (h : i.val < rows.val.length) : Slice.index_usize rows i = ok (rows.val[i.val]'h) := by
-  simp [Slice.index_usize, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
-
 theorem leasedBy_decide (p : server.config.Pool) (a : U32) :
     decide (leasedBy p (ip a)) = (decide (p.first ≤ a) && decide (a ≤ p.last)) := by
   rw [Bool.eq_iff_iff, decide_eq_true_iff, Bool.and_eq_true, decide_eq_true_iff,
@@ -192,64 +189,17 @@ theorem leased_spec (pools : Slice server.config.Pool) (a : U32) :
     server.config.leased pools a = ok (!outside pools.val (ip a)) := by
   rw [leased_eq, outside_eq, Bool.not_not]
 
-theorem outside_rows_loop_spec (rows : Slice server.Declined) (len : Usize)
-    (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
-    ∀ k (count i : Usize), len.val - i.val = k → i.val ≤ len.val → count.val ≤ i.val →
-      ∃ r : Usize, server.table.outside_rows_loop rows len pools count i = ok r ∧
-        r.val = count.val + ((rows.val.take len.val).drop i.val).countP
-          (fun d => outside pools.val (ip d.address)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro count i hk hi hc
-    rw [server.table.outside_rows_loop]
-    have hnot : ¬ (i < len) := by
-      simp only [not_lt]
-      scalar_tac
-    simp only [hnot, ↓reduceIte]
-    refine ⟨count, rfl, ?_⟩
-    rw [List.drop_eq_nil_of_le (by simp; omega)]
-    simp
-  | succ k ih =>
-    intro count i hk hi hc
-    have hlt : i.val < len.val := by omega
-    have hlt_u : i < len := by scalar_tac
-    rw [server.table.outside_rows_loop]
-    simp only [hlt_u, ↓reduceIte]
-    rw [index_row rows i (by omega), bind_ok, leased_spec, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
-    have hdrop : (rows.val.take len.val).drop i.val =
-        rows.val[i.val] :: (rows.val.take len.val).drop (i.val + 1) := by
-      rw [List.drop_eq_getElem_cons (by simp; omega)]
-      simp
-    rw [hdrop, List.countP_cons]
-    cases ho : outside pools.val (ip rows.val[i.val].address)
-    · simp only [Bool.not_false, ↓reduceIte, bind_ok]
-      rw [hi2, bind_ok]
-      obtain ⟨r, hr, hrv⟩ := ih count i2 (by omega) (by omega) (by omega)
-      refine ⟨r, hr, ?_⟩
-      rw [hrv, hi2v']
-      simp
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨c2, hc2, hc2v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := count) (y := 1#usize) (by have := rows.property; scalar_tac))
-      have hc2v' : c2.val = count.val + 1 := by simpa using hc2v
-      rw [hc2, bind_ok, hi2, bind_ok]
-      obtain ⟨r, hr, hrv⟩ := ih c2 i2 (by omega) (by omega) (by omega)
-      refine ⟨r, hr, ?_⟩
-      rw [hrv, hi2v', hc2v']
-      omega
-
 /-- `table::outside_rows`: the first `len` rows outside every pool. -/
 theorem outside_rows_spec (rows : Slice server.Declined) (len : Usize)
     (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
     ∃ r : Usize, server.table.outside_rows rows len pools = ok r ∧
       r.val = (rows.val.take len.val).countP (fun d => outside pools.val (ip d.address)) := by
-  obtain ⟨r, hr, hrv⟩ := outside_rows_loop_spec rows len pools hlen _ 0#usize 0#usize rfl
-    (by simp) (by simp)
-  exact ⟨r, hr, by simpa using hrv⟩
+  obtain ⟨r, hr, hrv⟩ := DhcpServerEffect.outside_rows_eq rows len pools hlen
+  refine ⟨r, hr, ?_⟩
+  rw [hrv]
+  congr 1
+  funext d
+  rw [outside_eq]
 
 /-- The first `len` rows hold no row of `a` when `declined_row` finds none. -/
 theorem none_of_first {rows : List server.Declined} {len : Nat} {a : U32}

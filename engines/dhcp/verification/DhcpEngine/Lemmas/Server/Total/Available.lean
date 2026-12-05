@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Discover.Helpers
 import DhcpEngine.Lemmas.Server.Total.Grant
+import DhcpEngine.Effect.Server.Table.OfferedElsewhere
 
 /-! # A DHCPDISCOVER never panics
 
@@ -18,50 +19,6 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD 
 namespace DhcpServerTotalDiscover
 
 variable {M B O D J : Type} (inst : server.Memory M B O D J)
-
-theorem held_for_other_total (o : server.Offer) (now : U64) (p : Usize) (key : server.Key)
-    (a : U32) (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    ∃ b, server.table.held_for_other o now p key a = ok b := by
-  unfold server.table.held_for_other
-  split
-  · exact ⟨_, rfl⟩
-  split
-  · exact ⟨_, rfl⟩
-  split
-  · exact ⟨_, rfl⟩
-  rw [same_key_spec o.key key ho hk, bind_ok]
-  exact ⟨_, rfl⟩
-
-theorem offered_elsewhere_loop_total (rows : Slice server.Offer) (len : Usize) (now : U64)
-    (p : Usize) (key : server.Key) (a : U32) (hlen : len.val ≤ rows.val.length)
-    (hrows : ∀ o ∈ rows.val.take len.val, o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      ∃ b, server.table.offered_elsewhere_loop rows len now p key a i = ok b := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn
-    rw [server.table.offered_elsewhere_loop]
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    simp only [hnlt, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  | succ k ih =>
-    intro i hn
-    rw [server.table.offered_elsewhere_loop]
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 (by omega)
-    have hil : i.val < rows.val.length := by omega
-    simp only [hlt, ↓reduceIte, DhcpEncode.slice_idx rows i hil, bind_ok]
-    have hmem : rows.val[i.val] ∈ rows.val.take len.val :=
-      List.mem_iff_getElem.2 ⟨i.val, by simp; omega, by simp⟩
-    obtain ⟨b, hb⟩ := held_for_other_total _ now p key a (hrows _ hmem) hk
-    rw [hb, bind_ok]
-    split
-    · exact ⟨_, rfl⟩
-    · have hmax : rows.val.length ≤ Usize.max := rows.property
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      rw [hi1, bind_ok]
-      exact ih i1 (by simp at hi1v; omega)
 
 /-- What the tables of an invariant state give the scans: every key fits. -/
 structure TablesOk (t : server.receive.Tables) : Prop where
@@ -82,9 +39,8 @@ theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p 
   obtain ⟨v, hv, -⟩ := may_give_tables_spec t p key hk ht.bindings a
   rw [hv, bind_ok]
   split
-  · obtain ⟨b, hb⟩ := offered_elsewhere_loop_total t.offers (Slice.len t.offers) t.now_ms p key a
-      (by simp) (by simpa using ht.offers) hk _ 0#usize rfl
-    simp only [server.table.offered_elsewhere, hb, bind_ok]
+  · simp only [DhcpServerEffect.offered_elsewhere_eq t.offers (Slice.len t.offers) t.now_ms p key a
+      (by simp) (by simpa using ht.offers) hk, bind_ok]
     exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
