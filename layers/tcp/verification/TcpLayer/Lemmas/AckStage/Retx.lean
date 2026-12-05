@@ -54,20 +54,23 @@ def LostP (x : conn.Conn B E) : Prop :=
   x.incarnation.resend = .Lost → x.congestion.recovery = .Fast
 
 /-- `HighRxt`, the resend owed and the recovery state kept. -/
-def RK (x d : conn.Conn B E) : Prop :=
-  d.send_cold.rxt = x.send_cold.rxt ∧ d.incarnation.resend = x.incarnation.resend ∧
-    d.congestion.recovery = x.congestion.recovery
+structure RK (x d : conn.Conn B E) : Prop where
+  rxt_kept : d.send_cold.rxt = x.send_cold.rxt
+  resend_kept : d.incarnation.resend = x.incarnation.resend
+  recovery_kept : d.congestion.recovery = x.congestion.recovery
 
-theorem RK.refl (x : conn.Conn B E) : RK x x := ⟨rfl, rfl, rfl⟩
+theorem RK.refl (x : conn.Conn B E) : RK x x := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
 
 theorem RK.trans {x y z : conn.Conn B E} (h1 : RK x y) (h2 : RK y z) : RK x z :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+  { rxt_kept := h2.rxt_kept.trans h1.rxt_kept
+    resend_kept := h2.resend_kept.trans h1.resend_kept
+    recovery_kept := h2.recovery_kept.trans h1.recovery_kept }
 
 theorem RK.lostP {x d : conn.Conn B E} (h : RK x d) (hx : LostP x) : LostP d := fun l => by
-  rw [h.2.2]; exact hx (by rw [← h.2.1]; exact l)
+  rw [h.recovery_kept]; exact hx (by rw [← h.resend_kept]; exact l)
 
 theorem Keeps.rk {x d : conn.Conn B E} (h : Keeps x d) : RK x d :=
-  ⟨by rw [h.cold], h.resend, by rw [h.cong]⟩
+  { rxt_kept := by rw [h.cold], resend_kept := h.resend, recovery_kept := by rw [h.cong] }
 
 section Steps
 variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -76,18 +79,18 @@ variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slic
 theorem refresh_rk (x d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : RK x d := by
   obtain ⟨m, rfl, -⟩ := refresh_gate iR iM eR eM x d h
-  exact ⟨rfl, rfl, rfl⟩
+  exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
 
 theorem ep_round_ack_rk (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) : RK x d := by
   obtain ⟨cnt, rfl, -⟩ := ep_round_ack_gate iR iM eR eM x d ack h
-  exact ⟨rfl, rfl, rfl⟩
+  exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
 
 theorem clear_limited_rk (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : RK x d := by
   unfold conn.Conn.clear_limited_transmit at h
   simp only [lift, bind_ok] at h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
+  split at h <;> (rw [← ok_inj h]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
 
 theorem sack_recovery_rxt (x d : conn.Conn B E)
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) :
@@ -119,7 +122,7 @@ theorem recovery_acked_retx (x d : conn.Conn B E)
 theorem finish_rk (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d) : RK x d := by
   obtain ⟨endEst, rfl, -⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM x d ack h
-  exact ⟨rfl, rfl, rfl⟩
+  exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
 
 /-- `recovery_ack`, the hot path's ACK of new data in fast recovery. -/
 theorem recovery_ack_retx (y d : conn.Conn B E) (acked ack : U64)
@@ -131,13 +134,14 @@ theorem recovery_ack_retx (y d : conn.Conn B E) (acked ack : U64)
   obtain ⟨c, hc, h⟩ := bind_ok_inv h
   obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
   obtain ⟨a1, -, a3⟩ := recovery_acked_retx iR iM eR eM _ d1 hd1
-  have r1 : d1.send_cold.rxt = y.send_cold.rxt := a1.trans k1.1
+  have r1 : d1.send_cold.rxt = y.send_cold.rxt := a1.trans k1.rxt_kept
   by_cases over : ack > y.incarnation.congestion.recover
   · simp only [over, ↓reduceIte] at h
     obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
     have k2 := finish_rk iR iM eR eM d1 fin ack hfin
     have k3 := refresh_rk iR iM eR eM fin d h
-    exact ⟨(k2.trans k3).1.trans r1, (k2.trans k3).lostP a3⟩
+    have kept := k2.trans k3
+    exact ⟨kept.rxt_kept.trans r1, kept.lostP a3⟩
   · simp only [over, ↓reduceIte] at h
     obtain rfl := (ok_inj h).symm
     exact ⟨r1, a3⟩
@@ -155,8 +159,10 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : RK y x1 := by
-    obtain ⟨p, q, r⟩ := Keeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
-    exact kc.trans ⟨p, q, r⟩
+    have kept := Keeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
+    exact kc.trans {
+      rxt_kept := kept.rxt_kept, resend_kept := kept.resend_kept
+      recovery_kept := kept.recovery_kept }
   obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
   have hr : r1 = x1.incarnation.congestion.recovery ∧
       (wf = true ↔ x1.incarnation.congestion.recovery = .Fast) := by
@@ -168,9 +174,13 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨x3, hx3, h⟩ := bind_ok_inv h
   have k3 : RK x1 x3 := by
     split at hx3
-    · obtain ⟨p, q, r⟩ := ep_round_ack_rk iR iM eR eM _ x3 ack hx3
-      exact ⟨p, q, r⟩
-    · rw [← ok_inj hx3]; exact ⟨rfl, rfl, rfl⟩
+    · have kept := ep_round_ack_rk iR iM eR eM _ x3 ack hx3
+      exact {
+        rxt_kept := kept.rxt_kept
+        resend_kept := kept.resend_kept
+        recovery_kept := kept.recovery_kept
+      }
+    · rw [← ok_inj hx3]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
   obtain ⟨x4, hx4, h⟩ := bind_ok_inv h
   -- after the congestion update: `HighRxt` kept; in fast recovery `LostP` outright, else the
   -- resend kept
@@ -208,21 +218,25 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨x5, hx5, h⟩ := bind_ok_inv h
   have k5 : RK x4 x5 := by
     split at hx5
-    · obtain ⟨p, q, r⟩ := finish_rk iR iM eR eM x4 x5 ack hx5
-      exact ⟨p, q, r⟩
+    · have kept := finish_rk iR iM eR eM x4 x5 ack hx5
+      exact {
+        rxt_kept := kept.rxt_kept
+        resend_kept := kept.resend_kept
+        recovery_kept := kept.recovery_kept
+      }
     · obtain ⟨_, _, hx5⟩ := bind_ok_inv hx5
       rw [← ok_inj hx5]
-      exact ⟨rfl, rfl, rfl⟩
+      exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
   have k6 := refresh_rk iR iM eR eM x5 d h
   have k56 := k5.trans k6
-  refine ⟨k56.1.trans (s4rxt.trans (k3.1.trans k1.1)), fun hy => ?_⟩
+  refine ⟨k56.rxt_kept.trans (s4rxt.trans (k3.rxt_kept.trans k1.rxt_kept)), fun hy => ?_⟩
   cases wf
   · -- outside fast recovery: the resend is the old one, which is not `Lost`
     have yNot : y.congestion.recovery ≠ .Fast := fun f =>
-      absurd (hwf.mpr ((k1.2.2).trans f)) (by simp)
+      absurd (hwf.mpr ((k1.recovery_kept).trans f)) (by simp)
     intro l
-    have l4 : x4.incarnation.resend = .Lost := by rw [← k56.2.1]; exact l
-    rw [s4keep rfl, k3.2.1, k1.2.1] at l4
+    have l4 : x4.incarnation.resend = .Lost := by rw [← k56.resend_kept]; exact l
+    rw [s4keep rfl, k3.resend_kept, k1.resend_kept] at l4
     exact absurd (hy l4) yNot
   · exact k56.lostP (s4fast rfl)
 
@@ -244,8 +258,8 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
   have ky : RK x y := by
     split at hy
     · obtain ⟨-, a2, a3, a4, -⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
-      exact ⟨by rw [a3], a2, by rw [a4]⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl⟩
+      exact { rxt_kept := by rw [a3], resend_kept := a2, recovery_kept := by rw [a4] }
+    · rw [← ok_inj hy]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have s1 : x1.send_cold.rxt = y.send_cold.rxt ∧ (LostP y → LostP x1) := by
     split at hx1
@@ -263,42 +277,58 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx1
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]
-        refine ⟨k2.1, fun hy l => ?_⟩
-        have l2 : y.incarnation.resend = .Lost := by rw [← k2.2.1]; exact l
-        exact absurd (hb.mpr (k2.2.2.trans (hy l2))) (by simp)
+        refine ⟨k2.rxt_kept, fun hy l => ?_⟩
+        have l2 : y.incarnation.resend = .Lost := by rw [← k2.resend_kept]; exact l
+        exact absurd (hb.mpr (k2.recovery_kept.trans (hy l2))) (by simp)
       · obtain ⟨a1, a2⟩ := recovery_ack_retx iR iM eR eM _ x1 _ ack hx1
-        exact ⟨a1.trans k2.1, fun _ => a2⟩
+        exact ⟨a1.trans k2.rxt_kept, fun _ => a2⟩
   obtain ⟨s1rxt, s1lost⟩ := s1
   have tail : RK x1 d := by
     split at h
     · split at h
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
-        obtain ⟨p, q, r⟩ := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact ⟨p, q, r⟩
+        have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+        exact {
+          rxt_kept := kept.rxt_kept
+          resend_kept := kept.resend_kept
+          recovery_kept := kept.recovery_kept
+        }
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
             rw [← ok_inj h]
-            obtain ⟨p, q, r⟩ := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-            exact ⟨p, q, r⟩
-          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+            have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+            exact {
+              rxt_kept := kept.rxt_kept
+              resend_kept := kept.resend_kept
+              recovery_kept := kept.recovery_kept
+            }
+          · rw [← ok_inj h]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
         · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
-          obtain ⟨p, q, r⟩ := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-          exact ⟨p, q, r⟩
+          have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+          exact {
+            rxt_kept := kept.rxt_kept
+            resend_kept := kept.resend_kept
+            recovery_kept := kept.recovery_kept
+          }
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
       have k2 : RK x1 x2 := by
         split at hx2 <;> (try split at hx2) <;> (try split at hx2) <;> (try split at hx2) <;>
           first
-          | (rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl⟩)
-          | (obtain ⟨p, q, r⟩ := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-             exact ⟨p, q, r⟩)
+          | (rw [← ok_inj hx2]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
+          | (have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+             exact {
+               rxt_kept := kept.rxt_kept
+               resend_kept := kept.resend_kept
+               recovery_kept := kept.recovery_kept
+             })
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact k2.trans ⟨rfl, rfl, rfl⟩)
-  exact ⟨tail.1.trans (s1rxt.trans ky.1), fun hx => tail.lostP (s1lost (ky.lostP hx))⟩
+      split at h <;> (rw [← ok_inj h]; exact k2.trans { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
+  exact ⟨tail.rxt_kept.trans (s1rxt.trans ky.rxt_kept), fun hx => tail.lostP (s1lost (ky.lostP hx))⟩
 
 /-- `duplicate`, a duplicate ACK: `HighRxt` kept unless the row was not in fast recovery (a new
 fast retransmit writes it), and a `Lost` resend still only in fast recovery. -/
@@ -318,11 +348,11 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have k1 : RK x s1 ∧ s1.congestion = x.congestion := by
     cases fast <;> simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-    · rw [← ok_inj hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · rw [← ok_inj hs1]; exact ⟨{ rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, rfl⟩
     · obtain ⟨cnt, rfl, -⟩ := ep_round_check_gate iR iM eR eM _ s1 false hs1
-      exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨{ rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, rfl⟩
   obtain ⟨k1, s1cong⟩ := k1
-  have s1rec : s1.congestion.recovery = x.congestion.recovery := k1.2.2
+  have s1rec : s1.congestion.recovery = x.congestion.recovery := k1.recovery_kept
   split at h
   · obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
     have hrb' : r1 = s1.incarnation.congestion.repair := by
@@ -334,10 +364,10 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     · simp only [both, ↓reduceIte] at h
       have ff : fast = true := by simp only [Bool.and_eq_true] at both; exact both.1
       obtain ⟨a1, a2⟩ := sack_recovery_rxt iR iM eR eM _ d h
-      exact ⟨Or.inl (a1.trans k1.1), fun _ _ => a2.trans (s1rec.trans (hfa.mp ff))⟩
+      exact ⟨Or.inl (a1.trans k1.rxt_kept), fun _ _ => a2.trans (s1rec.trans (hfa.mp ff))⟩
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
-      exact ⟨Or.inl k1.1, k1.lostP⟩
+      exact ⟨Or.inl k1.rxt_kept, k1.lostP⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
     have hr' : r1 = s1.incarnation.congestion.recovery ∧
@@ -487,7 +517,7 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     · by_cases xf : x.congestion.recovery = .Fast
       · left
         have rnf := resFast (s1rec.trans xf)
-        rw [frxt, eq3 rnf, rxt2, k1.1]
+        rw [frxt, eq3 rnf, rxt2, k1.rxt_kept]
       · exact Or.inr xf
     · by_cases xf : x.congestion.recovery = .Fast
       · have rnf := resFast (s1rec.trans xf)
@@ -503,7 +533,7 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         · have s3 := eq3 rf
           have nf3 : self3.congestion.recovery ≠ .Fast := by
             rw [s3, cg2, hc2', resKeep rf, s1rec]; exact xf
-          rw [fsame nf3, s3, r2e, k1.2.1] at l
+          rw [fsame nf3, s3, r2e, k1.resend_kept] at l
           exact absurd (hx l) xf
 
 end Steps
@@ -552,11 +582,11 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have pIss := facts.prepared_iss
   have rIw := facts.row_initial_bit
   have kp : RK before prepared :=
-    ⟨by rw [pCold], pRes, frame.2.2.1⟩
+    { rxt_kept := by rw [pCold], resend_kept := pRes, recovery_kept := frame.2.2.1 }
   have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
   have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
   have kr : RK selected row :=
-    ⟨by rw [rCold], rRes, by rw [rowCong]⟩
+    { rxt_kept := by rw [rCold], resend_kept := rRes, recovery_kept := by rw [rowCong] }
   have rowRecover : row.congestion.recover = selected.congestion.recover := by rw [rowCong]
   -- the step to `acked`
   have ka : (acked.send_cold.rxt = prepared.send_cold.rxt ∨
@@ -583,8 +613,8 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   · rcases outcome with same | entryFacts
     · subst same
       rcases aRxt with e | nf
-      · exact Or.inl (kr.1.trans (e.trans kp.1))
-      · exact Or.inr (Or.inl (fun f => nf (kp.2.2.trans f)))
+      · exact Or.inl (kr.rxt_kept.trans (e.trans kp.rxt_kept))
+      · exact Or.inr (Or.inl (fun f => nf (kp.recovery_kept.trans f)))
     · have none := entryFacts.recovery.idle
       have guard := entryFacts.recovery.guard
       have flight := entryFacts.recovery.flight
@@ -605,7 +635,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · omega
           · exact unaPos
         omega
-      · exact Or.inr (Or.inl (fun f => nf (kp.2.2.trans f)))
+      · exact Or.inr (Or.inl (fun f => nf (kp.recovery_kept.trans f)))
   · rcases outcome with same | entryFacts
     · subst same; exact aLost (kp.lostP hb)
     · have first := entryFacts.recovery.first_owed
