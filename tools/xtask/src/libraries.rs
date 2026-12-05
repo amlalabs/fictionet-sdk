@@ -16,6 +16,40 @@ const METADATA: &str = ".lake/build/libraries.json";
 /// Where the `executables` target writes the programs, below the root.
 const EXECUTABLES: &str = ".lake/build/executables.json";
 
+/// A library's fragile-proof lint switch.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Switch {
+    /// Its refused sites are counted, not errors.
+    #[default]
+    Off,
+    /// `weak.fragile.enabled`: its refused sites but the strict ones are
+    /// errors.
+    On,
+    /// `weak.fragile.strict` too: every refused site is an error.
+    Strict,
+}
+
+impl Switch {
+    /// Whether a refused site, strict or not, is an error under it.
+    pub const fn refuses(self, strict: bool) -> bool {
+        match self {
+            Self::Off => false,
+            Self::On => !strict,
+            Self::Strict => true,
+        }
+    }
+
+    /// Its name, as the lakefile writes it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Strict => "strict",
+        }
+    }
+}
+
 /// One `lean_lib` of the package.
 #[derive(Debug, Deserialize)]
 pub struct Library {
@@ -31,6 +65,12 @@ pub struct Library {
     pub default: bool,
     /// Whether it loads the lint plugin (`FragileLint`).
     pub lint: bool,
+    /// Which of the fragile-proof lint's refused sites fail its build.
+    #[serde(default)]
+    pub switch: Switch,
+    /// The Lean options it builds with, as `lean` arguments (`-Dname=value`).
+    #[serde(default)]
+    pub options: Vec<String>,
 }
 
 /// One `lean_exe` of the package: a program, such as a table generator.

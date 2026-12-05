@@ -14,7 +14,9 @@ The rules (the generated libraries do not load the plugin):
   a hypothesis read, or a goal built, by position in more than 4 slots across
   a chain of smaller pieces;
 - `unfold`: `unfold`, `delta`, a `simp` lemma or a `rw` rule naming a
-  translated function, outside an `Effect/` folder;
+  translated function, outside an `Effect/` folder; and (shape `rfl`) `rfl`,
+  `Eq.refl`, `decide` or `eq_refl` closing a goal that names one, which
+  unfolds it by evaluation;
 - `loop`: an Aeneas loop (`*_loop`) named outside an `Effect/` folder;
 - `literal`: a structure instance with no `with` source, or an anonymous
   constructor, of a native record;
@@ -26,6 +28,10 @@ The rules (the generated libraries do not load the plugin):
   `unlock_limits`, or a tactic configuration setting `maxSteps`. Unlike the
   other rules it is always on (`FragileLint.lean`);
 - `step-import` and `length` are module checks (`FragileLint.Module`).
+
+The sites of the rules added after packages had switched the lint on (the
+chain sites of `slots` and the `rfl` sites of `unfold`) are `strict`: they are
+errors only where `fragile.strict` is set too (`FragileLint.lean`).
 
 The inventory also lists the sites under the limits (every projection chain,
 every constructor and tuple of 2 or more slots, every conjunction of 2 or
@@ -51,6 +57,9 @@ structure Site where
   size : Nat := 0
   refused : Bool
   message : String := ""
+  /-- A site of a rule added after packages switched the lint on: an error
+  only where `fragile.strict` is set. -/
+  strict : Bool := false
   deriving Inhabited
 
 /-- Whether module `mod` lives in a folder named `dir` of its package (its
@@ -106,6 +115,27 @@ def declsOf (env : Environment) (ns : Name) (stx : Syntax) : Array (Name × Synt
 def site (rule shape : String) (ref : Syntax) (name : Name) (size : Nat) (refused : Bool)
     (message : String) : Site :=
   { rule, shape, ref, name, size, refused, message }
+
+/-- The terms and tactics that close a goal by evaluation, and the goal each
+closes: `rfl`, `Eq.refl x`, `Iff.rfl`, `HEq.rfl` (by the term's type), and
+the tactics `rfl`, `decide`, `eq_refl` (by the goal before them). -/
+partial def evaluations (ix : Index) (stx : Syntax) : StateT (Array (Syntax × Expr)) IO Unit := do
+  let k := stx.getKind
+  if k == `Lean.Parser.Tactic.tacticRfl || k == `Lean.Parser.Tactic.decide ||
+      k == `Lean.Parser.Tactic.eqRefl then
+    if let some t := tacticAt? ix stx then
+      if let some g := t.before.head? then
+        if let some ty := goalType? t.mctxBefore g then modify (·.push (stx, ty))
+    return
+  let term? : Option Syntax :=
+    if stx.isIdent then some stx
+    else if k == `Lean.Parser.Term.app && stx[0].isIdent then some stx[0]
+    else none
+  if let some id := term? then
+    if let some e := exprAt? ix id then
+      if [``rfl, ``Eq.refl, ``Iff.rfl, ``HEq.rfl].contains (e.getAppFn.constName?.getD .anonymous) then
+        if let some ty ← typeAt? ix stx then modify (·.push (stx, ty))
+  for a in stx.getArgs do evaluations ix a
 
 /-- `" of T"`, or nothing when the type was not resolved. -/
 def ofType (word : String) (ty : Name) : String :=
@@ -166,9 +196,16 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
     if generatedConst env n then
       out := out.push <| site "uses" "name" id n 0 false ""
+  -- Evaluation: `rfl` or `decide` closing a goal that names a translated function.
+  let (_, evals) ← (evaluations ix stx).run #[]
+  for (s, ty) in evals do
+    if let some f := ty.find? (fun e => e.isConst && translatedFunction env e.constName!) then
+      let n := f.constName!
+      let msg := s!"fragile proof (unfold): the translated function {n} is unfolded (rfl) outside Effect/; use its @[step] effect lemma"
+      out := out.push { site "unfold" "rfl" s n 0 (!inEffect) msg with strict := true }
   -- Chains: one hypothesis read, or one goal built, by position in pieces.
   for ch in ← chains stx ix do
-    if ch.pieces.size < 2 then continue
+    if ch.pieces.size < 2 && !ch.bare then continue
     let n := ch.slots
     let (first, _, _) := ch.pieces[0]!
     let ty ← if ch.kind == "read" then
@@ -176,11 +213,12 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
       else typeHeadAt ix first
     let refused := n > maxSlots && !ch.pieces.any (·.2.2)
     let k := ch.pieces.size
-    out := out.push <| site "slots" ch.kind first ty n refused <|
-      if ch.kind == "read" then
-        s!"fragile proof (slots): a hypothesis read by position in {n} slots across {k} patterns and projections (more than {maxSlots}){ofType "of" ty}; read the fields by name"
+    let steps := if k == 1 then "1 step" else s!"{k} steps"
+    let msg := if ch.kind == "read" then
+        s!"fragile proof (slots): a hypothesis read by position in {n} slots in {steps} (more than {maxSlots}){ofType "of" ty}; read the fields by name"
       else
-        s!"fragile proof (slots): a goal built by position in {n} slots across {k} constructors (more than {maxSlots}){ofType "of" ty}; build it with named fields"
+        s!"fragile proof (slots): a goal built by position in {n} slots in {steps} (more than {maxSlots}){ofType "of" ty}; build it with named fields"
+    out := out.push { site "slots" ch.kind first ty n refused msg with strict := true }
   -- Conjunctions: the declarations of the command.
   for (decl, id) in declsOf env (← getCurrNamespace) stx do
     let sites ← liftTermElabM <| try conjSites decl id catch _ => pure #[]

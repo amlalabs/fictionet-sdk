@@ -62,8 +62,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         Some("sites") => {
             let mut out = None;
             let mut against = None;
-            let mut jobs =
-                thread::available_parallelism().map_or(4, |n| (usize::from(n) / 2).max(1));
+            let mut jobs = default_jobs();
             while let Some(argument) = arguments.next().transpose()? {
                 let mut value = |flag: &str| {
                     arguments
@@ -106,6 +105,10 @@ struct Site {
     name: String,
     decl: String,
     refused: bool,
+    /// A site of a rule added after packages switched the lint on: an
+    /// error only where `weak.fragile.strict` is on too.
+    #[serde(default)]
+    strict: bool,
 }
 
 /// One module to run the lint on.
@@ -113,6 +116,9 @@ struct Job {
     library: String,
     dir: PathBuf,
     file: PathBuf,
+    /// The library's Lean options (`-Dname=value`), so each module
+    /// elaborates as `lake build` elaborates it.
+    options: Vec<String>,
 }
 
 /// Runs `lake` with `arguments` in `dir`, failing with its output if it fails.
@@ -305,6 +311,7 @@ fn work(root: &Path) -> io::Result<Vec<Job>> {
                 library: library.name.clone(),
                 dir: dir.clone(),
                 file: dir.join(path),
+                options: library.options.clone(),
             });
         }
     }
@@ -319,6 +326,7 @@ fn run_one(lean: &Runner, job: &Job, folder: &Path) -> Option<String> {
             .current_dir(&job.dir)
             .env("LEAN_PATH", &lean.lean_path)
             .arg(format!("--plugin={}", lean.plugin.display()))
+            .args(&job.options)
             .arg(format!("-Dweak.fragile.sites={}", folder.display()))
             .arg(format!("--root={}", job.dir.display()))
             .arg(&job.file)
@@ -424,8 +432,19 @@ fn gather(root: &Path, work: &[Job], raw: &Path) -> io::Result<(Vec<(String, Sit
     Ok((all, lines))
 }
 
-/// `cargo xtask lint sites`.
-fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Result<()> {
+/// What one run of the lint over the tree found.
+struct Inventory {
+    /// The modules it ran on.
+    modules: usize,
+    /// Every site, with its library.
+    all: Vec<(String, Site)>,
+    /// The modules that did not elaborate, with their first errors.
+    failed: Vec<String>,
+}
+
+/// Runs the lint over every built hand-written module, `jobs` at a time,
+/// and writes `sites.jsonl` and `failed.txt` to `out`.
+fn inventory(root: &Path, out: &Path, jobs: usize) -> io::Result<Inventory> {
     let plugin = plugin(root)?;
     let env_text = lake(root, &["env", "printenv", "LEAN_PATH", "LEAN_SYSROOT"])?;
     let mut env_lines = env_text.lines();
@@ -447,13 +466,32 @@ fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Res
     fs::remove_dir_all(&raw)?;
     fs::write(out.join("sites.jsonl"), lines)?;
     fs::write(out.join("failed.txt"), failed.concat())?;
+    Ok(Inventory {
+        modules: work.len(),
+        all,
+        failed,
+    })
+}
+
+/// The default number of modules linted at a time: half the processors.
+fn default_jobs() -> usize {
+    thread::available_parallelism().map_or(4, |n| (usize::from(n) / 2).max(1))
+}
+
+/// `cargo xtask lint sites`.
+fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Result<()> {
+    let Inventory {
+        modules,
+        all,
+        failed,
+    } = inventory(root, out, jobs)?;
     let counts = counts(&all);
     fs::write(out.join("counts.tsv"), &counts)?;
     let mut stdout = io::stdout().lock();
     writeln!(
         stdout,
         "{} modules, {} sites, {} refused, {} modules did not elaborate (failed.txt)\n{counts}",
-        work.len(),
+        modules,
         all.len(),
         all.iter().filter(|(_, s)| s.refused).count(),
         failed.len()
@@ -463,6 +501,76 @@ fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Res
         writeln!(stdout, "{report}")?;
     }
     Ok(())
+}
+
+/// `cargo xtask verify`'s `lint-sites` check: the lint over every built
+/// hand-written module (its sites in `out`), and to `log`, per library, the
+/// sites it refuses, its strict ones among them, whether its switch is on
+/// (`weak.fragile.enabled`, and `weak.fragile.strict`), and how many of them
+/// its switches make errors. It fails only on those: a library whose switch
+/// is off is counted, not failed. Its details: those counts per library.
+pub fn check(
+    root: &Path,
+    out: &Path,
+    log: &mut impl Write,
+) -> io::Result<(bool, Option<serde_json::Value>)> {
+    let libraries = crate::libraries::read(root)?;
+    fs::create_dir_all(out)?;
+    let Inventory {
+        modules,
+        all,
+        failed,
+    } = inventory(root, out, default_jobs())?;
+    // Library: refused, strict among them, errors.
+    let mut rows: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
+    for library in libraries
+        .iter()
+        .filter(|library| library.lint && library.default)
+    {
+        rows.insert(&library.name, (0, 0, 0));
+    }
+    for (name, site) in &all {
+        if !site.refused {
+            continue;
+        }
+        let library = libraries.iter().find(|library| &library.name == name);
+        let error = library.is_some_and(|l| l.switch.refuses(site.strict)) || site.rule == "limit";
+        let row = rows.entry(name).or_default();
+        row.0 += 1;
+        row.1 += usize::from(site.strict);
+        row.2 += usize::from(error);
+    }
+    writeln!(
+        log,
+        "{modules} modules, {} sites, {} modules did not elaborate (in {})",
+        all.len(),
+        failed.len(),
+        out.join("failed.txt").display()
+    )?;
+    writeln!(log, "library\tswitch\trefused\tstrict\terrors")?;
+    let mut details = serde_json::Map::new();
+    let mut errors = 0;
+    for (name, (refused, strict, error)) in &rows {
+        let switch = libraries
+            .iter()
+            .find(|library| &library.name == name)
+            .map_or("off", |library| library.switch.name());
+        writeln!(log, "{name}\t{switch}\t{refused}\t{strict}\t{error}")?;
+        errors += error;
+        details.insert(
+            (*name).to_owned(),
+            serde_json::json!({"switch": switch, "refused": refused, "strict": strict, "errors": error}),
+        );
+    }
+    writeln!(log, "{}", counts(&all))?;
+    if errors > 0 {
+        writeln!(
+            log,
+            "error: {errors} refused sites in libraries whose lint switch is on; the sites are in {}",
+            out.join("sites.jsonl").display()
+        )?;
+    }
+    Ok((errors == 0, Some(serde_json::Value::Object(details))))
 }
 
 /// The counts table: per library, the refused sites of each rule, then the

@@ -18,4 +18,3 @@ theorem four_of (ha : a) (hb : b) (hc : c) (hd : d) : Four a b c d := ⟨ha, hb,
 
 def moved (p : FictionetLintTest.Pair) : FictionetLintTest.Pair := { p with left := 3 }
 
-example : FictionetLintTest.double 2 = 4 := rfl

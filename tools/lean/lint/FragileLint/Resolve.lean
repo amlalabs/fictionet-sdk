@@ -10,6 +10,14 @@ open Lean Elab Meta
 
 namespace FragileLint
 
+/-- A tactic as the info trees recorded it: its goals and metavariable
+contexts before and after. -/
+structure Tactic where
+  before : List MVarId
+  after : List MVarId
+  mctxBefore : MetavarContext
+  mctxAfter : MetavarContext
+
 /-- The term infos of a command, by the source range they were made for
 (the first in tree order, the outermost, for each range). -/
 structure Index where
@@ -18,9 +26,9 @@ structure Index where
   refs : Array (Name × Syntax) := #[]
   /-- A context of the command, for resolving names the trees do not hold. -/
   ctx? : Option ContextInfo := none
-  /-- The goals before and after each tactic, by its source range (the first
-  in tree order for each range). -/
-  tactics : Std.HashMap (Nat × Nat) (List MVarId × List MVarId) := {}
+  /-- Each tactic, by its source range (the first in tree order for each
+  range). -/
+  tactics : Std.HashMap (Nat × Nat) Tactic := {}
 
 /-- The canonical source range of `stx`, as byte offsets. -/
 def rangeOf? (stx : Syntax) : Option (Nat × Nat) :=
@@ -49,7 +57,10 @@ def index (trees : PersistentArray InfoTree) : Index := Id.run do
         match rangeOf? ti.stx with
         | some r =>
           if acc.tactics.contains r then acc
-          else { acc with tactics := acc.tactics.insert r (ti.goalsBefore, ti.goalsAfter) }
+          else
+            let t : Tactic := { before := ti.goalsBefore, after := ti.goalsAfter,
+                                mctxBefore := ti.mctxBefore, mctxAfter := ti.mctxAfter }
+            { acc with tactics := acc.tactics.insert r t }
         | none => acc
       | _ => acc
   return out
@@ -61,9 +72,26 @@ def exprAt? (ix : Index) (stx : Syntax) : Option Expr := do
   let (_, ti) ← ix.terms[r]?
   return ti.expr.consumeMData
 
-/-- The goals before and after the tactic `stx`. -/
-def goalsAt? (ix : Index) (stx : Syntax) : Option (List MVarId × List MVarId) := do
+/-- The tactic `stx` as the info trees recorded it. -/
+def tacticAt? (ix : Index) (stx : Syntax) : Option Tactic := do
   ix.tactics[(← rangeOf? stx)]?
+
+/-- The goals before and after the tactic `stx`. -/
+def goalsAt? (ix : Index) (stx : Syntax) : Option (List MVarId × List MVarId) :=
+  (tacticAt? ix stx).map fun t => (t.before, t.after)
+
+/-- The type of the term at `stx`, with what its metavariables were assigned. -/
+def typeAt? (ix : Index) (stx : Syntax) : IO (Option Expr) := do
+  let some r := rangeOf? stx | return none
+  let some (ci, ti) := ix.terms[r]? | return none
+  try
+    ci.runMetaM ti.lctx do
+      return some (← instantiateMVars (← inferType ti.expr))
+  catch _ => return none
+
+/-- The type of goal `g` in `mctx`, with what its metavariables were assigned. -/
+def goalType? (mctx : MetavarContext) (g : MVarId) : Option Expr :=
+  (mctx.findDecl? g).map fun d => (instantiateMVarsCore mctx d.type).1
 
 /-- The head constant of a type, without unfolding it (`ReopenBody s s'` is
 `ReopenBody`; `a ∧ b` is `And`). -/

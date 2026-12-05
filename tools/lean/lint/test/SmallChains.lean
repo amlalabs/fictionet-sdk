@@ -36,3 +36,28 @@ example (ha : a) (hb : b) (hc : c) : ∃ _n : Nat, a ∧ b ∧ c := ⟨0, ha, hb
 
 example (f : a → b ∧ c) (ha : a) (hd : d) (he : e) : (b ∧ c) ∧ d ∧ e :=
   ⟨f ha, hd, he⟩
+
+example (h : ∃ _n : Nat, a ∧ b) : b := by
+  cases h with
+  | intro _ hn => exact hn.2
+
+example : (∃ _n : Nat, a ∧ b ∧ c) → c := by
+  intro ⟨_, hx⟩
+  exact hx.2.2
+
+example (h : a ∧ b ∧ c ∧ d) : d := h.right.right.right
+
+example (h : a ∨ b ∨ c) (f : b → a) (g : c → a) : a := by
+  cases h with
+  | inl ha => exact ha
+  | inr h =>
+    cases h with
+    | inl hb => exact f hb
+    | inr hc => exact g hc
+
+example (h : a ∧ b ∧ c ∧ d) : d :=
+  match h with
+  | ⟨_, r⟩ => r.2.2
+
+example : ∃ _a _b _c : Nat, True := by
+  exists 1, 2, 3

@@ -10,5 +10,5 @@ theorem five_left (h : a ∧ b ∧ c ∧ d ∧ e) : a := h.1
 
 theorem five_of (ha : a) (hb : b) (hc : c) (hd : d) (he : e) : a ∧ (b ∧ c) ∧ d ∧ e := by
   exact And.intro ha (And.intro (And.intro hb hc) (And.intro hd he))
--- error: fragile proof (slots): a goal built by position in 5 slots across 4 constructors (more than 4) of And; build it with named fields
+-- error: fragile proof (slots): a goal built by position in 5 slots in 4 steps (more than 4) of And; build it with named fields
 -- error: fragile proof (conjunction): the statement of five_of has 5 conjuncts (more than 4); make it a structure with named fields

@@ -40,12 +40,22 @@ package fictionet where
   -- the RFC acceptance checker read them.
   restoreAllArtifacts := true
 
+/-- Whether library `lib` sets the Boolean Lean option `opt` on. -/
+def isOn (lib : LeanLib) (opt : Lean.Name) : Bool :=
+  match lib.leanOptions.values.find? opt with
+  | some (.ofBool b) => b
+  | _ => false
+
 /-- The package's libraries as Lake reads them, for the tools that place a
 module in its library (the RFC acceptance checker, `cargo xtask lint` and
 `cargo xtask lemmas`): `.lake/build/libraries.json`, one object per library
 with its `name`, its `srcDir`, its `roots` and `globs` (`A`, `A.+` for the
 submodules of `A`, `A.*` for `A` and its submodules), whether `lake
-build` builds it (`default`) and whether it loads the lint plugin (`lint`). -/
+build` builds it (`default`), whether it loads the lint plugin (`lint`),
+its fragile-proof lint switch (`switch`: `off`, `on` when
+`weak.fragile.enabled` is set, `strict` when `weak.fragile.strict` is set
+too), and the Lean options it builds with (`options`, as
+`lean` arguments: the package's and its own). -/
 @[default_target]
 target libraries : FilePath := do
   let pkg ← getRootPackage
@@ -56,7 +66,11 @@ target libraries : FilePath := do
     ("roots", Lean.toJson (lib.config.roots.map (·.toString))),
     ("globs", Lean.toJson (lib.config.globs.map (·.toString))),
     ("default", Lean.toJson (pkg.defaultTargets.contains lib.name)),
-    ("lint", Lean.toJson (!lib.config.plugins.isEmpty))]
+    ("lint", Lean.toJson (!lib.config.plugins.isEmpty)),
+    ("switch", Lean.toJson (if !isOn lib `weak.fragile.enabled then "off"
+      else if isOn lib `weak.fragile.strict then "strict" else "on")),
+    ("options", Lean.toJson (lib.leanOptions.values.foldl (init := #[]) fun acc n v =>
+      acc.push s!"-D{n}={v.asCliFlagValue}"))]
   let text := json.pretty ++ "\n"
   let kept ← if ← file.pathExists then IO.FS.readFile file else pure ""
   unless kept == text do
@@ -1342,9 +1356,10 @@ lean_lib toolsLintTest where
   roots := #[`Clean, `DeepProjection, `WideConstructor, `WidePattern, `UnfoldOutsideEffect,
     `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
     `Step.Base, `Step.Import, `ChainedObtain, `GeneratedNames, `ChainedProjection, `ExistsIntro,
-    `AndIntro, `OrChain, `SmallChains]
+    `AndIntro, `OrChain, `SmallChains, `CasesIntro, `NamedProjection,
+    `MatchPattern, `CasesAlternatives, `SimpAt, `ExistsWitnesses, `UnfoldByRfl]
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩,
-    ⟨`weak.fragile.chains, true⟩]
+    ⟨`weak.fragile.strict, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- Each library's release theorems, checked to rest on Lean's foundations

@@ -14,20 +14,27 @@ k, hrest⟩` then `hrest.1` and `hrest.2`, `Exists.intro i ⟨s, c, hm, hd⟩`,
 This file follows each such chain to its origin and counts the slots read
 or built from it:
 
-- a read starts at a hypothesis (a local the tuple pattern or numeric
-  projection takes apart) and goes on through the names its patterns bind
-  (by the local each name is, from the info trees, so a name used again for
-  another hypothesis starts a chain of its own), through numeric projections
-  of them, and through `have x := h.2.2`;
+- a read starts at a hypothesis (a local that a tuple pattern, `rcases`
+  alternatives `a | b`, a `cases … with | intro x h` or `| inl a | inr b`
+  alternative, an `intro`, `match` or `fun` pattern `⟨x, h⟩`, a numeric
+  projection or an `∧` projection by name (`h.left.right`, `And.left h`)
+  takes apart) and goes on through the names they bind (by the local each
+  name is, from the info trees, so a name used again for another hypothesis
+  starts a chain of its own), through projections of them, through
+  `have x := h.2.2`, and through `simp … at h` and `rw … at h` (the new `h`
+  stands where the old one did);
 - a build starts at a goal (the expected type of a constructor, or the goal
   of `refine`, `exact` or `apply`) and goes on through the holes (`?_`, `by`)
-  in its slots and through `left`, `right` and `constructor`. Its pieces are
-  anonymous constructors, `And.intro`, `Exists.intro`, `Or.inl` and `Or.inr`.
+  in its slots and through `left`, `right`, `constructor`, `exists` and
+  `use`. Its pieces are anonymous constructors, `And.intro`, `Exists.intro`,
+  `Or.inl` and `Or.inr`.
 
 Each chain is a tree of binary positions (`⟨a, b, c⟩` is `⟨a, ⟨b, c⟩⟩`, `.1`
 and `.2` step left and right, `.i` is `i - 1` steps right); its slots are its
 leaves, one more than its inner nodes, wherever the pieces nest. A chain of
-one piece is the `slots` site of that piece. A chain of two or more pieces is
+one piece is the `slots` site of that piece, except a piece with no site of
+its own (a `cases` alternative, `rcases` alternatives, a projection by name,
+`exists`, `use`): a chain with one is always a site. A chain of two or more pieces is
 a site of its own (shape `read` or `build`), refused when it has more than
 `maxSlots` slots and none of its pieces is refused already.
 -/
@@ -51,6 +58,9 @@ structure Chain where
   pieces : Array (Syntax × Nat × Bool) := #[]
   /-- The source positions of the pieces, so a piece is counted once. -/
   seen : Std.HashSet Nat := {}
+  /-- Whether a piece has no `slots` site of its own (`cases … with | intro
+  x h`), so the chain is a site even when it is that one piece. -/
+  bare : Bool := false
 
 /-- The slots of a chain: one more than its inner nodes. -/
 def Chain.slots (c : Chain) : Nat := c.inner.size + 1
@@ -70,6 +80,14 @@ def rightOf (p : Path) : Path := 2 :: p
 
 def newChain (kind : String) : ChainM Nat := do
   modifyGet fun s => (s.chains.size, { s with chains := s.chains.push { kind } })
+
+/-- Chain `c` has a piece with no `slots` site of its own. -/
+def setBare (c : Nat) : ChainM Unit :=
+  modify fun s => { s with chains := s.chains.modify c fun ch => { ch with bare := true } }
+
+/-- Local `fv` stands at `n`. -/
+def bindLocal (fv : FVarId) (n : Nat × Path) : ChainM Unit :=
+  modify fun s => { s with locals := s.locals.insert fv n }
 
 def markInner (c : Nat) (p : Path) : ChainM Unit :=
   modify fun s => { s with chains := s.chains.modify c fun ch => { ch with inner := ch.inner.insert p } }
@@ -165,6 +183,8 @@ def slotName? (lo : Syntax) : Option Syntax :=
     if lo[1].getNumArgs == 0 && pats.size == 1 && pats[0]!.getKind == oneKind then some pats[0]!
     else none
 
+mutual
+
 /-- Place the slots of tuple pattern `t` at `(c, p)`: tuples in its slots
 nest, names in its slots stand at their position for the reads after. `tail`:
 whether `t` is the last slot of a tuple (part of that tuple's `slots` site). -/
@@ -183,9 +203,132 @@ partial def placeTuple (t : Syntax) (c : Nat) (p : Path) (tail : Bool := false) 
     | some inner => placeTuple inner c here (tail := last)
     | none =>
       if let some one := slotName? el then
-        if let some fv ← localAt? one then
-          modify fun s => { s with locals := s.locals.insert fv (c, here) }
+        if let some fv ← localAt? one then bindLocal fv (c, here)
+      else if el.getKind == `Lean.Parser.Tactic.rcasesPatLo && el[1].getNumArgs == 0 &&
+          (items el[0]).size > 1 then
+        placeAlts el (items el[0]) c here
     q := rightOf q
+
+/-- `a | b | c` in an `rcases` pattern: the alternatives match the target's
+constructors (the disjuncts of an `∨`) by position, as the slots of a tuple
+do; each alternative stands at its position. -/
+partial def placeAlts (ref : Syntax) (alts : Array Syntax) (c : Nat) (p : Path) : ChainM Unit := do
+  setBare c
+  addPiece c ref alts.size false
+  let mut q := p
+  for i in [:alts.size] do
+    let alt := alts[i]!
+    let last := i + 1 == alts.size
+    unless last do markInner c q
+    let here := if last then q else leftOf q
+    match tupleOf? alt with
+    | some t => placeTuple t c here
+    | none =>
+      if let some one := slotName? alt then
+        if let some fv ← localAt? one then bindLocal fv (c, here)
+    q := rightOf q
+
+end
+
+/-- The position of the target of `cases`, or the origin of a new chain. -/
+def targetNode (target : Syntax) : ChainM (Nat × Path) := do
+  match ← termNode? target[target.getNumArgs - 1] with
+  | some n => pure n
+  | none => pure (← newChain "read", [])
+
+/-- The constructor name and binders of an `inductionAlt` with one left-hand
+side. -/
+def altParts? (alt : Syntax) : Option (Name × Array Syntax) := do
+  let lhss := alt.getArg 0 |>.getArgs
+  guard (lhss.size == 1)
+  let lhs := lhss[0]!
+  let ctor ← lhs[1].find? (·.isIdent)
+  return (ctor.getId, lhs[2].getArgs)
+
+/-- `cases h with | inl a => … | inr b => …`: the disjunct taken, by
+position (`inl` left, `inr` right); a nested `cases` of `b` goes on. -/
+def placeOrCases (stx target : Syntax) (alts : Array Syntax) : ChainM Unit := do
+  let some (n0, b0) := altParts? alts[0]! | return
+  let some (n1, b1) := altParts? alts[1]! | return
+  let names := [n0, n1]
+  unless names.contains `inl && names.contains `inr && b0.size ≤ 1 && b1.size ≤ 1 do return
+  let (c, p) ← targetNode target
+  setBare c
+  addPiece c stx 2 false
+  markInner c p
+  for (n, bs) in [(n0, b0), (n1, b1)] do
+    if let some b := bs[0]? then
+      if let some fv ← localAt? b then
+        bindLocal fv (c, (if n == `inl then leftOf p else rightOf p))
+
+/-- `cases h with | intro x h => …`: one alternative takes the target apart,
+one binder per field, as a tuple pattern of that many slots would. The
+binders stand at their positions for the reads after. -/
+def placeCases (stx : Syntax) : ChainM Unit := do
+  let targets := stx[1].getSepArgs
+  if targets.size != 1 || stx[3].getNumArgs == 0 then return
+  let alts := stx[3][0][2].getArgs.filter (·.getKind == `Lean.Parser.Tactic.inductionAlt)
+  let target := targets[0]!
+  if alts.size == 2 then
+    placeOrCases stx target alts
+    return
+  if alts.size != 1 then return
+  let lhss := alts[0]!.getArg 0 |>.getArgs
+  if lhss.size != 1 then return
+  let lhs := lhss[0]!
+  let binders := lhs[2].getArgs
+  if binders.isEmpty then return
+  let (c, p) ← targetNode target
+  setBare c
+  addPiece c lhs binders.size false
+  let mut q := p
+  for i in [:binders.size] do
+    let b := binders[i]!
+    let last := i + 1 == binders.size
+    unless last do markInner c q
+    let here := if last then q else leftOf q
+    if let some fv ← localAt? b then
+      modify fun s => { s with locals := s.locals.insert fv (c, here) }
+    q := rightOf q
+
+/-- `intro ⟨x, h⟩`: an anonymous constructor pattern takes the introduced
+hypothesis apart; names in its slots stand at their positions. -/
+partial def placeAnonPattern (stx : Syntax) (c : Nat) (p : Path) (tail : Bool := false) : ChainM Unit := do
+  unless tail do
+    let n := anonSlots stx
+    addPiece c stx n (n > maxSlots)
+  let els := stx[1].getSepArgs
+  let mut q := p
+  for i in [:els.size] do
+    let el := dropParens els[i]!
+    let last := i + 1 == els.size
+    unless last do markInner c q
+    let here := if last then q else leftOf q
+    if el.getKind == anonKind then placeAnonPattern el c here (tail := last)
+    else if el.isIdent then
+      if let some fv ← localAt? el then
+        modify fun s => { s with locals := s.locals.insert fv (c, here) }
+    q := rightOf q
+
+/-- The local an `∧` projection chain reads (`h.left.right`, `And.left h`,
+`(And.right h).2`) and its steps from the local out. -/
+partial def andPath? (e : Expr) : Option (FVarId × List Nat) :=
+  match e.consumeMData with
+  | .fvar fv => some (fv, [])
+  | .proj ``And i x => (andPath? x).map fun (fv, s) => (fv, s ++ [i + 1])
+  | e =>
+    if e.isAppOfArity ``And.left 3 then
+      (andPath? e.appArg!).map fun (fv, s) => (fv, s ++ [1])
+    else if e.isAppOfArity ``And.right 3 then
+      (andPath? e.appArg!).map fun (fv, s) => (fv, s ++ [2])
+    else none
+
+/-- Whether `stx` reads a field by its name: a dotted name (`h.left`), a
+projection by name (`(h).left`), or an application (`And.left h`). -/
+def namedRead (stx : Syntax) : Bool :=
+  (stx.isIdent && stx.getId.getNumParts > 1) ||
+  (stx.getKind == projKind && (stx[2].isFieldIdx?).isNone) ||
+  stx.getKind == `Lean.Parser.Term.app
 
 /-- The explicit arguments of an application, when none is named or `..`. -/
 def plainArgs? (stx : Syntax) : Option (Array Syntax) :=
@@ -214,6 +357,24 @@ def ctorApp? (stx : Syntax) : ChainM (Option (Array (Syntax × Nat))) := do
 def isBuildPiece (stx : Syntax) : ChainM Bool := do
   let stx := dropParens stx
   return stx.getKind == anonKind || (← ctorApp? stx).isSome
+
+/-- After a tactic `at` the hypotheses of `loc` (or all of them, `at *`),
+each new local of the same name stands where the old one did. -/
+def carryAt (stx loc : Syntax) : ChainM Unit := do
+  let some t := tacticAt? (← read) stx | return
+  let some g := t.before.head? | return
+  let some g' := t.after.head? | return
+  let some before := t.mctxBefore.findDecl? g | return
+  let some after := t.mctxAfter.findDecl? g' | return
+  let names : Array Name :=
+    if loc[1].getKind == `Lean.Parser.Tactic.locationHyp then
+      loc[1][0].getArgs.filterMap fun h => if h.isIdent then some h.getId else none
+    else before.lctx.foldl (init := #[]) fun acc d => acc.push d.userName
+  for n in names do
+    let some old := before.lctx.findFromUserName? n | continue
+    let some new := after.lctx.findFromUserName? n | continue
+    if old.fvarId == new.fvarId then continue
+    if let some at_ := (← get).locals.get? old.fvarId then bindLocal new.fvarId at_
 
 mutual
 
@@ -300,6 +461,17 @@ partial def chainWalk (stx : Syntax) : ChainM Unit := do
       else
         (if stx[2].getNumArgs > 0 then #[stx[2][1]] else #[],
          stx[1].getSepArgs.map fun t => t[t.getNumArgs - 1])
+    -- `a | b | c`: alternatives by position.
+    let alts := if pats.size == 1 && pats[0]!.getKind == `Lean.Parser.Tactic.rcasesPatLo &&
+        pats[0]![1].getNumArgs == 0 then items pats[0]![0] else pats
+    if alts.size > 1 && terms.size == 1 then
+      let term := terms[0]!
+      chainWalk term
+      let (c, p) ← match ← termNode? term with
+        | some n => pure n
+        | none => pure (← newChain "read", [])
+      placeAlts stx alts c p
+      return
     if pats.size == 1 && terms.size == 1 then
       let term := terms[0]!
       chainWalk term
@@ -318,6 +490,17 @@ partial def chainWalk (stx : Syntax) : ChainM Unit := do
           if let some fv ← localAt? one then
             modify fun s => { s with locals := s.locals.insert fv n }
       return
+  -- `cases h with | intro x h`: one binder per field.
+  if k == `Lean.Parser.Tactic.cases then
+    placeCases stx
+  -- `intro ⟨x, h⟩`: the pattern reads the introduced hypothesis.
+  if k == `Lean.Parser.Tactic.intro then
+    for a in stx[1].getArgs do
+      let a := dropParens a
+      if a.getKind == anonKind then
+        let c ← newChain "read"
+        placeAnonPattern a c []
+    return
   -- Any other tuple pattern (`rintro`, alternatives): it reads the local the
   -- info trees give it.
   if k == tupleKind then
@@ -326,6 +509,64 @@ partial def chainWalk (stx : Syntax) : ChainM Unit := do
       | none => do pure (← newChain "read", [])
     placeTuple stx c p
     return
+  -- `simp … at h`, `rw … at h`: the new `h` stands where the old one did.
+  for a in stx.getArgs do
+    let loc := if a.getKind == `Lean.Parser.Tactic.location then some a
+      else a.getArgs.find? (·.getKind == `Lean.Parser.Tactic.location)
+    if let some loc := loc then carryAt stx loc
+  -- `match h with | ⟨x, h⟩ => …` and `fun ⟨x, h⟩ => …`: the patterns read
+  -- the matched value.
+  if k == `Lean.Parser.Term.match || k == `Lean.Parser.Tactic.match then
+    let discrs := stx[3].getSepArgs
+    for d in discrs do chainWalk d
+    for alt in stx[5][0].getArgs do
+      let groups := alt[1].getSepArgs
+      if groups.size == 1 then
+        let pats := groups[0]!.getSepArgs
+        for i in [:pats.size] do
+          let pat := dropParens pats[i]!
+          if pat.getKind == anonKind then
+            let (c, p) ← match discrs[i]? with
+              | some d => targetNode d
+              | none => pure (← newChain "read", [])
+            placeAnonPattern pat c p
+      chainWalk alt[alt.getNumArgs - 1]
+    return
+  if k == `Lean.Parser.Term.basicFun then
+    for b in stx[0].getArgs do
+      let b := dropParens b
+      if b.getKind == anonKind then
+        let c ← newChain "read"
+        placeAnonPattern b c []
+    chainWalk stx[stx.getNumArgs - 1]
+    return
+  -- `exists a, b` and `use a, b`: the witnesses fill the goal's slots by
+  -- position, as `refine ⟨a, b, ?_⟩` does.
+  if k == `Lean.Parser.Tactic.«tacticExists_,,» || k == `Mathlib.Tactic.useSyntax then
+    if let some (g :: rest, after) := goalsAt? ix stx then
+      let terms := stx[stx.getNumArgs - 1].getSepArgs
+      let (c, p) ← goalNode g
+      setBare c
+      addPiece c stx (terms.size + 1) false
+      let mut q := p
+      for t in terms do
+        markInner c q
+        placeSlot t c (leftOf q)
+        q := rightOf q
+      let made := after.take (after.length - rest.length)
+      if let [m] := made then
+        modify fun st => { st with goals := st.goals.insert m (c, q) }
+    return
+  -- `h.left.right`, `And.left h`: an `∧` read by its fields' positions.
+  if namedRead stx then
+    if let some (fv, steps) := (exprAt? ix stx).bind andPath? then
+      if !steps.isEmpty then
+        let (c, p) ← localNode fv
+        let mut q := p
+        for i in steps do
+          q ← projStep c q i
+        setBare c
+        addPiece c stx steps.length false
   -- `h.2.1`: a numeric projection chain reads its base.
   if k == projKind && (stx[2].isFieldIdx?).isSome then
     let (d, base) := projChain stx

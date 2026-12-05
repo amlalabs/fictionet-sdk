@@ -14,9 +14,9 @@ libraries' modules:
   configuration raising `maxSteps` is an error, so the module fails to build
   and `lake build` fails;
 - the other rules (the fragile proof shapes) are errors only in a library
-  whose `leanOptions` set `fragile.enabled` (the lint's own tests); the
-  chain sites of the `slots` rule (shapes `read` and `build`) only where
-  `fragile.chains` is set too.
+  whose `leanOptions` set `fragile.enabled`; the `strict` sites (rules added
+  after packages switched the lint on: chained reads and builds, `rfl`
+  unfolding) only where `fragile.strict` is set too (the lint's own tests).
 
 The plugin reads no option a file could use to turn the `limit` rule off.
 
@@ -26,7 +26,7 @@ refused or not, is written to that folder as one JSON object per line:
 `file`, `module`, `line`, `col`, `end_line`, `end_col` (lines from 1, columns
 from 0, in code points), `rule`, `shape`, `name` (what the site touches),
 `size` (depth, slots, conjuncts or lines), `decl` (the declaration of the
-command) and `refused`. Each linter run writes a file of its own
+command), `refused` and `strict`. Each linter run writes a file of its own
 (`<offset>-<n>.jsonl`, by the command's first byte and a count of the files
 written; `module-<n>.jsonl` for the checks of the whole file), so runs at
 the same time never share a file.
@@ -46,14 +46,10 @@ register_option fragile.enabled : Bool := {
   descr := "report the fragile proof shapes too, not only raised limits (set in a library's leanOptions)"
 }
 
-register_option fragile.chains : Bool := {
+register_option fragile.strict : Bool := {
   defValue := false
-  descr := "with fragile.enabled, report positional reads and builds measured across a chain too (the `read` and `build` sites of the slots rule)"
+  descr := "with fragile.enabled, report the strict sites too (the rules added after packages switched the lint on)"
 }
-
-/-- Whether `s` is a chain site of the `slots` rule. -/
-def Site.isChain (s : Site) : Bool :=
-  s.rule == "slots" && (s.shape == "read" || s.shape == "build")
 
 /-- The JSON line of a site. -/
 def siteJson (fileMap : FileMap) (file : String) (mod : Name) (decl : Name) (s : Site) : String :=
@@ -66,7 +62,7 @@ def siteJson (fileMap : FileMap) (file : String) (mod : Name) (decl : Name) (s :
   (Json.mkObj [("file", file), ("module", mod.toString), ("line", l), ("col", c),
     ("end_line", el), ("end_col", ec), ("rule", s.rule), ("shape", s.shape),
     ("name", s.name.toString), ("size", s.size), ("decl", decl.toString),
-    ("refused", s.refused)]).compress
+    ("refused", s.refused), ("strict", s.strict)]).compress
 
 /-- How many inventory files this process has written. -/
 initialize writes : IO.Ref Nat ← IO.mkRef 0
@@ -77,9 +73,9 @@ def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit 
   let out := fragile.sites.get (← getOptions)
   if out.isEmpty then
     let all := fragile.enabled.get (← getOptions)
-    let chained := fragile.chains.get (← getOptions)
+    let strict := fragile.strict.get (← getOptions)
     for s in sites do
-      if s.refused && ((all && (chained || !s.isChain)) || s.rule == "limit") then
+      if s.refused && ((all && (strict || !s.strict)) || s.rule == "limit") then
         logErrorAt s.ref s.message
   else if !sites.isEmpty then
     let fileMap ← getFileMap
