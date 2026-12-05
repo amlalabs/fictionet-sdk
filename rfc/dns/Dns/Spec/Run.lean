@@ -366,13 +366,31 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
     ∀ z ∈ p.zones, ServedZoneRules p.zones q full z) ∧
   CnameLoopSignalledRecommended q full
 
+/-- Whether an IPv4 (4 octets) or IPv6 (16 octets) address is a group address:
+IPv4 multicast (`224.0.0.0/4`, RFC 5771), IPv4 limited broadcast
+(`255.255.255.255`, RFC 919), or IPv6 multicast (`ff00::/8`, RFC 4291 2.7). -/
+def isGroupAddress (addr : Bytes) : Bool :=
+  match addr with
+  | [a0, a1, a2, a3] =>
+    (a0.toNat / 16 == 14) || (a0 == 255 && a1 == 255 && a2 == 255 && a3 == 255)
+  | a0 :: _ => addr.length == 16 && a0 == 255
+  | [] => false
+
+/-- Whether a query is directed to responder `p` on its transport: over TCP
+the session is available (RFC 7766 6.2.4); over UDP the destination is one
+of `p.addresses` (RFC 8906 1) and the source is not a group address
+(RFC 1122 3.2.1.3, 3.2.2). -/
+def DirectedToResponder (p : Responder) (s : Served) : Prop :=
+  (∀ c, s.on = .tcp c → s.sessionUnavailable = false) ∧
+  (s.on = .udp → s.dst.addr ∈ p.addresses ∧ isGroupAddress s.src.addr = false)
+
 /-- The obligations on one served query, for a responder that implements
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
-* RFC 8906 1: every query (a header's octets at least, QR clear) gets a
-  reply: "it should respond to all DNS requests directed to it", "There
-  should be no need to drop queries because a nameserver does not
-  understand them". So do, in particular, the queries the next three items
-  name.
+* RFC 8906 1: every query directed to the responder (`DirectedToResponder`)
+  with at least a header's octets and QR clear gets a reply: "it should
+  respond to all DNS requests directed to it", "There should be no need to
+  drop queries because a nameserver does not understand them". So do, in
+  particular, the queries the next three items name.
 * RFC 6891 6.1.1 and 7: when the received octets carry more than one OPT
   record, or an OPT record with a problem in itself (`MustReplyFormErr`), "a
   FORMERR MUST be returned" (RFC 6891 7): a reply is sent.
@@ -397,13 +415,13 @@ EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
   two endpoints (RFC 7766 5 and 6.2.4, `ResponseTransportOk`: a `Served`
   carries one transport for the query and its reply). -/
 def ServedOk (p : Responder) (s : Served) : Prop :=
-  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+  (DirectedToResponder p s →
     (MustReplyFormErr p.opq s.query ∨ (12 ≤ s.query.length ∧ octet s.query 2 / 128 = 0)) →
       s.reply.isSome) ∧
-  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+  (DirectedToResponder p s →
     ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
       (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
-  ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
+  (DirectedToResponder p s →
     ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
       StandardQuestionOverflow q → s.reply.isSome) ∧
   ∀ rs rd rb, s.reply = some (rs, rd, rb) →

@@ -20,8 +20,9 @@ namespace Dns.DoNothing
 open Dns.Run Dns.Resolver Dns.Satisfiable
 /-- The world's server, silent for the query with EDNS version 1. -/
 theorem silent_badVers : ¬ ServedOk responder { s4 with reply := none } :=
-  served_needs_badVers (fun _ h => by cases h) decT_q4 rfl (o := ⟨1232, 0, 1, false, 0, []⟩)
-    rfl (by decide) rfl
+  served_needs_badVers
+    ⟨(fun _ h => by cases h), fun _ => ⟨List.mem_singleton_self _, by decide⟩⟩
+    decT_q4 rfl (o := ⟨1232, 0, 1, false, 0, []⟩) rfl (by decide) rfl
 
 end Dns.DoNothing
 
@@ -77,8 +78,28 @@ A`, one question, EDNS version 0, nothing the other rules single out) fails
 `ServedOk`. -/
 theorem silent_standard : ¬ ServedOk Satisfiable.responder { s1 with reply := none } := by
   intro h
-  have := h.1 (fun _ hc => by cases hc) (Or.inr ⟨by decide +kernel, by decide +kernel⟩)
+  have hdir : DirectedToResponder Satisfiable.responder { s1 with reply := none } :=
+    ⟨(fun _ hc => by cases hc), fun _ => ⟨List.mem_singleton_self _, by decide⟩⟩
+  have := h.1 hdir (Or.inr ⟨by decide +kernel, by decide +kernel⟩)
   cases this
+
+/-- RFC 8906 1: staying silent to a UDP query addressed to an address the
+responder does not hold satisfies `ServedOk`. -/
+theorem silent_udp_foreign_dst :
+    ServedOk Satisfiable.responder { s1 with dst := server2, reply := none } :=
+  ⟨fun h => absurd (h.2 rfl).1 (by decide),
+    fun h => absurd (h.2 rfl).1 (by decide),
+    fun h => absurd (h.2 rfl).1 (by decide),
+    fun _ _ _ h => by cases h⟩
+
+/-- RFC 1122 3.2.1.3 and 3.2.2: staying silent to a UDP query from a group
+source address satisfies `ServedOk`. -/
+theorem silent_udp_group_src :
+    ServedOk Satisfiable.responder { s1 with src := ⟨[224, 0, 0, 1], 40000⟩, reply := none } :=
+  ⟨fun h => absurd (h.2 rfl).2 (by decide),
+    fun h => absurd (h.2 rfl).2 (by decide),
+    fun h => absurd (h.2 rfl).2 (by decide),
+    fun _ _ _ h => by cases h⟩
 
 /-- RFC 8906 3.1.4: FORMERR to those octets fails `UndecodedReply`, which asks
 for NOTIMP. -/

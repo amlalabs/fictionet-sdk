@@ -35,17 +35,18 @@ open Dns.Run Dns.Resolver Dns.Satisfiable
 /-- A responder that sends nothing back for a query the RFC requires it to
 answer with FORMERR fails `ServedOk`, whatever else it is. -/
 theorem served_needs_formErr {p : Responder} {s : Served}
-    (hsess : ∀ c, s.on = .tcp c → s.sessionUnavailable = false)
+    (hdir : DirectedToResponder p s)
     (h : MustReplyFormErr p.opq s.query)
     (hn : s.reply = none) : ¬ ServedOk p s := by
   intro hs
-  have := hs.1 hsess (Or.inl h)
+  have := hs.1 hdir (Or.inl h)
   rw [hn] at this
   cases this
 
 /-- The world's server, silent for the query with two OPT records. -/
 theorem silent_formErr : ¬ ServedOk responder { s3 with reply := none } :=
-  served_needs_formErr (fun _ h => by cases h) mustReply_q3 rfl
+  served_needs_formErr ⟨(fun _ h => by cases h), fun _ => ⟨List.mem_singleton_self _, by decide⟩⟩
+    mustReply_q3 rfl
 
 /-- The world's run with every reply withheld fails `ResponderRunOk`. -/
 theorem silent_run :

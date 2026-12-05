@@ -1731,7 +1731,9 @@ theorem crit06_neg_non_edns_noerr_and_silent :
     exact absurd hfe (by decide)
   · intro h
     have hd : decodeWith true (b qMultiNoEdns) = .ok qMultiNoEdns := of_okIs (by decide +kernel)
-    have hsome := h.2.2.1 (fun _ hc => by cases hc) qMultiNoEdns hd rfl (by decide)
+    have hdir : DirectedToResponder responder ⟨.udp, other, server, b qMultiNoEdns, none, false⟩ :=
+      ⟨(fun _ hc => by cases hc), fun _ => ⟨List.mem_singleton_self _, by decide⟩⟩
+    have hsome := h.2.2.1 hdir qMultiNoEdns hd rfl (by decide)
     cases hsome
 
 /-! ## CRIT-07: `NegativeCacheServes` respects local TTL capping (`≤ e.expires - now`) -/
@@ -2622,9 +2624,9 @@ def l5FreshFlood : Lookup :=
 satisfies `ServedOk`. -/
 theorem n13_pos_closed_tcp_silent :
     ServedOk responder { s6 with reply := none, sessionUnavailable := true } :=
-  ⟨fun h => absurd (h 1 rfl) (by decide),
-    fun h => absurd (h 1 rfl) (by decide),
-    fun h => absurd (h 1 rfl) (by decide),
+  ⟨fun h => absurd (h.1 1 rfl) (by decide),
+    fun h => absurd (h.1 1 rfl) (by decide),
+    fun h => absurd (h.1 1 rfl) (by decide),
     fun _ _ _ h => by cases h⟩
 
 /-- N13 negative: 5 UDP retransmissions with distinct query IDs to one address
@@ -3687,11 +3689,11 @@ open Dns.Run Dns.Resolver Dns.Satisfiable
 /-- A responder that sends nothing back for a query with an EDNS version it
 does not implement fails `ServedOk`. -/
 theorem served_needs_badVers {p : Responder} {s : Served} {q : Message}
-    (hsess : ∀ c, s.on = .tcp c → s.sessionUnavailable = false)
+    (hdir : DirectedToResponder p s)
     (hd : decodeWith p.opq s.query = .ok q) (hq : q.header.qr = false) {o : Opt}
     (ho : q.opt? = some o) (hv : o.version.val ≠ 0) (hn : s.reply = none) : ¬ ServedOk p s := by
   intro hs
-  have := hs.2.1 hsess q hd hq ⟨o, ho, hv⟩
+  have := hs.2.1 hdir q hd hq ⟨o, ho, hv⟩
   rw [hn] at this
   cases this
 

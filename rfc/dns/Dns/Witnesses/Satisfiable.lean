@@ -70,7 +70,10 @@ fails `ServedOk`; it is answered, with an error. -/
 theorem silent_axfr_udp :
     ¬ ServedOk Satisfiable.responder ⟨.udp, client 40020, server, b qAxfr, none, false⟩ := by
   intro h
-  have := h.1 (fun _ hc => by cases hc) (Or.inr ⟨by decide +kernel, by decide +kernel⟩)
+  have hdir : DirectedToResponder Satisfiable.responder
+      ⟨.udp, client 40020, server, b qAxfr, none, false⟩ :=
+    ⟨(fun _ hc => by cases hc), fun _ => ⟨List.mem_singleton_self _, by decide⟩⟩
+  have := h.1 hdir (Or.inr ⟨by decide +kernel, by decide +kernel⟩)
   cases this
 
 section BesideCname
