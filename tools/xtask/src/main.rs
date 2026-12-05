@@ -27,6 +27,7 @@ mod land;
 mod lemmas;
 mod libraries;
 mod lint;
+mod lint_fix;
 mod pins;
 mod proofs;
 mod pz;
@@ -62,10 +63,11 @@ fn run() -> io::Result<()> {
         Some("lemmas") => lemmas::command(root, arguments),
         Some("lint") => lint::command(root, arguments),
         Some("lint-report") => lint::report_command(root, arguments),
+        Some("lint-fix") => lint_fix::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
         Some("clause-traces") => clause_traces::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, land, update-pin, rfc-quotes, lemmas, lint, lint-report, difftest or clause-traces; use --help for usage",
+            "expected aeneas, verify, land, update-pin, rfc-quotes, lemmas, lint, lint-report, lint-fix, difftest or clause-traces; use --help for usage",
         )),
     }
 }
@@ -122,13 +124,14 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{USAGE}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         verify::USAGE,
         land::USAGE,
         pins::USAGE,
         lemmas::USAGE,
         lint::USAGE,
         lint::REPORT_USAGE,
+        lint_fix::USAGE,
         difftest::USAGE,
         clause_traces::USAGE
     )
