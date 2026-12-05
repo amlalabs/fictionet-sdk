@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.SolicitedDrop
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -172,8 +173,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       | snoc _ hst ih =>
         have hp := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | ⟨act, rfl⟩
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hp
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hp
+        · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
       _root_.Link.Calls.NdState.setEntry] using haux hrun1 hkind1
   -- Step 2: `na_reply`
@@ -282,7 +283,14 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     let n_nd : _root_.Link.Calls.NdState :=
       { (q.nd.setObservedEntry s.now.val ip.src (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q.nd.cache ip.src)) false) with
         owedNa := q.nd.owedNa ++ [sol] }
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, n_nd, ?_, ?_, ?_⟩
+    refine LinkStep.nd_iff.mpr ⟨m0,
+      { clock_le := by rw [inv.clock_eq]
+        ethernet := inv.bareIp_false
+        carries := hcarries
+        recognized := hrecog
+        receives := ?_
+        missed := hm0
+        outcome := ⟨n_nd, ?_, ?_, ?_⟩ }⟩
     · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
     · simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte]; rfl
     · simp [n_nd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
@@ -586,8 +594,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           | snoc _ hst ih =>
             have hp := ih (fun e he => hk e (List.mem_append_left _ he))
             rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | rfl
-            · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hp
-            · rcases hst with ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩; subst hq'; exact hp
+            · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; obtain rfl := hst.next; exact hp
+            · replace hst := LinkStep.resolve_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
         exact (haux hrun3 hkind3).trans (hq2_own.trans hq1_own)
       have hkind3' : ∀ e ∈ es3,
           (∃ a, e = .collect s.now.val a) ∨

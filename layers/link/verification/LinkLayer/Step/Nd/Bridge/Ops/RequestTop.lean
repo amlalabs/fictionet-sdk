@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
+import LinkLayer.Lemmas.Nd.Bridge.Base.ClockConst
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 

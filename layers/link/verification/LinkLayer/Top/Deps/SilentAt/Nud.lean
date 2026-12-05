@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
 import LinkLayer.Top.Deps.SilentAt.NudBoth
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: neighbor timers -/
 
@@ -34,7 +35,11 @@ theorem silentAt_step_preserves_not_overdue_nud {c : _root_.Link.Calls.Config} {
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, hev, -, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.nud_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  have hev := hstep.kind
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) ev
   have hnud_both := silentAt_step_preserves_not_overdue_nud_both (t := t) hev hnod hmatch
   by_cases hfull : (r.2.contains .addressUnreachable &&

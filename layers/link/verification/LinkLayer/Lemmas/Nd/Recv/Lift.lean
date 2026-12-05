@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -565,12 +566,12 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
     have hk_e := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
     refine .snoc (ih hk_pre) ?_
     rcases hk_e with ⟨a, rfl⟩ | ⟨a, act, rfl⟩
-    · rcases hstep with ⟨hclk, en, m, hca, hreach, hmiss, hq'⟩
-      refine ⟨hclk, en, m, hca, hreach, ?_, ?_⟩
+    · replace hstep := LinkStep.collect_iff.mp hstep; obtain ⟨en, m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hca := hstep.cache_eq; have hreach := hstep.collectable; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.collect_iff.mpr ⟨en, m, { clock_le := hclk, cache_eq := hca, collectable := hreach, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hmiss
       · subst hq'; rfl
-    · rcases hstep with ⟨hclk, hen, hmem, hnoa, m, hmiss, hq'⟩
-      refine ⟨hclk, hen, hmem, hnoa, m, ?_, ?_⟩
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hmiss
       · subst hq'; rfl
 
@@ -597,22 +598,21 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
     have hk_e := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
     refine .snoc (ih hk_pre) ?_
     rcases hk_e with ⟨a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨a, rfl⟩ | ⟨s0, rfl⟩
-    · rcases hstep with ⟨hclk, en, m, hca, hreach, hmiss, hq'⟩
-      refine ⟨hclk, en, m, hca, hreach, ?_, ?_⟩
+    · replace hstep := LinkStep.collect_iff.mp hstep; obtain ⟨en, m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hca := hstep.cache_eq; have hreach := hstep.collectable; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.collect_iff.mpr ⟨en, m, { clock_le := hclk, cache_eq := hca, collectable := hreach, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rfl
-    · rcases hstep with ⟨hclk, hen, hmem, hnoa, m, hmiss, hq'⟩
-      refine ⟨hclk, hen, hmem, hnoa, m, ?_, ?_⟩
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rfl
-    · rcases hstep with ⟨hclk, hb, hen, hca, hcool, hunsp, hlb, hmc, m, hmiss, hq'⟩
-      refine ⟨hclk, hb, hen, hca, hcool, hunsp, hlb, hmc, m, ?_, ?_⟩
+    · replace hstep := LinkStep.resolve_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hb := hstep.ethernet; have hen := hstep.ipv6_on; have hca := hstep.uncached; have hcool := hstep.not_cooling; have hunsp := hstep.specified; have hlb := hstep.not_loopback; have hmc := hstep.not_multicast; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.resolve_iff.mpr ⟨m, { clock_le := hclk, ethernet := hb, ipv6_on := hen, uncached := hca, not_cooling := hcool, specified := hunsp, not_loopback := hlb, not_multicast := hmc, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rfl
-    · rcases hstep with ⟨hclk, hen, pre, post, m, howed, hmiss, hunsp, hinc, ⟨s', hs', hs'u, hs'i⟩, hq'⟩
+    · replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep; obtain ⟨pre, post, m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have howed := hstep.owed_split; have hmiss := hstep.missed; have hunsp := hstep.src_specified; have hinc := hstep.src_unresolved; obtain ⟨s', hs', hs'u, hs'i⟩ := hstep.other_unresolved; have hq' := hstep.next
       rename_i qm qn
-      refine ⟨hclk, hen, pre, post ++ [sol], m, ?_, ?_, hunsp, hinc,
-        ⟨s', by rw [← List.append_assoc]; exact List.mem_append_left [sol] hs', hs'u, hs'i⟩, ?_⟩
+      refine LinkStep.dropUnresolvedNa_iff.mpr ⟨pre, post ++ [sol], m, { clock_le := hclk, ipv6_on := hen, owed_split := ?_, missed := ?_, src_specified := hunsp, src_unresolved := hinc, other_unresolved := ⟨s', by rw [← List.append_assoc]; exact List.mem_append_left [sol] hs', hs'u, hs'i⟩, next := ?_ }⟩
       · simp [howed, List.append_assoc]
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rcases qm with ⟨⟨_, _, _, _⟩, _, _, _⟩; simp [_root_.Link.Calls.State.at, List.append_assoc]
@@ -868,13 +868,13 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     have hk_e := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
     obtain ⟨m1, hm1, hovm, hrun1⟩ := ih hk_pre
     rcases hk_e with ⟨a, rfl⟩ | ⟨a, act, rfl⟩
-    · rcases hstep with ⟨hclk, en, m, hca, hreach, hmiss, hq'⟩
+    · replace hstep := LinkStep.collect_iff.mp hstep; obtain ⟨en, m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hca := hstep.cache_eq; have hreach := hstep.collectable; have hmiss := hstep.missed; have hq' := hstep.next
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', routers := routers', dest := dest',
         ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 ⟨hclk, en, m2, hca, hreach, hm2, ?_⟩⟩
+      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.collect_iff.mpr ⟨en, m2, { clock_le := hclk, cache_eq := hca, collectable := hreach, missed := hm2, next := ?_ }⟩)⟩
       · intro hqn
         subst hq'
         have hm_t : m = true := hqn
@@ -888,13 +888,13 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
         left
         exact hmiss.mpr (Or.inr (overdue_after_collect hovn))
       · subst hq'; rfl
-    · rcases hstep with ⟨hclk, hen, hmem, hnoa, m, hmiss, hq'⟩
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', routers := routers', dest := dest',
         ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 ⟨hclk, hen, hmem, hnoa, m2, hm2, ?_⟩⟩
+      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.nsUnsendable_iff.mpr ⟨m2, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := hm2, next := ?_ }⟩)⟩
       · intro hqn
         subst hq'
         have hm_t : m = true := hqn

@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -106,7 +107,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             else q.dups ++ [(ip6Of o.address, false)] }
       have hstep_nd : _root_.Link.Calls.Step c q
           (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q' := by
-        refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m, hm, n', ?_, ?_, ?_⟩
+        refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n', ?_, ?_, ?_⟩ }⟩
         · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
         · simp only [_root_.Link.Calls.Accepts, hta.1, _root_.Link.Nd.Host.dadOnNa]
           rw [← ho_addr]; exact hends
@@ -134,7 +135,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m } }
       have hstep_nd : _root_.Link.Calls.Step c q
           (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q' := by
-        refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m, hm, q.nd, ?_, ?_, ?_⟩
+        refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
         · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
         · simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte]
         · simp
@@ -335,8 +336,8 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       | snoc _ hst ih =>
         have hprev := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | ⟨act, rfl⟩
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hprev
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hprev
+        · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
+        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
     have h := haux hrun2 hkind2
     simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using h
   obtain ⟨nd', at2, hset_ok, hat2, hnd'_eq, hnext', hdests', hother, hcase⟩ :=
@@ -353,10 +354,16 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       cases hqm : q.nd.missedDeadline
       · simp
       · simp [hm_mono hqm]
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m, hm,
-      { (q.nd.setObservedEntry s.now.val (ip6Of target)
-          (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
-            (q.nd.cache (ip6Of target))) false) with dest := dest_new }, rfl, by simp [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_⟩
+    refine LinkStep.nd_iff.mpr ⟨m,
+      { clock_le := by rw [inv.clock_eq]
+        ethernet := inv.bareIp_false
+        carries := hcarries
+        recognized := hrecog
+        receives := ?_
+        missed := hm
+        outcome := ⟨{ (q.nd.setObservedEntry s.now.val (ip6Of target)
+            (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
+              (q.nd.cache (ip6Of target))) false) with dest := dest_new }, rfl, by simp [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_⟩ }⟩
     · simp only [inv.ipv6_enabled, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
     · rw [hqat]
       simp only [q_nd, hrl_eq, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm_or]
@@ -815,12 +822,17 @@ theorem lift_runs_collectRouter_ra {c : _root_.Link.Calls.Config} {t : Nat}
       have hk_pre := fun e he => hkind e (List.mem_append_left _ he)
       obtain ⟨a, rfl⟩ := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
       obtain ⟨m1, hm1, hovm, hrun1⟩ := ih hk_pre
-      rcases hstep with ⟨hclk, htwo, m, hmiss, hq'⟩
+      replace hstep := LinkStep.collectRouter_iff.mp hstep
+      obtain ⟨m, hstep⟩ := hstep
+      have hclk := hstep.clock_le
+      have htwo := hstep.others_live
+      have hmiss := hstep.missed
+      have hq' := hstep.next
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 ⟨hclk, htwo, m2, hm2, ?_⟩⟩
+      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.collectRouter_iff.mpr ⟨m2, { clock_le := hclk, others_live := htwo, missed := hm2, next := ?_ }⟩)⟩
       · intro hqn
         subst hq'
         have hm_t : m = true := hqn

@@ -23,6 +23,7 @@ import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
+import LinkLayer.Record.Clause.Calls
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -300,7 +301,13 @@ private theorem send6_step_extract {c : _root_.Link.Calls.Config}
     {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
     (hstep : _root_.Link.Calls.Step c q (.send6 t f hop r w) q_out) :
     Send6StepFacts c q f hop r w := by
-  obtain ⟨-, -, -, hhop_list, -, hr_src, hr_tag, hipv6_enc, _, -, hrest⟩ := hstep
+  replace hstep := LinkStep.send6_iff.mp hstep
+  obtain ⟨_, hstep⟩ := hstep
+  have hhop_list := hstep.hop_eq
+  have hr_src := hstep.src_eq
+  have hr_tag := hstep.untagged
+  have hipv6_enc := hstep.encodes
+  have hrest := hstep.next
   refine ⟨hhop_list, hr_src, hr_tag, hipv6_enc, fun hmc => ?_⟩
   simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
   obtain ⟨en, m', hcache_q, hne_inc, hlink, hrdst, -⟩ := hrest
@@ -394,7 +401,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
   | true =>
     have hrun_post' : Machines.Rfc.Runs (fun x => x = qt) (_root_.Link.Calls.Step c) es_post q' := by
       simpa only [hmc, Bool.true_or, ↓reduceIte] using hrun_post
-    refine ⟨qt, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+    refine ⟨qt, (LinkStep.send6_iff.mpr ⟨m, { clock_le := by rw [hq1_clk], ethernet := hbare, ipv6_on := hq1_en, hop_eq := hhop_list, reach_fresh := hfresh, src_eq := hr_src, untagged := hr_tag, encodes := hipv6_enc, missed := hm_at, next := ?_ }⟩), hrun_post'⟩
     simp only [hmc, Bool.true_or, ↓reduceIte, hq1_at]; rfl
   | false =>
     obtain ⟨en, m', hcache_q1, hne_inc, hlink, hrdst⟩ := hunic hmc
@@ -405,7 +412,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       let qm : _root_.Link.Calls.State := { qt with nd := (qt.nd.setEntry t hop ns.1 false).act hop ns.2 }
       have hrun_post' : Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es_post q' := by
         simpa only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte, hcache_q1, eq_true hne_inc] using hrun_post
-      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+      refine ⟨qm, (LinkStep.send6_iff.mpr ⟨m, { clock_le := by rw [hq1_clk], ethernet := hbare, ipv6_on := hq1_en, hop_eq := hhop_list, reach_fresh := hfresh, src_eq := hr_src, untagged := hr_tag, encodes := hipv6_enc, missed := hm_at, next := ?_ }⟩), hrun_post'⟩
       simp only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte]
       refine ⟨en, m', hcache_q1, hne_inc, hlink, hrdst, ?_⟩
       dsimp only [qm, qt, ns]; rw [hq1_at]
@@ -416,7 +423,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       let qm : _root_.Link.Calls.State := { qt2 with nd := (qt2.nd.setEntry t hop ns.1 false).act hop ns.2 }
       have hrun_post' : Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es_post q' := by
         simpa only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte, hcache_q1, eq_true hne_inc] using hrun_post
-      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+      refine ⟨qm, (LinkStep.send6_iff.mpr ⟨m, { clock_le := by rw [hq1_clk], ethernet := hbare, ipv6_on := hq1_en, hop_eq := hhop_list, reach_fresh := hfresh, src_eq := hr_src, untagged := hr_tag, encodes := hipv6_enc, missed := hm_at, next := ?_ }⟩), hrun_post'⟩
       simp only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte]
       refine ⟨en, m', hcache_q1, hne_inc, hlink, hrdst, ?_⟩
       dsimp only [qm, qt2, qt, ns]; rw [hq1_at]

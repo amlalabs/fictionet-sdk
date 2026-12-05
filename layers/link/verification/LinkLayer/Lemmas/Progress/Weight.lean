@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.Progress.NdBuild
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 

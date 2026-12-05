@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: the start of address resolution -/
 
@@ -33,7 +34,11 @@ theorem silentAt_step_preserves_not_overdue_resolve {c : _root_.Link.Calls.Confi
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, -, -, hca, -, -, -, -, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.resolve_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  have hca := hstep.uncached
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   have hmatch' : OwedNsMatchesCache ({ (q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).1 false).act a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).2 with missedDeadline := m }) := by
     intro x act' hx
     simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,

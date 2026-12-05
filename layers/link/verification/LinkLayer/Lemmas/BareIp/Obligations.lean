@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc` -/
 
@@ -64,7 +65,7 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     subst ha
     obtain ⟨q', hrun', hkept', inv'⟩ := hrel'
     have hst : _root_.Link.Calls.Step c q' (.station .taken) q' :=
-      ⟨q'.arp, q'.nd.missedDeadline, rfl, rfl, by cases q'; rfl, (fun _ _ _ hc => by cases hc), Or.inl rfl⟩
+      LinkStep.station_iff.mpr ⟨q'.arp, q'.nd.missedDeadline, { station := rfl, missed := rfl, next := by cases q'; rfl, ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inl rfl }⟩
     have hrun'' := LinkLayerState.runs_append hrun' (LinkLayerProgress.runs_single_step hst)
     have hkept'' : Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading
         (l ++ es ++ [.station .taken])
@@ -292,7 +293,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         bare_onTime hrun2 inv2 _ _, ?_⟩
       intro x hx why _; cases hx
       have hst_t : _root_.Link.Calls.Step c q2 (.station .taken) q2 :=
-        ⟨q2.arp, q2.nd.missedDeadline, rfl, rfl, by cases q2; rfl, (fun _ _ _ hc => by cases hc), Or.inl rfl⟩
+        LinkStep.station_iff.mpr ⟨q2.arp, q2.nd.missedDeadline, { station := rfl, missed := rfl, next := (by cases q2; rfl), ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inl rfl }⟩
       have hrun3 := LinkLayerState.runs_append hrun2 (LinkLayerProgress.runs_single_step hst_t)
       have hkept3 := bare_kept_extend hrun2 (LinkLayerProgress.runs_single_step hst_t) hkept2 (xs := [.above (.refusal why)])
         (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])

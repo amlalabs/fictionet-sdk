@@ -7,6 +7,8 @@ import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Station
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -352,8 +354,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       arp := { q1.arp with asked := q1.arp.asked ++ [(bytes4 n0.address, s.now.val)], clock := s.now.val }
       nd := { q1.nd with missedDeadline := m } }
   have hstep_req : _root_.Link.Calls.Step c q1 ev_req q' := by
-    refine ⟨q'.arp, m, ⟨by rw [hq1_clk], bytes4_ne_broadcast huni.1, bytes4_not_multicast huni.2,
-      Or.inl heth_req, hsp_app, rfl⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+    refine LinkStep.station_iff.mpr ⟨q'.arp, m, { station := (LinkStationStep.request_iff.mpr { clock_le := by rw [hq1_clk], not_broadcast := bytes4_ne_broadcast huni.1, not_multicast := bytes4_not_multicast huni.2, encodes := Or.inl heth_req, spacing := hsp_app, next := rfl }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
   have hs1_nb_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     change (arrayMutBack s.neighbours (back_nb n_new)).val = _
     have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by

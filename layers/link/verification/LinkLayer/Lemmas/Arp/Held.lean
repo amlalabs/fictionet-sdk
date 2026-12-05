@@ -5,6 +5,7 @@ import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -889,7 +890,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         · exact Or.inr (Or.inl ⟨stationBroadcast4 inv.station_broadcasts broadcast, mac⟩)
         · exact Or.inr (Or.inr multicast)
       refine ⟨out', q, hwrap, hlen', hdrop', ?_, rfl⟩
-      refine ⟨q.arp, q.nd.missedDeadline, ⟨sends, rfl⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+      refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨sends, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
     | none =>
       have hbytes_a : bytes4 (core.num.U32.from_be_bytes a) = a.val.map _root_.Link.ofWire := bytes4_from_be_bytes a
       obtain ⟨hne_bc_arr, hne_mc_arr, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er

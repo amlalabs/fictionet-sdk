@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: station events -/
 
@@ -39,12 +40,18 @@ theorem silentAt_step_preserves_not_overdue_station {c : _root_.Link.Calls.Confi
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at h
       exact h
     subst t0
-    obtain ⟨_, m, -, hm, rfl, -⟩ := hstep
+    replace hstep := LinkStep.station_iff.mp hstep
+    obtain ⟨_, m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
   | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _ | reply _ _ | send _ _ | request _ _ _ _ _ | taken =>
     simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
   | holdBack | forget _ _ =>
-    obtain ⟨_, m, -, hm, rfl, -⟩ := hstep
+    replace hstep := LinkStep.station_iff.mp hstep
+    obtain ⟨_, m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     subst hm
     exact ⟨hnm, hnod, hnd_own, hmatch⟩
 

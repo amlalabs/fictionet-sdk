@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -468,10 +469,12 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
                 have hclk := inv.clock_eq; dsimp only at hclk; subst hclk
                 simp only [q1, q_ra, hsec, ↓reduceIte, _root_.Link.Calls.State.at]
           have hstep : _root_.Link.Calls.Step c q_ra (.collectRouter s.now.val (ip6Of rv.address)) q1 := by
-            refine ⟨by rw [hqra_eq]; exact le_of_eq inv.clock_eq,
-              ⟨ip6Of r_oth.address, ip6Of router, fun e => hoth_ne_rt (ip6Of_inj e),
-                fun e => hoth_ne_v (ip6Of_inj e), fun e => hrv_ne_rt (ip6Of_inj e).symm, ?_, ?_⟩,
-              m, hm, rfl⟩
+            refine LinkStep.collectRouter_iff.mpr ⟨m,
+              { clock_le := by rw [hqra_eq]; exact le_of_eq inv.clock_eq
+                others_live := ⟨ip6Of r_oth.address, ip6Of router, fun e => hoth_ne_rt (ip6Of_inj e),
+                    fun e => hoth_ne_v (ip6Of_inj e), fun e => hrv_ne_rt (ip6Of_inj e).symm, ?_, ?_⟩
+                missed := hm
+                next := rfl }⟩
             · rw [hqra_eq]; dsimp only
               have hne : ip6Of r_oth.address ≠ ip6Of router := fun e => hoth_ne_rt (ip6Of_inj e)
               simp [hne, hoth_in_q, hoth_live]

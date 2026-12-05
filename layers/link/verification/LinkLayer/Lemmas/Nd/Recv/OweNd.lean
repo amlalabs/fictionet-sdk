@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -45,27 +46,40 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
   cases e with
   | collect t' a =>
     subst he
-    obtain ⟨-, -, m, -, -, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.collect_iff.mp hstep
+    obtain ⟨_, m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
       owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
   | nsUnsendable t' a act =>
     subst he
-    obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.nsUnsendable_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     refine ⟨hmf, fun hov => hnod (overdue_after_nsUnsendable hov), ?_, hnoexp⟩
     intro x act' hmem
     exact hcomp x act' (List.mem_of_mem_erase hmem)
   | collectRouter t' a =>
     subst he
-    obtain ⟨-, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.collectRouter_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     refine ⟨hmf, fun hov => hnod (_root_.Link.Calls.overdue_of_routers_sub c q₁.nd t'
       (fun x => if x = a then none else q₁.nd.routers x) (q₁.nd.dest.dropRouter a)
       (fun x dd h => by split at h <;> first | exact h | cases h) hov), hcomp, hnoexp⟩
   | dropUnresolvedNa t' sol =>
     subst he
-    obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, rfl⟩ := hstep
+    replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep
+    obtain ⟨pre, post, m, hstep⟩ := hstep
+    have hona := hstep.owed_split
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     have hsub : ∀ x ∈ pre ++ post, x ∈ q₁.nd.owedNa := fun x hx => by
       rw [hona]; rcases List.mem_append.mp hx with h | h <;> simp [h]
@@ -79,7 +93,11 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hsub s hs, ha, hrest⟩)))
   | expireUnresolvedAnycastNa t' sol =>
     subst he
-    obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, -, rfl⟩ := hstep
+    replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep
+    obtain ⟨pre, post, m, hstep⟩ := hstep
+    have hona := hstep.owed_split
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     have hsub : ∀ x ∈ pre ++ post, x ∈ q₁.nd.owedNa := fun x hx => by
       rw [hona]; rcases List.mem_append.mp hx with h | h <;> simp [h]
@@ -93,7 +111,11 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hsub s hs, ha, hrest⟩)))
   | resolve t' a =>
     subst he
-    obtain ⟨-, -, -, hnone, -, -, -, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.resolve_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hnone := hstep.uncached
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hmf := hm_false_of hm
     refine ⟨hmf, ?_, ?_, hnoexp⟩
     · intro hov
@@ -143,7 +165,10 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         simp [_root_.Link.Calls.NdState.setEntry]
   | nd b f t' ip icmp out dis =>
     subst he
-    obtain ⟨-, -, -, -, -, m, hm, hrest⟩ := hstep
+    replace hstep := LinkStep.nd_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hm := hstep.missed
+    have hrest := hstep.outcome
     have hmf := hm_false_of hm
     cases out with
     | routerRedirect => cases hrest
@@ -834,7 +859,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     accepts_na_cache htest_none hass_false hna_eq
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q_app := by
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m, hm, n_nd, hacc_nd, ?_, ?_⟩
+    refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n_nd, hacc_nd, ?_, ?_⟩ }⟩
     · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
     · rw [Bool.or_false]
       exact setEntry_act_ipv6Disabled q.nd s.now.val (ip6Of target) (after.map readEntry)

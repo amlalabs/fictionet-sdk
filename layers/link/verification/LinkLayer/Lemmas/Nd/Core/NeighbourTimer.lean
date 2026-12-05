@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -144,7 +145,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
       have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .delayTimeout)
           (apply6QBase s q n.address after1 acts discovery.Confirmed.No m) := by
-        refine ⟨by rw [inv.clock_eq], Or.inr (Or.inl rfl), ?_, m, hm, ?_⟩
+        refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inl rfl), timer := ?_, missed := hm, next := ?_ }⟩
         · dsimp only [_root_.Link.Nd.Host.TimerAfter, _root_.Link.Nd.Host.delayFirstProbeTime]
           rw [← hn_cf.1 hlive]; exact hel
         · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
@@ -227,7 +228,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
           have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := (hn_cf.2.2.1 hlive).symm
-          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
+          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
           · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
           · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
@@ -296,7 +297,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hstep_nud (hspace : acts.queued = .Unreachable → s.owed_up_len.val < 32) :
             _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3)) qNext := by
           have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.2.2.1 hlive, hsent3_val]
-          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
+          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
           · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
           · rw [state_at_self q s.now.val inv.clock_eq]
             unfold _root_.Link.Calls.NdState.applyNud
@@ -475,7 +476,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
     apply inv.owedNs_perm.symm.subset
     exact List.mem_filterMap.mpr ⟨n, hn_mem, by simp [hnz, hact_eq]⟩
   have hstep : _root_.Link.Calls.Step c q (.nsUnsendable s.now.val (ip6Of n.address) act) q' := by
-    refine ⟨by rw [inv.clock_eq], inv.ipv6_enabled, hmem_ns, hno_ass, m, hm, ?_⟩
+    refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ipv6_on := inv.ipv6_enabled, owed := hmem_ns, unassigned := hno_ass, missed := hm, next := ?_ }⟩
     dsimp only [q']; rw [state_at_self q s.now.val inv.clock_eq]
   have hn_el : s.nd.cache.val[place.val]'(by rw [cache_len_8]; exact hpl) = n := by
     have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : place.val < s.nd.cache.val.length)

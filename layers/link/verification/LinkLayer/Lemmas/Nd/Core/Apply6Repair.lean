@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -771,13 +772,13 @@ theorem runs_preserve_dadRefused {c : _root_.Link.Calls.Config} {q0 q' : _root_.
 theorem step_collect_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {a : _root_.Link.Nd.Ip6} (h : _root_.Link.Calls.Step c q (.collect t a) q'') :
     q''.nd.dadRefused = q.nd.dadRefused := by
-  obtain ⟨-, en, m, -, -, -, rfl⟩ := h; rfl
+  replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next; rfl
 
 theorem step_nsUnsendable_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action}
     (h : _root_.Link.Calls.Step c q (.nsUnsendable t a act) q'') :
     q''.nd.dadRefused = q.nd.dadRefused := by
-  obtain ⟨-, -, -, -, m, -, rfl⟩ := h; rfl
+  replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next; rfl
 
 /-- A run whose every step keeps the IPv4 cooldowns ends with them as it started. -/
 theorem runs_preserve_failed4 {c : _root_.Link.Calls.Config} {q0 q' : _root_.Link.Calls.State}
@@ -790,13 +791,13 @@ theorem runs_preserve_failed4 {c : _root_.Link.Calls.Config} {q0 q' : _root_.Lin
 theorem step_collect_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {a : _root_.Link.Nd.Ip6} (h : _root_.Link.Calls.Step c q (.collect t a) q'') :
     q''.failed4 = q.failed4 := by
-  obtain ⟨-, en, m, -, -, -, rfl⟩ := h; rfl
+  replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next; rfl
 
 theorem step_nsUnsendable_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action}
     (h : _root_.Link.Calls.Step c q (.nsUnsendable t a act) q'') :
     q''.failed4 = q.failed4 := by
-  obtain ⟨-, -, -, -, m, -, rfl⟩ := h; rfl
+  replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next; rfl
 
 structure Apply6PlacementFields (before routed queued placed : ArrayLink) : Prop where
   nd_own : placed.nd.own = before.nd.own

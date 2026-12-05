@@ -10,6 +10,8 @@ import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Own
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -326,8 +328,7 @@ theorem owed_na_emit_spec
       (.na s.now.val sol rep (optRawList out s.address)
         ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩ icmp r
         (outBuf'.val.map _root_.Link.ofWire)) q' := by
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, preNa, postNa, m, hna_split, hm,
-      hanswers, hencEth, hout_dst, ?_, hrep_tlla_has, rfl⟩
+    refine LinkStep.na_iff.mpr ⟨preNa, postNa, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, owed_split := hna_split, missed := hm, answers := hanswers, encodes := hencEth, dst_eq := hout_dst, unicast_resolved := ?_, tlla := hrep_tlla_has, next := rfl }⟩
     · intro hnm
       obtain ⟨en, hcache, hreach, hlink⟩ := hunicast hnm
       exact ⟨en, macOf out.to, hcache, hreach, hlink, hrdst⟩
@@ -424,8 +425,7 @@ theorem dad_refused_spec
     rw [array_as_mut_eq, bind_pair_ok, him, bind_pair_ok, hdue', Std.bind_ok]
   refine ⟨s', hrun, ?_, ?_, rfl, dl, hownArr'_val⟩
   · -- the reading's refused `dadNs`
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, ⟨o.dad.sent.val, o.dad.received.val⟩,
-      htest_o, by rw [inv.transmits_eq]; exact hsent, ?_, m, hm, by rw [hq_at]⟩
+    refine LinkStepOwn.dadNs_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, missed := hm, next := by rw [hq_at] }⟩
     rw [hdad0.1]
     have hr1 := href.1
     cases hr : o.refused with
@@ -796,8 +796,7 @@ theorem wrap_v6_eth_spec
     rw [hmf] at this; cases this
   -- Assemble `Step.send6`
   refine ⟨out', r, { run := hrun, len_eq := hwh_len, drop_eq := hdrop14, step := ?_ }⟩
-  refine ⟨hqa_clk, inv.bareIp_false, hqa_dis,
-    ip6Of_from_be_bytes a, hqa_pre.2.2.2, rfl, rfl, by rw [hqa_pre.1]; exact hipv6_enc, m, hmissed, ?_⟩
+  refine LinkStep.send6_iff.mpr ⟨m, { clock_le := hqa_clk, ethernet := inv.bareIp_false, ipv6_on := hqa_dis, hop_eq := ip6Of_from_be_bytes a, reach_fresh := hqa_pre.2.2.2, src_eq := rfl, untagged := rfl, encodes := by rw [hqa_pre.1]; exact hipv6_enc, missed := hmissed, next := ?_ }⟩
   cases hm : _root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) with
   | true =>
     simp only [hm, ↓reduceIte] at hq1 ⊢

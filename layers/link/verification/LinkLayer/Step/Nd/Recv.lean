@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.Solicited
 import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.Receive.Octets
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -101,7 +102,7 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
   have hcache_app : n1.cache (ip6Of addr) = some (readEntry en) := by
     simp [n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
   have hstep : _root_.Link.Calls.Step c q_app (.collect s.now.val (ip6Of addr)) q' := by
-    refine ⟨by simp [q_app, hclk], readEntry en, m, hcache_app, ?_, hm, rfl⟩
+    refine LinkStep.collect_iff.mpr ⟨readEntry en, m, { clock_le := by simp [q_app, hclk], cache_eq := hcache_app, collectable := ?_, missed := hm, next := rfl }⟩
     rcases hreach with h | h <;> simp [readEntry, readReach, h]
   let nX := n1.setEntry s.now.val (ip6Of addr) none false
   have hnd_eq : ({ nX with missedDeadline := m } :

@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -407,7 +408,7 @@ theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLin
         simp only [_root_.Link.Calls.State.at, q']
         dsimp only at hclk; subst hclk; rfl
   have hstep : _root_.Link.Calls.Step c q (.dropUnresolvedNa s.now.val sol) q' :=
-    ⟨by omega, hipv6, pre, post, m, hsplit_q, hm, hsrc_nu, hsrc_cache, ⟨sol2, hsol2_in, hsrc2_nu, hsrc2_cache⟩, rfl⟩
+    LinkStep.dropUnresolvedNa_iff.mpr ⟨pre, post, m, { clock_le := by omega, ipv6_on := hipv6, owed_split := hsplit_q, missed := hm, src_specified := hsrc_nu, src_unresolved := hsrc_cache, other_unresolved := ⟨sol2, hsol2_in, hsrc2_nu, hsrc2_cache⟩, next := rfl }⟩
   have hsilent : SilentAt c s.now.val (.dropUnresolvedNa s.now.val sol) :=
     ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
   refine ⟨s', sol, q', hdrop, hs'_eq, hs'_st, hs'_len, harps, hcnt, hstep, hsilent, ⟨m, hm, hq'_eq⟩,
@@ -830,7 +831,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .reachableTimeout)
       (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m) := by
-    refine ⟨by rw [inv.clock_eq], Or.inl rfl, ?_, m, hm, ?_⟩
+    refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inl rfl, timer := ?_, missed := hm, next := ?_ }⟩
     · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
     · dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
       rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]

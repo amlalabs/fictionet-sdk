@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -136,8 +137,7 @@ theorem holdBack_tail {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Stat
   · refine ⟨[], .nil ?_, by simp⟩
     rw [← hhb]
   · refine ⟨[.station .holdBack], .snoc (log := []) (.nil rfl) ?_, ?_⟩
-    · refine ⟨{ q.arp with heldBack := heldOf (unheldFrom w keep now) }, q.nd.missedDeadline,
-        ⟨⟨ea, hea, by rw [hstamp, hclk]⟩, ?_⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr hbare⟩
+    · refine LinkStep.station_iff.mpr ⟨{ q.arp with heldBack := heldOf (unheldFrom w keep now) }, q.nd.missedDeadline, { station := ⟨⟨ea, hea, by rw [hstamp, hclk]⟩, ?_⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
       have hk' : (q.station c).timeout = keep.val := hkeep
       rw [heldOf_unheldFrom, hhb, hclk, hk']
       simp only [hclk]

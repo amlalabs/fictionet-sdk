@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: clock, ARP failure, Destination Cache and router events -/
 
@@ -48,7 +49,8 @@ theorem silentAt_step_preserves_not_overdue_arpResolutionFailed {c : _root_.Link
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
     silentAt_step_preserves_not_overdue_missed hnm hnod
-  obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hstep
+  replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
+  obtain rfl := hstep.next
   exact ⟨hnm, hnod, hnd_own, hmatch⟩
 
 /-- Collecting a Destination Cache entry. -/
@@ -82,7 +84,10 @@ theorem silentAt_step_preserves_not_overdue_collectRouter {c : _root_.Link.Calls
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, -, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.collectRouter_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
 
 /-- A router's lifetime ending. -/
@@ -102,7 +107,10 @@ theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, _, -, -, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.routerExpires_iff.mp hstep
+  obtain ⟨_, m, hstep⟩ := hstep
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
 
 end LinkLayerTop

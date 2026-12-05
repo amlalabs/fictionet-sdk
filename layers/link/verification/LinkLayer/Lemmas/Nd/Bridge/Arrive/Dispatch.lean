@@ -23,6 +23,7 @@ import LinkLayer.Lemmas.Nd.Recv.SolicitedDrop
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.Receive.Read
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -92,7 +93,14 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
     let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
     have hstep_nd : _root_.Link.Calls.Step c q
         (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false) q' := by
-      refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, q.nd, ?_, ?_, ?_⟩
+      refine LinkStep.nd_iff.mpr ⟨m0,
+        { clock_le := by rw [inv.clock_eq]
+          ethernet := inv.bareIp_false
+          carries := hcarries
+          recognized := hrecog
+          receives := ?_
+          missed := hm0
+          outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
       · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
       · simp only [_root_.Link.Calls.Accepts, hnone_both.1, hnone_both.2, Bool.false_eq_true, ↓reduceIte]
       · simp
@@ -121,7 +129,14 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
       have hstep_nd : _root_.Link.Calls.Step c q
           (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false) q' := by
-        refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, q.nd, ?_, ?_, ?_⟩
+        refine LinkStep.nd_iff.mpr ⟨m0,
+          { clock_le := by rw [inv.clock_eq]
+            ethernet := inv.bareIp_false
+            carries := hcarries
+            recognized := hrecog
+            receives := ?_
+            missed := hm0
+            outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
         · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
         · simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, Bool.false_eq_true, ↓reduceIte]
         · simp
@@ -216,7 +231,14 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
           simp [n', _root_.Link.Calls.NdState.setTest, inv.ipv6_enabled]
         have hstep_nd : _root_.Link.Calls.Step c q
             (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false) q' := by
-          refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, n', ?_, ?_, ?_⟩
+          refine LinkStep.nd_iff.mpr ⟨m0,
+            { clock_le := by rw [inv.clock_eq]
+              ethernet := inv.bareIp_false
+              carries := hcarries
+              recognized := hrecog
+              receives := ?_
+              missed := hm0
+              outcome := ⟨n', ?_, ?_, ?_⟩ }⟩
           · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
           · simp only [_root_.Link.Calls.Accepts, hta.1, hdad_spec]
             exact hends_after_setTest
@@ -317,7 +339,14 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
         let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
         have hstep_nd : _root_.Link.Calls.Step c q
             (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false) q' := by
-          refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, q.nd, ?_, ?_, ?_⟩
+          refine LinkStep.nd_iff.mpr ⟨m0,
+            { clock_le := by rw [inv.clock_eq]
+              ethernet := inv.bareIp_false
+              carries := hcarries
+              recognized := hrecog
+              receives := ?_
+              missed := hm0
+              outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
           · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
           · simp only [_root_.Link.Calls.Accepts, hta.1, hdad_spec, hsetTest_id]
           · simp
@@ -416,7 +445,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
       simp [ip, hident, h1, hnmc] at hdrop
     let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
     have hstep_dis : _root_.Link.Calls.Step c q (.nd b f s.now.val ip icmp .discard false) q' := by
-      refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, rfl, by rw [hqat]⟩
+      refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨rfl, by rw [hqat]⟩ }⟩
       simp only [hnot_cond, ↓reduceIte]
     refine ⟨s, [.nd b f s.now.val ip icmp .discard false], q',
       { run := ?_, runs := runs_single hstep_dis, above_nil := rfl, up_nil := rfl, down_nil := rfl,
@@ -445,7 +474,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
     | none =>
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
       have hstep_dis : _root_.Link.Calls.Step c q (.nd b f s.now.val ip icmp .discard false) q' := by
-        refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, rfl, by rw [hqat]⟩
+        refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨rfl, by rw [hqat]⟩ }⟩
         simp only [inv.ipv6_enabled, hident, hnlb, hnmc, and_self, ↓reduceIte]
         exact hread_spec
       refine ⟨s, [.nd b f s.now.val ip icmp .discard false], q',
@@ -545,7 +574,14 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
         have hqat_e : q_e.at s_e.now.val = q_e := state_at_eq inv_e.clock_eq
         let q' : _root_.Link.Calls.State := { q_e with nd := { q_e.nd with missedDeadline := me } }
         have hstep_rs : _root_.Link.Calls.Step c q_e (.nd b f s_e.now.val ip icmp (.accept .rs os) false) q' := by
-          refine ⟨by rw [inv_e.clock_eq], inv_e.bareIp_false, hcarries, hrecog, ?_, me, hme, q_e.nd, rfl, by simp, ?_⟩
+          refine LinkStep.nd_iff.mpr ⟨me,
+            { clock_le := by rw [inv_e.clock_eq]
+              ethernet := inv_e.bareIp_false
+              carries := hcarries
+              recognized := hrecog
+              receives := ?_
+              missed := hme
+              outcome := ⟨q_e.nd, rfl, by simp, ?_⟩ }⟩
           · simp only [inv_e.ipv6_enabled, hident_e, hnlb, hnmc, and_self, ↓reduceIte]
             simpa [hhdr, LinkNdValidate.bodyView] using hrec_e
           · simp [q', hqat_e, hme_or]

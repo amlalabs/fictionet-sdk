@@ -26,6 +26,7 @@ import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.MidRank
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
+import LinkLayer.Lemmas.Progress.NdBuild
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 

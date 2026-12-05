@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -966,11 +967,11 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           | snoc _ hst ih =>
             have hmid := ih (fun e he => hks e (List.mem_append_left _ he))
             rcases hks _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | rfl
-            · rcases hst with ⟨-, _, _, _, _, _, rfl⟩
+            · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; obtain rfl := hst.next
               by_cases ha : ip6Of addr = a
               · simp [_root_.Link.Calls.NdState.setEntry, ha]
               · simpa [_root_.Link.Calls.NdState.setEntry, ha] using hmid
-            · rcases hst with ⟨-, -, -, hca, -, -, -, -, -, -, rfl⟩
+            · replace hst := LinkStep.resolve_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hca := hst.uncached; obtain rfl := hst.next
               simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                 _root_.Link.Nd.Host.nudStep, hca]
         exact hstep_pres q q' es hruns hes_kind hall_inc

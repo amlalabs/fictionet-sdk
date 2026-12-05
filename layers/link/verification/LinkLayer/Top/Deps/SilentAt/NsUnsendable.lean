@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: an owed solicitation that cannot be sent -/
 
@@ -33,7 +34,10 @@ theorem silentAt_step_preserves_not_overdue_nsUnsendable {c : _root_.Link.Calls.
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.nsUnsendable_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   have hmatch' : OwedNsMatchesCache
       { q.nd with
         owedNs := q.nd.owedNs.erase (target, act),

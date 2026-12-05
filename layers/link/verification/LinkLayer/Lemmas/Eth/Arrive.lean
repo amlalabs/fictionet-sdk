@@ -4,6 +4,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Ethernet frame reception (`arrive`) and trivial `Takes`/`Layer`/`Holds` specs
 
@@ -425,8 +426,7 @@ theorem tagged_ip_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   have hup : _root_.Link.Eth.HandsUp c.station.recog f none := by
     unfold _root_.Link.Eth.HandsUp
     simp [htag]
-  refine ⟨q.arp, q.nd.missedDeadline, ⟨hrec, harp, hup, rfl⟩, rfl, by cases q; rfl,
-    fun _ _ _ h => ?_, Or.inr inv.bareIp_false⟩
+  refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, harp, hup, rfl⟩, missed := rfl, next := (by cases q; rfl), ip_not_nd := fun _ _ _ h => ?_, medium := Or.inr inv.bareIp_false }⟩
   cases h
   exact ⟨fun ⟨_, _, _, _, ht, _⟩ => htag ht, Or.inl inv.ipv6_enabled⟩
 

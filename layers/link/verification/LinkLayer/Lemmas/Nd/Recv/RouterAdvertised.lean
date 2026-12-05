@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -410,7 +411,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   let q_nd : _root_.Link.Calls.State := { q with nd := { n_nd with missedDeadline := m0 } }
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (LinkNdValidate.bodyView rd.header) os) false) q_nd := by
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, hcarries, hrecog, ?_, m0, hm0, n_nd, ?_, ?_, ?_⟩
+    refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨n_nd, ?_, ?_, ?_⟩ }⟩
     · simp only [inv.ipv6_enabled, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
     · simp only [hrd_hdr, LinkNdValidate.bodyView, _root_.Link.Calls.Accepts]
       refine ⟨reach_new.val, vars', ?_, hvars'_eq, ?_⟩
@@ -460,8 +461,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       | snoc _ hst ih =>
         have hp := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | ⟨act, rfl⟩
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hp
-        · rcases hst with ⟨_, _, _, _, _, _, hq'⟩; subst hq'; exact hp
+        · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     simpa [q_app0, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux hrun1' hkind1
   -- Show `q1_rl_pre` (starting state of `hrun_rl`) matches `q1` with `routers_ra`, `dest_ra`
   let q1_rl_pre : _root_.Link.Calls.State :=

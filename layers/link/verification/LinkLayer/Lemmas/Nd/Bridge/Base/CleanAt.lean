@@ -5,6 +5,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Progress.Agree
+import LinkLayer.Record.Clause.Calls
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -467,7 +468,10 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · exact Option.some.inj ht'.symm
   cases e with
   | station se =>
-    obtain ⟨arp', m, -, hmiss, rfl, -⟩ := hstep
+    replace hstep := LinkStep.station_iff.mp hstep
+    obtain ⟨arp', m, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    obtain rfl := hstep.next
     cases se with
     | arp _ _ t' _ _ | flush t' _ _ =>
       have ht' : t' = t := htime_eq t' rfl; subst t'
@@ -478,13 +482,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hdn
     | taken => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hab
   | ipv6DisabledDrop _ _ =>
-    obtain ⟨-, -, -, -, rfl⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩
+    replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact ⟨hnm, hnod, hmatch⟩
   | tick t' =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, m, hm, rfl⟩ := hstep
     exact ⟨missedAt_false hm hnm hnod, hnod, hmatch⟩
   | arpResolutionFailed _ =>
-    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hstep
+    replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
+    obtain rfl := hstep.next
     exact ⟨hnm, hnod, hmatch⟩
   | nd b f t' ip icmp out d => exact absurd rfl (hnot_nd b f t' ip icmp out d)
   | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
@@ -498,7 +503,11 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     obtain ⟨-, rfl, -⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩
   | dropUnresolvedNa t' sol =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, pre, post, m, hsplit, hm, -, -, -, rfl⟩ := hstep
+    replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep
+    obtain ⟨pre, post, m, hstep⟩ := hstep
+    have hsplit := hstep.owed_split
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
     rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
@@ -512,7 +521,11 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | expireUnresolvedAnycastNa t' sol =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, pre, post, m, hsplit, hm, -, -, -, -, rfl⟩ := hstep
+    replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep
+    obtain ⟨pre, post, m, hstep⟩ := hstep
+    have hsplit := hstep.owed_split
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
     rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
@@ -526,7 +539,10 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | nsUnsendable t' target act =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.nsUnsendable_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => ?_,
       ⟨fun b act' hmb => hmatch.1 b act' (List.mem_of_mem_erase hmb), hmatch.2⟩⟩
     rcases hc with h1 | ⟨b, en, hcb, hcase⟩ | ⟨b, act', hmb, hlt⟩ | h4
@@ -547,7 +563,11 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr h4))⟩
   | dadEnd t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, d, -, -, n', m, ⟨own', reports, ⟨_, _, _, hown'⟩, rfl⟩, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.dadEnd_iff.mp hstep
+    obtain ⟨d, n', m, hstep⟩ := hstep
+    obtain ⟨own', reports, ⟨_, _, _, hown'⟩, rfl⟩ := hstep.ends
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hm_f := missedAt_false hm hnm hnod
     have hown'_pw : own'.Pairwise (fun x y => x.address ≠ y.address) := by
       rw [hown']
@@ -638,7 +658,11 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hown'_pw
   | nud t' a ev =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, hev_cases, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.nud_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hev_cases := hstep.kind
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hm_f := missedAt_false hm hnm hnod
     refine ⟨hm_f, ?_, ?_⟩
     · rw [overdue_with_missed_iff]
@@ -687,7 +711,11 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))) false (fun h => by cases h) true (by simp)).2
   | resolve t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, -, hca_none, -, -, -, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.resolve_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hca_none := hstep.uncached
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hm_f := missedAt_false hm hnm hnod
     obtain ⟨hnod', hmatch'⟩ := nudStep_preserves_not_overdue (c := c) (n := q.nd) (t := t) (a := a)
       (ev := .send (q.nd.routers a).isSome) hnod hmatch (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
@@ -700,7 +728,12 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       exact h1
   | collect t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, en, m, hca, hrc, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.collect_iff.mp hstep
+    obtain ⟨en, m, hstep⟩ := hstep
+    have hca := hstep.cache_eq
+    have hrc := hstep.collectable
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ?_⟩
     · rcases hc with h1 | ⟨b, en', hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hr, hlt⟩ | h5
       · exact Or.inl h1
@@ -735,15 +768,25 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     subst hstep; exact ⟨hnm, hnod, hmatch⟩
   | collectRouter t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.collectRouter_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.routerExpires_iff.mp hstep
+    obtain ⟨_, m, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, ⟨hown', -⟩, m, hm, rfl⟩ := hstep
+    replace hstep := LinkStep.age_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    obtain ⟨hown', -⟩ := hstep.ages
+    have hm := hstep.missed
+    obtain rfl := hstep.next
     have hown'_pw : own'.Pairwise (fun x y => x.address ≠ y.address) := by
       rw [hown']
       have hfm_pw : ∀ (xs : List _root_.Link.Nd.Host.OwnAddress),
@@ -868,115 +911,5 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
   have hb := (hsil e he).below_nil
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
-
-/-- Any single `Link.Calls.Step` whose RFC timestamp is `none` or `some t` preserves `q.arp.clock = t`. -/
-private theorem step_clock_const {c : _root_.Link.Calls.Config}
-    {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {t : Nat}
-    (hstep : _root_.Link.Calls.Step c q e q')
-    (ht : (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
-    (hclk : q.arp.clock = t) : q'.arp.clock = t := by
-  have hte : ∀ t', (_root_.Link.Calls.rfc c).time e = some t' → t' = t := fun t' h => by
-    rcases ht with h0 | h0 <;> rw [h0] at h
-    · cases h
-    · exact Option.some.inj h.symm
-  cases e with
-  | station se =>
-    obtain ⟨arp', _, hse, _, rfl, -⟩ := hstep
-    cases se with
-    | arp _ _ t' _ _ =>
-      have ht' : t' = t := hte t' rfl
-      obtain ⟨-, -, -, -, -, -, rfl⟩ := hse; exact ht'
-    | request t' _ _ _ _ =>
-      have ht' : t' = t := hte t' rfl
-      obtain ⟨-, -, -, -, -, rfl⟩ := hse; exact ht'
-    | flush t' _ _ =>
-      have ht' : t' = t := hte t' rfl
-      obtain ⟨-, -, -, rfl⟩ := hse; exact ht'
-    | bad _ _ => obtain ⟨-, rfl⟩ := hse; exact hclk
-    | ip _ _ _ => obtain ⟨-, -, -, rfl⟩ := hse; exact hclk
-    | arpBad _ _ _ => obtain ⟨-, -, -, rfl⟩ := hse; exact hclk
-    | arpIgnored _ _ => obtain ⟨-, -, -, rfl⟩ := hse; exact hclk
-    | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hse; exact hclk
-    | send _ _ => obtain ⟨-, rfl⟩ := hse; exact hclk
-    | taken => subst hse; exact hclk
-    | holdBack => obtain ⟨-, rfl⟩ := hse; exact hclk
-    | forget _ _ => obtain ⟨-, -, rfl⟩ := hse; exact hclk
-  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := hstep; exact hclk
-  | tick t' => have ht' := hte t' rfl; obtain ⟨-, _, _, rfl⟩ := hstep; exact ht'
-  | arpResolutionFailed _ => obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hstep; exact hclk
-  | nd _ _ t' _ _ out _ =>
-    have ht' := hte t' rfl
-    cases out with
-    | discard => obtain ⟨-, -, -, -, -, _, -, -, rfl⟩ := hstep; exact ht'
-    | accept _ _ => obtain ⟨-, -, -, -, -, _, -, _, -, -, rfl⟩ := hstep; exact ht'
-    | routerRedirect => obtain ⟨-, -, -, -, -, _, -, hfalse⟩ := hstep; exact hfalse.elim
-  | na t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hstep; exact ht'
-  | dropUnresolvedNa t' _ => have ht' := hte t' rfl; obtain ⟨-, -, _, _, _, -, -, -, -, -, rfl⟩ := hstep; exact ht'
-  | expireUnresolvedAnycastNa t' _ => have ht' := hte t' rfl; obtain ⟨-, -, _, _, _, -, -, -, -, -, -, rfl⟩ := hstep; exact ht'
-  | ns t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | nsUnsendable t' _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | dadNs t' _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | dadEnd t' _ => have ht' := hte t' rfl; obtain ⟨-, _, -, -, _, _, -, -, rfl⟩ := hstep; exact ht'
-  | rs t' _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | nud t' _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | resolve t' _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | send6 t' _ _ _ _ =>
-    have ht' := hte t' rfl
-    obtain ⟨-, -, -, -, -, -, -, -, _, -, hbr⟩ := hstep
-    split_ifs at hbr
-    · subst hbr; split_ifs <;> exact ht'
-    · obtain ⟨_, _, -, -, -, -, rfl⟩ := hbr; split_ifs <;> exact ht'
-  | collect t' _ => have ht' := hte t' rfl; obtain ⟨-, _, _, -, -, -, rfl⟩ := hstep; exact ht'
-  | collectDest _ => subst hstep; exact hclk
-  | collectRouter t' _ => have ht' := hte t' rfl; obtain ⟨-, -, _, -, rfl⟩ := hstep; exact ht'
-  | routerExpires t' _ => have ht' := hte t' rfl; obtain ⟨-, _, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | age t' _ _ => have ht' := hte t' rfl; obtain ⟨-, -, _, -, rfl⟩ := hstep; exact ht'
-  | address4 rq =>
-    cases rq with
-    | install _ => subst hstep; split_ifs <;> exact hclk
-    | withdraw _ => subst hstep; exact hclk
-  | request t' _ _ _ =>
-    have ht' := hte t' rfl
-    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := hstep <;> exact ht'
-  | confirm t' _ =>
-    have ht' := hte t' rfl
-    obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := hstep <;> exact ht'
-  | queryReport _ _ => obtain ⟨-, rfl⟩ := hstep; exact hclk
-  | queryParameters _ => obtain ⟨-, rfl⟩ := hstep; exact hclk
-  | sendRefused _ _ _ => obtain ⟨-, rfl⟩ := hstep; exact hclk
-  | deviceRefusedSend _ _ _ => subst hstep; exact hclk
-  | deviceRefusedOwn _ dropped =>
-    change _root_.Link.Calls.StepOwn c q dropped q' at hstep
-    by_cases hdn : ∃ t' a, dropped = .dadNs t' a
-    · obtain ⟨t', a, rfl⟩ := hdn
-      obtain ⟨-, -, -, d, -, -, -, m, -, rfl⟩ := hstep
-      exact hte t' rfl
-    have hnd : ∀ t' a, dropped ≠ .dadNs t' a := fun t' a h => hdn ⟨t', a, h⟩
-    rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ hnd] at hstep
-    cases hto : dropped.toEv with
-    | none => rw [hto] at hstep; subst hstep; exact hclk
-    | some ev =>
-      rw [hto] at hstep
-      have hce := LinkLayerProgress.step_clock_eq hstep
-      have htm : (_root_.Link.Calls.rfc c).time ev = dropped.time := by
-        rw [_root_.Link.Calls.ownRefused_time_eq c _ hnd, hto]
-      rw [hce, htm]
-      cases hdt : dropped.time with
-      | none => exact hclk
-      | some t' => exact hte t' (by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdt)
-  | up _ => obtain ⟨_, _, -, rfl⟩ := hstep; exact hclk
-  | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hstep; exact hclk
-
-/-- Any run whose events all have timestamp `none` or `some t` preserves `q.arp.clock = t`. -/
-theorem runs_clock_const {c : _root_.Link.Calls.Config}
-    {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev} {t : Nat}
-    (hrun : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (ht : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
-    (hclk : q.arp.clock = t) : q'.arp.clock = t := by
-  induction hrun with
-  | nil h => subst h; exact hclk
-  | snoc _ hstep ih =>
-    have hprev := ih (fun e he => ht e (List.mem_append_left _ he))
-    exact step_clock_const hstep (ht _ (List.mem_append_right _ (List.mem_singleton_self _))) hprev
 
 end LinkLayerNdBridge

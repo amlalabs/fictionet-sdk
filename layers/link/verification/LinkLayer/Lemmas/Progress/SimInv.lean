@@ -1,5 +1,8 @@
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.Progress.Encode
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Lemmas.Progress.StateAgree
+import LinkLayer.Lemmas.Progress.NdBuild
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -55,8 +58,7 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
         | mk arp addrs4 dups nd =>
           cases nd; simp only at hnm; subst hnm; rfl
       have hstep : _root_.Link.Calls.Step c q (.station (.flush cur_t e a)) q1 := by
-        refine ⟨{ q.arp with table := q.arp.table.erase (e, a), clock := cur_t }, false, ?_, ?_, rfl,
-          (fun _ _ _ h => by cases h), Or.inr hbare⟩
+        refine LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a), clock := cur_t }, false, { station := ?_, missed := ?_, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
         · exact ⟨by omega, hmem, hle, rfl⟩
         · simp [_root_.Link.Calls.missedAt, hnm, hnod]
       have hlen1 : q1.arp.table.length = n := by
@@ -324,9 +326,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.na cur_t s rep opts ip icmp r w) q' := by
-    refine ⟨si.clock_le, si.bareIp_false, si.ipv6_enabled, pre, post, false, hsplit,
-      by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue],
-      hans, heie, hip_dst, ?_, hopt, rfl⟩
+    refine LinkStep.na_iff.mpr ⟨pre, post, false, { clock_le := si.clock_le, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, owed_split := hsplit, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], answers := hans, encodes := heie, dst_eq := hip_dst, unicast_resolved := ?_, tlla := hopt, next := rfl }⟩
     intro hnmc
     rw [hip_dst, hrep_dst] at hnmc ⊢
     obtain ⟨en, m, hc, hne, hm, hdm⟩ := hdm2 hnmc
@@ -420,8 +420,7 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { (q.nd.setEntry cur_t a r.1 false).act a r.2 with missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.resolve cur_t a) q' :=
-    ⟨si.clock_le, si.bareIp_false, si.ipv6_enabled, hc_none, hcool, hunspec, hloop, hmcast, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], rfl⟩
+    LinkStep.resolve_iff.mpr ⟨false, { clock_le := si.clock_le, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, uncached := hc_none, not_cooling := hcool, specified := hunspec, not_loopback := hloop, not_multicast := hmcast, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], next := rfl }⟩
   have hnot_in_ns : ∀ act, (a, act) ∉ q.nd.owedNs := by
     intro act hmem
     obtain ⟨-, -, hcas⟩ := si.owedNs_inv a act hmem
@@ -591,8 +590,7 @@ theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip
       since := fun x => if x = a then cur_t else q.nd.since x
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.nsUnsendable cur_t a act) q' :=
-    ⟨si.clock_le, si.ipv6_enabled, hmem, hno_ass, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], rfl⟩
+    LinkStep.nsUnsendable_iff.mpr ⟨false, { clock_le := si.clock_le, ipv6_on := si.ipv6_enabled, owed := hmem, unassigned := hno_ass, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], next := rfl }⟩
   have hnot_in' : ∀ act', (a, act') ∉ q'.nd.owedNs := by
     intro act' h
     have hmem0 := List.mem_of_mem_erase h
@@ -708,9 +706,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       dadRefused := fun x => if x = a then none else q.nd.dadRefused x
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.dadNs next_t a opts ip icmp r w) q' :=
-    ⟨Nat.le_trans si.clock_le hle, si.bareIp_false, si.ipv6_enabled, d, htest, by rw [si.transmits_one, hs0]; omega,
-     hdue, hsrc, hdst, heie, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], rfl⟩
+    LinkStep.dadNs_iff.mpr ⟨d, false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, test_eq := htest, sent_lt := by rw [si.transmits_one, hs0]; omega, due_le := hdue, src_eq := hsrc, dst_eq := hdst, encodes := heie, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
   have hown_map : q'.nd.own.map (·.address) = q.nd.own.map (·.address) := by
     simp only [q', _root_.Link.Calls.NdState.setTest, List.map_map]
     congr 1; funext x; dsimp only [Function.comp_def]
@@ -890,8 +886,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   have hdd : dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) next_t d = .unique := by
     simp [dadDone, si.transmits_one, hs1, a, hdue]
   have hstep : _root_.Link.Calls.Step c q (.dadEnd next_t a) q' := by
-    refine ⟨Nat.le_trans si.clock_le hle, d, htest, hdd, n', false, hends,
-      by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], ?_⟩
+    refine LinkStep.dadEnd_iff.mpr ⟨d, n', false, { clock_le := Nat.le_trans si.clock_le hle, test_eq := htest, done := hdd, ends := hends, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := ?_ }⟩
     simp [q', n', si.missed_false]
   have hown_map : q'.nd.own.map (·.address) = q.nd.own.map (·.address) := by
     simp only [q', n', own', List.map_map]

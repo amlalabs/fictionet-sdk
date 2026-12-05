@@ -1,6 +1,8 @@
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.SimInv
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Lemmas.Progress.NdBuild
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -52,8 +54,7 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     simp only [hf, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     all_goals rfl
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q' :=
-    ⟨Nat.le_trans si.clock_le hle, Or.inr (Or.inl rfl), hdue, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], by rw [happly]⟩
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inl rfl), timer := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := by rw [happly] }⟩
   have hcache' : ∀ x, q'.nd.cache x = if x = a then some { en with reach := .probe } else q.nd.cache x := by
     intro x; simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   have hsince' : ∀ x, q'.nd.since x = if x = a then next_t else q.nd.since x := by
@@ -251,8 +252,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       { n2 with failedUntil := (q.nd.applyNud c.resolutionOwedUp next_t a ev).failedUntil } :=
     applyNud_retrans_room q.nd c.resolutionOwedUp next_t a (q.nd.sent a) hcap
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev) qf :=
-    ⟨Nat.le_trans si.clock_le hle, Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), hdue, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], by rw [happly]⟩
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := by rw [happly] }⟩
   by_cases hlt3 : q.nd.sent a < 3
   · -- Subcase 1: sent a < 3 -> keep entry, add owedNs
     let act : Action := match en.reach with | .incomplete => .multicastNs | _ => .unicastNs
@@ -623,8 +623,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       since := fun x => if x = a then next_t else q.nd.since x
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.ns next_t a act opts ip icmp r w) q' :=
-    ⟨Nat.le_trans si.clock_le hle, si.bareIp_false, si.ipv6_enabled, hmem, haddr, hspacing, heie, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], rfl⟩
+    LinkStep.ns_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, owed := hmem, addressed := haddr, spacing := hspacing, encodes := heie, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
   have hnot_in' : ∀ act', (a, act') ∉ q'.nd.owedNs := by
     intro act' h
     have hmem0 := List.mem_of_mem_erase h
@@ -841,8 +840,7 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
       dest := q.nd.dest.dropRouter r
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.routerExpires next_t r) q' :=
-    ⟨Nat.le_trans si.clock_le hle, d, hr, hdue, false,
-     by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], rfl⟩
+    LinkStep.routerExpires_iff.mpr ⟨d, false, { clock_le := Nat.le_trans si.clock_le hle, router_eq := hr, expired := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
   have hsub : ∀ a dd, q'.nd.routers a = some dd → q.nd.routers a = some dd := by
     intro a dd h; simp only [q'] at h; split at h
     · cases h

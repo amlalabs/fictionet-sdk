@@ -3,6 +3,9 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Progress.OnTime
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Own
+import LinkLayer.Record.Clause.Station
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -290,12 +293,16 @@ theorem station_step_clock {sc : _root_.Link.Station.Config}
   | arpBad _ _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arpIgnored _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arp _ _ t _ _ =>
-    obtain ⟨-, -, -, -, hle, -, rfl⟩ := hs
+    replace hs := LinkStationStep.arp_iff.mp hs
+    have hle := hs.clock_le
+    obtain rfl := hs.next
     exact ⟨hle, rfl⟩
-  | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hs; rfl
+  | reply _ _ => replace hs := LinkStationStep.reply_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; obtain rfl := hs.next; rfl
   | send _ _ => obtain ⟨-, rfl⟩ := hs; rfl
   | request t _ _ _ _ =>
-    obtain ⟨hle, -, -, -, -, rfl⟩ := hs
+    replace hs := LinkStationStep.request_iff.mp hs
+    have hle := hs.clock_le
+    obtain rfl := hs.next
     exact ⟨hle, rfl⟩
   | flush t _ _ =>
     obtain ⟨hle, -, -, rfl⟩ := hs
@@ -313,40 +320,49 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     | some t => q.arp.clock ≤ t ∧ q'.arp.clock = t := by
   cases e with
   | station se =>
-    obtain ⟨arp', m, hst, -, rfl, -⟩ := hs
+    replace hs := LinkStep.station_iff.mp hs
+    obtain ⟨arp', m, hs⟩ := hs
+    have hst := hs.station
+    obtain rfl := hs.next
     have hc := station_step_clock hst
     cases se <;> exact hc
-  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := hs; rfl
+  | ipv6DisabledDrop _ _ => replace hs := LinkStep.ipv6DisabledDrop_iff.mp hs; obtain rfl := hs.next; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | arpResolutionFailed _ => obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hs; rfl
+  | arpResolutionFailed _ => replace hs := LinkStep.arpResolutionFailed_iff.mp hs; obtain rfl := hs.next; rfl
   | nd _ _ t _ _ out _ =>
-    obtain ⟨hle, -, -, -, -, _, -, hrest⟩ := hs
+    replace hs := LinkStep.nd_iff.mp hs
+    obtain ⟨_, hs⟩ := hs
+    have hle := hs.clock_le
+    have hrest := hs.outcome
     cases out with
     | discard => obtain ⟨-, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ =>
-    obtain ⟨hle, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.na_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dropUnresolvedNa t _ =>
-    obtain ⟨hle, -, _, _, _, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.dropUnresolvedNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | expireUnresolvedAnycastNa t _ =>
-    obtain ⟨hle, -, _, _, _, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.expireUnresolvedAnycastNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | ns t _ _ _ _ _ _ _ =>
-    obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.ns_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | nsUnsendable t _ _ =>
-    obtain ⟨hle, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadNs t _ _ _ _ _ _ =>
-    obtain ⟨hle, -, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadEnd t _ =>
-    obtain ⟨hle, _, -, -, _, _, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.dadEnd_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | rs t _ _ _ _ _ =>
-    obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.rs_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | nud t _ _ =>
-    obtain ⟨hle, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.nud_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | resolve t _ =>
-    obtain ⟨hle, -, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.resolve_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
-    obtain ⟨hle, -, -, -, -, -, -, -, _, -, hrest⟩ := hs
+    replace hs := LinkStep.send6_iff.mp hs
+    obtain ⟨_, hs⟩ := hs
+    have hle := hs.clock_le
+    have hrest := hs.next
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
     by_cases hmc : _root_.Link.Nd.isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest
@@ -360,14 +376,14 @@ theorem step_clock {c : _root_.Link.Calls.Config}
       dsimp only [_root_.Link.Calls.State.at]
       split <;> rfl
   | collect t _ =>
-    obtain ⟨hle, _, _, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.collect_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | collectDest _ => subst hs; rfl
   | collectRouter t _ =>
-    obtain ⟨hle, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | routerExpires t _ =>
-    obtain ⟨hle, _, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | age t _ _ =>
-    obtain ⟨hle, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.age_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | address4 rq =>
     cases rq with
     | install a =>
@@ -386,12 +402,12 @@ theorem step_clock {c : _root_.Link.Calls.Config}
   | deviceRefusedOwn _ dropped =>
     cases dropped with
     | keep => subst hs; rfl
-    | reply _ _ => obtain ⟨_, _, hst, -, rfl, -⟩ := hs; exact station_step_clock hst
-    | request _ _ _ _ _ => obtain ⟨_, _, hst, -, rfl, -⟩ := hs; exact station_step_clock hst
-    | na _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | ns _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | dadNs _ _ => obtain ⟨hle, -, -, _, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | rs _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | reply _ _ => replace hs := LinkStepOwn.reply_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hst := hs.station; obtain rfl := hs.next; exact station_step_clock hst
+    | request _ _ _ _ _ => replace hs := LinkStepOwn.request_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hst := hs.station; obtain rfl := hs.next; exact station_step_clock hst
+    | na _ _ _ _ _ _ _ _ => replace hs := LinkStepOwn.na_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    | ns _ _ _ _ _ _ _ _ => replace hs := LinkStepOwn.ns_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    | dadNs _ _ => replace hs := LinkStepOwn.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    | rs _ _ _ _ _ _ => replace hs := LinkStepOwn.rs_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | up _ =>
     obtain ⟨_, _, -, rfl⟩ := hs; rfl
   | bareIpIn _ _ | bareIpOut _ =>
@@ -703,7 +719,10 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       | request t0 _ _ _ _ =>
         simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ht
         subst ht
-        obtain ⟨_, m, -, hm, rfl, -⟩ := hstep
+        replace hstep := LinkStep.station_iff.mp hstep
+        obtain ⟨_, m, hstep⟩ := hstep
+        have hm := hstep.missed
+        obtain rfl := hstep.next
         exact ⟨hm_false m hm, hcl.2.1⟩
       | reply _ _ =>
         simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ht
@@ -712,7 +731,11 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
         simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
     | na t0 sol reply opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
-      obtain ⟨-, -, -, pre, post, m, hona, hm, -, -, -, -, -, rfl⟩ := hstep
+      replace hstep := LinkStep.na_iff.mp hstep
+      obtain ⟨pre, post, m, hstep⟩ := hstep
+      have hona := hstep.owed_split
+      have hm := hstep.missed
+      obtain rfl := hstep.next
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
       rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5
@@ -727,7 +750,10 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | ns t0 target act opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
-      obtain ⟨-, -, -, -, -, -, -, m, hm, rfl⟩ := hstep
+      replace hstep := LinkStep.ns_iff.mp hstep
+      obtain ⟨m, hstep⟩ := hstep
+      have hm := hstep.missed
+      obtain rfl := hstep.next
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
       rcases hod.2 with h1 | ⟨a, en, hc, hcas⟩ | ⟨a, act', hmem, hlt⟩ | h4 | h5
@@ -753,7 +779,12 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | dadNs t0 a opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
-      obtain ⟨-, -, -, d, htest, hlt_tr, -, -, -, -, m, hm, rfl⟩ := hstep
+      replace hstep := LinkStep.dadNs_iff.mp hstep
+      obtain ⟨d, m, hstep⟩ := hstep
+      have htest := hstep.test_eq
+      have hlt_tr := hstep.sent_lt
+      have hm := hstep.missed
+      obtain rfl := hstep.next
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
       rcases hod.2 with ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩ | h5
@@ -795,7 +826,10 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | rs t0 opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
-      obtain ⟨-, -, -, -, -, -, m, hm, rfl⟩ := hstep
+      replace hstep := LinkStep.rs_iff.mp hstep
+      obtain ⟨m, hstep⟩ := hstep
+      have hm := hstep.missed
+      obtain rfl := hstep.next
       exact ⟨hm_false m hm, hcl.2.1⟩
     | send6 _ _ _ _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha

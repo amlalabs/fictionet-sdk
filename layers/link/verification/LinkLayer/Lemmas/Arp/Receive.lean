@@ -8,6 +8,8 @@ import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Request
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Station
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -57,7 +59,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
   | Err e =>
     have hbad : _root_.Link.Arp.decode (p.val.map _root_.Link.ofWire) = .error .truncated := hdec_rfc.symm
     have hstep : _root_.Link.Calls.Step c q (.station (.arpBad b f .truncated)) q := by
-      refine ⟨q.arp, q.nd.missedDeadline, ⟨hrec, hrecog, ?_, rfl⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+      refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, hrecog, ?_, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
       rw [hof, hbad]
     exact ⟨s, [.station (.arpBad b f .truncated)], q, { run := hR0.trans hR.symm, runs := show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep, below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl, time_ok := fun ev hev => by simp at hev; subst hev; exact Or.inl rfl, inv := inv }⟩
   | Ok decoded =>
@@ -95,7 +97,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
       obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m } }
       have hstep : _root_.Link.Calls.Step c q (.station (.arp b f s.now.val chk pkt)) q' := by
-        refine ⟨q.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [inv.clock_eq], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+        refine LinkStep.station_iff.mpr ⟨q.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [inv.clock_eq], adds_or_unasked := Or.inl rfl, next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
         rw [hrecv]; dsimp only
         rw [hst_eq]
         simp only [Option.map_none, Option.toList_none, List.append_nil, ← inv.clock_eq]
@@ -204,9 +206,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         let discard : _root_.Link.Calls.Ev := .station (.arpIgnored b f)
         have discardStep (group : station.discardsArpGroup pkt) :
             _root_.Link.Calls.Step c q discard q := by
-          refine ⟨q.arp, q.nd.missedDeadline,
-            ⟨hrec, ⟨.ok pkt, decodedPacket⟩, Or.inr (Or.inr ⟨pkt, decodedPacket, group⟩), rfl⟩,
-            rfl, rfl, (fun _ _ _ equation => by cases equation), Or.inr inv.bareIp_false⟩
+          refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, ⟨.ok pkt, decodedPacket⟩, Or.inr (Or.inr ⟨pkt, decodedPacket, group⟩), rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ equation => by cases equation), medium := Or.inr inv.bareIp_false }⟩
         rw [senderRead, Std.bind_ok] at hR
         by_cases senderGroup : station.ipv4ArpGroup (bytes4 sender) = true
         · rw [ite_eq_left senderGroup] at hR
@@ -1314,7 +1314,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, some rp) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op1, tbl2, rp, mergeSpec, tbl1]
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q' := by
-              refine ⟨q'.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+              refine LinkStep.station_iff.mpr ⟨q'.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
               rw [hrecv_eq]; rfl
             have hrel_item : ArpOwedRel (s3.address.val.map _root_.Link.ofWire) arpOut owedItem := by
               refine ⟨rfl, inv1.station_hrd, hinv3.station_hw, hsha_eq, ?_, hwf, hrecv_eq⟩
@@ -1424,7 +1424,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
             let q2_tbl' : _root_.Link.Calls.State := { q2_tbl with nd := { q1.nd with missedDeadline := m } }
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl' := by
-              refine ⟨q2_tbl.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+              refine LinkStep.station_iff.mpr ⟨q2_tbl.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
               rw [hrecv_eq]; simp [q2_tbl, table2]
             obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := q2_tbl') (w' := s3.unheld_since)
               inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw3
@@ -1443,7 +1443,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             { q1 with arp := { q1.arp with table := table1, clock := s.now.val },
                       nd := { q1.nd with missedDeadline := m } }
           have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) qa := by
-            refine ⟨qa.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+            refine LinkStep.station_iff.mpr ⟨qa.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, next := ?_ }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
             rw [hrecv_unfold]; simp [hnot_cont, qa, table1, tbl1]
           obtain ⟨es2, hruns2, hsil2⟩ := holdBack_tail (q := qa) (w' := s2.unheld_since)
             inv1.bareIp_false inv1.station_timeout inv1.unheld_le.2 rfl hw2

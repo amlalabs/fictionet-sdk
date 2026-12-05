@@ -18,6 +18,9 @@ import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Nd.Wire
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Own
+import LinkLayer.Lemmas.Progress.StateAgree
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -301,7 +304,10 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
     (hmatch : OwedNsMatchesCache q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
-  obtain ⟨-, -, -, -, -, -, -, -, m, hm, hrest⟩ := hstep
+  replace hstep := LinkStep.send6_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  have hm := hstep.missed
+  have hrest := hstep.next
   have hm_f : m = false := by
     cases hmv : m with
     | false => rfl
@@ -513,7 +519,7 @@ theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     (inv : StateInv c s q) (now : U64) (why : fictionet_interface_packets.Taken) :
     RefusedSpecPost c s q now why := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
-  exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
+  exact LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := rfl, missed := rfl, next := (by cases q; rfl), ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inl rfl }⟩
 
 theorem scratch_slice_ok (n : Usize) (hle : n.val ≤ 96) :
     ∃ (s1 : Slice U8) (back : Slice U8 → Std.Array U8 96#usize),
@@ -554,11 +560,21 @@ private theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
   | station se =>
     cases se with
     | reply r w0 =>
-      obtain ⟨arp', m, hst, hm, hq', -, hb⟩ := hstep
-      exact ⟨.reply r w0, ⟨arp', m, hst, hm, hq', hb.resolve_left (by intro h; cases h)⟩, rfl, rfl, rfl, rfl, rfl⟩
+      replace hstep := LinkStep.station_iff.mp hstep
+      obtain ⟨arp', m, hstep⟩ := hstep
+      have hst := hstep.station
+      have hm := hstep.missed
+      have hq' := hstep.next
+      have hb := hstep.medium
+      exact ⟨.reply r w0, LinkStepOwn.reply_iff.mpr ⟨arp', m, { station := hst, missed_kept := hm, next := hq', ethernet := hb.resolve_left (by intro h; cases h) }⟩, rfl, rfl, rfl, rfl, rfl⟩
     | request t target req r w0 =>
-      obtain ⟨arp', m, hst, hm, hq', -, hb⟩ := hstep
-      exact ⟨.request t target req r w0, ⟨arp', m, hst, hm, hq', hb.resolve_left (by intro h; cases h)⟩, rfl, rfl, rfl, rfl, rfl⟩
+      replace hstep := LinkStep.station_iff.mp hstep
+      obtain ⟨arp', m, hstep⟩ := hstep
+      have hst := hstep.station
+      have hm := hstep.missed
+      have hq' := hstep.next
+      have hb := hstep.medium
+      exact ⟨.request t target req r w0, LinkStepOwn.request_iff.mpr ⟨arp', m, { station := hst, missed := hm, next := hq', ethernet := hb.resolve_left (by intro h; cases h) }⟩, rfl, rfl, rfl, rfl, rfl⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
     | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
       simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ha hd
@@ -584,7 +600,11 @@ theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {a : _root_.Link.Nd.Ip6} {opts ip icmp r w}
     (hstep : _root_.Link.Calls.Step c q (.dadNs s.now.val a opts ip icmp r w) q') :
     ∃ dad, discovery.Link.ready_dad Mem s s.now = ok dad ∧ dad.val < s.nd.own_len.val := by
-  obtain ⟨-, -, -, d, htest, hlt_tr, hdue, -⟩ := hstep
+  replace hstep := LinkStep.dadNs_iff.mp hstep
+  obtain ⟨d, _, hstep⟩ := hstep
+  have htest := hstep.test_eq
+  have hlt_tr := hstep.sent_lt
+  have hdue := hstep.due_le
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   unfold _root_.Link.Calls.NdState.test at htest
   rw [List.findSome?_eq_some_iff] at htest

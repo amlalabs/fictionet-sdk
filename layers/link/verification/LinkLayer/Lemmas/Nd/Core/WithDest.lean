@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -276,12 +277,12 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
     {e : _root_.Link.Calls.Ev} (he : DestFreeEv e) (h : _root_.Link.Calls.Step c q e q') :
     q'.nd.dest = q.nd.dest := by
   rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩
-  · obtain ⟨-, -, -, m, -, rfl⟩ := h
+  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions]
-  · obtain ⟨-, en, m, -, -, -, rfl⟩ := h
+  · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next
     rfl
-  · obtain ⟨-, -, -, -, m, -, rfl⟩ := h
+  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
     rfl
 
 theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
@@ -289,14 +290,14 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     (h : _root_.Link.Calls.Step c q e q') :
     _root_.Link.Calls.Step c (withDest q d) e (withDest q' d) := by
   rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩
-  · obtain ⟨h1, h2, h3, m, hm, rfl⟩ := h
-    refine ⟨h1, h2, h3, m, hm, ?_⟩
+  · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.kind; have h3 := h.timer; have hm := h.missed; obtain rfl := h.next
+    refine LinkStep.nud_iff.mpr ⟨m, { clock_le := h1, kind := h2, timer := h3, missed := hm, next := ?_ }⟩
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions, _root_.Link.Calls.State.at]
-  · obtain ⟨h1, en, m, h2, h3, h4, rfl⟩ := h
-    exact ⟨h1, en, m, h2, h3, h4, rfl⟩
-  · obtain ⟨h1, h2, h3, h4, m, hm, rfl⟩ := h
-    exact ⟨h1, h2, h3, h4, m, hm, rfl⟩
+  · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have h4 := h.missed; obtain rfl := h.next
+    exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
+  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.ipv6_on; have h3 := h.owed; have h4 := h.unassigned; have hm := h.missed; obtain rfl := h.next
+    exact LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := h1, ipv6_on := h2, owed := h3, unassigned := h4, missed := hm, next := rfl }⟩
 
 theorem runs_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {es : List _root_.Link.Calls.Ev} (hes : ∀ e ∈ es, DestFreeEv e)

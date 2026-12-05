@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -1237,7 +1238,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
             let q_col : _root_.Link.Calls.State :=
               { q_base.at s.now.val with nd := { q_base.nd.setEntry s.now.val (ip6Of before.address) none false with missedDeadline := m_col } }
             have hstep_col : _root_.Link.Calls.Step c q_base (.collect s.now.val (ip6Of before.address)) q_col := by
-              refine ⟨by rw [hqb_keep.arp, inv.clock_eq], readEntry before.entry, m_col, hbef_q, ?_, hm_col, rfl⟩
+              refine LinkStep.collect_iff.mpr ⟨readEntry before.entry, m_col, { clock_le := by rw [hqb_keep.arp, inv.clock_eq], cache_eq := hbef_q, collectable := ?_, missed := hm_col, next := rfl }⟩
               rcases hbef_reach with hs_r | hr_r
               · left; simp [readEntry, readReach, hs_r]
               · right; simp [readEntry, readReach, hr_r]
@@ -2195,7 +2196,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           apply List.mem_filterMap.mpr
           exact ⟨place, hpl_mem, by simp [hpl_addr, haddr_nz, hact_eq]⟩
         have hstep_ns : _root_.Link.Calls.Step c q_col (.nsUnsendable s.now.val (ip6Of address) act) q_ns :=
-          ⟨by rw [hqcol_f.arp, inv.clock_eq], hqcol_f.ipv6_enabled, hmem_ns, hno_ass hasrc0, m_ns, hm_ns, rfl⟩
+          LinkStep.nsUnsendable_iff.mpr ⟨m_ns, { clock_le := by rw [hqcol_f.arp, inv.clock_eq], ipv6_on := hqcol_f.ipv6_enabled, owed := hmem_ns, unassigned := hno_ass hasrc0, missed := hm_ns, next := rfl }⟩
         have hqcol_at : q_col.at s.now.val = q_col :=
           state_at_self q_col s.now.val (by rw [hqcol_f.arp]; exact inv.clock_eq)
         have hns_perm1 : q_ns.nd.owedNs.Perm ((s.nd.cache.val.set at1.val place1).filterMap fun n =>
@@ -2705,11 +2706,15 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             have hmodel : q_ns.nd.failedUntil = q_base.nd.failedUntil :=
               (runs_preserve_field (fun state => state.nd.failedUntil) hruns_ns (fun e he _ _ hs => by
                 obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he
-                obtain ⟨-, -, -, -, m', -, rfl⟩ := hs
+                replace hs := LinkStep.nsUnsendable_iff.mp hs
+                obtain ⟨m', hs⟩ := hs
+                obtain rfl := hs.next
                 rfl)).trans
               (runs_preserve_field (fun state => state.nd.failedUntil) hruns_col (fun e he _ _ hs => by
                 obtain ⟨a, rfl⟩ := hsil_col e he
-                obtain ⟨-, en', m', -, -, -, rfl⟩ := hs
+                replace hs := LinkStep.collect_iff.mp hs
+                obtain ⟨en', m', hs⟩ := hs
+                obtain rfl := hs.next
                 rfl))
             obtain ⟨old, hold, hvictim⟩ := hprevious
             cases hobs : observed
@@ -2982,10 +2987,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hstep_res : _root_.Link.Calls.Step c q (.resolve s.now.val (ip6Of address))
       (apply6QBase s q address after1 acts discovery.Confirmed.No m) := by
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, hnone, ?_,
-      Bool.eq_false_iff.mpr (fun h => haddr_nz ((isUnspecified_ip6Of_iff address).mp h)),
-      Bool.eq_false_iff.mpr (fun h => haddr_ne1 ((isLoopback_ip6Of_iff address).mp h)),
-      isMulticast_ip6Of_false address haddr_nm, m, hm, ?_⟩
+    refine LinkStep.resolve_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, uncached := hnone, not_cooling := ?_, specified := Bool.eq_false_iff.mpr (fun h => haddr_nz ((isUnspecified_ip6Of_iff address).mp h)), not_loopback := Bool.eq_false_iff.mpr (fun h => haddr_ne1 ((isLoopback_ip6Of_iff address).mp h)), not_multicast := isMulticast_ip6Of_false address haddr_nm, missed := hm, next := ?_ }⟩
     · intro cooling
       obtain ⟨row, member, same, _, _⟩ := (inv.nd_coolingDown_iff address haddr_nz).mp cooling
       exact hno_cache_s row member same
@@ -3208,8 +3210,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           simp [live_of_not_incomplete hinv1 (List.mem_of_getElem? hnb_p_get) (hnb_p_addr ▸ haddr_nz)
             (by rw [hrc_st]; decide)]
         have hstep_col : _root_.Link.Calls.Step c q1 (.collect s1.now.val (ip6Of address)) q_col := by
-          refine ⟨by rw [hinv1.clock_eq], readEntry nb_p.entry, m_c, hq1_cache_a,
-            Or.inl (by simp [readEntry, readReach, hrc_st]), hm_c, ?_⟩
+          refine LinkStep.collect_iff.mpr ⟨readEntry nb_p.entry, m_c, { clock_le := by rw [hinv1.clock_eq], cache_eq := hq1_cache_a, collectable := Or.inl (by simp [readEntry, readReach, hrc_st]), missed := hm_c, next := ?_ }⟩
           dsimp only [q_col]; rw [state_at_self q1 s1.now.val hinv1.clock_eq]
         have hact_col : activeCount c_arr.val = activeCount s1.nd.cache.val := by
           rw [hc_val]

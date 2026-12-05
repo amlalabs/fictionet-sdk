@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -151,7 +152,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         cases hm0 : q.nd.missedDeadline with
         | false => rfl
         | true => simp [n', hm0, hmono hm0]
-      refine ⟨by rw [inv.clock_eq], ⟨o.dad.sent.val, o.dad.received.val⟩, htest, hdad_done, n', m, hends, hm, ?_⟩
+      refine LinkStep.dadEnd_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, n', m, { clock_le := by rw [inv.clock_eq], test_eq := htest, done := hdad_done, ends := hends, missed := hm, next := ?_ }⟩
       dsimp only [q']; rw [state_at_self q s.now.val inv.clock_eq, hmd_or]
     have hs'_nd : s'.nd = { s.nd with own := t1, generation := gen1 } := by rw [hs'_eq]
     have hs'_keep : s' = { s with
@@ -677,7 +678,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
               have hne_ip : ip6Of ra.address ≠ ip6Of rb.address := fun e => hne_ab (ip6Of_inj e)
               simp [List.find?_cons, hne_ip, hnz]
         have hstep : _root_.Link.Calls.Step c q (.routerExpires s.now.val (ip6Of rt.address)) q1 := by
-          refine ⟨by rw [inv.clock_eq], rt.since.val + rt.lifetime_ms.val, hq_rt, hle, m, hm, ?_⟩
+          refine LinkStep.routerExpires_iff.mpr ⟨rt.since.val + rt.lifetime_ms.val, m, { clock_le := by rw [inv.clock_eq], router_eq := hq_rt, expired := hle, missed := hm, next := ?_ }⟩
           dsimp only [q1]; rw [state_at_self q s.now.val inv.clock_eq]
         have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
         refine ⟨n1, [.routerExpires s.now.val (ip6Of rt.address)], q1, ?_, runs_single_step hstep,
@@ -851,53 +852,62 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     q.nd.owedUp.length ≤ q'.nd.owedUp.length := by
   cases e with
   | station e' =>
-    obtain ⟨_, _, _, _, hq', _⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.station_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | ipv6DisabledDrop _ _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; have hq' := hstep.next; rw [hq']
   | tick _ =>
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']
   | arpResolutionFailed _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; simp
+    replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; have hq' := hstep.next; rw [hq']; simp
   | nd _ _ _ _ _ _ _ =>
     have h := hsil.below_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | na _ _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dropUnresolvedNa _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | expireUnresolvedAnycastNa _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | ns _ _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nsUnsendable _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | dadNs _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dadEnd _ _ =>
-    obtain ⟨_, _, _, _, n', _, ⟨_, reps, _, hn'⟩, _, hq'⟩ := hstep
+    replace hstep := LinkStep.dadEnd_iff.mp hstep
+    obtain ⟨_, n', _, hstep⟩ := hstep
+    obtain ⟨_, reps, _, hn'⟩ := hstep.ends
+    have hq' := hstep.next
     rw [hq']; dsimp only; rw [hn']; simp
   | rs _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nud _ _ ev =>
-    obtain ⟨_, _, _, _, _, hq'⟩ := hstep
+    replace hstep := LinkStep.nud_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    have hq' := hstep.next
     rw [hq']
     cases ev <;> simp only [_root_.Link.Calls.NdState.applyNud] <;>
       split_ifs <;> simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | resolve _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
+    replace hstep := LinkStep.resolve_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    have hq' := hstep.next
     rw [hq']; simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | send6 _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | collect _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
+    replace hstep := LinkStep.collect_iff.mp hstep
+    obtain ⟨_, _, hstep⟩ := hstep
+    have hq' := hstep.next
     rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
   | collectDest _ =>
     rw [hstep]
   | collectRouter _ _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | routerExpires _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
+    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | age _ _ _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; simp
+    replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']; simp
   | address4 rq =>
     cases rq <;> rw [hstep] <;> split_ifs <;> exact le_refl _
   | request _ _ _ _ =>

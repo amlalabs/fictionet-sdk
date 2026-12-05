@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -208,9 +209,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
               let q1 : _root_.Link.Calls.State :=
                 { q with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m_e } }
               have hstep : _root_.Link.Calls.Step c q (.expireUnresolvedAnycastNa s.now.val sol) q1 := by
-                refine ⟨by rw [inv.clock_eq], inv.ipv6_enabled, pre, post, m_e, hq_split, hm_e,
-                  hanyc.1, by dsimp only [_root_.Link.Nd.Host.maxAnycastDelayTime]; omega,
-                  hunres.1, hunres.2, ?_⟩
+                refine LinkStep.expireUnresolvedAnycastNa_iff.mpr ⟨pre, post, m_e, { clock_le := by rw [inv.clock_eq], ipv6_on := inv.ipv6_enabled, owed_split := hq_split, missed := hm_e, anycast := hanyc.1, delay_passed := by dsimp only [_root_.Link.Nd.Host.maxAnycastDelayTime]; omega, src_specified := hunres.1, src_unresolved := hunres.2, next := ?_ }⟩
                 dsimp only [q1]; rw [state_at_self q s.now.val inv.clock_eq]
               have hperm1 : (pre ++ post).Perm (dr ++ (l1 ++ l2)) := by
                 have hp1 : (sol :: (pre ++ post)).Perm (sol :: (dr ++ (l1 ++ l2))) := by

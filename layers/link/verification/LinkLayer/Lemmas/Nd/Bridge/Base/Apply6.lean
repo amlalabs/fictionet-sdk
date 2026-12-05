@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
+import LinkLayer.Record.Clause.Calls
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -409,7 +410,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       let q_col : _root_.Link.Calls.State :=
         { q_app.at s.now.val with nd := { q_app.nd.setEntry s.now.val (ip6Of addr) none false with missedDeadline := mc } }
       have hstep_col : _root_.Link.Calls.Step c q_app (.collect s.now.val (ip6Of addr)) q_col := by
-        refine ⟨Nat.le_of_eq inv.clock_eq, readEntry en, mc, ?_, ?_, hmc, rfl⟩
+        refine LinkStep.collect_iff.mpr ⟨readEntry en, mc, { clock_le := Nat.le_of_eq inv.clock_eq, cache_eq := ?_, collectable := ?_, missed := hmc, next := rfl }⟩
         · dsimp only [q_app, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
             _root_.Link.Calls.NdState.setEntry, LinkLayerNdRecv.readActions, nd.NO_ACTIONS]
           simp

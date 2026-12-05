@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -251,9 +252,7 @@ theorem emit_ns_spec
         ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' := by
     have haddr_ip6 : LinkNdEmitRfc.addr n.address = ip6Of n.address := rfl
-    exact ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, howed_mem, hns_addr, hns_spacing,
-      by simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth,
-      m, hm, rfl⟩
+    exact LinkStep.ns_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, owed := howed_mem, addressed := hns_addr, spacing := hns_spacing, encodes := by simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth, missed := hm, next := rfl }⟩
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by
     have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
@@ -662,9 +661,7 @@ theorem emit_rs_spec
       (.rs s.now.val (optRawList msg s.address)
         ⟨ip6Of src, ip6Of nd.ALL_ROUTERS, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' :=
-    ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled,
-      ⟨s.nd.enabled_at.val, Or.inl hq_en, hrs_times'⟩, ip6Of_allRouters,
-      by simpa [msg, LinkNdEmitRfc.bodyOf] using hencEth, m, hm, rfl⟩
+    LinkStep.rs_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, rs_times := ⟨s.nd.enabled_at.val, Or.inl hq_en, hrs_times'⟩, dst_eq := ip6Of_allRouters, encodes := by simpa [msg, LinkNdEmitRfc.bodyOf] using hencEth, missed := hm, next := rfl }⟩
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by
     have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq

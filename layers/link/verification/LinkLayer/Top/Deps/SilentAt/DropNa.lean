@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: dropping owed advertisements -/
 
@@ -33,7 +34,11 @@ theorem silentAt_step_preserves_not_overdue_dropUnresolvedNa {c : _root_.Link.Ca
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, rfl⟩ := hstep
+  replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep
+  obtain ⟨pre, post, m, hstep⟩ := hstep
+  have hona := hstep.owed_split
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   refine ⟨hm_false m hm, ?_, hnd_own, hmatch⟩
   intro hod; apply hnod; refine ⟨hod.1, ?_⟩
   rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5
@@ -64,7 +69,11 @@ theorem silentAt_step_preserves_not_overdue_expireUnresolvedAnycastNa {c : _root
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, -, rfl⟩ := hstep
+  replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep
+  obtain ⟨pre, post, m, hstep⟩ := hstep
+  have hona := hstep.owed_split
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   refine ⟨hm_false m hm, ?_, hnd_own, hmatch⟩
   intro hod; apply hnod; refine ⟨hod.1, ?_⟩
   rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5

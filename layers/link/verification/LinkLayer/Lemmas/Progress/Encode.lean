@@ -6,6 +6,9 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Station
+import LinkLayer.Lemmas.Progress.NdBuild
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -953,9 +956,8 @@ theorem drain_arp_owed {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false)
       obtain ⟨r, w, henc⟩ := hall o (by rw [ho]; exact List.mem_cons_self)
       let q1 : _root_.Link.Calls.State := { q with arp := { q.arp with owed := rest } }
       have hstep : _root_.Link.Calls.Step c q (.station (.reply r w)) q1 := by
-        refine ⟨{ q.arp with owed := rest }, q.nd.missedDeadline, ?_, rfl, rfl,
-          (fun _ _ _ h => by cases h), Or.inr hbare⟩
-        exact ⟨o, rest, ho, henc, rfl⟩
+        refine LinkStep.station_iff.mpr ⟨{ q.arp with owed := rest }, q.nd.missedDeadline, { station := ?_, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
+        exact LinkStationStep.reply_iff.mpr ⟨o, rest, { owed_eq := ho, encodes := henc, next := rfl }⟩
       have hlen1 : q1.arp.owed.length = n := by simp [q1, ho] at hlen ⊢; omega
       have hall1 : ∀ o' ∈ q1.arp.owed, ∃ r w, _root_.Link.Arp.EthReplyEncodes o'.st o'.chk o'.before o'.after o'.request o'.reply r w :=
         fun o' ho' => hall o' (by rw [ho]; exact List.mem_cons_of_mem _ ho')

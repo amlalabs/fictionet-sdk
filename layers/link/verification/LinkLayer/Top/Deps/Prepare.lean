@@ -21,6 +21,8 @@ import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wrap
+import LinkLayer.Record.Clause.Calls
+import LinkLayer.Record.Clause.Station
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -984,8 +986,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               have henc := arp_reply_step_post.encodes
               let q'' : _root_.Link.Calls.State := { q_r with arp := { q_r.arp with owed := rest_o } }
               have hstep_r : _root_.Link.Calls.Step c q_r (.station (.reply r (out'.val.map _root_.Link.ofWire))) q'' := by
-                refine ⟨{ q_r.arp with owed := rest_o }, q_r.nd.missedDeadline, ?_, rfl, rfl, (fun _ _ _ hc => by cases hc), Or.inr inv_r.bareIp_false⟩
-                exact ⟨o, rest_o, hq_ow, henc, rfl⟩
+                refine LinkStep.station_iff.mpr ⟨{ q_r.arp with owed := rest_o }, q_r.nd.missedDeadline, { station := ?_, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv_r.bareIp_false }⟩
+                exact LinkStationStep.reply_iff.mpr ⟨o, rest_o, { owed_eq := hq_ow, encodes := henc, next := rfl }⟩
               have hs''_addr : s''.address = s3.address := by rw [hs''_eq]
               have hs''_len_le : s''.owed_len.val ≤ 8 := by have := inv_r.owed_len_le; omega
               have inv'' : StateInv c s'' q'' := by

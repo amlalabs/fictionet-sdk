@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -634,9 +635,9 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hstep : _root_.Link.Calls.Step c q (.station (.flush q.arp.clock e a))
       { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
                nd := { q.nd with missedDeadline := m } } := by
-    refine ⟨{ q.arp with table := q.arp.table.erase (e, a) }, m, ?_, hm, rfl, ?_⟩
-    · exact ⟨le_refl _, hmem, hexp, rfl⟩
-    · exact ⟨(fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+    refine LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, m,
+      { station := ⟨le_refl _, hmem, hexp, rfl⟩, missed := hm, next := rfl,
+        ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
   refine ⟨m, hstep, ?_⟩
   have hne_ea : ∀ ea : _root_.Link.Arp.Entry × Nat,
       q.arp.clock < ea.2 + c.station.timeout → ea ≠ (e, a) := by
@@ -733,7 +734,10 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
         · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         · exact hsil ev hrest
       · intro missed overdue
-        obtain ⟨_, reported, -, recorded, assembled, -⟩ := hstep
+        replace hstep := LinkStep.station_iff.mp hstep
+        obtain ⟨_, reported, hstep⟩ := hstep
+        have recorded := hstep.missed
+        have assembled := hstep.next
         have same : reported = m := (congrArg (fun state => state.nd.missedDeadline) assembled).symm
         have clear : m = false := by
           cases value : m with
@@ -832,8 +836,7 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
   let q' : _root_.Link.Calls.State :=
     { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
   have hstep : _root_.Link.Calls.Step c q (.station (.forget e a)) q' :=
-    ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, ⟨hmem, hover', rfl⟩,
-      rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+    LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, { station := ⟨hmem, hover', rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
   have hnodup : q.arp.table.Nodup := List.Nodup.of_map _ inv.table_nodup
   have hmem_erase : ∀ ea, ea.1.spa ≠ bytes4 x →
       (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by

@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: the end of Duplicate Address Detection -/
 
@@ -33,7 +34,12 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, d, htest, -, n', m, hends, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.dadEnd_iff.mp hstep
+  obtain ⟨d, n', m, hstep⟩ := hstep
+  have htest := hstep.test_eq
+  have hends := hstep.ends
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   obtain ⟨own', reports, ⟨dis_f, -, hrep_eq, hown'_eq⟩, hn'_eq⟩ := hends
   dsimp only at hown'_eq hn'_eq
   have hdis_false : (reports.any fun | .duplicate _ d => d | _ => false) = false := by

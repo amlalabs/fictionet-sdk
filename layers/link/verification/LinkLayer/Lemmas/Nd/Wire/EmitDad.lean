@@ -5,6 +5,7 @@ import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -277,8 +278,7 @@ theorem emit_dad_spec
         ⟨ip6Of 0#u128, ip6Of group, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' := by
     have haddr_ip6 : LinkNdEmitRfc.addr o.address = ip6Of o.address := rfl
-    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, ⟨o.dad.sent.val, o.dad.received.val⟩, htest_o,
-      by rw [inv.transmits_eq]; exact hsent, ?_, ip6Of_zero, hdst_sn, ?_, m, hm, rfl⟩
+    refine LinkStep.dadNs_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, src_eq := ip6Of_zero, dst_eq := hdst_sn, encodes := ?_, missed := hm, next := rfl }⟩
     · rw [hdad0.1]
       have href := (inv.own_refused_inv idx.val hidx o ho hst).1
       have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]

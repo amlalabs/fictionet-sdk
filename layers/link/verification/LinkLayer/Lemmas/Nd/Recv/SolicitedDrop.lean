@@ -14,6 +14,7 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -47,8 +48,7 @@ theorem drop_step_lift {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
     _root_.Link.Calls.Step c { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } }
       (.dropUnresolvedNa t sold)
       { q with nd := { q.nd with owedNa := (pre ++ post) ++ [sol], missedDeadline := m } } := by
-  refine ⟨Nat.le_of_eq hclk, hen, pre, post ++ [sol], m, by simp [hq], ?_, hunsp, hinc,
-    ⟨sol, by simp, hunsp', hinc'⟩, ?_⟩
+  refine LinkStep.dropUnresolvedNa_iff.mpr ⟨pre, post ++ [sol], m, { clock_le := Nat.le_of_eq hclk, ipv6_on := hen, owed_split := by simp [hq], missed := ?_, src_specified := hunsp, src_unresolved := hinc, other_unresolved := ⟨sol, by simp, hunsp', hinc'⟩, next := ?_ }⟩
   · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hm
   · have hat : ({ q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } : _root_.Link.Calls.State).at t =
         { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } := state_at_eq hclk

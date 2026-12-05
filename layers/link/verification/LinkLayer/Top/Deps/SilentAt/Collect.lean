@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: Neighbor Cache collection -/
 
@@ -33,7 +34,12 @@ theorem silentAt_step_preserves_not_overdue_collect {c : _root_.Link.Calls.Confi
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, en, m, hc, hreach, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.collect_iff.mp hstep
+  obtain ⟨en, m, hstep⟩ := hstep
+  have hc := hstep.cache_eq
+  have hreach := hstep.collectable
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   have hmatch' : OwedNsMatchesCache ({ q.nd.setEntry t a none false with missedDeadline := m }) := by
     intro x act hx
     simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at hx

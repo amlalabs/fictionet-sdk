@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
 import CodecMeaning.DriverWork
 import LinkNdControl
+import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
@@ -819,7 +820,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   obtain ⟨notBroadcast, notMulticast⟩ := arpFailure_unicast
     (inv.nb_want_unicast row (List.mem_of_getElem? run.entry) run.due.1 wanted)
   have event : _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' := by
-    refine ⟨inv.bareIp_false, bytes4_length _, notBroadcast, notMulticast, noCooldown, attempts, table, ?_, rfl⟩
+    refine LinkStep.arpResolutionFailed_iff.mpr { ethernet := inv.bareIp_false, ipv4_hop := bytes4_length _, not_broadcast := notBroadcast, not_multicast := notMulticast, not_cooling := noCooldown, exhausted := attempts, unresolved := table, room := ?_, next := rfl }
     rw [inv.maxResolutionOwedUp_eq, length]
     simp [Nat.not_le_of_lt run.room]
   have bound : after.owed_up_len.val ≤ 32 := by rw [run.length]; have := run.room; omega

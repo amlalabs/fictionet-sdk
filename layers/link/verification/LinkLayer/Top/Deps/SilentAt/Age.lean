@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.SilentAt.Missed
+import LinkLayer.Record.Clause.Calls
 
 /-! # `silentAt_step_preserves_not_overdue`: address aging -/
 
@@ -34,7 +35,11 @@ theorem silentAt_step_preserves_not_overdue_age {c : _root_.Link.Calls.Config} {
     rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
     exact h
   subst t0
-  obtain ⟨-, ⟨hown', -⟩, m, hm, rfl⟩ := hstep
+  replace hstep := LinkStep.age_iff.mp hstep
+  obtain ⟨m, hstep⟩ := hstep
+  obtain ⟨hown', -⟩ := hstep.ages
+  have hm := hstep.missed
+  obtain rfl := hstep.next
   have hage_addr : ∀ o o', (_root_.Link.Nd.Host.age t o).1 = some o' →
       o'.address = o.address ∧ o'.anycast = o.anycast ∧
       (∀ d, o'.status = .tentative d → o.status = .tentative d) := by
