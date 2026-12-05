@@ -303,4 +303,39 @@ theorem unsend_effect (p p' : Pending S A) (server : Usize) :
         | drop _ read found counted _ _ =>
           rw [hread, ok.injEq] at read; subst read; exact absurd ⟨found, counted⟩ hcv
 
+/-! ## res-rest -/
+
+/-- When `latestFrom` finds nothing below `count`, no position below `at_`
+(and below `bound`) is a TCP send to `server`. -/
+theorem latestFrom_none (log : List Sent) (bound server count at_ : Nat) (h : at_ ≤ count)
+    (none : ¬ latestFrom log bound server count at_ < count) :
+    ∀ k, k < at_ → k < bound → tcpHit log server k = false := by
+  induction at_ with
+  | zero => intro k hk; omega
+  | succ a ih =>
+    rw [latestFrom_succ] at none
+    intro k hk hkb
+    by_cases hit : a < bound ∧ tcpHit log server a = true
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hit)] at none; omega
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hit)] at none
+      by_cases hka : k < a
+      · exact ih (by omega) none k hka hkb
+      · have hk' : k = a := by omega
+        subst hk'
+        simpa [hkb] using hit
+
+/-- The log after `unsent`, below the entry taken out: as it was. -/
+theorem unsent_below (p : Pending S A) (server k : Nat) (hk : k < latestTcp p server) :
+    (unsent p server).val[k]? = p.sent.val[k]? := by
+  rw [unsent, Array.from_val]
+  rw [DnsEffect.Slots.shiftUp_getElem?, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+
+/-- The log after `unsent`, from the entry taken out to the count: each entry
+the one after it. -/
+theorem unsent_above (p : Pending S A) (server k : Nat) (hk : latestTcp p server ≤ k)
+    (hkc : k + 1 < p.sent_count.val) (hkA : k + 1 < A.val) :
+    (unsent p server).val[k]? = p.sent.val[k + 1]? := by
+  rw [unsent, Array.from_val]
+  rw [DnsEffect.Slots.shiftUp_getElem?, ite_eq_left_of_eq_true _ _ (eq_true ⟨by omega, hkc, by rw [p.sent.property]; exact hkA⟩)]
+
 end DnsEffect.Lookup
