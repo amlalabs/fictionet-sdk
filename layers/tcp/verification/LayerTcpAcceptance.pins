@@ -2826,7 +2826,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
-statement 231521926
+statement 3464389778
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionClosing 3520202762442818418
@@ -3539,7 +3539,7 @@ spec TcpProtoSpec TcpProtoSpec.Event 15509078916685722120
 spec TcpProtoSpec TcpProtoSpec.EventOk 4919872290363413733
 spec TcpProtoSpec.Endpoint TcpProtoSpec.FinAfterCloseOk 17218930474356864015
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
-framework RfcFormTcp TcpProtoSpec.Follows 17319266301124701131
+framework RfcFormTcp TcpProtoSpec.Follows 2902117385460112287
 framework RfcFormTcp TcpProtoSpec.FromIp 8895476584270585153
 spec TcpWireSpec TcpProtoSpec.HasError 4516247271126339927
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
@@ -3819,7 +3819,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.newIndex 1881284646661544528
 spec TcpProtoSpec.Endpoint TcpProtoSpec.newOctets 5899061981064078091
 spec TcpProtoSpec.Endpoint TcpProtoSpec.newRenoRecoveryEnd 3875644870265976356
 spec TcpProtoSpec.Endpoint TcpProtoSpec.newSackInfo 9982300669758821819
-framework RfcFormTcp TcpProtoSpec.nextStart 2001286937843985368
+framework RfcFormTcp TcpProtoSpec.nextStart 5727979074146900723
 spec TcpProtoSpec TcpProtoSpec.noSendRoom 392156389571321
 spec TcpProtoSpec.Endpoint TcpProtoSpec.occupies 1029229728552288316
 spec TcpProtoSpec.Endpoint TcpProtoSpec.octetAt 13470799603523256746
@@ -4317,7 +4317,7 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.HardIcmpCloseOk 16909002758341819
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Holds 4231757206922285653
 framework RfcFormTcpHost TcpProtoSpec.HostForm.HostEv 7945297926786375356
 framework RfcFormTcpHost TcpProtoSpec.HostForm.HostReads 3788661771746100045
-framework RfcFormTcpHost TcpProtoSpec.HostForm.HostRules 11338432942820202196
+framework RfcFormTcpHost TcpProtoSpec.HostForm.HostRules 415358166838702851
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Inc 6038628171441126906
 framework RfcFormTcpHost TcpProtoSpec.HostForm.IncHostOpenOk 12973119535161963987
 framework RfcFormTcpHost TcpProtoSpec.HostForm.IncLive 2133987707425237420
@@ -4326,25 +4326,22 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.ListenLogged 16217116508502831503
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Opens 6233026283691571735
 framework RfcFormTcpHost TcpProtoSpec.HostForm.OpensOk 5741615338469250337
 framework RfcFormTcpHost TcpProtoSpec.HostForm.PairsLinked 256843622691967939
-framework RfcFormTcpHost TcpProtoSpec.HostForm.RecReads 8751662137464087716
+framework RfcFormTcpHost TcpProtoSpec.HostForm.RecReads 1568643970252304877
 framework RfcFormTcpHost TcpProtoSpec.HostForm.ReplyOk 11557396544523605919
 framework RfcFormTcpHost TcpProtoSpec.HostForm.TagOk 5769918893678235773
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Tagged 12914189670504734885
-framework RfcFormTcpHost TcpProtoSpec.HostForm.ToListenOk 5453142970047288833
+framework RfcFormTcpHost TcpProtoSpec.HostForm.ToListenOk 1282595124278595537
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Up 13171053246982216153
 framework RfcFormTcpHost TcpProtoSpec.HostForm.activeOpen 10006980467469671270
 framework RfcFormTcpHost TcpProtoSpec.HostForm.awaitsAt 16810925130617047186
-framework RfcFormTcpHost TcpProtoSpec.HostForm.awaitsOverlap 6885214285731470560
 framework RfcFormTcpHost TcpProtoSpec.HostForm.current 3309118771819853824
 framework RfcFormTcpHost TcpProtoSpec.HostForm.form 7319961760594411480
 framework RfcFormTcpHost TcpProtoSpec.HostForm.held 2506762296131737593
-framework RfcFormTcpHost TcpProtoSpec.HostForm.hostPrefixAt 15714629235436232999
 framework RfcFormTcpHost TcpProtoSpec.HostForm.icmpQuotedPair 11027023604768622954
 framework RfcFormTcpHost TcpProtoSpec.HostForm.incAt 14933728479652232389
 framework RfcFormTcpHost TcpProtoSpec.HostForm.listens 4137265092527061893
 framework RfcFormTcpHost TcpProtoSpec.HostForm.names 9167640553493947873
 framework RfcFormTcpHost TcpProtoSpec.HostForm.network 11917192360924132876
-framework RfcFormTcpHost TcpProtoSpec.HostForm.otherListenerAt 4981444494461163430
 framework RfcFormTcpHost TcpProtoSpec.HostForm.outcome 3019678878077282853
 framework RfcFormTcpHost TcpProtoSpec.HostForm.pairOf 13907530949588582917
 framework RfcFormTcpHost TcpProtoSpec.HostForm.recordAt 6239387963519978410
@@ -5219,18 +5216,13 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.Tagged.mk 1265944376923308381
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Tagged.opens 3855975013035918715
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Tagged.pair 17060898705913761844
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Tagged.up 16361752931514361973
-framework RfcFormTcpHost TcpProtoSpec.HostForm.ToListenOk.match_1 16863086922768102405
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Up.named 2000717321281689914
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Up.openRefused 7974233433916187695
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Up.user 9497499568255145022
 framework RfcFormTcpHost TcpProtoSpec.HostForm.awaitsAt._sparseCasesOn_1 7621048708024732863
 framework RfcFormTcpHost TcpProtoSpec.HostForm.awaitsAt.match_1 7600862754581185972
-framework RfcFormTcpHost TcpProtoSpec.HostForm.awaitsOverlap.match_1 3088222997087997309
 framework RfcFormTcpHost TcpProtoSpec.HostForm.current._f 5187535709790747669
 framework RfcFormTcpHost TcpProtoSpec.HostForm.current.match_1 8434180033401432109
-framework RfcFormTcpHost TcpProtoSpec.HostForm.hostPrefixAt._f 3827076679715405014
-framework RfcFormTcpHost TcpProtoSpec.HostForm.hostPrefixAt.match_1 11938157704595552026
-framework RfcFormTcpHost TcpProtoSpec.HostForm.hostPrefixAt.match_3 15517977509075427310
 framework RfcFormTcpHost TcpProtoSpec.HostForm.icmpQuotedPair.match_1 7675825356414306998
 framework RfcFormTcpHost TcpProtoSpec.HostForm.icmpQuotedPair.match_3 1073702230087246073
 framework RfcFormTcpHost TcpProtoSpec.HostForm.incAt._f 16620759300099616994

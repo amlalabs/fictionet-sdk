@@ -2930,7 +2930,7 @@ theorem soft_icmp_error_wit :
       (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
       (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 row
       (by simp [testMem, sliceRows, testHost, sl1])).1 _ _ rfl rfl)
-  (pin := 13444356198273202054)
+  (pin := 13919708335642156460)
 
 def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
@@ -4726,7 +4726,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 9481619302249287063)
+  (pin := 17922246032019027198)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
