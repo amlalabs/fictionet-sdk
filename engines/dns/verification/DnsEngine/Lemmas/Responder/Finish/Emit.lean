@@ -47,7 +47,7 @@ structure StagedAt (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   opt_eq : oo.isSome = rp.opt
   sections_fit : rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val ≤
     rows.length
-  question_mean : List.Forall₂ (DnsEncAccept.QMean (bytesOf st rp.staged.val)) (questionOf rp) qs
+  question_mean : QuestionsMean (bytesOf st rp.staged.val) rp qs
   question_len : (qs.flatMap Dns.Encode.question).length = (if rp.echo then rp.qname_len.val + 4 else 0)
   answers_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val)) (rows.val.slice 0 rp.answers.val) an
   authorities_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
@@ -151,12 +151,11 @@ theorem tail_sizes (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   have hlenp := message_length H qs an ns oo glue
   simp only [List.flatMap_append, List.length_append] at hlen
   obtain ⟨h, hh, hhv⟩ := head_size_spec MI s rp (fun he => by
-    simp only [questionOf, he, ↓reduceIte] at hq
-    obtain ⟨x, xs, hqm, _hr22⟩ := List.forall₂_cons_left_iff.mp hq; obtain ⟨-, -⟩ := _hr22
+    simp only [QuestionsMean, he, ↓reduceIte] at hq
+    obtain ⟨x, -, hqm⟩ := hq
     have h1 := hqm.1
     have h2 : (bytesOf st rp.staged.val).length ≤ st.length := by
       simp only [Slice.length, bytesOf_val, List.length_take]; omega
-    simp only at h1
     omega)
   obtain ⟨rc, hrc, hrcv⟩ := records_spec rp (by
     have := rows.property; simp only [Slice.length] at hcnt; omega)
@@ -398,7 +397,7 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
       Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])
     hst (by simpa [hrz] using hstg) hmax ht (by rw [hiv']; simp; split <;> omega)
     (by simp [hrz]) (by simp [hrz]) (by simp [hrz, DnsResponderTrunc.reply])
-    (by simp only [DnsResponderTrunc.reply]; simpa [questionOf, hrz] using hq)
+    (by simp only [DnsResponderTrunc.reply]; simpa [QuestionsMean, QMeanAt, hrz] using hq)
     (by simp [hrz, DnsResponderTrunc.reply, List.slice])
     (by simp [hrz, DnsResponderTrunc.reply, List.slice]) hD hfits hout hout'
   obtain ⟨n, sc', out', _hr21⟩ := hmini; obtain ⟨hem, hn, htake, hol⟩ := _hr21
@@ -581,7 +580,7 @@ theorem qmean_of_flat (bytes : Slice Std.U8) (rp : responder.write.Reply) (qn : 
     (t c : Fin (2 ^ 16)) (hat : Dns.Wire.At (wireOf bytes.val) 0 qn.flat)
     (hl : rp.qname_len.val = qn.flat.length) (hv : qn.Valid) (ht : t.val = rp.qtype.val)
     (hc : c.val = rp.qclass.val) :
-    DnsEncAccept.QMean bytes ⟨⟨⟨0#usize, rp.qname_len⟩⟩, rp.qtype, rp.qclass⟩ ⟨qn, t, c⟩ := by
+    QMeanAt bytes rp ⟨qn, t, c⟩ := by
   have hfl : 0 < qn.flat.length := by
     rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
     induction qn <;> simp_all
@@ -630,18 +629,18 @@ theorem question_parts (bytes : Slice Std.U8) (rp : responder.write.Reply) (qs :
       Dns.Wire.At (wireOf bytes.val) 0 qn.flat ∧
       rp.qname_len.val = qn.flat.length ∧ qn.Valid ∧ t.val = rp.qtype.val ∧ c.val = rp.qclass.val)
     (hn : rp.echo = false → qs = []) :
-    List.Forall₂ (DnsEncAccept.QMean bytes) (questionOf rp) qs ∧
+    QuestionsMean bytes rp qs ∧
       (qs.flatMap Dns.Encode.question).length = (if rp.echo then rp.qname_len.val + 4 else 0) := by
   cases hecho : rp.echo with
   | false =>
     rw [hn hecho]
-    simp [questionOf, hecho]
+    simp [QuestionsMean, hecho]
   | true =>
     obtain ⟨qn, t, c, _hr15⟩ := he hecho; obtain ⟨rfl, hat, hl, _hr16⟩ := _hr15
     obtain ⟨hv, ht, hc⟩ := _hr16
     refine ⟨?_, ?_⟩
-    · simp only [questionOf, hecho, ↓reduceIte]
-      exact List.Forall₂.cons (qmean_of_flat bytes rp qn t c hat hl hv ht hc) List.Forall₂.nil
+    · simp only [QuestionsMean, hecho, ↓reduceIte]
+      exact ⟨_, rfl, qmean_of_flat bytes rp qn t c hat hl hv ht hc⟩
     · simp [question_length, hl]
 
 /-- Without OPT, a reply staged before `finish` is staged. -/

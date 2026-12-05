@@ -111,10 +111,19 @@ theorem start_spec (q : Slice U8) (h12 : 12 ≤ q.val.length) :
 
 /-! ## What the reader keeps of the events -/
 
-/-- The first question among events, as `take` keeps it. -/
-def firstAsked (evs : List fictionet_proto_dns.dns_message.Event) : Option responder.read.Asked :=
+/-- The fields of a question `take` keeps: its name's span, QTYPE and QCLASS. -/
+def askedFields (a : responder.read.Asked) : fictionet_codec.parse.Span × Std.U16 × Std.U16 :=
+  (a.name, a.kind, a.class)
+
+/-- The fields of an OPT record `take` keeps: its CLASS (the payload size) and TTL. -/
+def optFields (o : responder.read.Opt) : Std.U16 × Std.U32 :=
+  (o.payload, o.ttl)
+
+/-- The first question among events, the fields `take` keeps of it. -/
+def firstAsked (evs : List fictionet_proto_dns.dns_message.Event) :
+    Option (fictionet_codec.parse.Span × Std.U16 × Std.U16) :=
   evs.findSome? fun e => match e with
-    | .Question a => some ⟨a.name.wire, a.kind, a.class⟩
+    | .Question a => some (a.name.wire, a.kind, a.class)
     | _ => none
 
 /-- Whether an event is an OPT record of the additional section. -/
@@ -127,18 +136,18 @@ def isQuestionEvent : fictionet_proto_dns.dns_message.Event → Bool
   | .Question _ => true
   | _ => false
 
-/-- The first OPT record among events, as `take` keeps it. -/
-def firstOpt (evs : List fictionet_proto_dns.dns_message.Event) : Option responder.read.Opt :=
+/-- The first OPT record among events, the fields `take` keeps of it. -/
+def firstOpt (evs : List fictionet_proto_dns.dns_message.Event) : Option (Std.U16 × Std.U32) :=
   evs.findSome? fun e => match e with
-    | .Record .Additional r => if r.kind = 41#u16 then some ⟨r.class, r.ttl⟩ else none
+    | .Record .Additional r => if r.kind = 41#u16 then some (r.class, r.ttl) else none
     | _ => none
 
 /-- What a query read from the events `evs` holds: their first question
 and how many questions, their first OPT record of the additional section
 and how many. -/
 def Kept (query : responder.read.Query) (evs : List fictionet_proto_dns.dns_message.Event) : Prop :=
-  query.first = firstAsked evs ∧ query.questions.val = evs.countP isQuestionEvent ∧
-  query.opt = firstOpt evs ∧ query.opts.val = evs.countP isOptEvent
+  query.first.map askedFields = firstAsked evs ∧ query.questions.val = evs.countP isQuestionEvent ∧
+  query.opt.map optFields = firstOpt evs ∧ query.opts.val = evs.countP isOptEvent
 
 theorem firstAsked_none (evs : List fictionet_proto_dns.dns_message.Event)
     (h : evs.countP isQuestionEvent = 0) : firstAsked evs = none := by
@@ -219,9 +228,9 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
   | Header _ =>
     rw [ok.injEq] at ht; subst ht
     refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [firstAsked_append, hf]; simp [firstAsked]
+    · rw [firstAsked_append, ← hf]; simp [firstAsked]
     · rw [List.countP_append, hqc]; simp [isQuestionEvent]
-    · rw [firstOpt_append, hop]; simp [firstOpt]
+    · rw [firstOpt_append, ← hop]; simp [firstOpt]
     · rw [List.countP_append, hoc]; simp [isOptEvent]
   | Question asked =>
     obtain ⟨n, hn, hnv⟩ := usize_succ query.questions hq
@@ -240,7 +249,7 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
       have hnone : firstAsked evs = none := firstAsked_none evs (by omega)
       refine ⟨?_, ?_, ?_, ?_⟩
       · show _ = _
-        rw [firstAsked_append, hnone]; simp [firstAsked]
+        rw [firstAsked_append, hnone]; simp [firstAsked, askedFields]
       · show _ = _
         rw [hqc']; simp only at hnv ⊢; omega
       · show _ = _
@@ -254,7 +263,7 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
         omega
       have hsome := firstAsked_some evs hpos
       refine ⟨?_, ?_, ?_, ?_⟩
-      · show _ = _
+      · show query.first.map askedFields = _
         rw [firstAsked_append, hf]
         cases h : firstAsked evs with
         | none => rw [h] at hsome; cases hsome
@@ -276,7 +285,7 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
       intro h1 h2 h3
       subst h3
       refine ⟨by rw [hfa', hf], by rw [hqc', hqc], ?_, ?_⟩
-      · rw [firstOpt_append, hop, h1]; simp
+      · rw [firstOpt_append, ← hop, h1]; simp
       · rw [List.countP_append, hoc]; simp [h2]
     cases sec with
     | Answer =>
@@ -304,7 +313,7 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
           · show _ = _
             rw [hqc', hqc]
           · show _ = _
-            rw [firstOpt_append, hnone]; simp [firstOpt, hk]
+            rw [firstOpt_append, hnone]; simp [firstOpt, optFields, hk]
           · show _ = _
             rw [hoc']; simp only at hnv ⊢; omega
         · simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn,
@@ -319,7 +328,7 @@ theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_pr
             rw [hfa', hf]
           · show _ = _
             rw [hqc', hqc]
-          · show _ = _
+          · show query.opt.map optFields = _
             rw [firstOpt_append, hop]
             cases h : firstOpt evs with
             | none => rw [h] at hsome; cases hsome
@@ -355,9 +364,15 @@ theorem take_spec (query : responder.read.Query) (ev : fictionet_proto_dns.dns_m
     · have hn' := hn
       rw [h0] at hn'
       have h0v : query.questions.val = 0 := by simp [h0]
-      exact ⟨{ query with first := some ⟨asked.name.wire, asked.kind, asked.class⟩, questions := n }, {
-        ok_eq := by unfold responder.read.take; simp only [h0, ↓reduceIte, bind_ok, hn'],
-        id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl,
+      -- the query `take` makes
+      obtain ⟨query', ht⟩ : ∃ query', responder.read.take query (.Question asked) = ok query' := by
+        unfold responder.read.take; simp only [h0, ↓reduceIte, bind_ok, hn']; exact ⟨_, rfl⟩
+      have ht' := ht
+      unfold responder.read.take at ht'
+      simp only [h0, ↓reduceIte, bind_ok, hn', ok.injEq] at ht'
+      subst ht'
+      exact ⟨_, {
+        ok_eq := ht, id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl,
         questions_le := by simp; omega, opts_le := by simp }⟩
     · exact ⟨{ query with questions := n }, {
         ok_eq := by unfold responder.read.take; simp only [h0, ↓reduceIte, bind_ok, hn],
@@ -377,9 +392,19 @@ theorem take_spec (query : responder.read.Query) (ev : fictionet_proto_dns.dns_m
         · have hn' := hn
           rw [h0] at hn'
           have h0v : query.opts.val = 0 := by simp [h0]
-          exact ⟨{ query with opt := some ⟨record.class, record.ttl⟩, opts := n }, {
-            ok_eq := by unfold responder.read.take; simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn'],
-            id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl,
+          -- the query `take` makes
+          obtain ⟨query', ht⟩ : ∃ query',
+              responder.read.take query (.Record .Additional record) = ok query' := by
+            unfold responder.read.take
+            simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn']
+            exact ⟨_, rfl⟩
+          have ht' := ht
+          unfold responder.read.take at ht'
+          simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn',
+            ok.injEq] at ht'
+          subst ht'
+          exact ⟨_, {
+            ok_eq := ht, id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl,
             questions_le := by simp, opts_le := by simp; omega }⟩
         · exact ⟨{ query with opts := n }, {
             ok_eq := by unfold responder.read.take; simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn],
@@ -847,13 +872,17 @@ theorem kept_recovered (q : Slice U8) (Q : responder.read.Query)
       op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk := by
   obtain ⟨pre, rec, post, _hr1⟩ := h; obtain ⟨rfl, hpre, hk41, _hr2⟩ := _hr1
   obtain ⟨hcls, _, hver, _hr3⟩ := _hr2; obtain ⟨hdo, -⟩ := _hr3
-  refine ⟨⟨rec.class, rec.ttl⟩, ?_, hcls, ⟨hver, hdo⟩⟩
-  rw [hk.2.2.1]
-  unfold firstOpt
-  rw [List.findSome?_append]
-  have h0 := firstOpt_pre pre hpre
-  unfold firstOpt at h0
-  rw [h0]
-  simp [List.findSome?_cons, hk41]
+  have hf : firstOpt (pre ++ .Record .Additional rec :: post) = some (rec.class, rec.ttl) := by
+    unfold firstOpt
+    rw [List.findSome?_append]
+    have h0 := firstOpt_pre pre hpre
+    unfold firstOpt at h0
+    rw [h0]
+    simp [List.findSome?_cons, hk41]
+  rw [← hk.2.2.1] at hf
+  obtain ⟨op, hop, hfo⟩ := Option.map_eq_some_iff.mp hf
+  simp only [optFields, Prod.mk.injEq] at hfo
+  obtain ⟨hpay, httl⟩ := hfo
+  exact ⟨op, hop, by rw [hpay]; exact hcls, by rw [httl]; exact hver, by rw [httl]; exact hdo⟩
 
 end DnsResponderRead

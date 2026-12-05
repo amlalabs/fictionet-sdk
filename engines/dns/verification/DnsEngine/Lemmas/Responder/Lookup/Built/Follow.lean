@@ -447,9 +447,10 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     rdata := .cname m' }
   have hx : ∀ st : Slice U8, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t3 = ok st →
       RowFlat (st.val.take i''.val)
-        { «name» := { wire := { start := at_, «end» := e4 } }, kind := responder.store.CNAME,
-          «class» := ((recordRows MI s)[d.val]'hil).«class», ttl := ((recordRows MI s)[d.val]'hil).ttl,
-          data := { start := rp1.staged, «end» := e6 } } x := by
+        { responder.write.EMPTY with
+          «name».wire.start := at_, «name».wire.«end» := e4, kind := responder.store.CNAME,
+          «class» := ((recordRows MI s)[d.val]'hil).«class»,
+          ttl := ((recordRows MI s)[d.val]'hil).ttl, data.start := rp1.staged, data.«end» := e6 } x := by
     intro st h'
     rw [hst3, ok.injEq] at h'; subst h'
     exact {

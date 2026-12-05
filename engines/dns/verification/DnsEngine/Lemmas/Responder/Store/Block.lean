@@ -100,7 +100,8 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     have hbl : s.blocked_len.val < sl.length := by
       simp only [ge_iff_le, UScalar.le_equiv, Slice.len_val, not_le] at hfull; exact hfull
     obtain ⟨s2', hs2', hs2v⟩ := Library.ok_of_spec (Slice.update_spec sl s.blocked_len
-      ({ «name» := s.octets_len, len := Slice.len nm } : responder.BlockedRow) hbl)
+      ({ responder.BlockedRow.EMPTY with
+         «name» := s.octets_len, len := Slice.len nm } : responder.BlockedRow) hbl)
     rw [hs2', ok.injEq] at hs2
     subst hs2
     obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
@@ -145,7 +146,8 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       simp at hi2v; omega
     · intro row hrow
       have hrows' : blockedRows MI { s with octets_len := mk, blocked_len := i2, arenas := { s.arenas with octets := t, blocked := back s2' } } =
-          blockedRows MI s ++ [{ «name» := s.octets_len, len := Slice.len nm }] := by
+          blockedRows MI s ++ [{ responder.BlockedRow.EMPTY with
+                                 «name» := s.octets_len, len := Slice.len nm }] := by
         simp only [blockedRows]; rw [hlist, hlist0, hs2v, Slice.set_val_eq]
         rw [show i2.val = s.blocked_len.val + 1 by simp at hi2v; omega]
         exact take_set_succ _ _ _ hbl

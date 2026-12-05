@@ -208,16 +208,18 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   | true =>
   change (do
     let self4 ← responder.store.Server.push_row MI s3
-      { zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
-        «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl, data := at2,
-        data_len := Slice.len rec.data }
+      { responder.RecordRow.EMPTY with
+        zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
+        «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl,
+        data := at2, data_len := Slice.len rec.data }
     match (generalizing := false) val with
     | none => ok (core.result.Result.Ok (), self4)
     | some other => do
       let self5 ← responder.store.Server.push_row MI self4
-        { zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
-          «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl, data := at2,
-          data_len := Slice.len rec.data }
+        { responder.RecordRow.EMPTY with
+          zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
+          «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl,
+          data := at2, data_len := Slice.len rec.data }
       ok (core.result.Result.Ok (), self5)) = ok (res, s') at h
   -- the RDATA the encoder accepted, and the new row
   have hdl : at2.val + rec.data.length ≤ (octetsOf MI s2).length := by
@@ -250,7 +252,10 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   have hzo3 : ∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s3 z zr = zoneOf MI s z zr := by
     intro z zr hm; rw [← hzo2 z zr hm]; simp only [zoneOf]; rw [hs3]; rfl
   set zr := (DnsResponderRun.zoneRows MI s)[zone.val]'hzl with hzrdef
-  set row1 : responder.RecordRow := { zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow1
+  set row1 : responder.RecordRow := { responder.RecordRow.EMPTY with
+                                      zone := zone, owner := at1, owner_len := Slice.len rec.owner,
+                                      kind := rec.kind, «class» := zr.class, ttl := rec.ttl,
+                                      data := at2, data_len := Slice.len rec.data } with hrow1
   set x1 : Dns.RR := {
     «name» := n,
     type := fin16 rec.kind,
@@ -438,7 +443,10 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   have ho4 := _hpv4.octets; have hzs4 := _hpv4.zone_rows; have hbs4 := _hpv4.blocked_rows
   have hol4 := _hpv4.octets_len; have hrl4 := _hpv4.records_len; have hlen4 := _hpv4.records_cap
   have hzrr4 := _hpv4.zone_rrs; have hheld4 := _hpv4.held
-  set row2 : responder.RecordRow := { zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow2
+  set row2 : responder.RecordRow := { responder.RecordRow.EMPTY with
+                                      zone := other, owner := at1, owner_len := Slice.len rec.owner,
+                                      kind := rec.kind, «class» := zr.class, ttl := rec.ttl,
+                                      data := at2, data_len := Slice.len rec.data } with hrow2
   have hrowok2 : RowOk (octetsOf MI s4) s4.octets_len.val (DnsResponderRun.zoneRows MI s4) row2 x1 := by
     rw [ho4, hol4, hzs4]
     refine {

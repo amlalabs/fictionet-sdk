@@ -188,8 +188,9 @@ theorem encodable_spec (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [← hsl, Dns.slice, ← List.drop_drop, List.take_append_drop]⟩ (by omega)
   rw [← hnl, ← hiv] at hown
   obtain ⟨hse, hel, rd, _hr1⟩ := DnsEncBack.one_record_rdata _
-    { «name» := { wire := { start := owner, «end» := i } }, kind := kind, «class» := cls, ttl := 0#u32,
-      data := { start := data, «end» := i1 } } bytes s.scratch sc wm wm' st0 out1 len
+    { responder.write.EMPTY with
+      «name».wire.start := owner, «name».wire.«end» := i, kind := kind, «class» := cls,
+      ttl := 0#u32, data.start := data, data.«end» := i1 } bytes s.scratch sc wm wm' st0 out1 len
     (by simp [Array.to_slice, Std.Array.empty]) (by simp [Array.to_slice, Array.make]) hem hemit hown
     (by show i.val ≤ bytes.length; rw [← hbl]; omega)
     (by show len.val = _; simp only; omega)

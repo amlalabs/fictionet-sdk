@@ -3,6 +3,7 @@ import Dns.Facts.ProtoSpec
 import DnsEncoder
 import DnsEngine.Record.Responder.Arena
 import DnsEngine.Effect.Responder.Names
+import DnsEngine.Record.Responder.Message
 
 /-! # The responder's error replies
 
@@ -221,11 +222,9 @@ theorem ttl_spec (rcode : Std.U16) (hrc : rcode.val ≤ 16) :
 /-- The OPT record `stage_opt` makes when nothing was staged before: owner the
 root octet at stage offset 0, no option. -/
 def optRecord (payload : Std.U16) (ttl : Std.U32) : fictionet_proto_dns.dns_message.Record :=
-  { «name» := { wire := { start := 0#usize, «end» := 1#usize } }
-    kind := 41#u16
-    «class» := payload
-    ttl := ttl
-    data := { start := 1#usize, «end» := 1#usize } }
+  { responder.write.EMPTY with
+    «name».wire.start := 0#usize, «name».wire.«end» := 1#usize, kind := 41#u16, «class» := payload,
+    ttl := ttl, data.start := 1#usize, data.«end» := 1#usize }
 
 /-- `stage_opt` on a reply with nothing staged and no Blocked error: the OPT
 record owned by the root octet at the front of the stage, with the offered
@@ -341,8 +340,9 @@ theorem section_size_opt (MI : responder.Memory M Z R B O S X) (self : responder
     (rec : fictionet_proto_dns.dns_message.Record)
     (hr : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
     (h0 : 0 < rows.val.length) (hrow : rows.val[0]'h0 = rec)
-    (hn : rec.name.wire = { start := 0#usize, «end» := 1#usize })
-    (hd : rec.data = { start := 1#usize, «end» := 1#usize }) :
+    (hn : rec.name.wire = { fictionet_codec.parse.Span.EMPTY with
+                            start := 0#usize, «end» := 1#usize })
+    (hd : rec.data = { fictionet_codec.parse.Span.EMPTY with start := 1#usize, «end» := 1#usize }) :
     responder.write.Server.section_size MI self reply 0#usize 1#usize = ok 11#usize := by
   have hrowok : responder.write.Server.row MI self 0#usize = ok rec := by
     have hlt : (0#usize : Std.Usize) < Slice.len rows := by scalar_tac
@@ -402,13 +402,6 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
         Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) ∧
       out'.length = out.length := by
   obtain ⟨F, hF, hFv⟩ := flags_spec MI Q reply haa
-  -- The empty question slice.
-  obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-    { «end» := 0#usize }
-    (Array.to_slice (Array.make 1#usize [
-      ({ «name» := { wire := { start := 0#usize, «end» := reply.qname_len } }, kind := reply.qtype,
-         «class» := reply.qclass } : fictionet_proto_dns.dns_message.Question)]))
-    (by simp [Array.to_slice]))
   -- The three sections and the stage.
   obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
     { «end» := 0#usize } rows (by simp))
@@ -423,17 +416,33 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
     simp
   subst hs3b
   have h00 : (0#usize : Std.Usize) + 0#usize = ok 0#usize := usize_add_eq _ _ _ (by simp)
-  have hm : DnsEncAccept.Mean
-      { id := Q.id, flags := F, questions := qs, answers := s0, authorities := s1, additionals := s2 }
-      s3 (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) := by
-    refine ⟨by simp [headerOnly, hFv], ?_, ?_, ⟨?_, ?_⟩⟩
-    · simp only [hqsv]; simp [headerOnly, Array.to_slice]
-    · simp only [hs0v]; simp [headerOnly]
-    · simp only [hs1v]; simp [headerOnly]
-    · simp only [hs2v]; simpa [headerOnly] using hadd
+  have hc1 : ¬ count > Slice.len rows := by scalar_tac
+  have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
+  have hc3 : ¬ (0#usize : Std.Usize) > count := by scalar_tac
+  unfold responder.write.Server.emit
+  -- The empty question slice, of the question array the code builds.
+  generalize Array.make 1#usize [(_ : fictionet_proto_dns.dns_message.Question)] = qa
+  obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+    { «end» := 0#usize } (Array.to_slice qa) (by simp [Array.to_slice]))
+  simp only [hecho, Bool.false_eq_true, ↓reduceIte, Array.index_SliceIndexRangeToUsizeSlice, hqs,
+    bind_ok, hst, hrows, han, hns, h00, hc1, hc2, hc3, Bool.or_false, decide_false, hF,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst, hs0, hs1,
+    hs2, hs3, ↓reduceIte]
+  -- The message the code hands the encoder.
+  generalize hE : fictionet_proto_dns.dns_message.Message.emitter _ s3 self.scratch = E
+  obtain ⟨msg, hmsg, hM⟩ : ∃ msg, fictionet_proto_dns.dns_message.Message.emitter msg s3 self.scratch = E ∧
+      DnsResponderMessage.MessageAt Q.id F qs s0 s1 s2 msg :=
+    ⟨_, hE, {
+      id := rfl, flags := rfl, questions := rfl, answers := rfl, authorities := rfl,
+      additionals := rfl }⟩
+  have hm : DnsEncAccept.Mean msg s3 (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) := by
+    refine ⟨by simp [headerOnly, hM.id, hM.flags, hFv], ?_, ?_, ⟨?_, ?_⟩⟩
+    · simp only [hM.questions, hqsv]; simp [headerOnly, Array.to_slice]
+    · simp only [hM.answers, hs0v]; simp [headerOnly]
+    · simp only [hM.authorities, hs1v]; simp [headerOnly]
+    · simp only [hM.additionals, hs2v]; simpa [headerOnly] using hadd
   obtain ⟨hh, hq, hra, _hr5⟩ := hm; obtain ⟨hrn, hrr⟩ := _hr5
-  obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc
-    { id := Q.id, flags := F, questions := qs, answers := s0, authorities := s1, additionals := s2 }
+  obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc msg
     s3 self.scratch (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)
     (by rw [hs3l]; simp; omega) hh hq hra hrn (hrr.imp (fun r a h => by cases a <;> exact h))
   cases res with
@@ -442,13 +451,8 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
     obtain ⟨n, w', out', _hr3⟩ := hres.2.2 out hout hout'; obtain ⟨hw, hn, htake, _hr4⟩ := _hr3
     obtain ⟨-, hol⟩ := _hr4
     refine ⟨n, sc', out', ⟨?_, hn, htake, hol⟩⟩
-    have hc1 : ¬ count > Slice.len rows := by scalar_tac
-    have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
-    have hc3 : ¬ (0#usize : Std.Usize) > count := by scalar_tac
-    unfold responder.write.Server.emit
-    simp only [hecho, Bool.false_eq_true, ↓reduceIte, Array.index_SliceIndexRangeToUsizeSlice, hqs,
-      bind_ok, hst, hrows, han, hns, h00, hc1, hc2, hc3, Bool.or_false, decide_false, hF,
-      Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst, hs0, hs1, hs2, hs3, hem, hw, ↓reduceIte]
+    rw [← hmsg, hem]
+    simp only [bind_ok, hw, ↓reduceIte]
     simp [hw]
 
 /-! ## The message is within the limits and meets the sender rules -/

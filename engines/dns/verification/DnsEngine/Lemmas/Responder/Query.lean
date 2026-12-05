@@ -165,8 +165,8 @@ theorem firstOpt_additional (msg : Slice U8) :
     ∀ evs (m : Dns.Message), DnsMessage.RecordsMatch msg .Additional evs m.additional →
       match m.opt? with
       | none => firstOpt evs = none
-      | some o => ∃ op, firstOpt evs = some op ∧ op.payload.val = o.udpPayloadSize.val ∧
-          op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk := by
+      | some o => ∃ op, firstOpt evs = some op ∧ op.1.val = o.udpPayloadSize.val ∧
+          op.2.val / 2 ^ 16 % 256 = o.version.val ∧ (op.2.val / 2 ^ 15 % 2 == 1) = o.dnssecOk := by
   intro evs
   induction evs with
   | nil =>
@@ -201,7 +201,7 @@ theorem firstOpt_additional (msg : Slice U8) :
           have he : m.opt? = some o := by
             simp [Dns.Message.opt?, hadds, List.findSome?_cons]
           rw [he]
-          refine ⟨⟨rec.class, rec.ttl⟩, ?_, hcl, ⟨hv, hdo⟩⟩
+          refine ⟨(rec.class, rec.ttl), ?_, hcl, ⟨hv, hdo⟩⟩
           simp [firstOpt, List.findSome?_cons, hk]
 
 /-! ## A query that decodes -/
@@ -236,21 +236,28 @@ theorem whole_opt (q : Slice U8) (Q : responder.read.Query) (evs : List fictione
     simp
   have hadd := firstOpt_additional q evsAr m har
   have hiff := opt?_isSome_iff m
-  rw [hk.2.2.1, hfirst]
+  have hQo : Q.opt.map optFields = firstOpt evsAr := by rw [hk.2.2.1, hfirst]
   constructor
   · intro hn
     rw [hn] at hadd hiff
-    refine ⟨?_, hadd⟩
+    rw [hadd, Option.map_eq_none_iff] at hQo
+    refine ⟨?_, hQo⟩
     rw [hop, hcount]
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at hiff
     simp only [gt_iff_lt, decide_eq_false_iff_not]
     exact hiff
   · intro o ho
     rw [ho] at hadd hiff
-    refine ⟨?_, hadd⟩
-    rw [hop, hcount]
-    simp only [Option.isSome_some, true_iff] at hiff
-    simpa using hiff
+    obtain ⟨p, hp, hpf⟩ := hadd
+    rw [hp] at hQo
+    obtain ⟨op, hQop, hfo⟩ := Option.map_eq_some_iff.mp hQo
+    refine ⟨?_, op, hQop, ?_⟩
+    · rw [hop, hcount]
+      simp only [Option.isSome_some, true_iff] at hiff
+      simpa using hiff
+    · simp only [optFields] at hfo
+      rw [← hfo] at hpf
+      exact hpf
 
 /-- RFC 1035 4.1.1: the decoded header of a query is the header the spec
 reads from its octets. -/

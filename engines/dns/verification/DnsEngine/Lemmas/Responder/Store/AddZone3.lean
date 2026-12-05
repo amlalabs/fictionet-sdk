@@ -200,11 +200,14 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
   have hzl0 := zoneRows_length MI hgw
   have hrl0 := recordRows_length MI hgw
   set zrow : responder.ZoneRow :=
-    { origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len }
+    { responder.ZoneRow.EMPTY with
+      origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len }
     with hzrow
   set srow : responder.RecordRow :=
-    { zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin, kind := responder.store.SOA,
-      «class» := cls, ttl := soa_ttl, data := dat, data_len := Slice.len soa } with hsrow
+    { responder.RecordRow.EMPTY with
+      zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
+      kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
+      data_len := Slice.len soa } with hsrow
   have hzrows1 : DnsResponderRun.zoneRows MI s1' = DnsResponderRun.zoneRows MI s ++ [zrow] := by
     show (listOf _ s1.arenas.zones).take i4.val = _
     rw [hout.zones, hi4v, take_set_succ _ _ _ hzroom]; rfl
@@ -515,13 +518,17 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
     subst hb1'
     have hnon : Dns.Name.Equiv n on := hb1v.mp hb1t
     have hzr3 : (DnsResponderRun.zoneRows MI s3)[s.zones_len.val]'hp =
-        { origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len } := by
+        { responder.ZoneRow.EMPTY with
+          origin := s.octets_len, origin_len := Slice.len origin, «class» := cls,
+          soa := s.records_len } := by
       simp only [DnsResponderRun.zoneRows, hzs3, hzl3, hout.zones]
       simp [hzroom]
     have hrules := hg3.zones _ (zoneOf_mem MI s3 s.zones_len.val hp)
     rw [hzr3] at hrules ⊢
     have hzo : (zoneOf MI s3 s.zones_len.val
-        { origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len }).1.origin = on := by
+        { responder.ZoneRow.EMPTY with
+          origin := s.octets_len, origin_len := Slice.len origin, «class» := cls,
+          soa := s.records_len }).1.origin = on := by
       simp only [zoneOf, nameAt_of hon3]; rfl
     refine ⟨y, hy, by rw [hzo]; exact eqv_trans hye hnon, ⟨?_, ?_⟩⟩
     · exact (hrules.in_zone y hy).1

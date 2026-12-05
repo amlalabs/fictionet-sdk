@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Responder.Trunc
 import DnsEngine.Lemmas.Responder.Echo
+import DnsEngine.Record.Responder.Message
 
 /-! # `Server::finish` on a staged reply, against `rfc/dns`
 
@@ -127,12 +128,27 @@ theorem flags_gen (MI : responder.Memory M Z R B O S X)
 
 /-! ## `emit` of a staged reply -/
 
-/-- The question `emit` hands the encoder: the stage's first `qname_len`
-octets, QTYPE and QCLASS, when the reply echoes the question. -/
-def questionOf (reply : responder.write.Reply) : List fictionet_proto_dns.dns_message.Question :=
-  if reply.echo then
-    [(⟨⟨⟨0#usize, reply.qname_len⟩⟩, reply.qtype, reply.qclass⟩ : fictionet_proto_dns.dns_message.Question)]
-  else []
+/-- The question `emit` echoes for `reply` (`QuestionAt`) stands for the spec
+question `x` (`DnsEncAccept.QMean` of its fields): the stage's first
+`qname_len` octets hold `x`'s name, QTYPE and QCLASS are `x`'s. -/
+def QMeanAt (bytes : Slice Std.U8) (reply : responder.write.Reply) (x : Dns.Question) : Prop :=
+  reply.qname_len.val ≤ bytes.length ∧
+  (∃ t, Dns.decodeName (DnsEncWalk.spec bytes) [] reply.qname_len.val (0#usize : Std.Usize).val =
+    .ok (x.qname, reply.qname_len.val, t)) ∧
+  x.qtype.val = reply.qtype.val ∧ x.qclass.val = reply.qclass.val
+
+theorem QMeanAt.qmean {bytes : Slice Std.U8} {reply : responder.write.Reply} {x : Dns.Question}
+    {a : fictionet_proto_dns.dns_message.Question} (ha : DnsResponderMessage.QuestionAt reply a)
+    (h : QMeanAt bytes reply x) : DnsEncAccept.QMean bytes a x := by
+  unfold DnsEncAccept.QMean
+  rw [ha.start, ha.end, ha.kind, ha.class]
+  exact h
+
+/-- The questions `emit` hands the encoder stand for `mq`: when the reply
+echoes the question, the question it builds (`QMeanAt`), else none. -/
+def QuestionsMean (bytes : Slice Std.U8) (reply : responder.write.Reply) (mq : List Dns.Question) :
+    Prop :=
+  if reply.echo then ∃ x, mq = [x] ∧ QMeanAt bytes reply x else mq = []
 
 
 /-- `emit` of a reply whose question and first `count` rows stand for the spec
@@ -151,7 +167,7 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
     (hbytes : bytes.val = st.val.take reply.staged.val)
     (hH : m.header = Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
       Dns.beBytes 2 (flagsAT Q.flags.val reply.rcode.val reply.aa tc)))
-    (hq : List.Forall₂ (DnsEncAccept.QMean bytes) (questionOf reply) m.question)
+    (hq : QuestionsMean bytes reply m.question)
     (hA : List.Forall₂ (DnsEncAccept.RMean bytes) (rows.val.slice 0 reply.answers.val) m.answer)
     (hN : List.Forall₂ (DnsEncAccept.RMean bytes)
       (rows.val.slice reply.answers.val (reply.answers.val + reply.authorities.val)) m.authority)
@@ -170,32 +186,6 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := reply.answers) (y := reply.authorities)
       (by scalar_tac))
     exact ⟨z, hz, by simpa using hzv⟩
-  -- the questions slice
-  obtain ⟨qs, hqs, hqsv⟩ : ∃ qs, (if reply.echo then
-      ok (Array.to_slice (Array.make 1#usize [
-        ({ «name» := { wire := { start := 0#usize, «end» := reply.qname_len } }, kind := reply.qtype,
-           «class» := reply.qclass } : fictionet_proto_dns.dns_message.Question)]))
-      else core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice fictionet_proto_dns.dns_message.Question))
-        (Array.make 1#usize [
-          { «name» := { wire := { start := 0#usize, «end» := reply.qname_len } },
-            kind := reply.qtype, «class» := reply.qclass }]) { «end» := 0#usize }) = ok qs ∧
-      qs.val = questionOf reply := by
-    cases he : reply.echo with
-    | true =>
-      refine ⟨Array.to_slice (Array.make 1#usize [
-        ({ «name» := { wire := { start := 0#usize, «end» := reply.qname_len } }, kind := reply.qtype,
-           «class» := reply.qclass } : fictionet_proto_dns.dns_message.Question)]), by simp, ?_⟩
-      simp [questionOf, he, Array.to_slice]
-    | false =>
-      obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        { «end» := 0#usize }
-        (Array.to_slice (Array.make 1#usize [
-          ({ «name» := { wire := { start := 0#usize, «end» := reply.qname_len } }, kind := reply.qtype,
-             «class» := reply.qclass } : fictionet_proto_dns.dns_message.Question)]))
-        (by simp [Array.to_slice]))
-      refine ⟨qs, by simpa [Array.index_SliceIndexRangeToUsizeSlice] using hqs, ?_⟩
-      rw [hqsv]; simp [questionOf, he]
   obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
     { «end» := reply.answers } rows (by
       have hcnt' : count.val ≤ rows.val.length := hcnt
@@ -211,32 +201,61 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
     rw [Slice.eq_iff, hs3v, hbytes]
     simp
   subst hs3b
-  have hm : DnsEncAccept.Mean
-      { id := Q.id, flags := F, questions := qs, answers := s0, authorities := s1, additionals := s2 }
-      s3 m := by
-    refine ⟨by rw [hH, hFv], ?_, ?_, ⟨?_, ?_⟩⟩
-    · rw [hqsv]; exact hq
-    · rw [hs0v]; exact hA
-    · rw [hs1v, hi2v]; exact hN
-    · rw [hs2v, hi2v]; exact hD
+  have hc1 : ¬ count > Slice.len rows := by scalar_tac
+  have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
+  have hc3 : ¬ i2 > count := by scalar_tac
+  unfold responder.write.Server.emit
+  -- the question the code builds
+  generalize hqa : Array.make 1#usize [(_ : fictionet_proto_dns.dns_message.Question)] = qa
+  obtain ⟨a, rfl, ha⟩ : ∃ a, Array.make 1#usize [a] = qa ∧ DnsResponderMessage.QuestionAt reply a :=
+    ⟨_, hqa, { start := rfl, «end» := rfl, kind := rfl, «class» := rfl }⟩
+  -- the questions slice
+  obtain ⟨qs, hqs, hqsv⟩ : ∃ qs, (if reply.echo then ok (Array.to_slice (Array.make 1#usize [a]))
+      else core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice fictionet_proto_dns.dns_message.Question))
+        (Array.make 1#usize [a]) { «end» := 0#usize }) = ok qs ∧
+      List.Forall₂ (DnsEncAccept.QMean s3) qs.val m.question := by
+    cases he : reply.echo with
+    | true =>
+      simp only [QuestionsMean, he, ↓reduceIte] at hq
+      obtain ⟨x, hx, hqx⟩ := hq
+      refine ⟨Array.to_slice (Array.make 1#usize [a]), by simp, ?_⟩
+      rw [hx]
+      simpa [Array.to_slice] using hqx.qmean ha
+    | false =>
+      simp only [QuestionsMean, he, Bool.false_eq_true, ↓reduceIte] at hq
+      obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+        { «end» := 0#usize } (Array.to_slice (Array.make 1#usize [a])) (by simp [Array.to_slice]))
+      refine ⟨qs, by simpa [Array.index_SliceIndexRangeToUsizeSlice] using hqs, ?_⟩
+      rw [hqsv, hq]; simp
+  rw [hqs]
+  simp only [bind_ok, hst, hrows, hi2, hc1, hc2, hc3, Bool.or_false, decide_false, hF,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst, hs0, hs1,
+    hs2, hs3, ↓reduceIte]
+  -- the message the code hands the encoder
+  generalize hE : fictionet_proto_dns.dns_message.Message.emitter _ s3 self.scratch = E
+  obtain ⟨msg, hmsg, hM⟩ : ∃ msg, fictionet_proto_dns.dns_message.Message.emitter msg s3 self.scratch = E ∧
+      DnsResponderMessage.MessageAt Q.id F qs s0 s1 s2 msg :=
+    ⟨_, hE, {
+      id := rfl, flags := rfl, questions := rfl, answers := rfl, authorities := rfl,
+      additionals := rfl }⟩
+  have hm : DnsEncAccept.Mean msg s3 m := by
+    refine ⟨by rw [hM.id, hM.flags, hH, hFv], ?_, ?_, ⟨?_, ?_⟩⟩
+    · rw [hM.questions]; exact hqsv
+    · rw [hM.answers, hs0v]; exact hA
+    · rw [hM.authorities, hs1v, hi2v]; exact hN
+    · rw [hM.additionals, hs2v, hi2v]; exact hD
   obtain ⟨hh, hqm, hra, _hr9⟩ := hm; obtain ⟨hrn, hrr⟩ := _hr9
-  obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc
-    { id := Q.id, flags := F, questions := qs, answers := s0, authorities := s1, additionals := s2 }
-    s3 self.scratch m (by rw [hs3l]; simp; omega) hh hqm hra hrn (hrr.imp (fun r a h => by cases a <;> exact h))
+  obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc msg s3 self.scratch m
+    (by rw [hs3l]; simp; omega) hh hqm hra hrn (hrr.imp (fun r a h => by cases a <;> exact h))
   cases res with
   | Err e => exact absurd hfits hres
   | Ok w =>
     obtain ⟨n, w', out', _hr7⟩ := hres.2.2 out hout hout'; obtain ⟨hw, hn, htake, _hr8⟩ := _hr7
     obtain ⟨-, hol⟩ := _hr8
     refine ⟨n, sc', out', ⟨?_, hn, htake, hol⟩⟩
-    have hc1 : ¬ count > Slice.len rows := by scalar_tac
-    have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
-    have hc3 : ¬ i2 > count := by scalar_tac
-    unfold responder.write.Server.emit
-    rw [hqs]
-    simp only [bind_ok, hst, hrows, hi2, hc1, hc2, hc3, Bool.or_false, decide_false, hF,
-      Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst, hs0, hs1,
-      hs2, hs3, hem, hw, ↓reduceIte]
+    rw [← hmsg, hem]
+    simp only [bind_ok, hw, ↓reduceIte]
     simp [hw]
 
 /-! ## Staging octets and the OPT record -/
@@ -380,12 +399,11 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       exact ⟨z, hz, by simpa using hzv⟩
     refine ⟨{
       stage := t1, st' := st1,
-      opt_record := {
-        «name» := ⟨⟨reply.staged, r1⟩⟩,
-        kind := 41#u16,
-        «class» := self.config.udp_payload,
-        ttl := (if doOf Q then ut ||| 32768#u32 else ut),
-        data := ⟨i1, r2⟩ },
+      opt_record := { responder.write.EMPTY with
+                      «name».wire.start := reply.staged, «name».wire.«end» := r1, kind := 41#u16,
+                      «class» := self.config.udp_payload,
+                      ttl := (if doOf Q then ut ||| 32768#u32 else ut), data.start := i1,
+                      data.«end» := r2 },
       staged := i1, ok_eq := ?_, staged_val := by simp [hbk, hi1],
       name_start := rfl, name_end := by simp [hr1v], kind_opt := rfl, class_eq := rfl,
       ttl_val := ?_, data_start := by simp [hi1], data_end := by simp [hbk, hr2v, hi1],
@@ -421,12 +439,11 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       exact ⟨z, hz, by simpa using hzv⟩
     refine ⟨{
       stage := t2, st' := st2,
-      opt_record := {
-        «name» := ⟨⟨reply.staged, r1⟩⟩,
-        kind := 41#u16,
-        «class» := self.config.udp_payload,
-        ttl := (if doOf Q then ut ||| 32768#u32 else ut),
-        data := ⟨i1, r2⟩ },
+      opt_record := { responder.write.EMPTY with
+                      «name».wire.start := reply.staged, «name».wire.«end» := r1, kind := 41#u16,
+                      «class» := self.config.udp_payload,
+                      ttl := (if doOf Q then ut ||| 32768#u32 else ut), data.start := i1,
+                      data.«end» := r2 },
       staged := i2, ok_eq := ?_, staged_val := by simp [hbk, hi2, hi1],
       name_start := rfl, name_end := by simp [hr1v], kind_opt := rfl, class_eq := rfl,
       ttl_val := ?_, data_start := by simp [hi1], data_end := by simp [hbk, hr2v, hi1],

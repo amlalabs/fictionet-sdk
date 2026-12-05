@@ -579,11 +579,17 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
         rw [hmut, ok.injEq] at hx1
         subst hx1
         try simp only at h
-        obtain ⟨wr, s2, hw, _hr3⟩ := DnsFraming.write_tcpFrame { message := sl } s1o
-        obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
         obtain ⟨x2, hx2, h⟩ := bind_eq_ok h
-        rw [hw, ok.injEq] at hx2
-        subst hx2
+        -- the frame of `sl` the code writes
+        obtain ⟨msg, hx2', hmsg⟩ : ∃ msg : fictionet_proto_dns.dns_framing.StreamMessage,
+            fictionet_proto_dns.dns_framing.StreamMessage.write_to_prefix msg s1o = ok x2 ∧
+              msg.message = sl :=
+          ⟨_, hx2, rfl⟩
+        obtain ⟨wr, s2, hw, _hr3⟩ := DnsFraming.write_tcpFrame msg s1o
+        rw [hmsg] at _hr3
+        obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
+        rw [hw, ok.injEq] at hx2'
+        subst hx2'
         try simp only at h
         cases wr with
         | Err e =>

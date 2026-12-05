@@ -418,7 +418,7 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
       simp only [DnsMessage.QuestionsMatch] at hqm
       obtain ⟨hk1, hc1, _, _hr1⟩ := hqm; obtain ⟨-, -, -⟩ := _hr1
       have hs12 := hhead qev rest rfl
-      have hfirst : DnsResponderRead.firstAsked evs = some ⟨qev.name.wire, qev.kind, qev.class⟩ := by
+      have hfirst : DnsResponderRead.firstAsked evs = some (qev.name.wire, qev.kind, qev.class) := by
         rw [hevs]
         simp [DnsResponderRead.firstAsked, List.findSome?_cons]
       obtain ⟨p, t, hqs⟩ := decodeWith_questions true _ m hd
@@ -445,9 +445,15 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
               exact ⟨e', t', by rw [hqs.1.1]⟩
       obtain ⟨e, t', hdq⟩ := hfirstq
       obtain ⟨hat, hle, hv⟩ := first_name_flat _ q0 e t' hdq
-      refine ⟨⟨qev.name.wire, qev.kind, qev.class⟩, {
-        first_eq := by rw [hk.1, hfirst], start_12 := hs12, kind_eq := hk1, class_eq := hc1,
-        name_at := hat, name_fits := ?_, name_valid := hv }⟩
+      -- the question the query keeps
+      have hQf : Q.first.map DnsResponderRead.askedFields = some (qev.name.wire, qev.kind, qev.class) := by
+        rw [hk.1, hfirst]
+      obtain ⟨asked, hQa, haf⟩ := Option.map_eq_some_iff.mp hQf
+      simp only [DnsResponderRead.askedFields, Prod.mk.injEq] at haf
+      obtain ⟨han, hak, hac⟩ := haf
+      refine ⟨asked, {
+        first_eq := hQa, start_12 := by rw [han]; exact hs12, kind_eq := by rw [hak]; exact hk1,
+        class_eq := by rw [hac]; exact hc1, name_at := hat, name_fits := ?_, name_valid := hv }⟩
       simpa [wireOf, Slice.length] using hle
 
 end DnsResponderEcho

@@ -48,7 +48,7 @@ private theorem index_ok (addresses : Slice Address) (at_ : Std.Usize)
 theorem is_of_spec (a : Address) (e : Endpoint) :
     ∃ r, Address.is_of a e = ok r ∧ (r = true ↔ addrOf(a) = epOf(e).addr) := by
   obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
-    { addr := a.addr, wide := a.wide, port := 0#u16 } e
+    { Endpoint.ZERO with addr := a.addr, wide := a.wide, port := 0#u16 } e
   exact ⟨r, by simp [Address.is_of, hr], hiff⟩
 
 theorem own_loop_spec (e : Endpoint) (addresses : Slice Address) :
@@ -153,8 +153,13 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
       exact ⟨i, hi, Nat.zero_le _, heq⟩
   cases b with
   | true =>
-    refine ⟨some { «local» := local_, remote }, ?_, ?_, ?_⟩
-    · simp [responder.udp.udp_reply, responder.udp.own, hb]
+    -- the reply `udp_reply` makes
+    obtain ⟨res, hres⟩ : ∃ res, responder.udp.udp_reply local_ remote addresses = ok res := by
+      simp [responder.udp.udp_reply, responder.udp.own, hb]
+    have hres' := hres
+    simp [responder.udp.udp_reply, responder.udp.own, hb] at hres'
+    subst hres'
+    refine ⟨_, hres, ?_, ?_⟩
     · intro rep hrep
       cases hrep
       have hm := hown.mp rfl
@@ -175,8 +180,13 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
         exact hspec i hi (Nat.zero_le _)
     | some a =>
       obtain ⟨ha, haw⟩ := hspec
-      refine ⟨some { «local» := { local_ with addr := a.addr, wide := a.wide }, remote }, ?_, ?_, ?_⟩
-      · simp [responder.udp.udp_reply, responder.udp.own, responder.udp.same_family, hb, ho]
+      -- the reply `udp_reply` makes
+      obtain ⟨res, hres⟩ : ∃ res, responder.udp.udp_reply local_ remote addresses = ok res := by
+        simp [responder.udp.udp_reply, responder.udp.own, responder.udp.same_family, hb, ho]
+      have hres' := hres
+      simp [responder.udp.udp_reply, responder.udp.own, responder.udp.same_family, hb, ho] at hres'
+      subst hres'
+      refine ⟨_, hres, ?_, ?_⟩
       · intro rep hrep
         cases hrep
         have hmem : epOf(({ local_ with addr := a.addr, wide := a.wide } : Endpoint)).addr ∈

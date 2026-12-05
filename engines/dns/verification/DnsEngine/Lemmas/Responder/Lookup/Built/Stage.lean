@@ -854,9 +854,11 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
       simp only [Slice.length] at hfit1; omega
     have hx := rowFlat_staged hrow hlim _ y.name rp.staged.val hrow.owner.1 hown' _
       (hseg _ _)
-      ({ «name» := { wire := { start := rp.staged, «end» := e1 } },
-         kind := ((recordRows MI s)[i.val]'hil).kind, «class» := ((recordRows MI s)[i.val]'hil).«class»,
-         ttl := ((recordRows MI s)[i.val]'hil).ttl, data := { start := i1, «end» := e2 } })
+      ({ responder.write.EMPTY with
+         «name».wire.start := rp.staged, «name».wire.«end» := e1,
+         kind := ((recordRows MI s)[i.val]'hil).kind,
+         «class» := ((recordRows MI s)[i.val]'hil).«class»,
+         ttl := ((recordRows MI s)[i.val]'hil).ttl, data.start := i1, data.«end» := e2 })
       rfl rfl rfl rfl (by show e1.val = _; rw [he1v, hrow.owner.2.1]) (by show i1.val = _; rw [hlen1])
       (by show e2.val = _; rw [he2v, hlen1])
     exact finish _ _ y _ _ _ _ st2 hb2 ht2 hP hlen1.symm (by rw [hseg, ← hoD]) hx rfl
@@ -885,9 +887,11 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     have he2v := DnsResponderStore.add_val he2
     have hx := rowFlat_staged hrow hlim _ m a.val hmv (hmat st hst) _
       (hseg _ _)
-      ({ «name» := { wire := { start := a, «end» := e1 } },
-         kind := ((recordRows MI s)[i.val]'hil).kind, «class» := ((recordRows MI s)[i.val]'hil).«class»,
-         ttl := ((recordRows MI s)[i.val]'hil).ttl, data := { start := rp.staged, «end» := e2 } })
+      ({ responder.write.EMPTY with
+         «name».wire.start := a, «name».wire.«end» := e1,
+         kind := ((recordRows MI s)[i.val]'hil).kind,
+         «class» := ((recordRows MI s)[i.val]'hil).«class»,
+         ttl := ((recordRows MI s)[i.val]'hil).ttl, data.start := rp.staged, data.«end» := e2 })
       rfl rfl rfl rfl (by show e1.val = _; rw [he1v, hml]) (by show rp.staged.val = _; rw [hstl])
       (by show e2.val = _; rw [he2v, hstl])
     exact finish _ _ _ _ _ _ _ st2 hb2 ht2 hP2 hstl.symm (by rw [hseg, ← hoD]) hx rfl
