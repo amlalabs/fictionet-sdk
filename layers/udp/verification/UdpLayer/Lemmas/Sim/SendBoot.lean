@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.OtherAddr
@@ -41,12 +42,8 @@ theorem send_boot_sim
     (hj : ∃ a sj, req.source = some a ∧ bootSendOf .Acquiring a req.destination = true ∧
       j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) ∧ sj.port = req.src_port ∧
       req.src_port ≠ 0#u16 ∧ sj.bootstrap = .Acquiring ∧ c.boot = .Acquiring) :
-    ∃ x s' ev q', Udp.call mem s now
-        (.Send req) out = ok (x, s', out) ∧
-      ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q' ∧
-      ev.below = [] ∧ ev.above = [.send (sendOf req)] ∧
-      List.Forall₂ answerUp [(x, out)] ev.up ∧ ev.down = [] ∧
-      Sim mem c s' q' (ups ++ [.answer (x, out)]) n := by
+    ∃ x s', Returns (Udp.call mem s now (.Send req) out) (x, s', out)
+      (∃ ev q', SendStep mem facts q req x out c s' ups n ev q') := by
   obtain ⟨a, s0, hsrc, hbs, hjn, hjs0, hjp, hp0, hjb, hcb⟩ := hj
   obtain ⟨-, hv4a, hza, hbca, ⟨A, hA⟩⟩ := bootSendOf_true hbs
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
@@ -134,10 +131,15 @@ theorem send_boot_sim
     have hupBF : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Refused .BufferFull)), out)]) i =
         handlePort ups i := fun i => by rw [handlePort_append]
     refine ⟨some (.Sent (.Refused .BufferFull)), { s with rows := back (some { s0 with tx := s0.tx }) },
-      .step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
-      by simp [Udp.call, hsend], hstepFact,
-      ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨href_bf, rfl⟩, rfl, rfl, rfl⟩,
-      rfl, rfl, .cons rfl .nil, rfl, ?_⟩
+        { returns := by simp [Udp.call, hsend],
+          after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
+            { factual := hstepFact,
+              step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨href_bf, rfl⟩, rfl, rfl, rfl⟩,
+              below := rfl,
+              above := rfl,
+              up := .cons rfl .nil,
+              down := rfl,
+              sim := ?_ }⟩ }⟩
     refine ⟨⟨hs4, hs6, hz4, hz6, hsA, hsU⟩, hs.ephemeral, by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl, hcnt1, hs.count],
       by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl,
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots],
@@ -224,11 +226,15 @@ theorem send_boot_sim
     have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some { s0 with tx := q1 })) = c.slotCount := by
       rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
     refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := back (some { s0 with tx := q1 }) },
-      .take effF (sendOf req) (some (toAddress loc)),
-      { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
-      by simp [Udp.call, hsend],
-      by show effF = facts.sendFacts _ _ _; rw [heffF, hsendFacts],
-      ⟨hallow_take, rfl, rfl, rfl, rfl⟩, rfl, rfl, .cons hans .nil, rfl, ?_⟩
+        { returns := by simp [Udp.call, hsend],
+          after := ⟨.take effF (sendOf req) (some (toAddress loc)), { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
+            { factual := by show effF = facts.sendFacts _ _ _; rw [heffF, hsendFacts],
+              step := ⟨hallow_take, rfl, rfl, rfl, rfl⟩,
+              below := rfl,
+              above := rfl,
+              up := .cons hans .nil,
+              down := rfl,
+              sim := ?_ }⟩ }⟩
     refine ⟨⟨hs4, hs6, hz4, hz6, hsA, hsU⟩, hs.ephemeral,
         by rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
           back (some { s0 with tx := q1 }) from rfl, hcnt1, hs.count],

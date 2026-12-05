@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.OtherAddr
@@ -18,6 +19,28 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- The events `es` an unsent of the prepared datagram `hd`, refused with
+`f`, is, from run `q` to `q2`: factual run steps, `f` taken from below,
+nothing from above or up, the SEND request given down, `Sim` after them, and
+one send fewer taken. -/
+structure UnsentSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (f : Nr)
+    (hd : fictionet_core.layer.Header Rd) (c : Cfg) (s2 : Udp X M P R AD) (ups : List Up')
+    (n : Usize) (es : List (Udp.Host.Ev Msg)) (q2 : Udp.Host.Run) : Prop where
+  /-- The events are factual run steps. -/
+  steps : RunSteps facts q es q2
+  /-- The events take `f` from below. -/
+  below : es.flatMap Udp.Host.Ev.below = [belowOf (.never f)]
+  /-- The events take nothing from above. -/
+  above : es.flatMap Udp.Host.Ev.above = []
+  /-- The events hand nothing up. -/
+  up : es.flatMap Udp.Host.Ev.up = []
+  /-- The events give the SEND request down. -/
+  down : List.Forall₂ downRel [.request hd.requested] (es.flatMap Udp.Host.Ev.down)
+  /-- `Sim` after the unsent. -/
+  sim : Sim mem c s2 q2 ups n
+  /-- One send fewer is taken. -/
+  shrinks : q2.sending.length < q.sending.length
+
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
 (taking IP's SEND error), and preserves `Sim`. -/
@@ -27,16 +50,8 @@ theorem unsent_sim
     (hs : Sim mem c s1 q ups n) (hready : Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd)
     (now : U64) (f : Nr)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ s2 es q2,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-        mem s1 now f = ok s2 ∧
-      RunSteps facts q es q2 ∧
-      es.flatMap Udp.Host.Ev.below = [belowOf (.never f)] ∧
-      es.flatMap Udp.Host.Ev.above = [] ∧
-      es.flatMap Udp.Host.Ev.up = [] ∧
-      List.Forall₂ downRel [.request hd.requested] (es.flatMap Udp.Host.Ev.down) ∧
-      Sim mem c s2 q2 ups n ∧
-      q2.sending.length < q.sending.length := by
+    ∃ s2, Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f) s2
+      (∃ es q2, UnsentSteps mem facts q f hd c s2 ups n es q2) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
@@ -79,14 +94,20 @@ theorem unsent_sim
   set q2 : Udp.Host.Run :=
     { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post,
              errors := [ipSendRefusalOf f] }
-  refine ⟨_, [.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
-      .takeError (ipSendRefusalOf f)], q2,
-    hunsent,
-    RunSteps.cons (q1 := q1)
-      (by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts])
-      ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩
-      (RunSteps.cons (q1 := q2) trivial
-        ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0], rfl⟩ .nil),
-    rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp⟩
+  refine ⟨_,
+      { returns := hunsent,
+        after := ⟨[.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
+          .takeError (ipSendRefusalOf f)], q2,
+              { steps := RunSteps.cons (q1 := q1)
+                  (by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts])
+                  ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩
+                  (RunSteps.cons (q1 := q2) trivial
+                    ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0], rfl⟩ .nil),
+                below := rfl,
+                above := rfl,
+                up := rfl,
+                down := .cons hdown .nil,
+                sim := hsim2,
+                shrinks := by simp only [q2]; rw [hsplit]; simp }⟩ }⟩
 
 end UdpLayerSim

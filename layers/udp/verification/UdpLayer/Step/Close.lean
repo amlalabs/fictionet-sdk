@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 
@@ -50,11 +51,9 @@ port goes, and the datagrams held for it. -/
 theorem close_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
-    ∃ x s', Udp.call mem s now (.Close hd)
-        out = ok (x, s', out) ∧
-      ∃ host', Udp.Host.Step (Message := Msg) q.host (.close (handlePort ups hd)) .closed host' ∧
-        answerUp (x, out) (.result .closed) ∧
-        Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+    ∃ x s', Returns (Udp.call mem s now (.Close hd) out) (x, s', out)
+      (∃ host', HostAnswer mem c q.host (.close (handlePort ups hd)) .closed host' (x, out) s'
+        { q with host := host' } ups n) := by
   obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hupj : ∀ j, j ≠ hd → handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
@@ -68,7 +67,9 @@ theorem close_sim
       by_cases hn : hd.val < n.val
       · exact (hgn hd hn hro).2
       · exact hs.far hd (by omega)
-    refine ⟨some (.Closed hd), s, by simp [Udp.call, hrm, hback], _, rfl, rfl, ?_⟩
+    refine ⟨some (.Closed hd), s,
+        { returns := by simp [Udp.call, hrm, hback],
+          after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
     rw [hnull, close_null hs]
     exact sim_ups hs (fun j => by
       by_cases e : j = hd
@@ -107,7 +108,7 @@ theorem close_sim
     by_cases hp0 : s0.port = 0#u16
     · -- An unbound socket: the host does not change.
       have hnull : handlePort ups hd = nullPort := by rw [h0.handle]; simp [hp0]
-      refine ⟨_, _, hcall, _, rfl, rfl, ?_⟩
+      refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
       rw [hnull, close_null hs]
       refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
           back (some s1) from rfl, (hrows s1).1, hs.count],
@@ -176,7 +177,7 @@ theorem close_sim
           j ≠ hd → portOfSock sj ≠ p := by
         intro j sj hj hsj hpj e he
         exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl p)
-      refine ⟨_, _, hcall, _, rfl, rfl, ?_⟩
+      refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
       rw [hpn]
       refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
           back (some s1) from rfl, (hrows s1).1, hs.count],

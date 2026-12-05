@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.Copy
@@ -18,6 +19,32 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- The event `ev` an emit of the prepared datagram `hd` into `out'` is,
+from run `q` to `q2`: `out'` as long as `hd` says, a factual `rfc/udp` event
+and its run step, nothing from below, from above or up, the datagram given
+down, `Sim` after it, and one send fewer taken. -/
+structure EmitStep (facts : Udp.Host.Facts) (q : Udp.Host.Run) (hd : fictionet_core.layer.Header Rd)
+    (out' : Slice U8) (c : Cfg) (s2 : Udp X M P R AD) (ups : List Up') (n : Usize)
+    (ev : Udp.Host.Ev Msg) (q2 : Udp.Host.Run) : Prop where
+  /-- The datagram written is as long as `hd` says. -/
+  length : out'.length = hd.len.val
+  /-- The event is factual under `facts`. -/
+  factual : ev.Factual facts q
+  /-- The run steps on the event. -/
+  step : Udp.Host.RunStep (Message := Msg) q ev q2
+  /-- The event takes nothing from below. -/
+  below : ev.below = []
+  /-- The event takes nothing from above. -/
+  above : ev.above = []
+  /-- The event hands nothing up. -/
+  up : ev.up = []
+  /-- The event gives the datagram down. -/
+  down : List.Forall₂ downRel [.unit hd.requested out'.val] ev.down
+  /-- `Sim` after the emit. -/
+  sim : Sim mem c s2 q2 ups n
+  /-- One send fewer is taken. -/
+  shrinks : q2.sending.length < q.sending.length
+
 /-- `Layer.emit` writes the prepared datagram, pops its entry, logs one
 `rfc/udp` `.send` event (incrementing `host.sent`), and preserves `Sim`. -/
 theorem emit_sim
@@ -26,15 +53,8 @@ theorem emit_sim
     (hs : Sim mem c s1 q ups n) (hready : Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd)
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ s2 out' ev q2,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-        mem s1 now out = ok (s2, out') ∧
-      out'.length = hd.len.val ∧
-      ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q2 ∧
-      ev.below = [] ∧ ev.above = [] ∧ ev.up = [] ∧
-      List.Forall₂ downRel [.unit hd.requested out'.val] ev.down ∧
-      Sim mem c s2 q2 ups n ∧
-      q2.sending.length < q.sending.length := by
+    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
+      (∃ ev q2, EmitStep mem facts q hd out' c s2 ups n ev q2) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
@@ -129,11 +149,18 @@ theorem emit_sim
     show out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
     rfl
-  exact ⟨_, out2, .send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
-    { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
-    hemit, hout2_len,
-    by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts],
-    ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩,
-    rfl, rfl, rfl, .cons (hdown out2.val rfl) .nil, hsim2, by rw [hsplit]; simp⟩
+  exact ⟨_, out2,
+      { returns := hemit,
+        after := ⟨.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
+          { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
+                { length := hout2_len,
+                  factual := by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts],
+                  step := ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩,
+                  below := rfl,
+                  above := rfl,
+                  up := rfl,
+                  down := .cons (hdown out2.val rfl) .nil,
+                  sim := hsim2,
+                  shrinks := by rw [hsplit]; simp }⟩ }⟩
 
 end UdpLayerSim

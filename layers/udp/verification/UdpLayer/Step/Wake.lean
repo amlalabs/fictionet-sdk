@@ -17,6 +17,18 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- What a wake at `w` short of `U64.MAX` with every non-empty send queue
+deferred says of `s`: `w` is `U64.MAX - 1`, a deferral is set, and some row's
+send queue is not empty. -/
+structure WakeDeferred (s : Udp X M P R AD) (n : Usize) (w : U64) : Prop where
+  /-- The wake is at `U64.MAX - 1`. -/
+  at_deferral : w.val = U64.max - 1
+  /-- A deferral is set. -/
+  deferred : s.deferred_at ≠ core.num.U64.MAX
+  /-- Some row's send queue is not empty. -/
+  busy : ∃ i sock, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧
+    sock.tx.len ≠ 0#usize
+
 /-- `Layer.wake` always returns in any `Sim` state, returns `U64.MAX` iff no
 sends are queued (`q.sending = []`), and returns `U64.MAX - 1` when all
 non-empty send queues are deferred. -/
@@ -29,9 +41,7 @@ theorem wake_sim
       (q.sending = [] ↔ w = core.num.U64.MAX) ∧
       ((∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
           sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
-        w ≠ core.num.U64.MAX →
-        w.val = U64.max - 1 ∧ s.deferred_at ≠ core.num.U64.MAX ∧
-          ∃ i sock, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize) := by
+        w ≠ core.num.U64.MAX → WakeDeferred mem s n w) := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
   have hnil_of_all0 : (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
@@ -122,6 +132,6 @@ theorem wake_sim
       by_contra hno
       push Not at hno
       exact hne (h2 (fun i sock _ hi hsi => hno i sock hi hsi) rfl)
-    exact ⟨hwval, hdef, hex⟩
+    exact { at_deferral := hwval, deferred := hdef, busy := hex }
 
 end UdpLayerSim

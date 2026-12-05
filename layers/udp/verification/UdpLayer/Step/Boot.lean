@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
@@ -162,12 +163,9 @@ theorem permit_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize)
     (out : Slice U8) :
-    ∃ x s', Udp.call mem s now
-        (.PermitBootstrap hd) out = ok (x, s', out) ∧
-      ∃ r host', Udp.Host.Step (Message := Msg) q.host (.permitBootstrap (handlePort ups hd))
-          (.bootstrap r) host' ∧
-        answerUp (x, out) (.result (.bootstrap r)) ∧
-        Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+    ∃ x s', Returns (Udp.call mem s now (.PermitBootstrap hd) out) (x, s', out)
+      (∃ r host', HostAnswer mem c q.host (.permitBootstrap (handlePort ups hd)) (.bootstrap r) host'
+        (x, out) s' { q with host := host' } ups n) := by
   have hu : ∀ o j, handlePort (ups ++ [.answer (some (.Bootstrap hd o), out)]) j = handlePort ups j :=
     fun o j => by simp only [handlePort_append]
   have hrefused : Udp.Host.Step (Message := Msg) q.host (.permitBootstrap (handlePort ups hd))
@@ -176,13 +174,13 @@ theorem permit_sim
   obtain ⟨hB, hBp, hBa⟩ := hs.boot
   have hrefuse : Udp.call mem s
       now (.PermitBootstrap hd) out = ok (some (.Bootstrap hd .Refused), s, out) →
-      ∃ x s', Udp.call mem s now
-          (.PermitBootstrap hd) out = ok (x, s', out) ∧
-        ∃ r host', Udp.Host.Step (Message := Msg) q.host (.permitBootstrap (handlePort ups hd))
-            (.bootstrap r) host' ∧
-          answerUp (x, out) (.result (.bootstrap r)) ∧
-          Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out)]) n :=
-    fun hc => ⟨_, s, hc, .refused, q.host, hrefused, rfl, by rw [hqh]; exact sim_ups hs (hu .Refused)⟩
+      ∃ x s', Returns (Udp.call mem s now (.PermitBootstrap hd) out) (x, s', out)
+        (∃ r host', HostAnswer mem c q.host (.permitBootstrap (handlePort ups hd)) (.bootstrap r) host'
+          (x, out) s' { q with host := host' } ups n) :=
+    fun hc => ⟨_, s,
+        { returns := hc,
+          after := ⟨.refused, q.host,
+            { step := hrefused, answer := rfl, sim := by rw [hqh]; exact sim_ups hs (hu .Refused) }⟩ }⟩
   have acquiring : BootstrapMode.acquiring
       mem s.bootstrap =
         ok (acquiringOf c.boot) := by
@@ -275,8 +273,12 @@ theorem permit_sim
           exact ⟨hp0, hna, hnr⟩
         · rw [ite_eq_right e] at hsi
           exact hBa i si hi hsi hb
-    refine ⟨_, _, hcall0, .permitted, { q.host with bootstrap := B' },
-      ⟨by rw [hhd]; exact hpmem, by rw [hhd]; exact hbind, by rw [hhd]⟩, rfl, ?_⟩
+    refine ⟨_, _,
+        { returns := hcall0,
+          after := ⟨.permitted, { q.host with bootstrap := B' },
+            { step := ⟨by rw [hhd]; exact hpmem, by rw [hhd]; exact hbind, by rw [hhd]⟩,
+              answer := rfl,
+              sim := ?_ }⟩ }⟩
     exact sim_set_boot hRows hs hro hrm .Acquiring hboot (hu .Permitted)
 
 /-- The application's call ending a socket's bootstrap permission
@@ -285,12 +287,9 @@ theorem end_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize)
     (out : Slice U8) :
-    ∃ x s', Udp.call mem s now
-        (.EndBootstrap hd) out = ok (x, s', out) ∧
-      ∃ host', Udp.Host.Step (Message := Msg) q.host (.endBootstrap (handlePort ups hd))
-          (.bootstrap .ended) host' ∧
-        answerUp (x, out) (.result (.bootstrap .ended)) ∧
-        Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+    ∃ x s', Returns (Udp.call mem s now (.EndBootstrap hd) out) (x, s', out)
+      (∃ host', HostAnswer mem c q.host (.endBootstrap (handlePort ups hd)) (.bootstrap .ended) host'
+        (x, out) s' { q with host := host' } ups n) := by
   have hu : ∀ j, handlePort (ups ++ [.answer (some (.Bootstrap hd .Ended), out)]) j = handlePort ups j :=
     fun j => by simp only [handlePort_append]
   have hnull : ∀ x ∈ q.host.bootstrap, x ≠ nullPort := by
@@ -308,7 +307,9 @@ theorem end_sim
       · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
         exact (hgn hd hn hro).2
       · exact hs.far hd (by omega)
-    refine ⟨some (.Bootstrap hd .Ended), s, ?_, q.host, ?_, rfl, sim_ups hs hu⟩
+    refine ⟨some (.Bootstrap hd .Ended), s,
+        { returns := ?_,
+          after := ⟨q.host, { step := ?_, answer := rfl, sim := sim_ups hs hu }⟩ }⟩
     swap
     · rw [hh]
       show q.host = { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != nullPort) }
@@ -332,7 +333,9 @@ theorem end_sim
       | Acquiring => exact absurd hp0 (hs.boot.2.2 hd s0 hn hro hb).1
     have hboot : BootOk mem c (back (some s1)) q.host.bootstrap n :=
       boot_replace hs.boot rfl hd s0 s1 hro hrows rfl (by rw [hb0]) rfl rfl
-    refine ⟨_, _, hcall, { q.host with bootstrap := q.host.bootstrap }, ?_, rfl, ?_⟩
+    refine ⟨_, _,
+        { returns := hcall,
+          after := ⟨{ q.host with bootstrap := q.host.bootstrap }, { step := ?_, answer := rfl, sim := ?_ }⟩ }⟩
     · rw [hh]
       show _ = { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != nullPort) }
       rw [hfilt0]
@@ -345,8 +348,12 @@ theorem end_sim
         (q.host.bootstrap.filter (fun x => x != portOfSock s0)) n :=
       boot_close hs.boot hd s0 s1 hro hrows rfl hother
         (fun p => by rw [List.mem_filter, bne_iff_ne])
-    refine ⟨_, _, hcall, { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != portOfSock s0) },
-      by rw [hh]; rfl, rfl, ?_⟩
+    refine ⟨_, _,
+        { returns := hcall,
+          after := ⟨{ q.host with bootstrap := q.host.bootstrap.filter (fun x => x != portOfSock s0) },
+            { step := by rw [hh]; rfl,
+              answer := rfl,
+              sim := ?_ }⟩ }⟩
     exact sim_set_boot hRows hs hro hrm .Off hboot hu
 
 end UdpLayerSim

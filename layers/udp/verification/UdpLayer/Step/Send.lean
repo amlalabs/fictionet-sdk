@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendBoot
 import UdpLayer.Lemmas.Rfc.OtherAddr
 
@@ -29,12 +30,8 @@ theorem send_sim
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hmaxp : facts.maxPorts = some c.slotCount) :
-    ∃ x s' ev q', Udp.call mem s now
-        (.Send req) out = ok (x, s', out) ∧
-      ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q' ∧
-      ev.below = [] ∧ ev.above = [.send (sendOf req)] ∧
-      List.Forall₂ answerUp [(x, out)] ev.up ∧ ev.down = [] ∧
-      Sim mem c s' q' (ups ++ [.answer (x, out)]) n := by
+    ∃ x s', Returns (Udp.call mem s now (.Send req) out) (x, s', out)
+      (∃ ev q', SendStep mem facts q req x out c s' ups n ev q') := by
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   set busy : Bool := !q.sending.isEmpty || facts.maxPorts == some 0 with hbusydef
@@ -66,13 +63,17 @@ theorem send_sim
       have : req.options.val.length ≠ 0 := hopt
       omega
     refine ⟨some (.Sent (.Refused .OptionsUnsupported)), s,
-      .step (.send stepF (sendOf req)) (.send (.refused .optionsUnsupported)), q,
-      by simp [Udp.call, hsend],
-      hstepFact,
-      ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h),
-        ⟨⟨0, rfl, hoptPos⟩, rfl⟩,
-        rfl, rfl, rfl⟩,
-      rfl, rfl, .cons rfl .nil, rfl, sim_ups hs (fun i => by rw [handlePort_append])⟩
+        { returns := by simp [Udp.call, hsend],
+          after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .optionsUnsupported)), q,
+                  { factual := hstepFact,
+                    step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h),
+                      ⟨⟨0, rfl, hoptPos⟩, rfl⟩,
+                      rfl, rfl, rfl⟩,
+                    below := rfl,
+                    above := rfl,
+                    up := .cons rfl .nil,
+                    down := rfl,
+                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
   have hoptT : core.slice.Slice.is_empty req.options = ok true := by
     rw [hopt_empty, decide_eq_true hopt]
   have hopt_nil : (sendOf req).options = [] := by
@@ -90,7 +91,8 @@ theorem send_sim
       rw [heffF]; rfl
     have hdst_fam : (sendOf req).destination.isV4 =
         (match req.destination with | .V4 _ => true | .V6 _ => false) := by
-      rcases req with ⟨_, _, _ | _, _, _, _, _, _, _, _⟩ <;> rfl
+      simp only [sendOf]
+      cases req.destination <;> rfl
     have hmms : effF.mmsS = (match req.destination with
         | .V4 _ => s.size4_max.val | .V6 _ => s.size6_max.val) := by
       rw [heffF]
@@ -120,11 +122,15 @@ theorem send_sim
         ok (.Sent (.Refused .DoesNotFit), s) := by
       unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp
     refine ⟨some (.Sent (.Refused .DoesNotFit)), s,
-      .step (.send stepF (sendOf req)) (.send (.refused .doesNotFit)), q,
-      by simp [Udp.call, hsend],
-      hstepFact,
-      ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨hnotfit, rfl⟩, rfl, rfl, rfl⟩,
-      rfl, rfl, .cons rfl .nil, rfl, sim_ups hs (fun i => by rw [handlePort_append])⟩
+        { returns := by simp [Udp.call, hsend],
+          after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .doesNotFit)), q,
+                  { factual := hstepFact,
+                    step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨hnotfit, rfl⟩, rfl, rfl, rfl⟩,
+                    below := rfl,
+                    above := rfl,
+                    up := .cons rfl .nil,
+                    down := rfl,
+                    sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
   · -- Fits: a send under the bootstrap permission, or one whose source is chosen and checked.
     obtain ⟨racq, hracq, hrN, hrS⟩ := acquiring_of_spec   hRows hs
       req.source req.src_port req.destination
@@ -153,11 +159,15 @@ theorem send_sim
           ok (.Sent (.Refused why), s) := by
         unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp [hracq, hrc]
       refine ⟨some (.Sent (.Refused why)), s,
-        .step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why))), q,
-        by simp [Udp.call, hsend],
-        hstepFact,
-        ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨hrcm, rfl⟩, rfl, rfl, rfl⟩,
-        rfl, rfl, .cons rfl .nil, rfl, sim_ups hs (fun i => by rw [handlePort_append])⟩
+          { returns := by simp [Udp.call, hsend],
+            after := ⟨.step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why))), q,
+                    { factual := hstepFact,
+                      step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨hrcm, rfl⟩, rfl, rfl, rfl⟩,
+                      below := rfl,
+                      above := rfl,
+                      up := .cons rfl .nil,
+                      down := rfl,
+                      sim := sim_ups hs (fun i => by rw [handlePort_append]) }⟩ }⟩
     | Ok loc =>
       obtain ⟨hssrc, hsok, hres⟩ := hrcm
       have hsmall_req : (Slice.len req.data).val + 8 ≤ Udp.maxLength := by
@@ -235,11 +245,15 @@ theorem send_sim
         have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst t' = c.slotCount := by
           rw [udpSlotCount_replace mem.fictionet_corelayerRowsSelf_RowsSocketInst hs.count hcnt' (fun i _ => by simp [hsame]), hs.slots]
         refine ⟨some (.Sent (.Refused .BufferFull)), { s with rows := t' },
-          .step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
-          by simp [Udp.call, hsend],
-          hstepFact,
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨href_bf, rfl⟩, rfl, rfl, rfl⟩,
-          rfl, rfl, .cons rfl .nil, rfl, ?_⟩
+            { returns := by simp [Udp.call, hsend],
+              after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
+                      { factual := hstepFact,
+                        step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), ⟨href_bf, rfl⟩, rfl, rfl, rfl⟩,
+                        below := rfl,
+                        above := rfl,
+                        up := .cons rfl .nil,
+                        down := rfl,
+                        sim := ?_ }⟩ }⟩
         refine ⟨hs.config, hs.ephemeral, hcnt', hslots',
           fun p => by rw [hs.ports p]; simp [hsame], hs.nodup,
           fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
@@ -330,11 +344,16 @@ theorem send_sim
             · subst e; simp only [↓reduceIte]; exact ⟨fun _ => ⟨s0, hjs0⟩, fun _ => ⟨_, rfl⟩⟩
             · simp [e]), hs.slots]
         refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := t' },
-          .take (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) (some (toAddress loc)),
-          { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
-          by simp [Udp.call, hsend],
-          by show sendFactsOf c q.host.ports q.host.bootstrap (sendOf req) = facts.sendFacts _ _ _; rw [hsendFacts],
-          ⟨hallow_take, rfl, rfl, rfl, rfl⟩, rfl, rfl, .cons hans .nil, rfl, ?_⟩
+            { returns := by simp [Udp.call, hsend],
+              after := ⟨.take (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) (some (toAddress loc)),
+                { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },
+                      { factual := by show sendFactsOf c q.host.ports q.host.bootstrap (sendOf req) = facts.sendFacts _ _ _; rw [hsendFacts],
+                        step := ⟨hallow_take, rfl, rfl, rfl, rfl⟩,
+                        below := rfl,
+                        above := rfl,
+                        up := .cons hans .nil,
+                        down := rfl,
+                        sim := ?_ }⟩ }⟩
         refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt'],
             hslots', ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_,
             fun i hi => by rw [hup]; exact hs.far i hi,

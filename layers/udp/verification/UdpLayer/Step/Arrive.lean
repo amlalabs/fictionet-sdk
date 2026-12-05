@@ -24,6 +24,42 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 def backRel (pu : Rf) (b : Bl) : Prop :=
   ∃ proto, b = .Upward (.Transport proto pu.datagram)
 
+/-- The event `ev` an arrival `b` answered with `a` is, from run `q` to `q'`:
+a factual `rfc/udp` event and its run step, `b` taken from below, nothing
+from above, `a` handed up or refused, and `Sim` after it. -/
+structure ArriveStep (facts : Udp.Host.Facts) (q : Udp.Host.Run) (b : Bl)
+    (a : fictionet_core.layer.Arrival Ab Rf) (c : Cfg) (s' : Udp X M P R AD) (ups : List Up')
+    (n : Usize) (ev : Udp.Host.Ev Msg) (q' : Udp.Host.Run) : Prop where
+  /-- The event is factual under `facts`. -/
+  factual : ev.Factual facts q
+  /-- The run steps on the event. -/
+  step : Udp.Host.RunStep (Message := Msg) q ev q'
+  /-- The event takes `b` from below. -/
+  below : ev.below = [belowOf (.record b)]
+  /-- The event takes nothing from above. -/
+  above : ev.above = []
+  /-- What `a` hands up is the event's up. -/
+  up : List.Forall₂ upRel (match (generalizing := false) a with | .Up x => [.record x] | _ => []) ev.up
+  /-- What `a` refuses is the event's down. -/
+  down : List.Forall₂ downRel (match (generalizing := false) a with | .Refused f => [.refusal f] | _ => []) ev.down
+  /-- `Sim` after the arrival, what `a` hands up handed up. -/
+  sim : Sim mem c s' q' (ups ++ (match (generalizing := false) a with | .Up x => [.record x] | _ => [])) n
+
+/-- `Takes.arrive` of `b` from `s` at `now` answers `a` with state `s'`: not
+held, its refusal holding `b`, and `event` holds of it: the `rfc/udp` event it
+is. -/
+structure ArriveOut (s : Udp X M P R AD) (now : U64) (b : Bl)
+    (a : fictionet_core.layer.Arrival Ab Rf) (s' : Udp X M P R AD) (event : Prop) : Prop where
+  /-- What `arrive` returns. -/
+  arrive : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    mem).arrive s now b = ok (a, s')
+  /-- The arrival is not held. -/
+  not_held : a ≠ .Held
+  /-- A refusal hands back the datagram IP handed up. -/
+  hands : Hands backRel b a
+  /-- The `rfc/udp` event the arrival is. -/
+  event : event
+
 /-- Any arrival from below (`Takes.arrive`) is one `rfc/udp` step, preserves
 `Sim`, and hands back its datagram on refusal. -/
 theorem arrive_sim
@@ -33,16 +69,7 @@ theorem arrive_sim
     (facts : Udp.Host.Facts) (hset : facts.settings = { receiveBuffer := some c.cap })
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts) :
-    ∃ a s',
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-        mem).arrive s now b = ok (a, s') ∧
-      a ≠ .Held ∧
-      Hands backRel b a ∧
-      ∃ ev q', ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q' ∧
-        ev.below = [belowOf (.record b)] ∧ ev.above = [] ∧
-        List.Forall₂ upRel (match a with | .Up x => [.record x] | _ => []) ev.up ∧
-        List.Forall₂ downRel (match a with | .Refused f => [.refusal f] | _ => []) ev.down ∧
-        Sim mem c s' q' (ups ++ (match a with | .Up x => [.record x] | _ => [])) n := by
+    ∃ a s', ArriveOut mem s now b a s' (∃ ev q', ArriveStep mem facts q b a c s' ups n ev q') := by
   cases b with
   | Upward u =>
     cases u with
@@ -50,22 +77,37 @@ theorem arrive_sim
       by_cases hsp : dg.specific = .Acquiring
       · obtain ⟨s', htake, r, host', hstep, hsim⟩ :=
           take_acquiring_sim mem hM hP hRows hcfg.1 hs dg hsp
-        refine ⟨.Done, s', htake, (fun h => by cases h), trivial,
-          .step (.acquiredArrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
-          { q with host := host' }, hset.symm,
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩,
-          by simp [belowOf, hsp, Udp.Host.Ev.below], rfl, .nil, .nil, by simpa using hsim⟩
+        refine ⟨.Done, s',
+            { arrive := htake,
+              not_held := (fun h => by cases h),
+              hands := trivial,
+              event := ⟨.step (.acquiredArrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
+                { q with host := host' },
+                      { factual := hset.symm,
+                        step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩,
+                        below := by simp [belowOf, hsp, Udp.Host.Ev.below],
+                        above := rfl,
+                        up := .nil,
+                        down := .nil,
+                        sim := by simpa using hsim }⟩ }⟩
       obtain ⟨a, s', htake, hpu, r, host', hstep, hd8, hmatch, hsim⟩ :=
         take_sim mem hM hP hRows hcfg.1 hs dg hsp
-      refine ⟨a, s', htake, (fun h => by subst h; exact hmatch), ?_,
-        .step (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
-        { q with host := host' }, hset.symm,
-        ⟨(fun _ h => by cases h),
-          (fun _ _ pu hev hr ctx hctx hnf => by
-            cases hev; cases hr; exact hd8 pu ctx rfl hctx hnf),
-          hstep, rfl, rfl, rfl⟩,
-        by rcases hh : dg.specific <;> simp [belowOf, hh, Udp.Host.Ev.below] at hsp ⊢,
-        rfl, ?_, ?_, ?_⟩
+      refine ⟨a, s',
+          { arrive := htake,
+            not_held := (fun h => by subst h; exact hmatch),
+            hands := ?_,
+            event := ⟨.step (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r),
+              { q with host := host' },
+                    { factual := hset.symm,
+                      step := ⟨(fun _ h => by cases h),
+                        (fun _ _ pu hev hr ctx hctx hnf => by
+                          cases hev; cases hr; exact hd8 pu ctx rfl hctx hnf),
+                        hstep, rfl, rfl, rfl⟩,
+                      below := by rcases hh : dg.specific <;> simp [belowOf, hh, Udp.Host.Ev.below] at hsp ⊢,
+                      above := rfl,
+                      up := ?_,
+                      down := ?_,
+                      sim := ?_ }⟩ }⟩
       · cases a with
         | Refused pu => exact ⟨proto, by rw [hpu pu rfl]⟩
         | _ => trivial
@@ -89,11 +131,18 @@ theorem arrive_sim
         | Held => exact False.elim hmatch
     | Error proto te =>
       obtain ⟨a, hrep, r, hstep, hmatch⟩ := report_sim mem hRows hcfg hs te
-      refine ⟨a, s, by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
-        (fun h => by subst h; exact hmatch),
-        ?_, .step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
-        ⟨hhosts.symm, htp.symm⟩,
-        ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩, rfl, rfl, ?_, ?_, ?_⟩
+      refine ⟨a, s,
+          { arrive := by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
+            not_held := (fun h => by subst h; exact hmatch),
+            hands := ?_,
+            event := ⟨.step (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf te)) (.icmp r), q,
+              { factual := ⟨hhosts.symm, htp.symm⟩,
+                step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩,
+                below := rfl,
+                above := rfl,
+                up := ?_,
+                down := ?_,
+                sim := ?_ }⟩ }⟩
       · cases a with
         | Done => trivial
         | Up x => trivial
@@ -123,9 +172,17 @@ theorem arrive_sim
         | Held => exact False.elim hmatch
         | Refused _ => exact False.elim hmatch
   | ProbeDue _ pn =>
-    refine ⟨.Done, s, rfl, (fun h => by cases h), trivial,
-      .step (.probeDue (pathNoticeOf pn)) (.probe .declined), q,
-      trivial, ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), rfl, rfl, rfl, rfl⟩,
-      rfl, rfl, .nil, .nil, by simpa using hs⟩
+    refine ⟨.Done, s,
+        { arrive := rfl,
+          not_held := (fun h => by cases h),
+          hands := trivial,
+          event := ⟨.step (.probeDue (pathNoticeOf pn)) (.probe .declined), q,
+                  { factual := trivial,
+                    step := ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), rfl, rfl, rfl, rfl⟩,
+                    below := rfl,
+                    above := rfl,
+                    up := .nil,
+                    down := .nil,
+                    sim := by simpa using hs }⟩ }⟩
 
 end UdpLayerSim

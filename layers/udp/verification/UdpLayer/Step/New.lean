@@ -30,8 +30,15 @@ theorem new_sim
       ok (some s₀)) :
     let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses) memory.Addresses.NONE
     let c : Cfg :=
-      ⟨Udp.Host.readOr (source4_of host.source4 ad) host.source4, host.source6, host.size4_max, host.size6_max,
-        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows, ad, b⟩
+          { s4 := Udp.Host.readOr (source4_of host.source4 ad) host.source4,
+            s6 := host.source6,
+            z4 := host.size4_max,
+            z6 := host.size6_max,
+            cap := config.payload_bytes.val,
+            ephemeralSeed := host.ephemeral_seed,
+            slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
+            addrs := ad,
+            boot := b }
     ∃ n, CfgOk c ∧
       Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
   dsimp only
@@ -80,8 +87,15 @@ theorem new_sim
     Udp.Host.readOr_ok _ hi4
   rw [hadOf, hs4Of]
   set c : Cfg :=
-    ⟨i4, host.source6, host.size4_max, host.size6_max,
-      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows, ad, b⟩
+        { s4 := i4,
+          s6 := host.source6,
+          z4 := host.size4_max,
+          z6 := host.size6_max,
+          cap := config.payload_bytes.val,
+          ephemeralSeed := host.ephemeral_seed,
+          slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
+          addrs := ad,
+          boot := b }
     with hcdef
   obtain ⟨bg, hbg, hbgv⟩ := any_group_spec ad
   rw [hbg, bind_ok] at hnew
@@ -178,11 +192,29 @@ theorem new_sim
           have : Udp.Host.minReceiveBuffer false = 1452 := rfl
           omega
         refine ⟨by simp [handlePort],
-          ⟨[], rxm, rxp, ⟨hrxm, hrxp, by omega, by simp, by simp, by change 0 < rxm.length; omega,
-            fun _ hk => by simp at hk, by simp [UdpRing.Layout], by omega, by omega⟩,
+          ⟨[], rxm, rxp,
+              { hmeta := hrxm,
+                hpay := hrxp,
+                entries := by omega,
+                len := by simp,
+                room := by simp,
+                start := by change 0 < rxm.length; omega,
+                slots := fun _ hk => by simp at hk,
+                layout := by simp [UdpRing.Layout],
+                fitsP := by omega,
+                fitsM := by omega },
             h5, (fun _ h => by cases h), (fun _ => rfl), (fun h => absurd rfl h)⟩,
-          ⟨[], txm, txp, ⟨htxm, htxp, by omega, by simp, by simp, by change 0 < txm.length; omega,
-            fun _ hk => by simp at hk, by simp [UdpRing.Layout], by omega, by omega⟩,
+          ⟨[], txm, txp,
+              { hmeta := htxm,
+                hpay := htxp,
+                entries := by omega,
+                len := by simp,
+                room := by simp,
+                start := by change 0 < txm.length; omega,
+                slots := fun _ hk => by simp at hk,
+                layout := by simp [UdpRing.Layout],
+                fitsP := by omega,
+                fitsM := by omega },
             h7, .nil⟩⟩
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]

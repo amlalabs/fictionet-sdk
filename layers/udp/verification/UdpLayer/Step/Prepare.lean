@@ -21,6 +21,32 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- What `Layer.prepare` from `s` at `now` returns, `o` and `s1`, does for run
+`q`: `Sim` kept, deferrals cleared at a new `now`, and either nothing
+prepared, with nothing to pull, every send queue empty or deferred at `now`,
+or a prepared datagram, at most 65535 octets and `Ready`. -/
+structure PrepareOut (s : Udp X M P R AD) (now : U64) (c : Cfg) (q : Udp.Host.Run)
+    (ups : List Up') (n : Usize) (o : Option (fictionet_core.layer.Header Rd))
+    (s1 : Udp X M P R AD) : Prop where
+  /-- What `prepare` returns. -/
+  prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    mem s now = ok (o, s1)
+  /-- `Sim` after it, with no event. -/
+  sim : Sim mem c s1 q ups n
+  /-- With no error waiting, a deferral at another time is cleared. -/
+  clears_deferral : s.send_error = none → s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at →
+    s1.deferred_at = core.num.U64.MAX
+  /-- Nothing prepared or pulled: no error waits; each send queue is empty or deferred at `now`. -/
+  idle : o = none → ∀ s'',
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      mem).pull s1 now = ok (.Nothing, s'') →
+    s1.send_error = none ∧ q.errors = [] ∧
+    (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok (some sock) →
+      sock.tx.len = 0#usize ∨
+        (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true))
+  /-- A prepared datagram is at most 65535 octets and `Ready`. -/
+  ready : ∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd
+
 /-- `Layer.prepare` holds back while an IP SEND error is waiting to be pulled,
 when all remaining queued sends are deferred at `now`, or while the next
 non-deferred queued send no longer fits the effective `MMS_S` (leaving it for
@@ -32,35 +58,23 @@ every non-empty send queue is deferred at `now` when both `prepare = none` and
 theorem prepare_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (now : U64) :
-    ∃ o s1,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        mem s now = ok (o, s1) ∧
-      Sim mem c s1 q ups n ∧
-      (s.send_error = none → s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at →
-        s1.deferred_at = core.num.U64.MAX) ∧
-      (o = none → ∀ s'',
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-          mem).pull s1 now = ok (.Nothing, s'') →
-        s1.send_error = none ∧ q.errors = [] ∧
-        (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok (some sock) →
-          sock.tx.len = 0#usize ∨
-            (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true))) ∧
-      (∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd) := by
+    ∃ o s1, PrepareOut mem s now c q ups n o s1 := by
   cases hse : s.send_error with
   | some f =>
-    refine ⟨none, { s with chosen := core.num.Usize.MAX }, ?_,
-      ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-        by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩,
-      (fun h => by cases h),
-      fun _ s'' hpull => by
-        have hU : s.send_error_at ≠ UNFIT := by
-          rcases hs.config.2.2.2.2.2.1 with h | h
-          · rw [hse] at h; cases h
-          · exact h
-        simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-          Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-          hse, hU] at hpull,
-      fun _ h => by cases h⟩
+    refine ⟨none, { s with chosen := core.num.Usize.MAX },
+        { prepare := ?_,
+          sim := ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
+            by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩,
+          clears_deferral := (fun h => by rw [hse] at h; cases h),
+          idle := fun _ s'' hpull => by
+            have hU : s.send_error_at ≠ UNFIT := by
+              rcases hs.config.2.2.2.2.2.1 with h | h
+              · rw [hse] at h; cases h
+              · exact h
+            simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+              Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+              hse, hU] at hpull,
+          ready := fun _ h => by cases h }⟩
     unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     simp [hse]
   | none =>
@@ -69,11 +83,13 @@ theorem prepare_sim
       select_sender_spec mem hRows hs now
     have hse0' : s0.send_error = none := hse0.trans hse
     rcases r with _ | at'
-    · refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
-        ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-          hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
-        (fun _ h1 h2 => hclr_def h1 h2),
-        (fun _ _ _ => ⟨hse0', herrs, hm⟩), fun _ h => by cases h⟩
+    · refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
+        { prepare := ?_,
+          sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+            hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+          clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
+          idle := (fun _ _ _ => ⟨hse0', herrs, hm⟩),
+          ready := fun _ h => by cases h }⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       simp only [hse, bind_ok]
       rw [hsel]; simp
@@ -110,12 +126,14 @@ theorem prepare_sim
               obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
               have href := refuse_spec mem
                 ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
-              refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
-                ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                  hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
-                (fun _ h1 h2 => hclr_def h1 h2),
-                fun _ s'' hpull => ?_, fun _ h => by cases h⟩
+              refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
+                  { prepare := ?_,
+                    sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                      hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                      hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                    clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
+                    idle := fun _ s'' hpull => ?_,
+                    ready := fun _ h => by cases h }⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 simp only [hse, bind_ok]
                 rw [hsel]; simp [hfirst, hus, Udp.prepare_unspecified, hb]
@@ -174,12 +192,14 @@ theorem prepare_sim
                 cases hcb : c.boot with
                 | Acquiring => rfl
                 | Off => rw [hcb] at hU; simp [acquiringOf] at hU
-              refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' }, ?_,
-                ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                  hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
-                (fun _ h1 h2 => hclr_def h1 h2),
-                (fun h => by cases h), fun hd hhd => ?_⟩
+              refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
+                  { prepare := ?_,
+                    sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                      hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                      hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                    clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
+                    idle := (fun h => by cases h),
+                    ready := fun hd hhd => ?_ }⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 simp only [hse, bind_ok]
                 rw [hsel]
@@ -196,12 +216,14 @@ theorem prepare_sim
             obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
             have href := refuse_spec mem
               ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
-            refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
-              ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
-              (fun _ h1 h2 => hclr_def h1 h2),
-              fun _ s'' hpull => ?_, fun _ h => by cases h⟩
+            refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
+                { prepare := ?_,
+                  sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                    hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                    hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                  clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
+                  idle := fun _ s'' hpull => ?_,
+                  ready := fun _ h => by cases h }⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               simp only [hse, bind_ok]
               rw [hsel]; simp [hfirst, hus, hb]
@@ -275,12 +297,14 @@ theorem prepare_sim
             have hile : i.val ≤ 65535 := by
               have := UdpLayerSend.header_val
               simp only [Udp.maxLength] at hsmall; omega
-            refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' }, ?_,
-              ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
-              (fun _ h1 h2 => hclr_def h1 h2),
-              (fun h => by cases h), fun hd hhd => ?_⟩
+            refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
+                { prepare := ?_,
+                  sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
+                    hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
+                    hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                  clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
+                  idle := (fun h => by cases h),
+                  ready := fun hd hhd => ?_ }⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               simp only [hse, bind_ok]
               rw [hsel]

@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 
@@ -35,25 +36,53 @@ theorem copy_out (A X Y : List U8) (h : X.length + Y.length ≤ A.length) :
   rw [e, setSlice_eq A (X ++ Y) 0 (by simp; omega)]
   simp
 
+/-- `l` split at the first element passing `P`, `h`: `l` is `pre`, `h`,
+`post`; nothing in `pre` passes `P`; `h` does; and `post` filters to `rest`. -/
+structure FilterHead {α : Type} (P : α → Bool) (l : List α) (h : α) (rest pre post : List α) :
+    Prop where
+  /-- `l` is `pre`, `h`, `post`. -/
+  split : l = pre ++ h :: post
+  /-- Nothing in `pre` passes `P`. -/
+  before : ∀ x ∈ pre, P x = false
+  /-- `h` passes `P`. -/
+  head : P h = true
+  /-- `post` filters to `rest`. -/
+  after : post.filter P = rest
+
 /-- The first datagram held for `p`, taken out of the held list: what is
 before it holds none for `p`. -/
 theorem filter_head {α : Type} (P : α → Bool) :
     ∀ (l : List α) (h : α) (rest : List α), l.filter P = h :: rest →
-      ∃ pre post, l = pre ++ h :: post ∧ (∀ x ∈ pre, P x = false) ∧ P h = true ∧
-        post.filter P = rest
+      ∃ pre post, FilterHead P l h rest pre post
   | [], _, _, e => by simp at e
   | x :: xs, h, rest, e => by
     by_cases hx : P x = true
     · rw [List.filter_cons_of_pos hx, List.cons.injEq] at e
       obtain ⟨rfl, e⟩ := e
-      exact ⟨[], xs, rfl, by simp, hx, e⟩
+      exact ⟨[], xs, { split := rfl, before := by simp, head := hx, after := e }⟩
     · rw [List.filter_cons_of_neg hx] at e
-      obtain ⟨pre, post, rfl, hpre, hh, hpost⟩ := filter_head P xs h rest e
-      refine ⟨x :: pre, post, rfl, ?_, hh, hpost⟩
+      obtain ⟨pre, post, hres⟩ := filter_head P xs h rest e
+      obtain rfl := hres.split
+      refine ⟨x :: pre, post, { split := rfl, before := ?_, head := hres.head, after := hres.after }⟩
       intro y hy
       rcases List.mem_cons.1 hy with rfl | hy
       · simpa using hx
-      · exact hpre y hy
+      · exact hres.before y hy
+
+/-- A receive of the oldest datagram `m` from socket `s` into `out`: it answers
+with record `hl`, the queue `q'` and the buffer `out2`; `q'` holds the rest;
+and the record read with `out2` is the datagram `m` held. -/
+structure ReceiveOut (s : Socket M P) (hd : Usize) (out : Slice U8) (m : Meta) (rest : List Meta)
+    (met : Slice Meta) (pay : Slice U8)
+    (hl : fictionet_interface_datagrams_with_ports.Held Usize) (q' : Queue M P) (out2 : Slice U8) :
+    Prop where
+  /-- What the receive returns. -/
+  receive : Socket.receive refM mutM refP mutP s hd out =
+    ok (some (.Received hd (some hl)), { s with rx := q' }, out2)
+  /-- The queue after holds the rest. -/
+  view : View refM refP q' rest met pay
+  /-- The record read with the buffer is the datagram held. -/
+  held : heldOf hl out2.val = heldOfEntry s pay.val m
 
 /-- A receive operation on a socket whose oldest datagram fits the buffer:
 the datagram's record and its data then options copied out, and the queue
@@ -64,10 +93,9 @@ theorem receive_spec
     (v : View refM refP s.rx (m :: rest) met pay)
     (hdg : ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val)
     (hout : m.len.val ≤ out.length) :
-    ∃ hl q' out2, Socket.receive refM mutM refP mutP s hd out =
-        ok (some (.Received hd (some hl)), { s with rx := q' }, out2) ∧
-      View refM refP q' rest met pay ∧ heldOf hl out2.val = heldOfEntry s pay.val m := by
-  obtain ⟨sp, ch, k, hent, hk⟩ := hdg
+    ∃ hl q' out2, ReceiveOut refM mutM refP mutP s hd out m rest met pay hl q' out2 := by
+  obtain ⟨sp, ch, k, hdk⟩ := hdg
+  obtain ⟨hent, hk⟩ := hdk
   have hfront := front_view refM mutM refP mutP v
   obtain ⟨run, hrun, hrunv⟩ := front_run_view refM mutM refP mutP v
   obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP v
@@ -96,9 +124,10 @@ theorem receive_spec
       simp [Socket.receive_port, hent, hi, hp, hhl]
   -- The two copies.
   have hdl : i.val ≤ out.length := by rw [hiv]; omega
-  obtain ⟨⟨s0, back0⟩, hs0, hs0v, hs0l, hback0⟩ := ok_of_spec
+  obtain ⟨⟨s0, back0⟩, hs0, hpost0⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
       ({ «end» := i } : core.ops.range.RangeTo Usize) out hdl)
+  obtain ⟨hs0v, hs0l, hback0⟩ := hpost0
   obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
       ({ start := k } : core.ops.range.RangeFrom Usize) run (by show k.val ≤ run.length; omega))
@@ -107,11 +136,12 @@ theorem receive_spec
   have hout1 : (back0 s2).length = out.length := by
     show (back0 s2).val.length = out.val.length
     rw [hback0]; simp
-  obtain ⟨⟨s3, back1⟩, hs3, hs3v, hs3l, hback1⟩ := ok_of_spec
+  obtain ⟨⟨s3, back1⟩, hs3, hpost3⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
       ({ start := i, «end» := Slice.len run } : core.ops.range.Range Usize) (back0 s2)
       (by show i.val ≤ (Slice.len run).val; rw [slice_len_val]; omega)
       (by show (Slice.len run).val ≤ _; rw [slice_len_val, hout1]; omega))
+  obtain ⟨hs3v, hs3l, hback1⟩ := hpost3
   obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
       ({ «end» := k } : core.ops.range.RangeTo Usize) run (by show k.val ≤ run.length; omega))
@@ -122,7 +152,7 @@ theorem receive_spec
     simp only [gt_iff_lt, not_lt]; show m.len.val ≤ (Slice.len out).val; rw [slice_len_val]; exact hout
   have hno : ¬ (k > Slice.len run) := by
     simp only [gt_iff_lt, not_lt]; show k.val ≤ (Slice.len run).val; rw [slice_len_val]; omega
-  refine ⟨hl, q', back1 s5, ?_, hv', ?_⟩
+  refine ⟨hl, q', back1 s5, { receive := ?_, view := hv', held := ?_ }⟩
   · unfold Socket.receive
     rw [hfront]
     simp only [bind_ok, hnf, ↓reduceIte, hcopied, hrun, hopt, hno]
@@ -166,12 +196,9 @@ fits, or `receiveTooSmall needed` when `out` is too short) and keeps `Sim`. -/
 theorem receive_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
-    ∃ x s' out', Udp.call mem s now
-        (.Receive hd) out = ok (x, s', out') ∧
-      ∃ r host', Udp.Host.Step (Message := Msg) q.host
-          (.receive (handlePort ups hd) (some out.length)) r host' ∧
-        answerUp (x, out') (.result r) ∧
-        Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out')]) n := by
+    ∃ x s' out', Returns (Udp.call mem s now (.Receive hd) out) (x, s', out')
+      (∃ r host', HostAnswer mem c q.host (.receive (handlePort ups hd) (some out.length)) r host'
+        (x, out') s' { q with host := host' } ups n) := by
   obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hup : ∀ x out' j,
@@ -186,9 +213,13 @@ theorem receive_sim
       by_cases hn : hd.val < n.val
       · exact (hgn hd hn hro).2
       · exact hs.far hd (by omega)
-    refine ⟨some (.Received hd none), s, out, by simp [Udp.call, hrm, hback], .received none, q.host,
-      ⟨q.host.held, ⟨fun h hm => by rw [hnull]; exact port_ne_zero hs (hs.heldPorts h hm), rfl⟩,
-        rfl⟩, rfl, sim_ups hs (hup none out)⟩
+    refine ⟨some (.Received hd none), s, out,
+        { returns := by simp [Udp.call, hrm, hback],
+          after := ⟨.received none, q.host,
+            { step := ⟨q.host.held, ⟨fun h hm => by rw [hnull]; exact port_ne_zero hs (hs.heldPorts h hm), rfl⟩,
+                rfl⟩,
+              answer := rfl,
+              sim := sim_ups hs (hup none out) }⟩ }⟩
   · have hn : hd.val < n.val := by
       by_cases h : hd.val < n.val
       · exact h
@@ -216,7 +247,9 @@ theorem receive_sim
           have hf0 := hheld hp0
           simp only [List.map_nil, List.filter_eq_nil_iff] at hf0
           intro ep; exact absurd (decide_eq_true ep) (hf0 h hm)
-      refine ⟨_, _, _, hcall, .received none, q.host, ⟨q.host.held, ⟨hnone, rfl⟩, rfl⟩, rfl, ?_⟩
+      refine ⟨_, _, _,
+          { returns := hcall,
+            after := ⟨.received none, q.host, { step := ⟨q.host.held, ⟨hnone, rfl⟩, rfl⟩, answer := rfl, sim := ?_ }⟩ }⟩
       refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
           back (some s0) from rfl, hcnt, hs.count],
         by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
@@ -233,14 +266,21 @@ theorem receive_sim
       have hpn : handlePort ups hd = portOfSock s0 := by rw [h0.handle]; simp [hp0]
       have hfil := hheld hp0
       rw [List.map_cons] at hfil
-      obtain ⟨pre, post, hheldSplit, hpre, hhead, hpost⟩ :=
+      obtain ⟨pre, post, hfh⟩ :=
         filter_head (fun h => decide (h.port = portOfSock s0)) q.host.held
           (heldOfEntry s0 pay.val m) (rest.map (heldOfEntry s0 pay.val)) hfil
+      have hheldSplit := hfh.split
+      have hpre := hfh.before
+      have hhead := hfh.head
+      have hpost := hfh.after
       have hheadp : (heldOfEntry s0 pay.val m).port = handlePort ups hd := by
         rw [hpn]; exact of_decide_eq_true hhead
       by_cases hmfit : m.len.val ≤ out.length
-      · obtain ⟨hl, q', out2, hrec, hv', hheldEq⟩ :=
+      · obtain ⟨hl, q', out2, hrs⟩ :=
           receive_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 hd out hv (hdg m List.mem_cons_self) hmfit
+        have hrec := hrs.receive
+        have hv' := hrs.view
+        have hheldEq := hrs.held
         have hcall : Udp.call mem s now
             (.Receive hd) out =
             ok (some (.Received hd (some hl)), { s with rows := back (some { s0 with rx := q' }) },
@@ -252,9 +292,13 @@ theorem receive_sim
             j ≠ hd → portOfSock sj ≠ portOfSock s0 := by
           intro j sj hj hsj hpj e he
           exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl _)
-        refine ⟨_, _, _, hcall, .received (some (heldOf hl out2.val)), { q.host with held := pre ++ post },
-          ⟨pre ++ post, ⟨pre, post, by rw [hheldEq]; exact hheldSplit, by rw [hheldEq]; exact hheadp,
-            rfl⟩, rfl⟩, rfl, ?_⟩
+        refine ⟨_, _, _,
+            { returns := hcall,
+              after := ⟨.received (some (heldOf hl out2.val)), { q.host with held := pre ++ post },
+                { step := ⟨pre ++ post, ⟨pre, post, by rw [hheldEq]; exact hheldSplit, by rw [hheldEq]; exact hheadp,
+                    rfl⟩, rfl⟩,
+                  answer := rfl,
+                  sim := ?_ }⟩ }⟩
         refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
             back (some s1) from rfl, hcnt, hs.count],
           by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
@@ -350,8 +394,12 @@ theorem receive_sim
             (heldOfEntry s0 pay.val m).options.length := by
           simp only [heldOfEntry, optLen, hent, octs_length, List.length_take, List.length_drop, hoctlen]
           omega
-        refine ⟨_, _, _, hcall, .receiveTooSmall m.len.val, q.host,
-          ⟨⟨heldOfEntry s0 pay.val m, by rw [hheldSplit]; simp, hheadp, hneed, by omega⟩, rfl⟩, rfl, ?_⟩
+        refine ⟨_, _, _,
+            { returns := hcall,
+              after := ⟨.receiveTooSmall m.len.val, q.host,
+                { step := ⟨⟨heldOfEntry s0 pay.val m, by rw [hheldSplit]; simp, hheadp, hneed, by omega⟩, rfl⟩,
+                  answer := rfl,
+                  sim := ?_ }⟩ }⟩
         refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
             back (some s0) from rfl, hcnt, hs.count],
           by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
