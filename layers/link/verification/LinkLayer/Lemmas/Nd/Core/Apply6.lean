@@ -3007,7 +3007,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   have hno_mut := hpost.routers_kept (by simp [acts, LinkEffect.no_actions_eq]) (by simp [acts, LinkEffect.no_actions_eq])
   have hs'_struct : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } := by
     conv_lhs => rw [hs'_eq]
-    rw [howed.1, howed.2.1, howed.2.2, hno_mut.1, hno_mut.2.1, hno_mut.2.2.1, hno_mut.2.2.2.1, hno_mut.2.2.2.2]
+    rw [howed.1, howed.2.1, howed.2.2, hno_mut.routers, hno_mut.dests, hno_mut.generation, hno_mut.owed_up, hno_mut.owed_up_len]
   refine ⟨s', .resolve s.now.val (ip6Of address) :: es, q', hexec,
     runs_append (runs_single_step hstep_res) hruns,
     fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),

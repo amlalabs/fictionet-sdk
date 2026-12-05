@@ -189,7 +189,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   have hown : s'.nd.own = s.nd.own := by rw [hs'_eq]
   have hown_len : s'.nd.own_len = s.nd.own_len := by rw [hs'_eq]
   have hno_mut := hpost.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-  have hup_eq : s'.owed_up_len = s.owed_up_len := hno_mut.2.2.2.2
+  have hup_eq : s'.owed_up_len = s.owed_up_len := hno_mut.owed_up_len
   have hret_pos : 0 < s.nd.retrans_ms.val := by have := inv.retrans_bounds.1; omega
   have hreach_pos : 0 < s.nd.reachable_ms.val := by have := inv.reachable_bounds.1; omega
   refine ⟨?_, ?_, ?_⟩
@@ -235,7 +235,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
     · have hn_s := hpost.other_cache_mem n hn hnz hna
       rw [hnow, hreach, hret, hup_eq]
       exact hq.2.1 n hn_s hnz hlive hwn
-  · rw [hno_mut.1, hnow]; exact hq.2.2
+  · rw [hno_mut.routers, hnow]; exact hq.2.2
 
 /-- Bridge theorem instantiating `NdRecvDeps.apply6_spec`. Handles both non-zero unicast
 addresses (via `LinkLayerNdCore.apply6_spec`) and `after = none` with zero/multicast address
@@ -353,7 +353,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       intro hno
       subst hno
       have hnm := hpost.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-      exact ⟨hnm.1, hnm.2.1, hnm.2.2.1, hnm.2.2.2.1, hnm.2.2.2.2, hpost.owed_len_le,
+      exact ⟨hnm.routers, hnm.dests, hnm.generation, hnm.owed_up, hnm.owed_up_len, hpost.owed_len_le,
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · -- Fresh insert into a cache with no victim (`victim = 8`): physical `apply6` is a no-op; model takes one `.collect`!
       push Not at hroom

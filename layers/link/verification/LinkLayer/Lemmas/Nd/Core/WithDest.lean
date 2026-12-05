@@ -149,7 +149,7 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
   have other := post.other_cache_mem
   have selected := post.target_cache_entry
   have upper : later.owed_up_len = s.owed_up_len :=
-    (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).2.2.2.2
+    (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).owed_up_len
   have count : pendingNdCount later ≤ pendingNdCount s := by
     apply pending_nd_count_le_of_addresses valid
     intro row member pending

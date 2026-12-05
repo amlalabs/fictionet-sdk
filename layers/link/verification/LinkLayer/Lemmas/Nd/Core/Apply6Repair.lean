@@ -675,6 +675,15 @@ theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp0
     exact ⟨r0, List.mem_of_find?_eq_some hfd0, hp0.1, hq_s⟩
 
+/-- What `apply6` keeps when it neither removes a router nor marks the
+address unreachable. -/
+structure Apply6RoutersKept (s s' : ArrayLink) : Prop where
+  routers : s'.nd.routers = s.nd.routers
+  dests : s'.nd.dests = s.nd.dests
+  generation : s'.nd.generation = s.nd.generation
+  owed_up : s'.owed_up = s.owed_up
+  owed_up_len : s'.owed_up_len = s.owed_up_len
+
 structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry) (actions : nd.Actions)
     (s' : ArrayLink) : Prop where
   due_le : s'.due.val ≤ s.due.val
@@ -693,10 +702,7 @@ structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry)
     ∃ r0 ∈ s.nd.routers.val, r0.address ≠ 0#u128 ∧ r0.since.val + r0.lifetime_ms.val = r.since.val + r.lifetime_ms.val
   target_cache_exists : ∀ en, after1 = some en → ∃ nb' ∈ s'.nd.cache.val, nb'.address = address
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
-  routers_kept : actions.routers = .Keep → actions.queued ≠ .Unreachable →
-    s'.nd.routers = s.nd.routers ∧ s'.nd.dests = s.nd.dests ∧
-    s'.nd.generation = s.nd.generation ∧
-    s'.owed_up = s.owed_up ∧ s'.owed_up_len = s.owed_up_len
+  routers_kept : actions.routers = .Keep → actions.queued ≠ .Unreachable → Apply6RoutersKept s s'
   target_cache_set : ∀ en, after1 = some en → ∃ k, k < 8 ∧ ∃ nb', s'.nd.cache.val = s.nd.cache.val.set k nb' ∧
     nb'.address = address ∧ nb'.entry = en ∧
     ∀ j < 8, j ≠ k → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address

@@ -37,12 +37,6 @@ theorem advancedNow_val (current now : U64) :
     simp only [h, ↓reduceIte]
     omega
 
-theorem advancedNow_zero_of_zero : advancedNow 0#u64 0#u64 = 0#u64 := by
-  apply UScalar.eq_of_val_eq
-  rw [advancedNow_val]
-  have h0 : (0#u64 : U64).val = 0 := rfl
-  omega
-
 /-- Pure effect equation of `Link::advance`. -/
 theorem advance_eq
     {M A N O N6 R6 Ow : Type _}
@@ -54,16 +48,6 @@ theorem advance_eq
   by_cases h : Machines.callNow now > s.now
   · simp [h]
   · simp only [h, ↓reduceIte]
-
-/-- Calling `Link.advance` at `0` when `s.now = 0` leaves `s` unchanged. -/
-theorem advance_zero_of_zero
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (s : Link M A N O N6 R6 Ow) (hzero : s.now = 0#u64) :
-    Link.advance mem s 0#u64 = ok s := by
-  rw [advance_eq]
-  unfold advancedLink
-  rw [hzero, advancedNow_zero_of_zero, ← hzero]
 
 @[step] theorem advance_spec
     {M A N O N6 R6 Ow : Type _}
