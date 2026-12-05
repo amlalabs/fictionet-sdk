@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Host
 
 /-! # `take` keeps `Sim`
 
@@ -358,7 +359,7 @@ theorem take_sim
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
-            run := ⟨.lost p D, q.host, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
+            run := ⟨.lost p D, q.host, { step := ⟨⟨ctx, hctx, UdpClause.lost_iff.mpr { receive := hD, port_held := hpmem, receives := hrecv, cause := hlost }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
           refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
@@ -409,7 +410,7 @@ theorem take_sim
             exact hs.apart i j si sj hi hjn hsi hsj hpi hsj0 e (by rw [he]; exact overlaps_refl _)
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
-            run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
+            run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨ctx, hctx, UdpClause.deliver_iff.mpr { receive := hD, port_held := hpmem, receives := hrecv, options_eq := rfl, tos_eq := Or.inl rfl }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
           refine sim_frame hs [.rows] [.held] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =

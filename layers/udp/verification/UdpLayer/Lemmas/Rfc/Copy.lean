@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.Prepare
+import UdpLayer.Record.Clause.Proto
 
 /-! # `emit`: the datagram written
 
@@ -151,12 +152,13 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     rw [hout2, Udp.layout, hlen8, hck]
     simp only [List.map_append, UdpDatagram.octs_be2, List.append_assoc]
   have henc : Udp.Encodes { addrs := A } ⟨src.val, dst.val, octs d.val⟩ (octs out2.val) := by
-    refine ⟨?_, ?_, by rw [hlen8]; exact hmax, ?_⟩
+    refine UdpClause.encodes_iff.mpr ⟨Udp.transmittedChecksum (Udp.computedChecksum A
+        (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0)),
+      { src_port := ?_, dst_port := ?_, length := by rw [hlen8]; exact hmax, octets := hout_lay,
+        checksum := Or.inl ?_ }⟩
     · have := src.hBounds; simp only [UScalarTy.numBits] at this; omega
     · have := dst.hBounds; simp only [UScalarTy.numBits] at this; omega
-    · refine ⟨Udp.transmittedChecksum (Udp.computedChecksum A
-        (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0)), hout_lay, Or.inl ?_⟩
-      rw [checksumAddrs_eq]
+    · rw [checksumAddrs_eq]
   exact ⟨{ sum0 := sum0, sum1 := sum1, s2 := s2, s3 := s3, out2 := out2, imb := imb, cnt := cnt }, {
     begin_ok := hbegin, tail_ok := hs2, copy_ok := hcopy, seal_ok := hseal,
     octets := hout_lay, encodes := henc }⟩

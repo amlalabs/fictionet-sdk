@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Host
 
 /-! # Bind keeps `Sim`
 
@@ -824,7 +825,9 @@ theorem bind_sim
                     rw [udp_bind_some_ne_zero _ s (some a) port ra rp hrp0]
                     simp only [hown, hsf, bind_ok, Bool.false_eq_true, ↓reduceIte]),
                   after := ⟨.refused .familyMismatch, q.host,
-                          { step := ⟨⟨toAddress a, toAddress ra, rp.val, by simp [bindOf], by simp [bindOf, remoteOf], hsfv⟩,
+                          { step := ⟨UdpClause.bind_familyMismatch_iff.mpr ⟨toAddress a, toAddress ra, rp.val,
+                                { address := by simp [bindOf], remote := by simp [bindOf, remoteOf],
+                                  differ := hsfv }⟩,
                               hh.symm⟩,
                             answer := rfl,
                             sim := sim_ups hs (fun hd => by rw [handlePort_append]) }⟩ }⟩

@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Record.Clause.Host
 
 /-! # The UDP layer's receive against `rfc/udp`
 
@@ -205,7 +206,9 @@ theorem take_rfc
         · unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hc, hsv]
         · exact Udp.rejectWithoutLogs hsvctx
-        · rintro D ⟨_, _, _, hs', _⟩
+        · intro D hD
+          obtain ⟨_, hD⟩ := UdpClause.receive_accept_iff.mp hD
+          have hs' := hD.source_valid
           rw [hsvctx] at hs'; cases hs'
       have hsf : sv = false := by simpa using hst
       subst hsf
@@ -423,7 +426,8 @@ theorem take_rfc
             · have e1 : opts.length = (optionsOf dg).length := by rw [hoptl, hopt]
               omega
           refine Or.inl ⟨j, s, back, p, D, hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
-            ⟨ctx, hctx, hD, hpmem, hrecv, Or.inl ?_⟩, hnorej⟩
+            ⟨ctx, hctx, UdpClause.lost_iff.mpr
+              { receive := hD, port_held := hpmem, receives := hrecv, cause := Or.inl ?_ }⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
             (by rw [localOf_eq]; exact hpa)
         · obtain ⟨at', len, hpqo⟩ := htrue rfl
@@ -435,7 +439,9 @@ theorem take_rfc
           have hln := hpqo.len_succ
           have htl := hpqo.tail
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
-            ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
+            ⟨ctx, hctx, UdpClause.deliver_iff.mpr
+              { receive := hD, port_held := hpmem, receives := hrecv, options_eq := rfl,
+                tos_eq := Or.inl rfl }⟩, hnorej, met, pay, at',
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
           · rw [List.map_append, hoptsv, hs2data]
           · simp only [List.length_append, Slice.length] at hlenv hat ⊢; omega

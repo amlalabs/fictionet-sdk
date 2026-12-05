@@ -6,6 +6,8 @@ import LayerUdpAcceptance.Take
 import LayerUdpAcceptance.Send
 import LayerUdpAcceptance.Bound
 import LayerUdpAcceptance.Runs
+import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Clause.Proto
 
 /-! # RFC acceptance: the UDP layer
 
@@ -241,11 +243,15 @@ theorem net_default_8192_meets_rfc :
               obtain ⟨⟨d, hd, hun⟩, -⟩ := hall2
               exact hun port53 (by rw [hq1host]; simp) (port53_receives ctx d hd)
             | lost p d =>
-              obtain ⟨hacc, -, -, hwait | hex⟩ := hall2
+              replace hall2 := UdpClause.lost_iff.mp hall2
+              have hacc := hall2.receive
+              rcases hall2.cause with hwait | hex
               · obtain ⟨hl, hmem, -⟩ := hwait
                 rw [hq1host] at hmem
                 cases hmem
-              · obtain ⟨h, hp, -, -, -, -, -, hdata, -⟩ := hacc
+              · obtain ⟨h, hacc⟩ := UdpClause.receive_accept_iff.mp hacc
+                have hp := hacc.header
+                have hdata := hacc.data
                 have he : Udp.parseHeader exArrivalTop.bytes = some ⟨1234, 53, 11, 0x4A37⟩ := by decide
                 rw [he, Option.some.injEq] at hp
                 subst hp
@@ -254,7 +260,7 @@ theorem net_default_8192_meets_rfc :
                 have hopt0 : exArrivalTop.options.length = 0 := rfl
                 omega
             | deliver p d opts tos =>
-              obtain ⟨-, hpmem, -, -, -⟩ := hall2
+              have hpmem := (UdpClause.deliver_iff.mp hall2).port_held
               rw [hq1host] at hpmem
               simp only [List.mem_singleton] at hpmem
               subst hpmem

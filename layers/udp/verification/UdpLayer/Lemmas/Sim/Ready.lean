@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Clause.Proto
 
 /-! # A send ready to go
 
@@ -114,10 +116,15 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
     cases A <;> rfl
   have hssrc' : Udp.Host.sendSource (sendFactsOf c ports boots req) req = some (toAddress m.local) :=
     hssrc
-  exact ⟨toAddress m.local, ⟨rfl, rfl, rfl⟩, rfl, hopt.symm, rfl, rfl, rfl, rfl, hrl.symm,
-    hssrc', (fun a ha => by dsimp only at hrep; rw [hrep, Option.some.injEq] at ha; exact ha.symm),
-    hsok, rfl, hsfits, A, hipA,
-    hsfits.1.1, hsfits.1.2.1, hsfits.1.2.2, _, rfl, Or.inl (by rw [hchkAddrs])⟩
+  exact UdpClause.sent_allowed_iff.mpr ⟨toAddress m.local,
+    { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt.symm, hop_limit := rfl,
+      tos := rfl, dont_fragment := rfl, initializing := rfl, receiver_limit := hrl.symm,
+      source := hssrc',
+      reported_eq := (fun a ha => by dsimp only at hrep; rw [hrep, Option.some.injEq] at ha; exact ha.symm),
+      source_ok := hsok, owns_port := rfl, fits := hsfits,
+      encoded := ⟨A, hipA, UdpClause.encodes_iff.mpr ⟨_,
+        { src_port := hsfits.1.1, dst_port := hsfits.1.2.1, length := hsfits.1.2.2, octets := rfl,
+          checksum := Or.inl (by rw [hchkAddrs]) }⟩⟩ }⟩
 
 variable {mem} in
 /-- While a socket holding the bootstrap permission is bound to the port a

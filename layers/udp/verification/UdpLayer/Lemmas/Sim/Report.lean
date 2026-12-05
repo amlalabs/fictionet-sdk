@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Quoted
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Record.Clause.Host
 
 /-! # An ICMP error report keeps `Sim`
 
@@ -107,7 +108,9 @@ theorem report_sim
       · have hv4e : v4 = false := by simp [hv4def, hv6]
         rw [hv4e] at hq4F hqsrc
         simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc]
-    · rintro p _ ⟨-, _, _, orig, -, -, horig, -⟩
+    · intro p _ hsent
+      obtain ⟨_, _, orig, hsent⟩ := UdpClause.sent_iff.mp hsent
+      have horig := hsent.original
       rw [Udp.Host.IcmpError.original, hisv4, horig_eq] at horig
       rw [hqsrcm] at horig; cases horig
   obtain ⟨orig, hqs⟩ := hqsrcm
@@ -155,7 +158,10 @@ theorem report_sim
       · have hv4e : v4 = false := by simp [hv4def, hv6]
         rw [hv4e] at hq4F hqsrc hqdst
         simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown]
-    · rintro p _ ⟨-, _, _, orig', -, -, horig', hmem', -⟩
+    · intro p _ hsent
+      obtain ⟨_, _, orig', hsent⟩ := UdpClause.sent_iff.mp hsent
+      have horig' := hsent.original
+      have hmem' := hsent.src_held
       rw [horig_e, Option.some.injEq] at horig'; subst horig'
       have := hown_oct.2 hmem'; cases this
   have hsrcMem : orig.src ∈ (hostAddressesOf c).map Udp.Host.Address.octets := hown_oct.1 rfl
@@ -171,7 +177,9 @@ theorem report_sim
       · have hv4e : v4 = false := by simp [hv4def, hv6]
         rw [hv4e] at hq4F hqsrc hqdst
         simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown, h4v]
-    · rintro p _ ⟨-, sp, dp, _, hports, -⟩
+    · intro p _ hsent
+      obtain ⟨sp, dp, _, hsent⟩ := UdpClause.sent_iff.mp hsent
+      have hports := hsent.ports
       simp only [Udp.Host.IcmpError.ports, hquoted_eq] at hports
       have h4v : quoted.val.length < 4 := h4
       generalize quoted.val = l at h4v hports
@@ -228,8 +236,9 @@ theorem report_sim
     · intro hact
       simp only [Udp.Host.IcmpActOk, horig_e, heports, Udp.IcmpActAllowed, hisv6, hv4F, hzcT,
         Udp.IcmpQuote.Originated] at hact
-      obtain ⟨-, -, -, -, -, htun⟩ := hact rfl trivial trivial
-      rcases htun with htun | htun <;> exact no_tunnel _ htun
+      obtain ⟨-, hts⟩ := hact rfl trivial trivial
+      obtain ⟨_, hts⟩ := UdpClause.tunnelSender_iff.mp hts
+      rcases hts.tunnel with htun | htun <;> exact no_tunnel _ htun
   · have hblockF : ((!v4) && (erroredOf e).zeroChecksum) = false := by simpa using hblock
     have hact : Udp.Host.IcmpActOk q.host.ports (hostAddressesOf c) Udp.noTunnelPorts (erroredOf e) := by
       simp only [Udp.Host.IcmpActOk, horig_e, heports, Udp.IcmpActAllowed, hisv6]
@@ -257,7 +266,13 @@ theorem report_sim
           have hzcF : (erroredOf e).zeroChecksum = false := by simpa using hblockF
           simp [hproto, hhdr, hbytes, horig_s, hquoted, hipv6, hv6, hoct, hq4F, hqsrc, hqdst, hown,
             hlt4F, hzc, hzcF, hi0, hi1, hi2, hi3, lift, hz0, hz2, ← hspdef, ← hdpdef, hsender]
-      · rintro p hpm ⟨-, sp, dp, orig', hp', hpp, ho', -, hpa, hprem⟩
+      · intro p hpm hsent
+        obtain ⟨sp, dp, orig', hsent⟩ := UdpClause.sent_iff.mp hsent
+        have hp' := hsent.ports
+        have hpp := hsent.port
+        have ho' := hsent.original
+        have hpa := hsent.address
+        have hprem := hsent.remote
         rw [heports, Option.some.injEq, Prod.mk.injEq] at hp'
         obtain ⟨rfl, rfl⟩ := hp'
         rw [horig_e, Option.some.injEq] at ho'; subst ho'
@@ -296,8 +311,9 @@ theorem report_sim
       have hpmem : portOfSock s' ∈ q.host.ports :=
         (hs.ports (portOfSock s')).2 ⟨at', s', ⟨hatn, hs'row, hs'p0⟩, rfl⟩
       have hsent : (portOfSock s').Sent (hostAddressesOf c) (erroredOf e) := by
-        refine ⟨hprot17, src_port.val, dst_port.val, orig, heports, by simp [portOfSock, hs'p],
-          horig_e, hsrcMem, ?_, ?_⟩
+        refine UdpClause.sent_iff.mpr ⟨src_port.val, dst_port.val, orig,
+          { protocol := hprot17, ports := heports, port := by simp [portOfSock, hs'p],
+            original := horig_e, src_held := hsrcMem, address := ?_, remote := ?_ }⟩
         · rcases hb0v.1 rfl with hnone | hsome
           · left; cases ha : s'.address <;> simp [portOfSock, localOcts, ha] at hnone ⊢
           · right
@@ -343,7 +359,7 @@ theorem report_sim
         · split <;> rfl
         · split <;> rfl
       refine ⟨.Up (.Icmp at' ⟨s'.address, s'.port, s'.remote⟩ err'),
-        { report := ?_, run := ⟨.passedUp (portOfSock s') (erroredOf e), ⟨⟨rfl, hsqF, hpmem, hsent, hact⟩, rfl⟩, herr'_eq, rfl⟩ }⟩
+        { report := ?_, run := ⟨.passedUp (portOfSock s') (erroredOf e), ⟨UdpClause.passedUp_iff.mpr { whole := rfl, not_quench := hsqF, port_held := hpmem, sent := hsent, act_ok := hact }, rfl⟩, herr'_eq, rfl⟩ }⟩
       unfold Udp.report
       cases hv6 : v6
       · have hv4e : v4 = true := by simp [hv4def, hv6]

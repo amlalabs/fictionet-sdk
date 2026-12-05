@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Host
 
 /-! # `take` while acquiring an address keeps `Sim`
 
@@ -323,7 +324,7 @@ theorem take_acquiring_sim
           obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
           have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
-          refine ⟨_, { take := htake, run := ⟨.lost p D, q.host, ⟨⟨⟨ctx, hctx, hD, hpmemB, hrecv, hlost⟩, fun h => by cases h⟩, rfl⟩, ?_⟩ }⟩
+          refine ⟨_, { take := htake, run := ⟨.lost p D, q.host, ⟨⟨⟨ctx, hctx, UdpClause.lost_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, cause := hlost }⟩, fun h => by cases h⟩, rfl⟩, ?_⟩ }⟩
           refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
@@ -372,7 +373,7 @@ theorem take_acquiring_sim
               si.port ≠ 0#u16 → i ≠ j → portOfSock si ≠ p := by
             intro i si hi hsi hpi e he
             exact hs.apart i j si sj hi hjn hsi hsj hpi hsj0 e (by rw [he]; exact overlaps_refl _)
-          refine ⟨_, { take := htake, run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, ⟨⟨⟨ctx, hctx, hD, hpmemB, hrecv, rfl, Or.inl rfl⟩, fun h => by cases h⟩, rfl⟩, ?_⟩ }⟩
+          refine ⟨_, { take := htake, run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, ⟨⟨⟨ctx, hctx, UdpClause.deliver_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, options_eq := rfl, tos_eq := Or.inl rfl }⟩, fun h => by cases h⟩, rfl⟩, ?_⟩ }⟩
           refine sim_frame hs [.rows] [.held] (by sim_same) (by sim_kept) ?_
           sim_rest
           case count => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =

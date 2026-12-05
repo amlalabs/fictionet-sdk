@@ -1,6 +1,7 @@
 import LayerUdpAcceptance.Base
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Bridge
+import UdpLayer.Record.Clause.Proto
 
 /-! # RFC acceptance of the UDP layer: the worked arrival
 
@@ -160,7 +161,9 @@ is one `rfc/udp` delivers: port 53 takes every acceptable datagram to port 53
 here. -/
 theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     (hd : Udp.Receive ctx exArrival.bytes (.accept d)) : port53.Receives d := by
-  obtain ⟨h, hp, -, -, -, -, hdst, -⟩ := hd
+  obtain ⟨h, hd⟩ := UdpClause.receive_accept_iff.mp hd
+  have hp := hd.header
+  have hdst := hd.dst_port
   have e : Udp.parseHeader exArrival.bytes = some ⟨1234, 53, 11, 0x4A37⟩ := by decide
   rw [e, Option.some.injEq] at hp
   subst hp
@@ -196,14 +199,20 @@ theorem ex_arrival_no_reject (ctx : Udp.RecvCtx) (hctx : exArrivalTop.ctx {} = s
     rw [he, Option.some.injEq] at hp; subst hp; exact absurd hl (by decide)
   · obtain ⟨h, hp, hl⟩ := hrej
     rw [he, Option.some.injEq] at hp; subst hp; exact absurd hl (by decide)
-  · obtain ⟨h, hp, -, -, hbad⟩ := hrej
+  · obtain ⟨h, hrej⟩ := UdpClause.checksumMismatch_iff.mp hrej
+    have hp := hrej.header
+    have hbad := hrej.mismatch
     rw [he, Option.some.injEq] at hp; subst hp
     exact hbad (by decide +kernel)
   · obtain ⟨h, hp, hz, -⟩ := hrej
     rw [he, Option.some.injEq] at hp; subst hp; exact absurd hz (by decide)
-  · obtain ⟨h, hp, hz, -⟩ := hrej
+  · obtain ⟨h, hrej⟩ := UdpClause.zeroChecksumAddresses_iff.mp hrej
+    have hp := hrej.header
+    have hz := hrej.no_checksum
     rw [he, Option.some.injEq] at hp; subst hp; exact absurd hz (by decide)
-  · obtain ⟨h, hp, hz, -⟩ := hrej
+  · obtain ⟨h, hrej⟩ := UdpClause.noChecksumRefused_iff.mp hrej
+    have hp := hrej.header
+    have hz := hrej.no_checksum
     rw [he, Option.some.injEq] at hp; subst hp; exact absurd hz (by decide)
   · revert hrej; decide +kernel
 

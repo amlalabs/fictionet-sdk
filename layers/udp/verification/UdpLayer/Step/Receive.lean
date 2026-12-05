@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Host
 
 /-! # Receive keeps `Sim`
 
@@ -304,8 +305,9 @@ theorem receive_sim
         refine ⟨_, _, _,
             { returns := hcall,
               after := ⟨.received (some (heldOf hl out2.val)), { q.host with held := pre ++ post },
-                { step := ⟨pre ++ post, ⟨pre, post, by rw [hheldEq]; exact hheldSplit, by rw [hheldEq]; exact hheadp,
-                    rfl⟩, rfl⟩,
+                { step := ⟨pre ++ post, UdpClause.taken_iff.mpr ⟨pre, post,
+                    { split := by rw [hheldEq]; exact hheldSplit, port := by rw [hheldEq]; exact hheadp,
+                      rest := rfl }⟩, rfl⟩,
                   answer := rfl,
                   sim := ?_ }⟩ }⟩
         refine sim_frame hs [.rows] [.held, .handles] (by sim_same) (by sim_kept) ?_

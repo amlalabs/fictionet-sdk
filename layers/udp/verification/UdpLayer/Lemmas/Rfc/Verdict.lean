@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.Checksum
+import UdpLayer.Record.Clause.Proto
 
 /-! # What IP hands up, in `rfc/udp`'s terms
 
@@ -127,19 +128,21 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           (H.checksum = Udp.noChecksum ∧ ctx.addrs.isV6 = false)) := by
         rw [← hiff, hcf]; simp
       refine ⟨?_, ?_⟩
-      · rintro D ⟨h', hp', hl', hrest⟩
-        obtain ⟨-, hck, -⟩ := hrest
+      · intro D hD
+        obtain ⟨h', hD⟩ := UdpClause.receive_accept_iff.mp hD
+        have hp' := hD.header
         rw [hp] at hp'
         cases hp'
         apply hnot
-        rcases hck with ⟨hz, hm', -⟩ | ⟨hz, hpm, -⟩
+        rcases hD.checksum with ⟨hz, hm', -⟩ | hz0
         · exact Or.inl ⟨hz, by rw [hbytes]; exact hm'⟩
-        · exact Or.inr ⟨hz, (perm _).1 hpm⟩
+        · exact Or.inr ⟨hz0.no_checksum, (perm _).1 hz0.permitted⟩
       · by_cases hz : H.checksum = Udp.noChecksum
         · refine ⟨.zeroChecksumIPv6, ?_⟩
           exact ⟨H, hp, hz, fun hpm => hnot (Or.inr ⟨hz, (perm _).1 hpm⟩)⟩
-        · refine ⟨.checksumMismatch, H, hp, ?_⟩
-          refine ⟨hlo, hz, fun hm' => hnot (Or.inl ⟨hz, ?_⟩)⟩
+        · refine ⟨.checksumMismatch, UdpClause.checksumMismatch_iff.mpr ⟨H,
+            { header := hp, length_ok := hlo, has_checksum := hz,
+              mismatch := fun hm' => hnot (Or.inl ⟨hz, ?_⟩) }⟩⟩
           rw [hbytes]; exact hm'
     · have hyes := hiff.1 hct
       rw [hbytes] at hyes
@@ -156,8 +159,10 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           obtain ⟨h', hp', hl'⟩ := he
           rw [hp] at hp'; cases hp'; have := hlo.2; omega
         | checksumMismatch =>
-          obtain ⟨h', hp', hrest⟩ := he
-          obtain ⟨-, hz, hm'⟩ := hrest
+          obtain ⟨h', he⟩ := UdpClause.checksumMismatch_iff.mp he
+          have hp' := he.header
+          have hz := he.has_checksum
+          have hm' := he.mismatch
           rw [hp] at hp'; cases hp'
           rcases hyes with ⟨-, e⟩ | ⟨e, -⟩
           · exact hm' e
@@ -169,36 +174,40 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           · exact hz' hz
           · exact hpm ((perm _).2 h6)
         | zeroChecksumAddresses =>
-          obtain ⟨h', hp', hrest⟩ := he
-          obtain ⟨hz, -, hav⟩ := hrest
+          obtain ⟨h', he⟩ := UdpClause.zeroChecksumAddresses_iff.mp he
+          have hp' := he.header
+          have hz := he.no_checksum
+          have hav := he.addresses_invalid
           rw [hp] at hp'; cases hp'
           rcases hyes with ⟨hz', -⟩ | ⟨-, h6⟩
           · exact hz' hz
           · exact hav (Or.inl h6)
         | noChecksumRefused =>
-          obtain ⟨h', -, hrest⟩ := he
-          obtain ⟨-, -, hrf⟩ := hrest
+          obtain ⟨h', he⟩ := UdpClause.noChecksumRefused_iff.mp he
+          have hrf := he.refuses
           simp [Udp.RefusesNoChecksum, hr] at hrf
         | invalidSource =>
           have : ctx.sourceInvalid = true := he
           rw [hs] at this; cases this
       · intro D h1 h2 h3 h4 h5 h6 h7
-        refine ⟨H, hp, hlo, ?_⟩
-        refine ⟨hs, ?_, h1, ?_⟩
-        · rcases hyes with ⟨hz, hm'⟩ | ⟨hz, h6'⟩
-          · refine Or.inl ⟨hz, hm', ?_⟩
-            rw [h5]
-            exact ite_eq_right_iff.mpr (fun h => absurd h hz)
-          · refine Or.inr ⟨hz, (perm _).2 h6', Or.inl h6', ?_⟩
-            refine ⟨?_, ?_⟩
-            · simp [Udp.RefusesNoChecksum, hr]
-            · rw [h5]
-              exact ite_eq_left_iff.mpr (fun h => absurd hz h)
-        · refine ⟨h2, h3, h4, ?_⟩
-          exact ⟨h6, h7⟩
+        refine UdpClause.receive_accept_iff.mpr ⟨H,
+          { header := hp, length_ok := hlo, source_valid := hs, checksum := ?_, src_port := h1,
+            dst_port := h2, data := h3, addrs := h4, specific_destination := h6,
+            specific_valid := h7 }⟩
+        rcases hyes with ⟨hz, hm'⟩ | ⟨hz, h6'⟩
+        · refine Or.inl ⟨hz, hm', ?_⟩
+          rw [h5]
+          exact ite_eq_right_iff.mpr (fun h => absurd h hz)
+        · refine Or.inr
+            { no_checksum := hz, permitted := (perm _).2 h6', addresses_valid := Or.inl h6',
+              not_refused := ?_, unchecked := ?_ }
+          · simp [Udp.RefusesNoChecksum, hr]
+          · rw [h5]
+            exact ite_eq_left_iff.mpr (fun h => absurd hz h)
   · obtain ⟨hno, hrej⟩ := hm
     refine ⟨?_, _, hrej ctx⟩
-    rintro D ⟨h', hp', hl', -⟩
-    exact hno ⟨h', hp', hl'⟩
+    intro D hD
+    obtain ⟨h', hD⟩ := UdpClause.receive_accept_iff.mp hD
+    exact hno ⟨h', hD.header, hD.length_ok⟩
 
 end UdpLayerRfc

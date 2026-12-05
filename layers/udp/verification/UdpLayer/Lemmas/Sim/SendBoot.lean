@@ -3,6 +3,8 @@ import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Clause.Proto
 
 /-! # A send under the bootstrap permission
 
@@ -250,11 +252,14 @@ theorem send_boot_sim
                 initializing := true
                 options := []
                 payload := outBytes },
-        toAddress a, ⟨rfl, rfl, rfl⟩, rfl, hopt_nil.symm, rfl, rfl, rfl, hinitT.symm, rfl,
-        hssrc', (fun a' ha' => by rw [Option.some.injEq] at ha'; rw [← ha', hsrcEq]),
-        Or.inr hinitT, (by rw [heffF]; rfl), hsfits, A, hipA,
-        hsfits.1.1, hsfits.1.2.1, hsfits.1.2.2, _, rfl,
-        Or.inl (by rw [hchkAddrs])⟩
+        UdpClause.sent_allowed_iff.mpr ⟨toAddress a,
+          { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt_nil.symm, hop_limit := rfl,
+            tos := rfl, dont_fragment := rfl, initializing := hinitT.symm, receiver_limit := rfl,
+            source := hssrc', reported_eq := (fun a' ha' => by rw [Option.some.injEq] at ha'; rw [← ha', hsrcEq]),
+            source_ok := Or.inr hinitT, owns_port := (by rw [heffF]; rfl), fits := hsfits,
+            encoded := ⟨A, hipA, UdpClause.encodes_iff.mpr ⟨_,
+              { src_port := hsfits.1.1, dst_port := hsfits.1.2.1, length := hsfits.1.2.2,
+                octets := rfl, checksum := Or.inl (by rw [hchkAddrs]) }⟩⟩ }⟩⟩
     have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some { s0 with tx := q1 })) = c.slotCount := by
       rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
     refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := back (some { s0 with tx := q1 }) },
