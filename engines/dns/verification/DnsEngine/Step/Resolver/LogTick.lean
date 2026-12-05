@@ -22,6 +22,16 @@ import DnsEngine.Effect.Tick.CloseIdle
 import DnsEngine.Effect.Tick.Tick
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Lib.L3Loop
+import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Effect.Lookup.ArmServer
+import DnsEngine.Effect.Lookup.Ready
+import DnsEngine.Effect.Tick.Fits
+import DnsEngine.Effect.Tick.RouteDelay
+import DnsEngine.Effect.Tick.UdpRoute
+import DnsEngine.Effect.Tick.UdpSource
+import DnsEngine.Effect.Tick.TcpRoute
+import DnsEngine.Effect.Tick.TcpConnection
+import DnsEngine.Effect.Table.Tests
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -71,12 +81,13 @@ theorem record_next (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     p'.next.val = attempt.sent.val + delay.val := by
   match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
   | .mk (n := n) (due := due) (arm := arm) .. =>
-    obtain ⟨sn, hp', -, -⟩ := arm_server_spec _ _ server arm
-    have hnv : n.val = attempt.sent.val + delay.val := by
-      have := UScalar.add_equiv attempt.sent delay
-      rw [due] at this; simp at this; omega
-    subst hp'
-    exact hnv
+    rw [DnsEffect.Lookup.arm_server_eq, ok.injEq] at arm
+    subst arm
+    rw [show ∀ q : Pending S A, (DnsEffect.Lookup.armed q server).next = q.next from
+      fun q => DnsEffect.Lookup.armed_frame q server .next (by decide)]
+    dsimp only
+    have := UScalar.add_equiv attempt.sent delay
+    rw [due] at this; simp at this; omega
 
 /-- A row set in place at position `at_` of a list with distinct handles: a
 member is the new row, or an old one with another handle. -/
@@ -118,7 +129,8 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     have hpl : (live s.lookups)[at_.val]? = some p := by
       rw [live_getElem? _ hi2.slots, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
         List.getElem?_eq_getElem]
-    have hreq := (record_log p p2 srv _ delay _ _ hrec).request
+    have hreq : p2.request = p.request :=
+      ((DnsEffect.Lookup.record_effect _ _ _ _ _ _ _).mp hrec).same .request (by decide)
     have hnx := record_next p p2 srv _ delay _ _ hrec
     have _hs32 := touch_frame _ route s1 htouch; have e1 := _hs32.lookups; have e2 := _hs32.output
     have e3 := _hs32.now
@@ -287,7 +299,7 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
       | other read family =>
         rw [DnsEffect.Table.index_live _ _ hk, ok.injEq] at read
         subst read
-        exact family (fits_wide _ _ _ hfit)
+        exact family ((DnsEffect.Tick.fits_effect _ _ _ true).mp hfit).wide
   | .due .. => rfl
 
 /-- RFC 7766 6.2.1: a due TCP lookup with a next server has an open to wait
@@ -349,16 +361,27 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
   | .sent (row := row) (time := time) (id := id) (port := port) (server := srv) (route := route)
       (d := delay) (s1 := s') (read := hp0) (pick := ho1) (delay := hdelay) (send := hs1) .. =>
         obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
-        obtain ⟨hsS, hnx⟩ := udp_route_next s slot all_in id port _ ho1 srv route rfl
-        have helig := DnsResolverInv.is_next_elig _ srv _ all_in (hnx _ hp0).1 hsS
+        match (DnsEffect.Tick.udp_route_effect s slot all_in id port _).mp ho1 with
+        | .found (read := read) (count := count) (below := below) (next := hnx) (ready := hrdy)
+            (src := src) .. =>
+        rw [hp0, ok_eq_ok] at read
+        subst read
+        have hsS : srv.val < S.val := Nat.lt_of_lt_of_le below (server_count_le _ _ count)
+        have helig := DnsResolverInv.is_next_elig _ srv _ all_in hnx hsS
         simp only [htcp _ hp0, Bool.false_eq_true, ↓reduceIte] at helig
-        obtain ⟨hcnt, hrdy⟩ := udp_route_cnt s slot all_in id port _ ho1 srv route rfl _ hp0
-        obtain ⟨loc, rem, hrem, hroute⟩ := udp_route_rem s slot all_in id port _ ho1 srv route rfl
-          _ hp0
-        subst hroute
+        have hcnt : srv.val < cntOf (s.lookups.rows.val[slot.val]'(by
+            rw [s.lookups.rows.property]; exact hsL)).request := by
+          rw [← server_count_cnt _ _ count]; exact below
+        match (DnsEffect.Tick.udp_source_effect s slot srv id port _).mp src with
+        | .found (e := e) (remote := rem) (read := read) (toward := hrem) .. =>
+        rw [hp0, ok_eq_ok] at read
+        subst read
         have hm' : m ≤ delay.val := by
-          have := route_delay_ge s loc rem delay hdelay
-          rw [hi.config] at this; omega
+          match (DnsEffect.Tick.route_delay_effect s _ delay).mp hdelay with
+          | .udp (predicted := pr) (delay := hd) .. =>
+            obtain ⟨-, hdv⟩ := (DnsEffect.Lib.udp_delay_effect _ _ _).mp hd
+            have := DnsEffect.Lib.udpDelay_ge s.config pr
+            rw [← hdv, hi.config] at this; omega
         refine ⟨⟨send_inv2 s at_ slot srv _ id delay all_in h.1 h.2 hL hp.1 hp.2 (fun p' hp' => ?_)
           hroom (fun _ _ _ => by omega) (fun _ _ key _ he => by cases he) s' hs1,
           send_qholds s slot srv _ id delay all_in h.2 s' hs1⟩,
@@ -368,17 +391,20 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
         refine ⟨hsS, fun loc' rem' he => ?_, fun key he => by cases he⟩
         simp only [Route.Udp.injEq] at he
         obtain ⟨rfl, rfl⟩ := he
-        obtain ⟨hs2, hle⟩ := ready_le _ srv s.now hrdy
+        rw [DnsEffect.Lookup.ready_eq, ok_eq_ok] at hrdy
+        unfold DnsEffect.Lookup.readyAt at hrdy
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hrdy
+        obtain ⟨hs2, hle⟩ := hrdy
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by
+          rw [(s.lookups.rows.val[slot.val]'(by
+            rw [s.lookups.rows.property]; exact hsL)).server_next.property]; exact hs2),
+          Option.getD_some] at hle
         have hrem' : rem = (s.lookups.rows.val[slot.val]'(by
             rw [s.lookups.rows.property]; exact hsL)).request.servers.val[srv.val]'(by
             rw [(s.lookups.rows.val[slot.val]'(by
               rw [s.lookups.rows.property]; exact hsL)).request.servers.property]; exact hsS) := by
-          have hl : srv.val < ((s.lookups.rows.val[slot.val]'(by
-              rw [s.lookups.rows.property]; exact hsL)).request.servers.val).length := by
-            rw [(s.lookups.rows.val[slot.val]'(by
-              rw [s.lookups.rows.property]; exact hsL)).request.servers.property]; exact hsS
-          simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrem
-          exact hrem.symm
+          obtain ⟨_, hx⟩ := DnsResolverInv.arr_index _ _ _ hrem
+          exact hx
         refine ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, ?_⟩
         exact ⟨hle, hm', helig⟩
 
@@ -399,8 +425,19 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
   | .opens (start := start) .. => exact start_open_K s at_ slot _ _ h hq hp _ start
   | .exhausted (read := hp0) (choice := hch) .. => exact absurd rfl (hopen _ hp0 _ hch)
   | .sent (id := id) (port := port) (srv := srv) (key := key) (s1 := s') (pick := ho) (send := hs1) .. =>
-        obtain ⟨hsS, -⟩ := tcp_route_next s slot all_in id _ ho srv key rfl
-        have hconn := tcp_route_conn s slot all_in id _ ho srv key rfl
+        match (DnsEffect.Tick.tcp_route_effect s slot all_in id _).mp ho with
+        | .found (remote := remote) (read := read) (count := count) (below := below)
+            (toward := toward) (conn := conn) .. =>
+        have hsS : srv.val < S.val := Nat.lt_of_lt_of_le below (server_count_le _ _ count)
+        match (DnsEffect.Tick.tcp_connection_effect s _ id _).mp conn with
+        | .found (i := i) (below := cbelow) (read := hci) (test := test) .. =>
+        obtain ⟨hi, rfl⟩ := DnsResolverInv.arr_index _ _ _ hci
+        set key := (s.connections.val[i.val]'(by rw [s.connections.property]; exact hi)).key
+          with hkey
+        have hc : s.connections.val[i.val]'(by rw [s.connections.property]; exact hi) ∈ connsOf s := by
+          unfold connsOf
+          exact List.mem_iff_getElem.mpr ⟨i.val, by rw [List.length_take, s.connections.property]; omega,
+            by simp⟩
         refine ⟨⟨send_inv2 s at_ slot srv (Route.Tcp key) id s.config.tcp_wait all_in h.1 h.2 hL
           hp.1 hp.2 (fun p' hp' => ⟨hsS, fun loc rem (he : Route.Tcp key = Route.Udp loc rem) =>
             Route.noConfusion he, fun _ _ => htcp p' hp'⟩) hroom
@@ -410,9 +447,17 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
           send_qnext s at_ slot srv _ id _ all_in h.1 h.2 hq hp htw s' hs1⟩
         simp only [Route.Tcp.injEq] at he
         subst he
-        obtain ⟨hs', c, hc, _hr22⟩ := hconn p' hp'; obtain ⟨hck, hcr⟩ := _hr22
-        rw [← hck, srcOf_conn s h.1.keysOk c hc, hcr]
-        rfl
+        rw [read, ok_eq_ok] at hp'
+        subst hp'
+        obtain ⟨b, hb, hiff⟩ := DnsEngineTakeReplyServer.endpoint_same_iff
+          (s.connections.val[i.val]'(by rw [s.connections.property]; exact hi)).remote remote
+        rw [DnsEffect.Table.clientTo_test] at test
+        split at test
+        · rw [hb, ok_eq_ok] at test
+          obtain ⟨_, rfl⟩ := DnsResolverInv.arr_index _ _ _ toward
+          rw [srcOf_conn s h.1.keysOk _ hc]
+          exact congrArg some (hiff.mp test)
+        · rw [ok_eq_ok] at test; cases test
 
 /-- The clause of `FailOk` for no servers, from a due lookup's row: what a
 removed server rests on, and the sends the run shows when the lookup has
@@ -521,7 +566,18 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
       refine no_servers_reason s h _ hpm (fun xs hxs hex => ready.due ?_) hall'
       have := hq xs hxs _ hpm hex
       scalar_tac
-    obtain ⟨hsub, -, hn1⟩ := finish_live_sub s at_ _ h.1.slots hat s' finish
+    have frun := (DnsEffect.Tick.finish_effect s s' at_ _).mp finish
+    have hn1 : s'.now = s.now := frun.same .now (by decide)
+    have hsub : ∀ p ∈ live s'.lookups, p ∈ live s.lookups := by
+      match frun with
+      | .outside .. => exact fun x hx => hx
+      | .failed (remove := remove) (enqueue := enqueue) .. =>
+        obtain ⟨-, hlive⟩ := remove_at_live _ _ _ h.1.slots at_ hat remove
+        obtain ⟨_, _, -, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
+        intro x hx
+        simp only at hx
+        rw [hlive] at hx
+        exact List.mem_of_mem_eraseIdx hx
     obtain ⟨-, -, hfrom⟩ := finish_queue s at_ _ h.2 s' finish
     exact ⟨finish_K s at_ _ h hat hwhy s' finish, hq.of_sub hsub hn1 hfrom⟩
   | .tcp (slot := slot) (first := first) (count := count) (row := row) (allIn := allIn)
