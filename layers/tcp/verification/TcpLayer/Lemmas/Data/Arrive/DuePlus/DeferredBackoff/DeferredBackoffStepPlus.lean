@@ -74,7 +74,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,7 +95,7 @@ open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersRtoRfc
@@ -1040,9 +1040,9 @@ theorem deferred_backoff_step_plus
       (fun _ found _ feedback same => by
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [closeEv] at same)).2.2
-  have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
+  have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
     rw [hwf.state]; rcases open_cases hopen with hs | hs | hs | hs <;>
-      simp [TcpLayerTopTimersTickTake.stateClosed, hs]
+      simp [TcpLayerTickRowForTake.stateClosed, hs]
   have selected := tick_row_for_take_spec mem s at_ clk row row1 back hmut hdispatch
   rw [hclF_st] at selected
   have hpair_tick := ok_inj (htick.symm.trans selected)

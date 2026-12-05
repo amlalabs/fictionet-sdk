@@ -45,7 +45,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
 open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 
 set_option autoImplicit false

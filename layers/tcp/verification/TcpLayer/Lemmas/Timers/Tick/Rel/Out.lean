@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelOut`): what a row tick promises, and the tick with nothing due
 
@@ -38,7 +38,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickEarly
 open TcpLayerScoreboard (ok_inj)

@@ -65,7 +65,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopTimersTickTake (raiseFlags)
+open TcpLayerTickRowForTake (raiseFlags)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Fresh)

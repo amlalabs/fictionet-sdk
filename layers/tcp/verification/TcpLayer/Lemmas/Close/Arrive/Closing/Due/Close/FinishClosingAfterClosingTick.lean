@@ -53,7 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result
@@ -63,7 +63,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
 open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
-open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
+open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 open TcpLayerTopTimersTickRow (idleUtAtFar)
 open TcpLayerTopTimersTickReturnRun (R2Hit)

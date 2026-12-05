@@ -86,7 +86,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
@@ -102,7 +102,7 @@ open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmList
 open TcpLayerTopHandshakeSynRecvEndNextResumed
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
-open TcpLayerTopTimersTickTake (raiseFlags)
+open TcpLayerTickRowForTake (raiseFlags)
 open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)

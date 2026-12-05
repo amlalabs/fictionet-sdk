@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,7 +197,7 @@ theorem take_general_reopen_reset_queue_full
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows' i = ok (some row, back) ∧
         rows1 = back (some row1) ∧
-        TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }

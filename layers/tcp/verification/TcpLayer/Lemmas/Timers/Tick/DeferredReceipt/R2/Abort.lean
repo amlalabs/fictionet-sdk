@@ -60,7 +60,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the R2 abort branch -/
 
@@ -73,7 +73,7 @@ open TcpLayerTopFrame
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft

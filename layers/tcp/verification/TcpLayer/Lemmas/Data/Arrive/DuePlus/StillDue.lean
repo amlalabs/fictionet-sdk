@@ -79,7 +79,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # TcpLayerTopDataArriveDuePlus: dataStillDue_plus and open_data_kept_arm_plus -/
 
@@ -101,7 +101,7 @@ open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersRtoRfc
@@ -779,9 +779,9 @@ theorem open_data_kept_arm_plus
   obtain ⟨sg, hseg, -, -, hseg_fl, -⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
   have hign_seg : syn_ignored sg.flags sy net = ok false := by rw [hseg_fl]; exact hign
   have hrep : cT.reports.pending = true → after1.reports_owed = true := by
-    intro hp; rw [hafter]; simp [TcpLayerTopTimersTickTake.raiseFlags, hp]
+    intro hp; rw [hafter]; simp [TcpLayerTickRowForTake.raiseFlags, hp]
   have hadv : cT.retrans.negative_advice_owed = true → after1.advice_owed = true := by
-    intro hp; rw [hafter]; simp [TcpLayerTopTimersTickTake.raiseFlags, hp]
+    intro hp; rw [hafter]; simp [TcpLayerTickRowForTake.raiseFlags, hp]
   obtain ⟨A, htake0, obs⟩ := take_general_retake mem laws base after1 net bytes sy ce now
     (effNow base now) hdecode hseg hign_seg hclk0 hfind0 htick0 hclk1 hmut1 open1 hfixed hrep hadv
     rel1.clock_inv.owed_cap_pos rel1.clock_inv.owed_cap_ok rel1.clock_inv.owed_len_le

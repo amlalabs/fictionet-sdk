@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelCalm`): a due tick that logs nothing gives `TickRowOut`
 
@@ -50,7 +50,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalm
 open TcpLayerTopTimersTickCalmRel

@@ -57,7 +57,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -616,16 +616,17 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot oldLive (by rw [last]; simp)
   have due : (r.timers.wake.val ≤ clk.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (clk = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
-  have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have actual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk row := by
-    simp only [TcpLayerTopTimersTickTake.TickRun, due, ↓reduceIte]
+    simp only [TcpLayerTickRowForTake.TickRun, due, ↓reduceIte]
     rw [TcpLayerTopTimersTickHost.output_tick_bumped]
     exact run
-  rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i clk r row back read actual, state] at tick
+  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i clk r row back read actual,
+    show row.incarnation.state = _ from state] at tick
   obtain ⟨returned, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj tick)
   have closedResult : closed = false := by
-    cases marked : TcpLayerTopTimersTickTake.stateClosed r.state
+    cases marked : TcpLayerTickRowForTake.stateClosed r.state
     · exact returned.symm.trans marked
     · exact (live (state.trans ((TcpLayerTopTimersTickRelOut.stateClosed_iff r.state).mp marked))).elim
   have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read

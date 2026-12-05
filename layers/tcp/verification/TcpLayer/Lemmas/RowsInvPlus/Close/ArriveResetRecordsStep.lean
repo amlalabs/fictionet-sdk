@@ -62,7 +62,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result

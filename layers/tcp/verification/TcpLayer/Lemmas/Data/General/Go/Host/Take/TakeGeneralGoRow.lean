@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.TakeGeneral.RowQuiet
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 
@@ -114,14 +115,25 @@ theorem tick_row_for_take_quiet
     rw [hread j]; by_cases hj : j = at_ <;> simp [hj, hrow]⟩
   have hng : ¬ (now1 > row.now) := by rw [hnow]; exact Nat.lt_irrefl _
   have nativeState : row.incarnation.state = .Established := hest
-  have hrw : ({ row with now := row.now } : conn.Conn Bf Rn) = row := rfl
-  unfold Tcp.tick_row_for_take
-  rw [hmut_r, bind_ok]
-  simp only [bind_ok, uncurry_apply_pair, hng, ↓reduceIte,
-    TcpLayerTopDataTick.seq_reached_spec, hquiet, hfar, Bool.false_eq_true, hrw]
-  simp only [nativeState, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
-    simp only [Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  have wake : ¬ (row.incarnation.timers.wake.val ≤ now1.val ∧
+      row.incarnation.timers.wake.val < seq.FAR.val) := by
+    intro due
+    have h1 : row.incarnation.timers.wake ≤ now1 := due.1
+    have h2 : row.incarnation.timers.wake < seq.FAR := due.2
+    simp [h1, h2] at hquiet
+  have far : ¬ (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+    intro late; simp [late.1, late.2] at hfar
+  have run := TcpLayerTickRowForTake.tickRun_quiet mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 wake far
+  have hclk : (if now1 > row.now then now1 else row.now) = row.now := by simp [hng]
+  have hrw : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn) = row :=
+    congrArg (fun t => ({ row with now := t } : conn.Conn Bf Rn)) hclk
+  rw [hrw] at run
+  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now1 row row back hmut_r run,
+    TcpLayerTickRowForTake.raiseFlags, nativeState, Bool.or_comm row.reports.pending,
+    Bool.or_comm row.incarnation.retrans.negative_advice_owed]
+  rfl
 
 #print axioms tick_row_for_take_quiet
 

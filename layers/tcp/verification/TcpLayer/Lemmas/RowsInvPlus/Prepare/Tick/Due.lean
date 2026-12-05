@@ -68,7 +68,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the due row tick and the offer after it -/
 
@@ -285,16 +285,16 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
             exact Or.inl ⟨leWait.trans reached.1, Nat.lt_of_le_of_lt leWait reached.2⟩
           · exact Or.inr far
-        have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-          unfold TcpLayerTopTimersTickTake.TickRun
+          unfold TcpLayerTickRowForTake.TickRun
           simp only [hdue_raw, ↓reduceIte]
           exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
         have hcl_st : ¬ HasFourTuple row.state :=
           TcpLayerTopRowsInvPlusTimers.closed_of_close_row (htw_cl tw)
         have ht_eq := tick
-        rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
+        rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
         obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
         have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
         rw [← hs'_eq] at hr0
@@ -339,14 +339,14 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
           obtain rfl := hcl_true rfl
           obtain ⟨_, _, hrow_eq⟩ := (htrue_sp rfl).2
           have hrow_closed : row.state = .Closed := by rw [hrow_eq]
-          have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-            unfold TcpLayerTopTimersTickTake.TickRun
+            unfold TcpLayerTickRowForTake.TickRun
             simp only [Or.inl wake, ↓reduceIte]
             exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
           have ht_eq := tick
-          rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
+          rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
           obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
           have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
           obtain ⟨_, _, _, hr'⟩ := hslot'
@@ -374,17 +374,17 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                   off, _, timed⟩ :=
                   TcpLayerTopRowsInvPlusReturns.tick_row_out_return_tw_with_timing_plus
                     present hH rows.2 (fun r' _ _ _ hr' tw' hL _ savedEst => by
-                      have hrunT : TcpLayerTopTimersTickTake.TickRun
+                      have hrunT : TcpLayerTickRowForTake.TickRun
                           mem.coreconvertAsRefSelf_BufferSliceU8Inst
                           mem.coreconvertAsMutSelf_BufferSliceU8Inst
                           mem.coreconvertAsRefSelf_RunsSliceRunInst
                           mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                        unfold TcpLayerTopTimersTickTake.TickRun
+                        unfold TcpLayerTickRowForTake.TickRun
                         simp only [Or.inl wake, ↓reduceIte]
                         exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
                       have hpre := TcpLayerTopRowsInvPlusReturns.runPre_of_slotInv inv four
                       have ht_eq := tick
-                      rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back
+                      rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back
                         mutable hrunT] at ht_eq
                       obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                       have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row)
@@ -402,14 +402,14 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                   have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
                     intro r' hslot'
                     have hrow_st : row.state = .Listen := hr2_listen_st synReceived saved passive
-                    have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
                         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                         mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                      unfold TcpLayerTopTimersTickTake.TickRun
+                      unfold TcpLayerTickRowForTake.TickRun
                       simp only [Or.inl wake, ↓reduceIte]
                       exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
                     have ht_eq := tick
-                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT]
+                    rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT]
                       at ht_eq
                     obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                     obtain ⟨_, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
@@ -431,14 +431,14 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                     intro r' hslot'
                     have hrow_st : row.state = .Closed := hr2_close_st
                       (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive)
-                    have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
                         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                         mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                      unfold TcpLayerTopTimersTickTake.TickRun
+                      unfold TcpLayerTickRowForTake.TickRun
                       simp only [Or.inl wake, ↓reduceIte]
                       exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
                     have ht_eq := tick
-                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
+                    rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
                     obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                     have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
                     obtain ⟨_, _, _, hr'⟩ := hslot'
@@ -455,14 +455,14 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 intro r' hslot'
                 have hrow_st : row.state = .Closed := hr2_close_st
                   (by rintro ⟨same, _⟩; exact synReceived same)
-                have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                     mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                  unfold TcpLayerTopTimersTickTake.TickRun
+                  unfold TcpLayerTickRowForTake.TickRun
                   simp only [Or.inl wake, ↓reduceIte]
                   exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
                 have ht_eq := tick
-                rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
+                rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
                 obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                 have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
                 obtain ⟨_, _, _, hr'⟩ := hslot'

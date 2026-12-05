@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,7 +54,7 @@ theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
       ok (some R, back2))
     (gone : ¬ HasFourTuple row2.state)
     (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv laws (TcpLayerTopTimersTickTake.raiseFlags R { s with rows := back2 (some row2) })
+    RecordsInv laws (TcpLayerTickRowForTake.raiseFlags R { s with rows := back2 (some row2) })
       cs' := by
   obtain ⟨c1, r1⟩ := laws.rows.2.1 s.rows at_ row back hmut R
   obtain ⟨c2, r2⟩ := laws.rows.2.1 (back (some R)) at_ R back2 hmut2 row2
@@ -78,7 +78,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -149,7 +149,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -221,7 +221,7 @@ open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickFrameLog
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickLogParts
 open TcpLayerTopTimersTickReads (extendMany csAppend tickTag)
@@ -312,7 +312,7 @@ open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickFrameLog
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickLogParts
 open TcpLayerTopTimersTickReads (extendMany csAppend tickTag)
@@ -394,7 +394,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -460,7 +460,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -525,7 +525,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickReturnRun
@@ -599,7 +599,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickReturnRun
@@ -672,7 +672,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickLogParts
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame)
@@ -741,7 +741,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -802,7 +802,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
@@ -864,7 +864,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun

@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -544,13 +545,9 @@ theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (now : U64) (b : Bool)
     (h : Tcp.tick_row_for_take mem s idx now = ok (b, s1)) :
     s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by
-  unfold Tcp.tick_row_for_take at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩)
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s idx now b s1).mp h with
+  | vacant => exact ⟨rfl, rfl⟩
+  | live => exact ⟨rfl, rfl⟩
 
 theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
   rcases a with ⟨na, la, ra⟩

@@ -53,7 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,7 +63,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickLogParts
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame)

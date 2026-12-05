@@ -44,7 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,7 +58,7 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed step_now)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopDataGeneralDefs
-open TcpLayerTopTimersTickTake TcpLayerTopTimersTickRelOut
+open TcpLayerTickRowForTake TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRow
 
 set_option autoImplicit false

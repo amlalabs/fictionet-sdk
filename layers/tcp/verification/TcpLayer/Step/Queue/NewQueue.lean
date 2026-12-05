@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -128,13 +129,9 @@ theorem choose_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
 
 theorem tick_row_for_take_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) b s'
     (hq : HostOk lw s) (h : Tcp.tick_row_for_take mem s at' now = ok (b, s')) : HostOk lw s' := by
-  unfold Tcp.tick_row_for_take at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨⟨t, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at' now b s').mp h with
+  | vacant => exact hq
+  | live => exact hq
 
 /-- The row's arrival in a `take_general` run keeps the owed queue well formed. -/
 theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}

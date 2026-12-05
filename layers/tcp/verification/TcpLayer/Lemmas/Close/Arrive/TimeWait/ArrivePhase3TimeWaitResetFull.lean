@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Rel
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +80,7 @@ theorem finish_timeWait_full_reset_queue
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    (tick : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (tick : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ticked)
     (keeps : TwPreserved row ticked (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
@@ -144,7 +144,7 @@ theorem finish_timeWait_full_reset_queue
       rw [farRto] at finite
       exact (Nat.lt_irrefl _ finite).elim
   have stepped :
-      let X := TcpLayerTopTimersTickTake.raiseFlags ticked { started with rows := back (some ticked) }
+      let X := TcpLayerTickRowForTake.raiseFlags ticked { started with rows := back (some ticked) }
       TcpTopRel mem laws config key X (l ++ [event]) (h ++ [.offered b]) ∧
         RowsInv mem laws config key X cs (l ++ [event]) ∧
         NotBeforeInv mem laws X cs (l ++ [event]) ∧ DueInv mem laws X cs (l ++ [event]) := by
@@ -180,10 +180,10 @@ theorem finish_timeWait_full_reset_queue
   have positive : 0 < s.owed_len.val := by
     rw [full, Slice.len_val]
     exact rel.clock_inv.owed_cap_pos
-  have final : (TcpLayerTopTimersTickTake.raiseFlags (M := M) ticked
+  have final : (TcpLayerTickRowForTake.raiseFlags (M := M) ticked
       { started with rows := back (some ticked) } : Tcp M Bf Rn Rw Ow) =
       { s with clock := eff, rows := back (some ticked) } := by
-    simp only [TcpLayerTopTimersTickTake.raiseFlags, started, reports, advice]
+    simp only [TcpLayerTickRowForTake.raiseFlags, started, reports, advice]
   obtain ⟨steppedRel, steppedRows, steppedNb, steppedDue⟩ := stepped
   rw [final] at steppedRel steppedRows steppedNb steppedDue
   -- The records: the row is the TIME-WAIT row ticked with `TwPreserved`, the records `cs` unchanged.

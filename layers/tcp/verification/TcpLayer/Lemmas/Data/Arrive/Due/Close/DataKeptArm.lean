@@ -35,7 +35,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
-open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
+open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 open TcpLayerScoreboard (ok_inj)
 

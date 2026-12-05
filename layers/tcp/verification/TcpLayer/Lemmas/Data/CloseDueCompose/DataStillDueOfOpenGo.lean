@@ -63,7 +63,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,7 +73,7 @@ open TcpLayerTopInv TcpLayerTopTimersChosen
 open TcpLayerStepClock
 open TcpLayerTopAssembly
 open TcpLayerTopCloseArriveUntaken hiding netSwap
-open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
+open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 open TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingLastAck

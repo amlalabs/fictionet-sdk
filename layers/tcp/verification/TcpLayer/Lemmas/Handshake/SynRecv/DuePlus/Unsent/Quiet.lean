@@ -60,7 +60,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent quiet route and calm arrival -/
 

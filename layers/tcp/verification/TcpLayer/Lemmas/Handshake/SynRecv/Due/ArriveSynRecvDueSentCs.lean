@@ -137,7 +137,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.TickRowOutBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 

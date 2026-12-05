@@ -37,7 +37,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Slot
 import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Step.ReturnTwKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,7 +46,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Hit_of_r2Hit idleKept_eq)
@@ -217,7 +217,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_, Or.inr suffix,
       postCs, postReads, postRows, postNb, postDue, sameOther,
       fun hTw => absurd (hfacts.2.2.symm.trans hTw) (fun h0 => by cases h0), timing⟩
-    rw [hfacts.2.2]
+    rw [hfacts.2.2, show row1.incarnation.state = .Closed from hfacts.2.2]
     exact ⟨fun _ => rfl, fun _ => rfl⟩
   · -- the restored TIME-WAIT is kept
     have h1 := hkeep hd

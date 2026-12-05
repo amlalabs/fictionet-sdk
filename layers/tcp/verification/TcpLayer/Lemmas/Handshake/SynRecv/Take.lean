@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -83,30 +84,13 @@ theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
           rows := back (some { row with now := if now > row.now then now else row.now })
           reports_owed := row.reports.pending || s.reports_owed
           advice_owed := row.incarnation.retrans.negative_advice_owed || s.advice_owed }) := by
-  unfold Tcp.tick_row_for_take
-  rw [hmut, bind_ok]
-  have hrch : seq.reached row.incarnation.timers.wake now = ok false := by
-    unfold seq.reached
-    simp only [ok.injEq]
-    by_contra hne
-    apply hwake
-    simp only [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at hne
-    exact hne
-  have hif : (if now > row.now then (ok now : Result U64) else ok row.now) =
-      ok (if now > row.now then now else row.now) := by split <;> rfl
-  have htw' : ((now = seq.FAR) && row.incarnation.tw_at_far) = false := by
-    cases hb : row.incarnation.tw_at_far with
-    | false => simp
-    | true =>
-      simp only [Bool.and_true, decide_eq_false_iff_not]
-      intro heq; exact htw ⟨heq, hb⟩
+  have run := TcpLayerTickRowForTake.tickRun_quiet mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row now hwake htw
+  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row _ back hmut run]
   cases hs : row.incarnation.state with
   | Closed => exact absurd hs hst
-  | _ =>
-    simp only [hs, bind_ok, uncurry_apply_pair, hif, hrch, htw', Bool.false_eq_true, ↓reduceIte,
-      Bool.and_false, Bool.false_and, Bool.true_and]
-    cases hp : row.reports.pending <;> cases ha : row.incarnation.retrans.negative_advice_owed <;>
-      simp
+  | _ => simp only [TcpLayerTickRowForTake.stateClosed, TcpLayerTickRowForTake.raiseFlags, hs]
 
 /-- `arrive_row_with` on a `SYN-RECEIVED` row whose timers are not reached at
 `now`: the row's clock steps to `now`, then `arrive_open_with`. -/

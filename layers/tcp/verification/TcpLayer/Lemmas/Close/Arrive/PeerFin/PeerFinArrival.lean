@@ -78,7 +78,7 @@ open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopDataGeneralDefs
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -43,7 +43,7 @@ open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmList
 open TcpLayerTopHandshakeSynRecvEndNextResumed
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
-open TcpLayerTopTimersTickTake (raiseFlags)
+open TcpLayerTickRowForTake (raiseFlags)
 open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)

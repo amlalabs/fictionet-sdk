@@ -73,7 +73,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 open Aeneas Aeneas.Std Result
@@ -536,7 +536,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       exact ⟨t1, t2, t6, t7⟩)
   obtain ⟨finCount, finRows⟩ := laws.rows.2.1 sMid.rows at_ _ backMid mutMid (resetRow replyRow cm)
   have obs : TcpLayerTopDataGeneralDefs.TcpObsEq mem after
-      (TcpLayerTopTimersTickTake.raiseFlags (resetRow replyRow cm)
+      (TcpLayerTickRowForTake.raiseFlags (resetRow replyRow cm)
         { sMid with rows := backMid (some (resetRow replyRow cm)) }) := by
     refine ⟨?_, ?_, ?_⟩
     · rw [frame]; rfl

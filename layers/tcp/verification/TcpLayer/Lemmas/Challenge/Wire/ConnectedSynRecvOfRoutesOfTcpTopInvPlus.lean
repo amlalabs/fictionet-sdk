@@ -71,7 +71,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopHandshakeSynRecvDispatchProc (SynRecvProcArm)
 open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
 open TcpLayerStepClock (effNow)
-open TcpLayerTopTimersTickTake (TickRun)
+open TcpLayerTickRowForTake (TickRun)
 
 set_option autoImplicit false
 

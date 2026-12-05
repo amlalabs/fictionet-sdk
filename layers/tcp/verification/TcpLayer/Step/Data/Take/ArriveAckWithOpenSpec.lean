@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -509,17 +510,28 @@ theorem tcp_tick_row_for_take_open_spec
     cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => by first | rfl | exact h,
         fun h => by first | rfl | exact absurd h (by decide)⟩
+  have hbool : (if ((row.incarnation.timers.wake <= now1) && (row.incarnation.timers.wake < seq.FAR)) ||
+        ((now1 = seq.FAR) && row.incarnation.tw_at_far) then
+      output.Conn.tick
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with now := now' } now1
+    else ok { row with now := now' }) = ok row1 := by
+    by_cases hw : ((row.incarnation.timers.wake <= now1) && (row.incarnation.timers.wake < seq.FAR)) = true
+    · simp only [hw, Bool.true_or, ↓reduceIte] at hrow1 ⊢; exact hrow1
+    · simp only [hw, Bool.false_eq_true, Bool.false_or, ↓reduceIte] at hrow1 ⊢; exact hrow1
+  have run : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 :=
+    (TcpLayerTickRowForTake.tickRun_iff_bool _ _ _ _ row now1 row1).mpr hbool
   have htr : Tcp.tick_row_for_take mem s at_ now1 = ok (closed, s2) := by
-    rw [hclosed]
+    rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now1 row row1 back hmut_r run]
     subst hs2def hs1def
-    unfold Tcp.tick_row_for_take
-    rw [hmut_r, bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hnow', bind_ok, seq_reached_spec, bind_ok, hrow1, bind_ok]
-    cases hst1 : row1.incarnation.state <;>
-      (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-       cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;>
-         simp only [Bool.false_eq_true, ↓reduceIte, bind_ok])
+    have hc : TcpLayerTickRowForTake.stateClosed row1.incarnation.state = closed := by
+      rw [hclosed]; cases row1.incarnation.state <;> rfl
+    rw [hc]
+    unfold TcpLayerTickRowForTake.raiseFlags
+    cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;> rfl
   have hcl_iff : closed = true ↔ row1.incarnation.state = .Closed := by
     cases hst : row1.incarnation.state <;> simp [closed, hst]
   obtain ⟨h2clk, h2key, h2turn, h2owed, h2olen, h2ost, h2dm, h2da, h2rows, h2rep_m, h2rep_p⟩ := hs2_f
@@ -528,10 +540,7 @@ theorem tcp_tick_row_for_take_open_spec
     by rw [h2rows]; exact hcnt1,
     fun j hj => by rw [h2rows, hread1 j]; simp only [hj, ↓reduceIte],
     by rw [h2rows, hread1 at_]; simp,
-    hpost1, hnow1, hcl_iff, fun hc => hcl_tick (hcl_iff.mp hc), fun _ => ⟨now', rfl, ?_⟩⟩
-  by_cases hw : ((row.incarnation.timers.wake <= now1) && (row.incarnation.timers.wake < seq.FAR)) = true
-  · simp only [hw, Bool.true_or, ↓reduceIte] at hrow1 ⊢; exact hrow1
-  · simp only [hw, Bool.false_eq_true, Bool.false_or, ↓reduceIte] at hrow1 ⊢; exact hrow1
+    hpost1, hnow1, hcl_iff, fun hc => hcl_tick (hcl_iff.mp hc), fun _ => ⟨now', rfl, hbool⟩⟩
 
 theorem arrive_ack_with_open_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

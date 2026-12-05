@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # The open-row take whose tick is a fixed point (`dataStillDue`'s body)
 
@@ -57,7 +57,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines (callTime)
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

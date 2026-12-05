@@ -28,7 +28,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 
@@ -357,23 +357,23 @@ theorem tick_row_for_take_quiet_of_open
     (hrow0 slot).trans hread
   rw [hread0] at hrd
   obtain rfl := ok_inj hrd
-  have hrun : TcpLayerTopTimersTickTake.TickRun
+  have hrun : TcpLayerTickRowForTake.TickRun
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       current eff current := by
-    unfold TcpLayerTopTimersTickTake.TickRun
+    unfold TcpLayerTickRowForTake.TickRun
     have hnot : ¬ ((current.timers.wake.val ≤ eff.val ∧ current.timers.wake.val < seq.FAR.val) ∨
         (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :=
       fun h0 => h0.elim hnotWake hnotFar
     simp only [hnot, ↓reduceIte]
     have hlt : ¬ eff > current.now := by rw [hnow]; exact Nat.lt_irrefl _
     simp only [hlt, ↓reduceIte]
-  have hcl : TcpLayerTopTimersTickTake.stateClosed current.state = false := by
-    cases hst : current.state <;> simp only [TcpLayerTopTimersTickTake.stateClosed]
+  have hcl : TcpLayerTickRowForTake.stateClosed current.state = false := by
+    cases hst : current.state <;> simp only [TcpLayerTickRowForTake.stateClosed]
     exact absurd hst hneClosed
-  have htk := TcpLayerTopTimersTickTake.tick_row_for_take_spec mem after0 slot eff current current back hmut hrun
+  have htk := TcpLayerTickRowForTake.tick_row_for_take_spec mem after0 slot eff current current back hmut hrun
   rw [hcl] at htk
-  refine ⟨TcpLayerTopTimersTickTake.raiseFlags current { after0 with rows := back (some current) },
+  refine ⟨TcpLayerTickRowForTake.raiseFlags current { after0 with rows := back (some current) },
     htk, ?_⟩
   obtain ⟨hcnt, hrow⟩ := laws.rows.2.1 after0.rows slot current back hmut current
   have hrep0 : (current.reports.pending || after0.reports_owed) = after.reports_owed := by

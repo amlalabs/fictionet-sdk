@@ -90,7 +90,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # TcpLayerTopDataArriveDuePlus: the open-data due tick over TcpTopInvPlus -/
 
@@ -114,7 +114,7 @@ open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersRtoRfc
@@ -284,7 +284,7 @@ theorem open_data_due_tick_plus
     unfold TickRun; dsimp only; rw [ite_eq_left (Or.inl hdueClock)]; exact hrun_bumped
   have hclosed_iff_eq : row1.state = .Closed → closed = true := by
     intro hcl1
-    have hcl1' : TcpLayerTopTimersTickTake.stateClosed row1.state = true := by
+    have hcl1' : TcpLayerTickRowForTake.stateClosed row1.state = true := by
       rw [hcl1]; rfl
     have hsel := tick_row_for_take_spec mem clocked at_ clocked.clock row row1 backC hmut hdispatch
     rw [hcl1'] at hsel
@@ -359,7 +359,7 @@ theorem open_data_due_tick_plus
           let afterInc := Inc.appendOwn inc (es.map Ev.entry)
           let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
           let installed : Tcp M Bf Rn Rw Ow :=
-            TcpLayerTopTimersTickTake.raiseFlags row1 { clocked with rows := backC (some row1) }
+            TcpLayerTickRowForTake.raiseFlags row1 { clocked with rows := backC (some row1) }
           obtain ⟨_, backoffRun⟩ :=
             tick_rto_shape mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -399,9 +399,9 @@ theorem open_data_due_tick_plus
           have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
               (toHostLog ((l ++ clockEvents) ++ evs)) records :=
             host_reads_backoff steppedReads hnamed hcs_eq holdTimes hrm0.not_ended hvalidAfter
-          have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
+          have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
             rw [hst1]; rcases open_cases openRow with hs | hs | hs | hs <;>
-              simp [TcpLayerTopTimersTickTake.stateClosed, hs]
+              simp [TcpLayerTickRowForTake.stateClosed, hs]
           have hsel := tick_row_for_take_spec mem clocked at_ clocked.clock row row1 backC hmut hdispatch
           rw [hclF_st] at hsel
           have hpair_tick := ok_inj (htick0.symm.trans hsel)
@@ -559,9 +559,9 @@ theorem open_data_due_tick_plus
                 simp only [List.reverse_reverse] at hrev2
                 exact ⟨hrev2.symm, hrev.1.symm⟩
               obtain ⟨rfl, rfl⟩ := hpre
-              have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
+              have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
                 rw [hstEq]; rcases open_cases openRow with hs | hs | hs | hs <;>
-                  simp [TcpLayerTopTimersTickTake.stateClosed, hs]
+                  simp [TcpLayerTickRowForTake.stateClosed, hs]
               have hsel := tick_row_for_take_spec mem clocked at_ clocked.clock row row1 backC hmut hdispatch
               rw [hclF_st] at hsel
               have hpair_tick := ok_inj (htick0.symm.trans hsel)
@@ -666,9 +666,9 @@ theorem open_data_due_tick_plus
               obtain ⟨keptRel, hatEv, _, hotEv, ⟨cs', reads', rows', nb', due', _, recStep⟩, _, _, hstEq⟩ :=
                 tick_row_held_future_rel_with_last steppedRel steppedReads steppedRows steppedNB steppedDue
                   rfl steppedSlot hmut hheld hdead hntw hrun_bumped
-              have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
+              have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
                 rw [hstEq]; rcases open_cases openRow with hs | hs | hs | hs <;>
-                  simp [TcpLayerTopTimersTickTake.stateClosed, hs]
+                  simp [TcpLayerTickRowForTake.stateClosed, hs]
               have hsel := tick_row_for_take_spec mem clocked at_ clocked.clock row row1 backC hmut hdispatch
               rw [hclF_st] at hsel
               have hpair_tick := ok_inj (htick0.symm.trans hsel)
@@ -769,9 +769,9 @@ theorem open_data_due_tick_plus
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           inv hft rfl hcalm hrun0
-      have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
+      have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
         rw [hstEq]; rcases open_cases openRow with hs | hs | hs | hs <;>
-          simp [TcpLayerTopTimersTickTake.stateClosed, hs]
+          simp [TcpLayerTickRowForTake.stateClosed, hs]
       have hsel := tick_row_for_take_spec mem clocked at_ clocked.clock row row1 backC hmut hdispatch
       rw [hclF_st] at hsel
       have hpair_tick := ok_inj (htick0.symm.trans hsel)

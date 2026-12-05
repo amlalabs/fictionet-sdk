@@ -107,7 +107,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -739,7 +739,7 @@ theorem synSent_due_tick_plus
         let afterInc := Inc.appendOwn inc (es.map Ev.entry)
         let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
         let installed : Tcp M Bf Rn Rw Ow :=
-          TcpLayerTopTimersTickTake.raiseFlags row1 { s0 with rows := back (some row1) }
+          TcpLayerTickRowForTake.raiseFlags row1 { s0 with rows := back (some row1) }
         obtain ⟨backoffValues, backoffRun⟩ :=
           tick_rto_shape
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -780,18 +780,19 @@ theorem synSent_due_tick_plus
         have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records :=
           host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended validAfter
-        have hactual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        have hactual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock row1 := by
-          simp only [TcpLayerTopTimersTickTake.TickRun, show (row.timers.wake.val ≤ s0.clock.val ∧
+          simp only [TcpLayerTickRowForTake.TickRun, show (row.timers.wake.val ≤ s0.clock.val ∧
             row.timers.wake.val < seq.FAR.val) ∨ (s0.clock = seq.FAR ∧ row.incarnation.tw_at_far = true)
             from Or.inl ⟨hwake.1, hwake.2⟩, ↓reduceIte]
           exact hrun_bumped
-        have hliveResult : TcpLayerTopTimersTickTake.stateClosed row.state = false := by
+        have hliveResult : TcpLayerTickRowForTake.stateClosed row.state = false := by
           rw [hss]; rfl
         have hselectedTick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (false, installed) := by
-          rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s0 slot s0.clock row row1 back
-            hmut hactual, hstate]
+          rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s0 slot s0.clock row row1 back
+            hmut hactual,
+            show row1.incarnation.state = _ from hstate]
           simp only [Bool.false_eq_true, ↓reduceIte, hliveResult, installed]
         obtain ⟨hcl_eq, hinsta_eq⟩ := Prod.mk.inj (ok_inj (htick.symm.trans hselectedTick))
         subst hcl_eq; subst hinsta_eq

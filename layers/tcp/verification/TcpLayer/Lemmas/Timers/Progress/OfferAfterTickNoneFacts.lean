@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.Wake
 
 open Aeneas Aeneas.Std Result
@@ -547,17 +547,17 @@ theorem offer_after_tick_of_row_tick
     (next : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows at_ =
       ok (some planned, planBack)) :
     Tcp.offer_after_tick mem s at_ (TcpLayerStepClock.clockAt now) eff = offerTail mem ticked at_ (TcpLayerStepClock.clockAt now) planned planBack := by
-  have bumped : TcpLayerTopTimersTickTake.TickRun
+  have bumped : TcpLayerTickRowForTake.TickRun
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row eff row1 := by
-    unfold TcpLayerTopTimersTickTake.TickRun
+    unfold TcpLayerTickRowForTake.TickRun
     rw [ite_eq_left wake]
     exact (TcpLayerTopTimersTickHost.output_tick_bumped
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row eff).trans run
-  have taken := TcpLayerTopTimersTickTake.tick_row_for_take_spec
+  have taken := TcpLayerTickRowForTake.tick_row_for_take_spec
     mem { s with clock := eff } at_ eff row row1 back read bumped
   rw [tickedRun] at taken
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj taken)

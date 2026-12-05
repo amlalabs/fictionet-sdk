@@ -35,7 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,7 +144,7 @@ section TimeWait
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-open TcpLayerTopTimersTickTake (TickRun raiseFlags stateClosed tick_row_for_take_spec)
+open TcpLayerTickRowForTake (TickRun raiseFlags stateClosed tick_row_for_take_spec)
 open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_clock_update
   offer_of_active_wake offer_tail_not_owed_records)
 

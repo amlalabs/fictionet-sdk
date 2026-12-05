@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Reached
 import Pool
 import RttProofs
 import TcpProtoSpec
@@ -391,12 +392,6 @@ theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
     conn.ReopenState.has_saved reopen = ok reopen.saved.isSome := by
   unfold conn.ReopenState.has_saved
   cases reopen.saved <;> rfl
-
-theorem seq_reached_eq (a now : U64) :
-    seq.reached a now = ok (decide (a.val ≤ now.val ∧ a.val < seq.FAR.val)) := by
-  unfold seq.reached
-  by_cases h1 : a.val ≤ now.val <;> by_cases h2 : a.val < seq.FAR.val <;>
-    simp [h1, h2, UScalar.le_equiv, UScalar.lt_equiv]
 
 theorem time_wait_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

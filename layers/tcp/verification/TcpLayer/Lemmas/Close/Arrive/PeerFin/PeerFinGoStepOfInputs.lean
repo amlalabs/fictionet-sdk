@@ -59,7 +59,7 @@ open TcpLayerTopCloseArriveClosingGo
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

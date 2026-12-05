@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,10 +61,10 @@ theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (gone : ¬ HasFourTuple row1.state)
     (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv laws (TcpLayerTopTimersTickTake.raiseFlags row1 { s with rows := back (some row1) })
+    RecordsInv laws (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) })
       cs' := by
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s
-      (TcpLayerTopTimersTickTake.raiseFlags row1 { s with rows := back (some row1) }) at_ row1 :=
+      (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) }) at_ row1 :=
     TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) hmut
   exact recordsInv_gone hold hup.count hup.other hslot hup.at_row gone off
 
@@ -100,7 +100,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickRelOut
@@ -160,7 +160,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersCloseRfc
@@ -221,7 +221,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickTake
+open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun

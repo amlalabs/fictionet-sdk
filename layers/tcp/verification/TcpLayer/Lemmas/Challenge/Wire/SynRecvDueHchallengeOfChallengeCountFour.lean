@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,7 +45,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopHandshakeSynRecvDispatchProc (SynRecvProcArm)
 open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
 open TcpLayerStepClock (effNow)
-open TcpLayerTopTimersTickTake (TickRun)
+open TcpLayerTickRowForTake (TickRun)
 
 set_option autoImplicit false
 

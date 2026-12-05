@@ -44,7 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # A SYN-RECEIVED row reopened from TIME-WAIT back to TIME-WAIT: the arrival's obligation
 
@@ -71,7 +71,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvArmListenTimes
 open TcpLayerTopHandshakeSynRecvEndNextResumed
 open TcpLayerTopTimersTickFrame (SlotUpdate rel_of_slot_update_with_records slotInv_host)
-open TcpLayerTopTimersTickTake (raiseFlags)
+open TcpLayerTickRowForTake (raiseFlags)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

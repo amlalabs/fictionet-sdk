@@ -33,7 +33,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
-open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot
+open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 
 set_option autoImplicit false

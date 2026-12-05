@@ -42,7 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the calm row tick -/
@@ -297,15 +297,15 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rcases hdue with hw | htw
     · exact hw
     · exact absurd htw hcalm.1
-  have hrunT : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-    unfold TcpLayerTopTimersTickTake.TickRun
+    unfold TcpLayerTickRowForTake.TickRun
     simp only [hwake, true_or, ↓reduceIte]
     exact hrun0
   obtain ⟨hst, hreop, hrowNow, hrec_tr⟩ := rowRecords_tick_calm hsi_now hft hcalm hrun0
   have htick' := htick
-  rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick'
+  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick'
   obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj htick')
   have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut'
   refine TcpLayerTopRowsInvPlusSteps.tick_row_out_calm_with_records_plus H rows.2 hslot ?_
@@ -313,7 +313,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨_, _, _, hr'⟩ := hslot'
   rw [← hs'_eq] at hr'
   have hat1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-      (TcpLayerTopTimersTickTake.raiseFlags row1 { s with rows := back (some row1) }).rows at_ =
+      (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) }).rows at_ =
       ok (some row1) := hup.at_row
   obtain rfl := Option.some.inj (ok_inj (hat1.symm.trans hr'))
   obtain ⟨_, _, hgen, _⟩ := TcpLayerTopTimersTickCalm.slotInv_tick_calm

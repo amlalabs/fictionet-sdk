@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Out.TickRowOutReturnTwWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Slot
-import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,7 +42,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopTimersTickTake (raiseFlags)
+open TcpLayerTickRowForTake (raiseFlags)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Fresh)
@@ -171,10 +171,10 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
           OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   obtain ⟨es, rel, atNow, own, gen, ends, state, slot', closedState, suffix, cs', reads, rows,
     notBefore, due, off, last, timing⟩ := H
-  have hrun' : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrun' : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-    unfold TcpLayerTopTimersTickTake.TickRun
+    unfold TcpLayerTickRowForTake.TickRun
     simp only [hdue.1.wake_due]
     exact hrun
   have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
@@ -328,10 +328,10 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
           OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   obtain ⟨es, rel, atNow, own, gen, ends, listen, row', slot', closedState, kept, suffix, cs',
     reads, rows, notBefore, due, off, timing⟩ := H
-  have hrun' : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrun' : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-    unfold TcpLayerTopTimersTickTake.TickRun
+    unfold TcpLayerTickRowForTake.TickRun
     simp only [hdue.1.wake_due]
     exact hrun
   have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
