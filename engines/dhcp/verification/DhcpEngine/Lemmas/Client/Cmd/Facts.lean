@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Cmd.Code
 import DhcpEngine.Effect.Client.OutputRoom
 
@@ -36,19 +37,9 @@ def SendsOk (config : ClientConfig) (vals : Slice U8) : Prop :=
 theorem sound_known (config : ClientConfig) (out : Usize) (h : sound config out = ok true) :
     ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
   intro a ha
-  unfold sound at h
-  rw [ha] at h
-  obtain ⟨⟨o, known⟩, hm, h⟩ := bind_eq_ok _ _ _ h
-  dsimp only at hm h
-  rw [DhcpEngineValues.host_address_spec, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hm
-  obtain ⟨-, rfl⟩ := hm
-  obtain ⟨b, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b1, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b2, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b3, -, h⟩ := bind_eq_ok _ _ _ h
-  simp only [Result.ok.injEq, Bool.and_eq_true] at h
-  exact h.1.1.1.1.1.1.1.2
+  have hk := ((DhcpEffect.sound_true_iff config out).mp h).known a ha
+  rw [DhcpEngineValues.host_address_spec] at hk
+  exact DhcpEffect.ok_inj hk
 
 /-- `Client.output_room` answered true: the queue has room for six more. -/
 theorem room_of_ok (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))

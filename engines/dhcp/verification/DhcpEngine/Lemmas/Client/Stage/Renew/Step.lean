@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Stage.Renew.Code
 import DhcpEngine.Effect.Client.FireTimer
 
@@ -107,22 +108,9 @@ server. -/
 theorem known_host (config : ClientConfig) (out : Usize) (h : sound config out = ok true) :
     ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
   intro a ha
-  unfold sound at h
-  obtain ⟨⟨o, known⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-  rw [ha] at h1
-  obtain ⟨k1, hk1, h1⟩ := bind_eq_ok _ _ _ h1
-  rw [DhcpEngineValues.host_address_spec] at hk1
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h1)
-  obtain rfl := ok_inj hk1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b1, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b2, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b3, -, h⟩ := bind_eq_ok _ _ _ h
-  have h' := ok_inj h
-  simp only [Bool.and_eq_true] at h'
-  exact h'.1.1.1.1.1.1.1.2
+  have hk := ((DhcpEffect.sound_true_iff config out).mp h).known a ha
+  rw [DhcpEngineValues.host_address_spec] at hk
+  exact DhcpEffect.ok_inj hk
 
 /-- A host address is not the limited broadcast address. -/
 theorem host_ne_broadcast (a : U32) (h : Dhcp.hostAddress (ofU32 a) = true) : a ≠ BROADCAST := by

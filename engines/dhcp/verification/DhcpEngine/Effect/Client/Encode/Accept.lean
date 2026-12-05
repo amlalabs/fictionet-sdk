@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Effect.Client.Encode.Parts
 
 /-! # What `Client::new` checks of a configuration
@@ -248,38 +249,8 @@ structure Accepted (cfg : ClientConfig) (vals : List U8) : Prop where
 /-- `sound` returning `true`. -/
 theorem sound_true (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok true) :
     identity_sound cfg = ok true ∧ sends_fit cfg = ok true ∧ 576 ≤ cfg.maximum_size.val := by
-  obtain ⟨b, hb, -⟩ := DhcpEngineSend.identity_sound_spec cfg
-  obtain ⟨b1, hb1, -⟩ := sends_fit_spec cfg
-  obtain ⟨b2, hb2, -⟩ := DhcpEngineSend.fresh_identifiers_spec cfg.transaction_identifiers
-  obtain ⟨b3, hb3, -⟩ := DhcpEngineSend.lease_request_sound_spec cfg.requested_lease
-  unfold sound at h
-  obtain ⟨known, h⟩ : ∃ known : Bool, (do
-      let b ← identity_sound cfg
-      let b1 ← sends_fit cfg
-      let b2 ← fresh_identifiers cfg.transaction_identifiers
-      let i ← LIMIT
-      let b3 ← lease_request_sound cfg.requested_lease
-      ok ((((((((b && known) && b1) && (cfg.maximum_size >= 576#u16)) &&
-        (cfg.request_attempts != 0#u64)) && b2) && (cfg.collect_milliseconds <= i)) && b3) &&
-        (out >= 6#usize)) : Result Bool) = ok true := by
-    split at h
-    · rename_i heq
-      have hcfg : ({ cfg with known_server := none } : ClientConfig) = cfg := by
-        cases cfg; simp only at heq; subst heq; rfl
-      rw [bind_ok₂, hcfg] at h
-      exact ⟨true, h⟩
-    · rename_i s heq
-      rw [DhcpEngineValues.host_address_spec s, bind_ok, bind_ok₂] at h
-      have hcfg : ({ cfg with known_server := cfg.known_server } : ClientConfig) = cfg := rfl
-      rw [hcfg] at h
-      exact ⟨_, h⟩
-  rw [hb, bind_ok, hb1, bind_ok, hb2, bind_ok, DhcpEngineClient.limit_eq, bind_ok, hb3,
-    bind_ok] at h
-  simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hb', -⟩, hb1'⟩, hmax⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
-  refine ⟨by rw [hb]; simp [hb'], by rw [hb1]; simp [hb1'], ?_⟩
-  have := (UScalar.le_equiv _ _).1 hmax
-  simpa using this
+  have t := (DhcpEffect.sound_true_iff cfg out).mp h
+  exact ⟨t.identity, t.sends, t.maximum_size⟩
 
 /-- `values_sound` returning `true`. -/
 theorem values_sound_true (cfg : ClientConfig) (values : Slice U8)

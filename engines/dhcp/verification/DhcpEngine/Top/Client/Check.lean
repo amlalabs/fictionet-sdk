@@ -1,3 +1,6 @@
+import DhcpEngine.Effect.Client.Layout
+import DhcpEngine.Effect.Client.New
+import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Top.Client.Rfc
 import DhcpEngine.Top.Check
 
@@ -21,10 +24,12 @@ theorem sound_ok : sound sampleConfig 8#usize = ok true := by
   have e2 : b2 = true := hb2i.2 (Or.inl rfl)
   have e3 : b3 = true := hb3i.2 (fun n h => by cases h)
   subst e0 e1 e2 e3
-  unfold sound
-  have hcfg : ({ sampleConfig with known_server := none } : ClientConfig) = sampleConfig := rfl
-  simp only [sampleConfig, DhcpBuild.clientConfig] at hb hb1 hb2 hb3 ⊢
-  simp [hb, hb1, hb2, hb3, DhcpEngineClient.limit_eq]
+  refine (DhcpEffect.sound_true_iff sampleConfig 8#usize).mpr
+    { known := fun s h => by simp [sampleConfig] at h
+      identity := hb, sends := hb1, maximum_size := by simp [sampleConfig]
+      attempts := by simp [sampleConfig], fresh := hb2
+      collect := ⟨_, DhcpEngineClient.limit_eq, by simp [sampleConfig]⟩
+      lease := hb3, out := by simp }
 
 
 theorem okOf {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
@@ -154,7 +159,8 @@ theorem big_len : Slice.len bigScratch = 65507#usize := by
   rw [big_val, List.length_replicate]
   rfl
 
-theorem layout_ok : layout sampleConfig = ok (DhcpBuild.layout dhcp.MAX_MESSAGE) := rfl
+theorem layout_ok : layout sampleConfig = ok (DhcpBuild.layout dhcp.MAX_MESSAGE) :=
+  DhcpEffect.layout_eq sampleConfig
 
 /-- `Client::new` accepts `sampleConfig` on `bigArenas`. -/
 theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span)
@@ -171,16 +177,13 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
   have hmax := DhcpClientEncode.max_message_val
   have hlt : ¬ (Slice.len bigScratch < dhcp.MAX_MESSAGE) := by
     rw [big_len]; scalar_tac
-  unfold Client.new
-  have h4 : ¬ ((4#usize : Usize) = 0#usize) := by decide
-  simp only [h4, ↓reduceIte, sound_ok, bind_ok, bigArenas, DhcpBuild.arenas]
-  simp only [sampleMemory, fallback_ok, spans_ok, values_ok, layout_ok, DhcpBuild.layout, bind_ok, ↓reduceIte, hlt,
-    catalog_rows, fallback_row_empty, first_mask_empty, len_empty, hq]
-  simp only [sampleMemory] at ha
   have hh : sampleConfig.host = HostContext.STANDARD := rfl
+  have hrows : catalog_rows (emptySlice Parameter) sampleConfig.host = ok r := by
+    rw [hh]; exact hr
   obtain ⟨i3, hi⟩ : ∃ i3, dhcp.Index.new = ok i3 := ⟨_, rfl⟩
-  rw [hh, hr, bind_ok, ha, bind_ok, hi, bind_ok]
-  exact ⟨_, rfl⟩
+  exact ⟨_, (DhcpEffect.new_effect sliceAsRef sliceClone sampleMemory sampleConfig bigArenas
+    _).mpr (.made (by decide) sound_ok rfl fallback_ok rfl rfl spans_ok values_ok layout_ok rfl
+      hlt hrows (fallback_row_empty 28#u8) first_mask_empty ha hq hi)⟩
 
 /-- Clones of `sliceClone` hold the same octets. -/
 theorem clone_law : ∀ b b', core.clone.Clone.clone sliceClone b = ok b' →

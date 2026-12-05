@@ -1,3 +1,5 @@
+import DhcpEngine.Effect.Client.Layout
+import DhcpEngine.Effect.Client.New
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Run.Step
 import DhcpEngine.Lemmas.Client.Random
@@ -356,64 +358,24 @@ theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
     (c0 : Client B M V D W S OFFERS OUT)
     (h : Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0)) :
     NewSpec inst config arenas c0 := by
-  unfold Client.new at h
-  split at h
-  · simp [Result.ok.injEq] at h
-  rename_i hoff
+  cases (DhcpEffect.new_effect asRef cl inst config arenas (some c0)).mp h with
+  | @made defaults values vendors need scratch host_rows row fm a q i3
+      h0 hb hd hb1 hs hs1 hb2 hb3 hneed hs2 hlt hrows hi1 hfm ha hq hi3 =>
   have hpos : 0 < OFFERS.val := by
-    have : OFFERS.val ≠ 0 := fun h0 => hoff (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+    have : OFFERS.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
     omega
-  obtain ⟨b, hb, h⟩ := bind_eq_ok _ _ _ h
-  cases b with
-  | false => simp [Result.ok.injEq] at h
-  | true =>
-  rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-  obtain ⟨defaults, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b1, -, h⟩ := bind_eq_ok _ _ _ h
-  cases b1 with
-  | false => simp [Result.ok.injEq] at h
-  | true =>
-  rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-  obtain ⟨s, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨s1, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b2, -, h⟩ := bind_eq_ok _ _ _ h
-  cases b2 with
-  | false => simp [Result.ok.injEq] at h
-  | true =>
-  rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-  obtain ⟨b3, -, h⟩ := bind_eq_ok _ _ _ h
-  cases b3 with
-  | false => simp [Result.ok.injEq] at h
-  | true =>
-  rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-  obtain ⟨need, hneed, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨s2, hs2, h⟩ := bind_eq_ok _ _ _ h
-  by_cases hlt : s2.len < need.scratch_bytes
-  · simp [hlt, Result.ok.injEq] at h
-  simp only [hlt, ↓reduceIte] at h
   have hroom : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref arenas.scratch = ok sc →
       65507 ≤ sc.val.length := by
     intro sc hsc
     rw [hs2, Result.ok.injEq] at hsc
     subst hsc
-    unfold layout at hneed
-    rw [Result.ok.injEq] at hneed
+    rw [DhcpEffect.layout_eq, Result.ok.injEq] at hneed
     subst hneed
-    have h1 : ¬ (s2.len.val < fictionet_proto_dhcp.dhcp.MAX_MESSAGE.val) :=
+    have h1 : ¬ (Slice.len scratch).val < fictionet_proto_dhcp.dhcp.MAX_MESSAGE.val :=
       fun h' => hlt ((UScalar.lt_equiv _ _).2 h')
-    have h2 : fictionet_proto_dhcp.dhcp.MAX_MESSAGE.val = 65507 := by
-      simp [fictionet_proto_dhcp.dhcp.MAX_MESSAGE]
-    rw [Slice.len_val] at h1
-    have h3 : s2.length = s2.val.length := rfl
+    rw [Slice.len_val, DhcpClientEncode.max_message_val] at h1
+    have h3 : scratch.length = scratch.val.length := rfl
     omega
-  obtain ⟨host_rows, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i1, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨fallback_mask, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨a, -, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨q, hq, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i3, -, h⟩ := bind_eq_ok _ _ _ h
-  simp only [Result.ok.injEq, Option.some.injEq] at h
-  subst h
   obtain ⟨q', hq', hholds⟩ := QueueProofs.new_spec (Output B) OUT
   rw [hq'] at hq
   rw [Result.ok.injEq] at hq; subst hq
@@ -439,7 +401,6 @@ theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
     request_at := rfl
     scratch_room := hroom
   }
-
 
 /-- A queue that holds nothing has no items. -/
 theorem itemsOf_empty {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)

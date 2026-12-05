@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Stage.One
 import DhcpEngine.Effect.Client.OutputRoom
 import DhcpEngine.Lemmas.Client.Encode.Send
@@ -54,23 +55,9 @@ address (RFC 2131 §4.4.4). -/
 theorem known_host (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok true) :
     ∀ a, cfg.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
   intro a ha
-  unfold sound at h
-  obtain ⟨⟨o, known⟩, hk, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  rw [ha] at hk
-  obtain ⟨k1, hk1, hk⟩ := DhcpClientView.bind_eq_ok _ _ _ hk
-  rw [DhcpEngineValues.host_address_spec, Result.ok.injEq] at hk1
-  rw [Result.ok.injEq, Prod.mk.injEq] at hk
-  obtain ⟨-, rfl⟩ := hk
-  subst hk1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨b1, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨b2, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨i, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨b3, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  rw [Result.ok.injEq] at h
-  simp only [Bool.and_eq_true] at h
-  exact h.1.1.1.1.1.1.1.2
+  have hk := ((DhcpEffect.sound_true_iff cfg out).mp h).known a ha
+  rw [DhcpEngineValues.host_address_spec] at hk
+  exact DhcpEffect.ok_inj hk
 
 /-- The limited broadcast address is no host address. -/
 theorem broadcast_not_host : Dhcp.hostAddress Dhcp.limitedBroadcast = false := by decide

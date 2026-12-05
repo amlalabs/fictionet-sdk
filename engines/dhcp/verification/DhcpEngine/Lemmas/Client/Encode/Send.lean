@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.New
 import DhcpEngine.Effect.Client.Encode.Conform
 import DhcpEngine.Lemmas.Client.View
 
@@ -229,42 +230,9 @@ theorem new_accepted {OFFERS OUT : Usize}
     (h : Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0)) :
     ∃ vals, inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref arenas.values = ok vals ∧
       Accepted config vals.val ∧ c0.config = config ∧ c0.arenas = arenas := by
-  unfold Client.new at h
-  by_cases h0 : OFFERS = 0#usize
-  · simp [h0] at h
-  simp only [h0, ↓reduceIte] at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok h
-  cases b
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨defaults, -, h⟩ := bind_eq_ok h
-  obtain ⟨b1, -, h⟩ := bind_eq_ok h
-  cases b1
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨s, hs, h⟩ := bind_eq_ok h
-  obtain ⟨s1, -, h⟩ := bind_eq_ok h
-  obtain ⟨b2, hb2, h⟩ := bind_eq_ok h
-  cases b2
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨b3, hb3, h⟩ := bind_eq_ok h
-  cases b3
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨need, -, h⟩ := bind_eq_ok h
-  obtain ⟨s2, -, h⟩ := bind_eq_ok h
-  split at h
-  · simp at h
-  obtain ⟨hr, -, h⟩ := bind_eq_ok h
-  obtain ⟨i1, -, h⟩ := bind_eq_ok h
-  obtain ⟨fm, -, h⟩ := bind_eq_ok h
-  obtain ⟨a, -, h⟩ := bind_eq_ok h
-  obtain ⟨q, -, h⟩ := bind_eq_ok h
-  obtain ⟨i3, -, h⟩ := bind_eq_ok h
-  simp only [Result.ok.injEq, Option.some.injEq] at h
-  subst h
-  exact ⟨s, hs, accepted_of_checks config OUT s defaults s1 hb hb2 hb3, ⟨rfl, rfl⟩⟩
+  cases (DhcpEffect.new_effect asRef cl inst config arenas (some c0)).mp h with
+  | made h0 hb hd hb1 hs hs1 hb2 hb3 hneed hs2 hlt hrows hi1 hfm ha hq hi3 =>
+    exact ⟨_, hs, accepted_of_checks config OUT _ _ _ hb hb2 hb3, ⟨rfl, rfl⟩⟩
 /-- Option 61 of a send's spec message is the configured client identifier
 (RFC 2132 section 9.14), as the spec state reads it. -/
 theorem sendToMessage_clientId (cfg : ClientConfig) (vals : List U8) (s : Send) :
