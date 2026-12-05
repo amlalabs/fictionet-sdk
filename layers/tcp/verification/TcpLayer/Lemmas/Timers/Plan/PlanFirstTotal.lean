@@ -279,16 +279,16 @@ section PullFacts
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 private theorem pull_report_loop_nothing_no_pending
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (t : Rw) (b : Bool) (count at_ : Usize) (t' : Rw) (b' : Bool),
       count.val - at_.val ≤ fuel →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok count →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok count →
       (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →
         row.reports.pending = true → rowPendingReports row ≠ []) →
       Tcp.pull_report_loop mem t b count at_ = ok (.Nothing, t', b') →
       ∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →
         row.reports.pending = false := by
   intro fuel
   induction fuel with
@@ -305,9 +305,9 @@ private theorem pull_report_loop_nothing_no_pending
     rw [hmut0, bind_ok] at hloop; simp only [uncurry_apply_pair] at hloop
     have hback_same : ∀ (t1 : Rw),
         (t1 = back0 o0) →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 = ok count ∧
-        ∀ k, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 k =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row t k := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t1 = ok count ∧
+        ∀ k, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 k =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t k := by
       intro t1 ht1
       subst ht1
       cases o0 with

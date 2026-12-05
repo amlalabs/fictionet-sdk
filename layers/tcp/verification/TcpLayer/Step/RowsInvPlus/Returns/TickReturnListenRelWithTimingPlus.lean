@@ -74,7 +74,7 @@ theorem return_tw_keep_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H : (TcpTopRel mem laws config key
         (raiseFlags (twOf rowI saved mask)
           { s with rows := back (some (twOf rowI saved mask)) })
@@ -121,7 +121,7 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -291,7 +291,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst

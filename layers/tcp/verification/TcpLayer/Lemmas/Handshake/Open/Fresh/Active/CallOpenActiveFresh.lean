@@ -64,7 +64,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
-    (hgen : row.generation ≠ core.num.U64.MAX)
+    (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
@@ -73,23 +73,25 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    ∃ (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s_in.rows at_ = ok (some row, back) ∧
+    ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
+      s_in.generation + 1#u64 = ok g ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s_in.rows at_ = ok (some row, back) ∧
       user.Conn.open_active
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row ends eff = ok (.Ok (), row') ∧
+        row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
       TcpTopRel mem laws config key
-        { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) }
+        { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }),
+                    generation := g }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
+               .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
-  obtain ⟨result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
+  obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href ts_off hts_sync
-  exact ⟨result, back, event, facts⟩
+  exact ⟨g, result, back, event, facts⟩
 
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
@@ -105,7 +107,7 @@ theorem call_open_active_fresh
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net)) (hslot : SlotSome mem s row c)
     (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
-    (hgen : c.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
+    (hgen : s.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s row
       { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal c
@@ -116,7 +118,7 @@ theorem call_open_active_fresh
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  have ho : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c) := by
+  have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := by
     obtain ⟨_, _, _, read⟩ := hslot
     exact read
   obtain ⟨reuse, hreus, reuse_iff⟩ := row_reusable_spec laws s row
@@ -133,23 +135,23 @@ theorem call_open_active_fresh
     simpa [Tcp.owed_matches_ends, s1] using howed
   have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
     rw [← show c.incarnation.state = .Closed from hcl]
-  obtain ⟨s_fl, hfl, heq_fl⟩ := flush_row_reset_none_spec laws.rows s1 row (Or.inr ⟨c, ho, hrst⟩)
+  obtain ⟨s_fl, hfl, heq_fl, -⟩ := flush_row_reset_none_spec laws.rows s1 row (Or.inr ⟨c, ho, hrst⟩)
   obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
   have hts_sync :
       ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
     have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans hRel.clock_inv.key_eq
     rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp net data c
-    hRel heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
+  obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp
+    net data c hRel heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row''), generation := g }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Named { row := row, generation := row''.generation }, []), s'') :=
+      ok ((.Named { row := row, generation := g }, []), s'') :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
+      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
       rw [hs1]
       unfold Tcp.host_open_active
       rw [hnet, bind_ok]; dsimp only
@@ -161,7 +163,7 @@ theorem call_open_active_fresh
       rw [hc_cl_eq, href, bind_ok]; dsimp only
       rw [hreus1, bind_ok]; simp only [↓reduceIte]
       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hfl, bind_ok, hts_off, bind_ok, hmut, bind_ok]
+      rw [hfl, bind_ok, hts_off, bind_ok, hg, bind_ok, hmut, bind_ok]
       simp only [uncurry_apply_pair]
       rw [hoa, bind_ok]
       simp only [bind_ok, uncurry_apply_pair]
@@ -171,7 +173,7 @@ theorem call_open_active_fresh
     change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
   have hlat' : r.latest (l ++ [ev]) = t := latest_append_eq_clock l ev now hev_t
   have hOT : OnTime r l [ev] t t := hforward
-  exact ⟨(.Named { row := row, generation := row''.generation }, []), s'', [ev], hcall, hRel'', hAt, hOT⟩
+  exact ⟨(.Named { row := row, generation := g }, []), s'', [ev], hcall, hRel'', hAt, hOT⟩
 
 #print axioms call_open_active_fresh
 

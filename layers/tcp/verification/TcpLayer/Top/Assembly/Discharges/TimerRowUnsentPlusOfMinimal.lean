@@ -138,10 +138,10 @@ theorem timer_row_unsent_plus_of_minimal :
   have hrow0_eq : row0 = row := Option.some.inj (ok_inj (hr0_at.symm.trans hr_at))
   subst row0
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ : ∃ t : Rw,
-      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
       Tcp.unsent_chosen mem s' now = Tcp.unsent_chosen mem { s' with rows := t } now :=
     ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
@@ -167,7 +167,7 @@ theorem timer_row_unsent_plus_of_minimal :
     rw [h1]; omega
   obtain ⟨next_turn, hnext_turn, _⟩ :=
     ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) hat_add)
-  have hcnt_t_back : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
+  have hcnt_t_back : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) =
       ok cnt := hcnt_back.trans (ht_cnt.trans hcnt)
   let turn' : Usize := if next_turn < cnt then next_turn else 0#usize
   let s'' : Tcp M Bf Rn Rw Ow :=
@@ -187,24 +187,24 @@ theorem timer_row_unsent_plus_of_minimal :
     simp only [hrows_ref, hmut, bind_ok, uncurry_apply_pair, hbuilt_ref, heff_ref, heff_eq,
       TcpLayerTopTimersBurst.rowAtClock_result_same hrow_now0, hsent]
     simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, bind_ok]
-    have countBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+    have countBack : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         (back (some (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))) = ok cnt := hcnt_t_back
     rw [countBack, bind_ok]
     dsimp only [s_ref, s'', turn']
     split <;> rfl
-  have hr''_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row')) at_ = ok (some row')
+  have hr''_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ = ok (some row') := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row')) at_ = ok (some row')
     rw [hread_back at_]; simp
   have hslot'' : SlotSome mem s'' at_ row' := ⟨cnt, hcnt_t_back, hat_lt, hr''_at⟩
-  have hcnt_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows :=
+  have hcnt_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows :=
     hcnt_t_back.trans hcnt.symm
-  have hother_eq : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j := by
+  have hother_eq : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j := by
     intro j hj
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row')) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row')) j = _
     rw [hread_back j]; simp [hj, ht_row j]
-  have hs''_turn : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n →
+  have hs''_turn : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
       0 < n.val → s''.turn.val < n.val := by
     intro n hn hpos
     rw [hcnt_t_back] at hn; obtain rfl := ok_inj hn

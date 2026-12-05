@@ -158,7 +158,7 @@ theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .CloseWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -253,11 +253,11 @@ private theorem take_general_open_takeOut
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
       TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row0 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some final)) =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some final)) i = ok (some final) ∧
-        (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some final)) j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some final)) =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some final)) i = ok (some final) ∧
+        (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some final)) j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)) := by
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have hite : (if now1 > row.now then now1 else row.now) = now1 := step_now hle
   obtain ⟨n, hcount, hi, hrow⟩ := hslot
@@ -276,8 +276,8 @@ private theorem take_general_open_takeOut
       (open_data_state_ne hst).1
     rw [hite] at e
     exact e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row0) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row0) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -311,7 +311,7 @@ private theorem take_general_open_takeOut
   obtain ⟨ecount2, eread2⟩ := laws.rows.2.1 s2.rows i row0 back2 emut2 final
   refine ⟨ecount2.trans ecount, by rw [eread2]; simp, fun j hj => ?_⟩
   rw [eread2]; simp only [hj, ↓reduceIte]
-  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
+  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
   rw [eread]; simp only [hj, ↓reduceIte]
 
 /-- The selected open data row (`Established`, `FinWait1`, `FinWait2`, or `CloseWait`),
@@ -347,11 +347,11 @@ theorem take_general_open_ticked
           rows := rows_final
           reports_owed := final.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨back, back2, ends, present, ecr, hout, hrows⟩ :=
     take_general_open_takeOut mem laws s net bytes sy ce now now1 hdec hseg hign hfind hslot hst
       hclk hle hwake htw
@@ -403,11 +403,11 @@ theorem take_general_open_ticked_closed
           rows := rows_final
           reports_owed := final.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨back, back2, ends, present, ecr, hout, hrows⟩ :=
     take_general_open_takeOut mem laws s net bytes sy ce now now1 hdec hseg hign hfind hslot hst
       hclk hle hwake htw
@@ -459,13 +459,21 @@ theorem bumped_rel_open
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 sC.rows i row back emut row0
   let s1 : Tcp M Bf Rn Rw Ow := { sC with rows := back (some row0) }
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem sC s1 i row0 :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
-      fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
-        rw [eread]; simp only [hj, ↓reduceIte],
-      by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
-        rw [eread]; simp⟩
+    { clock := rfl
+      owed := rfl
+      owed_start := rfl
+      owed_len := rfl
+      key_eq := rfl
+      turn := rfl
+      deferred_mask := rfl
+      deferred_at := rfl
+      count := ecount
+      other := fun j hj => by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
+        rw [eread]; simp only [hj, ↓reduceIte]
+      at_row := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
+        rw [eread]; simp }
   have hle : row.now.val ≤ (arrivalClock s now).val := by
     rw [arrivalClock_val]
     exact Nat.le_trans (rel.clock_inv.row_now_le i row hslot) (Nat.le_max_right _ _)
@@ -737,11 +745,11 @@ def PeerFinGoStep : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     Nonempty (PeerFinProcessed mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc bts arv m)
 

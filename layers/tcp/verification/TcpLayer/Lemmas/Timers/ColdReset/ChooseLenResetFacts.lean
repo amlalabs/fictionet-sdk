@@ -84,12 +84,12 @@ private theorem effNow_sandwich
 private theorem maybe_clear_deferred_readback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff) ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
   unfold Tcp.maybe_clear_deferred at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
@@ -270,7 +270,7 @@ private theorem offer_some_reset_readback
       · simp only [hle, ↓reduceIte] at h
         unfold Tcp.offer_after_tick at h
         obtain ⟨_, hread0⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 row
-        have hat0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ =
+        have hat0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ =
             ok (some row) := by
           rw [hread0 at_]
           simp
@@ -451,7 +451,7 @@ private theorem choose_len_loop0_reset_readback
 theorem choose_len_reset_facts
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (len count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hcl : Tcp.choose_len mem s now = ok (some len, s'))
     (hreset : s'.prepared = .Reset) :
@@ -473,7 +473,7 @@ theorem choose_len_reset_facts
     have hs2_fields :
         s2.clock = eff ∧ s2.owed_len = s.owed_len ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = eff) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok count := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
       · simp only [hdm, ↓reduceIte] at hs2
         obtain ⟨h1, h2, h3, h4⟩ :=

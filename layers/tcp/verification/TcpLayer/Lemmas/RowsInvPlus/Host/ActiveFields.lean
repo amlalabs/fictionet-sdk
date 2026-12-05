@@ -70,10 +70,10 @@ theorem open_active_records_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
-    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64) {generation : U64}
     (_hcl : c.state = .Closed)
     (href : user.Conn.open_active_refusal c ends = ok none)
-    (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
     c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧
@@ -200,18 +200,18 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {c row' : conn.Conn Bf Rn} {ends : conn.Ends} {eff : U64} {ts_off : U32}
+    {c row' : conn.Conn Bf Rn} {ends : conn.Ends} {eff generation : U64} {ts_off : U32}
     {inc : Inc Msg} {t : Nat} {la : Option AddressesRoutes.Address} {b : Bool}
     {rem : Option (List Nat)}
     (hcl : c.state = .Closed)
     (href : user.Conn.open_active_refusal c ends = ok none)
-    (hoa : user.Conn.open_active bR bM eR eM c ends eff = ok (.Ok (), row'))
+    (hoa : user.Conn.open_active bR bM eR eM c ends eff generation = ok (.Ok (), row'))
     (hcar : inc.carried = [])
     (hown : inc.own = [.entry (.user t (.openActive la b rem))]) :
     let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
     LastRecords lwE row_ts [inc] := by
   intro row_ts
-  obtain ⟨r0, rowFacts, emptyEst⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+  obtain ⟨r0, rowFacts, emptyEst⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff generation href
   rw [hoa] at rowFacts
   obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
     _, _, _, _, hr'_rnxt, hr'_redg, _, _, _, _, _, _, _, hr'_sl, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -230,14 +230,14 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   have hrts_st : row_ts.state = .SynSent := hr'_st
   have hret' : row'.timers.retransmit = seq.FAR := by
     obtain ⟨row0, hfields, _⟩ :=
-      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff generation href
     have hrun := hfields.1
     have hret0 : row0.timers.retransmit = seq.FAR := by tauto
     obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
     rw [← h2]; exact hret0
   have hper' : row'.timers.persist = seq.FAR := by
     obtain ⟨row0, hfields, _⟩ :=
-      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff generation href
     have hrun := hfields.1
     have hper0 : row0.timers.persist = seq.FAR := by tauto
     obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))

@@ -686,11 +686,11 @@ theorem take_general_closing_after_tick
         ok (.Row i, { s2 with
           rows := rows_final
           reports_owed := final.reports.pending || s2.reports_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j) := by
   obtain ⟨n2, -, -, hrow2⟩ := hslot2
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2

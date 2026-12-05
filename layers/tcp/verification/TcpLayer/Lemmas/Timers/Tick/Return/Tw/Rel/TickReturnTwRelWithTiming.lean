@@ -97,7 +97,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -243,7 +243,7 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst

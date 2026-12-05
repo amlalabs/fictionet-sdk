@@ -191,11 +191,11 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   advice_owed : s'.advice_owed = s.advice_owed
   deferred_mask : s'.deferred_mask = s.deferred_mask
   deferred_at : s'.deferred_at = s.deferred_at
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
-  at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c')
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
+  at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c')
   lift : seq.lift_seq c.send.una sg.ack = ok ack
   tsval : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

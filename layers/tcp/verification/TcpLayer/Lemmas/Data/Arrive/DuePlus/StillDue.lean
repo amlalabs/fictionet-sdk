@@ -519,7 +519,7 @@ theorem dataStillDue_plus
         (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
     subst hstepGo
     obtain ⟨o', back', erow', emut'⟩ := laws.rows.1 base.rows at_
-    have hr0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows at_ = ok (some row) := by
+    have hr0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows at_ = ok (some row) := by
       obtain ⟨_, _, _, hr⟩ := hslot; exact hr
     rw [hr0] at erow'; obtain rfl := TcpLayerArrive.ok_inj erow'
     obtain ⟨ecount', eread'⟩ := laws.rows.2.1 base.rows at_ row back' emut' final
@@ -533,12 +533,12 @@ theorem dataStillDue_plus
         (base.reports_owed || row.reports.pending || final.reports.pending)
       cases final.reports.pending <;> cases row.reports.pending <;> cases base.reports_owed <;> rfl
     have hclk' : s'.clock.val = r.clock L1 effective := by rw [clockP]; exact heff_t
-    have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j := by
-      intro j hj; change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) j = _
+    have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j := by
+      intro j hj; change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some final) := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) at_ = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some final) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) at_ = _
       rw [eread']; simp
     have hRecs_row : RowRecords (runsLaw laws) row inc :=
       ⟨hRowsPlus.recovery hslot hlast, hRowsPlus.reads hslot hlast,
@@ -676,8 +676,8 @@ theorem open_data_kept_arm_plus
   obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
   have hclk1 : after1.clock = effNow base now := frame.clock.trans (by rw [hstepped])
   obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped base now).rows at_ row backC hmutC cT
-  have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT) := by
-    rw [hafter]; change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) at_ = ok (some cT)
+  have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT) := by
+    rw [hafter]; change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some cT)) at_ = ok (some cT)
     rw [hrdC]; simp
   obtain ⟨o1, back1, hread1, hmut1⟩ := laws.rows.1 after1.rows at_
   rw [hrow1] at hread1; obtain rfl := ok_inj hread1

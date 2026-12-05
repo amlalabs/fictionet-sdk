@@ -389,10 +389,10 @@ theorem matches_peer_open_congr {B E : Type} (r1 r2 : conn.Conn B E)
 
 theorem find_for_loop_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {t1 t2 : Rw}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
-    (hsame : ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j ∨
-      ∃ r1 r2, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j = ok (some r1) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j = ok (some r2) ∧
+    (hsame : ∀ j : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j ∨
+      ∃ r1 r2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j = ok (some r1) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j = ok (some r2) ∧
         matches_peer r1 net sp dp = matches_peer r2 net sp dp) :
     ∀ (k : Nat) (listener at_ : Usize) (res : Option Usize), count.val - at_.val ≤ k →
       Tcp.find_for_loop mem t2 net sp dp count listener at_ = ok res →
@@ -460,12 +460,12 @@ theorem find_for_loop_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {t1 t2 : R
 /-- **`find_for` on two tables that agree up to rows with the same match.** -/
 theorem find_for_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {s1 s2 : Tcp M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows)
-    (hsame : ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j ∨
-      ∃ r1 r2, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j = ok (some r1) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j = ok (some r2) ∧
+    (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows)
+    (hsame : ∀ j : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j ∨
+      ∃ r1 r2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some r1) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r2) ∧
         matches_peer r1 net sp dp = matches_peer r2 net sp dp)
     {res : Option Usize} (h : Tcp.find_for mem s2 net sp dp = ok res) :
     Tcp.find_for mem s1 net sp dp = ok res := by
@@ -519,11 +519,11 @@ theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends false present ecr := by
-  have hread : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
+  have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
@@ -564,7 +564,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
     {v : Arrived × Tcp M Bf Rn Rw Ow}
     (h : Tcp.take_general mem s net bytes sy ce now = ok v) :
@@ -572,7 +572,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') := by
-  have hread : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
+  have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
@@ -644,7 +644,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
       decoded.fields.destination_port = ok (some at_))
     (htick0 : Tcp.tick_row_for_take mem { s0 with clock := now1 } at_ now1 = ok (false, s1))
     (hclk1 : s1.clock = now1)
-    (hmut1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_ = ok (some row1, back1))
+    (hmut1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ = ok (some row1, back1))
     (hopen : IsOpenDataState row1.state)
     (hfixed : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -692,7 +692,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
     simp only [Bool.false_eq_true, ↓reduceIte]
   obtain ⟨hcnt1, hrd1⟩ := laws.rows.2.1 s1.rows at_ row1 back1 hmut1 row1
   obtain ⟨o2, back2, hread2, hmut2⟩ := laws.rows.1 (back1 (some row1)) at_
-  have hr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row1)) at_ =
+  have hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row1)) at_ =
       ok (some row1) := by
     rw [hrd1]
     simp
@@ -724,11 +724,11 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   have o1 := hout1.2 (by rintro ⟨_, h⟩; cases h) r1 row' tos hop harr hmk
   obtain ⟨hcntA, hrdA⟩ := laws.rows.2.1 s1.rows at_ row1 back1 hmut1 row'
   obtain ⟨hcntB, hrdB⟩ := laws.rows.2.1 (back1 (some row1)) at_ row1 back2 hmut2 row'
-  have hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back1 (some row')) =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some row')) := by
+  have hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back1 (some row')) =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some row')) := by
     rw [hcntA, hcntB, hcnt1]
-  have hrows : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row')) j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row')) j := by
+  have hrows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row')) j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row')) j := by
     intro j
     rw [hrdA j, hrdB j, hrd1 j]
     by_cases hj : j = at_

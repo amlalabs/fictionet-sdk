@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -224,8 +226,8 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       (j = at_ ∧ r' = r2) ∨ (j ≠ at_ ∧ SlotSome mem s j r') := by
     intro j r'
     unfold SlotSome
-    change (∃ n', mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n' ∧ j.val < n'.val ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j = ok (some r')) ↔ _
+    change (∃ n', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n' ∧ j.val < n'.val ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r')) ↔ _
     rw [h2_rows]
     constructor
     · rintro ⟨n', hn', hjlt, hr'⟩
@@ -283,7 +285,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       case owed_len_le => change s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length; rw [h2_ol, h2_cap]; omega
       case turn_bound =>
         intro n' hn' hpos
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n' at hn'
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n' at hn'
         rw [h2_rows, hc1] at hn'; obtain rfl := ok_inj hn'
         change s2.turn.val < n.val; rw [h2_turn, hs1_turn]
         exact hci.turn_bound n hn hpos
@@ -440,11 +442,10 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · exact absurd rfl hst
     · exact ⟨hs0, hst, hlast, rmi_same_host_local _ _ hsame.symm hm⟩
   have hRows' : RowsInv mem laws config key s' cs (l ++ [ev]) :=
-    { count_ok := ⟨n, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n; rw [h2_rows]; exact hc1, hcfg⟩
-      gen_mono := fun j r' g hs' hg => by
+    (hRows.keep (gen := (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)) (fun j g hg => by
         rw [hsame] at hg
-        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.gen_mono j r0 g hs0 hg
+        exact hg)
+    { count_ok := ⟨n, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n; rw [h2_rows]; exact hc1, hcfg⟩
       cold_mask_sound := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -542,7 +543,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · cases hl2
           · exact hRows.unique_listen i j r1 r2' hij hs10 hs20 hl1 hl2 hp'
       reopen_saved_sync := fun j r' inc ha htw =>
-        hRows.reopen_saved_sync j r' inc (hact_back j r' inc ha) htw }
+        hRows.reopen_saved_sync j r' inc (hact_back j r' inc ha) htw })
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha => hnb.rto_floor j r' inc (hact_back j r' inc ha)
       persist_floor := fun j r' inc ha => hnb.persist_floor j r' inc (hact_back j r' inc ha)
@@ -635,12 +636,12 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         exact hdue.pending_report_pullable j r' inc (hact_back j r' inc ha) hnp }
   have hRec' : RecordsInv laws s' cs :=
     recordsInv_gone (row' := r2) hRec
-      (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = _; rw [h2_rows, hc1, hn])
+      (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = _; rw [h2_rows, hc1, hn])
       (fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = _
         rw [h2_rows, hread1 j]; simp [hj])
       hslot'
-      (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = _; rw [h2_rows, hread1 at_]; simp)
+      (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = _; rw [h2_rows, hread1 at_]; simp)
       (by simp [r2, hclosed, HasFourTuple])
       (fun _ _ => rfl)
   have hAt : (tcpHostForm config.receive_bytes key).At
@@ -668,7 +669,7 @@ theorem offer_tail_reset_or_quiet_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) (slot : SlotSome mem s i row)
-    (writer : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (writer : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (quiet : row.owes = false ∨ row.reset ≠ .None) :
     let r := tcpHostForm config.receive_bytes key
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
@@ -680,7 +681,7 @@ theorem offer_tail_reset_or_quiet_plus
   have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := by
     obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back writer row
     refine ⟨rfl, sameCount, fun j => ?_⟩
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [writeReads j]
     split
     · rename_i same; simpa only [same] using read.symm

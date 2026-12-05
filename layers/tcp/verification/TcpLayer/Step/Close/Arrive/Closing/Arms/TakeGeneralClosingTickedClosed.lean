@@ -119,13 +119,21 @@ theorem bumped_rel
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 sC.rows i row back emut row0
   let s1 : Tcp M Bf Rn Rw Ow := { sC with rows := back (some row0) }
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem sC s1 i row0 :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
-      fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
-        rw [eread]; simp only [hj, ↓reduceIte],
-      by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
-        rw [eread]; simp⟩
+    { clock := rfl
+      owed := rfl
+      owed_start := rfl
+      owed_len := rfl
+      key_eq := rfl
+      turn := rfl
+      deferred_mask := rfl
+      deferred_at := rfl
+      count := ecount
+      other := fun j hj => by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
+        rw [eread]; simp only [hj, ↓reduceIte]
+      at_row := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
+        rw [eread]; simp }
   have hle : row.now.val ≤ (arrivalClock s now).val := by
     rw [arrivalClock_val]
     exact Nat.le_trans (rel.clock_inv.row_now_le i row hslot) (Nat.le_max_right _ _)
@@ -212,11 +220,11 @@ theorem take_general_closing_ticked_closed
           rows := rows_final
           reports_owed := final.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have hite : (if now1 > row.now then now1 else row.now) = now1 := step_now hle
   obtain ⟨n, hcount, hi, hrow⟩ := hslot
@@ -235,8 +243,8 @@ theorem take_general_closing_ticked_closed
       (close_state_ne hst).1
     rw [hite] at e
     exact e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row0) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row0) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -266,7 +274,7 @@ theorem take_general_closing_ticked_closed
   · rw [eread2]; simp
   · intro j hj
     rw [eread2]; simp only [hj, ↓reduceIte]
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
     rw [eread]; simp only [hj, ↓reduceIte]
 
 #print axioms take_general_closing_ticked_closed

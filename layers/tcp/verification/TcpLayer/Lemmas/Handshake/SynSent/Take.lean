@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem row_would_owe_reset_synSent_spec
     (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (hst : row.state = .SynSent)
     (huna : row.send.una.val < 2 ^ 62) :
     ∃ ack : U64, seq.lift_seq row.send.una seg.ack = ok ack ∧

@@ -898,7 +898,7 @@ theorem iface_reach_joined_of_link_real
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
-    (hTcpRows : rowsOkN tcpMem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hTcpRows : rowsOkN tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -930,9 +930,9 @@ theorem iface_reach_joined_of_link_real
       s₀.upper.first.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.first.deferred_mask = 0#u8)
-    (hTcpN : tcpMem.fictionet_corelayerRowsSelf_RowsConnInst.count s₀.upper.first.rows = ok nTcp)
+    (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.first.rows = ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
-      tcpMem.fictionet_corelayerRowsSelf_RowsConnInst.row s₀.upper.first.rows i = ok (some row) →
+      tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.first.rows i = ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
@@ -1045,7 +1045,7 @@ theorem stack_reach_joined_of_link_real
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
-    (hTcpRows : rowsOkN tcpMem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hTcpRows : rowsOkN tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1078,10 +1078,10 @@ theorem stack_reach_joined_of_link_real
       places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.upper.first.deferred_mask = 0#u8)
-    (hTcpN : tcpMem.fictionet_corelayerRowsSelf_RowsConnInst.count s₀.upper.upper.first.rows =
+    (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.upper.first.rows =
       ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
-      tcpMem.fictionet_corelayerRowsSelf_RowsConnInst.row s₀.upper.upper.first.rows i =
+      tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.upper.first.rows i =
         ok (some row) →
       row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR)
     (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas =
@@ -1179,7 +1179,7 @@ theorem iface_reach_joined_of_link_open_api
       tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
       tcpMem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
       tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
@@ -1283,8 +1283,8 @@ theorem iface_reach_joined_of_link_open_api
     TcpProtoSpec.HostCalls.tcpReading (fun _ _ => True) tcpReading_down_len
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
-      tcpCfg tcpArenas tcpKey s₀.upper.first startTcp)
+    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
+      tcpCfg tcpArenas tcpKey s₀.upper.first startTcp).imp fun _ h => ⟨h.1, h.2.1⟩)
     startUdp run
 
 /-- Right-nested stack join specialized to `IpLayerTop.ip_meets_rfc`,
@@ -1324,7 +1324,7 @@ theorem stack_reach_joined_of_link_open_api
       tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
       tcpMem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
       tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
@@ -1411,8 +1411,8 @@ theorem stack_reach_joined_of_link_open_api
     TcpProtoSpec.HostCalls.tcpReading (fun _ _ => True) tcpReading_down_len
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
-      tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp)
+    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
+      tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp).imp fun _ h => ⟨h.1, h.2.1⟩)
     startUdp run
 
 end ConcreteTcpUdp

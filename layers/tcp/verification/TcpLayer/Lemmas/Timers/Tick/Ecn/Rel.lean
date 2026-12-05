@@ -105,7 +105,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hbr : TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
@@ -439,7 +439,7 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (hRows : RowsInv mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (release : TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
@@ -492,7 +492,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (hRows : RowsInv mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (release : TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →

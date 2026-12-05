@@ -464,20 +464,6 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_os : after.outstanding_since = row.outstanding_since := hf.outstanding_since
   ------------------------------------------------------------------
   exact {
-    gen_mono := fun g hg => by
-      rw [hA_gen]
-      rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
-      rcases hg with hg | hg
-      · exact hRows.gen_mono at_ row g hslot hg
-      · have heq : tcpNameId { row := at_, generation := g } = slotRecordId at_ row := by
-          simp only [toHostLog, TcpLayerTopDataGeneralProcEvs.procEv, names, List.mem_cons] at hg
-          rcases hg with hg | hg
-          · exact hg
-          · rw [TcpLayerTopDataGeneralGoReact.toHostLog_reactCalls] at hg
-            exact names_map_conn _ _ _ _ hg
-        have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-        simp only at hg'
-        rw [hg']
     cold_mask_sound := sound
     live_no_reset := fun _ => (show after.reset = row.reset from hf.reset).trans
       (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))

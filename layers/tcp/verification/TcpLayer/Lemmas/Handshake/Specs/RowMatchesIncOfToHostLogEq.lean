@@ -35,31 +35,31 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem find_for_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (fuel : Nat) (listener at_ : Usize)
     (hfuel : count.val - at_.val ≤ fuel)
     (hlis_bound : listener = count ∨
       (listener.val < at_.val ∧ listener.val < count.val ∧
-        ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t listener = ok (some r) ∧
+        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t listener = ok (some r) ∧
           MatchesPeerListen r net dp))
     (hno_conn : ∀ j : Usize, j.val < at_.val → ∀ r,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ MatchesPeerConn r net sp dp)
     (hno_lis : listener = count → ∀ j : Usize, j.val < at_.val → ∀ r,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ MatchesPeerListen r net dp) :
     ∃ res, Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ∧
       (∀ i, res = some i → i.val < count.val ∧
-        ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some row) ∧
+        ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
           (MatchesPeerConn row net sp dp ∨
             (MatchesPeerListen row net dp ∧
               ∀ j : Usize, j.val < count.val → ∀ r',
-                mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r') →
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r') →
                 ¬ MatchesPeerConn r' net sp dp))) ∧
       (res = none →
         ∀ j : Usize, j.val < count.val → ∀ r,
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
           ¬ MatchesPeerConn r net sp dp ∧ ¬ MatchesPeerListen r net dp) := by
   induction fuel generalizing listener at_ with
   | zero =>
@@ -175,9 +175,9 @@ private theorem find_for_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨hlt_l, r, hr, Or.inr ⟨hml, fun j hj r' hr' => hno_conn j (by omega) r' hr'⟩⟩
 
 theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∃ res, Tcp.find_for mem s net sp dp = ok res ∧
       (∀ i, res = some i →
@@ -207,18 +207,18 @@ theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     exact hnone hn j hj_lt r hr
 
 private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (t : Rw) (ends : conn.Ends) (count : Usize) (fuel : Nat) (at_ : Usize)
     (hfuel : count.val - at_.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < at_.val → ∀ r,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
     ∃ res, Tcp.connection_loop mem t ends count at_ = ok res ∧
       (∀ i, res = some i → i.val < count.val ∧
-        ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some row) ∧
+        ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
           HasFourTuple row.state ∧ row.ends = ends) ∧
       (res = none → ∀ j : Usize, j.val < count.val → ∀ r,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
         ¬ (HasFourTuple r.state ∧ r.ends = ends)) := by
   induction fuel generalizing at_ with
   | zero =>
@@ -272,9 +272,9 @@ private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r hr => hprev j (by omega) r hr)⟩
 
 theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (ends : conn.Ends) :
     ∃ res, Tcp.connection mem s ends = ok res ∧
       (∀ i, res = some i → ∃ row, SlotSome mem s i row ∧
@@ -297,15 +297,15 @@ theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem connect_conflicts_loop_spec
     {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (t : Rw) (skip : Usize) (ends : conn.Ends) (count : Usize) (fuel : Nat) (i : Usize)
     (hfuel : count.val - i.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < i.val → j ≠ skip → ∀ r,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ (HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends)) :
     ∃ b, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
       (b = true ↔ ∃ j : Usize, j.val < count.val ∧ j ≠ skip ∧
-        ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
+        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
           HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends) := by
   induction fuel generalizing i with
   | zero =>
@@ -383,9 +383,9 @@ private theorem connect_conflicts_loop_spec
       intro j hj hne r hr hc1 hc2; exact hprev j (by omega) hne r hr ⟨hc1, hc2⟩
 
 theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (skip : Usize) (ends : conn.Ends) :
     ∃ b, Tcp.connect_conflicts mem s skip ends = ok b ∧
       (b = true ↔ ∃ j r, j ≠ skip ∧ SlotSome mem s j r ∧ HasFourTuple r.state ∧ r.ends = ends) := by
@@ -402,9 +402,9 @@ theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨j, hj, hne, r, hr, hft, heq⟩
 
 theorem listen_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (skip : Usize) (port : U16) (bound : conn.Bound) :
     ∃ b, Tcp.listen_conflicts mem s skip port bound = ok b ∧
       (b = true ↔ ∃ j r, j ≠ skip ∧ SlotSome mem s j r ∧

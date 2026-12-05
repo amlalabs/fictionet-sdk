@@ -27,7 +27,9 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.StatusSet.Times
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed -/
 
@@ -101,10 +103,10 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_fl.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_fl.rows j =
-        if j = at_ then ok (some row_fl) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_fl.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
+        if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
       TcpTopRel mem laws config key s_fl (l ++ [ev_fl]) h ∧
       OnTime (tcpHostForm config.receive_bytes key) l [ev_fl]
@@ -140,12 +142,13 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hrst, show row.incarnation.state = .Closed from hcl]
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     exact howe
+  have hgen_fl : s_fl.generation = s.generation := by rw [TcpLayerGeneration.flush_row_reset_generation hflush]
   have hfl_clk : s_fl.clock = eff := TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe
-  have hcnt_fl : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_fl.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+  have hcnt_fl : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_fl.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
     rw [hf_rows]; exact hcnt1
-  have hrow_fl : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_fl.rows j =
-      if j = at_ then ok (some row_fl) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  have hrow_fl : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
+      if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j; rw [hf_rows]; exact hrow1 j
   have hslot_fl : SlotSome mem s_fl at_ row_fl :=
     ⟨n_cnt, hcnt_fl.trans hcnt_s, hat_lt, by rw [hrow_fl at_]; simp⟩
@@ -222,12 +225,10 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       rowMatchesInc_of_toHostLog_eq hthl hrm0⟩
   have hrows' : RowsInv mem laws config key s_fl cs (l ++ [ev_fl]) := by
     refine
-        { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_fl.trans h1, h2⟩
-          gen_mono := fun j rj g hsj hmem => by
+        (hrows.keep (gen := hgen_fl) (fun j g hmem => by
             rw [hthl] at hmem
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hrows.gen_mono at_ row g hslot hmem
-            · exact hrows.gen_mono j rj g hsj hmem
+            exact hmem)
+        { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_fl.trans h1, h2⟩
           cold_mask_sound := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact ⟨by simpa [row_fl, coldTx, hcl] using (hrows.cold_mask_sound at_ row hslot).1,
@@ -331,7 +332,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩
               · cases hl2
               · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2
-          reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 }
+          reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 })
   have hRel' : TcpTopRel mem laws config key s_fl (l ++ [ev_fl]) h := by
     refine
       { kept := hKept'

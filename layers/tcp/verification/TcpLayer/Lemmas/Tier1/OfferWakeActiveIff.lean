@@ -1519,7 +1519,7 @@ theorem listen_conflicts_loop_true
       Tcp.listen_conflicts_loop mem t skip port bound count i = ok true →
       ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
         ∃ r : conn.Conn Bf Rn,
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
           r.state = .Listen ∧ r.ends.local_port = port ∧
           bounds_overlap r.bound bound = ok true := by
   induction k with
@@ -1579,7 +1579,7 @@ theorem listen_conflicts_loop_no_listener
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
-      ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
+      ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok o ∧
         ∀ r, o = some r → r.state ≠ .Listen)
     (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
@@ -1626,13 +1626,13 @@ theorem connect_conflicts_loop_iff
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
     (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
-      ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
+      ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok o)
     (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
       ∃ b : Bool, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
         (b = true ↔ ∃ j : Usize, i.val ≤ j.val ∧ j.val < count.val ∧ j ≠ skip ∧
           ∃ r : conn.Conn Bf Rn,
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
             r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) := by
   induction k with
   | zero =>

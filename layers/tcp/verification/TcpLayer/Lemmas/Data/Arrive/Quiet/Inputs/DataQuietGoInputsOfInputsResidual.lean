@@ -503,26 +503,6 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
       (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
-  have h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
-      g.val ≤ c'.generation.val := by
-    intro g hg
-    rw [t_gen]
-    rw [hl1, toHostLog_append, toHostLog_append, TcpLayerTopRecoverable.names_append,
-      TcpLayerTopRecoverable.names_append, List.mem_append, List.mem_append] at hg
-    have hown : tcpNameId { row := at_, generation := g } = slotRecordId at_ c →
-        g.val ≤ c.generation.val := by
-      intro heq
-      have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-      simp only at hg'
-      rw [hg']
-    rcases hg with (hg | hg) | hg
-    · exact hRows.gen_mono at_ c g hslot hg
-    · exact hown (by simpa [procEv, toHostLog, names] using hg)
-    · have hrestLog : toHostLog rest =
-          es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e) :=
-        toHostLog_urgentRest (slotRecordId at_ c) x.t u rs
-      rw [hrestLog] at hg
-      exact hown (TcpLayerTopDataGeneralGoAdvRow.names_react _ _ _ hg)
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -638,7 +618,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         dsimp only [Fld.holds]
         exact TcpLayerTopCloseArriveClosingGoFields.go_snd_sync_open (bufLaw laws) (runsLaw laws) env
           hmatch0 hft hntw (Or.inr ⟨t_una, hirs⟩) hshift hseg hsyn hack (by rw [hx]; rfl)
-          (by rw [hx]; rfl) hgo view.2.1) h_gen_mono h_cold_mask_sound
+          (by rw [hx]; rfl) hgo view.2.1) h_cold_mask_sound
       h_live_no_reset h_live_no_close_report h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync
       h_receive_shift_sync h_pre_sync_clean rtoRange
       ⟨persistFloor, persistWake, (fun tw => by
@@ -1309,11 +1289,11 @@ def DataQuietGoInputsResidual : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (q : List UInt32) (optUrg : Option Nat)

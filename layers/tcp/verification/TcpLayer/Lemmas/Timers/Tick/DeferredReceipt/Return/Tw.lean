@@ -171,7 +171,7 @@ theorem deferred_return_tw_branch
     (hRows : RowsInv mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
     (hftw : row.reopen.from_tw = true) (hsaved : row.reopen.saved.isSome = true)
     (huna : row.send.una = row.send.max) (hdef : row.retrans.first_handoff = .Deferred)
@@ -738,15 +738,15 @@ theorem deferred_return_tw_branch
       { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
         deferred_mask := rfl, deferred_at := rfl,
         count := by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some rowRto)) =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back1 (some rowRto))
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some rowRto)) =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back1 (some rowRto))
           rw [hcntB, hcntA]; exact hupTw.count.symm
         other := fun j hj => by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some rowRto)) j =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some rowRto)) j
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some rowRto)) j =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some rowRto)) j
           rw [hreadB j, hreadA j]; simp only [hj, ↓reduceIte]; exact (hupTw.other j hj).symm
         at_row := by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some rowRto)) at_ = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some rowRto)) at_ = _
           rw [hreadB at_]; simp }
     have hroB : (raiseFlags rowRto ({ s with rows := back (some rowRto) } :
         Tcp M Bf Rn Rw Ow)).reports_owed = true := by simp only [raiseFlags, hpend1, Bool.true_or]

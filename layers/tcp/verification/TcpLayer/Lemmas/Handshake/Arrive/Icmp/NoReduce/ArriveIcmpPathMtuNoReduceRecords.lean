@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,11 +145,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧ s'.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some reduced)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
   let r := tcpHostForm config.receive_bytes key
@@ -726,13 +728,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     · simp only [cs', same, ↓reduceIte] at member
       exact hrows.listen_start_clean n oldNamed c0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
+    (hrows.keep (gen := hs'_gen) (fun j g hmem => by
+        rw [hnames_iff] at hmem
+        exact hmem)
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
       listen_start_clean := hlistenClean
-      gen_mono := fun j rj g hsj hmem => by
-        rw [hnames_iff] at hmem
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.gen_mono at_ row g hslot hmem
-        · exact hrows.gen_mono j rj g hsj hmem
       cold_mask_sound := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.cold_mask_sound at_ row hslot
@@ -963,7 +963,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync j rj c0 ha0 hftw
           exact ⟨state, reopened, sv, pre, prev, saved,
-            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body, bodySeat⟩ }
+            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body, bodySeat⟩ })
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

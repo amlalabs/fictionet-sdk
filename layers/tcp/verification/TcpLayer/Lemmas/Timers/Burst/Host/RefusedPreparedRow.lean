@@ -329,7 +329,7 @@ variable {M Bf Rn Rw Ow : Type}
 and lost, so the retry burst falls and the retransmission timer is armed. -/
 theorem refused_prepared_row
     {mem : memory.Memory M Bf Rn Rw Ow}
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
     (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst

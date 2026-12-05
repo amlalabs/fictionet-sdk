@@ -76,44 +76,48 @@ theorem step_fresh_open_passive_plus
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
-    (hgen : row.generation ≠ core.num.U64.MAX)
+    (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.listen_conflicts mem s at_ lp cb = ok false) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    ∃ (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s_in.rows at_ = ok (some row, back) ∧
+    ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
+      s_in.generation + 1#u64 = ok g ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s_in.rows at_ = ok (some row, back) ∧
       user.Conn.open_passive
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row lp cb = ok (.Ok (), row') ∧
+        row lp cb g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopInvPlus mem laws config key { s_in with rows := back (some row') } (l ++ [ev])
+      TcpTopInvPlus mem laws config key { s_in with rows := back (some row'), generation := g } (l ++ [ev])
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
+               .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
+  have hgen_in : s_in.generation = s.generation := heq_in.generation
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, _⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
   subst ho_eq
+  obtain ⟨g, hg, hg_val⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (hgen_in ▸ hgen)
+  rw [hgen_in] at hg_val
   obtain ⟨res, row', hop, hop_cl, -, -⟩ := TcpLayerTopHandshakeConnSpecs.open_passive_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row lp cb
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row lp cb g
   obtain ⟨rfl, hr'_st, hr'_lp, hr'_rp, hr'_bnd, hr'_op, hr'_gen, hr'_owes, hr'_now, hr'_nag, hr'_idl,
       hr'_ad, hr'_ka, hr'_ut, hr'_kaa, hr'_uta, hr'_ret, hr'_tos, hr'_hl, hr'_ch, hr'_ecn, hr'_cc,
       hr'_ts, hr'_rst, hr'_rep, hr'_tm, hr'_ack, hr'_sfin, hr'_rfin, hr'_sbs, hr'_sbst, hr'_sbl,
       hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg⟩ := hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     TcpLayerTopHandshakeOpen.open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
-  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row') }
+  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row'
-  have hcnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hcnt1.trans hi_cnt
-  have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = at_ then ok (some row') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt1.trans hi_cnt
+  have hrow' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   let nm : Nat := slotRecordId at_ row'
   let aw : Lookup.Awaits AddressesRoutes.Address := ⟨tcpBoundAddr bound, UInt16.ofNat lp.val, none⟩
@@ -122,7 +126,7 @@ theorem step_fresh_open_passive_plus
   let he : HostEv Msg := .conn nm tg
   let ev : CallsEv Msg := .host he
   let xs : List LayerEv := [.above (.call (.OpenPassive at_ lp bound, data)),
-    .up (.answer (.Named { row := at_, generation := row'.generation }, []))]
+    .up (.answer (.Named { row := at_, generation := g }, []))]
   let inc : Inc Msg :=
     { start := .fresh, carried := [], own := [.entry (.user t (.openPassive la))],
       agreed := TcpLayerTopHandshakeOpen.defaultAgreed,
@@ -130,11 +134,10 @@ theorem step_fresh_open_passive_plus
   have hinc_log : entries inc.log = [.user t (.openPassive la)] := rfl
   have hinc_proto : inc.proto = [] := rfl
   obtain ⟨cs, hreads, ⟨hrows, hRec⟩, hnb, hdue⟩ := H.witness
-  have hgen_val : row'.generation.val = row.generation.val + 1 := by
-    rw [hr'_gen]; exact TcpLayerTopHandshakeOpen.wrapping_add_one_of_ne_max row.generation hgen
+  have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
   have hfresh : nm ∉ names (toHostLog l) := by
     intro hmem
-    have hle := hrows.gen_mono at_ row row'.generation hslot hmem
+    have hle := hrows.gen_mono at_ row'.generation hmem
     omega
   have hba_eq : boundToAddr cb = la := TcpLayerTopHandshakeOpen.boundToAddr_of_bound_of hcb
   obtain ⟨net_p, hnet_p, hnet_la⟩ := TcpLayerTopHandshakeOpen.passiveDummyPair_net lp cb
@@ -207,9 +210,9 @@ theorem step_fresh_open_passive_plus
       rw [ups_append, List.flatMap_append]
       refine TcpLayerTopHandshakeSpecs.forall₂_append H.kept.up ?_
       change List.Forall₂ tcpReading.up
-        [Told.answer (.Named { row := at_, generation := row'.generation }, [])]
+        [Told.answer (.Named { row := at_, generation := g }, [])]
         [Up.named (tcpNameId { row := at_, generation := row'.generation })]
-      exact List.Forall₂.cons rfl List.Forall₂.nil
+      rw [hr'_gen]; exact List.Forall₂.cons rfl List.Forall₂.nil
     · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)
       rw [downs_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append H.kept.down
@@ -361,16 +364,12 @@ theorem step_fresh_open_passive_plus
     · simp only [he, tg, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta; exact Nat.le_of_eq hta.symm
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) :=
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
-      gen_mono := fun j rj g hsj hmem => by
+      gen_mono := fun j g' hmem => by
         rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-        · rcases hmem with hold | heq
-          · have := hrows.gen_mono at_ row g hslot hold; omega
-          · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-            dsimp only at hinj; rw [hinj]
-        · rcases hmem with hold | heq
-          · exact hrows.gen_mono j rj g hsj hold
-          · exfalso; exact hja (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj heq))
+        rcases hmem with hold | heq
+        · have := hrows.gen_mono j g' hold; show g'.val ≤ g.val; omega
+        · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
+          exact (congrArg (·.val) (hinj.trans hr'_gen)).le
       cold_mask_sound := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hcms'
@@ -774,7 +773,7 @@ theorem step_fresh_open_passive_plus
         simp only [cs', same, ↓reduceIte] at member
         exact ⟨named.resolve_right same, member, fun active => inactive (hown_mpr n c0 active)⟩
     · exact hPlus'.kept.allowed.2.2.2.2.1
-  exact ⟨row', back, ev, hmut, hop, rfl, hPlus', forward⟩
+  exact ⟨g, row', back, ev, hg, hmut, hop, rfl, hPlus', forward⟩
 
 end OpenCalls
 end TcpLayerTopRowsInvPlusHost

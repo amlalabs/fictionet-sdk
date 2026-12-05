@@ -230,7 +230,7 @@ theorem take_general_reopen_spec
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hign : syn_ignored seg.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (htw : row.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
@@ -254,18 +254,18 @@ theorem take_general_reopen_spec
         row2 decoded seg row.ends now1 = ok c' ∧
       Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
         ok (.Row i, { s with clock := now1, rows := rows_final }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
-  have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' i = ok (some row)
+  have hrow1_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows i = ok (some row) := by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' i = ok (some row)
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
@@ -366,7 +366,7 @@ private theorem take_general_time_wait_writeback
     (admitted : syn_ignored seg.flags syns net = ok false)
     (found : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem s slot now = ok (false, step))
-    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut step.rows slot = ok (some row, back))
+    (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut step.rows slot = ok (some row, back))
     (initial : row.incarnation.state = .TimeWait) (restored : final.incarnation.state = .TimeWait)
     (endRead : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (queue : step.owed_len = Slice.len ((owedLaw laws).view step.owed) →
@@ -431,7 +431,7 @@ theorem take_general_reopen_retained
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags syns net = ok false)
     (found : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
-    (get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows slot = ok (some row))
+    (get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row))
     (tw : row.incarnation.state = .TimeWait) (time : row.now.val ≤ now.val)
     (live : isTimeWaitDue row now = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now.val))
@@ -462,11 +462,11 @@ theorem take_general_reopen_retained
         (mask.val &&& conn.COLD_DEFERRED.val) =
           (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         (mask.val &&& conn.COLD_LIMITED.val) = (live.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count finalRows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows slot = ok (some final) ∧
-      (∀ j, j ≠ slot → mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count finalRows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row finalRows slot = ok (some final) ∧
+      (∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row finalRows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       let written := { s with
         clock := now, rows := finalRows, reports_owed := final.reports.pending || s.reports_owed }
       Tcp.take_general mem { s with clock := now, rows := rows } net bytes syns ce now =
@@ -481,8 +481,8 @@ theorem take_general_reopen_retained
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have selected : Tcp.find_for mem started net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := find_for_congr_ok mem (s2 := s) same net _ _ found
-  have initial : mem.fictionet_corelayerRowsSelf_RowsConnInst.row started.rows slot = ok (some row) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows slot = ok (some row)
+  have initial : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row started.rows slot = ok (some row) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows slot = ok (some row)
     exact (same.2 slot).trans get
   have notIdleTimer : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val) := by
     rwa [idle]

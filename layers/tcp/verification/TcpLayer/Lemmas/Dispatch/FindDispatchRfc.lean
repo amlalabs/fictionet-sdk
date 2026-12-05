@@ -487,7 +487,7 @@ theorem find_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hcnt : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (rs[i.val]?.join))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (rs[i.val]?.join))
     (k : Nat) :
     ∀ (at' listener : Usize), count.val - at'.val ≤ k →
       (∀ j, j < at'.val → ∀ r, rs[j]? = some (some r) →
@@ -639,10 +639,10 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
     (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join)) :
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join)) :
     ∃ res, Tcp.find mem s ends = ok res ∧
       match res with
       | some idx =>

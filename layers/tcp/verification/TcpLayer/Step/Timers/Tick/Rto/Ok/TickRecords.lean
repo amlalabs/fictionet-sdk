@@ -69,7 +69,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (ranges : ∀ j row, i.val ≤ j.val → SlotSome mem s j row →
       TickRecordInputs laws config key cs j row s.clock)
     (deferred : TickDeferredReceipt laws config key) :
@@ -89,7 +89,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
           (histories : Nat → List (Inc Msg))
           (step : Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem middle s.clock count next)
           (clock : middle.clock = s.clock)
-          (countMiddle : mem.fictionet_corelayerRowsSelf_RowsConnInst.count middle.rows = ok count)
+          (countMiddle : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count middle.rows = ok count)
           (kept : TcpTopRel mem laws config key middle (l ++ events) h)
           (atNow : (tcpHostForm config.receive_bytes key).At s.clock.val events)
           (own : ∀ e ∈ events, (tcpHostForm config.receive_bytes key).Own e)
@@ -199,7 +199,7 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key clocked cs l)
     (notBefore : NotBeforeInv mem laws clocked cs l) (due : DueInv mem laws clocked cs l)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count)
     (ranges : ∀ j row, SlotSome mem clocked j row →
       TickRecordInputs laws config key cs j row clocked.clock)
     (deferred : TickDeferredReceipt laws config key) :
@@ -241,7 +241,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
     nextNotBefore, nextDue, clockAt, clockTimed⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore due
   obtain ⟨count, counted, _⟩ := rows.count_ok
-  have countClocked : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+  have countClocked : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (TcpLayerStepClock.stepped s now).rows = ok count := by
     rw [sameRows]
     exact counted

@@ -298,7 +298,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
       eff.val = max host.clock.val (callTime now) ∧
       TcpRowsEquiv mem start { host with clock := eff } ∧
       TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut clocked.rows slot =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut clocked.rows slot =
         ok (some stepped, back) ∧
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = Tcp.take_general mem start net bytes sy ce eff ∧
@@ -327,7 +327,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   have clockEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have fields := equiv
-  obtain ⟨owed, _, len, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows⟩ := fields
+  obtain ⟨owed, _, len, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ := fields
   have startRead := (startRows slot).trans read
   have startFind := TcpLayerTopDataTake.find_for_congr mem host start net _ _ startCount startRows _ find
   obtain ⟨_, first, readFirst, writeFirst⟩ := laws.rows.1 start.rows slot
@@ -337,7 +337,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_⟩
     · intro j different
       exact (postRows j).trans (ite_eq_right different)
     · exact (postRows slot).trans (ite_eq_left rfl)

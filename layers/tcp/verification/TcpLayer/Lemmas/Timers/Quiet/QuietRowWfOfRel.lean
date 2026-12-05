@@ -103,16 +103,16 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `offerTail` returning `none` on a row that is quiet at `eff` (with nothing owed on the
 host and room for it) leaves a row that owes nothing and is quiet past `eff`. -/
 theorem offerTail_none_quiet
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row1 : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row1, back0))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row1, back0))
     (heff_le : eff.val ≤ max s.clock.val (callTime now))
     (hq : TickedQuiet mem eff row1)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row1 back0 = ok (none, s1)) :
-    ∃ row', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row') ∧
+    ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
       row'.owes = false ∧
       (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
       (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
@@ -123,7 +123,7 @@ theorem offerTail_none_quiet
   | false =>
     simp only [howes1, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    refine ⟨row1, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row1)) at_ = _; rw [hread_fn at_]; simp,
+    refine ⟨row1, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = _; rw [hread_fn at_]; simp,
       howes1, fun hlt => ?_, fun hne => by exact hack1 hne⟩
     obtain ⟨h1, h2, h3, h4, h5⟩ := hwake1 hlt
     rcases h5 with hp_gt | hpers
@@ -205,7 +205,7 @@ theorem offerTail_none_quiet
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         rfl
       obtain ⟨_, hread4⟩ := hRows.2.1 s.rows at_ row1 back0 hmut row4
-      have hslot4 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row4) := by
+      have hslot4 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row4) := by
         rw [hs1_rows, hread4 at_]; simp
       refine ⟨row4, hslot4, ?_⟩
       by_cases again : res = PLAN_AGAIN

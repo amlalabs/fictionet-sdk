@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrameLog`): one slot changed, one record's log grown
 
@@ -367,18 +368,11 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       · exact Or.inl ⟨h1, hc, fun h => absurd h hnn⟩
       · exact absurd h1 hnn
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
-    { count_ok := by rw [hup.count]; exact hRows.count_ok
-      gen_mono := fun j r g hs hg => by
+    hRows.keep (gen := hup.generation) (fun j g hg => by
         rcases hnames _ hg with hg' | hg'
-        · rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · rw [hgen]; exact hRows.gen_mono _ row g hslot hg'
-          · exact hRows.gen_mono j r g hs0 hg'
-        · have hng := tcpNameId_inj hg'
-          simp only [fictionet_interface_streams.tcp.TcpName.mk.injEq] at hng
-          obtain ⟨rfl, rfl⟩ := hng
-          rcases (hcases _ r).1 hs with ⟨_, rfl⟩ | ⟨hj, _⟩
-          · simp [hgen]
-          · exact absurd rfl hj
+        · exact hg'
+        · exact hg' ▸ hnm_names)
+    { count_ok := by rw [hup.count]; exact hRows.count_ok
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report

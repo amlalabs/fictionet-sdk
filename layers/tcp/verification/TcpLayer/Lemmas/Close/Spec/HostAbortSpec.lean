@@ -475,10 +475,10 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The row a host call runs on, after the call: the rows store `t'` holds
 `c'` at slot `i` and every other slot as `t` did. -/
 def RowSet (t t' : Rw) (i : Usize) (c' : conn.Conn Bf Rn) : Prop :=
-  mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t ∧
-  ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-    if j = i then ok (some c') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t ∧
+  ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+    if j = i then ok (some c') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j
 
 /-- `Tcp::host_abort` (RFC 9293 section 3.10.5 at the host): a name whose
 slot holds no row, or a row of another generation, is refused with
@@ -488,10 +488,10 @@ closes the expired `TIME-WAIT` row with `CloseReport.Normal` so `abort` refuses
 with `ConnectionDoesNotExist` and sets `reports_owed = true`; otherwise
 `Conn::abort` runs directly on the clock-bumped row (`abort_spec`). Only `rows`
 and `reports_owed` change. -/
-theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans t b, Tcp.host_abort mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
-      ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok o ∧
+      ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧
       (∀ r, o = some r → r.generation ≠ nm.generation →
         ans = .Refused .ConnectionDoesNotExist ∧ b = s.reports_owed ∧ RowSet mem s.rows t nm.row r) ∧

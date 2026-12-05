@@ -129,12 +129,13 @@ theorem arrive_process_step_records_of_out
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss) :
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -205,11 +206,11 @@ theorem arrive_nonProcess_step_records
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (owing row ak ow ch ece cm)))
     (hece_eq : ece = row.ecn.ece_owed)
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
@@ -240,7 +241,8 @@ theorem arrive_nonProcess_step_records
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
-    (hiw' : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
+    (hiw' : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -486,8 +488,7 @@ theorem arrive_nonProcess_step_records
       have h0 := hRows.reopen_saved_sync at_ row inc hact0 hftw
       exact absurd h0.1 hne_st.2.2.2.1
   have hok : ProcRowOk mem laws config key s' (l ++ [ev]) at_ row' inc' :=
-    { gen_mono := fun g hmem => hRows.gen_mono at_ row g hslot ((hnames_eq _).mp hmem)
-      cold_mask_sound := hcold'
+    { cold_mask_sound := hcold'
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
       est_fin_none := hRows.est_fin_none at_ row hslot
@@ -661,11 +662,11 @@ theorem arrive_reset_step_records
     (hs'_rep : s'.reports_owed = true)
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hstate : row'.state = .Closed)
     (hgen : row'.generation = row.generation)
     (howes : row'.owes = false)
@@ -695,7 +696,8 @@ theorem arrive_reset_step_records
     (hsacked_len : row'.sacked.len = 0#usize)
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
-    (hnow' : row'.now.val ≤ s'.clock.val) :
+    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row

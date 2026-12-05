@@ -75,7 +75,7 @@ include laws in
 /-- Writing `row1` back at `at_` and raising the flags from it is a slot update. -/
 theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     SlotUpdate mem s (raiseFlags row1 { s with rows := back (some row1) }) at_ row1 := by
   obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows at_ row back hmut row1
   exact
@@ -83,10 +83,10 @@ theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row1 : conn.
       deferred_mask := rfl, deferred_at := rfl
       count := hcnt
       other := fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
         rw [hread j]; simp [hj]
       at_row := by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
         rw [hread at_]; simp }
 
 theorem raiseFlags_ro {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn} :
@@ -108,7 +108,7 @@ theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     let after := raiseFlags row0 { s with rows := back (some row0) }
     TcpTopRel mem laws config key after l h ∧ RowsInv mem laws config key after cs l ∧
@@ -139,7 +139,7 @@ theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     (hRel : TcpTopRel mem laws config key s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     TcpTopRel mem laws config key (raiseFlags row0 { s with rows := back (some row0) }) l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
@@ -151,7 +151,7 @@ theorem tick_loop_skip_spec
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (o, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (o, back))
     (advance : at_ + 1#usize = ok next)
     (quiet : ∀ row, o = some row → ¬ TcpLayerTopTimersTickEarly.TickDue row now) :
     Tcp.tick_loop mem s now count at_ =
@@ -180,7 +180,7 @@ theorem tick_loop_step_spec
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (o, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (o, back))
     (advance : at_ + 1#usize = ok next)
     (wakeOrder : ∀ row, o = some row → row.timers.wake.val ≤ row.timers.time_wait.val) :
     (o = none → Tcp.tick_loop mem s now count at_ =
@@ -288,7 +288,7 @@ theorem tick_loop_step_slot_spec
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (inv : SlotInv laws config key cs l clk ro ao at_ row)
     (inside : at_ < count)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (advance : at_ + 1#usize = ok next) :
     (¬ TcpLayerTopTimersTickEarly.TickDue row now →
       Tcp.tick_loop mem s now count at_ =
@@ -317,7 +317,7 @@ theorem tick_loop_step_empty
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ next : Usize)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (none, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (none, back))
     (advance : at_ + 1#usize = ok next) :
     Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem s now count next := by
   have same := laws.rows.2.2.2 s.rows at_ back read
@@ -340,7 +340,7 @@ theorem tick_loop_step_quiet
     (slot : SlotSome mem s at_ row)
     (inside : at_ < count) (advance : at_ + 1#usize = ok next)
     (quiet : ¬ TcpLayerTopTimersTickEarly.TickDue row s.clock)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let after := { s with rows := back (some row) }
     Tcp.tick_loop mem s s.clock count at_ = Tcp.tick_loop mem after s.clock count next ∧
       SlotUpdate mem s after at_ row ∧
@@ -353,9 +353,9 @@ theorem tick_loop_step_quiet
         key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
         count := sameCount, other := ?_, at_row := ?_ }
     · intro j different
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
       rw [reads]; simp only [different, ↓reduceIte]
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ = _
       rw [reads]; simp
   refine ⟨tick_loop_skip_spec mem s s.clock count at_ next (some row) back inside read advance
     (by intro other same; obtain rfl := Option.some.inj same; exact quiet), update, ?_⟩

@@ -547,7 +547,7 @@ theorem find_for_loop_none_all_no
       Tcp.find_for_loop mem t net sp dp count count cur = ok none →
       ∀ i : Usize, cur.val ≤ i.val → i.val < count.val →
         ∀ row : conn.Conn Bf Rn,
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some row) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) →
           matches_peer row net sp dp = ok .No
   | 0, cur, hfuel, _, i, hi1, hi2, _, _ => by omega
   | fuel + 1, cur, hfuel, hloop, i, hi1, hi2, row, hrow => by

@@ -478,11 +478,11 @@ def CrossingRowOk : Prop :=
       (crossingAgreed decoded.options.mss
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version after)
       inc.proto x →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal at_ = ok (some after) →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsFinal =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal at_ = ok (some after) →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) →
     ProcRowOk mem laws config key
       { base with
         clock := clock

@@ -87,7 +87,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem obs_back (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_ = ok (some row, back)) :
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ = ok (some row, back)) :
     TcpObsEq mem { s1 with rows := back (some row) } s1 := by
   obtain ⟨o, back', hrow, hmut'⟩ := laws.rows.1 s1.rows at_
   rw [hmut] at hmut'
@@ -105,12 +105,12 @@ reports and the negative advice `take_general` adds. -/
 theorem obs_accept (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row X : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (rows2 : Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_ = ok (some row, back))
-    (hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows)
-    (hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 at_ = ok (some X))
-    (hother2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j)
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ = ok (some row, back))
+    (hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows)
+    (hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some X))
+    (hother2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j)
     (hrep : s1.reports_owed = false → row.reports.pending = false)
     (hadv : s1.advice_owed = false → row.retrans.negative_advice_owed = false)
     (hXrep : X.reports = row.reports) :
@@ -210,7 +210,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     exact fall s1 (TcpObsEq.refl mem s1) htk
   rw [ite_eq_left_of_eq_true _ _ (eq_true hhdr)] at htk
   obtain ⟨n_cnt, hcnt, -⟩ := hRows.count_ok
-  have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n_cnt := by
+  have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n_cnt := by
     rw [hs1rows]; exact hcnt
   obtain ⟨o, hfind, hsome, -⟩ := TcpLayerTopHandshakeSpecs.find_for_spec laws.rows s1 n_cnt hcnt1 net
     (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32))
@@ -218,7 +218,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   rcases o with _ | at_
   · exact fall s1 (TcpObsEq.refl mem s1) htk
   obtain ⟨row, hslotr, hmatch⟩ := hsome at_ rfl
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := by
     obtain ⟨-, -, -, h⟩ := hslotr; exact h
   obtain ⟨o1, back, hrow_r, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrow_at] at hrow_r; obtain rfl := ok_inj hrow_r

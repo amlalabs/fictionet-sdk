@@ -37,7 +37,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A prepared control write publishes the native retry fields on the selected slot. -/
 theorem write_chosen_row_retry_fields
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
@@ -73,7 +73,7 @@ theorem write_chosen_row_retry_fields
 /-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
 theorem write_chosen_established_fin_frame
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
@@ -102,7 +102,7 @@ theorem write_chosen_established_fin_frame
 count in the same selected storage slot. -/
 theorem write_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)

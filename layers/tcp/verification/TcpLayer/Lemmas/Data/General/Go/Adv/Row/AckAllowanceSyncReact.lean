@@ -81,7 +81,7 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   receive tail (`TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`):
   `timers_wake_eq`, `rto_floor`, the idle clauses, and the clock fields of
   `slot_wf`, from the ACK stage's row `c2`;
-* `gen_mono`, `in_names`, `pair_eq`, `from_tw_clear` and the clauses that an
+* `in_names`, `pair_eq`, `from_tw_clear` and the clauses that an
   ESTABLISHED row with its SYN acknowledged meets by its state;
 * the ACK stage's timers on `c2`
   (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_timers`, the

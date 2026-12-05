@@ -41,4 +41,39 @@ def RowsLawful {R T : Type} (rows : layer.Rows R T) : Prop :=
   (∀ t n i, layer.Rows.count rows t = ok n → n.val ≤ i.val → layer.Rows.row rows t i = ok none) ∧
   (∀ t i back, layer.Rows.row_mut rows t i = ok (none, back) → back none = t)
 
+/-- A table whose places may be empty, read through its `Rows`: a row put
+into a place was put into an empty one, and is read back there, the count
+and every other row unchanged; a row taken out was there, and the place
+then reads empty, the count and every other row unchanged; a refused `place`
+and an empty `take` change nothing. -/
+def PlacesLawful {R T : Type} (places : layer.Places R T) : Prop :=
+  (∀ t i x t', layer.Places.place places t i x = ok (.Ok (), t') →
+    layer.Rows.row places.RowsInst t i = ok none ∧
+    layer.Rows.count places.RowsInst t' = layer.Rows.count places.RowsInst t ∧
+    ∀ j, layer.Rows.row places.RowsInst t' j =
+      if j = i then ok (some x) else layer.Rows.row places.RowsInst t j) ∧
+  (∀ t i x x' t', layer.Places.place places t i x = ok (.Err x', t') → t' = t) ∧
+  (∀ t i x t', layer.Places.take places t i = ok (some x, t') →
+    layer.Rows.row places.RowsInst t i = ok (some x) ∧
+    layer.Rows.count places.RowsInst t' = layer.Rows.count places.RowsInst t ∧
+    ∀ j, layer.Rows.row places.RowsInst t' j =
+      if j = i then ok none else layer.Rows.row places.RowsInst t j) ∧
+  (∀ t i t', layer.Places.take places t i = ok (none, t') → t' = t)
+
+/-- A slice's places all hold rows: its `place` refuses and its `take` gives
+nothing, so it keeps the laws. -/
+theorem placesLawful_blanket {T S : Type} (r : core.convert.AsRef S (Slice T))
+    (m : core.convert.AsMut S (Slice T)) : PlacesLawful (layer.Places.Blanket r m) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro t i x t' h
+    simp [layer.Places.Blanket.place] at h
+  · intro t i x x' t' h
+    simp [layer.Places.Blanket.place] at h
+    exact h.2.symm
+  · intro t i x t' h
+    simp [layer.Places.Blanket.take] at h
+  · intro t i t' h
+    simp [layer.Places.Blanket.take] at h
+    exact h.symm
+
 end Machines.Storage

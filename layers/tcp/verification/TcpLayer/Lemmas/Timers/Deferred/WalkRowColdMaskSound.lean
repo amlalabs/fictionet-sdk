@@ -237,7 +237,7 @@ abbrev cleared (s : Tcp M Bf Rn Rw Ow) (t' : Rw) : Tcp M Bf Rn Rw Ow :=
 theorem clear_deferred_loop_step (t : Rw) (count at_ at1 : Usize)
     (o0 : Option (conn.Conn Bf Rn)) (back0 : Option (conn.Conn Bf Rn) → Rw)
     (hlt : at_ < count)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t at_ = ok (o0, back0))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t at_ = ok (o0, back0))
     (hat1 : at_ + 1#usize = ok at1) :
     Tcp.clear_deferred_loop mem t count at_ =
       Tcp.clear_deferred_loop mem (back0 (o0.map clrRow)) count at1 := by
@@ -257,13 +257,13 @@ theorem clear_deferred_loop_step (t : Rw) (count at_ at1 : Usize)
       simp [hc, hcv, hat1, clrRow, lift]
 
 theorem clear_deferred_loop_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (t : Rw) (count at_ : Usize), count.val - at_.val ≤ fuel →
       ∃ t', Tcp.clear_deferred_loop mem t count at_ = ok t' ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count t ∧
-        ∀ (i : Usize) o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok o →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t ∧
+        ∀ (i : Usize) o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok o →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i =
             ok (if at_.val ≤ i.val ∧ i.val < count.val then o.map clrRow else o) := by
   intro fuel
   induction fuel with
@@ -286,18 +286,18 @@ theorem clear_deferred_loop_spec
       obtain ⟨at1, hat1, hat1v⟩ :=
         ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have hat1v' : at1.val = at_.val + 1 := by simpa using hat1v
-      have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back0 (o0.map clrRow)) =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count t := by
+      have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back0 (o0.map clrRow)) =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t := by
         cases o0 with
         | none => exact congrArg _ (hRows.2.2.2 t at_ back0 hmut0)
         | some row => exact (hRows.2.1 t at_ row back0 hmut0 (clrRow row)).1
-      have hread1 : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (o0.map clrRow)) j =
+      have hread1 : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (o0.map clrRow)) j =
           if j = at_ then ok (o0.map clrRow)
-          else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j := by
+          else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j := by
         intro j
         cases o0 with
         | none =>
-          show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 none) j = _
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 none) j = _
           rw [hRows.2.2.2 t at_ back0 hmut0]
           split
           · rename_i hj; subst hj; rw [hrow0]; rfl
@@ -338,13 +338,13 @@ theorem clear_deferred_loop_spec
 /-- `clear_deferred`: the mask is cleared, `deferred_at` is `FAR`, and every
 present row is the old one, cleared when rows were deferred. -/
 theorem clear_deferred_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow)
     (hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
-      ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
+      ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ t', Tcp.clear_deferred mem s = ok (cleared s t') ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ i row', SlotSome mem (cleared s t') i row' ↔
         ∃ row, SlotSome mem s i row ∧
           row' = walkRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row := by
@@ -359,8 +359,8 @@ theorem clear_deferred_spec
       simp only [hb, walkRow, ↓reduceIte]
       constructor
       · rintro ⟨n', hn0, hi, hrow0⟩
-        have hn' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n' := hn0
-        have hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' i =
+        have hn' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n' := hn0
+        have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i =
             ok (some row') := hrow0
         rw [hcnt', hn] at hn'
         have hnn : n = n' := ok_inj hn'

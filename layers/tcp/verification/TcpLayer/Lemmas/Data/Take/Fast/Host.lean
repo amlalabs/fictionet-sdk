@@ -78,7 +78,7 @@ when the row does. -/
 theorem tick_row_for_take_lag
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (hest : row.state = .Established)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
     (hfar : row.tw_at_far = false) :
@@ -87,12 +87,12 @@ theorem tick_row_for_take_lag
           rows := rows2
           reports_owed := s.reports_owed || row.reports.pending
           advice_owed := s.advice_owed || row.retrans.negative_advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 at_ =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ =
         ok (some { row with now := if now1 > row.now then now1 else row.now }) ∧
-      ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨o, back, hrow_r, hmut_r⟩ := laws.rows.1 s.rows at_
   rw [hrow] at hrow_r; obtain rfl := ok_inj hrow_r
   set c1 : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
@@ -145,12 +145,12 @@ theorem take_general_open_run
           rows := rows2
           reports_owed := s1.reports_owed || row.reports.pending || X.reports.pending
           advice_owed := s1.advice_owed || row.retrans.negative_advice_owed } ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 at_ = ok (some X) ∧
-        ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j) := by
-  have hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some X) ∧
+        ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j) := by
+  have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := by
     obtain ⟨-, -, -, h⟩ := hslot; exact h
   set c1 : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now } with hc1
   have hc1st : c1.state = .Established := hest
@@ -162,7 +162,7 @@ theorem take_general_open_run
     advice_owed := s1.advice_owed || row.retrans.negative_advice_owed } with hs2
   have hslot2 : SlotSome mem s2 at_ c1 := by
     obtain ⟨n, hn, hlt, -⟩ := hslot
-    exact ⟨n, by show mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 = ok n; rw [hcnt2]; exact hn,
+    exact ⟨n, by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 = ok n; rw [hcnt2]; exact hn,
       hlt, hread2at⟩
   have hwo := TcpLayerTopDataTick.row_would_owe_reset_open_data_spec mem s2 at_ c1 seg hslot2
     (by rw [hc1st]; trivial)
@@ -260,11 +260,11 @@ theorem take_general_open_run
     obtain ⟨tos', hop', tsval, rfl⟩ := hxv
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at htg
     obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
-    have hrows : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some row1)) =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row1)) at_ = ok (some row1) ∧
-        ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row1)) j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j :=
+    have hrows : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some row1)) =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row1)) at_ = ok (some row1) ∧
+        ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row1)) j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j :=
       ⟨hc3.trans hcnt2, by rw [hrd3]; simp, fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
     cases hp : row1.reports.pending <;>
       simp only [hp, Bool.false_eq_true, ↓reduceIte, bind_ok] at htg <;>

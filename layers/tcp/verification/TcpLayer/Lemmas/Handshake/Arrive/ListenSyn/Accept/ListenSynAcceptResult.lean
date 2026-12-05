@@ -230,11 +230,11 @@ def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff }
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff =
       ok row' ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := tsOff } }) ∧
     cs (slotRecordId at_ row) = init ++ [inc] ∧
     cs' (slotRecordId at_ row) = init ++ [inc'] ∧

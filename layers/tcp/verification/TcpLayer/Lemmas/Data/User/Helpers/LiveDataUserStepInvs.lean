@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,12 +78,12 @@ theorem live_dataUser_step_invs
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed)
     (hdm : s'.deferred_mask = s.deferred_mask) (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hother : ∀ i, i ≠ nm.row →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row'))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
     (hr_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hr_state : row'.state = row.state)
     (hr_gen : row'.generation = row.generation)
@@ -163,7 +164,8 @@ theorem live_dataUser_step_invs
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
-      RowSlotWfWith laws config (row'.generation.val > 0) row') :
+      RowSlotWfWith laws config (row'.generation.val > 0) row')
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -440,13 +442,11 @@ theorem live_dataUser_step_invs
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
-    · intro i r0 g hs' hnm
+    refine hrows.keep (gen := hhost_gen) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
-      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_gen]; exact hrows.gen_mono nm.row row g hslot hnm_l
-      · exact hrows.gen_mono i r0 g hs hnm_l
+      exact hnm_l)
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact hr_cold

@@ -68,13 +68,13 @@ theorem listener_timestamp_of_row_readback {mem : memory.Memory M Bf Rn Rw Ow}
 theorem passive_open_timestamp_defaults {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (port : U16) (bound : conn.Bound) (time : Nat)
+    (row row' : conn.Conn B E) (port : U16) (bound : conn.Bound) (time : Nat) {generation : U64}
     (closed : row.state = .Closed)
-    (run : user.Conn.open_passive bR bM eR eM row port bound = ok (.Ok (), row')) :
+    (run : user.Conn.open_passive bR bM eR eM row port bound generation = ok (.Ok (), row')) :
     row'.settings.offer_timestamps =
       (Settings.read {} ([.user time (.openPassive (boundToAddr bound))] : List (Entry Msg))).timestamps := by
   obtain ⟨_, actual, operation, completed, _, _⟩ :=
-    TcpLayerTopHandshakeConnSpecs.open_passive_spec bR bM eR eM row port bound
+    TcpLayerTopHandshakeConnSpecs.open_passive_spec bR bM eR eM row port bound generation
   have output := (Prod.mk.inj (TcpLayerArrive.ok_inj (operation.symm.trans run))).2
   subst actual
   exact (completed closed).offer_timestamps

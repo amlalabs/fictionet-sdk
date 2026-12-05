@@ -291,8 +291,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
           fun hh => (by rw [n_idle, hidr] at hh; cases hh),
           fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
   exact {
-    gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
-      (fun g hg => hRows.gen_mono at_ row g hslot hg) hA_gen (by simp [toHostLog])
     cold_mask_sound := n_sound
     live_no_reset := fun _ => hA_reset.trans
       (hRows.live_no_reset at_ row hslot (by rw [hst]; intro hc; cases hc))

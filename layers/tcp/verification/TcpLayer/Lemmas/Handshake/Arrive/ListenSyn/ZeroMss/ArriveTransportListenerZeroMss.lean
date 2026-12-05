@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -187,7 +188,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       rw [listen] at conflicting
       cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -266,6 +267,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       simp [disabled, noReport, clockedDisabled]
   obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
     (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
+    (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue).trans (tick.generation.trans startGen))
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)
@@ -291,7 +293,9 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by simpa only [owed, head, len] using stored) itemMatches
   obtain ⟨count, rowReads⟩ := laws.rows.2.1 clocked.rows slot stepped back rowMut listener
   have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base next slot listener := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+    refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+             deferred_mask := rfl, deferred_at := rfl, count := ?_, other := ?_,
+             at_row := ?_ }
     · rw [nextRows]; exact count.trans (tick.count.trans startCount)
     · intro j different
       rw [nextRows, rowReads j, ite_eq_right different, tick.other j different]

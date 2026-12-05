@@ -65,7 +65,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))

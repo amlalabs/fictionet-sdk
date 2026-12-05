@@ -72,14 +72,15 @@ theorem reopenState_none_spec :
   reopenState_none_full_spec.1
 
 structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
-    (port : U16) (requestedBound : conn.Bound) (r : core.result.Result Unit user.CallError) : Prop where
+    (port : U16) (requestedBound : conn.Bound) (generation : U64)
+    (r : core.result.Result Unit user.CallError) : Prop where
   result : r = .Ok ()
   state : row'.state = .Listen
   ends_local_port : row'.ends.local_port = port
   ends_remote_port : row'.ends.remote_port = 0#u16
   bound : row'.bound = requestedBound
   opened : row'.opened = .Passive
-  generation : row'.generation = core.num.U64.wrapping_add row.generation 1#u64
+  generation : row'.generation = generation
   owes : row'.owes = row.owes
   now : row'.now = row.now
   nagle : row'.nagle = conn.Nagle.On
@@ -535,12 +536,13 @@ theorem listen_spec {B E : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
-    (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok none ∨
-      ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none ∨
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) ∧
         row.reset = conn.Reset.None) :
-    ∃ s', Tcp.flush_row_reset mem s at_ = ok s' ∧ TcpRowsEquiv mem s' s := by
+    ∃ s', Tcp.flush_row_reset mem s at_ = ok s' ∧ TcpRowsEquiv mem s' s ∧
+      s'.generation = s.generation := by
   unfold Tcp.flush_row_reset
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at_
   rw [hmut, bind_ok]
@@ -549,14 +551,14 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
   | none =>
     have hb := hRows.2.2.2 s.rows at_ back hmut
     rw [hb]
-    exact ⟨s, rfl, tcpRowsEquiv_refl mem s⟩
+    exact ⟨s, rfl, tcpRowsEquiv_refl mem s, rfl⟩
   | some row =>
     rcases hnone with h | ⟨r', hr', hrst⟩
     · rw [ho] at h; cases ok_inj h
     · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       simp only [hrst]
       obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at_ row back hmut row
-      refine ⟨{ s with rows := back (some row) }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩, rfl⟩
       rw [hrow' j]
       by_cases hja : j = at_
       · subst hja; simp [ho]

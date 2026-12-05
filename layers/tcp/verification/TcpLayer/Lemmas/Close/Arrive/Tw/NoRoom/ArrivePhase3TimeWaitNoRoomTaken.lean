@@ -98,6 +98,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnoc
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -527,15 +528,15 @@ theorem noRoom_step_rel
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hcn : c.now.val ≤ s'.clock.val)
     (anchor : twAnchor inc.agreed ((inc.proto ++ [.received x]) ++ [.sent (rstTx net x.seg
       ((tcpHostForm config.receive_bytes key).clock l now) stamp hold (tsval := tsval))]) =
         twAnchor inc.agreed inc.proto)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c))
     -- The state-specific match of the row against its log after the arrival and the reset:
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
@@ -543,7 +544,8 @@ theorem noRoom_step_rel
           (tsval := tsval)) more])
       (slotRecordId at_ row) c
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold (tsval := tsval)) more)) :
+        stamp hold (tsval := tsval)) more))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
@@ -961,7 +963,7 @@ theorem arrive_phase3_timeWait_noRoom_taken
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩
   have hends_ok : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends :=
     ends_of_eq_row_ends hnet_m_sym hsp_eq.symm hdp_eq.symm
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hrep_sound_i : row.reports.pending = true → s.reports_owed = true := fun hp => by
     cases hro : s.reports_owed
@@ -1179,6 +1181,7 @@ theorem arrive_phase3_timeWait_noRoom_taken
       ((restoredRow tentative live.incarnation mask).settings.tos &&& 252#u8)
       (restoredRow tentative live.incarnation mask).settings.hop_limit present
       (TcpLayerTopCloseSpec.negotiatedResetTimestampValue (restoredRow tentative live.incarnation mask)) ecr
+  have afterGen : after.generation = s.generation := (TcpLayerGeneration.owe_with_ts_generation oweRun :)
   obtain ⟨aLen, aOld, item, aNew, iEnds, iTos, iHop, iPres, iVal, iEcr, iSeq, iAck, iFlags⟩ :=
     aPush (by intro h0; cases h0)
   obtain ⟨after2, oweRun2, aFrame, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws written row.ends

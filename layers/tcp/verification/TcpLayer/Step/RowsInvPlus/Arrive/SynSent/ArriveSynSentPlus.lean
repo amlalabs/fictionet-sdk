@@ -242,7 +242,7 @@ theorem arrive_synSent_due_sent_plus_obl
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
     ⟨heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS]),
-      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2 j).trans (by rw [sameRowsS])⟩
+      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (by rw [sameRowsS])⟩
   have hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := find_for_congr_ok mem hrowsSame0 net _ _ hfind
   have hslot_s0 : SlotSome mem s0 slot row := by

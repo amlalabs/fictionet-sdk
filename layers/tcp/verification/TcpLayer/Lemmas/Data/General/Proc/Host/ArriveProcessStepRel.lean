@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,11 +108,11 @@ theorem arrive_process_step_rel_with
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
@@ -127,7 +128,8 @@ theorem arrive_process_step_rel_with
     (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
-      (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc') :
+      (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -432,13 +434,11 @@ theorem arrive_process_step_rel_with
     · rw [hcs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine hRows.keep (gen := hs'_gen) (fun i g hnm => by
+      exact ((hnames_eq _).mp hnm))
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
-    · intro i r0 g hs0 hnm
-      rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact hok.gen_mono g hnm
-      · exact hRows.gen_mono i r0 g hs ((hnames_eq _).mp hnm)
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.cold_mask_sound
@@ -827,11 +827,11 @@ theorem arrive_process_step_rel
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
@@ -847,7 +847,8 @@ theorem arrive_process_step_rel
     (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
-      (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc') :
+      (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest

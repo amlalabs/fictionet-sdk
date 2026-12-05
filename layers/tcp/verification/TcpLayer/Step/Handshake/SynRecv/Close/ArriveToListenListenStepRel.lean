@@ -111,11 +111,11 @@ theorem arrive_toListen_close_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2))
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row2))
     (n' : U64) (hn' : n'.val ≤ s'.clock.val)
     (hrs : rs.from_tw = false)
     -- `settle_listen`'s close branch: another row listens on an overlapping bound of the
@@ -123,7 +123,8 @@ theorem arrive_toListen_close_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hconflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port row.bound)
     (hclose : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow { row with now := n' } rs) = ok row2) :
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow { row with now := n' } rs) = ok row2)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -184,18 +185,19 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false ∧ rs.saved = none)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m

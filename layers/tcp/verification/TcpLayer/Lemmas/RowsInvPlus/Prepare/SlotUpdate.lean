@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the congestion-control update and the slot update in the connection set -/
 
@@ -369,10 +370,9 @@ theorem rel_of_slot_update_in_cs_plus
             have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
             exact ⟨j, r0, hs0, by rw [← hid']; exact hidr, by rw [← hpr']; exact hr⟩ }
   have hRows' : RowsInv mem laws config key s' cs l :=
+    (hRows.1.keep (gen := hup.generation) (fun j g hg => by
+        exact hg)
     { count_ok := by rw [hup.count]; exact hRows.1.count_ok
-      gen_mono := fun j r g hs hg => by
-        obtain ⟨r0, hs0, hgen', _⟩ := hback j r hs
-        rw [hgen']; exact hRows.1.gen_mono j r0 g hs0 hg
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
@@ -407,7 +407,7 @@ theorem rel_of_slot_update_in_cs_plus
         rw [hb1, hb2]; rw [he1, he2] at hp
         exact hRows.1.unique_listen i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hl1)
           (by rw [← hst2]; exact hl2) hp
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2

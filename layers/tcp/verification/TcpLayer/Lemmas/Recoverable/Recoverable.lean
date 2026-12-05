@@ -207,7 +207,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     ((List.range n.val).filterMap fun k =>
       if hk : k < n.val then
         let i : Usize := UScalar.ofNatCore k (by scalar_tac)
-        if h : ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) ∧
+        if h : ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
             row.state ≠ .Closed then
           some (slotRecordId i (Classical.choose h))
         else none
@@ -249,13 +249,13 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hilt, ↓reduceDIte]
       have hieq : (UScalar.ofNatCore i.val (by scalar_tac) : Usize) = i := by
         cases i; rfl
-      have hex : ∃ r0, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows
+      have hex : ∃ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows
           (UScalar.ofNatCore i.val (by scalar_tac)) = ok (some r0) ∧ r0.state ≠ .Closed :=
         ⟨row, by rw [hieq]; exact hrow, hne_cl⟩
       simp only [hex, ↓reduceDIte]
       have hrow_eq : Classical.choose hex = row := by
         have h1 := (Classical.choose_spec hex).1
-        have h2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows
+        have h2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows
             (UScalar.ofNatCore i.val (by scalar_tac)) = ok (some row) := by
           rw [hieq]; exact hrow
         exact Option.some.inj (TcpLayerScoreboard.ok_inj (h1.symm.trans h2))

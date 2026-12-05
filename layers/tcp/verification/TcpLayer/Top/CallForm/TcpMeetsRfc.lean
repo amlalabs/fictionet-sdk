@@ -528,15 +528,15 @@ theorem tcp_meets_rfc {Secret : Type}
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hOwed : lawfulOwedN mem)
-    (hRows : rowsOkN mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : rowsOkN mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hlen : s₀.owed_len = 0#usize)
     (hcap : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s₀.owed = ok places →
       s₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hrep : s₀.reports_owed = false)
     (hdef : s₀.deferred_mask = 0#u8)
-    (hn : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s₀.rows = ok n)
+    (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s₀.rows i = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
       row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR) :
     ∃ Rel,
       Rel s₀ [] [] ∧
@@ -553,7 +553,7 @@ theorem tcp_meets_rfc {Secret : Type}
   obtain ⟨view, has_ref, has_mut⟩ := hOwed
   let lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst := ⟨view, has_ref, has_mut⟩
-  have hRows' : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst := hRows
+  have hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := hRows
   let cap : Nat := (lw.view s₀.owed).length
   obtain ⟨hstart₀, hcap_add⟩ := hcap (lw.view s₀.owed) (lw.as_ref s₀.owed)
   have hcap_pos : 0 < cap := by omega
@@ -566,7 +566,7 @@ theorem tcp_meets_rfc {Secret : Type}
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr) → Prop :=
     fun s l h =>
       ∃ q,
-        ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows ∧
+        ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows ∧
         s.reports_owed = false ∧
         (s.deferred_mask = 0#u8 ∨ (s.deferred_mask = DEFERRED_OWED ∧ 0 < s.owed_len.val)) ∧
         QueueMatch lw cap s q ∧
@@ -656,7 +656,7 @@ theorem tcp_meets_rfc {Secret : Type}
       have hsClk_dm : sClk.deferred_mask = s.deferred_mask := by dsimp [sClk]; split <;> rfl
       have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
       have hsClk_len : sClk.owed_len = s.owed_len := by dsimp [sClk]; split <;> rfl
-      have hcl_clk : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n sClk.rows :=
+      have hcl_clk : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n sClk.rows :=
         hsClk_rows ▸ hcl
       have hqm_clk : QueueMatch lw cap sClk q := hclk_qm s q now hqm
       have hdef_clk : sClk.deferred_mask = 0#u8 ∨ (sClk.deferred_mask = DEFERRED_OWED ∧ 0 < sClk.owed_len.val) := by

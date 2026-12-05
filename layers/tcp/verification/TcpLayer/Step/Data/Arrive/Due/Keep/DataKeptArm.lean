@@ -227,9 +227,9 @@ theorem data_kept_arm
     frame.clock.trans (by rw [hstepped])
   obtain ⟨-, hrdC⟩ := laws.rows.2.1 (TcpLayerStepClock.stepped base now).rows at_
     row backC hmutC cT
-  have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT) := by
+  have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT) := by
     rw [hafter]
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) at_ = ok (some cT)
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some cT)) at_ = ok (some cT)
     rw [hrdC]
     simp
   obtain ⟨o1, back1, hread1, hmut1⟩ := laws.rows.1 after1.rows at_

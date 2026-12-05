@@ -148,7 +148,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
         eff s0 s2 back2 sg ends := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
@@ -162,7 +162,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     decoded seg hRel hnot_est hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
   dsimp only at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have heff' : eff.val = max (callTime now) s.clock.val := by rw [heff, Nat.max_comm]
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
@@ -205,7 +205,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     · exact hc
     · exact absurd (hsr.symm.trans hl.1) (by intro h0; cases h0)
   have hrow_ends : row.ends = ends := ends_of_matchesPeerConn hmc hends
-  have hrow0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row) := by
+  have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row) := by
     rw [hrow0_eq at_]; exact hrow_at
   have hslot0 : SlotSome mem s0 at_ row := by
     obtain ⟨n1, hn1, hlt1, -⟩ := hslot
@@ -274,16 +274,16 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       at_ eff row back hmut hwake' (by rw [htw_far]; intro h0; cases h0.2) hne_cl]
     dsimp only
     rw [hnow_b, hrep_b, hadv_b]
-  have hat2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row1) := by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = _
+  have hat2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row1) := by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
     rw [hrow_b at_]; simp
-  have hother2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  have hother2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j hj
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
     rw [hrow_b j]; simp only [hj, ↓reduceIte]; exact hrow0_eq j
-  have hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hcnt_b.trans hcnt0
+  have hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt_b.trans hcnt0
   obtain ⟨o2, back2, ho2, hmut2⟩ := laws.rows.1 s2.rows at_
   rw [hat2] at ho2; obtain rfl := ok_inj ho2
   -- The row takes the segment with `arrive_open_with`.
@@ -345,6 +345,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       advice_owed := hadv0
       deferred_mask := hdm0
       deferred_at := hda0
+      generation := hgen0
       clock2 := rfl
       count2 := hcnt2
       at2 := hat2

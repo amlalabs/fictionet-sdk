@@ -177,7 +177,7 @@ private theorem synRecv_unsent_after_quiet_native_tick
     obtain ⟨_, observed⟩ := laws.rows.2.1 s0.rows slot row back read row1
     obtain ⟨_, _, _, readCurrent⟩ := occupied
     rw [installed] at readCurrent
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) slot =
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) slot =
       ok (some current) at readCurrent
     rw [observed slot, ite_eq_left rfl] at readCurrent
     exact (Option.some.inj (ok_inj readCurrent)).symm

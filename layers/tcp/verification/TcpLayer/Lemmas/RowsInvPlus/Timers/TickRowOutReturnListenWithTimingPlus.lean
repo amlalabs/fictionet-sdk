@@ -58,7 +58,7 @@ old state.
 theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (gone : ¬ HasFourTuple row1.state)
     (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsInv laws (TcpLayerTopTimersTickTake.raiseFlags row1 { s with rows := back (some row1) })

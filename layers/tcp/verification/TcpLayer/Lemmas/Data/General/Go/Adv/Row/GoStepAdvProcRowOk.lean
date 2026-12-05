@@ -169,7 +169,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hes : ∀ e ∈ es, ReactEntry e)
     (hinc' : inc' = procInc inc (Entry.received x m :: es))
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
-    (hrest : toHostLog rest =
+    (_hrest : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
     -- the RFC 3168 hold timer a full ACK without ECN-Echo keeps (`AdvanceUnaTimers`), against
     -- the RTO after this ACK's sample
@@ -1263,20 +1263,6 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rfl
     exact (h_unacked _ heo).2
   refine ⟨{
-    gen_mono := fun g hg => by
-      rw [t_gen]
-      rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
-      rcases hg with hg | hg
-      · exact hRows.gen_mono at_ c g hslot hg
-      · have heq : tcpNameId { row := at_, generation := g } = slotRecordId at_ c := by
-          simp only [toHostLog, procEv, names, List.mem_cons] at hg
-          rcases hg with hg | hg
-          · exact hg
-          · rw [hrest] at hg
-            exact names_react _ es _ hg
-        have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-        simp only at hg'
-        rw [hg']
     cold_mask_sound := go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
       hwf.early_runs hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hverd hbytes
     live_no_reset := fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h))

@@ -431,12 +431,12 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- If a row at `at_` has `COLD_DEFERRED` set before `Tcp.offer` returns `none` (with `owed_len = 0`
 and `0 < cap`), then the resulting row at `at_` STILL has `COLD_DEFERRED` set. -/
 theorem offer_none_preserves_deferred
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
-    (hrow' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row'))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
@@ -453,7 +453,7 @@ theorem offer_none_preserves_deferred
       obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
       exact offer_after_tick_none_preserves_deferred mem hRows
         ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff row row' howed hcap
-        (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _
+        (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _
             rw [hread0 at_]; simp)
         hrow' hdef h
     · simp only [hle, ↓reduceIte] at h

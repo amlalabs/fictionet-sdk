@@ -65,10 +65,10 @@ structure TickFrame (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw O
   deferred_at : s'.deferred_at = s.deferred_at
   prepared : s'.prepared = s.prepared
   built : s'.built = s.built
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
 
 /-- An untouched slot has the same row when the public loop reaches it. -/
 theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
@@ -126,7 +126,7 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (due : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -161,7 +161,7 @@ theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' := by
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
-  have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+  have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr

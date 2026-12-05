@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Seat.SeatKeeps
+import TcpLayer.Lemmas.Seat.UnseatKeeps
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
@@ -208,7 +210,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
 proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
-`TcpTopInvPlus mem laws config key` by composing all four landed
+`TcpTopInvPlus mem laws config key`, and that `Rel` is kept by `Tcp::seat` of a
+row that fits the configuration's layout and by `Tcp::unseat` (whose flush of an
+owed reset is an event at the log's latest time), on storage whose places keep
+`PlacesLawful`; by composing all four landed
 Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`,
   `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
@@ -237,7 +242,7 @@ theorem tcp_meets_rfc_discharged
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -289,7 +294,21 @@ theorem tcp_meets_rfc_discharged
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel := by
+        Rel ∧
+      (Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst →
+        (∀ s l h at_ row r s', Rel s l h →
+          (∃ lay, memory.layout config = ok lay ∧
+            memory.row_fits mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst row lay = ok true) →
+          Tcp.seat mem s at_ row = ok (r, s') → Rel s' l h) ∧
+        (∀ s l h at_ o s', Rel s l h → Tcp.unseat mem s at_ = ok (o, s') →
+          ∃ es, Rel s' (l ++ es) h ∧
+            (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key).At
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key).latest l) es ∧
+            OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key) l es
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key).latest l)
+              ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key).latest l))) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
     TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native
@@ -311,8 +330,12 @@ theorem tcp_meets_rfc_discharged
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
     exact ⟨o, s', run⟩
+  refine ⟨TcpTopInvPlus mem laws config key,
+    tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start, ?_,
+    fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
+      fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
-    config arenas key s₀ start
+    config key
     (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
       (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
       (dataQuietGoPlusStep_of_arms

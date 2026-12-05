@@ -868,7 +868,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hclk : s.clock.val ≤ s'.clock.val)
-    (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
+    (_hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- the retransmission timer of a CLOSE-WAIT row with data outstanding
     -- (`TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed` with `close_go_old_rto`)
     (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
@@ -1019,8 +1019,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl (hout (rxInWin_of_outside hv))
     · exact r_ocr' hcw
   refine
-    { gen_mono := fun g hg => ?_
-      cold_mask_sound := r_cms
+    { cold_mask_sound := r_cms
       live_no_reset := r_lnr
       live_no_close_report := r_lncr
       est_fin_none := r_efn
@@ -1094,15 +1093,6 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       from_tw_clear := t_ftw
       ecn_hold_clock := hecn_hold_clock
       fresh_isn := by rcases k.state with h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
-  · rw [k.generation]
-    rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
-    rcases hg with hg | hg
-    · exact hRows.gen_mono at_ c g hslot hg
-    · have same := congrArg fictionet_interface_streams.tcp.TcpName.generation
-        (tcpNameId_inj (hr_names _ hg))
-      change g = c.generation at same
-      subst same
-      exact le_refl _
   · by_cases htw : c'.state = .TimeWait
     · refine ⟨fun h => (by rw [htw] at h; rcases h with h | h <;> cases h), fun hui => ?_⟩
       exfalso

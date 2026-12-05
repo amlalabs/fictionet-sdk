@@ -48,7 +48,7 @@ theorem tcp_new_inv
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -99,44 +99,13 @@ theorem tcp_new_inv
           have hfit_all := buffers_fit_spec lwB lwE hcnt hbfit
           obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec hRows hcnt hreset
           -- Extract per-row facts for every present slot of `s₀`.
-          have hrow_facts : ∀ i row',
-              SlotSome mem
-                { rows := rows', owed := arenas.owed, owed_start := 0#usize,
-                  owed_len := 0#usize, key := key, turn := 0#usize,
-                  prepared := Prepared.Nothing, built := output.Built.NONE,
-                  reports_owed := false, advice_owed := false,
-                  deferred_mask := 0#u8, deferred_at := seq.FAR,
-                  clock := 0#u64 }
-                i row' →
-              InitialRowFacts laws config row' := by
-            intro i row' ⟨n, hn, hi_lt, hrow'⟩
-            rw [hcnt'] at hn; obtain rfl := ok_inj hn
+          have hrow_facts : ∀ i row' (t : Tcp M Bf Rn Rw Ow),
+              SlotSome mem t i row' → t.rows = rows' → InitialRowFacts laws config row' := by
+            intro i row' t ⟨n, hn, hi_lt, hrow'⟩ ht
+            rw [ht, hcnt'] at hn; obtain rfl := ok_inj hn
+            rw [ht] at hrow'
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
-            obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := hfit_all i hi_lt row0 hrow0
-            obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
-              hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-              he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hret, hcms⟩ :=
-              reset_closed_in_place_spec _ _ _ _ row0 row' hres
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-              hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
-              by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
-              by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hret⟩
-            · -- RingWf recv
-              refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
-                fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
-            · -- RingWf send
-              refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,
-                fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
-            · rw [hrx_st, ← hneed_rx]; exact hrx_ge
-            · rw [htx_st, ← hneed_tx]; exact htx_ge
-            · rw [he_st, ← hneed_runs]; exact he_ge
-            · rw [hs_st, ← hneed_runs]; exact hs_ge
-            · exact ⟨by rw [hs_l0]; exact Nat.zero_le _,
-                by rw [hs_l0]; trivial,
-                fun _ hx => by rw [hs_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
-            · exact ⟨by rw [he_l0]; exact Nat.zero_le _,
-                by rw [he_l0]; trivial,
-                fun _ hx => by rw [he_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
+            exact initialRowFacts_of_reset laws hneed (hfit_all i hi_lt row0 hrow0) hres
           -- Assemble `TcpTopInv`!
           refine
             { kept := ⟨HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩
@@ -153,46 +122,46 @@ theorem tcp_new_inv
                 case owed_start_lt => dsimp only [ClockFld.holds]; simpa using howed_pos
                 case turn_bound => exact fun n _ hpos => by simpa using hpos
                 case deferred_clock => exact fun hne => absurd rfl hne
-                case row_now_le => exact fun i row hslot => by rw [(hrow_facts i row hslot).now]
+                case row_now_le => exact fun i row hslot => by rw [(hrow_facts i row _ hslot rfl).now]
                 case row_ecn_hold_clock =>
                   intro i row hslot four _ _ _
-                  have closed := (hrow_facts i row hslot).state
+                  have closed := (hrow_facts i row _ hslot rfl).state
                   rw [closed] at four
                   exact False.elim four
                 case row_fresh_isn =>
                   intro i row hslot
-                  exact FreshIsnClock.of_closed (hrow_facts i row hslot).state
+                  exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
                 case clock_lt_far => dsimp only [ClockFld.holds]; unfold seq.FAR; decide
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
                     fun i row _ _ _ _ _ _ _ hslot hrst => by
-                      have hr := (hrow_facts i row hslot).reset
+                      have hr := (hrow_facts i row _ hslot rfl).reset
                       rw [hr] at hrst; cases hrst⟩
                   deferred_rows_sync := by
                     rintro ⟨i, row, hslot, hne, -⟩
-                    exact absurd (hrow_facts i row hslot).state hne
+                    exact absurd (hrow_facts i row _ hslot rfl).state hne
                   deferred_row_logged := fun i row hslot hne _ =>
-                    absurd (hrow_facts i row hslot).state hne
+                    absurd (hrow_facts i row _ hslot rfl).state hne
                   deferred_tw_live := fun i row hslot hne _ =>
-                    absurd (hrow_facts i row hslot).state hne
+                    absurd (hrow_facts i row _ hslot rfl).state hne
                   deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
                     unfold DEFERRED_ROWS DEFERRED_OWED; decide
                   deferred_at_far := fun _ => rfl
                   reports_owed_sound := fun _ i row hslot => by
-                    rw [(hrow_facts i row hslot).reports]
+                    rw [(hrow_facts i row _ hslot rfl).reports]
                     simp [conn.Reports.EMPTY]
                   advice_owed_sound := fun _ i row hslot => by
-                    rw [(hrow_facts i row hslot).retrans]
+                    rw [(hrow_facts i row _ hslot rfl).retrans]
                     simp [conn.RetransLimits.DEFAULT]
                   pending_reports_match := ⟨[], rfl, List.nodup_nil,
                     fun i row hslot => by
-                      have hrep := (hrow_facts i row hslot).reports
+                      have hrep := (hrow_facts i row _ hslot rfl).reports
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE],
                     fun _ _ => ⟨fun hm => by simp at hm, fun ⟨i, row, hslot, _, hr⟩ => by
-                      have hrep := (hrow_facts i row hslot).reports
+                      have hrep := (hrow_facts i row _ hslot rfl).reports
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
               witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
               no_wire_close := NoWireClose.nil
@@ -211,46 +180,46 @@ theorem tcp_new_inv
           · -- RowsInv
             refine
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
-                gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
+                gen_mono := fun _ _ hm => by simp [toHostLog, names] at hm
                 cold_mask_sound := fun i row hslot =>
-                  (hrow_facts i row hslot).cold_mask_sound
+                  (hrow_facts i row _ hslot rfl).cold_mask_sound
                 live_no_reset := fun i row hslot _ =>
-                  (hrow_facts i row hslot).reset
+                  (hrow_facts i row _ hslot rfl).reset
                 live_no_close_report := fun i row hslot hne =>
-                  absurd (hrow_facts i row hslot).state hne
+                  absurd (hrow_facts i row _ hslot rfl).state hne
                 est_fin_none := fun i row hslot established => by
-                  rw [(hrow_facts i row hslot).state] at established
+                  rw [(hrow_facts i row _ hslot rfl).state] at established
                   cases established
                 est_recv_fin := fun i row hslot established => by
-                  rw [(hrow_facts i row hslot).state] at established
+                  rw [(hrow_facts i row _ hslot rfl).state] at established
                   cases established
                 rx_shift_eq := fun i row hslot =>
-                  (hrow_facts i row hslot).receive_shift
+                  (hrow_facts i row _ hslot rfl).receive_shift
                 retrans_limits_wf := fun i row hslot => by
-                  rw [(hrow_facts i row hslot).retrans]
+                  rw [(hrow_facts i row _ hslot rfl).retrans]
                   unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
                   rfl
                 syn_una_iss_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).state
+                  have hst := (hrow_facts i row _ hslot rfl).state
                   rw [hst] at hft; exact False.elim hft
                 ts_offset_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).state
+                  have hst := (hrow_facts i row _ hslot rfl).state
                   rw [hst] at hft; exact False.elim hft
                 receive_shift_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).state
+                  have hst := (hrow_facts i row _ hslot rfl).state
                   rw [hst] at hft; exact False.elim hft
                 pre_sync_clean := fun i row hslot => by
-                  have hst := (hrow_facts i row hslot).state
-                  have hedge := (hrow_facts i row hslot).receive_span
+                  have hst := (hrow_facts i row _ hslot rfl).state
+                  have hedge := (hrow_facts i row _ hslot rfl).receive_span
                   simp [hst, hedge]
                 send_max_le_buf := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).state
+                  have hst := (hrow_facts i row _ hslot rfl).state
                   rw [hst] at hft; exact False.elim hft
                 reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
                 listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm
                 all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  have facts := hrow_facts i row hslot
+                  have facts := hrow_facts i row _ hslot rfl
                   refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
                     facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
                     ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
@@ -267,73 +236,73 @@ theorem tcp_new_inv
                   · intro hft; rw [facts.state] at hft; exact False.elim hft
                 closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm
                 unique_tcb := fun _ _ r1 _ _ hs1 _ hft1 => by
-                  have hst := (hrow_facts _ r1 hs1).state
+                  have hst := (hrow_facts _ r1 _ hs1 rfl).state
                   rw [hst] at hft1; exact False.elim hft1
                 unique_listen := fun _ _ r1 _ _ hs1 _ hlis1 => by
-                  have hst := (hrow_facts _ r1 hs1).state
+                  have hst := (hrow_facts _ r1 _ hs1 rfl).state
                   rw [hst] at hlis1; cases hlis1
                 reopen_saved_sync := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1 }
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
           · -- NotBeforeInv
             refine
               { rto_floor := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 persist_floor := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 persist_at_una := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 time_wait_exact := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 time_wait_only := fun i row hslot _ => by
-                  have htim := (hrow_facts i row hslot).timers
-                  have htwf := (hrow_facts i row hslot).tw_at_far
+                  have htim := (hrow_facts i row _ hslot rfl).timers
+                  have htwf := (hrow_facts i row _ hslot rfl).tw_at_far
                   exact ⟨by rw [htim]; simp [conn.Timers.NONE], htwf⟩
                 user_timeout_valid := fun i row hslot hne => by
-                  have huta := (hrow_facts i row hslot).user_timeout_at
+                  have huta := (hrow_facts i row _ hslot rfl).user_timeout_at
                   exact absurd huta hne
                 idle_positive_and_eligible := fun i row hslot hne => by
-                  have htim := (hrow_facts i row hslot).timers
+                  have htim := (hrow_facts i row _ hslot rfl).timers
                   rw [htim] at hne; simp [conn.Timers.NONE] at hne
                 idle_deadlines_exact := fun i row hslot => by
-                  have htim := (hrow_facts i row hslot).timers
-                  have hidle := (hrow_facts i row hslot).idle
-                  have hkaa := (hrow_facts i row hslot).keep_alive_at
-                  have huta := (hrow_facts i row hslot).user_timeout_at
-                  have hkao := (hrow_facts i row hslot).keep_alive_owed
+                  have htim := (hrow_facts i row _ hslot rfl).timers
+                  have hidle := (hrow_facts i row _ hslot rfl).idle
+                  have hkaa := (hrow_facts i row _ hslot rfl).keep_alive_at
+                  have huta := (hrow_facts i row _ hslot rfl).user_timeout_at
+                  have hkao := (hrow_facts i row _ hslot rfl).keep_alive_owed
                   refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE],
                     fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, (fun hon => by rw [hidle] at hon; cases hon),
                     KaOwedDue.of_no hkao⟩
                 rtt_min_floor := fun i row hslot => by
-                  have hrc := (hrow_facts i row hslot).rtt_config
+                  have hrc := (hrow_facts i row _ hslot rfl).rtt_config
                   exact ⟨by rw [hrc]; decide, hrc⟩
                 timers_wake_eq := fun i row hslot => by
-                  have htim := (hrow_facts i row hslot).timers
+                  have htim := (hrow_facts i row _ hslot rfl).timers
                   rw [htim]; simp [conn.Timers.NONE] }
           · -- DueInv
             refine
               { owed_conn_replies := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 active_open_syn_due := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 ack_deadline_armed := fun i row _ _ _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 unacked_rto_armed := fun i row _ _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 unacked_retransmit_armed := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 zwp_armed := fun i row _ _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 fin_queued_progress := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 fin_queued_ready := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 unsent_progress := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
                 pending_reset_tracked := fun i row hslot hne => by
-                  have hrst := (hrow_facts i row hslot).reset
+                  have hrst := (hrow_facts i row _ hslot rfl).reset
                   exact absurd hrst hne
                 pending_report_pullable := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).state hact.2.1 }
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
         · cases ok_inj start
 
 #print axioms tcp_new_inv

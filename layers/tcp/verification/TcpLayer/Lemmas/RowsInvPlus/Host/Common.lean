@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # `RowsInvPlus` / `TcpTopInvPlus` over the 9 non-data host & lifecycle steps
 
@@ -105,7 +106,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem slotSome_row {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotSome mem s i row) :
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
   obtain ⟨_, _, _, hr⟩ := h; exact hr
 
 theorem rmi_same_host_eq {l l' : List (CallsEv Msg)} {nm : Nat}
@@ -161,8 +162,8 @@ theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 theorem rowsWitnessAt_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key s l cs)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hslot_iff : ∀ i r, SlotSome mem s' i r ↔ SlotSome mem s i r)
     (hsame : toHostLog l' = toHostLog l)
     (hclk : s.clock.val ≤ s'.clock.val)
@@ -170,7 +171,8 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
     (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable l'
         ((tcpHostForm config.receive_bytes key).latest l') →
       (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l)) :
+        ((tcpHostForm config.receive_bytes key).latest l))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsWitnessAt mem laws config key s' l' cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   have hact_back : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
@@ -179,12 +181,12 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
   refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_⟩
   · rw [hsame]; exact hR
   · refine
+      (hRows.keep (gen := hs'_gen) (fun i g hnm => by
+          rw [hsame] at hnm
+          exact hnm)
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hRows.count_ok
           exact ⟨n, hcnt.trans hn, hle⟩
-        gen_mono := fun i row g hs hnm => by
-          rw [hsame] at hnm
-          exact hRows.gen_mono i row g ((hslot_iff i row).mp hs) hnm
         cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).mp hs)
         live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
         live_no_close_report := fun i row hs =>
@@ -219,7 +221,7 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
           hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
         reopen_saved_sync := fun i row inc ha =>
-          hRows.reopen_saved_sync i row inc (hact_back i row inc ha) }
+          hRows.reopen_saved_sync i row inc (hact_back i row inc ha) })
   · exact recordsInv_of_same hRec (fun i r hs => (hslot_iff i r).mp hs) (fun _ _ _ => rfl)
   · exact
       { rto_floor := fun i row inc ha => hNB.rto_floor i row inc (hact_back i row inc ha)
@@ -302,8 +304,8 @@ theorem tcpTopInvPlus_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hRel' : TcpTopRel mem laws config key s' l' h')
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hslot_iff : ∀ i r, SlotSome mem s' i r ↔ SlotSome mem s i r)
     (hsame : toHostLog l' = toHostLog l)
     (hclk : s.clock.val ≤ s'.clock.val)
@@ -311,17 +313,18 @@ theorem tcpTopInvPlus_of_same_rows_same_hostLog
     (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable l'
         ((tcpHostForm config.receive_bytes key).latest l') →
       (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l)) :
+        ((tcpHostForm config.receive_bytes key).latest l))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     TcpTopInvPlus mem laws config key s' l' h' := by
   obtain ⟨cs, witness⟩ := H.witness
   exact plus_of_rowsWitness hRel'
     (rowsWitnessAt_of_same_rows_same_hostLog (cs := cs) witness hcnt hslot_iff hsame hclk hsub hrecBack)
 
 theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     ∀ i r, SlotSome mem s' i r ↔ SlotSome mem s i r := by
   intro i r
   unfold SlotSome
@@ -370,9 +373,10 @@ theorem callOblPlus_of_refused_rowsEquiv
     TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
       (fun _ _ h0 => nomatch h0) hlatle
   refine ⟨(.Refused te, []), s', [ev], hcall, ?_, hAt, hOT⟩
+  have hs'_gen : s'.generation = s.generation := heq.generation
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'
     heq.2.2.2.2.2.2.2.2.2.2.2.2.1
-    (slotSome_iff_of_rows heq.2.2.2.2.2.2.2.2.2.2.2.2.1 heq.2.2.2.2.2.2.2.2.2.2.2.2.2)
+    (slotSome_iff_of_rows heq.2.2.2.2.2.2.2.2.2.2.2.2.1 heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
     hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 
 end Common

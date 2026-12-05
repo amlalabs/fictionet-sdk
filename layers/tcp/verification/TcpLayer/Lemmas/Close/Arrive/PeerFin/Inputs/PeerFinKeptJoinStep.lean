@@ -65,7 +65,7 @@ open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed DecodedArrival)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
-open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc)
+open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open)
 open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
   open_data_has_four_tuple open_data_sync_state open_data_open_with_state open_data_ack_go_fields
   open_data_ack_always_go take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
@@ -317,11 +317,11 @@ def PeerFinGoPlusStep : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
@@ -389,11 +389,11 @@ def PeerFinUntakenStep : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
@@ -461,11 +461,11 @@ def PeerFinKeptJoinStep : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc

@@ -104,11 +104,11 @@ theorem agree_spec {B E : Type}
 theorem open_active_repair_partial {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now : U64}
+    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
     (href : user.Conn.open_active_refusal c ends = ok none)
-    (run : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    (run : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     c'.congestion.repair = .Partial := by
-  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now href
+  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now generation href
   obtain same := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans facts.1))).2
   rw [same]
   exact repair
@@ -117,12 +117,12 @@ theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
-    (c : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (c : conn.Conn B E) (ends : conn.Ends) (now generation : U64)
     (href : user.Conn.open_active_refusal c ends = ok none) :
     ∃ c' : conn.Conn B E,
-      (user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c') ∧
+      (user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c') ∧
       c'.state = .SynSent ∧
-      c'.generation = core.num.U64.wrapping_add c.generation 1#u64 ∧
+      c'.generation = generation ∧
       c'.ends = ends ∧
       c'.opened = .Active ∧
       c'.now = now ∧
@@ -187,7 +187,7 @@ theorem open_active_full_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none := by
-  obtain ⟨row, facts, empty, _⟩ := open_active_ecn_spec bR bM eR eM lw c ends now href
+  obtain ⟨row, facts, empty, _⟩ := open_active_ecn_spec bR bM eR eM lw c ends now generation href
   exact ⟨row, facts, empty⟩
 
 #print axioms open_active_full_spec

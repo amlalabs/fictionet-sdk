@@ -127,12 +127,12 @@ theorem connRst_step_rel_rstTx_of_tcb
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
@@ -142,7 +142,8 @@ theorem connRst_step_rel_rstTx_of_tcb
         more])
       (slotRecordId at_ row) { row with now := n' }
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold (tsval := tsval)) more)) :
+        stamp hold (tsval := tsval)) more))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
@@ -230,7 +231,7 @@ theorem connRst_step_rel_rstTx_of_tcb
   have H : SlotStep mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
       init inc inc2 :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
-      generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
+      generation_eq := rfl, host_generation := hs'_gen, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn => ite_eq_right hn,
       start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
       match0 := hmatch0, quiet := quietOf_connRst (show tx.t = x.t from hxt'.symm),
@@ -498,12 +499,12 @@ theorem connRst_step_rel_rstTx
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
@@ -513,7 +514,8 @@ theorem connRst_step_rel_rstTx
         more])
       (slotRecordId at_ row) { row with now := n' }
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold (tsval := tsval)) more)) :
+        stamp hold (tsval := tsval)) more))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
@@ -521,7 +523,7 @@ theorem connRst_step_rel_rstTx
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  connRst_step_rel_rstTx_of_tcb (s' := s') (now := now) (b := b) (ow := ow)
+  connRst_step_rel_rstTx_of_tcb (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) (tsval := tsval) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact (fun hp _ => absurd hp hph) hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
@@ -595,12 +597,12 @@ theorem connRst_step_rel_of_tcb
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
@@ -610,7 +612,8 @@ theorem connRst_step_rel_of_tcb
         more])
       (slotRecordId at_ row) { row with now := n' }
       (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold) more)) :
+        stamp hold) more))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -620,7 +623,7 @@ theorem connRst_step_rel_of_tcb
     OnTime r l [ev] t t := by
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
     ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack] at hitem hmatch'
-  have step := connRst_step_rel_rstTx_of_tcb hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
+  have step := connRst_step_rel_rstTx_of_tcb (hs'_gen := hs'_gen) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
     (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
     (fun h => by rw [hack] at h; cases h)
     (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
@@ -690,12 +693,12 @@ theorem connRst_step_rel
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
@@ -705,7 +708,8 @@ theorem connRst_step_rel
         more])
       (slotRecordId at_ row) { row with now := n' }
       (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold) more)) :
+        stamp hold) more))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -713,7 +717,7 @@ theorem connRst_step_rel
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  connRst_step_rel_of_tcb (s' := s') (now := now) (b := b) (ow := ow)
+  connRst_step_rel_of_tcb (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact hack hoff hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc

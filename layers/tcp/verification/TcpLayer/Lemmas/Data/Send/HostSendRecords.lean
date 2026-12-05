@@ -32,7 +32,7 @@ theorem host_send_records
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hwrit : ∀ r₁, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r₁) →
+    (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → r₁.generation = nm.generation →
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
@@ -71,15 +71,16 @@ theorem host_send_records
   have hs1_adv : s1.advice_owed = s.advice_owed := by rw [hs1_eq]
   have hs1_dm : s1.deferred_mask = s.deferred_mask := by rw [hs1_eq]
   have hs1_da : s1.deferred_at = s.deferred_at := by rw [hs1_eq]
+  have hs1_gen : s1.generation = s.generation := by rw [hs1_eq]
   -- Step 2: `Tcp.host_send`
-  have hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n :=
+  have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
-  have hwf_send : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+  have hwf_send : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer := by
     intro row hr
     rw [hs1_rows] at hr
     exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
-  obtain ⟨ans, s2, hsend, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
+  obtain ⟨ans, s2, hsend, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
     h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_send_spec mem laws s1 now1 nm (Slice.len data) urgent hwf_send
   have hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2) := by
@@ -97,12 +98,13 @@ theorem host_send_records
   have h2_adv' : s2.advice_owed = s.advice_owed := h2_adv.trans hs1_adv
   have h2_dm' : s2.deferred_mask = s.deferred_mask := h2_dm.trans hs1_dm
   have h2_da' : s2.deferred_at = s.deferred_at := h2_da.trans hs1_da
-  have h2_cnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+  have h2_gen' : s2.generation = s.generation := h2_gen.trans hs1_gen
+  have h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
     rw [h2_cnt, hs1_rows]
   have h2_other' : ∀ i, i ≠ nm.row →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
     intro i hi; rw [h2_other i hi, hs1_rows]
   have hask_send : tcpReading.above (ups h) (.call q) =
       .call (tcpNameId nm) (.send (tcpOcts data.val) urgent false) := rfl
@@ -112,8 +114,8 @@ theorem host_send_records
   | none =>
     have ⟨hans, hs2_eq⟩ := h2_none (by rw [hs1_rows]; exact hrow_s)
     subst hans
-    have hrows_all : ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+    have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
       intro i; rw [hs2_eq, hs1_rows]
     have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
       hreads hrows hnb hdue now now1 q
@@ -186,12 +188,12 @@ theorem host_send_records
                       · cases h2)
         obtain ⟨why, hwhy_m⟩ := hwhy
         have hrows_cl : ∃ i0 row_cl, SlotSome mem s i0 row_cl ∧ row_cl.state = .Closed ∧
-            (∀ i, i ≠ i0 → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i0 =
+            (∀ i, i ≠ i0 → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i0 =
               ok (some { row_cl with now := if now1 > row_cl.now then now1 else row_cl.now }) :=
           ⟨nm.row, row, hslot, hcl, h2_other', by
-            show mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows nm.row = ok (some row0)
+            show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row0)
             rw [← hrow'_eq]; exact hrow'_at⟩
         have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
           hreads hrows hnb hdue now now1 q
@@ -259,8 +261,8 @@ theorem host_send_records
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hrow'_same⟩ := hgen_ne hg
       subst hans
-      have hrows_all : ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+      have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
         intro i
         by_cases hi : i = nm.row
         · subst hi; rw [hrow'_same, hrow_s]

@@ -129,8 +129,6 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     show k.cmss.val ≤ 65535
     rw [F.ts_keep.2.2.2.2.2]; exact c1
   exact {
-    gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
-      (fun g hg => hRows.gen_mono at_ row g hslot hg) rfl (by simp [toHostLog])
     cold_mask_sound := hcold
     live_no_reset := fun _ => hRows.live_no_reset at_ row hslot hcl
     live_no_close_report := fun _ => hRows.live_no_close_report at_ row hslot hcl

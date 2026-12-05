@@ -696,7 +696,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
               unfold seq.reached; exact ⟨_, rfl⟩
             obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows at_ row back hmut1 row
             have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩
               rw [hrow' j]
               by_cases hja : j = at_
               · subst hja; simp [ho1]

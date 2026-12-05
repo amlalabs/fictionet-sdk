@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Generation.Emit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,6 +102,8 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 stepped; split <;> rfl
   simp only [uncurry_apply_pair, show (stepped s now).prepared = .Reset from hs1_prep] at hwc
   obtain ⟨⟨s_wr, out_wr⟩, hwr, hwc⟩ := bind_ok_inv hwc
+  have hs_wr_gen : s_wr.generation = s.generation :=
+    (TcpLayerGeneration.write_reset_generation hwr).trans (TcpLayerStepClock.stepped_generation s now)
   simp only [uncurry_apply_pair] at hwc
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hwc)
   have hstart1 : s1.owed_start.val < ((owedLaw laws).view s1.owed).length := by
@@ -210,9 +214,10 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       have hslot_iff : ∀ i row, SlotSome mem { s_wr with prepared := .Nothing } i row ↔ SlotSome mem s i row :=
         fun i row => by unfold SlotSome; exact f1 ▸ Iff.rfl
       exact
+        (hRows.keep (fun i g hg => by
+            rw [hsame] at hg
+            exact hg)
         { count_ok := by dsimp only; rw [f1]; exact hRows.count_ok
-          gen_mono := fun i row g hs hg => by
-            rw [hslot_iff] at hs; rw [hsame] at hg; exact hRows.gen_mono i row g hs hg
           cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
@@ -254,7 +259,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
             hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
           reopen_saved_sync := fun i row inc ha htw =>
             hRows.reopen_saved_sync i row inc
-              ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩ htw }
+              ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩ htw })
     have hOn : OnTime (tcpHostForm config.receive_bytes key) l [ev]
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) := by
@@ -313,9 +318,10 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       have hslot_iff : ∀ i row, SlotSome mem { s_wr with prepared := .Nothing } i row ↔ SlotSome mem s i row :=
         fun i row => by unfold SlotSome; exact f1 ▸ Iff.rfl
       exact
+        (hRows.keep (fun i g hg => by
+            rw [hsame] at hg
+            exact hg)
         { count_ok := by dsimp only; rw [f1]; exact hRows.count_ok
-          gen_mono := fun i row g hs hg => by
-            rw [hslot_iff] at hs; rw [hsame] at hg; exact hRows.gen_mono i row g hs hg
           cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
           live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
           live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
@@ -356,7 +362,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
             hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
           reopen_saved_sync := fun i row inc ha htw =>
             hRows.reopen_saved_sync i row inc
-              ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩ htw }
+              ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩ htw })
     have hOn : OnTime (tcpHostForm config.receive_bytes key) l [ev]
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) := by

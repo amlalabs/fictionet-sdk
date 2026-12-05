@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,7 +146,7 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
     RowsInv mem laws config key s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -153,8 +154,8 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   exact
+    (hrows.keep (gen := hgen) (fun i g hg => by exact hg)
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt.trans h1, h2⟩
-      gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
       cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
       live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
       live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
@@ -177,14 +178,14 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
         hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
       unique_listen := fun i j r1 r2 hne hs1 hs2 =>
         hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-      reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+      reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) })
 
 theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
     NotBeforeInv mem laws s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -206,7 +207,7 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
     DueInv mem laws s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -267,7 +268,7 @@ theorem take_general_obsEq_of_open_tick
   have hfind0 : Tcp.find_for mem after0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := by
     have hrowsSame : SameRows mem after0.rows after.rows :=
-      ⟨hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+      ⟨hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
     exact find_for_congr_ok mem hrowsSame net _ _ hfind_after
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   unfold Tcp.take_general at htg_after0 ⊢
@@ -298,7 +299,7 @@ theorem take_general_obsEq_of_open_tick
     have hbody : ∀ (p_ts : Bool) (e_ts : U32),
         (do
           let (o, row_mut_back) ←
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after1.rows slot
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after1.rows slot
           let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) ←
             match o with
             | none =>
@@ -391,7 +392,7 @@ theorem take_general_obsEq_of_open_tick
         ∃ final_s0,
           (do
             let (o, row_mut_back) ←
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows slot
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows slot
             let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) ←
               match o with
               | none =>
@@ -490,7 +491,7 @@ theorem take_general_obsEq_of_open_tick
         obtain ⟨o1', _, hrd1, hmut1'⟩ := laws.rows.1 after1.rows slot
         rw [hmut1] at hmut1'
         have h1 : o1' = o1 := (Prod.mk.inj (ok_inj hmut1')).1.symm
-        have h2 := hobsA.2.2.2.2.2.2.2.2.2.2.2.2.2 slot
+        have h2 := hobsA.2.2.2.2.2.2.2.2.2.2.2.2.2.1 slot
         rw [hrdA, hrd1, h1] at h2
         exact ok_inj h2
       subst hoEq
@@ -574,7 +575,7 @@ theorem take_general_obsEq_of_open_tick
               ⟨hobs3.1, hobs3.2.1, hobs3.2.2.1, hobs3.2.2.2.1, hobs3.2.2.2.2.1, hobs3.2.2.2.2.2.1,
                hobs3.2.2.2.2.2.2.1, rfl, hobs3.2.2.2.2.2.2.2.2.1, hobs3.2.2.2.2.2.2.2.2.2.1,
                hobs3.2.2.2.2.2.2.2.2.2.2.1, hobs3.2.2.2.2.2.2.2.2.2.2.2.1,
-               hobs3.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs3.2.2.2.2.2.2.2.2.2.2.2.2.2⟩⟩
+               hobs3.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs3.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs3.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩⟩
         rw [hself4_A, bind_ok]
         cases reply with
         | None =>
@@ -700,7 +701,7 @@ theorem take_general_obsEq_of_open_tick
         refine tcpRowsEquiv_with_rows hobsA (hcA.trans (hobsA.2.2.2.2.2.2.2.2.2.2.2.2.1.trans hc1.symm)) fun j => ?_
         rw [hrA j, hr1 j]; split
         · rfl
-        · exact hobsA.2.2.2.2.2.2.2.2.2.2.2.2.2 j
+        · exact hobsA.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j
     have hfull_iff : after.owed_len = Slice.len places ↔ after1.owed_len = Slice.len places := by rw [hlen_eq]
     by_cases hfull : after1.owed_len = Slice.len places
     · have hfullA : after.owed_len = Slice.len places := hfull_iff.mpr hfull

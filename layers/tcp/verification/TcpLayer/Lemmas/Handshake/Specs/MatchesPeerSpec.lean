@@ -269,15 +269,15 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem listen_conflicts_loop_spec
     {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (t : Rw) (skip : Usize) (port : U16) (bound : conn.Bound) (count : Usize)
     (fuel : Nat) (i : Usize) (hfuel : count.val - i.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < i.val → j ≠ skip → ∀ r,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
       ¬ (r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true)) :
     ∃ b, Tcp.listen_conflicts_loop mem t skip port bound count i = ok b ∧
       (b = true ↔ ∃ j : Usize, j.val < count.val ∧ j ≠ skip ∧
-        ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
+        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
           r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) := by
   induction fuel generalizing i with
   | zero =>
@@ -348,8 +348,8 @@ theorem listen_conflicts_loop_spec
 theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
     ∃ b, Tcp.row_reusable mem s at_ = ok b ∧
-      (b = true ↔ ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
-        row.generation ≠ core.num.U64.MAX ∧
+      (b = true ↔ ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) ∧
+        s.generation ≠ core.num.U64.MAX ∧
         row.reports.pending = false ∧
         (row.reset ≠ conn.Reset.None → s.owed_len.val < ((owedLaw laws).view s.owed).length)) := by
   unfold Tcp.row_reusable
@@ -360,9 +360,9 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨false, rfl, by simp⟩
   | some row =>
     dsimp only
-    by_cases hbad : ((row.generation = core.num.U64.MAX) || row.reports.pending) = true
+    by_cases hbad : ((s.generation = core.num.U64.MAX) || row.reports.pending) = true
     · simp only [hbad, ↓reduceIte]
-      have hbad' : row.generation = core.num.U64.MAX ∨ row.reports.pending = true := by
+      have hbad' : s.generation = core.num.U64.MAX ∨ row.reports.pending = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq] at hbad
         exact hbad
       refine ⟨false, rfl, ?_⟩
@@ -373,7 +373,7 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
       · exact hgen h
       · rw [h] at hrep; cases hrep
     · simp only [hbad, ↓reduceIte]
-      have hok_gr : row.generation ≠ core.num.U64.MAX ∧ row.reports.pending = false := by
+      have hok_gr : s.generation ≠ core.num.U64.MAX ∧ row.reports.pending = false := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at hbad
         exact hbad
       have has_o := (owedLaw laws).as_ref s.owed
@@ -506,15 +506,15 @@ theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
 theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
-    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
-      ((∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
+      ((∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
           row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
           ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧
             ∃ status, status.state = st ∧ ans = .Status status) ∨
-       ((mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
-          ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
+       ((mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
+          ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
             (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
   unfold Tcp.host_status

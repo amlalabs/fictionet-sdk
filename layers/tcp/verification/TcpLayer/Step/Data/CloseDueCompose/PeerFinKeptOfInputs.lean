@@ -213,9 +213,9 @@ theorem peerFinKept_of_inputs
       simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC cT
-      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows i = ok (some cT) := by
+      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows i = ok (some cT) := by
         rw [hafter]
-        show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) i = ok (some cT)
+        show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some cT)) i = ok (some cT)
         rw [hrdC]; simp
       have hcurSlot := curSlot
       obtain ⟨-, -, -, hcur⟩ := hcurSlot
@@ -254,9 +254,9 @@ theorem peerFinKept_of_inputs
       simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC rowNow
-      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows i = ok (some rowNow) := by
+      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows i = ok (some rowNow) := by
         rw [hafter]
-        show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some rowNow)) i = ok (some rowNow)
+        show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some rowNow)) i = ok (some rowNow)
         rw [hrdC]; simp
       obtain ⟨-, -, -, hcur⟩ := curSlot
       rw [hrow1] at hcur
@@ -630,13 +630,13 @@ theorem peerFinKept_of_inputs
           rw [hp] at this; cases this
     have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
       rw [hL1]; exact congrArg UScalar.val hclk1
-    have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows j := by
+    have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
       intro j hj
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some final) := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) i = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
       rw [eread']; simp
     let go : PeerFinGoStep := peerFinGoStep_of_inputs peerFinGoInputs
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=

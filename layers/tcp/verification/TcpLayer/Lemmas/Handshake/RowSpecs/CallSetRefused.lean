@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,7 +53,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (hdue : DueInv mem laws s cs l) :
     RowsInv mem laws config key s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
       DueInv mem laws s0 cs l := by
-  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -61,10 +62,10 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   refine ⟨?_, ?_, ?_⟩
   · exact
+      (hrows.keep (gen := hgen) (fun i g hg => by exact hg)
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, hcnt.trans h1, h2⟩
-        gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
         cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
         live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
         live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
@@ -87,7 +88,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hne hs1 hs2 =>
           hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) })
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
@@ -123,7 +124,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h) :
     TcpTopRel mem laws config key s0 l h := by
   have heq0 := heq
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   refine
@@ -269,13 +270,13 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
-    (href : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
-      ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
+    (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hwf_s1 : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+  have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer := by
     intro row ho
     obtain ⟨_, _, hrows0, _, _⟩ := hRel.witness
@@ -314,8 +315,8 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
-    (href : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
-      ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
+    (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
+      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Set nm setting, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -360,7 +361,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩
       rw [hrow' j]
       by_cases hjn : j = nm.row
       · subst hjn; simp [ho]

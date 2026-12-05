@@ -424,6 +424,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     rw [sb.owed_len_eq, sb.owed_eq]; exact room
   obtain ⟨related, atTime, onTime, recStep⟩ := TcpLayerTopRowsInvPlusArriveSynSent.connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
+    (hs'_gen := by rw [frame]; exact sb.host_generation.symm)
     (more := rstMore inc x m) (item := item) (ow := true)
     sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
     openTcb pairNetwork rfl (fun _ _ => tsOfferSeat) stampEcho

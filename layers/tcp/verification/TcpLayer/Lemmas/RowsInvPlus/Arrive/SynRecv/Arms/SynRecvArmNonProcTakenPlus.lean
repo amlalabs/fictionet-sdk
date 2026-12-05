@@ -183,6 +183,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     intro hst
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
+  have hF_gen := F.generation
   have H := synRecv_nonProcess_step_plus
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
       rs.queued none throttled)

@@ -72,7 +72,7 @@ theorem time_wait_take_tick
     ∃ after current back,
       Tcp.tick_row_for_take mem s i now = ok (true, after) ∧
       TickFrame mem s after i ∧ SlotSome mem after i current ∧ current.state = .Closed ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) ∧
       after = raiseFlags current { s with rows := back (some current) } ∧
       output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -242,7 +242,7 @@ theorem time_wait_public_take_general
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩ rel
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem same net _ _ find

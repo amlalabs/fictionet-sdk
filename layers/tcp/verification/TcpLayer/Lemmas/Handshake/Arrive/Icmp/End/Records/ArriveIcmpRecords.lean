@@ -219,7 +219,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   | none => ok s1
                   | some at_ => do
                     let message ← fictionet_interface_datagrams.ErroredSharedASliceU8.message e
-                    let (o3, row_mut_back) ← mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_
+                    let (o3, row_mut_back) ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_
                     match o3 with
                     | none => ok { s1 with rows := row_mut_back none }
                     | some row => do
@@ -294,10 +294,10 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                 have ho3_some : o3 = some row := ok_inj (ho3_eq.symm.trans hrow_at)
                 subst ho3_some
                 have hback_of : ∀ r_new : conn.Conn Bf Rn,
-                    mem.fictionet_corelayerRowsSelf_RowsConnInst.count (row_mut_back (some r_new)) =
-                      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-                    ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (row_mut_back (some r_new)) j =
-                      if j = at_ then ok (some r_new) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+                    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some r_new)) =
+                      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+                    ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some r_new)) j =
+                      if j = at_ then ok (some r_new) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
                   fun r_new => laws.rows.2.1 s.rows at_ row row_mut_back hrmut r_new
                 have hwf_i := hrows.slot_wf at_ row hslot
                 have hf_i := hwf_i.connected hft
@@ -319,7 +319,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     else { s1 with rows := row_mut_back (some row) }
                   have hrep_ok : Tcp.report mem s1 e = ok s' := by
                     dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
-                  refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
+                  refine arrive_icmp_matched_quiet
+                      (hs'_gen := by dsimp only [s']; split <;> rfl)
+                      now eff p e at_ row msg v6 row.changed row.soft_error
                     hRel hreadsW hrows hnbW hdueW heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
                   · rcases hignored with hquench | ⟨pos, hlift, houtside⟩
                     · exact Or.inl ⟨hquench, rfl, rfl⟩
@@ -368,7 +370,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             simp only [final, pending, Bool.false_eq_true, ↓reduceIte]
                         have write := hback_of closed
                         have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
-                          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                          refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
+                                   generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                   other := ?_, at_row := ?_ }
                           all_goals dsimp [final, writeback]; split
                           all_goals first
                             | rfl
@@ -477,11 +481,13 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           let final := if listener.reports.pending then { s2 with reports_owed := true } else s2
                           obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
-                            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                            refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
+                                     generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                     other := ?_, at_row := ?_ }
                             all_goals dsimp [final]; split
                             all_goals first
                               | exact written.clock | exact written.owed | exact written.owed_start
-                              | exact written.owed_len | exact written.key_eq | exact written.turn
+                              | exact written.owed_len | exact written.key_eq | exact written.generation | exact written.turn
                               | exact written.deferred_mask | exact written.deferred_at
                               | exact written.count | exact written.other | exact written.at_row
                           have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
@@ -576,7 +582,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         · let final : Tcp M Bf Rn Rw Ow := { writeback with rows := back (some closed) }
                           have readback := laws.rows.2.1 writeback.rows at_ listener back closeMut closed
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
-                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, readback.1.trans written.1, ?_, ?_⟩
+                            refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+                                     deferred_mask := rfl, deferred_at := rfl, count := readback.1.trans written.1, other := ?_,
+                                     at_row := ?_ }
                             · intro j other
                               have same := readback.2 j
                               simp only [other, ↓reduceIte] at same
@@ -592,7 +600,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           rw [same, shape]
                           exact ⟨rfl, rfl, rfl, rfl, by rwa [shape] at deferred, rfl, rfl⟩
                         · have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 writeback at_ listener := by
-                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, written.1, ?_, ?_⟩
+                            refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+                                     deferred_mask := rfl, deferred_at := rfl, count := written.1, other := ?_,
+                                     at_row := ?_ }
                             · intro j other
                               simpa only [other, ↓reduceIte] using written.2 j
                             · simpa only [↓reduceIte] using written.2 at_
@@ -632,7 +642,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           { s1 with rows := row_mut_back (some r), reports_owed := true }
                           else { s1 with rows := row_mut_back (some r) }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
-                        refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 true (some msg)
+                        refine arrive_icmp_matched_quiet
+                            (hs'_gen := by dsimp only [s']; split <;> rfl)
+                            now eff p e at_ row msg v6 true (some msg)
                           hRel hreadsW hrows hnbW hdueW heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
                           hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_
                         refine ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
@@ -748,7 +760,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             change mtu.val < icmp.MTU_MIN_V6.val at rejected
                             rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
                             exact rejected
-                        refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
+                        refine arrive_icmp_matched_quiet
+                            (hs'_gen := by dsimp only [final]; split <;> rfl)
+                            now eff p e at_ row msg v6 row.changed row.soft_error
                           hRel hreadsW hrows hnbW hdueW heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
                           (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_
                         have rowFrame : ({ row with changed := row.changed, incarnation.soft_error := row.soft_error } :

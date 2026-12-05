@@ -151,7 +151,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (related : TcpTopRel mem laws config key s l h)
     (atClock : s.clock = clock)
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
-    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows index = ok (some row, back))
+    (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows index = ok (some row, back))
     (networkEq : network_of src dst = ok (some net))
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index))
     (pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
@@ -183,7 +183,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
   have formClock : form.clock l clock = clock.val := by
     unfold form Rfc.clock
     rw [← related.clock_inv.clock_eq, atClock]; exact Nat.max_eq_right (TcpLayerStepClock.callTime_le clock)
-  have oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows index = ok (some row) := by
+  have oldRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows index = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have evOk : ∀ cs,

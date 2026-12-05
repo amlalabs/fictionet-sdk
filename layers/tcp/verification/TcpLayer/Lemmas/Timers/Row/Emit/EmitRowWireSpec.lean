@@ -143,7 +143,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
         have horig : callTime now ≤ s'.clock.val ∧
             ∃ (r0 row_p : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
               flags = 1#u8 ∧
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row_p) ∧
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row_p) ∧
               s'.clock.val ≤ row_p.now.val ∧
               PreparedPlanRuns mem r0 row_p s'.key built0 s'.built s'.clock flags := by
           unfold Tcp.choose_len at hcl
@@ -333,10 +333,10 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       out'.length = hd.len.val ∧
       SlotSome mem s' at_ row ∧
       SlotSome mem s'' at_ row' ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
       output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -356,7 +356,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       s''.reports_owed = s'.reports_owed ∧
       s''.advice_owed = s'.advice_owed ∧
       s''.prepared = .Nothing ∧
-      (∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n →
+      (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
@@ -414,13 +414,13 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [s'', turn']
     split <;> rfl
   refine ⟨s'', out', row, row', hemit, hout'_len, hslot,
-    ⟨cnt, hcnt_back.trans hcnt, hat_lt, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row')) at_ = _; rw [hread_back at_]; simp⟩,
+    ⟨cnt, hcnt_back.trans hcnt, hat_lt, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) at_ = _; rw [hread_back at_]; simp⟩,
     hcnt_back,
-    fun j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row')) j = _; rw [hread_back j]; simp [hj],
+    fun j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) j = _; rw [hread_back j]; simp [hj],
     hwr, hsent, hcore, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   intro n hn hpos
   change _ at hn
-  have hcnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok cnt := hcnt_back.trans hcnt
+  have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok cnt := hcnt_back.trans hcnt
   rw [hcnt'] at hn; obtain rfl := ok_inj hn
   dsimp only [s'', turn']
   split

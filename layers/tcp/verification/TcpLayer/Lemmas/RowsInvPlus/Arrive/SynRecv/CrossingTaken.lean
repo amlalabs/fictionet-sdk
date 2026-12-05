@@ -443,7 +443,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
-    TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none) (hs'_gen := F.generation)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))

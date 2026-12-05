@@ -414,16 +414,16 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       owed := after.owed
       owed_len := after.owed_len }
   have afterRows : after.rows = rowsFinal := by rw [frame]
-  have midAt : mem.fictionet_corelayerRowsSelf_RowsConnInst.row sMid.rows at_ = ok (some replyRow) := by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backFinal (some replyRow)) at_ = _
+  have midAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sMid.rows at_ = ok (some replyRow) := by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backFinal (some replyRow)) at_ = _
     rw [midRows, ite_eq_left rfl]
-  have midOther : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row sMid.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j := by
+  have midOther : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sMid.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j := by
     intro j ne
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backFinal (some replyRow)) j = _
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backFinal (some replyRow)) j = _
     rw [midRows, ite_eq_right ne]; exact other j ne
-  have midCnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count sMid.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows := midCount.trans count
+  have midCnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sMid.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows := midCount.trans count
   obtain ⟨relA, atA, onTimeA, recStepA⟩ := connRst_step_records_rstTx
     (s' := sMid) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := more) (item := item) (ow := true)
@@ -540,10 +540,10 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
         { sMid with rows := backMid (some (resetRow replyRow cm)) }) := by
     refine ⟨?_, ?_, ?_⟩
     · rw [frame]; rfl
-    · show _ = mem.fictionet_corelayerRowsSelf_RowsConnInst.count (backMid (some (resetRow replyRow cm)))
+    · show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (backMid (some (resetRow replyRow cm)))
       rw [afterRows, finCount, midCnt, count]
     · intro j
-      show _ = mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backMid (some (resetRow replyRow cm))) j
+      show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backMid (some (resetRow replyRow cm))) j
       rw [afterRows, finRows]
       by_cases same : j = at_
       · rw [ite_eq_left same, same, atRow]

@@ -171,7 +171,7 @@ theorem take_general_reopen_reset_queue_full
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hign : syn_ignored seg.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (htw : row.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
@@ -190,12 +190,12 @@ theorem take_general_reopen_reset_queue_full
       Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
         ok (.Untaken, { s with clock := now1, rows := rows1 }) ∧
       TwPreserved row row1 now1 ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 i = ok (some row1) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows' i = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows1 =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 i = ok (some row1) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows' i = ok (some row, back) ∧
         rows1 = back (some row1) ∧
         TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -205,8 +205,8 @@ theorem take_general_reopen_reset_queue_full
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
-  have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' i = ok (some row)
+  have hrow1_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows i = ok (some row) := by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' i = ok (some row)
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
@@ -214,7 +214,7 @@ theorem take_general_reopen_reset_queue_full
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
       hnot_idl hidle_eq hka_far unarmed hrep_sound hadv_sound
   let stepped : Tcp M Bf Rn Rw Ow := { s1 with rows := rows1 }
-  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows i =
+  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows i =
       ok (some row1) := hget1_i
   have tw : row1.incarnation.state = .TimeWait := htp1.state
   have legacy : Tcp.row_would_owe_reset mem stepped i seg = ok false := by

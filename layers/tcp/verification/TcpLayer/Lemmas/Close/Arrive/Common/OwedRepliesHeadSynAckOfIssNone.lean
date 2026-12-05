@@ -588,7 +588,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem tick_row_for_take_timeWait_live_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
@@ -609,12 +609,12 @@ theorem tick_row_for_take_timeWait_live_spec
       (row.incarnation.timers.retransmit = seq.FAR → row1.incarnation.timers.retransmit = seq.FAR) ∧
       (row1.incarnation.timers.retransmit.val < seq.FAR.val ∧
         row1.incarnation.timers.retransmit.val ≤ now1.val → row1.incarnation.ecn.timer_hold = true) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 at_ = ok (some row1) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows1 =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 at_ = ok (some row1) ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
         rows1 = back (some row1) ∧
         TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

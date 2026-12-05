@@ -133,11 +133,12 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧ s'.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some reduced)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
@@ -194,11 +195,12 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧ s'.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some reduced)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue, hrec⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 hrec)

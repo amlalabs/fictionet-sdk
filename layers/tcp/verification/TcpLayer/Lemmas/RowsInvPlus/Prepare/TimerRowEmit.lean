@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnoc
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Generation.Emit
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -273,6 +274,7 @@ theorem timer_row_emit_plus
       count := hcnt_eq
       other := hother_eq
       generation_eq := hcore.generation_eq
+      host_generation := TcpLayerGeneration.write_chosen_generation hemit
       cs_nm := hcs_nm
       cs'_nm := by simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, inc2]; cases inc; rfl
       cs'_other := fun n hn => by simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, hn]

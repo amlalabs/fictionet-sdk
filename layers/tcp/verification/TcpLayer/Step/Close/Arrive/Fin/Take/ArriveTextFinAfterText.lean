@@ -60,7 +60,7 @@ theorem take_general_advancing_ack_backed_fin
     {ends : conn.Ends} {wr present : Bool} {ecr : U32} {reply : arrive.Reply}
     {ack position textPosition : U64} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (take : TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 original back ends wr present ecr)
-    (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some original, back))
+    (write : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some original, back))
     (space : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
     (established : c.state = .Established)
@@ -99,7 +99,7 @@ theorem take_general_advancing_ack_backed_fin
       rows := back (some final)
       reports_owed := final.reports.pending || s2.reports_owed }
     Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, after) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some final) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ = ok (some final) ∧
       ((final.state = .Established ∧ final.recv.fin = false ∧
           final.recv_cold.early_fin = c.recv_cold.early_fin ∧
           final.recv.next.val < c.recv_cold.early_fin.val ∧

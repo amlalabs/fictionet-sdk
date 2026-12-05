@@ -321,7 +321,7 @@ variable {M Bf Rn Rw Ow : Type}
 private theorem tick_row_for_take_timeWait_live_step
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
@@ -342,11 +342,11 @@ private theorem tick_row_for_take_timeWait_live_step
       row1.timers.idle = row.incarnation.timers.idle ∧
       isTimeWaitDue row1 now1 = false ∧
       ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 at_ = ok (some row1) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows1 =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 at_ = ok (some row1) ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows1 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨o, back, ho, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at ho; obtain rfl := Result.ok_injective ho
   have hupd := laws.rows.2.1 s.rows at_ row back hrm
@@ -462,7 +462,7 @@ theorem take_general_tw_no_reopen_spec
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hign : syn_ignored seg.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (htw : row.state = conn.State.TimeWait)
     (hrfin : row.recv.fin = true)
     (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
@@ -496,18 +496,18 @@ theorem take_general_tw_no_reopen_spec
             clock := now1,
             rows := rows_final,
             reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
-  have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' i = ok (some row)
+  have hrow1_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows i = ok (some row) := by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' i = ok (some row)
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut

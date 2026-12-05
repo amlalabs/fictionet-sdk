@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -132,11 +133,11 @@ private theorem finish_tw_stay
     (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
     (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
     (harr : (tcpTakes mem).arrive s now b = ok (.Done, { s with clock := now1, rows := rows_final }))
-    (hcnt_f : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hget_fi : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c'))
-    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_f : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hget_fi : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c'))
+    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hxt : x.t = now1.val) (hxb : x.bytes = tcpOcts bytes.val) (hxarr : x.arrival = dgArrival dg net segSpec)
     (hnsyn : x.seg.isSyn = false ∨ x.d.action ≠ .process)
     (hact_stay : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process)
@@ -369,7 +370,7 @@ private theorem finish_tw_stay
     unfold pendingReports; rw [show l' = l ++ es from rfl, pendingReportsFrom_append]
     obtain ⟨prs, hprs, -⟩ := hQ.pending_reports_match; unfold pendingReports at hprs; rw [hprs]
     simp [es, pendingReportsFrom, reportsStep, xTag]
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hQ' : HostQueueInv mem laws s' l' := by
     obtain ⟨ost, host, hlen, hk1, hnd, hab1, hab2⟩ := hQ.owed_match
@@ -484,12 +485,10 @@ private theorem finish_tw_stay
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.listen_start_clean nm (hnames_sub nm hnm) inc0 hinc0 hnext
   have hRows' : RowsInv mem laws config key s' cs' l' :=
-    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
-      gen_mono := fun j r' g hsl' hg => by
+    (hRows.keep (fun j g hg => by
         have hg0 := hnames_sub _ hg
-        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · rw [hstay.generation]; exact hRows.gen_mono j row g hslot hg0
-        · exact hRows.gen_mono j r' g hsl0 hg0
+        exact hg0)
+    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       cold_mask_sound := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hstay.cold_sound
@@ -601,7 +600,7 @@ private theorem finish_tw_stay
         · rw [hstay.reopen_from_tw] at hftw'
           have := (hRows.reopen_saved_sync j row inc hact hftw').1
           rw [htw] at this; cases this
-        · rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' }
+        · rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' })
   -- `NotBeforeInv`
   have hNb' : NotBeforeInv mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => by
@@ -968,11 +967,11 @@ private theorem finish_tw_reset
     (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
     (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
     (harr : (tcpTakes mem).arrive s now b = ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }))
-    (hcnt_f : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hget_fi : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c'))
-    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_f : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hget_fi : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c'))
+    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hxt : x.t = now1.val) (hxb : x.bytes = tcpOcts bytes.val) (hxarr : x.arrival = dgArrival dg net segSpec)
     (hact_rst : x.d.action = .reset)
     (hrecv_ok : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes key)
@@ -1216,7 +1215,7 @@ private theorem finish_tw_reset
         · exact FreshIsnClock.of_closed hrst.state
         · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le
   -- `HostQueueInv`
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hQ' : HostQueueInv mem laws s' l' := by
     obtain ⟨ost, host, hlen, hk1, hnd, hab1, hab2⟩ := hQ.owed_match
@@ -1377,12 +1376,10 @@ private theorem finish_tw_reset
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.listen_start_clean nm (hnames_sub nm hnm) inc0 hinc0 hnext
   have hRows' : RowsInv mem laws config key s' cs' l' :=
-    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
-      gen_mono := fun j r' g hsl' hg => by
+    (hRows.keep (fun j g hg => by
         have hg0 := hnames_sub _ hg
-        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · rw [hrst.generation]; exact hRows.gen_mono j row g hslot hg0
-        · exact hRows.gen_mono j r' g hsl0 hg0
+        exact hg0)
+    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       cold_mask_sound := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hrst.cold_sound
@@ -1499,7 +1496,7 @@ private theorem finish_tw_reset
         · exact hRows.unique_listen j1 j2 r1 r2 hne hsl10 hsl20 hl1 hl2
       reopen_saved_sync := fun j r' c0 hact' hftw' => by
         obtain ⟨_, hne_n, hact0⟩ := hact_back j r' c0 hact'
-        rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' }
+        rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' })
   -- `NotBeforeInv`
   have hNb' : NotBeforeInv mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => hNb.rto_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
@@ -1801,7 +1798,7 @@ theorem arrive_phase3_timeWait_stale_taken
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩
   have hends_ok : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends :=
     ends_of_eq_row_ends hnet_m_sym hsp_eq.symm hdp_eq.symm
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hrep_sound_i : row.reports.pending = true → s.reports_owed = true := fun hp => by
     cases hro : s.reports_owed
@@ -2102,7 +2099,7 @@ theorem arrive_phase3_timeWait_taken
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩
   have hends_ok : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends :=
     ends_of_eq_row_ends hnet_m_sym hsp_eq.symm hdp_eq.symm
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hrep_sound_i : row.reports.pending = true → s.reports_owed = true := fun hp => by
     cases hro : s.reports_owed

@@ -45,11 +45,11 @@ theorem host_send_live_taken
     (h2_key' : s2.key = s.key) (h2_turn' : s2.turn = s.turn)
     (h2_rep' : s2.reports_owed = s.reports_owed) (h2_adv' : s2.advice_owed = s.advice_owed)
     (h2_dm' : s2.deferred_mask = s.deferred_mask) (h2_da' : s2.deferred_at = s.deferred_at)
-    (h2_cnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (h2_other' : ∀ i, i ≠ nm.row →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
     {row : conn.Conn Bf Rn} (hslot : SlotSome mem s nm.row row)
     (hg : row.generation = nm.generation) (hcl : ¬ row.state = .Closed)
     {res : core.result.Result Unit user.CallError} {row' : conn.Conn Bf Rn}
@@ -58,7 +58,7 @@ theorem host_send_live_taken
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now1 > row.now then now1 else row.now } (Slice.len data) urgent =
         ok (res, row'))
-    (hrow'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows nm.row = ok (some row'))
+    (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
     (hrec_id : slotRecordId nm.row row = tcpNameId nm)
     {init : List (Inc Msg)} {last : Inc Msg}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
@@ -70,14 +70,15 @@ theorem host_send_live_taken
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
-    (hwrit : ∀ r₁, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r₁) →
+    (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → r₁.generation = nm.generation →
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
-    (hrow_s : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row))
-    (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ()) :
+    (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
+    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

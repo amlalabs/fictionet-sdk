@@ -148,12 +148,13 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       s2.advice_owed = s.advice_owed ∧
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       s2.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
         ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      s2.generation = s.generation := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
       SlotSome mem s j rj → rj.state ≠ .Established := by
@@ -167,7 +168,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
@@ -184,9 +185,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ends, hends, hel, her, hen⟩ := ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨cs_w, -, hrows_w, hnb_w, -⟩ := hRel.witness
   obtain ⟨n_cnt, hcnt, -⟩ := hrows_w.count_ok
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
-  have hrow0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row) := by
+  have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row) := by
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
     obtain ⟨res, hres, hsome, -⟩ := find_for_spec laws.rows s n_cnt hcnt net
@@ -281,7 +282,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     exact ok_inj (ho_mut2.symm.trans h1)
   subst ho_mut2_eq
   obtain ⟨hcnt_b2, hrow_b2⟩ := laws.rows.2.1 s0_ticked.rows at_ row1 back2 hmut2 row_ts
-  have hrowTicked : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ =
+  have hrowTicked : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ =
       ok (some row1) := by
     dsimp only [s0_ticked]
     rw [hrow_b1 at_]
@@ -415,7 +416,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr := htake_arr (.Row at_) s2 htake_ok
   refine ⟨eff, ts_off, s2, row', sg, ends, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
     (by cases net <;> exact hen), (by rwa [← hk0]), hacc_syn, ho0, hos0, hol0, hk0, ht0, hrep0, hadv0,
-    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_⟩
+    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0⟩
   · dsimp only [s2]
     rw [hrow_b2 at_]
     simp [row_ts]

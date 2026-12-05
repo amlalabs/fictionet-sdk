@@ -140,7 +140,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
+  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
       ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
     rw [read] at slotRead

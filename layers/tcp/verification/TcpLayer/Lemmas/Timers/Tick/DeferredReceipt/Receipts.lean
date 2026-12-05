@@ -121,7 +121,7 @@ private theorem deferred_ready_receipt
     (hRows : RowsInv mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (huna : row.send.una = row.send.max) (hdef : row.retrans.first_handoff = .Deferred)
     (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
@@ -202,7 +202,7 @@ theorem tick_deferred_unheld_receipt_with_r2
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.2.1)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back) := by
+  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
     rw [read] at slotRead; rw [readMut, ok_inj slotRead]
   obtain ⟨row1, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists
@@ -262,7 +262,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.2.1)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back) := by
+  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
     rw [read] at slotRead; rw [readMut, ok_inj slotRead]
   obtain ⟨row1, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists

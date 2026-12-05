@@ -511,12 +511,12 @@ theorem open_active_ecn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
-    (c : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (c : conn.Conn B E) (ends : conn.Ends) (now generation : U64)
     (href : user.Conn.open_active_refusal c ends = ok none) :
     ∃ c' : conn.Conn B E,
-      (user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c') ∧
+      (user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c') ∧
       c'.state = .SynSent ∧
-      c'.generation = core.num.U64.wrapping_add c.generation 1#u64 ∧
+      c'.generation = generation ∧
       c'.ends = ends ∧
       c'.opened = .Active ∧
       c'.now = now ∧
@@ -615,7 +615,7 @@ theorem open_active_ecn_spec {B E : Type}
       { c0 with
         owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml,
         incarnation.opened := .Active, recovery_exit := none,
-        generation := core.num.U64.wrapping_add c0.generation 1#u64 }
+        generation := generation }
   obtain ⟨hs1, -, h1_gen, h1_ends, -, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
       h1_ack, h1_isn, h1_rst, -, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,

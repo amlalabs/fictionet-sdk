@@ -85,7 +85,7 @@ theorem take_general_established_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .Established)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -111,7 +111,7 @@ theorem take_general_finWait1_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .FinWait1)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -137,7 +137,7 @@ theorem take_general_finWait2_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .FinWait2)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →

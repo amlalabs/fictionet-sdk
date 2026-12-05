@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Arm
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 
@@ -292,6 +293,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     hiack hifl hfits.1 hfits.2.1
   have hipf := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
+  have hF_gen := F.generation
   have hstep := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
@@ -304,6 +306,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     h4key h4turn h4rep h4adv h4dm h4da
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
+    (by rw [TcpLayerGeneration.owe_with_ts_generation howe]; exact F.generation)
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
   refine ⟨.Done, s4, harr, trivial, Or.inl ⟨_, hrel4, hat4, hon4, ?_, ?_⟩⟩
   · intro h0; cases h0

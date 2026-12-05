@@ -171,11 +171,11 @@ theorem take_general_open_fixed_row
           rows := rows_final
           reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final at_ = ok (some final) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
     rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
@@ -209,14 +209,14 @@ theorem take_general_open_fixed_row
   have hslot2 : SlotSome mem s2 at_ row := by
     refine ⟨n0, ?_, hlt0, ?_⟩
     · exact ecnt0.trans hcnt0
-    · show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row)
+    · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row)
       rw [eread0]; simp
   obtain ⟨rows_final, htake, hcntF, hatF, hotherF⟩ :=
     take_general_open_after_kept_tick_row mem laws base net bytes sy ce effective effective
       hdec hseg hign hfind0 hclk htick' hslot2 hopen harr hfinal
   refine ⟨rows_final, htake, hcntF.trans ecnt0, hatF, fun j hj => ?_⟩
   rw [hotherF j hj]
-  show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _
+  show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
   rw [eread0]; simp only [hj, ↓reduceIte]
 
 /-- Closed-row (`<RST>`) counterpart of `take_general_open_fixed_row`. -/
@@ -250,11 +250,11 @@ theorem take_general_open_fixed_closed
           rows := rows_final
           reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final at_ = ok (some final) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
     rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
       have hmax : U64.max = 18446744073709551615 := U64.max_eq
@@ -287,14 +287,14 @@ theorem take_general_open_fixed_closed
   have hslot2 : SlotSome mem s2 at_ row := by
     refine ⟨n0, ?_, hlt0, ?_⟩
     · exact ecnt0.trans hcnt0
-    · show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row)
+    · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row)
       rw [eread0]; simp
   obtain ⟨rows_final, htake, hcntF, hatF, hotherF⟩ :=
     take_general_open_after_kept_tick_closed mem laws base net bytes sy ce effective effective
       hdec hseg hign hfind0 hclk htick' hslot2 hopen harr hfinal
   refine ⟨rows_final, htake, hcntF.trans ecnt0, hatF, fun j hj => ?_⟩
   rw [hotherF j hj]
-  show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _
+  show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
   rw [eread0]; simp only [hj, ↓reduceIte]
 
 end Helpers

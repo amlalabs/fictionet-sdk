@@ -250,7 +250,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     rows.1 notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
+  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
       ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
     rw [read] at slotRead
@@ -435,7 +435,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                     obtain ⟨sameCntB, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
                     have hslotB : SlotSome mem { s with rows := back (some row) } i row :=
                       ⟨cnt0, sameCntB.trans hcnt0, hlt0, by
-                        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
+                        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _
                         rw [readBackB]; simp⟩
                     by_cases hconf : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem
                         { s with rows := back (some row) } i row.ends.local_port row.bound
@@ -449,7 +449,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                       obtain ⟨_, readCl⟩ := laws.rows.2.1 (back (some row)) i row backCl mutCl rowCl
                       obtain ⟨_, _, _, hr'⟩ := hslot'
                       rw [← hs'_eq] at hr'
-                      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backCl (some rowCl)) i = _ at hr'
+                      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backCl (some rowCl)) i = _ at hr'
                       rw [readCl] at hr'; simp at hr'
                       subst hr'
                       exact TcpLayerTopRowsInvPlusTimers.closed_of_close_row hclRow
@@ -458,7 +458,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hsetKp.symm.trans hset))
                       obtain ⟨_, _, _, hr'⟩ := hslot'
                       rw [← hs'_eq] at hr'
-                      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _ at hr'
+                      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _ at hr'
                       rw [readBackB] at hr'; simp at hr'
                       subst hr'
                       rw [hrow_st]; exact id
@@ -579,7 +579,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecordsPlus laws config key ticked cs l h (slotRecordId i r) s.clock := by
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
@@ -610,7 +610,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInvPlus mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
@@ -620,7 +620,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
       TickRowRecordsPlus laws config key ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
@@ -629,9 +629,9 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
   obtain ⟨count, counted, inside, selected⟩ := present
-  have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+  have sameRead (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [writeReads j]
     split
     · rename_i same; simpa only [same] using selected.symm
@@ -690,7 +690,7 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInvPlus mem laws config key s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
@@ -699,7 +699,7 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ ticked planned planBack esTick cs',
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧
       TcpTopRel mem laws config key ticked ((l ++ clockEvents) ++ esTick) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

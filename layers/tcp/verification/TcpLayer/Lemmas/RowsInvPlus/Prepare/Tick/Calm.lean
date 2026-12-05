@@ -276,7 +276,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have H := TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records hRel reads rows.1
     notBefore due hnow hslot hdue hcalm htick
   obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
-  have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+  have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr; rw [hmut, ok_inj hr]
@@ -316,7 +316,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   intro row' hslot' hold
   obtain ⟨_, _, _, hr'⟩ := hslot'
   rw [← hs'_eq] at hr'
-  have hat1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+  have hat1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
       (TcpLayerTopTimersTickTake.raiseFlags row1 { s with rows := back (some row1) }).rows at_ =
       ok (some row1) := hup.at_row
   obtain rfl := Option.some.inj (ok_inj (hat1.symm.trans hr'))

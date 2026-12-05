@@ -287,7 +287,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   let middle : Tcp M Bf Rn Rw Ow :=
     { s2 with rows := back2 (some restored), reports_owed := row.reports.pending || s2.reports_owed }
   obtain ⟨related, atRestore, onRestore, recs⟩ :=
-    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) sv mask0 present
+    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) (hs'_gen := F.generation) sv mask0 present
       hrel hR hRows hNB hDue hslot hsr hftw hcs_nm hm hx_act hxt hb hfits
       hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start F.owed_len F.key_eq F.turn hrep F.advice_owed
       F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) eff hn
@@ -336,7 +336,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       exact shape
     have due := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff restored eff).mp (hdueEq.trans expired)
     obtain ⟨cs1, reads1, rows1, nb1, due1, rec1⟩ := recs
-    have slotRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows at_ =
+    have slotRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row middle.rows at_ =
         ok (some restored) := F.back_at restored
     have slot1 : SlotSome mem middle at_ restored := by
       obtain ⟨n, cnt, inside, _⟩ := hslot
@@ -366,19 +366,19 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
         deferred_mask := rfl, deferred_at := rfl
         count := by
-          change _ = mem.fictionet_corelayerRowsSelf_RowsConnInst.count (writeClose (some c'))
+          change _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (writeClose (some c'))
           rw [count, F.back_count, show middle.rows = back2 (some restored) from rfl, F.back_count]
         other := fun j different => by
-          change _ = mem.fictionet_corelayerRowsSelf_RowsConnInst.row (writeClose (some c')) j
+          change _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (writeClose (some c')) j
           rw [read j, ite_eq_right different, F.back_other _ j different]
           exact (F.back_other _ j different).symm
         at_row := F.back_at _ }
     have vslot : SlotSome mem virtual at_ c' := by
       obtain ⟨n, cnt, inside, _⟩ := hslot
       refine ⟨n, ?_, inside, ?_⟩
-      · change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (writeClose (some c')) = ok n
+      · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (writeClose (some c')) = ok n
         rw [count, show middle.rows = back2 (some restored) from rfl, F.back_count]; exact cnt
-      · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (writeClose (some c')) at_ = ok (some c')
+      · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (writeClose (some c')) at_ = ok (some c')
         rw [read at_, ite_eq_left rfl]
     have reports : final.reports_owed = true := by
       change c'.reports.pending || s2.reports_owed = true

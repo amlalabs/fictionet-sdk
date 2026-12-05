@@ -167,7 +167,7 @@ private theorem find_for_loop_some_open
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (at_ : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends)
-    (hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok (some row))
+    (hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok (some row))
     (hopen : IsOpenDataState row.state) :
     ∀ (fuel : Nat) (listener cur : Usize), count.val - cur.val ≤ fuel →
       (listener ≠ count → listener ≠ at_) →

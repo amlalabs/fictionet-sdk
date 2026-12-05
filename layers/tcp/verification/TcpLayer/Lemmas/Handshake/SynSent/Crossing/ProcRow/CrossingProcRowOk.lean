@@ -301,8 +301,6 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       omega
   ------------------------------------------------------------------
   exact {
-    gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
-      (fun g hg => hRows.gen_mono at_ row g hslot hg) hA_gen (by simp [toHostLog])
     cold_mask_sound := n_sound
     live_no_reset := fun _ => hA_reset.trans
       (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))

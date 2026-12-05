@@ -111,7 +111,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -224,10 +224,10 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     obtain ⟨hcnt2, hread2⟩ := laws.rows.2.1 _ at_ _ back2 hmut2 (closedOf (listenOf rowI rs cm) rs2)
     obtain ⟨n, hn, hlt, _⟩ := hslot
     refine ⟨n, ?_, hlt, ?_⟩
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         (back2 (some (closedOf (listenOf rowI rs cm) rs2))) = ok n
       rw [hcnt2]; exact hup0.count.trans hn
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         (back2 (some (closedOf (listenOf rowI rs cm) rs2))) at_ = _
       rw [hread2 at_]; simp
   · -- no LISTEN row overlaps: `settle_listen` keeps the row

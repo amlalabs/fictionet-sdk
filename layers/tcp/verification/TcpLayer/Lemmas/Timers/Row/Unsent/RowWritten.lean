@@ -118,16 +118,16 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
       row' = unsentAfterSent (planOccupies s'.built.plan) after ∧
       s''.clock = TcpLayerStepClock.effNow s' now ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
       s''.owed = s'.owed ∧ s''.owed_start = s'.owed_start ∧ s''.owed_len = s'.owed_len ∧
       s''.deferred_mask = s'.deferred_mask ∧ s''.deferred_at = s'.deferred_at ∧
       s''.reports_owed = s'.reports_owed ∧ s''.advice_owed = s'.advice_owed ∧
       s''.prepared = Prepared.Nothing ∧
-      (∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
-      s''.key = s'.key := by
+      (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
+      s''.key = s'.key ∧ s''.generation = s'.generation := by
   obtain ⟨row, tos, hop, hslot, hready, htx_ip, hrq, -⟩ :=
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness
@@ -172,20 +172,20 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows'.cold_mask_sound at_ row hslot_keep) hsack
     (span_of_room hspan) htext hrsh hedge_lt hle_edge hcong.1
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ : ∃ t : Rw,
-      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows ∧
       Tcp.unsent_chosen mem s' now = Tcp.unsent_chosen mem { s' with rows := t } now :=
     ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
   have hclk_ref : s_ref.clock = s'.clock := rfl
   have hsel_ref : s_ref.prepared = Prepared.Row at_ := hsel
-  have hcnt_ref : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_ref.rows = ok n_slot := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t_ref = ok n_slot
+  have hcnt_ref : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_ref.rows = ok n_slot := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t_ref = ok n_slot
     rw [ht_cnt]; exact hn_cnt
-  have hn_row_ref : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_ref.rows at_ = ok (some row) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t_ref at_ = ok (some row)
+  have hn_row_ref : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_ref.rows at_ = ok (some row) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_ref at_ = ok (some row)
     rw [ht_row]; exact hn_row
   have hslot_ref : SlotSome mem s_ref at_ row := ⟨n_slot, hcnt_ref, hn_lt, hn_row_ref⟩
   let s1 := TcpLayerStepClock.stepped s_ref now
@@ -202,15 +202,15 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
   let row' := unsentAfterSent (planOccupies s'.built.plan) after
   let t_back := back (some row')
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s1.rows at_ row back hmut row'
-  have hcnt_ok : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n_slot := hn_cnt
+  have hcnt_ok : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n_slot := hn_cnt
   have hlt_cnt : at_.val < n_slot.val := hn_lt
   have hnext_le : at_.val + 1 ≤ UScalar.max UScalarTy.Usize := by
     have h1 := n_slot.hBounds
     simp only [UScalar.max] at *
     rcases System.Platform.numBits_eq with e | e <;> simp [UScalarTy.numBits, e] at * <;> omega
   obtain ⟨next, hnext_ok, hnext_v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) hnext_le)
-  have hcnt_t : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t_back = ok n_slot := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) = ok n_slot
+  have hcnt_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t_back = ok n_slot := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) = ok n_slot
     rw [hcnt_back, hrows_s1, ht_cnt, hcnt_ok]
   let s'' : Tcp M Bf Rn Rw Ow :=
     if next < n_slot then { s1 with rows := t_back, turn := next, prepared := Prepared.Nothing }
@@ -226,7 +226,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref,
       rowAtClock_result_same sentClock, hsent, hnext_ok]
     have hrow'_eta : unsentAfterSent (planOccupies s'.built.plan) after = row' := rfl
-    have hcnt_back_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
+    have hcnt_back_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) =
         ok n_slot := hcnt_t
     simp only [refused_after_sent_eq, hrow'_eta, hcnt_back_eq, bind_ok]
     dsimp only [s'', t_back]
@@ -245,10 +245,10 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
   have hafter3 : after3 = after := ok_inj (hsent3.symm.trans hsent)
   subst after3
   have ⟨_, _, _, hrow3_s'⟩ := hslot'
-  have hrow'_s'' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
+  have hrow'_s'' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ = ok (some row') := by
     have hs''_rows : s''.rows = t_back := by dsimp [s'']; split <;> rfl
     rw [hs''_rows]
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row')) at_ = ok (some row')
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row')) at_ = ok (some row')
     rw [hread_back at_]; simp
   rw [hrow3_s'] at hrow'_s''
   have hrow_eq_3 : row3 = row' := Option.some.inj (ok_inj hrow'_s'')
@@ -272,23 +272,23 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [TcpProtoSpec.WireRoundTrip.sent]
     rw [hdl, Nat.mod_eq_of_lt]
     rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> omega
-  have hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j := by
+  have hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j := by
     intro j hj
     have hs''_rows : s''.rows = t_back := by dsimp [s'']; split <;> rfl
     rw [hs''_rows]
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row')) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row')) j = _
     rw [hread_back j, if_false' hj, hrows_s1]
     exact ht_row j
-  have hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows := by
+  have hs_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows := by
     have hs''_rows : s''.rows = t_back := by dsimp [s'']; split <;> rfl
     rw [hs''_rows, hcnt_t, ← hcnt_ok]
   have hrow_s'' : s''.owed = s'.owed ∧ s''.owed_start = s'.owed_start ∧ s''.owed_len = s'.owed_len ∧
       s''.deferred_mask = s'.deferred_mask ∧ s''.deferred_at = s'.deferred_at ∧
       s''.reports_owed = s'.reports_owed ∧ s''.advice_owed = s'.advice_owed ∧
       s''.prepared = Prepared.Nothing ∧
-      (∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
+      (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
       s''.key = s'.key := by
     have h1 : s1.owed = s'.owed ∧ s1.owed_start = s'.owed_start ∧ s1.owed_len = s'.owed_len ∧
         s1.deferred_mask = s'.deferred_mask ∧ s1.deferred_at = s'.deferred_at ∧
@@ -303,11 +303,13 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
           subst hne_c; exact hlt, h1.2.2.2.2.2.2.2⟩
     · exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1, h1.2.2.2.2.2.2.1, rfl,
         fun n hn hpos => hpos, h1.2.2.2.2.2.2.2⟩
+  have hgen'' : s''.generation = s'.generation := by
+    dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
   refine ⟨row, after, row', tos, hop, out', TcpProtoSpec.WireRoundTrip.sent net⟦row.ends.network⟧ s_w,
     endSeq, s'', hslot_keep, hready, htx_ip, hrq, hwrite, hout'_len, hencs, ?_, ?_, hdl', ?_, ?_,
     hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
-    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2⟩
+    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen''⟩
   · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq
   · intro ha
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] at ha ⊢

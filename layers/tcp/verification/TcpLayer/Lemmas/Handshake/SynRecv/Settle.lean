@@ -103,7 +103,7 @@ def ConflictFrom (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
     (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) (i : Nat) : Prop :=
   ∃ j : Usize, i ≤ j.val ∧ j.val < count.val ∧ j ≠ at_ ∧
     ∃ r : conn.Conn Bf Rn,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
       r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true
 
 /-- `has_listen_conflict_loop` from `i`, every row of the table readable:
@@ -112,7 +112,7 @@ overlapping bound. -/
 theorem has_listen_conflict_loop_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (at_ : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
-    (hrows : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
+    (hrows : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok o)
     (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
       ∃ b, Tcp.has_listen_conflict_loop mem t at_ port bound count i = ok b ∧
@@ -138,7 +138,7 @@ theorem has_listen_conflict_loop_spec
       -- the rows from `i + 1` on, and the row at `i`
       have hstep : ∀ (here : Prop),
           (here ↔ (i ≠ at_ ∧ ∃ r : conn.Conn Bf Rn,
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some r) ∧
             r.state = .Listen ∧ r.ends.local_port = port ∧
             bounds_overlap r.bound bound = ok true)) →
           (here ∨ ConflictFrom mem t at_ port bound count i1.val ↔
@@ -234,10 +234,10 @@ when `ListenConflict`. -/
 theorem has_listen_conflict_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16)
     (bound : conn.Bound) (n : Usize)
-    (hn : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
+    (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ b, Tcp.has_listen_conflict mem s at_ port bound = ok b ∧
       (b = true ↔ ListenConflict mem s at_ port bound) := by
-  have hrows : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o :=
+  have hrows : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o :=
     fun j => by
       obtain ⟨o, _, h, _⟩ := laws.rows.1 s.rows j
       exact ⟨o, h⟩
@@ -286,7 +286,7 @@ theorem settle_listen_close_spec {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row2) :
     ∃ back,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
       Tcp.settle_listen mem s at_ = ok (true, { s with rows := back (some row2) }) := by
   obtain ⟨n, hn, -, hrow⟩ := hslot
   obtain ⟨b, hb, hiff⟩ := has_listen_conflict_spec laws s at_ row.ends.local_port row.bound n hn

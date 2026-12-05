@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -106,13 +107,13 @@ theorem recordsInv_gone_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (hrows : RowsInv mem laws config key s cs l)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
     (slot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (gone : ¬ HasFourTuple row'.state) :
     RecordsInv laws s' cs' :=
   recordsInv_step_named hold hrows count other cs_other slot at_row
@@ -123,13 +124,13 @@ theorem recordsInv_of_closed_or_listen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat 
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (hrows : RowsInv mem laws config key s cs l)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
     (slot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hcl : row'.state = .Closed ∨ row'.state = .Listen) :
     RecordsInv laws s' cs' :=
   recordsInv_gone_named hold hrows count other cs_other slot at_row
@@ -142,12 +143,13 @@ and `s.reports_owed`. -/
 theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (hrep : s0.reports_owed = s.reports_owed) (hclk : s0.clock = s.clock)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
+    (hdue : DueInv mem laws s cs l)
+    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
       DueInv mem laws s0 cs l := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
@@ -158,10 +160,10 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   refine ⟨?_, ?_, ?_⟩
   · exact
+      (hrows.keep (gen := hs'_gen) (fun i g hg => by exact hg)
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, hcnt.trans h1, h2⟩
-        gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
         cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
         live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
         live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
@@ -184,7 +186,7 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
           hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hne hs1 hs2 =>
           hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) })
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
@@ -222,13 +224,14 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hrep : s0.reports_owed = s.reports_owed) (hadv : s0.advice_owed = s.advice_owed)
     (hdm : s0.deferred_mask = s.deferred_mask) (hda : s0.deferred_at = s.deferred_at)
     (hclk : s0.clock = s.clock)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hRel : TcpTopRel mem laws config key s l h)
     (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
+    (hdue : DueInv mem laws s cs l)
+    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s0 l h ∧ RowsInv mem laws config key s0 cs l ∧
       NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
   ⟨tcpTopRel_of_owed_view_eq hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
@@ -375,8 +378,8 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ⟨i, row, h1, h2, h3, hrm_mp _ _ _ h4⟩
   refine ⟨hreads', ?_, ?_, ?_⟩
   · exact
+      (hrows.keep (fun i g hmem => (by rwa [hnames] at hmem))
       { count_ok := hrows.count_ok
-        gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
         cold_mask_sound := hrows.cold_mask_sound, live_no_reset := hrows.live_no_reset
         live_no_close_report := hrows.live_no_close_report, est_fin_none := hrows.est_fin_none
         est_recv_fin := hrows.est_recv_fin
@@ -407,7 +410,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact ⟨hend, hrest, TcpLayerTopHandshakeRecovery.closed_inc_timed_of_old hRel.clock_inv
             hreads hrows hreads' (by rwa [← hnames]) hnm rfl hinc hend (by rw [hlat_eq]; exact hle_lat)⟩
         unique_tcb := hrows.unique_tcb, unique_listen := hrows.unique_listen
-        reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
+        reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) })
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
         persist_at_una := fun i row inc ha =>
@@ -485,19 +488,20 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     (h_adv : s_a.advice_owed = s_b.advice_owed)
     (h_dm : s_a.deferred_mask = s_b.deferred_mask) (h_da : s_a.deferred_at = s_b.deferred_at)
     (h_ca : s_a.clock = eff) (h_cb : s_b.clock = eff)
-    (h_cnta : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (h_cntb : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_b.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows j)
-    (h_rat_a : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows at_ =
+    (h_cnta : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_a.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (h_cntb : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_b.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
+    (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ =
       ok (some { row with now := eff }))
     (hslot_b : SlotSome mem s_b at_ row)
     (hR : TcpTopRel mem laws config key s_b l' h')
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs)
     (hrows : RowsInv mem laws config key s_b cs l')
-    (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l') :
+    (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' ∧ RowsInv mem laws config key s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
@@ -519,7 +523,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mp h3⟩,
      fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mpr h3⟩⟩
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hR hreads hrows hnb hdue hslot_b
-    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a⟩
+    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, hs'_gen, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a⟩
     (fun h => h_rep.trans h) (fun h => h_adv.trans h) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun inc hrm => (hrm_iff inc).mpr hrm) (fun hinv => ?_)
   rw [h_ca, h_rep, h_adv]
@@ -681,13 +685,13 @@ theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} (eff : U64) (ow : Bool)
     (hold : RecordsInv laws s cs)
     (hrows : RowsInv mem laws config key s cs l)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
     (hss : row.state = .SynSent)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := eff, owes := ow }))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])

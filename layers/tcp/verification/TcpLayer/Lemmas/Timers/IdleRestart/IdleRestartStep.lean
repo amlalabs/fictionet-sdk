@@ -347,7 +347,7 @@ theorem idleRestart_step
     (hRows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s i row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (hclk : s.clock = TcpLayerStepClock.effNow s now)
     (hplan : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -450,10 +450,10 @@ theorem idleRestart_step
       key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
       count := sameCount,
       other := fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) j = _
         rw [readBack]; simp only [hj, ↓reduceIte]
       at_row := by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) i = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) i = _
         rw [readBack]; simp }
   have hSlotInv' := slotInv_after_idleRestart hold four noTw noSs noSr hcs_eq rfl rfl hrun_clk rfl hrm' hno'
   have hlive : row.state ≠ .Closed := fun hc => by rw [hc] at four; exact absurd four (by simp [HasFourTuple])

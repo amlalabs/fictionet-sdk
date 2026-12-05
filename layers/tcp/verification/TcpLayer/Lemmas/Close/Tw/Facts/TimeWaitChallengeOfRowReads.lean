@@ -593,15 +593,14 @@ theorem RowTwFacts.of_open_active {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful bR bM)
-    {c c' : conn.Conn B E} {ends : conn.Ends} {now : U64}
-    (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    {c c' : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
+    (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     RowTwFacts c' := by
   unfold user.Conn.open_active at h
   obtain ⟨ref, _, h⟩ := bind_ok_inv h
   cases ref with
   | some _ => cases ok_inj h
   | none =>
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -630,11 +629,11 @@ theorem RowTwFacts.of_open_passive {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c c' : conn.Conn B E} {port : U16} {bound : conn.Bound}
+    {c c' : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}
     (closed : c.state = .Closed)
-    (h : user.Conn.open_passive bR bM eR eM c port bound = ok (.Ok (), c')) :
+    (h : user.Conn.open_passive bR bM eR eM c port bound generation = ok (.Ok (), c')) :
     RowTwFacts c' := by
-  obtain ⟨_, _, run, hcl⟩ := open_passive_spec bR bM eR eM c port bound
+  obtain ⟨_, _, run, hcl⟩ := open_passive_spec bR bM eR eM c port bound generation
   rw [run] at h
   obtain rfl := (Prod.mk.inj (ok_inj h)).2
   have initialized := hcl.1 closed

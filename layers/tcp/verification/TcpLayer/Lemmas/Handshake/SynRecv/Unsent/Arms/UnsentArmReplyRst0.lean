@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -254,12 +255,13 @@ theorem unsent_replyRst_step_rel
     (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = s.reports_owed) (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some { row with now := n' })) :
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some { row with now := n' }))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp
@@ -444,6 +446,8 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
       hunicast
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
+  have h4gen : s4.generation = s.generation :=
+    (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
   have h4rows : s4.rows = back2 (some c1') := rowsEq
   have h4start : s4.owed_start = s.owed_start := startEq.trans F.owed_start
   have h4key : s4.key = s.key := keyEq.trans F.key_eq
@@ -721,7 +725,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hp] at this; cases this
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s3' at_ c1' :=
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-      key_eq := F.key_eq, turn := F.turn, deferred_mask := F.deferred_mask,
+      key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.back_count c1', other := F.back_other c1',
       at_row := F.back_at c1' }
   have hRel3 := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump hRel1 hslot hup

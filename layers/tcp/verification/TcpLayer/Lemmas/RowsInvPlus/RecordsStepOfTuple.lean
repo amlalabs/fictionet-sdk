@@ -581,7 +581,7 @@ theorem RecordsInv.last {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 /-- The row a slot holds is the one its read gives. -/
 theorem slotSome_eq_of_row {s : Tcp M Bf Rn Rw Ow} {i : Usize} {r row' : conn.Conn Bf Rn}
     (slot : SlotSome mem s i r)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row')) :
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row')) :
     r = row' := by
   obtain ⟨_, _, _, hr⟩ := slot
   rw [at_row] at hr
@@ -594,13 +594,13 @@ old ones. -/
 theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnew : LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
       LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
     RecordsInv laws s' cs' := by
@@ -617,10 +617,10 @@ theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
 /-- The same rows (count and every read) keep the records under the same logs. -/
 theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (rows : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (rows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     RecordsInv laws s' cs := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
@@ -672,12 +672,12 @@ the records of any `cs'` that agrees with `cs` off the slot's old record. -/
 theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (gone : ¬ HasFourTuple row'.state)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsInv laws s' cs' :=

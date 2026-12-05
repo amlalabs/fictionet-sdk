@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -260,6 +261,8 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
       hunicast
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
+  have h4gen : s4.generation = s.generation :=
+    (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
   have h4rows : s4.rows = back2 (some c1') := rowsEq
   have h4start : s4.owed_start = s.owed_start := startEq.trans F.owed_start
   have h4key : s4.key = s.key := keyEq.trans F.key_eq
@@ -805,7 +808,7 @@ theorem unsent_quiet_tick_carried
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
     ⟨heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS]),
-      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2 j).trans (by rw [sameRowsS])⟩
+      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (by rw [sameRowsS])⟩
   have hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) :=
     find_for_congr_ok mem hrowsSame0 net _ _ hfind

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedOwedMatches
 import TcpLayer.Lemmas.Handshake.Open.FlushReset
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.CallOpenActiveFresh
 import TcpLayer.Lemmas.Handshake.Open.Helpers
+import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Handshake.Open.TsOffset
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
@@ -130,6 +131,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                     hrst_cap (by rw [hrst]; simp)
                   obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel_fl, hOT_fl⟩ :=
                     step_flush_row_reset_owed now eff row c ends_o sq tos hop ts_p ts_v ts_e hRel heff hslot hcl hrst hcap
+                  have hgen_fl : s_fl.generation = s.generation := by rw [TcpLayerGeneration.flush_row_reset_generation hfl]
                   let row_fl : conn.Conn Bf Rn := { c with incarnation.state := .Closed, owes := false, reset := .None }
                   let ev_fl : CallsEv Msg := .flushAbort t (slotRecordId row c)
                   have heff_fl : eff.val = max s_fl.clock.val (callTime now) := by
@@ -155,23 +157,24 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                   have hts_sync :
                       ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
                     rw [hRel_fl.clock_inv.key_eq] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hfw⟩ := step_fresh_open_active now eff row la lp ra rp net data row_fl
+                  obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hRel'', hfw⟩ :=
+                    step_fresh_open_active (s_in := s_fl) now eff row la lp ra rp net data row_fl
                     hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
-                    hnet hslot_fl rfl rfl hgen hrep0 hconf_fl href_fl ts_off hts_sync
+                    hnet hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl ts_off hts_sync
                   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row''), generation := g }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
                     change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
                     rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
                   rw [hclk_eq_fl] at hev_t hfw
                   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-                      ok ((.Named { row := row, generation := row''.generation }, []), s'') :=
+                      ok ((.Named { row := row, generation := g }, []), s'') :=
                     tcpHostApi_call_eq (by
                       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
                       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-                      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
+                      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
                       rw [hs1]
                       unfold Tcp.host_open_active
                       rw [hnet, bind_ok]; dsimp only
@@ -183,14 +186,14 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hc_cl_eq, href, bind_ok]; dsimp only
                       rw [hreus1, bind_ok]; simp only [↓reduceIte]
                       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                      rw [hfl, bind_ok, hts_off, bind_ok, hmut, bind_ok]
+                      rw [hfl, bind_ok, hts_off, bind_ok, hg, bind_ok, hmut, bind_ok]
                       simp only [uncurry_apply_pair]
                       rw [hoa, bind_ok]
                       simp only [bind_ok, uncurry_apply_pair]
                       rfl)
                   have hRel_comb : TcpTopRel mem laws config key s'' (l ++ [ev_fl, ev])
                       (h ++ [.above (.call (.OpenActive row la lp ra rp, data)),
-                             .up (.answer (.Named { row := row, generation := row''.generation }, []))]) := by
+                             .up (.answer (.Named { row := row, generation := g }, []))]) := by
                     simpa [List.append_assoc] using hRel''
                   have hAt : r.At t [ev_fl, ev] := fun e he' t' ht' => by
                     simp only [List.mem_cons, List.not_mem_nil, or_false] at he'
@@ -199,6 +202,6 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                     · change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
                   have hOT : OnTime r l [ev_fl, ev] t t := fun recoverable => by
                     simpa [List.append_assoc] using hfw (hOT_fl recoverable)
-                  exact ⟨(.Named { row := row, generation := row''.generation }, []), s'', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
+                  exact ⟨(.Named { row := row, generation := g }, []), s'', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
 
 end TcpLayerTopHandshakeOpen

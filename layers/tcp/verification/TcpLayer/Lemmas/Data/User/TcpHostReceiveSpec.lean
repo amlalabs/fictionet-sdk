@@ -237,38 +237,38 @@ theorem tcp_host_receive_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
-    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     ∃ ans s', Tcp.host_receive mem s now nm count = ok (ans, s') ∧
-      s'.clock = s.clock ∧
+      s'.clock = s.clock ∧ s'.generation = s.generation ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ i, i ≠ nm.row →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
-      (mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
+      (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         ans = .Refused .ConnectionDoesNotExist ∧ s' = s) ∧
-      (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+      (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         (row.generation ≠ nm.generation →
           ans = .Refused .ConnectionDoesNotExist ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row)) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row)) ∧
         (row.generation = nm.generation →
           let now' := if now > row.now then now else row.now
           (row.incarnation.state = .Closed →
             ans = .Refused .ConnectionDoesNotExist ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
               ok (some { row with now := now' })) ∧
           (row.incarnation.state ≠ .Closed → row.recv_buffer.len.val = 0 →
             (row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait) →
             ans = .Refused .ConnectionClosing ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
               ok (some { row with now := now' })) ∧
           (row.incarnation.state ≠ .Closed →
             (0 < row.recv_buffer.len.val ∨
@@ -281,7 +281,7 @@ theorem tcp_host_receive_spec
                 mem.coreconvertAsRefSelf_RunsSliceRunInst
                 mem.coreconvertAsMutSelf_RunsSliceRunInst
                 { row with now := now' } n = ok row' ∧
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
                 ok (some row')))) := by
   unfold Tcp.host_receive
   obtain ⟨o, back, hrow, hmut⟩ := laws.rows.1 s.rows nm.row
@@ -291,18 +291,18 @@ theorem tcp_host_receive_spec
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
   | some row =>
-    have hrow_inj : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) → r = row := by
+    have hrow_inj : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) → r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
     by_cases hgen : row.generation ≠ nm.generation
     · have hne_b : (row.generation != nm.generation) = true := by simp [hgen]
       simp only [hne_b, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
         fun r hr => by
@@ -337,7 +337,7 @@ theorem tcp_host_receive_spec
               rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some { row with now := now' }) },
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -359,7 +359,7 @@ theorem tcp_host_receive_spec
           rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionClosing, { s with rows := back (some { row with now := now' }) },
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -407,7 +407,7 @@ theorem tcp_host_receive_spec
         simp only [hn_eq, hcons, bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
         refine ⟨.Received n, { s with rows := back (some row1) }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -426,25 +426,25 @@ theorem tcp_host_send_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (urgent : Bool)
-    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans s', Tcp.host_send mem s now nm count urgent = ok (ans, s') ∧
-      s'.clock = s.clock ∧
+      s'.clock = s.clock ∧ s'.generation = s.generation ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ i, i ≠ nm.row →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
-      (mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
+      (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         ans = .Refused .ConnectionDoesNotExist ∧ s' = s) ∧
-      (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+      (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         (row.generation ≠ nm.generation →
           ans = .Refused .ConnectionDoesNotExist ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row)) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row)) ∧
         (row.generation = nm.generation →
           let now' := if now > row.now then now else row.now
           ∃ res row',
@@ -454,7 +454,7 @@ theorem tcp_host_send_spec
               mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := now' } count urgent = ok (res, row') ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row') ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row') ∧
             (res = .Ok () → ans = .Taken) ∧
             (∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te))) := by
   unfold Tcp.host_send
@@ -465,18 +465,18 @@ theorem tcp_host_send_spec
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
   | some row =>
-    have hrow_inj : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) → r = row := by
+    have hrow_inj : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) → r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
     by_cases hgen : row.generation ≠ nm.generation
     · have hne_b : (row.generation != nm.generation) = true := by simp [hgen]
       simp only [hne_b, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
         fun r hr => by
@@ -499,7 +499,7 @@ theorem tcp_host_send_spec
       | Ok u =>
         cases u
         refine ⟨.Taken, { s with rows := back (some row') }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -511,7 +511,7 @@ theorem tcp_host_send_spec
         obtain ⟨te, hte_eq⟩ := hte
         simp only [hte_eq, bind_ok]
         refine ⟨.Refused te, { s with rows := back (some row') }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by

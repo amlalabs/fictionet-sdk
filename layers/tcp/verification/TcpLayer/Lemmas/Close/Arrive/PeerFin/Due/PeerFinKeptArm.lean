@@ -76,11 +76,11 @@ theorem take_general_open_after_kept_tick
     ∃ (back2 : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (ecr : U32),
       TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row1 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some final)) =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some final)) i = ok (some final) ∧
-        (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some final)) j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j)) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some final)) =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some final)) i = ok (some final) ∧
+        (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some final)) j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j)) := by
   obtain ⟨_, _, _, hrow2⟩ := hslot
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -142,11 +142,11 @@ theorem take_general_open_after_kept_tick_row
         ok (.Row i, { s2 with
           rows := rows_final
           reports_owed := final.reports.pending || s2.reports_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j) := by
   obtain ⟨back2, ends, present, ecr, hout, hrows⟩ :=
     take_general_open_after_kept_tick mem laws s net bytes sy ce now now1 hdec hseg hign hfind
       hclk htick hslot hst
@@ -190,11 +190,11 @@ theorem take_general_open_after_kept_tick_closed
         ok (.Row i, { s2 with
           rows := rows_final
           reports_owed := final.reports.pending || s2.reports_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j) := by
   obtain ⟨back2, ends, present, ecr, hout, hrows⟩ :=
     take_general_open_after_kept_tick mem laws s net bytes sy ce now now1 hdec hseg hign hfind
       hclk htick hslot hst

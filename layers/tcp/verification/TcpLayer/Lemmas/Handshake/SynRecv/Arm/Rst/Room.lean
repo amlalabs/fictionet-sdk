@@ -51,7 +51,7 @@ segment with <ACK> on, <RST> off and SEG.ACK in `[SND.UNA - MAX.SND.WND, SND.UNA
 theorem row_would_owe_reset_synRecv_true
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (c : conn.Conn Bf Rn) (sg : arrive.Seg)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
     (hst : c.state = .SynReceived)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
@@ -75,7 +75,7 @@ reset ring. -/
 theorem room_of_replyRst {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s2 : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (c : conn.Conn Bf Rn) (sg : arrive.Seg) (wr : Bool)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some c))
     (hst : c.state = .SynReceived)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)

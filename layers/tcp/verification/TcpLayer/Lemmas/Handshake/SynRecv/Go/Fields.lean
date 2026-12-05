@@ -50,8 +50,6 @@ receive tail runs on its result
 * `synRecv_go_send`: the processed row `c'` has the ACK stage's send fields
   and state, the old row's generation, ISS and SND.MAX, and SND.UNA the
   advancing SEG.ACK, at most SND.MAX.
-* `synRecv_go_gen_mono`: `ProcRowOk.gen_mono` of `c'`
-  (`TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc`).
 
 `pending_report_pullable` and the SND.UNA < SND.MAX half of
 `unacked_rto_armed` are state-free:
@@ -277,23 +275,5 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       exact ⟨rfl, rfl⟩
 
 #print axioms synRecv_go_send
-
-/-- **`ProcRowOk.gen_mono` of the processed SYN-RECEIVED row**: the row keeps
-its generation (`synRecv_go_send`), and the call log grows by the arrival's
-host event and its reaction's, all of the old row's record. -/
-theorem synRecv_go_gen_mono {Bf Rn : Type} {l rest : List (CallsEv Msg)} {at_ : Usize}
-    {c c' : conn.Conn Bf Rn} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
-    {es : List (Entry Msg)}
-    (hold : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l) →
-      g.val ≤ c.generation.val)
-    (hgen : c'.generation = c.generation)
-    (hrest : toHostLog rest =
-      es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e)) :
-    ∀ g, tcpNameId { row := at_, generation := g } ∈
-        names (toHostLog (l ++ procEv (slotRecordId at_ c) p x m :: rest)) →
-      g.val ≤ c'.generation.val :=
-  TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc hold hgen hrest
-
-#print axioms synRecv_go_gen_mono
 
 end TcpLayerTopHandshakeSynRecvGoFields

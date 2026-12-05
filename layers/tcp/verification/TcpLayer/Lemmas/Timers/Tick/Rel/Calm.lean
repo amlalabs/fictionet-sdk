@@ -147,7 +147,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
-  have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+  have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr
@@ -249,7 +249,7 @@ theorem tick_row_for_take_due_exists
       output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1 ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
       Tcp.tick_row_for_take mem s at_ now = ok (closed, after) ∧
       (backToListen row.state row1.state = false →
         closed = stateClosed row1.state ∧
@@ -280,7 +280,7 @@ theorem tick_row_for_take_due_exists
   · have updatedSlot : SlotSome mem { s with rows := back (some row1) } at_ row1 := by
       obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back readMut row1
       refine ⟨count, sameCount.trans counted, inBounds, ?_⟩
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
       rw [reads]; simp
     obtain ⟨closed, settled, settlement⟩ := settle_listen_exists_for_tick
       (laws := laws) { s with rows := back (some row1) } at_ row1 updatedSlot

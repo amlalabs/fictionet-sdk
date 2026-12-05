@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,15 +61,16 @@ theorem tcpTopRel_snoc_hostRefused_with
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed)
     (hdm : s'.deferred_mask = s.deferred_mask) (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrows_eq : (∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∨
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrows_eq : (∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∨
       (∃ i0 row0, SlotSome mem s i0 row0 ∧ row0.state = .Closed ∧
-        (∀ i, i ≠ i0 → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i0 =
-          ok (some { row0 with now := if now1 > row0.now then now1 else row0.now }))) :
+        (∀ i, i ≠ i0 → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i0 =
+          ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
@@ -260,13 +262,11 @@ theorem tcpTopRel_snoc_hostRefused_with
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
-    · intro i row' g hs' hnm
+    refine hrows.keep (gen := hhost_gen) (fun i g hnm => by
       rw [hto_eq] at hnm
-      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.gen_mono i row' g hs hnm
-      · exact hrows.gen_mono i row0 g hs0 hnm
+      exact hnm)
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hrows.cold_mask_sound i row' hs

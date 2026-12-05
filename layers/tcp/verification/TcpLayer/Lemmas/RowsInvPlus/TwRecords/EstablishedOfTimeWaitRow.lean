@@ -338,12 +338,12 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     {pre : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hcs_nm : cs (slotRecordId at_ row) = pre ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) =
       pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))])
@@ -734,12 +734,12 @@ theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
     {pre : List (Inc Msg)} {inc cNew : Inc Msg}
     {x_reop y_syn : Rx} {m : RecvMore}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c'))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hcs_nm : cs (slotRecordId at_ row) = pre ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) =
       pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew])

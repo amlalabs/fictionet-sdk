@@ -87,11 +87,12 @@ structure ConnRstStep (mem : memory.Memory M Bf Rn Rw Ow)
   quiet : ∀ h0 ∈ toHostLog [ev], QuietOf (slotRecordId at_ row) tq h0
   clk_le : s.clock.val ≤ s'.clock.val
   reports_owed : s'.reports_owed = s.reports_owed
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
-  at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+  host_generation : s'.generation = s.generation := by first | rfl | assumption
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
+  at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
     ok (some { row with owes := ow })
   owes_mono : row.owes = true → ow = true
   start_eq : inc2.start = inc.start

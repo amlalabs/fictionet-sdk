@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,10 +72,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
       s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = eff)
-    (hcnt_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = nm.row then ok (some row') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      if j = nm.row then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hwf : SettingWf { row with now := row'.now } row' setting)
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (hask : tcpSettingAsk setting = .setLocal)
@@ -89,7 +90,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (hr2_syn : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
     (hreads_eq : row'.settings.offer_timestamps = row.settings.offer_timestamps ∧
       row'.settings.challenge_limit = row.settings.challenge_limit ∧
-      row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms) :
+      row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms)
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -376,12 +378,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           rowMatchesInc_of_toHostLog_eq hthl.symm hrm0⟩
     refine ⟨cs, by rw [hthl]; exact hreads, ?_, ?_, ?_⟩
     · refine
-        { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
-          gen_mono := fun j rj g hsj hmem => by
+        (hrows.keep (gen := hhost_gen) (fun j g hmem => by
             rw [hthl] at hmem
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.generation]; exact hrows.gen_mono nm.row row g hslot hmem
-            · exact hrows.gen_mono j rj g hsj hmem
+            exact hmem)
+        { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
           cold_mask_sound := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hwf.cold_mask_sound
@@ -549,7 +549,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               rw [hpres.reopen, hpres.recv_buffer, hpres.ends]
               exact reopenBody_latest_settings retimed rfl matched
                 hwf.keep_alive_ms hwf.user_timeout_ms
-            · exact hrows.reopen_saved_sync j rj c0 ha0 hftw }
+            · exact hrows.reopen_saved_sync j rj c0 ha0 hftw })
     · refine
         { rto_floor := fun j rj c0 ha hne => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

@@ -166,7 +166,7 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
-    (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -190,7 +190,7 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -217,7 +217,7 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (hlis : c.state = .Listen) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
@@ -245,7 +245,7 @@ theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }

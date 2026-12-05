@@ -45,12 +45,12 @@ variable {Message : Type}
 origin in the endpoint history. The ordinary lower callback accompanies it. -/
 theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
     (mem : memory.Memory M B E Rw Ow)
-    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M B E Rw Ow) (now : U64) (at_ : Usize) (row armed : conn.Conn B E) (n : Usize)
     (selected : s.prepared = Prepared.Row at_)
-    (rowCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (rowCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (inRange : at_.val < n.val)
-    (oldRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (oldRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
     (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -70,7 +70,7 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
     let history := tr ++ [.lowerDeferred tick.val position syn]
     let event := TcpLayerTopTimersChosen.firstDeferredEvent at_ row s.built.plan tick
     ∃ next marked, Tcp.deferred_chosen mem s now = ok next ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row next.rows at_ = ok (some marked) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows at_ = ok (some marked) ∧
       toHostLog ([.deferred tick.val (slotRecordId at_ row), event] : List (CallsEv Msg)) =
         [.conn (slotRecordId at_ row)
           ⟨some (endsToPair row.ends), none, .entry (.lowerDeferred tick.val position syn)⟩] ∧
@@ -96,7 +96,7 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
       cfgOf secret net tolPpm cfg a tr reopened tick.val _ _ valid done times noFlight noDeferred
   refine ⟨_, TcpLayerTopTimersChosen.deferRow armed, run, ?_, ?_, trace, pending,
     ?_, clock, count⟩
-  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows at_ = _
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows at_ = _
     simpa using reads at_
   · exact (TcpLayerTopTimersChosen.first_deferred_event_readback at_ row s.built.plan tick).1
   · simpa only [TcpLayerTopTimersChosen.deferRow, sameSend] using position

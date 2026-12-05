@@ -85,17 +85,18 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false ∧ rs.saved = none)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) :=
   endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits hdispatch

@@ -556,12 +556,12 @@ theorem wake_far_facts
     hRel.clock_inv.clock_lt_far hcl
   obtain ⟨_, howed0, _, _, _⟩ := hnone rfl
   have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
       ∃ p, planOf mem row = ok p :=
     fun j row hj hrow => planOf_total mem laws config key hRows' ⟨count, hcnt', hj, hrow⟩
   have hwalk_facts :
       ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
         row.incarnation.timers.wake = seq.FAR ∧
         (∀ p, planOf mem row = ok p → ¬ Hot row p) ∧
         (seq.FAR.val / 2 ≤ s'.clock.val → ¬ NearWork row) := by
@@ -583,7 +583,7 @@ theorem wake_far_facts
           exact hm_ne (ok_inj hwake)
         have hnear_no : seq.FAR.val / 2 ≤ s'.clock.val →
             ∀ j row, j.val < count.val →
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
               ¬ NearWork row := by
           intro hhalf j row hj hr hnw
           unfold TcpLayerTopTimersWake.walkEnd at hwake
@@ -620,7 +620,7 @@ theorem wake_far_facts
           exact hm_ne (hwm hm_ne).symm
         have hnear_no : seq.FAR.val / 2 ≤ s'.clock.val →
             ∀ j row, j.val < count.val →
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
               ¬ NearWork row := by
           intro hhalf j row hj hr hnw
           unfold Tcp.earliest_deferred at hw1

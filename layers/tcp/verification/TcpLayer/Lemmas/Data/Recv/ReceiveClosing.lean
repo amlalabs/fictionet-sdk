@@ -46,13 +46,13 @@ theorem receive_closing
     (hlen0 : row.recv_buffer.len.val = 0)
     (hans : ans = .Refused .ConnectionClosing)
     (hout_eq : out' = [])
-    (hrow'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows nm.row =
+    (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row =
       ok (some { row with now := if now1 > row.now then now1 else row.now })) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
       (.ReceiveRead nm count, data) := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok⟩ := C
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   set q : HostQ := ((.ReceiveRead nm count, data) : HostQ)
   set now' : U64 := if now1 > row.now then now1 else row.now

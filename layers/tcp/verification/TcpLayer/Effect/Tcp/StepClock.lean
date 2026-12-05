@@ -104,6 +104,11 @@ theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (stepped s now).clock = effNow s now := by
   unfold stepped effNow; split <;> rfl
 
+/-- Stepping the clock keeps the host's generation. -/
+theorem stepped_generation (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    (stepped s now).generation = s.generation := by
+  unfold stepped; split <;> rfl
+
 theorem stepped_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     stepped s now = { s with clock := effNow s now } := by
   unfold stepped effNow; split <;> rfl

@@ -109,10 +109,10 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       decode clock
   · obtain ⟨rel', rows', notBefore', due'⟩ :=
       tcpTopRel_of_rowsEquiv_with same rel1 rows1 notBefore1 due1
-    have count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_out.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := same.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have rowsEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_out.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := same.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_out.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := same.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have rowsEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_out.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := same.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     exact ⟨.Done, s_out, finish .Dropped s_out took, trivial,
       Or.inl ⟨[.host he], ⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩,
         atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
@@ -120,12 +120,12 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
     obtain ⟨count2, rows2⟩ := laws.rows.2.1 s.rows at_ row back rowMut row2
     have other : ∀ j, j ≠ at_ →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
       intro j hne
       rw [rows2 j]
       simp [hne]
-    have atRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) at_ =
+    have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) at_ =
         ok (some row2) := by
       rw [rows2 at_]
       simp

@@ -201,11 +201,11 @@ theorem recordsInv_of_now_bump
     (hold : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)
     (hle : row.now.val ≤ now'.val)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := now' })) :
     RecordsInv laws s' cs :=
   TcpLayerTopRowsInvPlus.recordsInv_step hold count other (fun _ _ => rfl) hslot at_row
@@ -656,11 +656,11 @@ def DataQuietGoPlusStep : Prop :=
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
     s'.advice_owed = s.advice_owed →
     s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc

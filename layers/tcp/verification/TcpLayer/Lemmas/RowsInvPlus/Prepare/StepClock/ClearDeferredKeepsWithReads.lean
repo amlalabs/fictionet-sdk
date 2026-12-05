@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 
@@ -169,7 +170,8 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hrep_eq : b.reports_owed = a.reports_owed)
     (hRows : RowsInvPlus mem laws config key a cs l)
     (hnb : NotBeforeInv mem laws a cs l)
-    (hdue : DueInv mem laws a cs l) :
+    (hdue : DueInv mem laws a cs l)
+    (hs'_gen : b.generation = a.generation := by first | rfl | assumption) :
     RowsInvPlus mem laws config key b cs l ∧
     NotBeforeInv mem laws b cs l ∧
     DueInv mem laws b cs l := by
@@ -181,8 +183,8 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨rInv, recInv⟩ := hRows
   refine ⟨⟨?_, recordsInv_of_rows_eq recInv hrows_eq⟩, ?_, ?_⟩
   · exact
+      (rInv.keep (gen := hs'_gen) (fun i g hg => by exact hg)
       { count_ok := by rw [hrows_eq]; exact rInv.count_ok
-        gen_mono := fun i r g hs => rInv.gen_mono i r g ((hslot i r).1 hs)
         cold_mask_sound := fun i r hs => rInv.cold_mask_sound i r ((hslot i r).1 hs)
         live_no_reset := fun i r hs => rInv.live_no_reset i r ((hslot i r).1 hs)
         live_no_close_report := fun i r hs => rInv.live_no_close_report i r ((hslot i r).1 hs)
@@ -207,7 +209,7 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
           rInv.unique_listen i j r1 r2 hij ((hslot i r1).1 hs1) ((hslot j r2).1 hs2)
         reopen_saved_sync := fun i r inc ha =>
-          rInv.reopen_saved_sync i r inc ((hact i r inc).1 ha) }
+          rInv.reopen_saved_sync i r inc ((hact i r inc).1 ha) })
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact i r inc).1 ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact i r inc).1 ha)
@@ -282,7 +284,8 @@ theorem recordsStep_same_host_same_rows
     (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
       ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
       (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l)) :
+        ((tcpHostForm config.receive_bytes key).latest l))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     RecordsStep mem laws config key s cs s' (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
@@ -291,9 +294,10 @@ theorem recordsStep_same_host_same_rows
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩
   refine ⟨cs, by rw [hsame]; exact hR, ?_, ?_, ?_, fun hrec => recordsInv_of_rows_eq hrec hrows_eq⟩
   · exact
+      (hRows.keep (gen := hs'_gen) (fun i g hg => by
+          rw [hsame] at hg
+          exact hg)
       { count_ok := by rw [hrows_eq]; exact hRows.count_ok
-        gen_mono := fun i row g hs hg => by
-          rw [hslot_iff] at hs; rw [hsame] at hg; exact hRows.gen_mono i row g hs hg
         cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
         live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
         live_no_close_report := fun i row hs =>
@@ -343,7 +347,7 @@ theorem recordsStep_same_host_same_rows
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
           hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
         reopen_saved_sync := fun i row inc ha htw =>
-          hRows.reopen_saved_sync i row inc (hact_back i row inc ha) htw }
+          hRows.reopen_saved_sync i row inc (hact_back i row inc ha) htw })
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
         persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)
@@ -475,7 +479,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       DueInv mem laws s' cs l := by
   open TcpLayerTopTimersDeferred in
   have hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
-      ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n := by
+      ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
     intro _
     obtain ⟨n, hn, -⟩ := hrows.1.count_ok
     exact ⟨n, hn⟩
@@ -486,13 +490,11 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   have hRec' : RecordsInv laws (cleared s t') cs := recordsInv_clear_deferred hiff hrows.2
   obtain ⟨n0, hn0, hcfg⟩ := hrows.1.count_ok
   have hRows' : RowsInv mem laws config key (cleared s t') cs l :=
+    (hrows.1.keep (fun i g hg => by
+        exact hg)
     { count_ok := ⟨n0, by
-          show mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n0
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
           rw [hcnt', hn0], hcfg⟩
-      gen_mono := fun i row' g hs hg => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        rw [walkRow_generation]
-        exact hrows.1.gen_mono i row g hrow hg
       cold_mask_sound := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         have hcms := hrows.1.cold_mask_sound i row hrow
@@ -626,7 +628,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
         rw [walkRow_id]
         rw [heq] at hftw ⊢
-        exact hrows.1.reopen_saved_sync i row inc hrow hftw }
+        exact hrows.1.reopen_saved_sync i row inc hrow hftw })
   have hnb' : NotBeforeInv mem laws (cleared s t') cs l :=
     { rto_floor := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha

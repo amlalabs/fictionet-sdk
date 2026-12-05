@@ -70,7 +70,7 @@ theorem offer_tail_reset_or_quiet_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h) (slot : SlotSome mem s i row)
-    (writer : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (writer : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (quiet : row.owes = false ∨ row.reset ≠ .None) :
     let r := tcpHostForm config.receive_bytes key
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
@@ -128,7 +128,7 @@ theorem offer_tail_reset_or_quiet_records
 /-- A successful first offer ends the ordinary scan without visiting another slot. -/
 theorem choose_len_of_first_row_offer
     {s after : Tcp M Bf Rn Rw Ow} {now : U64} {i count len : Usize}
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (nonempty : (0#usize : Usize) < count)
     (first : i = if s.turn < count then s.turn else 0#usize)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
@@ -152,11 +152,11 @@ theorem prepare_first_fresh_offer
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (first : i = if s.turn < count then s.turn else 0#usize)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -188,7 +188,7 @@ theorem prepare_first_fresh_offer
   subst size
   have nonempty : (0#usize : Usize) < count := Nat.lt_of_le_of_lt (Nat.zero_le i.val) inside
   have selected := choose_len_of_first_row_offer mem counted nonempty first empty clear offered
-  have readBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows i = ok (some nextRow) := by
+  have readBack : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some nextRow) := by
     obtain ⟨_, _, _, read⟩ := nextSlot
     exact read
   obtain ⟨hd, run, size⟩ := prepare_selected_row mem selected rfl readBack
@@ -203,7 +203,7 @@ theorem prepare_records_of_empty_queue_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
     (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
     (offer : let r := tcpHostForm config.receive_bytes key
@@ -234,7 +234,7 @@ theorem prepare_first_pending_reset_step
     (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
     (present : Bool) (value echo : U32)
     (rel : TcpTopRel mem laws config key s l h)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (first : i = if s.turn < count then s.turn else 0#usize)
     (slot : SlotSome mem s i row)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
@@ -292,7 +292,7 @@ theorem prepare_records_of_deferred_owed_offers
     (positive : 0 < s.owed_len.val)
     (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
     (deferred : s.deferred_at = effNow s now)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ current prior i, TcpTopRel mem laws config key current (l ++ prior) h →
       i < count →
@@ -315,7 +315,7 @@ theorem owes_prepare_of_owed_pos_of_row_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h) (positive : 0 < s.owed_len.val)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (Ready : Tcp M Bf Rn Rw Ow → Prop)
     (start : Ready (TcpLayerStepClock.stepped s now))
     (offer : ∀ current i, Ready current → i < count →
@@ -328,7 +328,7 @@ theorem owes_prepare_of_owed_pos_of_row_offers
     have clockedRows : clocked.rows = s.rows := by
       unfold clocked TcpLayerStepClock.stepped
       split <;> rfl
-    have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count := by
+    have clockedCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count := by
       rw [clockedRows, counted]
     obtain ⟨_, _, walked, _⟩ := choose_rows_cold_of_offer mem clocked (effNow s now) count clockedCount
       Ready (fun _ => True) start trivial (by
@@ -348,7 +348,7 @@ theorem owes_prepare_of_full_queue_on_quiet_rows
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopRel mem laws config key s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
-    (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+    (quiet : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
       (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧

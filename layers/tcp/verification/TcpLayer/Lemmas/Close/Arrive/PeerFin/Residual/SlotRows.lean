@@ -51,8 +51,8 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
      and all 9 `slot_wf` timer/clock clauses.
    - `peerFin_ts_sync`, `peerFin_closeWait_dup_recv_fields`, `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_recv_fields`,
      `peerFin_log_and_send_fields`, `PeerFinOpenFields`, `peerFin_rowMatchesInc`,
-     `peerFin_procRowOk_of_open`: discharges all 34 outer `ProcRowOk` fields (including
-     `gen_mono`, `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`,
+     `peerFin_procRowOk_of_open`: discharges all 33 outer `ProcRowOk` fields (including
+     `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`,
      `unacked_rto_armed`, `pending_report_pullable`) and 49/59 `RowMatchesInc` fields
      (all 33 log fields, all 5 receive fields, `no_pending_obl`, `ts_sync`, `snd_sync`,
      `state_sync`, `tw_*`, `written_eq`, `send_buf_bytes`, `sent_before`,
@@ -157,7 +157,7 @@ open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
 
-open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc una_lt_max_of_earliest)
+open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open una_lt_max_of_earliest)
 
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 

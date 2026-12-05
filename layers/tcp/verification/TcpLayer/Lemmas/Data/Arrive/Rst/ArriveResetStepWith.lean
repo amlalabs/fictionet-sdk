@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Recoverable.Ports
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,11 +102,11 @@ theorem arrive_reset_step_with
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     -- Row-field postconditions on `row'` from `arrive.Conn.reset`:
     (hstate : row'.state = .Closed)
     (hgen : row'.generation = row.generation)
@@ -139,7 +140,8 @@ theorem arrive_reset_step_with
     (hsacked_len : row'.sacked.len = 0#usize)
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
-    (hnow' : row'.now.val ≤ s'.clock.val) :
+    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -642,14 +644,12 @@ theorem arrive_reset_step_with
     · simp only [same, ↓reduceIte] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member listens
   have hRows' : RowsInv mem laws config key s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine hRows.keep (gen := hs'_gen) (fun i g hnm => by
+      have hnm_l := (hnames_eq _).mp hnm
+      exact hnm_l)
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
-    · intro i r0 g hs' hnm
-      have hnm_l := (hnames_eq _).mp hnm
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hgen]; exact hRows.gen_mono at_ row g hslot hnm_l
-      · exact hRows.gen_mono i r0 g hs hnm_l
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hcold'

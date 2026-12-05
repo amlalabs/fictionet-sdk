@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrame`): one row slot changed, the same log
 
@@ -56,14 +57,15 @@ structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw 
   owed_start : s'.owed_start = s.owed_start
   owed_len : s'.owed_len = s.owed_len
   key_eq : s'.key = s.key
+  generation : s'.generation = s.generation := by first | rfl | assumption
   turn : s'.turn = s.turn
   deferred_mask : s'.deferred_mask = s.deferred_mask
   deferred_at : s'.deferred_at = s.deferred_at
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
-  at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
+  at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row')
 
 theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) (j : Usize)
@@ -293,10 +295,9 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     subst hidr
     exact hno ⟨j, r, hs, by rw [hst']; exact hst0, hid', by rw [← hid']; exact hrm inc hm⟩
   have hRows' : RowsInv mem laws config key s' cs l :=
+    (hRows.keep (gen := hup.generation) (fun j g hg => by
+        exact hg)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      gen_mono := fun j r g hs hg => by
-        obtain ⟨r0, hs0, _, _, _, _, _, hgen', _⟩ := hback j r hs
-        rw [hgen']; exact hRows.gen_mono j r0 g hs0 hg
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
@@ -328,7 +329,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         rw [he1.2 hl1, he2.2 hl2] at hp
         exact hRows.unique_listen i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hl1)
           (by rw [← hst2]; exact hl2) hp
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2

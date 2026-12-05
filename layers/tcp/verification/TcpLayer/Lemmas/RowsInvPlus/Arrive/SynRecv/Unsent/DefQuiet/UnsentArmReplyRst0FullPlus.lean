@@ -191,7 +191,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hp] at this; cases this
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s3' at_ c1' :=
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-      key_eq := F.key_eq, turn := F.turn, deferred_mask := F.deferred_mask,
+      key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.back_count c1', other := F.back_other c1',
       at_row := F.back_at c1' }
   obtain ⟨hRel3, rows3, nb3, due3⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with

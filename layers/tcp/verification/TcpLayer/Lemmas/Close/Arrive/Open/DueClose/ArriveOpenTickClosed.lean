@@ -189,7 +189,7 @@ theorem finish_open_after_closing_tick
         by_contra none
         simp only [not_or, not_not] at none
         exact ignore (.inr ⟨noRst, none.1, none.2⟩)
-      have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index =
+      have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
           ok (some listener) := by
         obtain ⟨_, _, _, read⟩ := slot
         exact read

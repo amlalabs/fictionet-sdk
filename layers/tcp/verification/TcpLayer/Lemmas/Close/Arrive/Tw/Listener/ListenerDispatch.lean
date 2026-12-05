@@ -75,7 +75,7 @@ theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       discardsSyn arr.arrival = false → discardsBroadcast arr.arrival = false →
       ∃ awaits, Lookup.Dispatch (held cs (toHostLog l)) arr.pair arr.arrival (.listen awaits) ∧
         Holds cs (toHostLog l) (slotRecordId index row) (.listen awaits) := by
-  have oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows index = ok (some row) := by
+  have oldRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows index = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   obtain ⟨count, counted, _⟩ := rows.count_ok

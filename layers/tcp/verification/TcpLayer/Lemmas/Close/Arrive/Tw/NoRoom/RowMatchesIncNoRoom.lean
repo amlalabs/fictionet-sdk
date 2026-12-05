@@ -701,12 +701,12 @@ theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
     {at_ : Usize} {row c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore}
     (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c))
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [rstInc inc x m tx more])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)

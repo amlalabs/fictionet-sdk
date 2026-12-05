@@ -81,7 +81,7 @@ open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
-open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc una_lt_max_of_earliest)
+open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open una_lt_max_of_earliest)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
@@ -411,7 +411,7 @@ theorem peerFin_ring_of_eq {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   omega
 
 /-- **Unified `ProcRowOk` assembler for open-data peer-`<FIN>` arrivals**:
-discharges ALL 34 outer fields of `ProcRowOk` (including `gen_mono`, `cold_mask_sound`, all 28
+discharges ALL 33 outer fields of `ProcRowOk` (including `cold_mask_sound`, all 28
 non-`RowMatchesInc` `slot_wf` conjuncts, all 10 `NotBeforeInv` clauses, all 10 `DueInv` clauses
 including `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`, `unacked_rto_armed`,
 and `pending_report_pullable`, and `from_tw_clear`) given `RowMatchesInc` and the row/timer
@@ -555,8 +555,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
     (open_data_state6 hst) (by rw [hcs_nm]; simp) hmatch0
   refine
-    { gen_mono := gen_mono_proc (fun g hg => hRows.gen_mono at_ c g hslot hg) hgen hrest_log
-      cold_mask_sound := hcms'
+    { cold_mask_sound := hcms'
       live_no_reset := fun _ => by rw [htk.reset, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
       live_no_close_report := fun _ => by rw [hclose]; exact hRows.live_no_close_report at_ c hslot hncl
       est_fin_none := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h

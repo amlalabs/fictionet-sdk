@@ -257,7 +257,7 @@ theorem offer_tail_planned_nothing_records
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (clock : effNow s now = s.clock)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -305,7 +305,7 @@ theorem offer_fresh_records
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
       effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
@@ -347,21 +347,21 @@ theorem offer_fresh_records
     unfold SlotSome
     rw [sameRows]
     exact slot
-  have mutableAtClock : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+  have mutableAtClock : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
   obtain ⟨sameCount, readBack⟩ :=
     laws.rows.2.1 (stepped s now).rows i row back mutableAtClock nextRow
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
     refine { clock := (stepped_clock s now).symm
-             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, turn := ?_
+             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, turn := ?_
              deferred_mask := ?_, deferred_at := ?_, count := sameCount
              other := ?_, at_row := ?_ }
     all_goals first
       | intro j different
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
         rw [readBack]
         simp only [different, ↓reduceIte]
-      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+      | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
         rw [readBack]
         simp
       | unfold after stepped
@@ -424,7 +424,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       max s.clock.val (callTime now) < w.val ∧
         (s'.deferred_mask ≠ 0#u8 ∨
           ∃ j0 row0, j0.val < count.val ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j0 = ok (some row0) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j0 = ok (some row0) ∧
             row0.timers.wake = w) := by
     change Tcp.earliest mem s' = ok w at hwake
     by_cases hdm : s'.deferred_mask = 0#u8
@@ -432,7 +432,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       have heq_walk := earliest_spec mem s' count howed' hdm hcnt'
       rw [heq_walk] at hwake
       have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), (0#usize).val ≤ j.val → j.val < count.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
           row.owes = true → ∃ p, planOf mem row = ok p :=
         fun j row _ hj hr _ => hplan_s' j row ⟨count, hcnt', hj, hr⟩
       have hdm_rows_f : ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = false := by

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.Recovery
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +104,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]? =
         ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]?)
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length]? = some item)
-    (hmatch : OwedItemMatches item (.reply arr r_seg bs)) :
+    (hmatch : OwedItemMatches item (.reply arr r_seg bs))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [ev]
@@ -282,9 +284,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
+        (hrows.keep (gen := hs'_gen) (fun i g hmem => by exact (by rwa [hnames] at hmem))
         { count_ok := by rw [hs'_rows]; exact hrows.count_ok
-          gen_mono := fun i row g hslot hmem =>
-            hrows.gen_mono i row g ((hslot_iff i row).mp hslot) (by rwa [hnames] at hmem)
           cold_mask_sound := fun i row hslot => hrows.cold_mask_sound i row ((hslot_iff i row).mp hslot)
           live_no_reset := fun i row hslot => hrows.live_no_reset i row ((hslot_iff i row).mp hslot)
           live_no_close_report := fun i row hslot => hrows.live_no_close_report i row ((hslot_iff i row).mp hslot)
@@ -321,7 +322,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
             hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
           unique_listen := fun i j r1 r2 hne h1 h2 =>
             hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
-          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
+          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) })
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_at_una := fun i row inc ha =>
@@ -656,8 +657,8 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
       NotBeforeInv mem laws s1 cs (l ++ [.host he]) ∧ DueInv mem laws s1 cs (l ++ [.host he]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
+        (hrows.keep (fun i g hmem => (by rwa [hnames] at hmem))
         { count_ok := hrows.count_ok
-          gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
           cold_mask_sound := hrows.cold_mask_sound, live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report, est_fin_none := hrows.est_fin_none, est_recv_fin := hrows.est_recv_fin
           rx_shift_eq := hrows.rx_shift_eq
@@ -687,7 +688,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
             exact ⟨hend, hrest, TcpLayerTopHandshakeRecovery.closed_inc_timed_of_old hRel.clock_inv
               hreads hrows hreads' (by rwa [← hnames]) hnm rfl hinc hend (by rw [hlat_eq]; exact hle_lat)⟩
           unique_tcb := hrows.unique_tcb, unique_listen := hrows.unique_listen
-          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
+          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) })
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_at_una := fun i row inc ha =>

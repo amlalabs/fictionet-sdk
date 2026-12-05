@@ -200,7 +200,7 @@ theorem usize_le_max (u : Usize) : u.val ≤ Usize.max := by
 /-- Row count of table `t`, or `0` if reading fails. -/
 noncomputable def rowsCount (t : Rw) : Nat := by
   classical
-  exact if h : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok n then
+  exact if h : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n then
     (Classical.choose h).val
   else 0
 
@@ -211,10 +211,10 @@ theorem rowsCount_le_max (t : Rw) : rowsCount mem t ≤ Usize.max := by
   · exact Nat.zero_le _
 
 theorem rowsCount_of_eq (t : Rw) (n : Usize)
-    (h : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok n) :
+    (h : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n) :
     rowsCount mem t = n.val := by
   unfold rowsCount
-  have hex : ∃ m, mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok m := ⟨n, h⟩
+  have hex : ∃ m, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok m := ⟨n, h⟩
   simp only [hex, ↓reduceDIte]
   have hm := Classical.choose_spec hex
   exact congrArg UScalar.val (ok_inj (hm.symm.trans h))
@@ -223,7 +223,7 @@ theorem rowsCount_of_eq (t : Rw) (n : Usize)
 noncomputable def rowVal (t : Rw) (f : conn.Conn Bf Rn → Nat) (k : Nat) : Nat := by
   classical
   exact if h : ∃ (u : Usize) (r : conn.Conn Bf Rn), u.val = k ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t u = ok (some r) then
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t u = ok (some r) then
     f (Classical.choose (Classical.choose_spec h))
   else 0
 
@@ -235,31 +235,31 @@ theorem rowVal_le (t : Rw) (f : conn.Conn Bf Rn → Nat) (B : Nat) (k : Nat)
   · exact Nat.zero_le _
 
 theorem rowVal_of_eq (t : Rw) (f : conn.Conn Bf Rn → Nat) (u : Usize) (r : conn.Conn Bf Rn)
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t u = ok (some r)) :
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t u = ok (some r)) :
     rowVal mem t f u.val = f r := by
   unfold rowVal
   have hex : ∃ (u' : Usize) (r' : conn.Conn Bf Rn), u'.val = u.val ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t u' = ok (some r') := ⟨u, r, rfl, hr⟩
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t u' = ok (some r') := ⟨u, r, rfl, hr⟩
   simp only [hex, ↓reduceDIte]
   have hsp := Classical.choose_spec (Classical.choose_spec hex)
   have hu : Classical.choose hex = u := UScalar.eq_of_val_eq hsp.1
   have hr'' : ok (some (Classical.choose (Classical.choose_spec hex))) = ok (some r) :=
-    hsp.2.symm.trans ((congrArg (mem.fictionet_corelayerRowsSelf_RowsConnInst.row t) hu).trans hr)
+    hsp.2.symm.trans ((congrArg (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t) hu).trans hr)
   exact congrArg f (Option.some.inj (ok_inj hr''))
 
 theorem rowVal_congr_at (t1 t2 : Rw) (f : conn.Conn Bf Rn → Nat) (k : Nat)
     (hrow : ∀ u : Usize, u.val = k →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 u =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 u) :
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 u =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 u) :
     rowVal mem t1 f k = rowVal mem t2 f k := by
   by_cases h1 : ∃ (u : Usize) (r : conn.Conn Bf Rn), u.val = k ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 u = ok (some r)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 u = ok (some r)
   · obtain ⟨u, r, hu, hr1⟩ := h1
-    have hr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 u = ok (some r) := by
+    have hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 u = ok (some r) := by
       rw [← hrow u hu]; exact hr1
     rw [← hu, rowVal_of_eq mem t1 f u r hr1, rowVal_of_eq mem t2 f u r hr2]
   · have h2 : ¬ ∃ (u : Usize) (r : conn.Conn Bf Rn), u.val = k ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 u = ok (some r) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 u = ok (some r) := by
       rintro ⟨u, r, hu, hr2⟩
       exact h1 ⟨u, r, hu, by rw [hrow u hu]; exact hr2⟩
     unfold rowVal
@@ -317,13 +317,13 @@ theorem sumRows_le_mul (t : Rw) (f : conn.Conn Bf Rn → Nat) (B : Nat)
 
 theorem sumRows_update (t1 t2 : Rw) (f : conn.Conn Bf Rn → Nat)
     (n at_ : Usize) (r1 r2 : conn.Conn Bf Rn)
-    (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 = ok n)
-    (hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t2 = ok n)
+    (hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t1 = ok n)
+    (hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 = ok n)
     (hlt : at_.val < n.val)
-    (hr1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 at_ = ok (some r1))
-    (hr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 at_ = ok (some r2))
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j) :
+    (hr1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 at_ = ok (some r1))
+    (hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ = ok (some r2))
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j) :
     sumRows mem t2 f + f r1 = sumRows mem t1 f + f r2 := by
   unfold sumRows
   have hrc1 : rowsCount mem t1 = n.val := rowsCount_of_eq mem t1 n hcnt1
@@ -458,13 +458,13 @@ theorem mssBudget_lt (s : Tcp M Bf Rn Rw Ow) : mssBudget mem s < B_MSS :=
 
 theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
     {before after : conn.Conn Bf Rn}
-    (oldCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (newCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n)
+    (oldCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (newCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n)
     (bound : i.val < n.val)
-    (oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some before))
-    (newRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some after))
-    (other : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+    (oldRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some before))
+    (newRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some after))
+    (other : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     mssBudget mem s' + rowMssBudget before = mssBudget mem s + rowMssBudget after :=
   sumRows_update mem s.rows s'.rows rowMssBudget n i before after
     oldCount newCount bound oldRead newRead other
@@ -587,17 +587,17 @@ theorem rowAtClock_mono {B E : Type} (clock : U64) (row : conn.Conn B E) :
 /-- The prepared row's successful write produces the output bytes, runs
 the translated sender update, and writes the returned row back. -/
 theorem write_chosen_row_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8) (at_ : Usize)
     (c : conn.Conn Bf Rn)
     (prepared : s.prepared = Prepared.Row at_)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
     (hwrite_ok : ∀ b out2, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built out = ok (b, out2) → b = true)
     (h : Tcp.write_chosen mem s now out = ok (s', out')) :
     ∃ (back : Option (conn.Conn Bf Rn) → Rw) (after : conn.Conn Bf Rn),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some c, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some c, back) ∧
       output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built out = ok (true, out') ∧

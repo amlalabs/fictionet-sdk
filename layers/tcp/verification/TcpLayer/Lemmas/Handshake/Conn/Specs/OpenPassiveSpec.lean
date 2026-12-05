@@ -110,9 +110,9 @@ theorem reset_settings_spec {B E : Type}
 theorem open_passive_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
-    ∃ r row', user.Conn.open_passive bR bM eR eM row port bound = ok (r, row') ∧
-      (row.state = .Closed → PassiveOpenInitialized row row' port bound r) ∧
+    (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64) :
+    ∃ r row', user.Conn.open_passive bR bM eR eM row port bound generation = ok (r, row') ∧
+      (row.state = .Closed → PassiveOpenInitialized row row' port bound generation r) ∧
       (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
       (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
   have hreop_none := reopenState_none_spec

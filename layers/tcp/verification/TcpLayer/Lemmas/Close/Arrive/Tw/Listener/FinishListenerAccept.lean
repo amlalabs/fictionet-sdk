@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -181,7 +182,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot
     exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
@@ -256,6 +257,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -273,14 +275,14 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     finalClock finalStart finalCap finalLen room finalOld finalNew itemMatches
     reads rows notBefore due
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate ready
-  have finalCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count final.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count after.rows := by
+  have finalCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows := by
     rw [finalRows]; exact sameCount
-  have otherRows : ∀ j, j ≠ index → mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j := by
+  have otherRows : ∀ j, j ≠ index → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j := by
     intro j other
     rw [finalRows, rowReads j, ite_eq_right other]
-  have atRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows index = ok (some ready) := by
+  have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows index = ok (some ready) := by
     rw [finalRows, rowReads index, ite_eq_left rfl]
   obtain ⟨related, finalRowsInv, finalNotBefore, finalDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.replace_listen_row_now_with (s := after) (s_a := final) (s_b := base)
@@ -485,7 +487,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       cases conflicting.1
   obtain ⟨ends, readEnds, endsLocal, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot
     exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
@@ -556,6 +558,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -577,7 +580,9 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     finalCap finalLen room finalOld stored itemMatches reads rows notBefore due
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate listener
   have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base final index listener := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+    refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+             deferred_mask := rfl, deferred_at := rfl, count := ?_, other := ?_,
+             at_row := ?_ }
     · rw [finalRows]; exact sameCount
     · intro j different
       rw [finalRows, rowReads j, ite_eq_right different]
@@ -790,7 +795,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, endsLocal, endsRemote, endsNet⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot
     exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index

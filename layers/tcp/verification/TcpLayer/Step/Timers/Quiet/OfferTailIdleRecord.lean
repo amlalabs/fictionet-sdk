@@ -187,7 +187,7 @@ theorem plan_row_idle_record (now : U64) (row restarted after : conn.Conn Bf Rn)
 /-- Read a restart record from the row that the offer actually writes back.
 The output option is immaterial to the internal sample. -/
 theorem offer_tail_idle_record
-    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {out : Option Usize}
     {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {retryBuilt : output.Built}
@@ -197,7 +197,7 @@ theorem offer_tail_idle_record
       mem.coreconvertAsMutSelf_RunsSliceRunInst}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (est : established inc.agreed inc.proto = true)

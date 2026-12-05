@@ -143,6 +143,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1159,7 +1160,7 @@ theorem synRecv_arrival_due_tick_cs
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) slot = ok (some cur) at hreadC
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) slot = ok (some cur) at hreadC
         rw [hrowsB slot, ite_eq_left rfl] at hreadC
         exact (Option.some.inj (ok_inj hreadC)).symm
       subst cur
@@ -1342,7 +1343,7 @@ theorem finish_synRecv_due_closed_case_of_control
         by_contra hnone
         simp only [not_or, not_not] at hnone
         exact ignore (.inr ⟨noRst, hnone.1, hnone.2⟩)
-      have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index =
+      have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
           ok (some listener) := by obtain ⟨_, _, _, r⟩ := listenerSlot; exact r
       have wouldReset : Tcp.row_would_owe_reset mem after index seg =
           ok ((seg.flags &&& arrive.ACK) != 0#u8) := by
@@ -1591,7 +1592,7 @@ theorem finish_synRecv_due_listen_case_of_control
   have hOT' : OnTime (tcpHostForm config.receive_bytes key) l events
       ((tcpHostForm config.receive_bytes key).clock l now)
       ((tcpHostForm config.receive_bytes key).clock l now) := by rw [← heff_clk]; exact hOT
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows slot =
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows slot =
       ok (some current) := by obtain ⟨_, _, _, r⟩ := hslot_after; exact r
   obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows slot
   rw [readRow] at readAgain; obtain rfl := Result.ok_injective readAgain
@@ -1800,6 +1801,7 @@ theorem finish_synRecv_due_listen_case_of_control
         have effective : eff.val = max after.clock.val (Machines.callTime eff) := by rw [hafter_clk]; clock_max
         obtain ⟨baseRel, atSuf, onSuf⟩ := TcpLayerTopHandshakeArriveDispatch.step_host_reply_owe
           (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+          (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
           eff eff ev he arriving reply replyBytes item hRel_after effective
           rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ h0 => by simp [ev] at h0)
@@ -1822,8 +1824,8 @@ theorem finish_synRecv_due_listen_case_of_control
           rfl rfl rfl rfl rfl rfl rfl rfl rfl finalClock finalClock
           (by rw [finalRows]; exact sameCount) rfl
           (fun j other => by
-            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j
             rw [finalRows, rowReads j, ite_eq_right other])
           (by rw [finalRows, rowReads slot, ite_eq_left rfl]) readRow baseRel
         rw [suffixClock] at atSuf onSuf
@@ -2039,6 +2041,7 @@ theorem finish_synRecv_due_listen_case_of_control
           have effective : eff.val = max after.clock.val (Machines.callTime eff) := by rw [hafter_clk]; clock_max
           obtain ⟨baseRel, atSuf, onSuf⟩ := TcpLayerTopHandshakeArriveDispatch.step_host_reply_owe
             (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+            (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
             eff eff ev he arriving reply replyBytes item hRel_after effective
             rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
             (fun _ _ h0 => by simp [ev] at h0)
@@ -2063,7 +2066,9 @@ theorem finish_synRecv_due_listen_case_of_control
             finalCap finalLen room finalOld stored itemMatches
           obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows slot current back mutate listener'
           have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base final slot listener' := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+            refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+                     deferred_mask := rfl, deferred_at := rfl, count := ?_, other := ?_,
+                     at_row := ?_ }
             · rw [finalRows]; exact sameCount
             · intro j different; rw [finalRows, rowReads j, ite_eq_right different]
             · rw [finalRows, rowReads slot, ite_eq_left rfl]
@@ -2238,7 +2243,7 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair act ceHon rs.queued none
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_gen := F.generation)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act ceHon rs.queued none throttled)
       (m := segIn.ip)
@@ -2306,7 +2311,7 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .reset false rs.queued none
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_gen := F.generation)
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
         rs.queued none)
       (m := segIn.ip)
@@ -2396,6 +2401,8 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
         hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake) hunicast
     have h4clk : s4.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans F.clock2
+    have h4gen : s4.generation = s.generation :=
+      (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
     have h4rep : s4.reports_owed = s.reports_owed := by
       rw [reportsEq]; show (row.reports.pending || s2.reports_owed) = s.reports_owed
       rw [F.reports_owed]
@@ -2779,7 +2786,7 @@ theorem arrive_synRecv_due_sent_cs
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
     ⟨heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS]),
-      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2 j).trans (by rw [sameRowsS])⟩
+      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (by rw [sameRowsS])⟩
   have hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) :=
     find_for_congr_ok mem hrowsSame0 net _ _ hfind

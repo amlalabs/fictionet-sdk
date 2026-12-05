@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A row the rows store holds at `i` is in a slot below the count. -/
 theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {i : Usize} {r : conn.Conn Bf Rn}
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r)) :
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r)) :
     SlotSome mem s i r := by
   obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
   obtain ⟨n, hn, -⟩ := hrows.count_ok
@@ -70,7 +70,7 @@ theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
 changes nothing. -/
 theorem reports_owed_keep {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {i : Usize} {r : conn.Conn Bf Rn}
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r)) :
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r)) :
     (r.reports.pending || s.reports_owed) = s.reports_owed := by
   cases hp : r.reports.pending
   · simp
@@ -110,7 +110,7 @@ clock of the row at slot `i` to `X`, writing it back (`RowSet`). -/
 theorem step_rowset {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {now1 : U64} (hnow : s.clock.val ≤ now1.val)
     {t : Rw} {i : Usize} {r r1 : conn.Conn Bf Rn} {X : U64} {b : Bool}
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r))
     (hset : TcpLayerTopCloseSpec.RowSet mem s.rows t i r1)
     (hr1 : r1 = { r with now := X }) (hX1 : r.now.val ≤ X.val) (hX2 : X.val ≤ now1.val)
     (hb : b = s.reports_owed) :
@@ -246,7 +246,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -313,7 +313,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -379,7 +379,7 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
-    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     CallObl mem laws config key s l h now (.Close nm, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
@@ -388,7 +388,7 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
-    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     CallObl mem laws config key s l h now (.Abort nm, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness

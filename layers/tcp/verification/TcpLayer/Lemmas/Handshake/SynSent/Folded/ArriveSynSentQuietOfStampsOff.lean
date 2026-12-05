@@ -683,6 +683,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
     have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_of_tcb
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
+      (hs'_gen := by rw [frame])
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched openTcb pairNetwork
       rfl ackTrue

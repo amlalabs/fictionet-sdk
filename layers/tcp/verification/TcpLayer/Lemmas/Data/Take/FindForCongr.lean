@@ -268,10 +268,10 @@ theorem tcp_owe_with_ts_spec
 theorem find_for_congr
     (mem : memory.Memory M Bf Rn Rw Ow)
     (s1 s2 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j)
     (r : Option Usize)
     (h1 : Tcp.find_for mem s1 net sp dp = ok r) :
     Tcp.find_for mem s2 net sp dp = ok r := by

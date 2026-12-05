@@ -96,7 +96,7 @@ theorem offer_tail_single_pass_plus
     (rows : RowsInvPlus mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
     (inputs : OfferRowPlusInputs row (effNow s now)) :
     let r := tcpHostForm config.receive_bytes key
@@ -141,7 +141,7 @@ theorem offer_tail_single_pass_plus
     ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
   have nextSlot : SlotSome mem (stepped s now) i row := by
     unfold SlotSome; rw [sameRows]; exact slot
-  have nextMut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (stepped s now).rows i =
+  have nextMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (stepped s now).rows i =
       ok (some row, back) := by rwa [sameRows]
   have clockSettled : effNow (stepped s now) now = (stepped s now).clock :=
     TcpLayerStepClock.effNow_of_le _ now (by rw [nextClock, effNow_val]; exact Nat.le_max_left _ _)
@@ -269,13 +269,13 @@ theorem offer_tail_single_pass_plus
       let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
-            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some seatedNow)) j = _
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some seatedNow)) j = _
             rw [readBack]; simp only [dj, ↓reduceIte]
-          | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some seatedNow)) i = _
+          | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some seatedNow)) i = _
             rw [readBack]; simp
           | unfold after stepped; split <;> rfl
       have hro : after.reports_owed = (stepped s now).reports_owed := by
@@ -323,13 +323,13 @@ theorem offer_tail_single_pass_plus
         { s with rows := back (some seatedNow), prepared := .Row i, built := built, clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
-            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some seatedNow)) j = _
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some seatedNow)) j = _
             rw [readBack]; simp only [dj, ↓reduceIte]
-          | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some seatedNow)) i = _
+          | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some seatedNow)) i = _
             rw [readBack]; simp
           | unfold after stepped; split <;> rfl
       have hro : after.reports_owed = (stepped s now).reports_owed := by
@@ -388,9 +388,9 @@ theorem offer_tail_single_pass_plus
                  key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
                  count := sameCountN, other := ?_, at_row := ?_ }
         · intro j dj
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some { row with owes := false })) j = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with owes := false })) j = _
           rw [readBackN]; simp only [dj, ↓reduceIte]
-        · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some { row with owes := false })) i = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with owes := false })) i = _
           rw [readBackN]; simp
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         ⟨rel', rows', nb', due'⟩ nextRows.2 nextSlot updateN rfl
@@ -472,13 +472,13 @@ theorem offer_tail_single_pass_plus
       obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
-            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
             rw [readBack]; simp only [dj, ↓reduceIte]
-          | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+          | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
             rw [readBack]; simp
           | unfold after stepped; split <;> rfl
       have hro : (stepped s now).reports_owed = true → after.reports_owed = true := by
@@ -629,9 +629,9 @@ theorem offer_tail_single_pass_plus
                      key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
                      count := sameCountCC, other := ?_, at_row := ?_ }
             · intro j dj
-              change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) j = _
+              change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) j = _
               rw [readBackCC]; simp only [dj, ↓reduceIte]
-            · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) i = _
+            · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) i = _
               rw [readBackCC]; simp
           have H_cc :=
             TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records nextRel nextReads nextRows.1
@@ -656,14 +656,14 @@ theorem offer_tail_single_pass_plus
             let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some nextRow), clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                       key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                       key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                        count := sameCount.trans sameCountCC.symm, other := ?_, at_row := ?_ }
               all_goals first
                 | intro j dj
-                  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j =
-                    mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) j
+                  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j =
+                    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) j
                   rw [readBack, readBackCC]; simp only [dj, ↓reduceIte]
-                | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+                | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
                   rw [readBack]; simp
                 | unfold after sCC stepped; split <;> rfl
             have keptPlus := rel_row_now_bump_plus relCC nextReads rowsCC nbCC dueCC slotCC update
@@ -681,14 +681,14 @@ theorem offer_tail_single_pass_plus
               { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                       key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                       key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                        count := sameCount.trans sameCountCC.symm, other := ?_, at_row := ?_ }
               all_goals first
                 | intro j dj
-                  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j =
-                    mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) j
+                  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j =
+                    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row2)) j
                   rw [readBack, readBackCC]; simp only [dj, ↓reduceIte]
-                | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+                | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
                   rw [readBack]; simp
                 | unfold after sCC stepped; split <;> rfl
             have keptPlus := rel_row_now_bump_plus relCC nextReads rowsCC nbCC dueCC slotCC update
@@ -822,13 +822,13 @@ theorem offer_tail_single_pass_plus
                 obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
                 have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                   refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                           key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                           key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                            count := sameCount, other := ?_, at_row := ?_ }
                   all_goals first
                     | intro j dj
-                      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+                      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
                       rw [readBack]; simp only [dj, ↓reduceIte]
-                    | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+                    | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
                       rw [readBack]; simp
                     | unfold after stepped; split <;> rfl
                 have hro : (stepped s now).reports_owed = true → after.reports_owed = true := by
@@ -913,13 +913,13 @@ theorem offer_tail_single_pass_plus
                     { s with rows := back (some nextRow), clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                             key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                             key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                              count := sameCount, other := ?_, at_row := ?_ }
                     all_goals first
                       | intro j dj
-                        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+                        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
                         rw [readBack]; simp only [dj, ↓reduceIte]
-                      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+                      | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
                         rw [readBack]; simp
                       | unfold after stepped; split <;> rfl
                   have hro : (stepped s now).reports_owed = true → after.reports_owed = true := by
@@ -976,13 +976,13 @@ theorem offer_tail_single_pass_plus
                     { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                             key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                             key_eq := ?_, generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                              count := sameCount, other := ?_, at_row := ?_ }
                     all_goals first
                       | intro j dj
-                        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+                        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
                         rw [readBack]; simp only [dj, ↓reduceIte]
-                      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+                      | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
                         rw [readBack]; simp
                       | unfold after stepped; split <;> rfl
                   have hro : (stepped s now).reports_owed = true → after.reports_owed = true := by

@@ -99,7 +99,7 @@ theorem prepare_mixed_quiet_reset_rows
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
-    (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+    (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
@@ -225,7 +225,7 @@ theorem prepare_records_of_offers_at_prior
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopRel mem laws config key current (l ++ prior) h →
@@ -275,7 +275,7 @@ theorem prepare_records_of_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopRel mem laws config key current (l ++ prior) h → i < count →

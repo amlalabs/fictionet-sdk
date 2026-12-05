@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: TcpTopInvPlus after splicing in a fresh opened row -/
 
@@ -54,10 +55,10 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     (H : TcpTopInvPlus mem laws config key s l h)
     (hRel' : TcpTopRel mem laws config key s' (l ++ [.host (.conn nm' tg)]) h')
     (hslot : SlotSome mem s at_ row) (hcl : row.state = .Closed)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = at_ then ok (some row') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hid' : slotRecordId at_ row' = nm')
     (hfresh : nm' ∉ names (toHostLog l))
     (hclk_le : s.clock.val ≤ s'.clock.val)
@@ -178,8 +179,8 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       simp only [cs_comb, hnn, hn0, ↓reduceIte] at hc0
       exact hRows.all_syns_ws n hn0 c0 hc0
   have hRows' : RowsInv mem laws config key s' cs_comb (l ++ [ev]) :=
+    (hRows_rel'.keep (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok
-      gen_mono := hRows_rel'.gen_mono
       cold_mask_sound := hRows_rel'.cold_mask_sound
       live_no_reset := hRows_rel'.live_no_reset
       live_no_close_report := hRows_rel'.live_no_close_report
@@ -246,7 +247,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
           rw [hid', hcs_rel'_nm] at hcs_eq
           have := congrArg List.length hcs_eq; simp at this
         · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs_comb, hother_ne j rj hja, ha0.2.2.2.in_names, hcs_eq], hbody, hbodySeat⟩ }
+          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs_comb, hother_ne j rj hja, ha0.2.2.2.in_names, hcs_eq], hbody, hbodySeat⟩ })
   have hNB' : NotBeforeInv mem laws s' cs_comb (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩

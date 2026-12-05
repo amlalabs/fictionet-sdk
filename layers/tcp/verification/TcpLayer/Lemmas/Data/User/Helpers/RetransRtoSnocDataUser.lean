@@ -528,8 +528,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem slotSome_of_row_some
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
-    (hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row)) :
+    (hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row)) :
     SlotSome mem s i row := by
   obtain ⟨n, hcnt⟩ := hcnt_ex
   refine ⟨n, hcnt, ?_, hrow⟩
@@ -541,15 +541,15 @@ theorem slotSome_of_row_some
 theorem slotSome_update_iff
     {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {i0 : Usize} {row0' : conn.Conn Bf Rn}
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hother : ∀ i, i ≠ i0 →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i0 = ok (some row0'))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i0 = ok (some row0'))
     (i : Usize) (row : conn.Conn Bf Rn) :
     SlotSome mem s' i row ↔
-      (i = i0 ∧ row = row0' ∧ ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧ i0.val < n.val) ∨
+      (i = i0 ∧ row = row0' ∧ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧ i0.val < n.val) ∨
       (i ≠ i0 ∧ SlotSome mem s i row) := by
   constructor
   · rintro ⟨n, hc, hlt, hr⟩

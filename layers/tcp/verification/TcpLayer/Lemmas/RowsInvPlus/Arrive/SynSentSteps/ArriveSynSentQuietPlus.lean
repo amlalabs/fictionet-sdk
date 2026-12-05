@@ -495,6 +495,7 @@ theorem arrive_synSent_quiet_taken_plus
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending
     obtain ⟨related, atTime, onTime, recStep⟩ := connRst_step_records_rstTx
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
+      (hs'_gen := by rw [frame])
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot state list matched openTcb pairNetwork
       rfl (fun _ hs => by simp [Segment.isInitialSyn, ackTrue] at hs) stampEcho notCrossing clock.symm reading ports returnRoute dispatch challenge receive

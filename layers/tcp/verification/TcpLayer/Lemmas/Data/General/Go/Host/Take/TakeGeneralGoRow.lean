@@ -93,7 +93,7 @@ negative advice when the row does. -/
 theorem tick_row_for_take_quiet
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (hest : row.state = .Established) (hnow : row.now = now1)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
     (hfar : ((now1 = seq.FAR) && row.incarnation.tw_at_far) = false) :
@@ -102,10 +102,10 @@ theorem tick_row_for_take_quiet
           rows := rows2
           reports_owed := s.reports_owed || row.reports.pending
           advice_owed := s.advice_owed || row.retrans.negative_advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨o, back, hrow_r, hmut_r⟩ := laws.rows.1 s.rows at_
   rw [hrow] at hrow_r; obtain rfl := ok_inj hrow_r
   obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows at_ row back hmut_r row
@@ -153,12 +153,12 @@ theorem take_general_write_open_row
           rows := rows'
           reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
           advice_owed := s.advice_owed || c.retrans.negative_advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows' =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
-      ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-  have hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+  have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c) := by
     obtain ⟨-, -, -, h⟩ := hslot; exact h
   -- the host clock is stepped to the row's
   have hsc : Tcp.step_clock mem s now = ok (c.now, { s with clock := c.now }) := by
@@ -171,7 +171,7 @@ theorem take_general_write_open_row
       (some at_) hfind
   obtain ⟨rows2, htick, hcnt2, hread2⟩ :=
     tick_row_for_take_quiet mem laws { s with clock := c.now } at_ c c.now hrow hest rfl hquiet hfar
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 at_ = ok (some c) := by
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some c) := by
     rw [hread2]; exact hrow
   have hslot2 : SlotSome mem { s with
       clock := c.now
@@ -179,7 +179,7 @@ theorem take_general_write_open_row
       reports_owed := s.reports_owed || c.reports.pending
       advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ c := by
     obtain ⟨n, hn, hlt, -⟩ := hslot
-    exact ⟨n, by show mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 = ok n; rw [hcnt2]; exact hn,
+    exact ⟨n, by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 = ok n; rw [hcnt2]; exact hn,
       hlt, hrow2⟩
   have hwo := TcpLayerTopDataTick.row_would_owe_reset_open_data_spec mem _ at_ c sg hslot2
     (by rw [hest]; trivial)
@@ -274,11 +274,11 @@ theorem take_general_go_row
           rows := rows'
           reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
           advice_owed := s.advice_owed || c.retrans.negative_advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows' =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
-      ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨ends, hends, -, -⟩ := TcpLayerTopDataTake.ends_of_spec netR decoded.fields.source_port
     decoded.fields.destination_port
   have hrt : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst

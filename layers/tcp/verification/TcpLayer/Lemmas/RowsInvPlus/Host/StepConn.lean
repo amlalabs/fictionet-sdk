@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection -/
 
@@ -68,10 +69,10 @@ theorem step_status_or_setting_conn_plus
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
       s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = eff)
-    (hcnt_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = i then ok (some row') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      if j = i then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' ((tcpHostForm config.receive_bytes key).clock l now))
     (hkept : SettingRecordsKept row row')
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
@@ -86,7 +87,8 @@ theorem step_status_or_setting_conn_plus
     (habove : tookAbove tcpReading h xs = [.call (slotRecordId i row) uc.toAsk])
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key).clock l now) uc)⟩).up)
-    (hdown : downs xs = []) :
+    (hdown : downs xs = [])
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
@@ -362,12 +364,10 @@ theorem step_status_or_setting_conn_plus
       · rw [hinc'_proto]; exact hRows.all_syns_ws nm hn inc hinc_mem
     · simp only [cs', hnn, ↓reduceIte] at hc0; exact hRows.all_syns_ws n hn c0 hc0
   have hRows' : RowsInv mem laws config key s' cs' (l ++ [ev]) :=
-    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
-      gen_mono := fun j rj g hsj hnm => by
+    (hRows.keep (fun j g hnm => by
         rw [hnames_iff] at hnm
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-        · rw [hpres.generation]; exact hRows.gen_mono i row g hslot hnm
-        · exact hRows.gen_mono j rj g hsj0 hnm
+        exact hnm)
+    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
       cold_mask_sound := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
         · exact hstep.cold_mask_sound
@@ -555,7 +555,7 @@ theorem step_status_or_setting_conn_plus
             hstep.keep_alive_ms hstep.user_timeout_ms
           simpa [hpres.reopen, hpres.ends, hpres.recv_buffer] using hbody2
         · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs', hslot_ne_nm j rj hji, hcs_eq], hbody, hbodySeat⟩ }
+          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs', hslot_ne_nm j rj hji, hcs_eq], hbody, hbodySeat⟩ })
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩

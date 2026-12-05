@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -53,10 +54,10 @@ the same. -/
 def TcpObsEq (mem : memory.Memory M Bf Rn Rw Ow)
     (a b : Tcp M Bf Rn Rw Ow) : Prop :=
   { a with rows := b.rows } = b ∧
-  mem.fictionet_corelayerRowsSelf_RowsConnInst.count a.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count b.rows ∧
-  ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count a.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.rows ∧
+  ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j
 
 theorem TcpObsEq.refl (mem : memory.Memory M Bf Rn Rw Ow)
     (a : Tcp M Bf Rn Rw Ow) : TcpObsEq mem a a :=
@@ -106,8 +107,8 @@ theorem tcpTopRel_of_obsEq_with_records
     funext i row
     apply propext
     unfold SlotSome
-    show (∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count R = ok n ∧ i.val < n.val ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row R i = ok (some row)) ↔ _
+    show (∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count R = ok n ∧ i.val < n.val ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row R i = ok (some row)) ↔ _
     rw [← hcnt, ← hrow i]
   have hA : ∀ cs l', ActiveRowInc mem laws { a with rows := R } cs l' =
       ActiveRowInc mem laws a cs l' := by
@@ -140,10 +141,10 @@ theorem tcpTopRel_of_obsEq_with_records
         advice_owed_sound := by xfer hq.advice_owed_sound
         pending_reports_match := by xfer hq.pending_reports_match }
   have nextRows : RowsInv mem laws config key a cs l :=
+    hRows.keep (fun _ _ hg => hg)
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hRows.count_ok
           exact ⟨n, by rw [hcnt]; exact hn, hle⟩
-        gen_mono := by xfer hRows.gen_mono
         cold_mask_sound := by xfer hRows.cold_mask_sound
         live_no_reset := by xfer hRows.live_no_reset
         live_no_close_report := by xfer hRows.live_no_close_report

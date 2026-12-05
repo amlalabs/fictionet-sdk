@@ -489,7 +489,7 @@ private theorem find_for_loop_eq {mem : memory.Memory M Bf Rn Rw Ow}
     (hends : ends_of network sp dp = ok ends) (count : Usize)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (rs[i.val]?.join)) :
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (rs[i.val]?.join)) :
     ∀ (n : Nat) (listener at' : Usize), count.val - at'.val ≤ n →
       Tcp.find_for_loop mem t network sp dp count listener at' =
         Tcp.find_loop mem t ends count listener at'
@@ -534,10 +534,10 @@ private theorem find_for_eq_find {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (ends : conn.Ends) (hends : ends_of network sp dp = ok ends)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join)) :
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join)) :
     Tcp.find_for mem s network sp dp = Tcp.find mem s ends := by
   unfold Tcp.find_for Tcp.find
   rw [hcnt, bind_ok, bind_ok]
@@ -551,10 +551,10 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
     (network : fictionet_proto_tcp.segment.Network) (specNet : TcpProtoSpec.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (arrived : Arrived)
     (hsn : specNet = net⟦network⟧)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
     (htake : Tcp.take_general mem s network bytes syns ce now = ok (arrived, s')) :
@@ -591,10 +591,10 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
   have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsc : Tcp.step_clock mem s now = ok (TcpLayerStepClock.effNow s now, sClk) :=
     TcpLayerStepClock.step_clock_eq mem s now
-  have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count sClk.rows = ok count := by
+  have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sClk.rows = ok count := by
     rw [hsClk_rows]; exact hcnt
   have hrow1 : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (rs[i.val]?.join) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (rs[i.val]?.join) := by
     rw [hsClk_rows]; exact hrow
   unfold Tcp.take_general at htake
   rw [hsc, bind_ok] at htake
@@ -781,10 +781,10 @@ private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (arrived : Arrived)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
     (hg : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
@@ -793,7 +793,7 @@ private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows idx = ok (some r, back) ∧
           s' = { sClk with rows := back (some { r with recv_buffer.storage := st' }) }) ∧
         TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)) ∨
     (∃ seg, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.accept seg) ∧
@@ -877,11 +877,11 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (now : U64)
     (arrived : Arrived) (idx : Usize) (sp dp : U16) (ends : conn.Ends)
     (header_len : Usize) (os : List TcpProtoSpec.TcpOption)
-    (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+    (hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (TcpLayerStepClock.stepped s now).rows = ok count)
     (hlen : count.val = rs.length)
     (hrow1 : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         (TcpLayerStepClock.stepped s now).rows i = ok (rs[i.val]?.join))
     (hends : ends_of network sp dp = ok ends)
     (admitted : UnicastDestination dgram network)
@@ -904,7 +904,7 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows idx = ok (some r, back) ∧
           s' = { sClk with rows := back (some { r with recv_buffer.storage := st' }) }) ∧
         TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)) ∨
     (∃ seg, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.accept seg) ∧
@@ -994,12 +994,12 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (arrived : Arrived)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (hrm : ∀ i : Usize, i.val < rs.length →
-      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (rs[i.val]?.join, back) ∧
+      ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (rs[i.val]?.join, back) ∧
         back (rs[i.val]?.join) = s.rows)
     (hcache : ∀ r, some r ∈ rs → r.incarnation.state = .Established →
       (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.incarnation.ends.network = ok pc ∧
@@ -1018,7 +1018,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows idx = ok (some r, back) ∧
           s' = { sClk with rows := back (some { r with recv_buffer.storage := st' }) }) ∧
         TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)) ∨
     (∃ seg, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.accept seg) ∧
@@ -1052,10 +1052,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsc : Tcp.step_clock mem s now = ok (TcpLayerStepClock.effNow s now, sClk) :=
     TcpLayerStepClock.step_clock_eq mem s now
-  have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count sClk.rows = ok count := by
+  have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sClk.rows = ok count := by
     rw [hsClk_rows]; exact hcnt
   have hrow1 : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (rs[i.val]?.join) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (rs[i.val]?.join) := by
     rw [hsClk_rows]; exact hrow
   have from_general : Tcp.take_general mem sClk network bytes syns false
       (TcpLayerStepClock.effNow s now) = ok (arrived, s') → _ :=

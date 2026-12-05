@@ -742,10 +742,10 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
         cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
         row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
       else row1 = reduced)
-    (hback : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (row_mut_back (some row1)) =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (row_mut_back (some row1)) j =
-        if j = at_ then ok (some row1) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hback : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some row1)) =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
+        if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (matchedPath : RowMatchesInc (bufLaw laws) (runsLaw laws) lPath (slotRecordId at_ row) row incPath)
     (pathCong : TcpLayerTopRowPath.RowPathCong row incPath)
     (livePath : row.state ≠ .TimeWait) :
@@ -764,7 +764,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
   have row1Read : row1 = reduced := by
     simpa only [ite_eq_right uncapped] using capped
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
-    now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
+    (hs'_gen := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
     (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt

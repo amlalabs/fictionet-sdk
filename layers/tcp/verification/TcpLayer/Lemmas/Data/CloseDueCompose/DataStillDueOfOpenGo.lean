@@ -548,13 +548,13 @@ theorem dataStillDue_of_open_go
         (base.reports_owed || row.reports.pending || final.reports.pending)
       cases final.reports.pending <;> cases row.reports.pending <;> cases base.reports_owed <;> rfl
     have hclk' : s'.clock.val = r.clock L1 effective := by rw [clockP]; exact heff_t
-    have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j := by
+    have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j := by
       intro j hj
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some final) := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) at_ = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some final) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) at_ = _
       rw [eread']; simp
     let go : OpenDataGoStep := openDataGoStep_of_inputs openDataGoInputs
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=

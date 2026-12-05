@@ -64,8 +64,8 @@ variable {M Bf Rn Rw Ow : Type}
 the same row but for its clock. -/
 theorem row_would_owe_reset_now_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) (row : conn.Conn Bf Rn) (n : U64)
-    (h1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
-    (h2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some { row with now := n })) :
+    (h1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (h2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some { row with now := n })) :
     Tcp.row_would_owe_reset mem s' at_ sg = Tcp.row_would_owe_reset mem s at_ sg := by
   unfold Tcp.row_would_owe_reset
   rw [h1, h2, bind_ok, bind_ok]
@@ -74,7 +74,7 @@ theorem row_would_owe_reset_now_spec (mem : memory.Memory M Bf Rn Rw Ow)
 theorem synRecv_row_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (sg : arrive.Seg)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (state : row.incarnation.state = .SynReceived)
     (bound : row.incarnation.send.una.val < 2 ^ 62) :
     ∃ b, Tcp.row_would_owe_reset mem s at_ sg = ok b ∧
@@ -140,7 +140,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key s cs) s l h now
       (.Upward (.Transport proto dg)) := by
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   -- The take leaves the segment `Untaken` with host `s2`.
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
@@ -207,7 +207,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s2 at_
       { row with now := eff } :=
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-      key_eq := F.key_eq, turn := F.turn, deferred_mask := F.deferred_mask,
+      key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.count2, other := F.other2, at_row := F.at2 }
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)

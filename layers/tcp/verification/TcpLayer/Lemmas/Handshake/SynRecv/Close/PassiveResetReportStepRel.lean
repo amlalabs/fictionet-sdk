@@ -535,11 +535,11 @@ theorem toListen_closeStep_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2))
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row2))
     (n' : U64) (hn' : n'.val ≤ s'.clock.val)
     (cm : U8) (ch : Bool)
     (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
@@ -549,7 +549,8 @@ theorem toListen_closeStep_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hclose : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } = ok row2) :
+          { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } = ok row2)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     CloseStep mem laws config key s s' cs l now at_ row
       (closeListenRow { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
       init inc x m := by
@@ -577,7 +578,7 @@ theorem toListen_closeStep_cm {mem : memory.Memory M Bf Rn Rw Ow}
       inc1_ok := hinc1_ok, inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
-      deferred_at := hda, count := hcnt, other := hother, at_row := hat,
+      deferred_at := hda, host_generation := hs'_gen, count := hcnt, other := hother, at_row := hat,
       closed := rfl, generation := rfl, reset := rfl,
       owes := by
         show TcpLayerTopCloseSpec.resetOwes row.reset =
@@ -632,11 +633,11 @@ theorem arrive_toListen_close_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2))
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row2))
     (n' : U64) (hn' : n'.val ≤ s'.clock.val)
     (cm : U8) (ch : Bool)
     (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
@@ -646,7 +647,8 @@ theorem arrive_toListen_close_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hclose : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } = ok row2) :
+          { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } = ok row2)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -657,7 +659,7 @@ theorem arrive_toListen_close_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
   intro r t ev
   have H := toListen_closeStep_cm rs hrel hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
     hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt
-    hother hat n' hn' cm ch hcold hconflict hclose
+    hother hat n' hn' cm ch hcold hconflict hclose hs'_gen
   obtain ⟨rel', at', on'⟩ :=
     TcpLayerTopHandshakeSynRecvCloseStep.close_step_rel H hrel hR hRows hNB hDue hb
   exact ⟨rel', at', on', closeStep_recordsStep H hrel hR hRows hNB hDue⟩

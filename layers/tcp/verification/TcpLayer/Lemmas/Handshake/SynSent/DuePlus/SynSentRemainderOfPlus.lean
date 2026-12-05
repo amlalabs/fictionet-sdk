@@ -962,7 +962,7 @@ theorem synSent_due_tick_plus
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) slot = ok (some cur) at hreadC
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) slot = ok (some cur) at hreadC
         rw [hrowsB slot, ite_eq_left rfl] at hreadC
         exact (Option.some.inj (ok_inj hreadC)).symm
       subst cur
@@ -1304,7 +1304,7 @@ theorem arrive_synSent_due_sent_plus
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
     ⟨heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS]),
-      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2 j).trans (by rw [sameRowsS])⟩
+      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (by rw [sameRowsS])⟩
   have hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) :=
     find_for_congr_ok mem hrowsSame0 net _ _ hfind

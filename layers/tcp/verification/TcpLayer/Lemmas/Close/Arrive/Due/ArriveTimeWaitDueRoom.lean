@@ -233,7 +233,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (onIgnored : ∀ (back : Option (conn.Conn Bf Rn) → Rw) (arriving : HostForm.Arriving),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows index = ok (some row, back) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows index = ok (some row, back) →
       arriving.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
         ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ →
       arriving.s.ip.localAddress = arriving.destination →

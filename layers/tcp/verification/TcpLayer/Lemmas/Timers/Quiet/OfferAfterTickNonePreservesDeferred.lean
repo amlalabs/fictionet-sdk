@@ -614,13 +614,13 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
 /-- `offerTail` returning `none` (nothing owed on the host, room for it) keeps
 `COLD_DEFERRED` on the row it planned. -/
 theorem offerTail_none_preserves_deferred
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back0))
-    (hrow' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row'))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back0))
+    (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back0 = ok (none, s1)) :
     (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
@@ -695,25 +695,25 @@ theorem offerTail_none_preserves_deferred
       split at h
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread4⟩ := hRows.2.1 s.rows at_ row back0 hmut row4
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row4)) at_ = _ at hrow'
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row4)) at_ = _ at hrow'
         rw [hread4 at_] at hrow'; simp at hrow'; subst hrow'
         rw [finalMask]; exact hdef
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         cases (Prod.mk.inj (ok_inj h)).1
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
     obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut row
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row') at hrow'
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row') at hrow'
     rw [hread1 at_] at hrow'; simp at hrow'; subst hrow'; exact hdef
 
 /-- `Tcp.offer_after_tick` on a deferred row leaves the row as it was, so its plan step is
 `offerTail` on that row and keeps `COLD_DEFERRED`. -/
 theorem offer_after_tick_none_preserves_deferred
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row row' : conn.Conn Bf Rn)
     (howed : s0.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s0.owed = ok sl → 0 < sl.length)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row))
-    (hrow' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row'))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row))
+    (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (none, s1)) :
     (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by

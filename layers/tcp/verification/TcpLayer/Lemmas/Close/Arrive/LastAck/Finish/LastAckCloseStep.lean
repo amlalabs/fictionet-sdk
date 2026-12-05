@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,11 +95,11 @@ theorem lastAck_close_step
     (hloc_port : segSpec.header.dstPort = inc.pair.localSocket.port)
     (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
     (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
-    (hcnt_f : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hget_fi : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c'))
-    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_f : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hget_fi : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c'))
+    (hget_fne : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hxt : x.t = now1.val) (hxb : x.bytes = tcpOcts bytes.val)
     (hxarr : x.arrival = dgArrival dg net segSpec)
     (hact_proc : x.d.action = .process)
@@ -468,7 +469,7 @@ theorem lastAck_close_step
         · exact FreshIsnClock.of_closed hclose.state
         · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le
   -- `HostQueueInv`
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hne_cl : row.state ≠ conn.State.Closed := by rw [hla]; intro h0; cases h0
   have hQ' : HostQueueInv mem laws s' l' := by
@@ -600,12 +601,10 @@ theorem lastAck_close_step
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.listen_start_clean nm (hnames_sub nm hnm) inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' l' :=
-    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
-      gen_mono := fun j r' g hsl' hg => by
+    (hRows.keep (fun j g hg => by
         have hg0 := hnames_sub _ hg
-        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · rw [hclose.generation]; exact hRows.gen_mono j row g hslot hg0
-        · exact hRows.gen_mono j r' g hsl0 hg0
+        exact hg0)
+    { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       cold_mask_sound := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hclose.cold_sound
@@ -718,7 +717,7 @@ theorem lastAck_close_step
         · exact hRows.unique_listen j1 j2 r1 r2 hne hsl10 hsl20 hl1 hl2
       reopen_saved_sync := fun j r' c0 hact' hftw' => by
         obtain ⟨_, hne_n, hact0⟩ := hact_back j r' c0 hact'
-        rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' }
+        rw [hcs'_ne _ hne_n]; exact hRows.reopen_saved_sync j r' c0 hact0 hftw' })
   -- `NotBeforeInv`
   have hNb' : NotBeforeInv mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => hNb.rto_floor j r' c0 (hact_back j r' c0 hact').2.2 hne

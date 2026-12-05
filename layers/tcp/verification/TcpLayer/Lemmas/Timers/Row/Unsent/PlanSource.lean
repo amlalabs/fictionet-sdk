@@ -217,10 +217,10 @@ variable {M Bf Rn Rw Ow : Type}
 
 private theorem offer_tail_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (len : Usize)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (h : (if row.owes then do
         let (r, b) ← match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, true)
@@ -260,7 +260,7 @@ private theorem offer_tail_plan_source
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ∃ source : conn.Conn Bf Rn,
           source.incarnation.send = c.incarnation.send ∧
           source.send_buffer = c.send_buffer ∧
@@ -295,7 +295,7 @@ private theorem offer_tail_plan_source
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread⟩ := hRows.2.1 s.rows at_ row back hmut row4
         refine Or.inr ⟨rfl, row4, ?_, ?_⟩
-        · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row4)) at_ = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row4)) at_ = _
           rw [hread at_]; simp
         · split at hplan2
           · obtain ⟨⟨planned2, row5, b5⟩, hp2, heq2⟩ := bind_ok_inv hplan2
@@ -318,14 +318,14 @@ private theorem offer_tail_plan_source
 
 private theorem offer_after_tick_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1))
     (hpos : 0 < s1.built.plan.text.val) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ∃ source : conn.Conn Bf Rn,
           source.incarnation.send = c.incarnation.send ∧
           source.send_buffer = c.send_buffer ∧
@@ -355,14 +355,14 @@ private theorem offer_after_tick_plan_source
 
 private theorem offer_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1))
     (hpos : 0 < s1.built.plan.text.val) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ∃ source : conn.Conn Bf Rn,
           source.incarnation.send = c.incarnation.send ∧
           source.send_buffer = c.send_buffer ∧
@@ -393,7 +393,7 @@ private theorem offer_plan_source
 
 private theorem choose_rows_cold_loop_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (ridx len : Usize),
       count.val - seen.val ≤ fuel →
@@ -401,7 +401,7 @@ private theorem choose_rows_cold_loop_plan_source
       0 < s1.built.plan.text.val →
       s1.prepared = Prepared.Row ridx ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
         ∃ source : conn.Conn Bf Rn,
           source.incarnation.send = c.incarnation.send ∧
           source.send_buffer = c.send_buffer ∧
@@ -453,14 +453,14 @@ private theorem choose_rows_cold_loop_plan_source
 
 private theorem choose_len_loop0_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at_ seen = ok (some len, s1) →
       0 < s1.built.plan.text.val →
       s1.prepared = Prepared.Reset ∨
       ∃ at_ c, s1.prepared = Prepared.Row at_ ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ∃ source : conn.Conn Bf Rn,
           source.incarnation.send = c.incarnation.send ∧
           source.send_buffer = c.send_buffer ∧
@@ -505,13 +505,13 @@ private theorem choose_len_loop0_plan_source
 
 private theorem choose_len_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (len at_ : Usize)
     (hcl : Tcp.choose_len mem s now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_)
     (hpos : 0 < s1.built.plan.text.val) :
     ∃ c : conn.Conn Bf Rn,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
       ∃ source : conn.Conn Bf Rn,
         source.incarnation.send = c.incarnation.send ∧
         source.send_buffer = c.send_buffer ∧

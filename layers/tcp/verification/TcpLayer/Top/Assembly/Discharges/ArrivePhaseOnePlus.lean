@@ -739,18 +739,14 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
+    (config : memory.Config) (key : Std.Array U8 32#usize)
     (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
-    ∃ Rel,
-      Rel s₀ [] [] ∧
-      MeetsRfc
+    MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
         ({ call := fun s now q =>
@@ -780,7 +776,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel := by
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -789,8 +785,6 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := p4.prepare_step now H
     exact ⟨o, s', run⟩
-  refine ⟨TcpTopInvPlus mem laws config key,
-    tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
   exact
     { kept := fun hRel => hRel.toRel.kept
       arrive := fun now b hRel => by

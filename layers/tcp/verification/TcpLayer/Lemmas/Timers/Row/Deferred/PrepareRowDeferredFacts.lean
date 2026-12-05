@@ -43,16 +43,16 @@ section Helpers
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 private theorem choose_len_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (o : Option Usize) (count ridx : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
     (hprep : s1.prepared = Prepared.Row ridx) :
     ridx.val < count.val ∧
     s1.clock = effNow s now ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = effNow s now) ∧
-    ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+    ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       c.state ≠ .Closed ∧
       (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   unfold Tcp.choose_len at hcl
@@ -65,7 +65,7 @@ private theorem choose_len_row_deferred_facts
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
     have hs2_fields : s2.clock = effNow s now ∧ s2.owed_len = s.owed_len ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok count := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
       · simp only [hdm, ↓reduceIte] at hs2
         obtain ⟨h1, h2, h3, h4⟩ := maybe_clear_deferred_fields_local mem hRows (stepped s now) s2

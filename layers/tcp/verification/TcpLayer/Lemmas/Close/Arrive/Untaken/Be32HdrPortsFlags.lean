@@ -334,10 +334,10 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Two row tables with identical `count` and identical `row` entries. -/
 def SameRows (mem : memory.Memory M Bf Rn Rw Ow) (t1 t2 : Rw) : Prop :=
-  mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t2 ∧
-  ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t1 =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t2 ∧
+  ∀ j : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j
 
 theorem find_for_loop_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
     {t1 t2 : Rw} (hsame : SameRows mem t1 t2)
@@ -480,10 +480,10 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
 private theorem find_for_loop_result (mem : memory.Memory M Bf Rn Rw Ow)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (k : Nat) (listener at_ : Usize), count.val - at_.val ≤ k →
-      (listener.val < count.val → ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t listener = ok (some r) ∧
+      (listener.val < count.val → ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t listener = ok (some r) ∧
         matches_peer r net sp dp = ok Match.Listener) →
       ∀ i : Usize, Tcp.find_for_loop mem t net sp dp count listener at_ = ok (some i) →
-        ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) ∧
+        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some r) ∧
           (matches_peer r net sp dp = ok Match.Connection ∨
            matches_peer r net sp dp = ok Match.Listener)
   | 0, listener, at_, hk, hlis, i, h => by

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.ClearDeferredKeepsWithReads
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,10 +77,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan (effNow s now) = ok armed ∧
       SlotSome mem s'' at_ (deferRow armed) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s''.clock = effNow s now ∧
       TcpTopRel mem laws config key s'' (l ++ [ev]) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -174,9 +175,9 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     unfold SlotSome
     constructor
     · rintro ⟨n', hn', hjlt, hr'⟩
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n' at hn'
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n' at hn'
       rw [hcnt'] at hn'; obtain rfl := ok_inj hn'
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (some r') at hr'
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (some r') at hr'
       rw [hread' j] at hr'
       by_cases hj : j = at_
       · subst hj; simp only [↓reduceIte] at hr'
@@ -185,11 +186,11 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         exact Or.inr ⟨hj, n, hn, hjlt, hr'⟩
     · rintro (⟨rfl, rfl⟩ | ⟨hne, n', hn', hjlt, hr'⟩)
       · refine ⟨n, hcnt', hat_lt, ?_⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (some marked)
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (some marked)
         rw [hread' j]; simp [marked]
       · rw [hn] at hn'; obtain rfl := ok_inj hn'
         refine ⟨n, hcnt', hjlt, ?_⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (some r')
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (some r')
         rw [hread' j]; simp [hne, hr']
   have hslot_back : ∀ j r', SlotSome mem s'' j r' →
       ∃ r0, SlotSome mem s j r0 ∧ (r0 = r' ∨ (j = at_ ∧ r0 = row ∧ r' = marked)) := by
@@ -237,7 +238,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       case owed_start_lt => change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
       case turn_bound =>
         intro n' hn' _
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n' at hn'
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n' at hn'
         rw [hcnt'] at hn'; obtain rfl := ok_inj hn'; exact hturn_lt
       case deferred_clock => intro _; change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
       case row_now_le =>
@@ -399,12 +400,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           rw [last] at oldLast; obtain rfl := Option.some.inj oldLast; exact read
       exact ⟨r0, ⟨hs0, live, last, oldMatch⟩, Or.inr ⟨rfl, rfl, rfl⟩⟩
   have hRows' : RowsInv mem laws config key s'' cs (l ++ [ev]) :=
-    { count_ok := by obtain ⟨n0, hn0, hcfg⟩ := hRows.count_ok; rw [hn] at hn0; obtain rfl := ok_inj hn0; exact ⟨n, hcnt', hcfg⟩
-      gen_mono := fun j r' g hs' hg => by
+    (hRows.keep (gen := TcpLayerStepClock.stepped_generation s now) (fun j g hg => by
         rw [hsame] at hg
-        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
-        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hRows.gen_mono j r0 g hs0 hg
+        exact hg)
+    { count_ok := by obtain ⟨n0, hn0, hcfg⟩ := hRows.count_ok; rw [hn] at hn0; obtain rfl := ok_inj hn0; exact ⟨n, hcnt', hcfg⟩
       cold_mask_sound := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
@@ -563,7 +562,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hRows.reopen_saved_sync j r0 inc ha0 htw
         · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
-          exact hRows.reopen_saved_sync j r0 inc ha0 htw }
+          exact hRows.reopen_saved_sync j r0 inc ha0 htw })
   have hnb' : NotBeforeInv mem laws s'' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
@@ -779,7 +778,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s'', armed, hdef_eq, arm, (hslot_iff at_ marked).mpr (Or.inl ⟨rfl, rfl⟩),
     hcnt'.trans hn.symm,
-    fun j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = _; rw [hread' j]; simp [hj],
+    fun j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = _; rw [hread' j]; simp [hj],
     hs1_clk,
     ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
       hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared, hsame.symm ▸ hRel.open_first⟩,

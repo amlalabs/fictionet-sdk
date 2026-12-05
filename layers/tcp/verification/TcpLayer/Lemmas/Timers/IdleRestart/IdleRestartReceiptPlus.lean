@@ -80,7 +80,7 @@ theorem idleRestartReceipt_plus
     (hPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s i row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (hclk : s.clock = TcpLayerStepClock.effNow s now)
     (hplan : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -141,8 +141,8 @@ theorem idleRestartReceipt_plus
     intro j r' hs'
     by_cases hj : j = i
     · rw [hj] at hs'
-      have hread_s' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some restarted) := by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) i = _
+      have hread_s' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some restarted) := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) i = _
         rw [readBack]; simp
       have hr_eq : r' = restarted := by
         obtain ⟨_, _, _, hr1⟩ := hs'
@@ -274,8 +274,8 @@ theorem idleRestartReceipt_plus
           (by rw [hframe.eq]) hframe.mss ⟩
     · have hslot0 : SlotSome mem s j r' := by
         obtain ⟨cnt', hcnt', hlt', hread'⟩ := hs'
-        have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r') := by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) j = ok (some r') at hread'
+        have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r') := by
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) j = ok (some r') at hread'
           rw [readBack] at hread'
           simpa only [hj, ↓reduceIte] using hread'
         exact ⟨cnt', by rw [← sameCount]; exact hcnt', hlt', hread0⟩

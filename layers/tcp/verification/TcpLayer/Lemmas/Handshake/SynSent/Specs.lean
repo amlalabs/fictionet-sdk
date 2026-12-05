@@ -454,18 +454,18 @@ with `SynReceived` checking the RFC 5961 / H1 `[una - max_window, una]` duplicat
 theorem row_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (at' : Usize) (seg : arrive.Seg)
-    (huna : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
+    (huna : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at' = ok (some row) →
       row.send.una.val < 2 ^ 62)
-    (hrow : ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok o) :
+    (hrow : ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at' = ok o) :
     ∃ b : Bool, Tcp.row_would_owe_reset mem s at' seg = ok b ∧
-      (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
+      (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at' = ok (some row) →
         b = true →
         (seg.flags &&& arrive.RST) = 0#u8 ∧
         (row.incarnation.state = .Closed ∨
          (row.incarnation.state = .Listen ∧ (seg.flags &&& arrive.ACK) ≠ 0#u8) ∨
          (row.incarnation.state = .SynSent ∧ (seg.flags &&& arrive.ACK) ≠ 0#u8) ∨
          (row.incarnation.state = .SynReceived ∧ (seg.flags &&& arrive.ACK) ≠ 0#u8))) ∧
-      (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
+      (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at' = ok (some row) →
         b = false →
         (seg.flags &&& arrive.RST) ≠ 0#u8 ∨
         (row.incarnation.state ≠ .Closed ∧

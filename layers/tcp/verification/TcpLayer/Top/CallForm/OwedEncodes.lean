@@ -223,8 +223,8 @@ theorem quoted_ends_ok (orig : Slice U8) :
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem find_for_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.find_for_loop mem t net sp dp n n at' = ok none
@@ -258,9 +258,9 @@ private theorem find_for_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [hlt, ↓reduceIte, lt_irrefl]
 
 theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     Tcp.find_for mem s net sp dp = ok none := by
   unfold Tcp.find_for
@@ -268,8 +268,8 @@ theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
   exact find_for_loop_closed hRows s.rows n hcl net sp dp n.val 0#usize (by simp)
 
 theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t)
     (ends : conn.Ends) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.connection_loop mem t ends n at' = ok none
@@ -302,15 +302,15 @@ theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [hlt, ↓reduceIte]
 
 theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (n : Usize) (now : U64) :
     ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
       n.val - seen.val ≤ k →
       (seen.val < n.val → at'.val < n.val) →
-      ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows →
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows →
       ∃ t', Tcp.choose_len_loop1 mem s now n at' seen =
           ok (none, { s with rows := t', prepared := .Nothing }) ∧
-        ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t'
+        ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
   | 0, s, at', seen, hk, _, hcl => by
     unfold Tcp.choose_len_loop1
     have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
@@ -346,9 +346,9 @@ theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨s.rows, rfl, hcl⟩
 
 theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       TcpLayerHostWalks.walk mem s n seq.FAR at' =
           ok seq.FAR
@@ -392,15 +392,15 @@ theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
 
 theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (n : Usize) (now : U64) :
     ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
       n.val - seen.val ≤ k →
       (seen.val < n.val → at'.val < n.val) →
-      ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows →
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows →
       ∃ t', Tcp.choose_rows_cold_loop mem s now n at' seen =
           ok (none, { s with rows := t' }) ∧
-        ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t'
+        ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
   | 0, s, at', seen, hk, _, hcl => by
     unfold Tcp.choose_rows_cold_loop
     have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
@@ -436,9 +436,9 @@ theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨s.rows, rfl, hcl⟩
 
 private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (fm1 : U64) (s : Tcp M Bf Rn Rw Ow) (floor : U64) (rf : Bool) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hpos : s.owed_len > 0#usize) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       TcpLayerHostWalks.dwalk mem s fm1 false floor rf n seq.FAR at' = ok fm1
@@ -470,9 +470,9 @@ private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow
     · simp only [hlt, ↓reduceIte, hpos, decide_true, Bool.true_and]
 
 theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hpos : s.owed_len > 0#usize)
     (hdm : s.deferred_mask = DEFERRED_OWED)
     (sl : Slice Owed) (hsl : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl) :

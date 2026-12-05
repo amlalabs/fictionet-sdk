@@ -36,7 +36,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A pending row report makes the actual pull return an upward item. -/
 theorem pull_up_of_pending_report
-    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
     (slot : TcpLayerTopInv.SlotSome mem s i row) (owed : s.reports_owed = true)
     (pending : row.reports.pending = true) (report : firstReport row.reports ≠ none) :

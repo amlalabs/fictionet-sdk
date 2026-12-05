@@ -593,7 +593,7 @@ def UnvisitedWf
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (s : Tcp M Bf Rn Rw Ow) (count at_ seen : Usize) : Prop :=
   ∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
     BurstRowWf lwE s.clock row
 
 private theorem cycDist_step_host (count at_ at1 j0 : Nat)
@@ -609,8 +609,8 @@ theorem unvisitedWf_step
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
     (hclk : s.clock.val ≤ s1.clock.val)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (huv : UnvisitedWf mem lwE s count at_ seen) :
     let nextAt : Usize := if at1 = count then 0#usize else at1
     nextAt.val < count.val ∧ UnvisitedWf mem lwE s1 count nextAt seen1 := by
@@ -627,7 +627,7 @@ theorem unvisitedWf_step
     have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
       unfold cycDist; rw [hnv]; split <;> (split <;> omega)
     omega
-  have hrow0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) := by
+  have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) := by
     rw [← hother j hne]; exact hrow1
   have hne_v : j.val ≠ at_.val := fun hv => hne (UScalar.eq_of_val_eq hv)
   have ⟨_, hds⟩ := cycDist_step_host count.val at_.val nextAt.val j.val hat hj hne_v hnv
@@ -644,7 +644,7 @@ theorem too_large_chosen_row_readback
     {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
     ∃ checked,
       icmp.Conn.path_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -249,11 +249,11 @@ theorem arrive_selected_of_general_step_unicast_records
     have baseRecords : RecordsInv laws s cs → RecordsInv laws base cs := fun records =>
       recordsInv_of_rows (recordsInv_of_rows_eq records sameRows) baseObs.2.1 baseObs.2.2
     have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
-      have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
         simpa only [sameRows] using baseObs.2.1
-      have sameRow (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
         simpa only [sameRows] using baseObs.2.2 j
       obtain ⟨p, d, a, z, n, bs, decoded, sy', hb, haddr, hnet, hbytes,
         hdecode, hsyns, hign, hfind, hslot, hfin⟩ := target
@@ -470,11 +470,11 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
     have baseRecords : RecordsInv laws base cs :=
       recordsInv_of_rows (recordsInv_of_rows_eq records sameRows) baseObs.2.1 baseObs.2.2
     have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
-      have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
         simpa only [sameRows] using baseObs.2.1
-      have sameRow (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
         simpa only [sameRows] using baseObs.2.2 j
       obtain ⟨p, d, a, z, n, bs, decoded, sy', hb, haddr, hnet, hbytes,
         hdecode, hsyns, hign, hfind, hslot, hfin⟩ := target

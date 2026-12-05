@@ -51,11 +51,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
 theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
     (hprep : s1.prepared = Prepared.Row ridx) :
     s1.clock = effNow s now ∧
-    ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+    ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       TwLive (effNow s now) c := by
   have hRows := laws.rows
   unfold Tcp.choose_len at hcl
@@ -68,7 +68,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
     have hs2_fields : (∃ l2 h2, TcpTopRel mem laws config key s2 l2 h2) ∧ s2.clock = effNow s now ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok count := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
       · simp only [hdm, ↓reduceIte] at hs2
         unfold Tcp.maybe_clear_deferred at hs2

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_passive refused with the port in use -/
 
@@ -58,7 +59,7 @@ theorem call_open_passive_refused_port_in_use_plus
     (data : Slice U8) (c : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hcb : bound_of bound = ok cb)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.listen_conflicts mem s row lp cb = ok true) :
     CallOblPlus mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
@@ -257,8 +258,8 @@ theorem call_open_passive_refused_port_in_use_plus
       rw [downs_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append H.kept.down (by simp [downs, ev, he, CallsEv.down, HostEv.down])
   have hRows' : RowsInv mem laws config key s1 cs (l ++ [ev]) :=
+    (hRows.keep (fun j g hmem => (by rwa [hnames] at hmem))
     { count_ok := hRows.count_ok
-      gen_mono := fun j r0 g hs hmem => hRows.gen_mono j r0 g hs (by rwa [hnames] at hmem)
       cold_mask_sound := hRows.cold_mask_sound
       live_no_reset := hRows.live_no_reset
       live_no_close_report := hRows.live_no_close_report
@@ -300,7 +301,7 @@ theorem call_open_passive_refused_port_in_use_plus
           hrec' hn hc0 hend⟩
       unique_tcb := hRows.unique_tcb
       unique_listen := hRows.unique_listen
-      reopen_saved_sync := fun j r0 c0 ha => hRows.reopen_saved_sync j r0 c0 (hact_mp j r0 c0 ha) }
+      reopen_saved_sync := fun j r0 c0 ha => hRows.reopen_saved_sync j r0 c0 (hact_mp j r0 c0 ha) })
   have hClock' : ClockInv mem laws config.receive_bytes key s1 (l ++ [ev]) := by
     refine H.clock_inv.frame [.log, .clock] ?_ ?_
     · clock_same

@@ -35,14 +35,14 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64)
     (hnot : ∀ (sp dp : U16) (i : Usize),
       Tcp.find_for mem s net sp dp = ok (some i) →
-      ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
         row.state ≠ .Established)
-    (hcnt : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
+    (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ eff s0, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
       Tcp.take mem s net bytes syns now =
@@ -121,7 +121,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
             unfold seq.reached; exact ⟨_, rfl⟩
           obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s1.rows at_ row back hmut1 row
           have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩
             rw [hrow' j]
             by_cases hja : j = at_
             · subst hja; simp [ho1]

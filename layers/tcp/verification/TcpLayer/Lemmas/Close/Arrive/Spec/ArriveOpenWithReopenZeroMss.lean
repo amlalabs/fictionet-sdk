@@ -435,14 +435,14 @@ theorem start_sending_no_early_fin (c d : conn.Conn B E)
 
 /-- A successful active OPEN starts with no queued receive FIN. -/
 theorem open_active_no_early_fin (c d : conn.Conn B E) (ends : conn.Ends) (now : U64)
-    (run : user.Conn.open_active iR iM eR eM c ends now = ok (.Ok (), d)) :
+    {generation : U64}
+    (run : user.Conn.open_active iR iM eR eM c ends now generation = ok (.Ok (), d)) :
     d.incarnation.recv_cold.early_fin = seq.FAR := by
   unfold user.Conn.open_active at run
   obtain ⟨refusal, -, run⟩ := TcpLayerArrive.bind_ok_inv run
   cases refusal with
   | some e => cases TcpLayerArrive.ok_inj run
   | none =>
-    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
     obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
     obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
     obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
@@ -724,7 +724,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 before `row_would_owe_reset`). -/
 theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (row : conn.Conn Bf Rn) (seg : arrive.Seg)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (hst : IsClosingState row.state ∨ IsOpenDataState row.state) :
     Tcp.row_would_owe_reset mem s at_ seg = ok false := by
   unfold Tcp.row_would_owe_reset

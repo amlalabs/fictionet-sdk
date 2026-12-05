@@ -538,12 +538,12 @@ def ClosedRows {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf
     row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = seq.FAR
 
 theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n at' : Usize) (now : U64)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hat : at'.val < n.val) :
     ∃ t', Tcp.offer mem s at' now = ok (none, { s with rows := t' }) ∧
-      ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t' := by
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
   unfold Tcp.offer
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at'
@@ -571,8 +571,8 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
         exact hcl.2 j r' hj hr'
 
 theorem earliest_near_max_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t) :
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_near_max_loop mem t n at' = ok seq.FAR
   | 0, at', hk => by

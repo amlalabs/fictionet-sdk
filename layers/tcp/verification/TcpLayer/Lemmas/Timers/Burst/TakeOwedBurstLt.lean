@@ -238,13 +238,13 @@ theorem burst_le_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
     (hclk : s'.clock = s.clock)
     (hL5 : L5 s' ≤ L5 s)
     (howed : s'.owed_len.val ≤ s.owed_len.val)
-    (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n)
+    (hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n)
     (hlt : at_.val < n.val)
-    (hr1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r1))
-    (hr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some r2))
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hr1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r1))
+    (hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some r2))
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hrow : rowBurstLe s.clock r1 r2) :
     burst mem s' ≤ burst mem s := by
   have hu4 := sumRows_update mem s.rows s'.rows probeAnsBit n at_ r1 r2 hcnt1 hcnt2 hlt hr1 hr2 hother
@@ -264,13 +264,13 @@ theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
     (hclk : s'.clock = s.clock)
     (hL5 : L5 s' ≤ L5 s)
     (howed : s'.owed_len.val ≤ s.owed_len.val)
-    (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n)
+    (hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n)
     (hlt : at_.val < n.val)
-    (hr1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r1))
-    (hr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some r2))
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hr1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r1))
+    (hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some r2))
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hrow : rowBurstLt s.clock r1 r2) :
     burst mem s' < burst mem s := by
   have hu4 := sumRows_update mem s.rows s'.rows probeAnsBit n at_ r1 r2 hcnt1 hcnt2 hlt hr1 hr2 hother
@@ -334,9 +334,9 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
         omega)
 
 theorem offer_reset_burst_and_retry_le
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hat : at_.val < n.val)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
     burst mem s1 ≤ burst mem s ∧ retryBurst mem s1 ≤ retryBurst mem s := by
@@ -403,11 +403,11 @@ theorem offer_reset_burst_and_retry_le
           simp only [hr] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
           obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-          have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row) := by
+          have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row) := by
             rw [hread1 at_]; simp
           have other j (hj : j ≠ at_) :
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
             rw [hread1 j]; simp [hj]
           have previous := burst_le_of_row_update mem (s := s) (s' := { s with rows := back0 (some row) })
             rfl (le_refl _) (le_refl _) hcnt (hc1.trans hcnt) hat hrow0 selected other (rowBurstLe_refl s.clock row)
@@ -440,12 +440,12 @@ theorem offer_reset_burst_and_retry_le
             owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
           dsimp only at hrows2 hclk2 hdm2 hda2 howed2
           have hclk2' : ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow).clock = s.clock := hclk2
-          have hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n := by
+          have hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n := by
             rw [hrows2]; exact hc1.trans hcnt
-          have hhr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some r2) := by
+          have hhr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some r2) := by
             rw [hrows2, hread1 at_]; simp
-          have hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+          have hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
             intro j hj; rw [hrows2, hread1 j]; simp [hj]
           have hu4 := sumRows_update mem s.rows s2.rows probeAnsBit n at_ row r2 hcnt hcnt2 hat hrow0 hhr2 hother
           have hu3 := sumRows_update mem s.rows s2.rows (tickingCount s.clock) n at_ row r2 hcnt hcnt2 hat hrow0 hhr2 hother
@@ -690,13 +690,13 @@ theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {occ : Bool}
 /-- Refusal updates the selected row through the engine loss bookkeeping
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c : conn.Conn Bf Rn)
     (hp : s.prepared = Prepared.Row at_)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     ∃ (back : Option (conn.Conn Bf Rn) → Rw) (after : conn.Conn Bf Rn),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some c, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some c, back) ∧
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok after ∧

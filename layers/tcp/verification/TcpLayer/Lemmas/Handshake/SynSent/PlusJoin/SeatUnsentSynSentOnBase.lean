@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -228,10 +229,8 @@ private theorem rel_invs_of_slot_update_in_cs
             have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
             exact ⟨j, r0, hs0, by rw [← hid']; exact hidr, by rw [← hpr']; exact hr⟩ }
   have hRows' : RowsInv mem laws config key s' cs l :=
+    (hRows.keep (gen := hup.generation) (fun _ _ hg => hg)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      gen_mono := fun j r g hs hg => by
-        obtain ⟨r0, hs0, hgen', _⟩ := hback j r hs
-        rw [hgen']; exact hRows.gen_mono j r0 g hs0 hg
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
@@ -267,7 +266,7 @@ private theorem rel_invs_of_slot_update_in_cs
         rw [he1, he2] at hp
         exact hRows.unique_listen i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hl1)
           (by rw [← hst2]; exact hl2) hp
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
@@ -357,7 +356,7 @@ theorem seat_unsent_synSent_on_base
       simp only [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte]
       rfl
-    exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, state, maxIss, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ _ hv => hv, harrEq, fun _ old => old, hisn, fun _ prior => prior hisn⟩⟩
@@ -406,10 +405,10 @@ theorem seat_unsent_synSent_on_base
         key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
         count := ecount,
         other := fun j hj => by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some rowSeat)) j = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some rowSeat)) j = _
           rw [eread, ite_eq_right hj]
         at_row := by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some rowSeat)) at_ = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some rowSeat)) at_ = _
           rw [eread, ite_eq_left rfl] }
     have four : HasFourTuple row.state := by rw [state]; trivial
     have hUnaIss : row.send.una = row.send.iss :=
@@ -516,7 +515,7 @@ theorem seat_unsent_synSent_on_base
       rw [hunsent, bind_ok]
       simp only [TcpLayerTopHandshakeSynSentTake.has_spec, bind_ok, noAck, noRst, synSet]
       rw [ite_eq_left (by decide), hSeatRun, bind_ok, hRow2AsSeat]
-    exact ⟨baseSeated, rowSeat, ⟨relS, rowsS, nbS, dueS, slotS, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨baseSeated, rowSeat, ⟨relS, rowsS, nbS, dueS, slotS, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, ecount, hup.other, state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, scEq.1, scEq.2.1, scEq.2.2.1, scEq.2.2.2,
       by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],

@@ -51,7 +51,7 @@ theorem take_general_tw_spec
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hign : syn_ignored seg.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (htw : row.state = conn.State.TimeWait)
     (hrfin : row.recv.fin = true)
     (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
@@ -83,11 +83,11 @@ theorem take_general_tw_spec
             clock := now1,
             rows := rows_final,
             reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨ticked, row', rows, step, _, received, taken, count, chosen, other⟩ :=
     take_general_tw_no_reopen_spec mem laws s rows' net bytes syns ce now1
       hsame hdec hseg hign hfind hrow htw hrfin hB hrx_lim hW huna_lim hsh htext hnow hnot_tw

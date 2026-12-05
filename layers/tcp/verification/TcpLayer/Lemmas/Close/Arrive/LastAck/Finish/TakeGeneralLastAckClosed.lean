@@ -99,11 +99,11 @@ theorem take_general_lastAck_closed
           rows := rows_final
           reports_owed := true
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some closed) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some closed) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       closed.reports.close = .Normal ∧ closed.reports.pending = true := by
   obtain ⟨n, hcount, hi, hrow⟩ := hslot
   obtain ⟨o, back, erow, emut⟩ := laws.rows.1 s.rows i
@@ -121,8 +121,8 @@ theorem take_general_lastAck_closed
       { s with clock := row.now } i row.now row back emut hwake htw
       (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion)
     simpa only [TcpLayerTopHandshakeSynRecvTake.now_step_idem row row.now (le_refl _)] using e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -150,7 +150,7 @@ theorem take_general_lastAck_closed
   · rw [eread2]; simp
   · intro j hj
     rw [eread2]; simp only [hj, ↓reduceIte]
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [eread]; simp only [hj, ↓reduceIte]
 
 #print axioms take_general_lastAck_closed

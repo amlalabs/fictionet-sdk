@@ -147,7 +147,7 @@ theorem selected_listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   rw [find] at lookupRun
   obtain rfl := TcpLayerArrive.ok_inj lookupRun
   obtain ⟨selectedRow, selectedSlot, matchResult⟩ := found slot rfl
-  have rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row) := by
+  have rowRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   obtain ⟨_, _, _, selectedRead⟩ := selectedSlot
@@ -252,7 +252,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨listener, dispatch, named⟩ :=
     (selected_listener_dispatch src dst net _ _ slot row network find selected state reads rows).2
       incoming incomingPair admitted unicast
-  have rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row) := by
+  have rowRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]

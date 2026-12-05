@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.SendHeld
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # The TCP invariant across a write in a send room
 
@@ -27,13 +28,13 @@ variable {M Bf Rn Rw Ow : Type}
 the same up to `SendHeld`. -/
 structure RowsHeld (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows₁ : Rw) : Prop where
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows₁ =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  back : ∀ i r₁, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows₁ i = ok (some r₁) →
-    ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r) ∧
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows₁ =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  back : ∀ i r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows₁ i = ok (some r₁) →
+    ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r) ∧
       SendHeld (bufLaw laws) r r₁
-  fwd : ∀ i r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r) →
-    ∃ r₁, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows₁ i = ok (some r₁) ∧
+  fwd : ∀ i r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r) →
+    ∃ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows₁ i = ok (some r₁) ∧
       SendHeld (bufLaw laws) r r₁
 
 section
@@ -86,12 +87,11 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
       DueInv mem laws { s with rows := rows₁ } cs l := by
   refine ⟨?_, ?_, ?_⟩
   · exact
+      (hrows.keep (fun i g hn => by
+          exact hn)
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, H.count.trans h1, h2⟩
-        gen_mono := fun i r₁ g hs hn => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.gen_mono i r g hs0 hn
         cold_mask_sound := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hrows.cold_mask_sound i r hs0
@@ -149,7 +149,7 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           exact hrows.unique_listen i j r r' hne hs0 hs0'
         reopen_saved_sync := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hrows.reopen_saved_sync i r inc ha0 }
+          exact hrows.reopen_saved_sync i r inc ha0 })
   · exact
       { rto_floor := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha

@@ -58,7 +58,7 @@ def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInvPlus mem laws config key s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     s.clock = effNow s now →
     row.owes = true → row.reset = .None →
     user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst

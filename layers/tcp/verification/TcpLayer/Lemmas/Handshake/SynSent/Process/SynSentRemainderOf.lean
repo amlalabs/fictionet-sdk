@@ -153,10 +153,10 @@ theorem arrive_synSent_zeroMss_full_with
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
-  obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows⟩ :=
+  obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ :=
     equivFields
   change start.clock = eff at startClock
-  have startRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row start.rows slot = ok (some row) :=
+  have startRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows slot = ok (some row) :=
     (startRows slot).trans rowRun
   have startSelected : SlotSome mem start slot row :=
     ⟨count, startCount.trans countRun, indexBound, startRead⟩
@@ -168,11 +168,13 @@ theorem arrive_synSent_zeroMss_full_with
   let next : Tcp M Bf Rn Rw Ow := { start with rows := backward (some stepped) }
   obtain ⟨nextCount, nextRows⟩ := laws.rows.2.1 start.rows slot row backward rowMut stepped
   have update : SlotUpdate mem start next slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nextCount, ?_, ?_⟩
+    refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
+             deferred_mask := rfl, deferred_at := rfl, count := nextCount, other := ?_,
+             at_row := ?_ }
     · intro j other
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backward (some stepped)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backward (some stepped)) j = _
       rw [nextRows j, ite_eq_right other]
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backward (some stepped)) slot = _
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backward (some stepped)) slot = _
       rw [nextRows slot, ite_eq_left rfl]
   have rows := hrows
   have notBefore := hnb

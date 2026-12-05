@@ -178,8 +178,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]))
     -- the other clauses of `ProcRowOk`
-    (h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
-    g.val ≤ c'.generation.val)
     (h_cold_mask_sound : ColdMaskSound c')
     (h_live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None)
     (h_live_no_close_report : c'.state ≠ .Closed →
@@ -565,7 +563,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     hdata samp hsamp l' inc').1
   subst hinc' hl'
   exact {
-    gen_mono := h_gen_mono
     cold_mask_sound := h_cold_mask_sound
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
@@ -804,7 +801,7 @@ theorem take_general_go_slice_react
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
       TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
@@ -980,24 +977,6 @@ theorem take_general_go_slice_react
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
       (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
-  -- `gen_mono`: the arrival and the reaction are the record's own events
-  have h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
-      g.val ≤ c'.generation.val := by
-    intro g hg
-    rw [t_gen]
-    rw [hl1, toHostLog_append, toHostLog_append, TcpLayerTopRecoverable.names_append,
-      TcpLayerTopRecoverable.names_append, List.mem_append, List.mem_append] at hg
-    have hown : tcpNameId { row := at_, generation := g } = slotRecordId at_ c →
-        g.val ≤ c.generation.val := by
-      intro heq
-      have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-      simp only at hg'
-      rw [hg']
-    rcases hg with (hg | hg) | hg
-    · exact hRows.gen_mono at_ c g hslot hg
-    · exact hown (by simpa [procEv, toHostLog, names] using hg)
-    · rw [TcpLayerTopDataGeneralGoReact.toHostLog_reactCalls] at hg
-      exact hown (TcpLayerTopDataGeneralGoAdvRow.names_react _ _ _ hg)
   -- the row clauses the run and the old row give
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
@@ -1082,7 +1061,7 @@ theorem take_general_go_slice_react
       (fun hui => by
         rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 hui with h | h | h | h <;>
           rw [hest] at h <;> cases h)
-      h_gen_mono h_cold_mask_sound
+      h_cold_mask_sound
       h_live_no_reset
       h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean

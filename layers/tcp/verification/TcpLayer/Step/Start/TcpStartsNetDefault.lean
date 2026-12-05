@@ -53,7 +53,11 @@ def defaultMem :
   coreconvertAsMutSelf_BufferSliceU8Inst := ⟨fun x => ok (x, fun y => y)⟩
   coreconvertAsRefSelf_RunsSliceRunInst := ⟨fun x => ok x⟩
   coreconvertAsMutSelf_RunsSliceRunInst := ⟨fun x => ok (x, fun y => y)⟩
-  fictionet_corelayerRowsSelf_RowsConnInst := defaultRowsInst
+  fictionet_corelayerPlacesSelf_RowsConnInst :=
+    { RowsInst := defaultRowsInst
+      place := fun r i x =>
+        ok (if i = 0#usize ∧ r.isNone = true then (.Ok (), some x) else (.Err x, r))
+      take := fun r i => ok (if i = 0#usize then (r, none) else (none, r)) }
   coreconvertAsRefSelf_OwedSliceOwedInst := ⟨fun x => ok x⟩
   coreconvertAsMutSelf_OwedSliceOwedInst := ⟨fun x => ok (x, fun y => y)⟩
 

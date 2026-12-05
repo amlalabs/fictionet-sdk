@@ -424,11 +424,11 @@ theorem tcp_tick_row_for_take_open_spec
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       (s.reports_owed = true → s2.reports_owed = true) ∧
       (row1.reports.pending = true → s2.reports_owed = true) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row1) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row1) ∧
       OpenArrivePost (bufLaw laws) (runsLaw laws) row row1 ∧
       row1.now.val = max now1.val row.now.val ∧
       (closed = true ↔ row1.incarnation.state = .Closed) ∧

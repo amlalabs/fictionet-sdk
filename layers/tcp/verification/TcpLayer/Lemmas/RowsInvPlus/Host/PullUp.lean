@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: pull: the rows witness after a pull up, pull_core_plus and pull_step_plus -/
 
@@ -94,16 +95,16 @@ private theorem rowsWitnessAt_of_pull_up
     {tr' : fictionet_interface_streams.tcp.TcpReport}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
     (hsk : TcpLayerTopClosePull.Skimmed mem s.rows tr 0 i.val)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r))
     (hpend : r.reports.pending = true)
     (htake : conn.Conn.take_report mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (some rep, { r with reports := rs }))
-    (hct : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count tr)
-    (hrows' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+    (hct : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tr)
+    (hrows' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
       if j = i then ok (some { r with reports := rs })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j)
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j)
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
@@ -126,15 +127,15 @@ private theorem rowsWitnessAt_of_pull_up
   obtain ⟨prs, prs', hprs, hnd, hrem, hRel'⟩ :=
     TcpLayerTopClosePullStep.rel_pull_up rel hnow hfar hsk hrow hpend htake hct hrows' htr hsro tEv htEv hlt
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
-  have hcountEq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hct.trans hsk.1
-  have htrEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+  have hcountEq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hct.trans hsk.1
+  have htrEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
     TcpLayerTopClosePullStep.skimmed_rows_eq rel hsk
-  have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+  have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = i then ok (some { r with reports := rs })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := fun j => by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = _
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := fun j => by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = _
     rw [hrows' j, htrEq j]
   have hslotI : SlotSome mem s i r := TcpLayerTopCloseStale.slot_of_row rel hrow
   obtain ⟨hen, hlist, -, -⟩ := TcpLayerTopCloseReports.take_report_pending
@@ -203,14 +204,12 @@ private theorem rowsWitnessAt_of_pull_up
   refine ⟨prs, prs', hprs, hnd, hrem, hRel', ⟨?_, ⟨?_, hRec'⟩, ?_, ?_⟩, frame⟩
   · rw [hsame]; exact hR
   · refine
+      (hRows.keep (fun j g hnm => by
+          rw [hsame] at hnm
+          exact hnm)
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hRows.count_ok
           exact ⟨n, hcountEq.trans hn, hle⟩
-        gen_mono := fun j r' g hs hnm => by
-          rw [hsame] at hnm
-          rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-          · subst hji; subst hr'; exact hRows.gen_mono j r g hslotI hnm
-          · exact hRows.gen_mono j r' g hs0 hnm
         cold_mask_sound := fun j r' hs => by
           rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
           · subst hji; subst hr'; exact hRows.cold_mask_sound j r hslotI
@@ -272,7 +271,7 @@ private theorem rowsWitnessAt_of_pull_up
           obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm hnm inc hinc (fun ⟨j, r0, hs0, hst, hid, hm⟩ => by
             by_cases hji : j = i
             · subst hji
-              have hr0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r0) := slotSome_row hs0
+              have hr0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) := slotSome_row hs0
               rw [hrow] at hr0; obtain rfl := Option.some.inj (ok_inj hr0)
               have hsl' := hslotFwd j r hs0
               simp only [↓reduceIte] at hsl'
@@ -300,7 +299,7 @@ private theorem rowsWitnessAt_of_pull_up
         reopen_saved_sync := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
           · subst hji; subst hr'; exact hRows.reopen_saved_sync j r inc ha0
-          · exact hRows.reopen_saved_sync j r' inc ha0 }
+          · exact hRows.reopen_saved_sync j r' inc ha0 })
   · exact
       { rto_floor := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
@@ -499,8 +498,8 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · let tEv := (tcpHostForm config.receive_bytes key).clock l now
       have hRel' := TcpLayerTopClosePullStep.rel_pull_nothing H.toRel hnowLe hfar hcount hsk
         tEv hnow1Clk.symm (Nat.le_max_right _ _)
-      have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+      have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
         TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
       have hneu : TcpLayerTopCloseLog.Neutral (.clockTick tEv) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩

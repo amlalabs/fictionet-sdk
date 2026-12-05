@@ -280,7 +280,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     (rows : RowsInvPlus mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back))
     (last : cs (slotRecordId i r) = init ++ [inc])
     (branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff r s.clock)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

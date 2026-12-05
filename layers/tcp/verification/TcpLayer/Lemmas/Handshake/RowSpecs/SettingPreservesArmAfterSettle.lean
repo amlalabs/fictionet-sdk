@@ -385,7 +385,8 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Two hosts `s0` and `s` are row-observationally identical (all scalar/owed/clock
-fields equal, same `Rows.count`, and same `Rows.row` at every slot). -/
+fields equal, same `Rows.count`, same `Rows.row` at every slot, and the same
+generation, the last name an OPEN gave). -/
 def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     (s0 s : Tcp M Bf Rn Rw Ow) : Prop :=
   s0.owed = s.owed ∧ s0.owed_start = s.owed_start ∧ s0.owed_len = s.owed_len ∧
@@ -393,14 +394,19 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
   s0.reports_owed = s.reports_owed ∧ s0.advice_owed = s.advice_owed ∧
   s0.deferred_mask = s.deferred_mask ∧
   s0.deferred_at = s.deferred_at ∧ s0.clock = s.clock ∧
-  mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-  ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+  (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+  s0.generation = s.generation
+
+theorem TcpRowsEquiv.generation {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.generation = s.generation :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}

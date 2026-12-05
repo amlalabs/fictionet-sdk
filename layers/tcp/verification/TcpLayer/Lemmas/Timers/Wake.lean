@@ -70,7 +70,7 @@ theorem reset_with_self (row : conn.Conn Bf Rn) :
 
 theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
     (hlt : at_ < count)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok none)
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none)
     (hat1 : at_ + 1#usize = ok at1) :
     walk mem s count w at_ = walk mem s count w at1 := by
   conv_lhs => unfold walk; rw [Tcp.earliest_loop]
@@ -78,7 +78,7 @@ theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
 
 theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
     (row : conn.Conn Bf Rn) (hlt : at_ < count)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (howes : row.owes = false)
     (hat1 : at_ + 1#usize = ok at1) :
     walk mem s count w at_ =
@@ -93,7 +93,7 @@ theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
 
 theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
     (row : conn.Conn Bf Rn) (p : output.Planned) (hlt : at_ < count)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (howes : row.owes = true) (hp : planOf mem row = ok p)
     (hat1 : at_ + 1#usize = ok at1) :
     (Hot row p → walk mem s count w at_ = ok 0#u64) ∧
@@ -169,17 +169,17 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
 /-- Some row in `at_..count` is hot. -/
 def HotIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) : Prop :=
   ∃ (j : Usize) (row : conn.Conn Bf Rn) (p : output.Planned), at_.val ≤ j.val ∧ j.val < count.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) ∧
     planOf mem row = ok p ∧ Hot row p
 
 /-- `m` is the least of `wake` and the `timers.wake` of the rows in `at_..count`. -/
 def MinIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake m : U64) : Prop :=
   m.val ≤ wake.val ∧
   (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
     m.val ≤ row.incarnation.timers.wake.val) ∧
   (m = wake ∨ ∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) ∧
     m = row.incarnation.timers.wake)
 
 /-- How the walk ends with least wake `m`: `earliest_near_max` when every
@@ -223,12 +223,12 @@ theorem walk_end (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake : U64)
 and the walk ends (`walkEnd`) with the least `m` of `wake` and the
 `timers.wake` of the rows in range. -/
 theorem earliest_loop_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) :
     ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
       count.val - at_.val ≤ fuel →
       (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         row.owes = true → ∃ p, planOf mem row = ok p) →
       (HotIn mem s count at_ ∧ walk mem s count wake at_ = ok 0#u64) ∨
       (¬ HotIn mem s count at_ ∧ ∃ m, MinIn mem s count at_ wake m ∧
@@ -250,7 +250,7 @@ theorem earliest_loop_spec
         ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have hat1v' : at1.val = at_.val + 1 := by simpa using hat1v
       have hplan' : ∀ (j : Usize) (row : conn.Conn Bf Rn), at1.val ≤ j.val → j.val < count.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
           row.owes = true → ∃ p, planOf mem row = ok p :=
         fun j row h1 h2 => hplan j row (by omega) h2
       have hsplit : ∀ j : Usize, at_.val ≤ j.val → j.val < count.val →
@@ -352,7 +352,7 @@ theorem nearB_iff (row : conn.Conn Bf Rn) : nearB row = true ↔ NearWork row :=
 
 theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
     (hlt : at_ < count)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok (some row))
     (hat1 : at_ + 1#usize = ok at1) :
     Tcp.earliest_near_max_loop mem t count at_ =
       if nearB row then seq.FAR - 1#u64 else Tcp.earliest_near_max_loop mem t count at1 := by
@@ -363,15 +363,15 @@ theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
     simp [alive.Conn.idle_on, hat1]
 
 theorem near_max_loop_spec
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (t : Rw) :
     ∀ (fuel : Nat) (count at_ : Usize), count.val - at_.val ≤ fuel →
       ∃ w, Tcp.earliest_near_max_loop mem t count at_ = ok w ∧
         ((∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) ∧ NearWork row) →
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) ∧ NearWork row) →
           w.val = seq.FAR.val - 1) ∧
         ((¬ ∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) ∧ NearWork row) →
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) ∧ NearWork row) →
           w = seq.FAR) := by
   intro fuel
   induction fuel with
@@ -408,10 +408,10 @@ theorem near_max_loop_spec
             Tcp.earliest_near_max_loop mem t count at1 →
           ∃ w, Tcp.earliest_near_max_loop mem t count at_ = ok w ∧
             ((∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
-                mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) ∧ NearWork row) →
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) ∧ NearWork row) →
               w.val = seq.FAR.val - 1) ∧
             ((¬ ∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
-                mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some row) ∧ NearWork row) →
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) ∧ NearWork row) →
               w = seq.FAR) := by
         intro hnot heq
         refine ⟨w, heq.trans hw, ?_, ?_⟩

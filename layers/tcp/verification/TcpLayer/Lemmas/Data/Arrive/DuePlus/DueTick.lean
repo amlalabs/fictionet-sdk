@@ -262,7 +262,7 @@ theorem open_data_due_tick_plus
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact hm0
   obtain ⟨_, backC, hrdC, hmutC⟩ := laws.rows.1 clocked.rows at_
-  have hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut clocked.rows at_ =
+  have hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut clocked.rows at_ =
       ok (some row, backC) := by
     obtain ⟨_, _, _, hsrd⟩ := steppedSlot
     rw [hrdC] at hsrd
@@ -580,7 +580,7 @@ theorem open_data_due_tick_plus
                 obtain ⟨_, srd⟩ := laws.rows.2.1 clocked.rows at_ row backC hmut row1
                 rw [hafterEq]
                 exact ⟨n, (hup.count.trans hn), hlt, by
-                  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some row1)) at_ = ok (some row1)
+                  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some row1)) at_ = ok (some row1)
                   rw [srd]; simp⟩
               have hrowRec1 := rowRecords_open_ecn_release inv hrm0 hrec0 openRow hbrEcn hfh
                 (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot steppedRows steppedReads steppedSlot
@@ -690,7 +690,7 @@ theorem open_data_due_tick_plus
                 obtain ⟨_, srd⟩ := laws.rows.2.1 clocked.rows at_ row backC hmut row1
                 rw [hafterEq]
                 exact ⟨n, hup.count.trans hn, hlt, by
-                  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some row1)) at_ = ok (some row1)
+                  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some row1)) at_ = ok (some row1)
                   rw [srd]; simp⟩
               subst hclF
               rw [← hafterEq] at keptRel rows' nb' due' recStep
@@ -789,7 +789,7 @@ theorem open_data_due_tick_plus
         obtain ⟨_, _, _, hsrd⟩ := curSlot
         obtain ⟨_, hrb⟩ := laws.rows.2.1 clocked.rows at_ row backC hmut row1
         rw [hafterEq] at hsrd
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some row1)) at_ = ok (some cur) at hsrd
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some row1)) at_ = ok (some cur) at hsrd
         rw [hrb at_, ite_eq_left rfl] at hsrd
         exact (Option.some.inj (ok_inj hsrd)).symm
       subst cur

@@ -242,7 +242,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Read the retransmission timer of a sequence-occupying write from its selected slot. -/
 theorem write_chosen_row_retransmit_armed
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
@@ -276,7 +276,7 @@ theorem write_chosen_row_retransmit_armed
 the retransmission timer through the engine's loss bookkeeping. -/
 theorem unsent_chosen_row_retransmit_armed
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
@@ -317,7 +317,7 @@ theorem unsent_chosen_row_retransmit_armed
 /-- Refusal publishes the initial count from the actual send callback. -/
 theorem unsent_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)

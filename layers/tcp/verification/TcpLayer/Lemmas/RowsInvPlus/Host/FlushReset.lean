@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.LogParts
+import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Generation.Keep
 
 /-! # TcpLayerTopRowsInvPlusHost: flushing a row's owed reset -/
 
@@ -64,10 +66,10 @@ theorem step_flush_row_reset_owed_plus
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_fl.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_fl.rows j =
-        if j = at_ then ok (some row_fl) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_fl.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
+        if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
       TcpTopInvPlus mem laws config key s_fl (l ++ [ev_fl]) h ∧
       OnTime (tcpHostForm config.receive_bytes key) l [ev_fl]
@@ -80,6 +82,7 @@ theorem step_flush_row_reset_owed_plus
       H.toRel heff hslot hcl hrst hcap
   refine ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, ?_, hOT_fl⟩
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
+  have hfl_gen : s_fl.generation = s.generation := (TcpLayerGeneration.flush_row_reset_generation hfl :)
   have hsame : toHostLog (l ++ [ev_fl]) = toHostLog l := by rw [toHostLog_append]; simp [toHostLog, ev_fl]
   have hclk_le : s.clock.val ≤ s_fl.clock.val := by rw [hfl_clk, heff]; exact Nat.le_max_left _ _
   have hslot_cases : ∀ j rj, SlotSome mem s_fl j rj ↔ (at_ = j ∧ row_fl = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj) := by
@@ -119,12 +122,10 @@ theorem step_flush_row_reset_owed_plus
     hRel_fl.no_wire_close, hRel_fl.no_rtt_cleared, hRel_fl.open_first⟩
   · rw [hsame]; exact hR
   · refine
-      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
-        gen_mono := fun j rj g hsj hnm => by
+      (hRows.keep (fun j g hnm => by
           rw [hsame] at hnm
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact hRows.gen_mono at_ row g hslot hnm
-          · exact hRows.gen_mono j rj g hsj0 hnm
+          exact hnm)
+      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
         cold_mask_sound := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · have hctx : coldTx row_fl = coldTx row := by
@@ -215,7 +216,7 @@ theorem step_flush_row_reset_owed_plus
             · cases hl2
             · exact hRows.unique_listen j1 j2 r1 r2 hij h1 h2 hl1 hl2 hp'
         reopen_saved_sync := fun j rj c0 ha =>
-          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 }
+          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 })
   · exact
       { rto_floor := fun j rj c0 ha => hNB.rto_floor j rj c0 (hact_back j rj c0 ha).2
         persist_floor := fun j rj c0 ha => hNB.persist_floor j rj c0 (hact_back j rj c0 ha).2

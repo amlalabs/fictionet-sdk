@@ -122,7 +122,7 @@ theorem timerRowUnsent_of_cond
   obtain ⟨row, after, row', tos, hop, out', seg, endSeq, s'',
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,
     hunsent, hsent, hcore, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
-    hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key⟩ :=
+    hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key, hs_gen⟩ :=
     unsent_row_written now hd at_ hRel hprep hsel hRel' f
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows'.slot_wf at_ row hslot
   obtain ⟨inc, hgl, hmatch0, _⟩ :=
@@ -137,7 +137,7 @@ theorem timerRowUnsent_of_cond
     hsent hslot' hcursor hrow'_eq hclk'' hcs_nm hmatch0
   obtain ⟨hRel2, hAt2, hOn2⟩ := unsent_row_rel_of_cond now hd at_ hRel' hreads' hRows' hNB' hDue'
     hslot hready hrq hout'_len hsent hcore hrow'_eq hslot' hclk'' hs_other hs_cnt
-    hs_ow hs_os hs_ol hs_dm hs_da hs_ro hs_ao hturn hs_key hcs_nm hmatch0 cond
+    hs_ow hs_os hs_ol hs_dm hs_da hs_ro hs_ao hturn hs_key hcs_nm hmatch0 cond (hs'_gen := hs_gen)
   exact ⟨s'', [CallsEv.unsentSeg (slotRecordId at_ row) inc.pair cond.tx cond.more (tcpIpRefusalOf f)],
     hunsent, hRel2, hAt2, hOn2⟩
 

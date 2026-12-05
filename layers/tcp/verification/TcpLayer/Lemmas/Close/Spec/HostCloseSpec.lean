@@ -241,10 +241,10 @@ clock moves to `now` if later, `Conn::close` runs on it (`close_spec`), the
 row is written back, `reports_owed` is set when the row then holds a report,
 and the answer is `Taken` or the refusal `close` gave. Only `rows` and
 `reports_owed` change. -/
-theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans t b, Tcp.host_close mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
-      ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok o ∧
+      ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧
       (∀ r, o = some r → r.generation ≠ nm.generation →
         ans = .Refused .ConnectionDoesNotExist ∧ b = s.reports_owed ∧ RowSet mem s.rows t nm.row r) ∧

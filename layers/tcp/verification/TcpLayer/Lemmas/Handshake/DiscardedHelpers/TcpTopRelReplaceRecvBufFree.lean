@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -236,14 +237,15 @@ theorem tcpTopRel_replace_recv_buf_free
     (h_adv : s_a.advice_owed = s_b.advice_owed)
     (h_dm : s_a.deferred_mask = s_b.deferred_mask) (h_da : s_a.deferred_at = s_b.deferred_at)
     (h_clk : s_a.clock = s_b.clock)
-    (hcnt_ab : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_b.rows)
-    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows j)
-    (h_rat_a : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows at_ =
+    (hcnt_ab : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_a.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_b.rows)
+    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
+    (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ =
       ok (some { row with recv_buffer := r_buf }))
-    (h_rat_b : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key s_b l' h') :
+    (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
+    (hR : TcpTopRel mem laws config key s_b l' h')
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
@@ -398,11 +400,9 @@ theorem tcpTopRel_replace_recv_buf_free
               · exact ⟨j, r, hsb, hid, hmem⟩ }
       witness := ⟨cs, hreads, ?_, ?_, ?_⟩ }
   · exact
+      (hrows.keep (gen := hs'_gen) (fun j g hmem => by
+          exact hmem)
       { count_ok := by rw [hcnt_ab]; exact hrows.count_ok
-        gen_mono := fun j r g hs hmem => by
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hrows.gen_mono at_ row g hsb hmem
-          · exact hrows.gen_mono j r g hsb hmem
         cold_mask_sound := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.cold_mask_sound at_ row hsb
@@ -501,7 +501,7 @@ theorem tcpTopRel_replace_recv_buf_free
           · subst j; subst r
             have h := hrows.reopen_saved_sync at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
             dsimp only [row2]; rw [hbuf_len]; exact h
-          · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ }
+          · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ })
   · exact
       { rto_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

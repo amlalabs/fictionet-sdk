@@ -123,6 +123,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair .reset false rs.queued none
+  have hF_gen := F.generation
   obtain ⟨hR1, hAt, hOT⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel
     (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
       rs.queued none)

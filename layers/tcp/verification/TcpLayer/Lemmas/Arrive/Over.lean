@@ -120,10 +120,10 @@ def RowsSameAt (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
   TcpTopRel mem laws config key s' l' h' ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
     RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧ DueInv mem laws s' cs l'
 
@@ -137,13 +137,13 @@ def RowBumpAt (mem : memory.Memory M Bf Rn Rw Ow)
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
     RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
     DueInv mem laws s' cs l' ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (x : U64), SlotSome mem s at_ row ∧
       row.now.val ≤ x.val ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some { row with now := x })
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some { row with now := x })
 
 /-- `ArriveObl` from its form over `RowBumpAt`. -/
 theorem ArriveOblOver.toArriveObl_of_rowBump {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

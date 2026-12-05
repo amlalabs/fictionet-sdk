@@ -85,10 +85,10 @@ structure EmitRecCtx
   hDue : DueInv mem laws s' cs l
   hslot : SlotSome mem s' at_ row
   hslot'' : SlotSome mem s'' at_ row'
-  hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows
-  hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j
+  hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows
+  hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j
   hclk : s''.clock = s'.clock
   ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst

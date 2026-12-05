@@ -175,8 +175,10 @@ theorem passiveDummyPair_net (lp : U16) (cb : conn.Bound) :
 
 def defaultAgreed : Agreed := { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
 
-theorem wrapping_add_one_of_ne_max (g : U64) (hne : g ≠ core.num.U64.MAX) :
-    (core.num.U64.wrapping_add g 1#u64).val = g.val + 1 := by
+/-- The host's next generation: below `u64::MAX`, `generation + 1` does not
+overflow (`Tcp::row_reusable` refuses an OPEN at `u64::MAX`). -/
+theorem next_generation_spec {g : U64} (hne : g ≠ core.num.U64.MAX) :
+    ∃ g' : U64, g + 1#u64 = ok g' ∧ g'.val = g.val + 1 := by
   have hlt : g.val < U64.max := by
     have hle : g.val ≤ U64.max := by scalar_tac
     have hneq : g.val ≠ U64.max := fun heq => hne (UScalar.eq_of_val_eq (by
@@ -184,13 +186,9 @@ theorem wrapping_add_one_of_ne_max (g : U64) (hne : g ≠ core.num.U64.MAX) :
         simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
       omega))
     omega
-  have hwrap : (core.num.U64.wrapping_add g 1#u64).val = (g.val + 1) % 2 ^ 64 := by
-    have h : (core.num.U64.wrapping_add g 1#u64).val = ((g.bv : BitVec 64) + (1#64 : BitVec 64)).toNat := rfl
-    rw [h, BitVec.toNat_add]
-    rfl
-  have hmax : U64.max = 2 ^ 64 - 1 := by rw [U64.max_eq]; norm_num
-  rw [hwrap]
-  exact Nat.mod_eq_of_lt (by omega)
+  obtain ⟨g', hg', hv⟩ := TcpLayerScoreboard.ok_of_spec
+    (UScalar.add_spec (x := g) (y := 1#u64) (by scalar_tac))
+  exact ⟨g', hg', by rw [hv]; rfl⟩
 
 theorem rowPendingReports_with_enabled {Bf Rn : Type} (r : conn.Conn Bf Rn) (en : conn.ReportSwitch) :
     rowPendingReports { r with settings.reports := en } = rowPendingReports r := rfl
@@ -217,8 +215,9 @@ theorem open_passive_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (port : U16) (bound : conn.Bound) (r : core.result.Result Unit user.CallError)
+    {generation : U64}
     (hcl : row.state = .Closed)
-    (h : user.Conn.open_passive bR bM eR eM row port bound = ok (r, row')) :
+    (h : user.Conn.open_passive bR bM eR eM row port bound generation = ok (r, row')) :
     ColdMaskSound row' ∧
     row'.send.una = row.send.una ∧ row'.send.max = row.send.max ∧
     row'.recv.next = row.recv.next ∧ row'.recv.edge = row.recv.edge ∧
@@ -266,10 +265,10 @@ theorem open_active_extra_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
-    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64) {generation : U64}
     (hcl : c.state = .Closed)
     (href : user.Conn.open_active_refusal c ends = ok none)
-    (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     ColdMaskSound c' ∧
     rowPendingReports c' = [] ∧
     c'.reports.close = conn.CloseReport.None ∧

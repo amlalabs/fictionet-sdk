@@ -169,7 +169,7 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
   owed_len_le     : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   owed_start_lt   : s.owed_start.val < ((owedLaw laws).view s.owed).length
-  turn_bound      : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n →
+  turn_bound      : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
                       0 < n.val → s.turn.val < n.val
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -236,7 +237,7 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
     RowsInv mem laws config key s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -244,8 +245,8 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   exact
+    (hrows.keep (gen := hgen) (fun i g hg => by exact hg)
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt.trans h1, h2⟩
-      gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
       cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
       live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
       live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
@@ -268,14 +269,14 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
         hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
       unique_listen := fun i j r1 r2 hne hs1 hs2 =>
         hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-      reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+      reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) })
 
 theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
     NotBeforeInv mem laws s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -297,7 +298,7 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
     DueInv mem laws s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, hrep, _, _, _, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -328,25 +329,25 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.1.symm, h.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
-    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2 j).symm⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rA =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rB)
-    (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rA j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rB j) :
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rA =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rB)
+    (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rA j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rB j) :
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation⟩
 
 theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
   unfold Tcp.row_would_owe_reset
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
+  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
@@ -354,7 +355,7 @@ theorem listen_syn_would_owe_reset_equiv
     Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
       Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
   unfold Tcp.listen_syn_would_owe_reset
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
+  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 theorem has_listen_conflict_loop_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
@@ -362,9 +363,9 @@ theorem has_listen_conflict_loop_equiv
     (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
     Tcp.has_listen_conflict_loop mem a.rows at_ port bound count 0#usize =
       Tcp.has_listen_conflict_loop mem b.rows at_ port bound count 0#usize := by
-  have ha : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j = ok o := by
+  have ha : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j = ok o := by
     intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 a.rows j; exact ⟨o, hr⟩
-  have hb : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j = ok o := by
+  have hb : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j = ok o := by
     intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 b.rows j; exact ⟨o, hr⟩
   obtain ⟨va, hva, hiffa⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
     mem a.rows at_ port bound count ha count.val 0#usize (by omega)
@@ -375,7 +376,7 @@ theorem has_listen_conflict_loop_equiv
   have hiff : va = true ↔ vb = true := by
     rw [hiffa, hiffb]
     unfold TcpLayerTopHandshakeSynRecvSettle.ConflictFrom
-    simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2]
+    simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
   cases va <;> cases vb <;> simp_all
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
@@ -393,10 +394,10 @@ theorem tick_row_for_take_quiet_of_open
     (hadv : current.retrans.negative_advice_owed = true → after.advice_owed = true) :
     ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0⟩ := hobs
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0⟩ := hobs
   obtain ⟨_, _, _, hread⟩ := hslot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 after0.rows slot
-  have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after0.rows slot = ok (some current) :=
+  have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after0.rows slot = ok (some current) :=
     (hrow0 slot).trans hread
   rw [hread0] at hrd
   obtain rfl := ok_inj hrd
@@ -432,8 +433,8 @@ theorem tick_row_for_take_quiet_of_open
     cases ha : current.retrans.negative_advice_owed
     · rfl
     · rw [hadv ha]; rfl
-  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_⟩
-  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some current)) j = _
+  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0⟩
+  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some current)) j = _
   rw [hrow j]
   split
   · rename_i heq; subst heq; exact hread.symm

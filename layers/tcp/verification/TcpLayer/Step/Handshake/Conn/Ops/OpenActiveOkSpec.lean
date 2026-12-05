@@ -71,12 +71,12 @@ theorem open_active_ok_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
-    (c : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (c : conn.Conn B E) (ends : conn.Ends) (now generation : U64)
     (href : user.Conn.open_active_refusal c ends = ok none) :
     ∃ c' : conn.Conn B E,
-      user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c') ∧
+      user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c') ∧
       c'.state = .SynSent ∧
-      c'.generation = core.num.U64.wrapping_add c.generation 1#u64 ∧
+      c'.generation = generation ∧
       c'.ends = ends ∧
       c'.opened = .Active ∧
       c'.now = now ∧
@@ -140,7 +140,7 @@ theorem open_active_ok_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨row, facts, _⟩ := open_active_full_spec bR bM eR eM lw c ends now href
+  obtain ⟨row, facts, _⟩ := open_active_full_spec bR bM eR eM lw c ends now generation href
   exact ⟨row, facts⟩
 
 end TcpLayerTopHandshakeConnOps

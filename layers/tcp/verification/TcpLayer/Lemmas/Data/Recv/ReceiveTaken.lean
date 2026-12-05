@@ -70,16 +70,16 @@ theorem receive_taken
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := if now1 > row.now then now1 else row.now } n = ok row' ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows nm.row = ok (some row'))
-    (hrow_s : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row))
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
+    (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (hout' : out' = ra.val ++ rb.val)
-    (hread_some : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hread_some : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         (row.generation = nm.generation → row.state ≠ .Closed →
           ra.val ++ rb.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
         (row.generation ≠ nm.generation ∨ row.state = .Closed →
           ra.val ++ rb.val = []))
     (hs1_rows : s1.rows = s.rows)
-    (hwf_recv : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+    (hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
@@ -88,7 +88,7 @@ theorem receive_taken
       (.ReceiveRead nm count, data) := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok⟩ := C
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   set now' : U64 := if now1 > row.now then now1 else row.now
   set row0 : conn.Conn Bf Rn := { row with now := now' }

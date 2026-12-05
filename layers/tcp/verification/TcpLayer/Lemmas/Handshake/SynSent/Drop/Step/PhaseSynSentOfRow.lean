@@ -100,12 +100,12 @@ theorem take_general_synSent_quiet_front_of_lookup
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (resetWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
       Tcp.row_would_owe_reset mem ticked i sg = ok wouldReset)
     (openingWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
@@ -118,11 +118,11 @@ theorem take_general_synSent_quiet_front_of_lookup
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded sg i
         ticked stepped back ends wouldReset present ecr ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rowsTick i = ok (some stepped, back) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsTick =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsTick j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rowsTick i = ok (some stepped, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsTick =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsTick j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr := by
   obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -151,8 +151,8 @@ theorem take_general_synSent_quiet_front_of_lookup
       { s with clock := clock } i clock row back emut hwake htw
       (by change row.state ≠ .Closed; rw [hst]; exact conn.State.noConfusion)
     simpa only [rowClock, stepped] using e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some stepped) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some stepped)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some stepped) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some stepped)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -186,12 +186,12 @@ theorem take_general_synSent_quiet_front
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (resetWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
       Tcp.row_would_owe_reset mem ticked i sg = ok wouldReset)
     (openingWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
@@ -204,11 +204,11 @@ theorem take_general_synSent_quiet_front
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded sg i
         ticked stepped back ends wouldReset present ecr ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rowsTick i = ok (some stepped, back) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsTick =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsTick j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rowsTick i = ok (some stepped, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsTick =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsTick j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr :=
   take_general_synSent_quiet_front_of_lookup mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
@@ -233,11 +233,11 @@ private theorem take_general_synSent_quiet_none_of_arrival
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (noReset : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       Tcp.row_would_owe_reset mem ticked i sg = ok false)
     (openingWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
@@ -251,11 +251,11 @@ private theorem take_general_synSent_quiet_none_of_arrival
           rows := rows_final
           reports_owed := after.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some after) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨rowsTick, back, ends, present, ecr, hout, rowMut, count, other, _, _⟩ :=
     take_general_synSent_quiet_front_of_lookup mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
@@ -300,11 +300,11 @@ theorem take_general_synSent_quiet_none
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (noReset : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       Tcp.row_would_owe_reset mem ticked i sg = ok false)
     (openingWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
@@ -318,11 +318,11 @@ theorem take_general_synSent_quiet_none
           rows := rows_final
           reports_owed := after.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some after) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
   take_general_synSent_quiet_none_of_arrival mem laws s net bytes sy ce now hdec hseg hign hfind
     hslot hst hnow oldClock hwake htw noReset openingWhenFull arrival
 
@@ -383,12 +383,12 @@ theorem take_general_synSent_drop_quiet
           rows := rows_final
           reports_owed := row.reports.pending || s.reports_owed
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
         ok (some { row with now := clock, owes := true }) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨ack, hlift, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec stepped.send.una sg.ack huna)
@@ -396,7 +396,7 @@ theorem take_general_synSent_drop_quiet
       ((ack <= stepped.send.iss) || (ack > stepped.send.max)) = ((sg.flags &&& arrive.RST) != 0#u8) :=
     drop.2 hasAck ack hlift
   have noReset (ticked : Tcp M Bf Rn Rw Ow)
-      (rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i = ok (some stepped)) :
+      (rowRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i = ok (some stepped)) :
       Tcp.row_would_owe_reset mem ticked i sg = ok false := by
     obtain ⟨picked, pickedLift, hreset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
       mem ticked i stepped sg rowRead hst huna
@@ -476,12 +476,12 @@ theorem take_general_synSent_drop
           rows := rows_final
           reports_owed := row.reports.pending || s.reports_owed
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
         ok (some { row with now := clock, owes := true }) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
   take_general_synSent_drop_quiet mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
     hnow oldClock hwake htw huna drop
 
@@ -524,12 +524,12 @@ theorem take_general_synSent_ack_reply_reset
         owed_len := after.owed_len
         reports_owed := row.reports.pending || s.reports_owed
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed } ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsFinal =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i =
         ok (some { row with now := clock, owes := true }) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       ((owedLaw laws).view after.owed).length = ((owedLaw laws).view s.owed).length ∧
       after.owed_len.val = s.owed_len.val + 1 ∧
       (∀ k, k < s.owed_len.val →
@@ -670,12 +670,12 @@ theorem take_general_synSent_reply_reset
         owed_len := after.owed_len
         reports_owed := row.reports.pending || s.reports_owed
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed } ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rowsFinal =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i =
         ok (some { row with now := clock, owes := true }) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       ((owedLaw laws).view after.owed).length = ((owedLaw laws).view s.owed).length ∧
       after.owed_len.val = s.owed_len.val + 1 ∧
       (∀ k, k < s.owed_len.val →

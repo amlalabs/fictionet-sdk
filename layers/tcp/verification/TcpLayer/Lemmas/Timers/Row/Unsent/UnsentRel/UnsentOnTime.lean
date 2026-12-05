@@ -316,10 +316,10 @@ theorem unsent_row_hold_clocks
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
-    (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
-    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
+    (hs_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
+    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val) :
     ∀ j rj, SlotSome mem s'' j rj → EcnHoldClock rj (TcpLayerStepClock.effNow s' now) := by
   intro j rj hsj
@@ -354,10 +354,10 @@ theorem unsent_row_fresh_isn
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
-    (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
-    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
+    (hs_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
+    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val) :
     ∀ j rj, SlotSome mem s'' j rj → FreshIsnClock key rj (TcpLayerStepClock.effNow s' now) := by
   intro j rj hsj

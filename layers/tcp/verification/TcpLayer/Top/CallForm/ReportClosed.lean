@@ -151,9 +151,9 @@ scoped notation:max "tcpReadingN" =>
 variable {M Bf Rn Rw Ow : Type}
 
 theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     Tcp.report mem s e = ok s := by
   unfold Tcp.report
@@ -287,11 +287,11 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
              rw [hconn, bind_ok])
 
 private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
     ∃ t', Tcp.choose_rows_cold mem s now = ok (none, { s with rows := t' }) ∧
-      ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t' := by
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
   unfold Tcp.choose_rows_cold
   rw [hcl.1, bind_ok]
   let at0 : Usize := if s.turn < n then s.turn else 0#usize
@@ -306,11 +306,11 @@ private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp) (by simpa using hat0) hcl
 
 theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64) (o : Owed)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hpos : s.owed_len > 0#usize)
     (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o)
     (hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED) :
@@ -319,7 +319,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.choose_len mem s now =
         ok (some (owedLen o),
           { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }) ∧
-      ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t' ∧
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
       (dm' = 0#u8 ∨ dm' = DEFERRED_OWED) := by
   have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
   have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
@@ -389,9 +389,9 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
 private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (now : U64) :
     Tcp.take mem s net bytes syns now =
@@ -401,7 +401,7 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
     rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [now1, sClk, hgt]
   have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
-  have hcl1 : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n sClk.rows := hsClk_rows ▸ hcl
+  have hcl1 : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n sClk.rows := hsClk_rows ▸ hcl
   have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
       Tcp.take_general mem s net bytes syns false now := by
     rw [TcpLayerStepClock.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
@@ -447,9 +447,9 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
   · simp only [h20, ↓reduceIte]
 
 theorem take_with_ce_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (now : U64) :
     Tcp.take_with_ce mem s net bytes syns ce now =

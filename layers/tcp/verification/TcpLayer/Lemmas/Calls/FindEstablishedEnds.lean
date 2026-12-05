@@ -128,7 +128,7 @@ private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (rs[i.val]?.join)) :
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (rs[i.val]?.join)) :
     ∀ (n : Nat) (listener at' idx : Usize) (row : conn.Conn Bf Rn),
       count.val - at'.val ≤ n →
       (listener.val < count.val → ∃ lr, rs[listener.val]? = some (some lr) ∧ lr.state = .Listen) →
@@ -217,10 +217,10 @@ private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
 theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
     (count idx : Usize) (row : conn.Conn Bf Rn)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (hfind : Tcp.find mem s ends = ok (some idx))
     (hidx : rs[idx.val]? = some (some row))
     (hst : row.state = .Established) :

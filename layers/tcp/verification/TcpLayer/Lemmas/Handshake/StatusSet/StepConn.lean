@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
 
@@ -82,10 +83,10 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
       s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = eff)
-    (hcnt_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = i then ok (some row') else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      if j = i then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hstep : RowStepOk row row' ((tcpHostForm config.receive_bytes key).clock l now))
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (huc : IsStatusOrSetting uc)
@@ -99,7 +100,8 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (habove : tookAbove tcpReading h xs = [.call (slotRecordId i row) uc.toAsk])
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key).clock l now) uc)⟩).up)
-    (hdown : downs xs = []) :
+    (hdown : downs xs = [])
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
@@ -789,14 +791,12 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
       exact hrows.listen_start_clean n hn c0 hc0 hns
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
+      (hrows.keep (gen := hs'_gen) (fun j g hmem => by
+          rw [hnames_iff] at hmem
+          exact hmem)
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, hcnt_eq.trans h1, h2⟩
-        gen_mono := fun j rj g hsj hmem => by
-          rw [hnames_iff] at hmem
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hpres.generation]; exact hrows.gen_mono i row g hslot hmem
-          · exact hrows.gen_mono j rj g hsj hmem
         cold_mask_sound := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · exact hstep.cold_mask_sound
@@ -1006,7 +1006,7 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 hstep.keep_alive_ms hstep.user_timeout_ms
           · have hne_id := hslot_ne_nm j rj hji ha0.1
             have hre := hrows.reopen_saved_sync j rj c0 ha0 hftw
-            simpa [cs', hne_id] using hre }
+            simpa [cs', hne_id] using hre })
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
     refine
       { kept := hKept'

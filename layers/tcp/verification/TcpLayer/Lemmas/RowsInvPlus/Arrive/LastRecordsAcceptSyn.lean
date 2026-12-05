@@ -95,17 +95,18 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     (h_adv : s_a.advice_owed = s_b.advice_owed)
     (h_dm : s_a.deferred_mask = s_b.deferred_mask) (h_da : s_a.deferred_at = s_b.deferred_at)
     (h_clk : s_a.clock = s_b.clock)
-    (hcnt_ab : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_b.rows)
-    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows j)
-    (h_rat_a : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows at_ =
+    (hcnt_ab : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_a.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_b.rows)
+    (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
+    (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ =
       ok (some { row with recv_buffer := r_buf }))
     (hslot_b : SlotSome mem s_b at_ row)
     (hR : TcpTopRel mem laws config key s_b l' h')
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs)
     (hrows : RowsInv mem laws config key s_b cs l')
-    (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l') :
+    (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' ∧ RowsInv mem laws config key s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
@@ -151,7 +152,8 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mp h3⟩,
      fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mpr h3⟩⟩
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hR hreads hrows hnb hdue hslot_b
-    ⟨h_clk, h_o, h_os, h_ol, h_k, h_t, h_dm, h_da, hcnt_ab, h_rne, h_rat_a⟩
+    { clock := h_clk, owed := h_o, owed_start := h_os, owed_len := h_ol, key_eq := h_k, turn := h_t,
+      deferred_mask := h_dm, deferred_at := h_da, count := hcnt_ab, other := h_rne, at_row := h_rat_a }
     (fun h => h_rep.trans h) (fun h => h_adv.trans h) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun inc hrm => (hrm_iff inc).mpr hrm) (fun hinv => ?_)
   rw [h_clk, h_rep, h_adv]

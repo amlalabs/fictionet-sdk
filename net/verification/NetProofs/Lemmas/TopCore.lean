@@ -1551,16 +1551,16 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     tmem.coreconvertAsRefSelf_OwedSliceOwedInst
     tmem.coreconvertAsMutSelf_OwedSliceOwedInst
   tcp_rows_lawful : Machines.Storage.RowsLawful
-    tmem.fictionet_corelayerRowsSelf_RowsConnInst
+    tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
   tcp_owed_empty : tcp₀.owed_len = 0#usize
   tcp_owed_cap : ∀ places,
     tmem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref tcp₀.owed = ok places →
     tcp₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max
   tcp_reports_false : tcp₀.reports_owed = false
   tcp_deferred_zero : tcp₀.deferred_mask = 0#u8
-  tcp_count : tmem.fictionet_corelayerRowsSelf_RowsConnInst.count tcp₀.rows = ok tn
+  tcp_count : tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tcp₀.rows = ok tn
   tcp_closed : ∀ i row, i.val < tn.val →
-    tmem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp₀.rows i = ok (some row) →
+    tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp₀.rows i = ok (some row) →
     row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = fictionet_layer_tcp.seq.FAR
   udp_meta_lawful : Machines.Storage.SliceLawful
     umem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1704,7 +1704,7 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       tmem.coreconvertAsRefSelf_RunsSliceRunInst
       tmem.coreconvertAsMutSelf_RunsSliceRunInst)
     (tRows : Machines.Storage.RowsLawful
-      tmem.fictionet_corelayerRowsSelf_RowsConnInst)
+      tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (tOwed : Machines.Storage.SliceLawful
       tmem.coreconvertAsRefSelf_OwedSliceOwedInst
       tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -1738,7 +1738,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (tOwed : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_OwedSliceOwedInst tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow)
     (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
@@ -1780,7 +1780,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized := by
     rw [← ipBackUp_eq_pairBack]
     exact m₂
-  obtain ⟨Rel₃, start₃, m₃_raw⟩ :=
+  obtain ⟨Rel₃, start₃, m₃_raw, -⟩ :=
     TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged
       tmem tBuf tRuns tRows tOwed tcfg tarenas key tcp₀ hinit.tcp_new
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
@@ -1807,7 +1807,7 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (tOwed : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_OwedSliceOwedInst tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow)
     (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)

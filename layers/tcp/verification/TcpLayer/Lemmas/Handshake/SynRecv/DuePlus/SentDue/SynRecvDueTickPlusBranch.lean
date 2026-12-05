@@ -703,7 +703,7 @@ theorem synRecv_due_tick_plus_branch
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) slot = ok (some cur) at hreadC
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) slot = ok (some cur) at hreadC
         rw [hrowsB slot, ite_eq_left rfl] at hreadC
         exact (Option.some.inj (ok_inj hreadC)).symm
       subst cur

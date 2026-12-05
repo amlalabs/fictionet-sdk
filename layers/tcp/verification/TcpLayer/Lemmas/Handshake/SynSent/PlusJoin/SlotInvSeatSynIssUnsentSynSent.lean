@@ -525,15 +525,16 @@ structure SeatedUnsentBase
   owed_start_eq : baseSeated.owed_start = base.owed_start
   owed_len_eq : baseSeated.owed_len = base.owed_len
   key_eq : baseSeated.key = base.key
+  host_generation : baseSeated.generation = base.generation := by first | rfl | assumption
   turn_eq : baseSeated.turn = base.turn
   reports_owed_eq : baseSeated.reports_owed = base.reports_owed
   advice_owed_eq : baseSeated.advice_owed = base.advice_owed
   deferred_mask_eq : baseSeated.deferred_mask = base.deferred_mask
   deferred_at_eq : baseSeated.deferred_at = base.deferred_at
-  count_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count baseSeated.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows
-  other_eq : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row baseSeated.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j
+  count_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count baseSeated.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows
+  other_eq : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row baseSeated.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j
   state_eq : rowSeat.state = .SynSent
   max_iss : rowSeat.send.max = rowSeat.send.iss
   now_eq : rowSeat.now = row.now
@@ -636,11 +637,11 @@ theorem take_general_synSent_unsent_crossing
           rows := rows_final
           reports_owed := after.reports.pending || (row.reports.pending || s.reports_owed)
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some after) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some after) ∧
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, arrival0⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec

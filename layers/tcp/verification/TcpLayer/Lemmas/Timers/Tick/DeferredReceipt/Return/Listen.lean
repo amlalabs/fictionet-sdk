@@ -191,7 +191,7 @@ theorem deferred_return_listen_branch
     (hRows : RowsInv mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
@@ -399,10 +399,10 @@ theorem deferred_return_listen_branch
         deferred_mask := rfl, deferred_at := rfl,
         count := hcnt2.trans hup0.count,
         other := fun j hj => by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) j = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) j = _
           rw [hread2 j]; simp only [hj, ↓reduceIte]; exact hup0.other j hj
         at_row := by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) at_ = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) at_ = _
           rw [hread2 at_]; simp }
     have hslot' : SlotSome mem (raiseFlags R { s with rows := back2 (some row2) }) at_ row2 :=
       (slot_cases hup hslot at_ row2).2 (Or.inl ⟨rfl, rfl⟩)

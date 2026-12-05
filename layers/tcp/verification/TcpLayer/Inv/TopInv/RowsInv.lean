@@ -1323,21 +1323,18 @@ abbrev RowSlotWf
     (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWfWith laws config (LastIncMatched laws last l nm row) row
 
-/-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
+/-- The rows' clauses of group 1: per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
-offset, RTT / idle / shift / window bounds, generation monotonicity, 1-to-1 link
-to `HostReads` (`cs`), and 4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
-structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
+offset, RTT / idle / shift / window bounds, 1-to-1 link to `HostReads` (`cs`), and
+4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
+structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop where
-  count_ok : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧
+  count_ok : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
     config.connections.val ≤ n.val
-  gen_mono : ∀ i row g, SlotSome mem s i row →
-    tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
-    g.val ≤ row.generation.val
   cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
   live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
   live_no_close_report : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
@@ -1441,5 +1438,18 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
       TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
         ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
       ReopenSeatIss row
+
+/-- Group 1 (`rows`): the rows' clauses (`RowsBody`) and the host's: names
+below the host's generation. -/
+structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (l : List (CallsEv Msg)) : Prop extends RowsBody mem laws config key s cs l where
+  /-- Every name the host gave has a generation at most the host's, the
+  generation of the last name an OPEN gave: the next OPEN's name is new,
+  whatever row is seated in its place. -/
+  gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
+    g.val ≤ s.generation.val
 
 end TcpLayerTopInv

@@ -92,6 +92,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (d : Inc Msg) : Prop where
   -- The row and its record before the arrival.
   slot : SlotSome mem s at_ row
+  host_generation : s'.generation = s.generation := by first | rfl | assumption
   syn_recv : row.state = .SynReceived
   cs_nm : cs (slotRecordId at_ row) = init ++ [inc]
   match0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc
@@ -157,11 +158,11 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   advice_owed : s'.advice_owed = s.advice_owed
   deferred_mask : s'.deferred_mask = s.deferred_mask
   deferred_at : s'.deferred_at = s.deferred_at
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
-  at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
+  at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row')
   -- The row after.
   next_state : row'.state = .Listen ∨ row'.state = .TimeWait
   not_closed : row'.state ≠ .Closed

@@ -94,7 +94,7 @@ theorem prepare_mixed_quiet_reset_step
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
-    (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+    (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.incarnation.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
@@ -178,9 +178,9 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   cases ok_inj observedRead
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeRead⟩ := laws.rows.2.1 s.rows i row back mutable row
-  have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+  have sameRead (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [writeRead j]
     split
     · rename_i same
@@ -205,7 +205,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨found, tickBack, tickRead, tickMutable⟩ := laws.rows.1 written.rows i
   rw [sameRead i, read] at tickRead
   cases ok_inj tickRead
-  have tickWrite : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut clocked.rows i =
+  have tickWrite : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut clocked.rows i =
       ok (some row, tickBack) := by rwa [show clocked.rows = written.rows from sameRows]
   let bumped := if row.now.val < eff.val then eff else row.now
   let reports := { row.reports with close := conn.CloseReport.Normal, pending := true }
@@ -243,13 +243,13 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨tickCount, tickReadRow⟩ := laws.rows.2.1 clocked.rows i row tickBack tickWrite closed
   have tickSlot : SlotSome mem ticked i closed := by
     refine ⟨count, ?_, inside, ?_⟩
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (tickBack (some closed)) = ok count
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (tickBack (some closed)) = ok count
       rw [tickCount, show clocked.rows = written.rows from sameRows, sameCount, counted]
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (tickBack (some closed)) i = ok (some closed)
+    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (tickBack (some closed)) i = ok (some closed)
       rw [tickReadRow i]
       simp
   obtain ⟨actual, planBack, actualRead, planWrite⟩ := laws.rows.1 ticked.rows i
-  have readClosed : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i = ok (some closed) := by
+  have readClosed : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i = ok (some closed) := by
     obtain ⟨_, _, _, read⟩ := tickSlot
     exact read
   rw [readClosed] at actualRead
@@ -283,7 +283,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     case other =>
       intro j other
       refine (update.other j other).trans ?_
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (tickBack (some closed)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (tickBack (some closed)) j = _
       rw [tickReadRow j, ite_eq_right other, show clocked.rows = written.rows from sameRows]
       exact sameRead j
     all_goals simp [ticked, raiseFlags, clockedEq, written]
@@ -303,7 +303,7 @@ theorem prepare_quiet_and_time_wait_due
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
-    (readyRows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+    (readyRows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       ((TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
       (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
@@ -325,7 +325,7 @@ theorem prepare_quiet_and_time_wait_due
   let Ready (len : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
     len = none ∧ ∃ prior, TcpTopRel mem laws config key current (l ++ prior) h ∧
       r.At t prior ∧ OnTime r l prior t t ∧ effNow current now = effNow s now ∧
-      ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row) →
+      ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row current.rows i = ok (some row) →
         Allowed row
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok

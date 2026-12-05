@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,17 +48,17 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopRel mem laws config key s' l h := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
-      ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n := by
+      ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
     intro _
     obtain ⟨n, hn, -⟩ := hrows.count_ok
     exact ⟨n, hn⟩
   obtain ⟨t', hcd, hcnt', hiff⟩ := clear_deferred_spec mem laws.rows s hcnt
   refine ⟨cleared s t', hcd, ?_⟩
   set b := ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) with hbdef
-  have hcntEq : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count (cleared s t').rows = ok n →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n := by
+  have hcntEq : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (cleared s t').rows = ok n →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
     intro n hn
-    have hn' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n := hn
+    have hn' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n := hn
     rwa [hcnt'] at hn'
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
@@ -187,13 +188,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   · -- RowsInv
     obtain ⟨n0, hn0, hcfg⟩ := hrows.count_ok
     exact
+      (hrows.keep (fun i g hg => by
+          exact hg)
       { count_ok := ⟨n0, by
-            show mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n0
+            show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
             rw [hcnt', hn0], hcfg⟩
-        gen_mono := fun i row' g hs hg => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          rw [walkRow_generation]
-          exact hrows.gen_mono i row g hrow hg
         cold_mask_sound := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           exact walkRow_cold_mask_sound b row (hrows.cold_mask_sound i row hrow)
@@ -298,7 +297,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [walkRow_id]
           rw [heq] at hftw ⊢
-          exact hrows.reopen_saved_sync i row inc hrow hftw }
+          exact hrows.reopen_saved_sync i row inc hrow hftw })
   · -- NotBeforeInv
     exact
       { rto_floor := fun i row' inc ha hne => by

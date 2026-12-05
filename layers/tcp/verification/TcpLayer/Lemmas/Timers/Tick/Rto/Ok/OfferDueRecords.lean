@@ -204,7 +204,7 @@ the timeout cursor preserved. The refused SEND uses a different call. -/
 theorem timer_resend_cursor_of_write_chosen
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (prior : TimerResendCursor old) (sound : ColdMaskSound old)
     (planned : TcpLayerTopTimersBurstSent.PlanFacts old s.built.plan)
@@ -421,7 +421,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecords laws config key ticked cs l h (slotRecordId i r) s.clock := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
@@ -457,7 +457,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecords laws config key ticked cs l h (slotRecordId i r) s.clock :=
   offer_after_tick_records_cs rel reads rows notBefore dueBefore present wake ready
@@ -474,7 +474,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (wake : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
@@ -486,7 +486,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
       TickRowRecords laws config key ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
@@ -495,9 +495,9 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
   obtain ⟨count, counted, inside, selected⟩ := present
-  have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+  have sameRead (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [writeReads j]
     split
     · rename_i same; simpa only [same] using selected.symm
@@ -552,7 +552,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (wake : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
@@ -564,7 +564,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
       TickRowRecords laws config key ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
@@ -577,10 +577,10 @@ theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
     {i count : Usize} {r : conn.Conn Bf Rn}
     (inv : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i r)
     (present : SlotSome mem s i r)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock) :
     ∃ next row back closed after, i + 1#usize = ok next ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) ∧
       output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row ∧
@@ -610,7 +610,7 @@ theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (inputs : TickRecordInputs laws config key cs i r s.clock)
     (deferred : TickDeferredReceipt laws config key) :
@@ -634,7 +634,7 @@ theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r)
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (last : cs (slotRecordId i r) = init ++ [inc])
     (branch : TickRtoBackoff r s.clock)
     (range : TimerResentRange r inc)
@@ -657,7 +657,7 @@ def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
   ∃ after es cs',
     Tcp.tick_loop mem s s.clock count i = ok after ∧
     after.clock = s.clock ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count after.rows = ok count ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows = ok count ∧
     TcpTopRel mem laws config key after (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At s.clock.val es ∧
     (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧

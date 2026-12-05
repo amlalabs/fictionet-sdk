@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: the implementation-local setting step -/
 
@@ -63,14 +64,15 @@ theorem step_local_setting_bump_plus
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
       s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = eff)
-    (hcnt_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrow_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+    (hcnt_eq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = nm.row then ok (some { row with now := i_now })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hwf : TcpLayerTopHandshakeStatusSet.SettingWf { row with now := i_now } { row with now := i_now } setting)
     (hnow_ge : row.now.val ≤ i_now.val) (hnow_le : i_now.val ≤ eff.val)
-    (hask : tcpSettingAsk setting = .setLocal) :
+    (hask : tcpSettingAsk setting = .setLocal)
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -84,7 +86,7 @@ theorem step_local_setting_bump_plus
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeStatusSet.step_local_setting
     now eff nm setting data row { row with now := i_now } H.toRel heff hslot hgen hne_cl
     hfields hcnt_eq hrow_eq hwf hnow_ge hnow_le hask
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩ hhost_gen
   refine ⟨?_, hAt, hOT⟩
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_rep, hf_adv, hf_dm, hf_da, hf_clk⟩ := hfields
@@ -92,7 +94,7 @@ theorem step_local_setting_bump_plus
   have hstep : TcpLayerTopCloseFrame.Step mem s s' :=
     { key := hf_k, owed := hf_o, owed_len := hf_ol, owed_start := hf_os, turn := hf_t,
       deferred_mask := hf_dm, deferred_at := hf_da, reports_owed := hf_rep, advice_owed := hf_adv,
-      clock_le := hclk_le, count := hcnt_eq,
+      generation := hhost_gen, clock_le := hclk_le, count := hcnt_eq,
       back := fun j r' hr' => by
         rw [hrow_eq j] at hr'
         by_cases hj : j = nm.row
@@ -167,11 +169,10 @@ theorem step_local_setting_bump_plus
     hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
   · rw [hsame]; exact hR
   · refine
-      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
-        gen_mono := fun j r' g hs hnm => by
+      (hRows.keep (fun j g hnm => by
           rw [hsame] at hnm
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs
-          exact hRows.gen_mono j r0 g hs0 hnm
+          exact hnm)
+      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
         cold_mask_sound := fun j r' hs => by
           obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.cold_mask_sound j r0 hs0
         live_no_reset := fun j r' hs => by
@@ -221,7 +222,7 @@ theorem step_local_setting_bump_plus
         reopen_saved_sync := fun j r' inc ha hftw => by
           obtain ⟨r0, x, rfl, hx, ha0⟩ := hact_back j r' inc ha
           obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j r0 inc ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx, by reopen_seat hbodySeat⟩ }
+          exact ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx, by reopen_seat hbodySeat⟩ })
   · exact
       { rto_floor := fun j r' inc ha hne => by
           obtain ⟨r0, x, rfl, hx, ha0⟩ := hact_back j r' inc ha

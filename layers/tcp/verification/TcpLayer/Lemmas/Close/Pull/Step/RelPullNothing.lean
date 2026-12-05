@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Reports
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,7 +64,7 @@ continuation (which will plug in `CallsEv.upperRefusal` as soon as it lands).
 
 theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {j : Usize} {o : Option (conn.Conn Bf Rn)}
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) :
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o) :
     skim o = o := by
   cases o with
   | none => rfl
@@ -79,8 +80,8 @@ theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
 theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {t' : Rw} {lo hi : Nat}
     (hsk : Skimmed mem s.rows t' lo hi) (j : Usize) :
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   by_cases hrange : lo ≤ j.val ∧ j.val < hi
   · obtain ⟨o, hrow, -, hrow'⟩ := (hsk.2 j).1 hrange.1 hrange.2
     rw [hrow', hrow, skim_eq_self hrel hrow]
@@ -210,7 +211,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hrel : TcpTopRel mem laws config key s l h)
     {now1 : U64} {t' : Rw} {count : Usize}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hsk : Skimmed mem s.rows t' 0 count.val)
     (tEv : Nat) (htEv : tEv = now1.val)
     (hlt : (tcpHostForm config.receive_bytes key).latest l ≤ tEv) :
@@ -218,8 +219,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       (l ++ [.clockTick tEv]) h := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
   let l' : List (CallsEv Msg) := l ++ [.clockTick tEv]
-  have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := skimmed_rows_eq hrel hsk
+  have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := skimmed_rows_eq hrel hsk
   have hslotIff : ∀ j r, SlotSome mem s' j r ↔ SlotSome mem s j r := by
     intro j r
     constructor
@@ -330,11 +331,12 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               exact ⟨i, r, (hslotIff i r).mp hsl, hid, hin⟩⟩ }
   · rw [hh]; exact hreads
   · refine
+      (hrows.keep (fun i g hnm => by
+          rw [hh] at hnm
+          exact hnm)
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hrows.count_ok
           exact ⟨n, hsk.1.trans hn, hle⟩
-        gen_mono := fun i r g hsl hnm => by
-          rw [hh] at hnm; exact hrows.gen_mono i r g ((hslotIff i r).mp hsl) hnm
         cold_mask_sound := fun i r hsl =>
           hrows.cold_mask_sound i r ((hslotIff i r).mp hsl)
         live_no_reset := fun i r hsl hst =>
@@ -377,7 +379,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.unique_tcb i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
           hrows.unique_listen i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
-        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hactIff i r inc).mp ha) }
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hactIff i r inc).mp ha) })
   · refine
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hactIff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hactIff i r inc).mp ha)

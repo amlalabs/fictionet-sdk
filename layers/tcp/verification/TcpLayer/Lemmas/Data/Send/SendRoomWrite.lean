@@ -139,20 +139,20 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ o back, stream.Tcp.named_mut mem s nm = ok (o, back) ∧
       (o = none → ∀ x, ∃ rows', back x = { s with rows := rows' } ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows' =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-        ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      (∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+        ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      (∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r.state ≠ .Closed → r.generation = nm.generation → o = some r) ∧
       (∀ r, o = some r →
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
         ∀ c, ∃ rows', back (some c) = { s with rows := rows' } ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows' =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-          ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+          ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
             if j = nm.row then ok (some c) else
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨o, rback, hrow, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>
@@ -167,14 +167,14 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       fun r hr => (by rw [hrow] at hr; cases ok_inj hr), fun r h => (by cases h)⟩
   | some row =>
     have hl := laws.rows.2.1 s.rows nm.row row rback hmut
-    have hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (rback (some row)) j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+    have hsame : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (rback (some row)) j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
       intro j
       rw [(hl row).2 j]
       split
       · next h => rw [h, hrow]
       · rfl
-    have hrow' : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    have hrow' : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := fun r hr => by rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
     by_cases hlive : row.incarnation.state ≠ .Closed ∧ row.generation = nm.generation
     · obtain ⟨hcl, hg⟩ := hlive
@@ -217,12 +217,12 @@ the rows of `s` up to `SendHeld`; and on a live named row with room for `d`, cou
 the octets written makes the send ring hold the octets it held then `d`. -/
 theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) (d : Slice U8)
-    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer) :
     ∃ room back, stream.Tcp.send_room mem s nm = ok (room, back) ∧
       ∃ rows₁, roomWritten back room d = { s with rows := rows₁ } ∧
         RowsHeld mem laws s rows₁ ∧
-        ∀ r₁, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows₁ nm.row = ok (some r₁) →
+        ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows₁ nm.row = ok (some r₁) →
           r₁.state ≠ .Closed → r₁.generation = nm.generation →
           d.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length -
             r₁.send_buffer.len.val →
@@ -259,7 +259,7 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
       rw [← hR']; rcases o1 with _ | ⟨a, b⟩ <;> exact hbk _
     have hheld : SendHeld (bufLaw laws) row { row with send_buffer := R' } :=
       ⟨R'.storage, by rw [heq], hlen', hbyte⟩
-    have hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' nm.row =
+    have hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' nm.row =
         ok (some { row with send_buffer := R' }) := by rw [hr nm.row]; simp
     refine ⟨o1, back, hres, rows', hrw.trans hb, ⟨hc, fun i r₁ h => ?_, fun i r h => ?_⟩, ?_⟩
     · by_cases hi : i = nm.row

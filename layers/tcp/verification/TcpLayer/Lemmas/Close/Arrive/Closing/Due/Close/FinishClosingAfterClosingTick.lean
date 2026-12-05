@@ -230,7 +230,7 @@ theorem closing_public_take_general
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩ rel
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem same net _ _ find
@@ -515,7 +515,7 @@ theorem finish_closing_after_closing_tick
         by_contra none
         simp only [not_or, not_not] at none
         exact ignore (.inr ⟨noRst, none.1, none.2⟩)
-      have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index =
+      have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
           ok (some listener) := by
         obtain ⟨_, _, _, read⟩ := slot
         exact read

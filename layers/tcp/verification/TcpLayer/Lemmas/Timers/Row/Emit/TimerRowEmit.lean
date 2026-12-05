@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Generation.Emit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,10 +108,10 @@ structure RowEmitInputs
       DueInv mem laws s' cs l →
       SlotSome mem s' at_ row →
       SlotSome mem s'' at_ row' →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows →
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows →
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) →
       s''.clock = s'.clock →
       s''.reports_owed = s'.reports_owed →
       s''.advice_owed = s'.advice_owed →
@@ -372,6 +373,7 @@ theorem timer_row_emit
       count := hcnt_eq
       other := hother_eq
       generation_eq := hcore.generation_eq
+      host_generation := TcpLayerGeneration.write_chosen_generation hemit
       cs_nm := hcs_nm
       cs'_nm := by simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, extendMany_eq_appendOwn, inc2]
       cs'_other := fun n hn => by simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, hn]

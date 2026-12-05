@@ -129,10 +129,10 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (hmsg : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (hback_of : ∀ r_new : conn.Conn Bf Rn,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count (row_mut_back (some r_new)) =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (row_mut_back (some r_new)) j =
-        if j = at_ then ok (some r_new) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some r_new)) =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some r_new)) j =
+        if j = at_ then ok (some r_new) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (mtu : U32) (qtl qihl : U16) (pos : U64)
     (hlift : seq.lift_seq row.send.una qseq = ok pos)
     (huna_le : row.send.una ≤ pos) (hpos_lt : pos < row.send.max)
@@ -1035,8 +1035,25 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
         (l ++ [.clockTick t]) (reductionTailBatch reported current) t
         at_ row row1 init incPath next := by
-      refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
-        rfl, rfl, rfl, rfl, matchedPath, ?_, ?_, ?_⟩
+      refine
+        { slot := selectedPath
+          generation_eq := generation
+          host_generation := by
+            rw [TcpLayerStepClock.stepped_generation]; dsimp only [final]; split <;> rfl
+          cs_nm := selected
+          start_eq := rfl
+          pair_eq := rfl
+          carried_eq := rfl
+          agreed_eq := rfl
+          match0 := matchedPath
+          at_row := ?_
+          count := ?_
+          other := ?_
+          cs'_nm := ?_
+          cs'_other := ?_
+          quiet := ?_
+          clk_le := ?_
+          reports_owed := ?_ }
       · rw [finalRows, (hback_of row1).2 at_]
         simp
       · rw [finalRows, clockRows, (hback_of row1).1]

@@ -107,7 +107,7 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   find0 : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port
     decoded.fields.destination_port = ok (some at_)
   tick : Tcp.tick_row_for_take mem { s0 with clock := eff } at_ eff = ok (false, s2)
-  mut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ =
+  mut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
     ok (some { row with now := eff }, back2)
   -- `s2` is `s` with the clock at `eff` and the row's clock moved.
   owed : s2.owed = s.owed
@@ -119,18 +119,19 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   advice_owed : s2.advice_owed = s.advice_owed
   deferred_mask : s2.deferred_mask = s.deferred_mask
   deferred_at : s2.deferred_at = s.deferred_at
+  generation : s2.generation = s.generation
   clock2 : s2.clock = eff
-  count2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  at2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ =
+  count2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  at2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
     ok (some { row with now := eff })
-  other2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
-  back_count : ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some c)) =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  back_at : ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some c)) at_ = ok (some c)
-  back_other : ∀ c j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some c)) j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  other2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
+  back_count : ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some c)) =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  back_at : ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some c)) at_ = ok (some c)
+  back_other : ∀ c j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some c)) j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
   -- The segment as the row reads it.
   dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
   seg_of : arrive.seg_of decoded (Slice.len bytes) = ok sg

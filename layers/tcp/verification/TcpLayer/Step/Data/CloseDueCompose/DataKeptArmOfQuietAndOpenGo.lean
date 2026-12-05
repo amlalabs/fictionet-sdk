@@ -184,9 +184,9 @@ theorem dataKeptArm_of_quiet_and_open_go
   obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
   have hclk1 : after1.clock = effNow base now := frame.clock.trans (by rw [hstepped])
   obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped base now).rows at_ row backC hmutC cT
-  have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT) := by
+  have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT) := by
     rw [hafter]
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) at_ = ok (some cT)
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some cT)) at_ = ok (some cT)
     rw [hrdC]; simp
   obtain ⟨o1, back1, hread1, hmut1⟩ := laws.rows.1 after1.rows at_
   rw [hrow1] at hread1; obtain rfl := TcpLayerScoreboard.ok_inj hread1

@@ -53,7 +53,7 @@ admission, for a row outside SYN-SENT. -/
 theorem opening_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (notSynSent : row.incarnation.state ≠ .SynSent) :
     Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
@@ -141,7 +141,7 @@ timestamp overhead the incoming SYN would negotiate. -/
 theorem listen_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (listening : row.incarnation.state = .Listen) :
     Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
@@ -158,7 +158,7 @@ theorem listen_syn_would_owe_reset_decoded
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)
     (sg : arrive.Seg) (offer : Bool)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (listening : row.incarnation.state = .Listen) (offerRead : row.settings.offer_timestamps = offer)
     (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
     (hrep : TcpSegmentRfc.Rep d.options wire.options)

@@ -108,7 +108,7 @@ theorem take_with_ce_due_to_general_received
       dsimp only
       obtain ⟨o, back, ho, hmut⟩ := (laws.rows).1 sClk.rows i
       obtain ⟨_, _, _, hrow⟩ := hslot
-      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (some row) := hrow
+      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (some row) := hrow
       rw [hrow1] at ho; obtain rfl := ok_inj ho
       rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
       have hwire : ∃ w, seq.wire row.recv.next = ok w := by unfold seq.wire; simp [lift]

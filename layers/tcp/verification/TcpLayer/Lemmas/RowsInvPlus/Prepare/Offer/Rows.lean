@@ -72,7 +72,7 @@ theorem offer_tail_records_plus
     (rows : RowsInvPlus mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
     (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
@@ -110,7 +110,7 @@ theorem offer_tail_records_plus
         ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
       have nextSlot : SlotSome mem (stepped s now) i row := by
         unfold SlotSome; rw [sameRows]; exact slot
-      have nextMut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (stepped s now).rows i =
+      have nextMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (stepped s now).rows i =
           ok (some row, back) := by rwa [sameRows]
       have clockSettled : effNow (stepped s now) now = (stepped s now).clock :=
     TcpLayerStepClock.effNow_of_le _ now (by rw [nextClock, effNow_val]; exact Nat.le_max_left _ _)
@@ -120,8 +120,8 @@ theorem offer_tail_records_plus
           clockSettled.symm owes noReset hSynFalse hp hPos (by rwa [hEffStep])
       let s2 : Tcp M Bf Rn Rw Ow := { stepped s now with rows := back (some restarted) }
       obtain ⟨sameCountR, readBackR⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut restarted
-      have hRead2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some restarted) := by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) i = _
+      have hRead2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some restarted) := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) i = _
         rw [readBackR]; simp
       obtain ⟨cntN, hCntN, hLtN, _⟩ := nextSlot
       have hSlot2 : SlotSome mem s2 i restarted :=
@@ -157,13 +157,13 @@ theorem offer_tail_records_plus
           refine ⟨?_, ?_, fun j => ?_⟩
           · rw [hEff2]; unfold s2 stepped; split <;> rfl
           · rw [sameCount1, sameCount2, sameCountR, sameRows]
-          · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some selected2)) j =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some selected2)) j
+          · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some selected2)) j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some selected2)) j
             rw [readBack1, readBack2]
             by_cases hj : j = i
             · simp [hj]
             · simp only [hj, ↓reduceIte]
-              change _ = mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) j
+              change _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) j
               rw [readBackR]; simp only [hj, ↓reduceIte, sameRows]
         have hEventsAt : r.At (r.clock l now) (es ++ esIdle ++ events2) := by
           intro e hmem t ht
@@ -283,10 +283,10 @@ theorem offer_row_records_plus
       obtain ⟨sameCnt1, readBack1⟩ := laws.rows.2.1 s.rows i row back mutable row
       have hObs1 : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := by
         refine ⟨rfl, sameCnt1, fun j => ?_⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
         rw [readBack1]; split <;> [rename_i same; rfl]
         rw [same, read]
-      have hRead1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows i = ok (some row) :=
+      have hRead1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows i = ok (some row) :=
         (hObs1.2.2 i).trans read
       obtain ⟨rel1, rows1, nb1, due1⟩ :=
         TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus
@@ -307,10 +307,10 @@ theorem offer_row_records_plus
       obtain ⟨sameCnt2, readBack2⟩ := laws.rows.2.1 written.rows i row back1 mut1 row
       have hObs2 : TcpLayerTopDataGeneralDefs.TcpObsEq mem { written with rows := back1 (some row) } written := by
         refine ⟨rfl, sameCnt2, fun j => ?_⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row)) j = _
         rw [readBack2]; split <;> [rename_i same; rfl]
         rw [same, hRead1]
-      have hRead2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row)) i = ok (some row) :=
+      have hRead2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row)) i = ok (some row) :=
         (hObs2.2.2 i).trans hRead1
       obtain ⟨_, back2, act2, mut2⟩ := laws.rows.1 (back1 (some row)) i
       rw [hRead2] at act2; obtain rfl := ok_inj act2
@@ -365,7 +365,7 @@ theorem offer_row_records_at_prior_plus
     (currPlus : TcpTopInvPlus mem laws config key current (l ++ prior) h)
     (priorAt : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) prior)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row current.rows i = ok (some row))
     (dueOffer : DueOfferReceiptPlus mem laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
     (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}

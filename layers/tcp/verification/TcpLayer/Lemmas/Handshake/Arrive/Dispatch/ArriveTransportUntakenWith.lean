@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -212,8 +213,8 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
-  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
+  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -278,6 +279,8 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
       (by rw [ho0, hol0]; exact hlt_cap)
       ends rep 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
+  have hs2_gen : s2.generation = s.generation :=
+    (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Closed, s2) := by
@@ -406,7 +409,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hs2_rows]; exact hcnt0,
-       fun j => by rw [hs2_rows]; exact hrow0_eq j⟩
+       fun j => by rw [hs2_rows]; exact hrow0_eq j, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
@@ -534,8 +537,8 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
-  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
+  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -552,9 +555,9 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   -- `s0` has the same `find_for = some at_` and `row` at `at_`
   obtain ⟨cs_w, hreads_w, hrows_w, hnb_w, -⟩ := hRel.witness
   obtain ⟨n_cnt, hcnt, -⟩ := hrows_w.count_ok
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
-  have hrow0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row) := by
+  have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row) := by
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
     obtain ⟨res, hres, hsome, hnone⟩ := find_for_spec laws.rows s n_cnt hcnt net
@@ -614,10 +617,10 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     exact ok_inj (ho_mut2.symm.trans h1)
   subst ho_mut2_eq
   obtain ⟨hcnt_b2, hrow_b2⟩ := laws.rows.2.1 s0_ticked.rows at_ row1 back2 hmut2 row1
-  have hcnt_b : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some row1)) =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows := hcnt_b2.trans hcnt_b1
-  have hrow_b : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row1)) j =
-      if j = at_ then ok (some row1) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j := fun j => by
+  have hcnt_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some row1)) =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows := hcnt_b2.trans hcnt_b1
+  have hrow_b : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row1)) j =
+      if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j := fun j => by
     rw [hrow_b2 j]; by_cases hja : j = at_
     · simp [hja]
     · simp only [hja, ↓reduceIte]; dsimp only [s0_ticked]; rw [hrow_b1 j]; simp [hja]
@@ -628,18 +631,19 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       s_a.reports_owed = s_b.reports_owed → s_a.advice_owed = s_b.advice_owed →
       s_a.deferred_mask = s_b.deferred_mask → s_a.deferred_at = s_b.deferred_at →
       s_a.clock = eff → s_b.clock = eff →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_b.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows j) →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows at_ = ok (some row1) →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows at_ = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_a.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_b.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some row1) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row) →
+      s_a.generation = s_b.generation →
       TcpTopRel mem laws config key s_b l' h' →
       TcpTopRel mem laws config key s_a l' h' :=
-    fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b hR =>
-      replace_listen_row_now_rel at_ eff row hlis
+    fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b h_g hR =>
+      replace_listen_row_now_rel (hs'_gen := h_g) at_ eff row hlis
         h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b hR
   -- `Arriving` & `Dispatch = .listen w`
   let arr : HostForm.Arriving :=
@@ -807,7 +811,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
           (by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
     have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
       unfold Tcp.row_would_owe_reset
-      have hrow_t : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ = ok (some row1) := by
+      have hrow_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
         dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
       rw [hrow_t, bind_ok]; dsimp only
       obtain ⟨br, hbr, hbr_t, hbr_f⟩ := has_ok sg.flags arrive.RST
@@ -830,7 +834,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         | true => exfalso; have := hack_iff.mp (by simp [hba_t.mp rfl]); rw [ha] at this; cases this
     have opening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
         ok false := by
-      have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ =
+      have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ =
           ok (some row1) := by
         dsimp only [s0_ticked]
         rw [hrow_b1 at_]
@@ -874,7 +878,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     have hRel2 := hrel_replace_row1 s2 s1 _ _ ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       (hcnt_b.trans hcnt0) rfl
       (fun j hne => by dsimp only [s2, s1]; rw [hrow_b j]; simp [hne, hne.symm, hrow0_eq j])
-      (by dsimp only [s2]; rw [hrow_b at_]; simp) hrow_at hRel1
+      (by dsimp only [s2]; rw [hrow_b at_]; simp) hrow_at hgen0 hRel1
     exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he], hRel2, hAt, hOT,
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   cases hrst : seg.header.flags.rst with
@@ -914,6 +918,8 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
           (by rw [ho0, hol0]; exact hlt_cap)
           ends (.Reset sg.ack) 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
       have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
+      have hs2_gen : s2.generation = s.generation :=
+        (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
       obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
         hs2_some (by simp)
       have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
@@ -981,7 +987,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       have hRel2 := hrel_replace_row1 s2 s2_base _ _ rfl rfl rfl rfl rfl rfl rfl rfl rfl hs2_clk hs2_clk
         (by rw [hs2_rows]; exact hcnt_b.trans hcnt0) rfl
         (fun j hne => by dsimp only [s2_base]; rw [hs2_rows, hrow_b j]; simp [hne, hne.symm, hrow0_eq j])
-        (by rw [hs2_rows, hrow_b at_]; simp) hrow_at hRel_base
+        (by rw [hs2_rows, hrow_b at_]; simp) hrow_at rfl hRel_base
       exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[ev], hRel2, hAt, hOT,
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
@@ -1042,12 +1048,12 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
     decoded.fields.source_port decoded.fields.destination_port
   rw [hfind] at hres1; obtain rfl := ok_inj hres1
   obtain ⟨row, hslot, hmatch⟩ := hsome1 at_ rfl
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   rcases hmatch with hconn | ⟨hlis_m, hnoc⟩
   · have hf := (hrows.slot_wf at_ row hslot).connected hconn.1
     obtain ⟨inc, hlast, hrm, -⟩ := slot_tcb_inc hrows hslot hconn.1
-    have huna_ok : ∀ r', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r') →
+    have huna_ok : ∀ r', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r') →
         r'.send.una.val < 2 ^ 62 := fun r' hr' => by
       rw [hrow_at] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
@@ -1174,10 +1180,10 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
-  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
+  dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0
   have heq0_full : TcpRowsEquiv mem s0 s1 :=
-    ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩
+    ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by

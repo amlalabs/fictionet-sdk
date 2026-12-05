@@ -185,12 +185,12 @@ theorem arrive_toListen_restore_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (restoredRow { row with now := n' } sv mask)))
     (hnoProbe : sv.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
@@ -209,7 +209,8 @@ theorem arrive_toListen_restore_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hnew : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
       TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) (restoredRow { row with now := n' } sv mask)
-        (resumedNext prev inc)) :
+        (resumedNext prev inc))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m

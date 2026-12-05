@@ -365,12 +365,12 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
   simp [hp', hm, lift]
 
 theorem deferred_chosen_row
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c armed : conn.Conn Bf Rn) (n : Usize)
     (hp : s.prepared = Prepared.Row at_)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hlt : at_.val < n.val)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
     (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built.plan (effNow s now) = ok armed) :
@@ -379,11 +379,11 @@ theorem deferred_chosen_row
                rows := t', turn := turn', prepared := Prepared.Nothing,
                deferred_mask := s.deferred_mask ||| DEFERRED_ROWS,
                deferred_at := effNow s now } ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n ∧
       turn'.val < n.val ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
         if j = at_ then ok (some (deferRow armed))
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by
     unfold stepped; split <;> exact hp
@@ -414,7 +414,7 @@ theorem deferred_chosen_row
 every row from `FAR`. -/
 theorem earliest_spec (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (howed : s.owed_len = 0#usize) (hdef : s.deferred_mask = 0#u8)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     Tcp.earliest mem s = TcpLayerHostWalks.walk mem s n seq.FAR 0#usize := by
   unfold Tcp.earliest TcpLayerHostWalks.walk
   simp only [howed, hdef, hcnt, lift, bind_ok]

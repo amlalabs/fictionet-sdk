@@ -85,9 +85,6 @@ with `es` the reaction entries (`ReactEntry`).
   SND.MAX whenever the log has an earliest outstanding octet; with
   `close_go_snd_sync` this is `close_go_unacked_una_lt`, the SND.UNA < SND.MAX
   half of `ProcRowOk.unacked_rto_armed`.
-* `gen_mono_proc`: `ProcRowOk.gen_mono` of a row whose generation is the old
-  row's, after the arrival's host event and its reaction's, all of the old
-  row's record; `close_go_gen_mono` for `c'`.
 -/
 
 private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : s < 4294967296) :
@@ -422,35 +419,6 @@ theorem una_lt_max_of_earliest {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
 
 #print axioms una_lt_max_of_earliest
 
-/-- `ProcRowOk.gen_mono` after an arrival on slot `at_`: the call log grows by
-the arrival's host event and its reaction's, all of the old row's record, and
-the row keeps its generation. -/
-theorem gen_mono_proc {l rest : List (CallsEv Msg)} {at_ : Usize} {c c' : conn.Conn Bf Rn}
-    {p : Lookup.Pair Address} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hold : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l) →
-      g.val ≤ c.generation.val)
-    (hgen : c'.generation = c.generation)
-    (hrest : toHostLog rest =
-      es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e)) :
-    ∀ g, tcpNameId { row := at_, generation := g } ∈
-        names (toHostLog (l ++ procEv (slotRecordId at_ c) p x m :: rest)) →
-      g.val ≤ c'.generation.val := by
-  intro g hg
-  rw [hgen]
-  rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
-  rcases hg with hg | hg
-  · exact hold g hg
-  · have heq : tcpNameId { row := at_, generation := g } = slotRecordId at_ c := by
-      simp only [toHostLog, procEv, names, List.mem_cons] at hg
-      rcases hg with hg | hg
-      · exact hg
-      · rw [hrest] at hg
-        exact TcpLayerTopDataGeneralGoAdvRow.names_react _ es _ hg
-    have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-    simp only at hg'
-    rw [hg']
-
-#print axioms gen_mono_proc
 
 end Log
 end TcpLayerTopCloseArriveClosingGoFields

@@ -116,7 +116,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hRows : RowsInvPlus mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

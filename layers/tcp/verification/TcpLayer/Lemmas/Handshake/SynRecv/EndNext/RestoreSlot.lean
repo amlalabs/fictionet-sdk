@@ -475,12 +475,12 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
     (hda : s'.deferred_at = s.deferred_at)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (restoredRow { row with now := n' } sv mask)))
     (hnoProbe : sv.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
@@ -488,7 +488,8 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
     (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val)
     (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val)
     (hlive : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at (restoredRow { row with now := n' } sv mask)) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at (restoredRow { row with now := n' } sv mask))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (restoredRow { row with now := n' } sv mask) (pre ++ [prev])
       inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def

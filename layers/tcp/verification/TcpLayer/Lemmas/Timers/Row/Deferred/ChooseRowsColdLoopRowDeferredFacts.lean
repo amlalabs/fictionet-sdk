@@ -74,29 +74,29 @@ theorem effNow_self_of_clock_eq
   omega
 
 private theorem clear_deferred_fields_local
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hcd : Tcp.clear_deferred mem s = ok s1) :
     s1.clock = s.clock ∧
     s1.owed_len = s.owed_len ∧
     s1.deferred_mask = 0#u8 ∧
     s1.deferred_at = seq.FAR ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
   obtain ⟨t', ht', hc', _⟩ := clear_deferred_spec mem hRows s (fun _ => ⟨n, hcnt⟩)
   rw [ht'] at hcd
   obtain rfl := ok_inj hcd
   exact ⟨rfl, rfl, rfl, rfl, hc'.trans hcnt⟩
 
 theorem maybe_clear_deferred_fields_local
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff ∧ s1.deferred_mask = s.deferred_mask) ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
   unfold Tcp.maybe_clear_deferred at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
@@ -282,10 +282,10 @@ private theorem plan_row_result_live {B E : Type}
         exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
 
 private theorem offer_after_tick_self1_local
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hself1 : (if relisten then do
         let (_, self2) ← Tcp.settle_listen mem
           { s with rows := back (some row1), reports_owed := b, advice_owed := b1, clock := eff } at_
@@ -294,13 +294,13 @@ private theorem offer_after_tick_self1_local
       = ok self1) :
     self1.clock = eff ∧ self1.owed_len = s.owed_len ∧ self1.deferred_mask = s.deferred_mask ∧
     self1.deferred_at = s.deferred_at ∧ self1.turn = s.turn ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-    ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows at_ = ok (some r) := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some r) := by
   obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut row1
-  have hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ =
+  have hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ =
       ok (some row1) := by rw [hread1 at_]; simp
   split at hself1
   · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
@@ -310,14 +310,14 @@ private theorem offer_after_tick_self1_local
     rw [hs2]
     refine ⟨rfl, rfl, rfl, rfl, rfl, by rw [hc2]; exact hc1, fun j hj => ?_, ?_⟩
     · rw [hrest2 j hj]
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
       rw [hread1 j]; simp [hj]
     · rcases hat2 with hsame | ⟨r0, r1, _, _, hr1⟩
       · exact ⟨row1, by rw [hsame]; exact hat⟩
       · exact ⟨r1, hr1⟩
   · obtain rfl := ok_inj hself1
     refine ⟨rfl, rfl, rfl, rfl, rfl, hc1, fun j hj => ?_, row1, hat⟩
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
 
 private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
@@ -333,17 +333,17 @@ private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
   else ok (built, row, flags)
 
 private theorem offerTail_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         s1.clock = effNow s now ∧
         s1.deferred_mask = s.deferred_mask ∧
         s1.deferred_at = s.deferred_at ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold offerTail at h
@@ -407,7 +407,7 @@ private theorem offerTail_row_deferred_facts
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back hmut selected
         refine Or.inr ⟨rfl, rfl, rfl, rfl, selected, ?_, hsel.2.1, hsel.1, hsel.2.2⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some selected)) at_ = ok (some selected)
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some selected)) at_ = ok (some selected)
         rw [hread1 at_]; simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -415,17 +415,17 @@ private theorem offerTail_row_deferred_facts
       exact Or.inl (h4 len rfl)
 
 private theorem offer_after_tick_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
     (heff : eff = effNow s now)
-    (hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
+    (hpres : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r))
     (h : Tcp.offer_after_tick mem s at_ (TcpLayerStepClock.clockAt now) eff = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         s1.clock = effNow s now ∧
         s1.deferred_mask = s.deferred_mask ∧
         s1.deferred_at = s.deferred_at ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold Tcp.offer_after_tick at h
@@ -456,7 +456,7 @@ private theorem offer_after_tick_row_deferred_facts
     exact Or.inr ⟨hprep, hclk2, hdm2.trans hdm1, hda2.trans hda1, c, hc, hlive, hnow, hseat⟩
 
 private theorem offer_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
@@ -464,7 +464,7 @@ private theorem offer_row_deferred_facts
         s1.clock = effNow s now ∧
         s1.deferred_mask = s.deferred_mask ∧
         s1.deferred_at = s.deferred_at ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
   unfold Tcp.offer at h
@@ -486,7 +486,7 @@ private theorem offer_row_deferred_facts
       by_cases hle : row.timers.wake <= eff
       · simp only [hle, ↓reduceIte] at h
         obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-        have hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+        have hpres : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
             (back0 (some row)) at_ = ok (some r) := ⟨row, by rw [hread0 at_]; simp⟩
         exact offer_after_tick_row_deferred_facts mem hRows
           { s with rows := back0 (some row) } s1 at_ now eff len heff_eq hpres h
@@ -496,7 +496,7 @@ private theorem offer_row_deferred_facts
       exact offerTail_row_deferred_facts mem hRows s s1 at_ now len row back0 hmut0 h
 
 theorem choose_rows_cold_loop_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
@@ -507,7 +507,7 @@ theorem choose_rows_cold_loop_row_deferred_facts
         s1.clock = effNow s now ∧
         s1.deferred_mask = s.deferred_mask ∧
         s1.deferred_at = s.deferred_at ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   intro fuel
@@ -564,7 +564,7 @@ theorem choose_rows_cold_loop_row_deferred_facts
       rw [← hnone] at ho; cases ho
 
 theorem choose_len_loop0_row_deferred_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
@@ -575,7 +575,7 @@ theorem choose_len_loop0_row_deferred_facts
         s1.clock = effNow s now ∧
         s1.deferred_mask = s.deferred_mask ∧
         s1.deferred_at = s.deferred_at ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   intro fuel

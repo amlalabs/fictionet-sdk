@@ -75,7 +75,7 @@ theorem finish_timeWait_full_reset_queue
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s i row) (state : row.state = .TimeWait)
     (same : SameRows mem rows s.rows)
-    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows i = ok (some row, back))
+    (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows i = ok (some row, back))
     (notDue : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
@@ -109,7 +109,7 @@ theorem finish_timeWait_full_reset_queue
     (by simp [event, CallsEv.below, tookBelow]) (by simp [event, CallsEv.above, tookAbove])
     (by simp [event, CallsEv.up, ups]) (by simp [event, CallsEv.down, downs]) hR hRows hNb hDue
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem started { s with clock := eff } :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
   obtain ⟨startRel, startRows, startNb, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv_with eqStart clockRel rows1 nb1 due1
   have rowLe : row.now.val ≤ eff.val := by
@@ -249,7 +249,7 @@ theorem arrive_phase3_timeWait_reset_full
   have invariants := hRows
   have notBefore := hNb
   have four : HasFourTuple row.state := by rw [timeWait]; trivial
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   obtain ⟨inc, last, matched, _⟩ := ((invariants.slot_wf i row selected).connected four).matched

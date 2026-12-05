@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # Phase 3 (close): the invariant across a step that only moves clocks
 
@@ -65,14 +66,15 @@ structure Step (mem : memory.Memory M Bf Rn Rw Ow)
   deferred_at : s'.deferred_at = s.deferred_at
   reports_owed : s'.reports_owed = s.reports_owed
   advice_owed : s'.advice_owed = s.advice_owed
+  generation : s'.generation = s.generation := by first | rfl | assumption
   clock_le : s.clock.val ≤ s'.clock.val
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  back : ∀ j r', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some r') →
-    ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  back : ∀ j r', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some r') →
+    ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
       Bumped s'.clock.val r r'
-  fwd : ∀ j r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) →
-    ∃ r', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some r') ∧
+  fwd : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
+    ∃ r', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some r') ∧
       Bumped s'.clock.val r r'
 
 /-- A log step that adds nothing any host reading sees. -/
@@ -309,9 +311,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         exact ⟨i, r, hsl0, hid, hin⟩
   · rw [hl.host]; exact hreads
   · -- RowsInv
-    refine
+    refine hrows.keep (gen := hs.generation) (fun _ _ hnm => by rwa [hl.host] at hnm)
       { count_ok := ?_
-        gen_mono := ?_
         cold_mask_sound := ?_
         live_no_reset := ?_
         live_no_close_report := ?_
@@ -334,11 +335,6 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         reopen_saved_sync := ?_ }
     · obtain ⟨n, hn, hle⟩ := hrows.count_ok
       exact ⟨n, by rw [hs.count]; exact hn, hle⟩
-    · intro i r' g hsl hnm
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      rw [hl.host] at hnm
-      exact hrows.gen_mono i r g hsl0 hnm
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb

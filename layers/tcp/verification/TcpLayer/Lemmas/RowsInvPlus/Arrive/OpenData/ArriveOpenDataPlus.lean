@@ -122,6 +122,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -232,11 +233,11 @@ theorem openData_classified_step_records
       let s' : Tcp M Bf Rn Rw Ow := { s with
         rows := rows_final
         reports_owed := final.reports.pending || s.reports_owed }
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final at_ = ok (some final) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) ∧
       TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
       r.At now1.val es ∧
@@ -307,17 +308,17 @@ theorem openData_classified_step_records
     fun hc hecn => sackUsed_ce_back row0 decoded sg (dgCeBit dg) hc hecn
   -- Prepare row-table update on `s.rows` at slot `at_` with `final`.
   obtain ⟨_, back, erow, emut⟩ := laws.rows.1 s.rows at_
-  have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row0) := by
+  have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row0) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   rw [hread0] at erow; obtain rfl := ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows at_ row0 back emut final
   let rows_final : Rw := back (some final)
-  have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := fun j hj => by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some final)) j = _
+  have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := fun j hj => by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some final)) j = _
     rw [eread]; simp [hj]
-  have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final at_ = ok (some final) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some final)) at_ = _
+  have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some final)) at_ = _
     rw [eread]; simp
   let s' : Tcp M Bf Rn Rw Ow := { s with
     rows := rows_final
@@ -657,6 +658,7 @@ theorem finish_open_due_closed_plus
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
   obtain ⟨rel2, atTime, onTime, reads2, rows2, nb2, due2⟩ := step_host_reply_owe_with
     (s' := s2) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    (hs'_gen := TcpLayerGeneration.owe_with_ts_generation howe)
     clock clock ev he arr r_seg bs item prior.toRel effective
     rfl (fun _ _ hc => by simp [he] at hc) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ hc => by simp [ev] at hc)
@@ -897,13 +899,13 @@ theorem finish_open_due_listener_ignored_plus
     (by simp [he, CallsEv.down, HostEv.down, downs, answer])
     reads0 rows0 nb0 due0
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate { row with now := clock }
-  have hother : ∀ j, j ≠ index → mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j := fun j hj => by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some { row with now := clock })) j = _
+  have hother : ∀ j, j ≠ index → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j := fun j hj => by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with now := clock })) j = _
     rw [rowReads j, ite_eq_right hj]
-  have hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows index =
+  have hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows index =
       ok (some { row with now := clock }) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some { row with now := clock })) index = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with now := clock })) index = _
     rw [rowReads index, ite_eq_left rfl]
   obtain ⟨rel2, rows2, nb2, due2⟩ := replace_listen_row_now_with
     (s := after) (s_a := final) (s_b := { after with clock := clock })
@@ -1001,7 +1003,7 @@ theorem finish_open_due_listener_reset_ack_plus
   have wakeFar : row.incarnation.timers.wake = seq.FAR :=
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot; exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
   rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
@@ -1061,6 +1063,7 @@ theorem finish_open_due_listener_reset_ack_plus
     rw [clockAfter]; clock_max
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -1078,12 +1081,12 @@ theorem finish_open_due_listener_reset_ack_plus
     finalClock finalStart finalCap finalLen room finalOld finalNew itemMatches
     reads0 rows0 nb0 due0
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate ready
-  have hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count final.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count after.rows := by rw [finalRows]; exact sameCount
-  have hother : ∀ j, j ≠ index → mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j := fun j hj => by
+  have hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows := by rw [finalRows]; exact sameCount
+  have hother : ∀ j, j ≠ index → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j := fun j hj => by
     rw [finalRows, rowReads j, ite_eq_right hj]
-  have hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows index = ok (some ready) := by
+  have hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows index = ok (some ready) := by
     rw [finalRows, rowReads index, ite_eq_left rfl]
   obtain ⟨rel2, rows2, nb2, due2⟩ := replace_listen_row_now_with (s := after) (s_a := final) (s_b := base)
     index clock row listens rfl rfl rfl rfl rfl rfl rfl rfl rfl finalClock finalClock
@@ -1213,7 +1216,7 @@ theorem finish_open_due_listener_zero_mss_plus
       rw [listens] at conflicting; cases conflicting.1
   obtain ⟨ends, readEnds, endsLocal, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot; exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
   rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
@@ -1272,6 +1275,7 @@ theorem finish_open_due_listener_zero_mss_plus
     rw [clockAfter]; clock_max
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -1292,9 +1296,17 @@ theorem finish_open_due_listener_zero_mss_plus
     finalCap finalLen room finalOld stored itemMatches reads0 rows0 nb0 due0
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate listener
   have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base final index listener :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [finalRows]; exact sameCount,
-     fun j different => by rw [finalRows, rowReads j, ite_eq_right different],
-     by rw [finalRows, rowReads index, ite_eq_left rfl]⟩
+    { clock := rfl
+      owed := rfl
+      owed_start := rfl
+      owed_len := rfl
+      key_eq := rfl
+      turn := rfl
+      deferred_mask := rfl
+      deferred_at := rfl
+      count := by rw [finalRows]; exact sameCount
+      other := fun j different => by rw [finalRows, rowReads j, ite_eq_right different]
+      at_row := by rw [finalRows, rowReads index, ite_eq_left rfl] }
   have port : ends.local_port = row.ends.local_port :=
     endsLocal.trans (listener_dispatch reads0 rows0 slot listens network next).1.symm
   obtain ⟨rel2, rows2, nb2, due2⟩ := replace_listener_after_zero_mss_with baseRel reads1 rowsBase nbBase dueBase
@@ -1381,7 +1393,7 @@ theorem finish_open_due_listener_accept_plus
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some row) := by
     obtain ⟨_, _, _, readSlot⟩ := slot; exact readSlot
   obtain ⟨observedRow, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
   rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
@@ -1485,7 +1497,7 @@ theorem finish_open_due_listener_accept_plus
     rw [hsameClkB]
     exact TcpLayerTopDataTake.find_for_congr mem after base2 net _ _
       obsBase2.2.1 obsBase2.2.2 _ next
-  have hrowB : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base2.rows index = ok (some row) :=
+  have hrowB : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base2.rows index = ok (some row) :=
     (obsBase2.2.2 index).trans readRow
   obtain ⟨_, back1, hrB1, mut1⟩ := laws.rows.1 base2.rows index
   rw [hrowB] at hrB1; obtain rfl := ok_inj hrB1
@@ -1533,7 +1545,7 @@ theorem finish_open_due_listener_accept_plus
       ok (false, base2_ticked) := by
     rw [hsameClkB]; exact htickRaw
   obtain ⟨hcnt1, hread1⟩ := laws.rows.2.1 base2.rows index row back1 mut1 row1
-  have hrowT : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base2_ticked.rows index = ok (some row1) := by
+  have hrowT : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base2_ticked.rows index = ok (some row1) := by
     simpa only [base2_ticked] using (hread1 index).trans (ite_eq_left rfl)
   obtain ⟨_, back2, hrB2, mut2⟩ := laws.rows.1 base2_ticked.rows index
   rw [hrowT] at hrB2; obtain rfl := ok_inj hrB2
@@ -1568,20 +1580,20 @@ theorem finish_open_due_listener_accept_plus
     · have h1 := obsBase2.1
       dsimp only [sg2, base2_ticked, final]
       cases base2; cases after
-      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13
-      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13; rfl
+      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14
+      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14; rfl
     · by_cases hj : j = index
       · subst hj
-        rw [show mem.fictionet_corelayerRowsSelf_RowsConnInst.row sg2.rows j = ok (some stamped) by
+        rw [show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sg2.rows j = ok (some stamped) by
               simpa only [sg2] using (hread2 j).trans (ite_eq_left rfl),
-            show mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j = ok (some stamped) by
+            show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j = ok (some stamped) by
               simpa only [final] using (rowReads j).trans (ite_eq_left rfl)]
-      · rw [show mem.fictionet_corelayerRowsSelf_RowsConnInst.row sg2.rows j =
-                mem.fictionet_corelayerRowsSelf_RowsConnInst.row base2.rows j by
+      · rw [show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sg2.rows j =
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base2.rows j by
               simpa only [sg2, base2_ticked] using
                 ((hread2 j).trans (ite_eq_right hj)).trans ((hread1 j).trans (ite_eq_right hj)),
-            show mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-                mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j by
+            show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j by
               simpa only [final] using (rowReads j).trans (ite_eq_right hj)]
         exact obsBase2.2.2 j
   obtain ⟨sf2, harr2, obsSf2⟩ := fold2 (.Row index) sg2 hrun2
@@ -1661,7 +1673,7 @@ theorem finish_after_closing_tick_listener_plus
   · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by by_contra set; exact ignore (.inl set)
     have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
       by_contra none; simp only [not_or, not_not] at none; exact ignore (.inr ⟨noRst, none.1, none.2⟩)
-    have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some listener) := by
+    have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some listener) := by
       obtain ⟨_, _, _, read⟩ := slot; exact read
     have wouldReset : Tcp.row_would_owe_reset mem after index seg = ok ((seg.flags &&& arrive.ACK) != 0#u8) := by
       unfold Tcp.row_would_owe_reset; rw [readRow, bind_ok, has_flag']
@@ -2028,13 +2040,21 @@ theorem openData_quiet_arrive_plus
     obtain ⟨ecount0, eread0⟩ := laws.rows.2.1 s1.rows at_ row back0 emut0 row0
     let s1b : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some row0) }
     have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s1b at_ row0 :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount0,
-        fun j hj => by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row0)) j = _
-          rw [eread0]; simp only [hj, ↓reduceIte],
-        by
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row0)) at_ = _
-          rw [eread0]; simp⟩
+      { clock := rfl
+        owed := rfl
+        owed_start := rfl
+        owed_len := rfl
+        key_eq := rfl
+        turn := rfl
+        deferred_mask := rfl
+        deferred_at := rfl
+        count := ecount0
+        other := fun j hj => by
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row0)) j = _
+            rw [eread0]; simp only [hj, ↓reduceIte]
+        at_row := by
+            change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row0)) at_ = _
+            rw [eread0]; simp }
     obtain ⟨rel1b, hRows1b, hNb1b, hDue1b⟩ :=
       TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records rel1 hR1 hRows1 hNb1 hDue1
         ⟨n1, hcount1, hi1, hread1⟩ hup id id rfl rfl rfl rfl rfl rfl rfl rfl
@@ -2128,11 +2148,11 @@ theorem openData_quiet_arrive_plus
             rows := rows_take
             reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
             advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_take =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_take at_ = ok (some final) ∧
-          (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_take j =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_take =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some final) ∧
+          (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take j =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
       rcases hst_disj with hcl | hlive
       · exact take_general_open_ticked_closed mem laws base net bytes sy (dgCeBit dg) effective
           now1 hdec hseg hign_seg hfind1 hslot openRow hclk_step hle hquiet_now1 htw harr hcl
@@ -2291,11 +2311,11 @@ theorem openData_due_arrive_plus
       obtain ⟨baseRel, baseRowsPlus, baseNb, baseDue⟩ :=
         TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus baseObs clockRel' clockReads
           ⟨clockRows, recordsInv_of_rows_eq hrec0 sameRows⟩ clockNb clockDue
-      have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
         simpa only [sameRows] using baseObs.2.1
-      have sameRow (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
         simpa only [sameRows] using baseObs.2.2 j
       have baseFind : Tcp.find_for mem base net decoded.fields.source_port
           decoded.fields.destination_port = ok (some at_) :=
@@ -2455,11 +2475,11 @@ theorem openData_due_arrive_plus
       rw [hbl_row cT] at htickC; simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start startNow).rows at_ row backC hmutC cT
-      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT) := by
+      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT) := by
         rw [hafter]
-        show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) at_ = ok (some cT)
+        show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backC (some cT)) at_ = ok (some cT)
         rw [hrdC]; simp
-      have hcur : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT0) := by
+      have hcur : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT0) := by
         obtain ⟨_, _, _, hr⟩ := curSlot; exact hr
       rw [hrow1] at hcur; obtain rfl := Option.some.inj (ok_inj hcur)
       have premA : TcpLayerTopCloseArriveClosingTick.TickPremises row :=
@@ -2539,11 +2559,11 @@ theorem openData_due_arrive_plus
           Tcp.take_general mem start net bytes sy ce startNow = ok (.Row at_, { after1 with
             rows := rows_take
             reports_owed := final.reports.pending || after1.reports_owed }) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_take =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.count after1.rows ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_take at_ = ok (some final) ∧
-          (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_take j =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows j) := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_take =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after1.rows ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some final) ∧
+          (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take j =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j) := by
       rcases hst_disj with hcl | hlive
       · exact take_general_open_after_kept_tick_closed mem laws start net bytes sy ce startNow now1
           hdec hseg hign_seg hfind0 hclk0 htick0 curSlot hopen1 harr hcl

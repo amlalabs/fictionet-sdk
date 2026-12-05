@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort) -/
 
@@ -98,11 +99,12 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       (s'.reports_owed = if row.reports.pending then true else s.reports_owed) ∧
       s'.advice_owed = s.advice_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some (synSentAbortedRow row rs))
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   let row2 : conn.Conn Bf Rn :=
     synSentAbortedRow row rs
@@ -527,13 +529,11 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [cs', same, ↓reduceIte] at member
       exact hrows.listen_start_clean n oldNamed c0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
+    (hrows.keep (gen := hs'_gen) (fun j g hmem => by
+        rw [hnames_iff] at hmem
+        exact hmem)
     { count_ok := by obtain ⟨n, hn, hle⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
       listen_start_clean := hlistenClean
-      gen_mono := fun j rj g hsj hmem => by
-        rw [hnames_iff] at hmem
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.gen_mono at_ row g hslot hmem
-        · exact hrows.gen_mono j rj g hsj hmem
       cold_mask_sound := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · obtain ⟨htx, hrx⟩ := hrows.cold_mask_sound at_ row hslot
@@ -765,7 +765,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved, savedSeat⟩ :=
           hrows.reopen_saved_sync j rj c0 ha0 hftw
         exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq],
-          by simpa [cs', hne_id] using history, saved, savedSeat⟩ }
+          by simpa [cs', hne_id] using history, saved, savedSeat⟩ })
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => hnb.rto_floor j rj c0 (hact_other j rj c0 ha).2 hne
       persist_at_una := fun j rj c0 ha =>

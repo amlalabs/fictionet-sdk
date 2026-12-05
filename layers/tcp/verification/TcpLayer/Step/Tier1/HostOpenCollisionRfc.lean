@@ -191,13 +191,13 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
 theorem host_open_collision_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (tbound : fictionet_interface_streams.tcp.TcpBound)
     (bound : conn.Bound) (hbound : bound_of tbound = ok bound)
     (la ra : fictionet_core.addresses.Address) (ends : conn.Ends)
     (hnet : network_of la ra = ok (some ends.network)) (now : U64)
     (rowAt : conn.Conn Bf Rn)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows atIdx = ok (some rowAt)) :
+    (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows atIdx = ok (some rowAt)) :
     (∀ (r : conn.Conn Bf Rn),
       (r.incarnation.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
       (r.incarnation.state = .Listen → r.incarnation.ends.local_port = port →
@@ -206,18 +206,18 @@ theorem host_open_collision_rfc
       Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .PortInUse, s) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
           r.incarnation.state = .Listen ∧ r.incarnation.state ≠ .SynSent ∧ r.incarnation.state ≠ .SynReceived ∧
           r.incarnation.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
-        ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o ∧
+        ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o ∧
           ∀ r, o = some r → r.incarnation.state ≠ .Listen) →
       Tcp.listen_conflicts mem s atIdx port bound = ok false) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
-        ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) →
+        ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
           r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
       Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =

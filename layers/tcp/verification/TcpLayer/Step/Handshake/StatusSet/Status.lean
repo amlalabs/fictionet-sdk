@@ -60,7 +60,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
     CallObl mem laws config key s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hwf_s1 : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+  have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer := by
     intro row ho
     obtain ⟨_, _, hrows0, _, _⟩ := hRel.witness

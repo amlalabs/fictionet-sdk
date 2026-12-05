@@ -567,7 +567,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (slot : SlotInv laws config key cs l clk ro ao i r)
     (present : SlotSome mem s i r)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back))
     (last : cs (slotRecordId i r) = init ++ [inc])
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

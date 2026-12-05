@@ -374,7 +374,7 @@ theorem arrive_synSent_crossing_taken_plus
       rows := rowsFinal
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hreopen_after, -⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hreopen_after, -, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

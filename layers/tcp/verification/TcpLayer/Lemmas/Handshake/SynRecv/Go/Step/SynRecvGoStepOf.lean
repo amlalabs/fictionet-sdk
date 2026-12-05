@@ -548,7 +548,6 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       (clk := s.clock)
       htrR hsr timedSlot hm1 env env.phase env.una_iss env.fin hshift
       (hRows.send_max_le_buf at_ row hslot hft) readsC
-      (fun g hg => hRows.gen_mono at_ row g hslot hg)
       (hRows.live_no_reset at_ row hslot hncl) (hRows.live_no_close_report at_ row hslot hncl)
       (hRows.rx_shift_eq at_ row hslot) (hRows.retrans_limits_wf at_ row hslot)
       (hRows.ts_offset_sync at_ row hslot hft) (hRows.receive_shift_sync at_ row hslot hft)
@@ -560,7 +559,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       (TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed
         (fun _ he => nomatch he))
       (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
-      hwire (TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest _ _ _ _ _ _ _) hclk2 hnpo fields hecn
+      hwire hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
     have hout := procOut_of_adv (hsettle := by
         intro off cleared act adv cov

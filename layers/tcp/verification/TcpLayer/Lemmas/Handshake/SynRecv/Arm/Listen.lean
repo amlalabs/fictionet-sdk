@@ -267,7 +267,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       refine ⟨_, _, htake_arr _ _ take, finish _ (closeListenRow restored) F.clock2
         (by change (restored.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
         F.advice_owed ?_ (Or.inr ⟨rfl, conflict⟩)⟩
-      exact ⟨rfl, F.owed, F.owed_start, F.owed_len, F.key_eq, F.turn, F.deferred_mask, F.deferred_at,
+      exact ⟨rfl, F.owed, F.owed_start, F.owed_len, F.key_eq, F.generation, F.turn, F.deferred_mask, F.deferred_at,
         count.trans (F.back_count _),
         fun j other => (slotRead j).trans (by simp only [other, ↓reduceIte]; exact F.back_other _ j other),
         (slotRead at_).trans (by split <;> rename_i selected <;> first | rfl | exact absurd rfl selected)⟩
@@ -279,7 +279,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       refine ⟨_, _, htake_arr _ _ take, finish _ restored F.clock2
         (by change (restored.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
         F.advice_owed ?_ (Or.inl ⟨rfl, conflict⟩)⟩
-      exact ⟨rfl, F.owed, F.owed_start, F.owed_len, F.key_eq, F.turn, F.deferred_mask, F.deferred_at,
+      exact ⟨rfl, F.owed, F.owed_start, F.owed_len, F.key_eq, F.generation, F.turn, F.deferred_mask, F.deferred_at,
         F.back_count _, F.back_other _, F.back_at _⟩
   have reportsEq : reports = row.reports := by
     cases bit : x.seg.header.flags.rst with
@@ -307,7 +307,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       fun hn0 => (hn0 ⟨hsr, rfl⟩).elim⟩).1 rfl
     refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
       htake_arr _ _ htk, ?_⟩
-    exact TcpLayerTopHandshakeSynRecvClose.arrive_toListen_close_step_rel_cm rs' hrel hR hRows hNB hDue
+    exact TcpLayerTopHandshakeSynRecvClose.arrive_toListen_close_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB hDue
       hslot hsr hop htw hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
       F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at
       (hcnt3.trans (F.back_count _))
@@ -323,7 +323,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       fun hn0 => (hn0 ⟨hsr, rfl⟩).elim⟩).1 rfl
     refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
       htake_arr _ _ htk, ?_⟩
-    exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm rs' hrel hR hRows hNB
+    exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB
       hDue hslot hsr hop htw hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
       F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
       (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _) ⟨hrs1, hrs2⟩

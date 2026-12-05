@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it -/
 
@@ -124,17 +125,18 @@ theorem tcpTopRel_set_ts_offset {mem : memory.Memory M Bf Rn Rw Ow}
       s'.owed_len = s.owed_len ∧ s'.owed_start = s.owed_start ∧ s'.turn = s.turn ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
       s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
-    (hrows_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (hrows_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = at_ then ok (some { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hts_sync : HasFourTuple row.state →
       let net := match row.ends.network with
         | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
         | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
       ts_off.val = (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
-        (UInt16.ofNat row.ends.remote_port.val)) % 4294967296) :
+        (UInt16.ofNat row.ends.remote_port.val)) % 4294967296)
+        (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     TcpTopRel mem laws config key s' l h := by
   obtain ⟨hf_key, hf_clk, hf_owed, hf_olen, hf_ost, hf_turn, hf_dm, hf_da, hf_rep, hf_adv⟩ := hfields
   let row' : conn.Conn Bf Rn := { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } }
@@ -268,11 +270,9 @@ theorem tcpTopRel_set_ts_offset {mem : memory.Memory M Bf Rn Rw Ow}
           rowMatchesInc_set_ts_offset ts_off hm⟩
       · exact ⟨i, r0, (hslot_cases i r0).mpr (Or.inr ⟨hia, hs0⟩), hne, hnm, hm⟩
   have hrows' : RowsInv mem laws config key s' cs l :=
+    (hrows.keep (gen := hhost_gen) (fun i g hmem => by
+        exact hmem)
     { count_ok := by rw [hcnt]; exact hrows.count_ok
-      gen_mono := fun i r0 g hs0 hmem => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.gen_mono at_ row g hslot hmem
-        · exact hrows.gen_mono i r0 g hs_old hmem
       cold_mask_sound := fun i r0 hs0 => by
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hrows.cold_mask_sound at_ row hslot
@@ -361,7 +361,7 @@ theorem tcpTopRel_set_ts_offset {mem : memory.Memory M Bf Rn Rw Ow}
       reopen_saved_sync := fun i r0 inc ha hftw => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hrows.reopen_saved_sync at_ row inc ha0 hftw
-        · exact hrows.reopen_saved_sync i r0 inc ha0 hftw }
+        · exact hrows.reopen_saved_sync i r0 inc ha0 hftw })
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun i r0 inc ha hrt => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩

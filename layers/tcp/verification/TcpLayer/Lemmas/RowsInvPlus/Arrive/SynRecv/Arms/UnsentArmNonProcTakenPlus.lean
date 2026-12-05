@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.SynRecvResetStepPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -178,7 +179,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair act false rs.queued none
-  have H := synRecv_nonProcess_step_plus
+  have H := synRecv_nonProcess_step_plus (hs'_gen := F.generation)
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)
@@ -283,7 +284,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair .reset false rs.queued none
-  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus
+  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation)
     (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       .reset false rs.queued none)
     (m := segIn.ip)
@@ -376,7 +377,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair .reset false rs.queued none
-  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus
+  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation)
     (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
       rs.queued none)
     (m := segIn.ip)
@@ -519,6 +520,8 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake) hunicast
   -- The host after the reset is queued.
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
+  have h4gen : s4.generation = s.generation :=
+    (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
   have h4rows : s4.rows = back2 (some c1') := rowsEq
   have h4start : s4.owed_start = s.owed_start := startEq.trans F.owed_start
   have h4key : s4.key = s.key := keyEq.trans F.key_eq

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -221,8 +222,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨i, row, h1, h2, h3, rowMatchesInc_of_toHostLog_eq htohl_eq h4⟩
     refine ⟨by rwa [htohl_eq], ?_, ?_, ?_⟩
     · exact
+        (hrows.keep (fun i g hmem => (by rwa [htohl_eq] at hmem))
         { count_ok := hrows.count_ok
-          gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [htohl_eq] at hmem)
           cold_mask_sound := hrows.cold_mask_sound
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
@@ -260,7 +261,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
                  finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) h2⟩⟩
           unique_tcb := hrows.unique_tcb
           unique_listen := hrows.unique_listen
-          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
+          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) })
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)

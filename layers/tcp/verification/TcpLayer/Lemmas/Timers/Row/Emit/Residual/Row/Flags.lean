@@ -234,15 +234,15 @@ theorem plan_row_no_rst_bit {B E : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at0 at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at0 now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     ∃ row : conn.Conn Bf Rn,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
       (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
   have htail : ∀ (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut base.rows at0 = ok (some r_in, back) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut base.rows at0 = ok (some r_in, back) →
       (if r_in.owes then do
         let (r, b) ← match r_in.reset with
           | conn.Reset.None => ok (conn.Reset.None, true)
@@ -271,7 +271,7 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
           Tcp.offer_reset mem { base with rows := back (some { r_in with reset := r }) } at0 now
       else ok (none, { base with rows := back (some r_in) })) = ok (some len, s1) →
       ∃ row : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
     intro base r_in back hmut ht
     split at ht
@@ -337,12 +337,12 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     · exact htail s row back hmut h
 
 private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
       ∃ row : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
     rw [Tcp.choose_rows_cold_loop] at h
@@ -372,13 +372,13 @@ private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw
     · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
 
 private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop0] at h
@@ -402,13 +402,13 @@ private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
 
 private theorem choose_len_loop1_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∃ row : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop1] at h
@@ -476,7 +476,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
         have hs1_eq : s1 = s' := (by rw [← hs'_eq, hb_eq, ← hp1] : s' = s1).symm
         subst s1
         have hres : ∃ row0 : conn.Conn Bf Rn,
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row0) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row0) ∧
             (PlanFlagFacts row0 s'.built.plan ∧
               HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
                 s'.built.plan) := by

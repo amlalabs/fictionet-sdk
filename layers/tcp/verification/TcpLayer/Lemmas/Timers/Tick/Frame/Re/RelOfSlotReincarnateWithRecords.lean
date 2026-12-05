@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -372,18 +373,11 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     rw [← hClk'.clock_eq]
     exact hClk'.host_time_le
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
-    { count_ok := by rw [hup.count]; exact hRows.count_ok
-      gen_mono := fun j r g hs hg => by
+    hRows.keep (gen := hup.generation) (fun j g hg => by
         rcases hnames _ hg with hg' | hg'
-        · rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · rw [hgen]; exact hRows.gen_mono _ row g hslot hg'
-          · exact hRows.gen_mono j r g hs0 hg'
-        · have hng := tcpNameId_inj hg'
-          simp only [fictionet_interface_streams.tcp.TcpName.mk.injEq] at hng
-          obtain ⟨rfl, rfl⟩ := hng
-          rcases (hcases _ r).1 hs with ⟨_, rfl⟩ | ⟨hj, _⟩
-          · simp [hgen]
-          · exact absurd rfl hj
+        · exact hg'
+        · exact hg' ▸ hnm_names)
+    { count_ok := by rw [hup.count]; exact hRows.count_ok
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
@@ -539,8 +533,18 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have sameClock : s.clock.val = s'.clock.val := congrArg UScalar.val hup.clock.symm
   have arrivalUpdate : SlotUpdate mem { s with clock := s'.clock } s' at_ row' :=
-    ⟨rfl, hup.owed, hup.owed_start, hup.owed_len, hup.key_eq, hup.turn, hup.deferred_mask,
-      hup.deferred_at, hup.count, hup.other, hup.at_row⟩
+    { clock := rfl
+      owed := hup.owed
+      owed_start := hup.owed_start
+      owed_len := hup.owed_len
+      key_eq := hup.key_eq
+      generation := hup.generation
+      turn := hup.turn
+      deferred_mask := hup.deferred_mask
+      deferred_at := hup.deferred_at
+      count := hup.count
+      other := hup.other
+      at_row := hup.at_row }
   have latest := TcpLayerTopTimersTickShared.latest_append_const
     (tcpHostForm config.receive_bytes key) hRel.clock_inv.clock_eq.symm htime
   exact rel_of_slot_reincarnate_with_arrival_clock hRel hR hRows hnb hdueBefore hslot arrivalUpdate

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,6 +79,7 @@ theorem tcpTopRel_clock_step_core_with
     rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
   have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_key : sClk.key = s.key := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_gen : sClk.generation = s.generation := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_owed : sClk.owed = s.owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_olen : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_ost : sClk.owed_start = s.owed_start := by simp only [sClk, TcpLayerStepClock.stepped_eq]
@@ -197,9 +199,10 @@ theorem tcpTopRel_clock_step_core_with
     · rintro ⟨i, row, hs, h1, h2, h3⟩
       exact ⟨i, row, (hslot_iff i row).mpr hs, h1, h2, (hmatch_iff _ _ _).mpr h3⟩
   have hRows' : RowsInv mem laws config key sClk cs (l ++ [.clockTick t]) :=
+    (hRows.keep (gen := hsClk_gen) (fun i g hnm => by
+        rw [hto] at hnm
+        exact hnm)
     { count_ok := by rw [hsClk_rows]; exact hRows.count_ok
-      gen_mono := fun i row g hs hnm => by
-        rw [hto] at hnm; exact hRows.gen_mono i row g ((hslot_iff i row).mp hs) hnm
       cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).mp hs)
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
@@ -256,7 +259,7 @@ theorem tcpTopRel_clock_step_core_with
       unique_listen := fun i j r1 r2 hne h1 h2 =>
         hRows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
       reopen_saved_sync := fun i row inc hact =>
-        hRows.reopen_saved_sync i row inc ((hact_iff i row inc).mp hact) }
+        hRows.reopen_saved_sync i row inc ((hact_iff i row inc).mp hact) })
   have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)

@@ -77,7 +77,7 @@ private theorem flags_tail (row1 : conn.Conn Bf Rn)
 theorem tick_row_for_take_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row1 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst

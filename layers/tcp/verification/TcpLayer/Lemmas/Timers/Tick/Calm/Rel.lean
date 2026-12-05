@@ -63,7 +63,7 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

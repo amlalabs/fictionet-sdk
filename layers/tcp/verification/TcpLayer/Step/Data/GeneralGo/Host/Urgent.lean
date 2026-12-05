@@ -175,7 +175,7 @@ theorem take_general_go_slice_urgent
       let t := r.clock l now;
       ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
       TcpTopRel mem laws config key s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by

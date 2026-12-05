@@ -361,7 +361,7 @@ progress proof, including the preparation scheduled at the next wake. -/
 theorem progress_step_of_offers
     (offer : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopRel mem laws config key s l h →
-      ∀ count, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
+      ∀ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopRel mem laws config key current (l ++ prior) h → i < count →
       ∃ length after events, Tcp.offer mem current i asked = ok (length, after) ∧

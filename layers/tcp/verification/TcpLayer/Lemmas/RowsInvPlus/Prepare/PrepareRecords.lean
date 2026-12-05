@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_records_of_empty_queue_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
     (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
     (offer : let r := tcpHostForm config.receive_bytes key
@@ -135,7 +135,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     (positive : 0 < s.owed_len.val)
     (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
     (deferred : s.deferred_at = effNow s now)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ current prior i, TcpTopInvPlus mem laws config key current (l ++ prior) h →
       r.At (r.clock l now) prior → i < count →
@@ -156,7 +156,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
   have initial : Ready clocked := ⟨clockEvents, clockPlus, clockAt, clockOnTime⟩
-  have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows =
+  have clockedCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows =
       ok count := by
     unfold clocked stepped
     split <;> exact counted
@@ -204,7 +204,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
 theorem prepare_records_of_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
-    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopInvPlus mem laws config key current (l ++ prior) h →

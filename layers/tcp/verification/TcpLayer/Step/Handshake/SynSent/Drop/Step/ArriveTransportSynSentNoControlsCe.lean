@@ -76,12 +76,12 @@ theorem take_general_synSent_no_controls
           rows := rows_final
           reports_owed := row.reports.pending || s.reports_owed
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i =
         ok (some { row with owes := true }) ∧
-      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have he : eff = row.now := UScalar.eq_of_val_eq (by rw [heff, hnow]; omega)
   subst eff
@@ -101,8 +101,8 @@ theorem take_general_synSent_no_controls
       { s with clock := row.now } i row.now row back emut hwake htw
       (by rw [show row.incarnation.state = .SynSent from hst]; exact conn.State.noConfusion)
     simpa only [TcpLayerTopHandshakeSynRecvTake.now_step_idem row row.now (le_refl _)] using e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -162,7 +162,7 @@ theorem take_general_synSent_no_controls
   refine ⟨back2 (some { row with owes := true }), ?_, ecount2.trans ecount,
     by rw [eread2]; simp, fun j hj => by
       rw [eread2]; simp only [hj, ↓reduceIte]
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
       rw [eread]; simp only [hj, ↓reduceIte]⟩
   simpa only [s2, ← Bool.or_assoc, Bool.or_self] using htake
 

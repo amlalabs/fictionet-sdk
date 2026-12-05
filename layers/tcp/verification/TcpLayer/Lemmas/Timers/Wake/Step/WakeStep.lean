@@ -56,7 +56,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
       ∃ p, planOf mem row = ok p :=
     fun j row hj hrow =>
       planOf_total mem laws config key hRows ⟨count, hcnt, hj, hrow⟩

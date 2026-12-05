@@ -289,13 +289,13 @@ private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
 
 /-- `offerTail` keeps the state, the deadline and `tw_at_far` of the row it plans. -/
 private theorem offerTail_keep
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨ (s1.prepared = Prepared.Row at_ ∧ s1.clock = effNow s now ∧
-    ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+    ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
       TwKeep c row) := by
   unfold offerTail at h
   cases howes : row.owes with
@@ -344,7 +344,7 @@ private theorem offerTail_keep
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back hmut selected
         refine Or.inr ⟨rfl, hiv, selected, ?_, hsel⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some selected)) at_ = ok (some selected)
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some selected)) at_ = ok (some selected)
         rw [hread1 at_]; simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -354,15 +354,15 @@ private theorem offerTail_keep
 /-- **One offer.** The row `offer` prepares at `at_` is live at `eff` when the row
 it read satisfies `RowTw eff`. -/
 theorem offer_tw_live
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (asked eff : U64) (len : Usize) (r : conn.Conn Bf Rn)
     (heff : effNow s asked = eff)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r))
     (hr : RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt asked) = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨ (s1.prepared = Prepared.Row at_ ∧ s1.clock = eff ∧
-    ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧ TwLive eff c) := by
+    ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧ TwLive eff c) := by
   have hcall := TcpLayerStepClock.clockAt_val asked
   have hasked : (TcpLayerStepClock.clockAt asked).val ≤ eff.val := by rw [← heff, effNow_val]; omega
   have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
@@ -407,9 +407,9 @@ theorem offer_tw_live
       obtain ⟨b1, _, h⟩ := bind_ok_inv h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
       obtain ⟨_, hread1⟩ := hRows.2.1 (back0 (some r)) at_ r back1 hmut1 row1
-      have hat1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row1)) at_ =
+      have hat1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row1)) at_ =
           ok (some row1) := by rw [hread1 at_]; simp
-      have hX : self1.clock = e2 ∧ ∃ X, mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows at_ = ok (some X) ∧
+      have hX : self1.clock = e2 ∧ ∃ X, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some X) ∧
           TwLive e2 X := by
         split at hself1
         · rename_i hrl
@@ -467,7 +467,7 @@ theorem offer_tw_live
 satisfy `RowTw eff`. -/
 def UnvisitedTw (s : Tcp M Bf Rn Rw Ow) (eff : U64) (count at_ seen : Usize) : Prop :=
   ∀ j r, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
     RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r
 
@@ -481,8 +481,8 @@ private theorem unvisitedTw_step
     {s s1 : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ at1 seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (huv : UnvisitedTw mem s eff count at_ seen) :
     let nextAt : Usize := if at1 = count then 0#usize else at1
     nextAt.val < count.val ∧ UnvisitedTw mem s1 eff count nextAt seen1 := by
@@ -499,7 +499,7 @@ private theorem unvisitedTw_step
     have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
       unfold cycDist; rw [hnv]; split <;> (split <;> omega)
     omega
-  have hrow0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) := by
+  have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) := by
     rw [← hother j hne]; exact hrow1
   have hne_v : j.val ≠ at_.val := fun hv => hne (UScalar.eq_of_val_eq hv)
   have ⟨_, hds⟩ := cycDist_step_tw count.val at_.val nextAt.val j.val hat hj hne_v hnv
@@ -516,13 +516,13 @@ private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
 private theorem visit_rowTw {s : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ seen : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (huv : UnvisitedTw mem s eff count at_ seen) (r : conn.Conn Bf Rn)
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r)) :
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r)) :
     RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r :=
   huv at_ r hat (by unfold cycDist; simp; omega) hr
 
 theorem choose_len_loop0_tw
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) (eff : U64) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
@@ -531,7 +531,7 @@ theorem choose_len_loop0_tw
       UnvisitedTw mem s eff count at_ seen →
       Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx, s1.prepared = Prepared.Row ridx → s1.clock = eff ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           TwLive eff c := by
   intro fuel
   induction fuel with
@@ -595,7 +595,7 @@ theorem choose_len_loop0_tw
       cases hprep
 
 theorem choose_rows_cold_loop_tw
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) (eff : U64) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
@@ -604,7 +604,7 @@ theorem choose_rows_cold_loop_tw
       UnvisitedTw mem s eff count at_ seen →
       Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) → s1.clock = eff ∧
-        ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           TwLive eff c := by
   intro fuel
   induction fuel with
@@ -724,9 +724,9 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     exact hrm.tw_retransmit_clear htw
 
 theorem slotSome_of_count {s : Tcp M Bf Rn Rw Ow} {count : Usize}
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count) {j : Usize}
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) {j : Usize}
     {r : conn.Conn Bf Rn} (hj : j.val < count.val)
-    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r)) : SlotSome mem s j r :=
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r)) : SlotSome mem s j r :=
   ⟨count, hcnt, hj, hr⟩
 
 end Main

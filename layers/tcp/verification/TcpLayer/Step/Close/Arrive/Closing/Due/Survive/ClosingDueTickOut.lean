@@ -415,7 +415,7 @@ theorem closingDue_kept
   have harr_eq : arrivalClock s now = TcpLayerStepClock.effNow s now := rfl
   intro row1 hrun1
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows i
-  have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
+  have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr

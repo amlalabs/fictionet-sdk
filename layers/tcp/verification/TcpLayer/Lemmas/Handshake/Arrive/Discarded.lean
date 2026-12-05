@@ -83,7 +83,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               ((bufLaw laws).view row.recv_buffer.storage).length]? =
             ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
               ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
           s_out = { s with clock := eff, rows := back (some { row with recv_buffer := r_buf }) }) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
@@ -184,23 +184,23 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
       · rename_i at_
         obtain ⟨row, hslot1, hmatch⟩ := hsome at_ rfl
         have hslot : SlotSome mem s at_ row := hslot1
-        have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+        have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
           obtain ⟨_, _, _, hr⟩ := hslot; exact hr
         obtain ⟨o1, back, ho1, hmut1⟩ := laws.rows.1 s.rows at_
         have ho1_eq : o1 = some row := by rw [hrow_at] at ho1; exact (ok_inj ho1).symm
-        have hmut1_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) := by
+        have hmut1_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) := by
           rwa [ho1_eq] at hmut1
         obtain ⟨hcnt_b, hrow_b⟩ := laws.rows.2.1 s.rows at_ row back hmut1_row row
         have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 :=
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, fun j => by
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, (fun j => by
             rw [hrow_b j]; by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
-            · simp [hja, s1]⟩
+            · simp [hja, s1]), rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
           unfold seq.reached; exact ⟨_, rfl⟩
-        have hmut1_s1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+        have hmut1_s1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
             ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).rows at_ =
             ok (o1, back) := hmut1
         rw [hmut1_s1, bind_ok, uncurry_apply_pair]
@@ -255,7 +255,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                       ((bufLaw laws).view row.recv_buffer.storage).length]? =
                     ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
                       ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
-                  mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+                  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
                   s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) := by
           intro st_v fin_v idl_v hst_e hfin_e hidl_e
           rw [← hst_e, ← hfin_e, ← hidl_e]

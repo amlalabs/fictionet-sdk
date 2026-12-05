@@ -100,10 +100,11 @@ theorem call_receive_records
   have hs1_adv : s1.advice_owed = s.advice_owed := by rw [hs1_eq]
   have hs1_dm : s1.deferred_mask = s.deferred_mask := by rw [hs1_eq]
   have hs1_da : s1.deferred_at = s.deferred_at := by rw [hs1_eq]
+  have hs1_gen : s1.generation = s.generation := by rw [hs1_eq]
   -- Step 2: `Tcp.host_receive`
-  have hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n :=
+  have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
-  have hwf_recv : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+  have hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
@@ -126,7 +127,7 @@ theorem call_receive_records
       have next := ((hrows.slot_wf nm.row row hslot).connected hft).next_le_edge
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit
       exact ⟨shift, by omega⟩
-  obtain ⟨ans, s2, hrecv, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
+  obtain ⟨ans, s2, hrecv, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
     h2_adv, h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm count hwf_recv
   -- The caller reads the ready octets in place (`Tcp::readable`) before the call.
@@ -148,12 +149,13 @@ theorem call_receive_records
   have h2_adv' : s2.advice_owed = s.advice_owed := h2_adv.trans hs1_adv
   have h2_dm' : s2.deferred_mask = s.deferred_mask := h2_dm.trans hs1_dm
   have h2_da' : s2.deferred_at = s.deferred_at := h2_da.trans hs1_da
-  have h2_cnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+  have h2_gen' : s2.generation = s.generation := h2_gen.trans hs1_gen
+  have h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
     rw [h2_cnt, hs1_rows]
   have h2_other' : ∀ i, i ≠ nm.row →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
     intro i hi; rw [h2_other i hi, hs1_rows]
   have hask_recv : tcpReading.above (ups h) (.call q) = .call (tcpNameId nm) .receive := rfl
   obtain ⟨o, _, hrow_s, _⟩ := laws.rows.1 s.rows nm.row
@@ -162,8 +164,8 @@ theorem call_receive_records
     have ⟨hans, hs2_eq⟩ := h2_none (by rw [hs1_rows]; exact hrow_s)
     have hout_eq : out' = [] := hout'.trans (hread_none hrow_s)
     subst hans; subst hout_eq
-    have hrows_all : ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+    have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
       intro i; rw [hs2_eq, hs1_rows]
     have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
       hreads hrows hnb hdue now now1 q
@@ -185,9 +187,9 @@ theorem call_receive_records
         have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inr hcl))
         subst hans; subst hout_eq
         have hrows_cl : ∃ i0 row_cl, SlotSome mem s i0 row_cl ∧ row_cl.state = .Closed ∧
-            (∀ i, i ≠ i0 → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i0 =
+            (∀ i, i ≠ i0 → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i0 =
               ok (some { row_cl with now := if now1 > row_cl.now then now1 else row_cl.now }) :=
           ⟨nm.row, row, hslot, hcl, h2_other', hrow'_at⟩
         have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
@@ -244,7 +246,7 @@ theorem call_receive_records
         have C : LiveReceive mem laws config key s l h now nm count data cs now1 s2 row init last ans out' :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok⟩
+            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2
@@ -278,8 +280,8 @@ theorem call_receive_records
       have ⟨hans, hrow'_same⟩ := hgen_ne hg
       have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inl hg))
       subst hans; subst hout_eq
-      have hrows_all : ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+      have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
         intro i
         by_cases hi : i = nm.row
         · subst hi; rw [hrow'_same, hrow_s]

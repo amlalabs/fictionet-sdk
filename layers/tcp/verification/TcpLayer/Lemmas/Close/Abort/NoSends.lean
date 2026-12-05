@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopCloseAbort: call_abort when the abort sends nothing -/
 
@@ -67,15 +68,15 @@ theorem call_abort_no_sends
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (b : Bool)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
     (hne_cl : r.state ≠ conn.State.Closed)
     (hnow1 : now1.val = max s.clock.val (callTime now))
     (htw_due : ¬ TcpLayerTopCloseSpec.isTimeWaitDue r now1 = true)
-    (hset : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t_rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t_rows j =
-        if j = nm.row then ok (some r1) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hset : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t_rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_rows j =
+        if j = nm.row then ok (some r1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hb : b = (r1.reports.pending || s.reports_owed))
     (hcall : (tcpHostApi mem).call s now (.Abort nm, data) =
       ok ((.Taken, []), { s with clock := now1, rows := t_rows, reports_owed := b }))
@@ -533,17 +534,15 @@ theorem call_abort_no_sends
           rfl
         rw [hfr] at hns; cases hns
     · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-  have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := {
-    count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
-    gen_mono := fun j r' g hsl hnm' => by
+  have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm' => by
       have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
         rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
         rcases List.mem_append.mp hnm' with h0 | h0
         · exact h0
         · simp [names] at h0; rw [h0]; exact hm.in_names
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hgen1]; exact hrows.gen_mono nm.row r g hslI hnm0
-      · exact hrows.gen_mono j r' g hsl0 hnm0
+      exact hnm0)
+                                                                {
+    count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
     cold_mask_sound := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact hcm_r1
@@ -662,7 +661,7 @@ theorem call_abort_no_sends
       obtain ⟨hji, ha0⟩ := hactBack j r' c hact
       have hnid := hne_nmId j r' hji
       obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
+      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ })
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {

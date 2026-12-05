@@ -130,7 +130,7 @@ theorem deferred_backoff_step_plus
     (hRowsPlus : RowsInvPlus mem laws config key s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hopen : IsOpenDataState row.state)
     (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
@@ -1054,7 +1054,7 @@ theorem deferred_backoff_step_plus
     obtain ⟨n, hn, hlt, _⟩ := hslot
     obtain ⟨_, srd⟩ := laws.rows.2.1 s.rows at_ row back hmut row1
     exact ⟨n, hup.count.trans hn, hlt, by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = ok (some row1)
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = ok (some row1)
       rw [srd]; simp⟩
   have hcntAfter0 : (rtoExpiryCount row).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val])

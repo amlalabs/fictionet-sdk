@@ -183,11 +183,11 @@ theorem take_general_lastAck_closed_ticked
           rows := rows_final
           reports_owed := true
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some closed) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some closed) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       closed.reports.close = .Normal ∧ closed.reports.pending = true := by
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have hite : (if now1 > row.now then now1 else row.now) = now1 := step_now hle
@@ -207,8 +207,8 @@ theorem take_general_lastAck_closed_ticked
       (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion)
     rw [hite] at e
     exact e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row0) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
+  have hrow2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row0) := by
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
     rw [eread]; simp
   obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
   rw [hrow2] at erow2
@@ -235,7 +235,7 @@ theorem take_general_lastAck_closed_ticked
   · rw [eread2]; simp
   · intro j hj
     rw [eread2]; simp only [hj, ↓reduceIte]
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
     rw [eread]; simp only [hj, ↓reduceIte]
 
 #print axioms take_general_lastAck_closed_ticked
@@ -375,10 +375,10 @@ theorem lastAck_close_take_general_ticked
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
       hfind0 hslot0 hla hclk0 hle hwake htw harr hclose
-  have hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hcount0.trans hsame.1
-  have hother : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+  have hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcount0.trans hsame.1
+  have hother : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
     fun j hj => (hother0 j hj).trans (hsame.2 j)
   have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases he : s.advice_owed with

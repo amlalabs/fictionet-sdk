@@ -115,7 +115,7 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
@@ -128,7 +128,7 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
     (hcold : ColdMaskSound (listenOf rowI rs cm))
     (hconf : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port
       row.bound)
-    (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
+    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some (listenOf rowI rs cm)))
       at_ = ok (some (listenOf rowI rs cm), back2))
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
@@ -174,12 +174,12 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       deferred_mask := rfl, deferred_at := rfl
       count := hcnt2.trans hup0.count
       other := fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) j = _
         rw [hread2 j]
         simp only [hj, ↓reduceIte]
         exact hup0.other j hj
       at_row := by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) at_ = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) at_ = _
         rw [hread2 at_]
         simp }
   have hE := retAll_close t fresh

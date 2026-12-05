@@ -57,7 +57,7 @@ section PrepareRowOrigin
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem offer_reset_not_row {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some len, s1)) (ridx : Usize) :
     s1.prepared ≠ Prepared.Row ridx := by
@@ -66,19 +66,19 @@ private theorem offer_reset_not_row {mem : memory.Memory M Bf Rn Rw Ow}
   intro hc; cases hc
 
 private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at0 at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at0 (TcpLayerStepClock.clockAt now) = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     at0 = at_ ∧ callTime now ≤ s1.clock.val ∧
       ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
         flags = 1#u8 ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         s1.clock.val ≤ row.now.val ∧
         PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
   have tailOrigin (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw)
-      (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut base.rows at0 = ok (some r_in, back))
+      (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut base.rows at0 = ok (some r_in, back))
       (htail : (if r_in.owes then do
         let (r, b) ← match r_in.reset with
           | conn.Reset.None => ok (conn.Reset.None, true)
@@ -109,7 +109,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
       at0 = at_ ∧ callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
           PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
     split at htail
@@ -152,7 +152,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
           have hat_eq : at0 = at_ := Prepared.Row.inj hsel
           subst at0
           obtain ⟨_, hread⟩ := hRows.2.1 base.rows at_ r_in back hmut c2
-          have hrow_c : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some c2)) at_ = ok (some c2) := by
+          have hrow_c : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some c2)) at_ = ok (some c2) := by
             rw [hread at_]; simp
           have hres := TcpLayerTopTimersEmitRow.plan_row_result
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -196,14 +196,14 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
     · exact tailOrigin s row back hmut h
 
 theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at0 seen = ok (some (at_, len), s1) →
       s1.prepared = Prepared.Row at_ ∧ callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
           PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
@@ -238,7 +238,7 @@ theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
       cases (Prod.mk.inj (ok_inj h)).1
 
 theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at0 seen = ok (some len, s1) →
@@ -246,7 +246,7 @@ theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
       callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
           PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
@@ -276,7 +276,7 @@ theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
       cases (Prod.mk.inj (ok_inj h)).1
 
 theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at0 seen = ok (some len, s1) →
@@ -284,7 +284,7 @@ theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
       callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
           PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by

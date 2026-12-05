@@ -349,7 +349,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
-    arrive_process_step_records_of_out (b := .Upward (.Transport proto dg))
+    arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
       (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn

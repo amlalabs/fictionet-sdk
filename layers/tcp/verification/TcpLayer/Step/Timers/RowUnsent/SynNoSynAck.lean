@@ -227,18 +227,18 @@ variable {M Bf Rn Rw Ow : Type}
 
 private theorem prepare_syn_no_syn_ack
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row))
     (hss : row.incarnation.state = .SynSent) :
     ¬ ((s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
   have htail : ∀ (ridx : Usize) (sx s1 : Tcp M Bf Rn Rw Ow) (r0 : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw) (len : Usize) (eff0 : U64),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut sx.rows ridx = ok (some r0, back) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut sx.rows ridx = ok (some r0, back) →
       (if r0.owes then do
           let (r, b) ← match r0.reset with
             | conn.Reset.None => ok (conn.Reset.None, true)
@@ -275,7 +275,7 @@ private theorem prepare_syn_no_syn_ack
           let t1 := back (some r0)
           ok (none, { sx with rows := t1 })) = ok (some len, s1) →
       s1.prepared = Prepared.Row ridx →
-      ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) →
+      ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) →
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro ridx sx s1 r0 back len eff0 hmut h hp1 c hc hcs
@@ -301,7 +301,7 @@ private theorem prepare_syn_no_syn_ack
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
           obtain ⟨_, hread⟩ := hRows.2.1 sx.rows ridx r0 back hmut row4
-          have hrc : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row4)) ridx = ok (some row4) := by
+          have hrc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row4)) ridx = ok (some row4) := by
             rw [hread ridx]; simp
           rw [hrc] at hc; obtain rfl := Option.some.inj (ok_inj hc)
           have hst_from : ∀ (a b : conn.Conn Bf Rn) res_in b_in b_out,
@@ -477,7 +477,7 @@ private theorem prepare_syn_no_syn_ack
   have hoffer : ∀ (sx s1 : Tcp M Bf Rn Rw Ow) (ridx len : Usize) (eff0 : U64),
       Tcp.offer mem sx ridx eff0 = ok (some len, s1) →
       s1.prepared = Prepared.Row ridx →
-      ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) →
+      ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) →
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro sx s1 ridx len eff0 ho hp1 c hc hcs
@@ -515,7 +515,7 @@ private theorem prepare_syn_no_syn_ack
   have hcold : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (count r0 seen ridx len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem sx eff count r0 seen = ok (some (ridx, len), s1) →
-      ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) →
+      ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) →
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro fuel
@@ -558,7 +558,7 @@ private theorem prepare_syn_no_syn_ack
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem sx (TcpLayerStepClock.clockAt now) count r0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
-      ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) →
+      ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) →
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro fuel

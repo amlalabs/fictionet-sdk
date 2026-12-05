@@ -69,7 +69,7 @@ theorem close_due_tick
     ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows i = ok (some row, back) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows i = ok (some row, back) ∧
       TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row now1 row1 ∧
@@ -84,7 +84,7 @@ theorem close_due_tick
       (row1.state = row.state ∨ row1.state = .Closed) := by
   -- the slot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s1.rows i
-  have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows i =
+  have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows i =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr
@@ -130,7 +130,7 @@ theorem close_due_tick
   have hrow' : row' = row1 := by
     obtain ⟨ecount, eread⟩ := laws.rows.2.1 s1.rows i row back hmut' row1
     obtain ⟨_, _, _, hr⟩ := hslot'
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) i = _ at hr
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) i = _ at hr
     rw [eread] at hr
     simp only [↓reduceIte] at hr
     exact (Option.some.inj (TcpLayerArrive.ok_inj hr)).symm

@@ -148,7 +148,7 @@ theorem call_set_plus
       have heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem
           { s1 with rows := back (some row) } { s with clock := eff } :=
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hc1, fun j => by
-          rw [hr1 j]; by_cases hj : j = nm.row <;> simp [hj, s1, ho]⟩
+          rw [hr1 j]; by_cases hj : j = nm.row <;> simp [hj, s1, ho], rfl⟩
       exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
         .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall heq trivial
     · push Not at hbad

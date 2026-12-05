@@ -94,7 +94,7 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
   have selectedSlot : SlotSome mem s' at_ final := by
     obtain ⟨n, beforeCount, index, _⟩ := slot
-    exact ⟨n, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows' = ok n
+    exact ⟨n, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows' = ok n
                  rw [count]; exact beforeCount, index, selected⟩
   have advice : s'.advice_owed = s.advice_owed := by
     change (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed

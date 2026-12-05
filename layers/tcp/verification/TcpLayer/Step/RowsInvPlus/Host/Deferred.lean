@@ -184,7 +184,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
         (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
     · intro hr; simpa using hr
   refine ⟨s1, es, hdef, ?_, hAt, hOn⟩
-  exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel1 (by rw [hs1_rows])
+  exact tcpTopInvPlus_of_same_rows_same_hostLog (hs'_gen := TcpLayerStepClock.stepped_generation s now) H hRel1 (by rw [hs1_rows])
     (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))
     hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 
@@ -270,7 +270,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         pending_reports_match := hq1.pending_reports_match },
       ⟨cs1, hR1, { hRows1 with }, { hnb1 with }, { hdue1 with }⟩, hRel1.no_wire_close, hRel1.no_rtt_cleared, hRel1.open_first⟩
   exact ⟨s'', es, hdef_eq,
-    tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])
+    tcpTopInvPlus_of_same_rows_same_hostLog (hs'_gen := TcpLayerStepClock.stepped_generation s now) H hRel'' (by rw [hs1_rows])
       (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))
       hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack,
     hAt, hOn⟩
@@ -304,13 +304,13 @@ theorem deferred_of_same_hostLog
         unfold TcpLayerStepClock.stepped; split <;> exact hp
       simp [hp1]
     rw [hdef0] at hdef; obtain rfl := ok_inj hdef
-    exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])
+    exact tcpTopInvPlus_of_same_rows_same_hostLog (hs'_gen := TcpLayerStepClock.stepped_generation s' now) H hRel'' (by rw [hs1_rows])
       (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))
       hsame hclk_le (fun _ _ hx => List.mem_append_left _ hx) hrecBack
   · have hdef0 := TcpLayerTopTimersChosen.deferred_chosen_reset mem s' now hp
     change Tcp.deferred_chosen mem s' now = ok s'' at hdef
     rw [hdef0] at hdef; obtain rfl := ok_inj hdef
-    exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])
+    exact tcpTopInvPlus_of_same_rows_same_hostLog (hs'_gen := TcpLayerStepClock.stepped_generation s' now) H hRel'' (by rw [hs1_rows])
       (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))
       hsame hclk_le (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 

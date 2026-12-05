@@ -79,7 +79,7 @@ theorem take_general_syn_sent_unsent_ack_full
     (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port =
       ok (some slot))
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows slot = ok (some row))
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows slot = ok (some row))
     (state : row.state = .SynSent)
     (unaBound : row.send.una.val < 2 ^ 62)
     (unsent : row.send.max.val ≤ row.send.iss.val)

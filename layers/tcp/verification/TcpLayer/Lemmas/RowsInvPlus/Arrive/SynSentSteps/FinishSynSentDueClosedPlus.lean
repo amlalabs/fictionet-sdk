@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.SynSentCrossingStepRecord
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Generation.Keep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -504,6 +505,7 @@ theorem finish_synSent_due_closed_plus
         let he : HostEv Msg := .closed tA arr (some (r_seg, bs))
         obtain ⟨hRel2, hAt_f, hOT_f, hreads1, hrows2, hnb2, hdue2⟩ := step_host_reply_owe_with
           (s' := s2) (xs := [.below (.Upward (.Transport proto dg))])
+          (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation howe :))
           eff eff ev he arr r_seg bs item hRel_after (by rw [hafter_clk]; clock_max)
           rfl (fun _ _ hc => by simp [he] at hc) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ hc => by simp [ev] at hc)

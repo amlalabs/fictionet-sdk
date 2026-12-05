@@ -273,7 +273,7 @@ theorem accept_syn_write_containment
     (back : Option (conn.Conn Bf Rn) → Rw) (ts_off : U32)
     (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (mutation : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows at_ = ok (some row, back))
+    (mutation : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows at_ = ok (some row, back))
     (listening : row.state = .Listen)
     (accepted : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -282,7 +282,7 @@ theorem accept_syn_write_containment
     (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
     (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
     let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some written)) at_ = ok (some written) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some written)) at_ = ok (some written) ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
   obtain ⟨_, empty, _, _⟩ := accept_syn_with_estimator_spec

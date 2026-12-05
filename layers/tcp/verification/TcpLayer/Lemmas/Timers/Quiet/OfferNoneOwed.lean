@@ -602,7 +602,7 @@ theorem cycDist_step_q (count at_ at1 j0 : Nat)
 /-- `offerTail` returning `none` leaves the owed queue as it was.
 -/
 private theorem offerTail_none_owed
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back0 = ok (none, s1)) :
@@ -652,7 +652,7 @@ private theorem offerTail_none_owed
 
 /-- `Tcp.offer_after_tick` returning `none` leaves the owed queue as it was. -/
 private theorem offer_after_tick_none_owed
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64)
     (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (none, s1)) :
     s1.owed = s0.owed := by
@@ -684,7 +684,7 @@ private theorem offer_after_tick_none_owed
 
 /-- `Tcp.offer` returning `none` leaves the owed queue as it was. -/
 theorem offer_none_owed
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     s1.owed = s.owed := by

@@ -167,6 +167,60 @@ theorem output_shift_for_spec (capacity : Usize) (s : U8)
     s.val = tcpShiftFor capacity.val :=
   shift_for_loop_spec capacity 0#u8 14 (by simp) (by simp) s h
 
+/-- What `memory.row_fits` checks of one row: buffers at least as large as
+`lay` and at most `MAX_HALF`, a receive buffer of `lay`'s window scale, and
+run tables at least as large as `lay`. -/
+theorem row_fits_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {row : conn.Conn B E} {lay : memory.Layout}
+    (h : memory.row_fits bR bM eR eM row lay = ok true) :
+    lay.receive_bytes.val ≤ (lwB.view row.recv_buffer.storage).length ∧
+    (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
+    lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
+    (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+    lay.runs.val ≤ (lwE.view row.early.rows).length ∧
+    lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
+    tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
+  unfold memory.row_fits at h
+  obtain ⟨rx_cap, hrx, h⟩ := bind_ok_inv h
+  obtain ⟨tx_cap, htx, h⟩ := bind_ok_inv h
+  obtain ⟨mh, hmh, h⟩ := bind_ok_inv h
+  have hrxv := ring_capacity_spec lwB row.recv_buffer rx_cap hrx
+  have htxv := ring_capacity_spec lwB row.send_buffer tx_cap htx
+  have hmhv := max_half_spec hmh
+  split at h
+  · exact absurd (ok_inj h) (by decide)
+  · rename_i hbuf_ok
+    obtain ⟨sh1, hsh1, h⟩ := bind_ok_inv h
+    obtain ⟨sh2, hsh2, h⟩ := bind_ok_inv h
+    split at h
+    · exact absurd (ok_inj h) (by decide)
+    · rename_i hsh_ok
+      obtain ⟨ecap, hecap, h⟩ := bind_ok_inv h
+      obtain ⟨scap, hscap, h⟩ := bind_ok_inv h
+      have hecapv := runs_capacity_spec lwE row.early ecap hecap
+      have hscapv := runs_capacity_spec lwE row.sacked scap hscap
+      have hruns := ok_inj h
+      simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le] at hruns
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbuf_ok
+      have h1 : ¬ (rx_cap.val < lay.receive_bytes.val) := hbuf_ok.1.1.1
+      have h2 : ¬ (mh.val < rx_cap.val) := hbuf_ok.1.1.2
+      have h3 : ¬ (tx_cap.val < lay.send_bytes.val) := hbuf_ok.1.2
+      have h4 : ¬ (mh.val < tx_cap.val) := hbuf_ok.2
+      have h5 : lay.runs.val ≤ ecap.val := hruns.1
+      have h6 : lay.runs.val ≤ scap.val := hruns.2
+      have hsheq : sh1 = sh2 := by
+        simp only [bne_iff_ne, ne_eq, not_not] at hsh_ok
+        exact hsh_ok
+      have hshv : tcpShiftFor (lwB.view row.recv_buffer.storage).length =
+          tcpShiftFor lay.receive_bytes.val := by
+        rw [← hrxv, ← output_shift_for_spec rx_cap sh1 hsh1,
+            ← output_shift_for_spec lay.receive_bytes sh2 hsh2, hsheq]
+      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, hshv⟩
+
 private theorem buffers_fit_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -206,54 +260,21 @@ private theorem buffers_fit_loop_spec {B E R : Type}
           cases ok_inj hrow
         · exact ih at1 (by omega) h i (by omega) hi2 row hrow
       | some row0 =>
-        obtain ⟨rx_cap, hrx, h⟩ := bind_ok_inv h
-        obtain ⟨tx_cap, htx, h⟩ := bind_ok_inv h
-        obtain ⟨mh, hmh, h⟩ := bind_ok_inv h
-        have hrxv := ring_capacity_spec lwB row0.recv_buffer rx_cap hrx
-        have htxv := ring_capacity_spec lwB row0.send_buffer tx_cap htx
-        have hmhv := max_half_spec hmh
+        obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
         split at h
+        · rename_i hfits_true
+          subst hfits_true
+          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
+          have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
+          intro i hi1 hi2 row hrow
+          by_cases heq : i.val = at_.val
+          · have hieq : i = at_ := UScalar.eq_of_val_eq heq
+            subst hieq
+            rw [ho] at hrow
+            obtain rfl := Option.some.inj (ok_inj hrow)
+            exact row_fits_spec lwB lwE hfits
+          · exact ih at1 (by omega) h i (by omega) hi2 row hrow
         · exact absurd (ok_inj h) (by decide)
-        · rename_i hbuf_ok
-          obtain ⟨sh1, hsh1, h⟩ := bind_ok_inv h
-          obtain ⟨sh2, hsh2, h⟩ := bind_ok_inv h
-          split at h
-          · exact absurd (ok_inj h) (by decide)
-          · rename_i hsh_ok
-            obtain ⟨ecap, hecap, h⟩ := bind_ok_inv h
-            have hecapv := runs_capacity_spec lwE row0.early ecap hecap
-            split at h
-            · exact absurd (ok_inj h) (by decide)
-            · rename_i he_ok
-              obtain ⟨scap, hscap, h⟩ := bind_ok_inv h
-              have hscapv := runs_capacity_spec lwE row0.sacked scap hscap
-              split at h
-              · exact absurd (ok_inj h) (by decide)
-              · rename_i hs_ok
-                obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-                have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-                intro i hi1 hi2 row hrow
-                by_cases heq : i.val = at_.val
-                · have hieq : i = at_ := UScalar.eq_of_val_eq heq
-                  subst hieq
-                  rw [ho] at hrow
-                  obtain rfl := Option.some.inj (ok_inj hrow)
-                  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbuf_ok
-                  have h1 : ¬ (rx_cap.val < lay.receive_bytes.val) := hbuf_ok.1.1.1
-                  have h2 : ¬ (mh.val < rx_cap.val) := hbuf_ok.1.1.2
-                  have h3 : ¬ (tx_cap.val < lay.send_bytes.val) := hbuf_ok.1.2
-                  have h4 : ¬ (mh.val < tx_cap.val) := hbuf_ok.2
-                  have h5 : ¬ (ecap.val < lay.runs.val) := he_ok
-                  have h6 : ¬ (scap.val < lay.runs.val) := hs_ok
-                  have hsheq : sh1 = sh2 := by
-                    simp only [bne_iff_ne, ne_eq, not_not] at hsh_ok
-                    exact hsh_ok
-                  have hshv : tcpShiftFor (lwB.view row0.recv_buffer.storage).length =
-                      tcpShiftFor lay.receive_bytes.val := by
-                    rw [← hrxv, ← output_shift_for_spec rx_cap sh1 hsh1,
-                        ← output_shift_for_spec lay.receive_bytes sh2 hsh2, hsheq]
-                  exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, hshv⟩
-                · exact ih at1 (by omega) h i (by omega) hi2 row hrow
     · rename_i hge
       have hgev : ¬ (at_.val < count.val) := hge
       intro i hi1 hi2; omega
@@ -502,5 +523,48 @@ structure InitialRowFacts
     { granularity := 1#u64, initial_rto := 1000#u64,
       minimum := 1000#u64, maximum := some 60000#u64 }
   retrans : row'.retrans = conn.RetransLimits.DEFAULT
+
+/-- A row whose buffers fit `config`'s layout (`row_fits_spec`), cleared to
+CLOSED in place, is a fresh row of that configuration. -/
+theorem initialRowFacts_of_reset
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    {config : memory.Config} {lay : memory.Layout} {row row' : conn.Conn Bf Rn}
+    (hlay : memory.layout config = ok lay)
+    (fits : lay.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
+      ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
+      lay.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
+      ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+      lay.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
+      lay.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
+      tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
+        tcpShiftFor lay.receive_bytes.val)
+    (hres : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
+    InitialRowFacts laws config row' := by
+  obtain ⟨-, hneed_rx, hneed_tx, hneed_runs, -⟩ := layout_spec hlay
+  obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
+  obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
+    hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
+    he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hret, hcms⟩ :=
+    reset_closed_in_place_spec _ _ _ _ row row' hres
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
+    by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
+    by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hret⟩
+  · refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
+      fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
+  · refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,
+      fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
+  · rw [hrx_st, ← hneed_rx]; exact hrx_ge
+  · rw [htx_st, ← hneed_tx]; exact htx_ge
+  · rw [he_st, ← hneed_runs]; exact he_ge
+  · rw [hs_st, ← hneed_runs]; exact hs_ge
+  · exact ⟨by rw [hs_l0]; exact Nat.zero_le _,
+      by rw [hs_l0]; trivial,
+      fun _ hx => by rw [hs_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
+  · exact ⟨by rw [he_l0]; exact Nat.zero_le _,
+      by rw [he_l0]; trivial,
+      fun _ hx => by rw [he_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
 
 end TcpLayerTopStart

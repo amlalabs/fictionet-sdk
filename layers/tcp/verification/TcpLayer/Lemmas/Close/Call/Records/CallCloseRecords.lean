@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +78,7 @@ theorem call_close_records
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
-  by_cases hlive : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) ∧
+  by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
       r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
   · obtain ⟨r, hrow, hgen, hne_cl⟩ := hlive
     -- Unpack `TcpTopRel`
@@ -789,17 +790,15 @@ theorem call_close_records
                   rfl
                 rw [hfr] at hns; cases hns
             · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := {
-            count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
-            gen_mono := fun j r' g hsl hnm' => by
+          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm' => by
               have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
                 rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
                 rcases List.mem_append.mp hnm' with h0 | h0
                 · exact h0
                 · simp [names] at h0; rw [h0]; exact hm.in_names
-              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · rw [hgen1]; exact hrows.gen_mono nm.row r g hslI hnm0
-              · exact hrows.gen_mono j r' g hsl0 hnm0
+              exact hnm0)
+                                                                        {
+            count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
             cold_mask_sound := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact hcm_r1
@@ -916,7 +915,7 @@ theorem call_close_records
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
               obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ })
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
@@ -1380,17 +1379,15 @@ theorem call_close_records
                   rfl
                 rw [hfr] at hns; cases hns
             · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := {
-            count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
-            gen_mono := fun j r' g hsl hnm' => by
+          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm' => by
               have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
                 rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
                 rcases List.mem_append.mp hnm' with h0 | h0
                 · exact h0
                 · simp [names] at h0; rw [h0]; exact hm.in_names
-              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · rw [hgen1]; exact hrows.gen_mono nm.row r g hslI hnm0
-              · exact hrows.gen_mono j r' g hsl0 hnm0
+              exact hnm0)
+                                                                        {
+            count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
             cold_mask_sound := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact hcm_r1
@@ -1507,7 +1504,7 @@ theorem call_close_records
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
               have hnid := hne_nmId j r' hji
               obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ }
+              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ })
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {

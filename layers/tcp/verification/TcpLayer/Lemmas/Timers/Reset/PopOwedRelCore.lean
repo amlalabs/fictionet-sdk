@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -176,14 +177,16 @@ theorem rowsInv_same_host_same_rows
       ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
       (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).latest l))
-    (hRows : RowsInv mem laws config key s cs l) :
+    (hRows : RowsInv mem laws config key s cs l)
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key s' cs (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
   refine
+    (hRows.keep (gen := hhost_gen) (fun i g hg => by
+        rw [hsame] at hg
+        exact hg)
     { count_ok := by rw [hrows_eq]; exact hRows.count_ok
-      gen_mono := fun i row g hs hg => by
-        rw [hslot_iff] at hs; rw [hsame] at hg; exact hRows.gen_mono i row g hs hg
       cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
@@ -225,7 +228,7 @@ theorem rowsInv_same_host_same_rows
         hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
       reopen_saved_sync := fun i row inc ha htw =>
         hRows.reopen_saved_sync i row inc
-          ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩ htw }
+          ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩ htw })
 
 theorem notBeforeInv_same_host_same_rows
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -561,6 +564,7 @@ theorem pop_owed_rel_core
   have hs1_ao : s1.advice_owed = s.advice_owed := by unfold s1 stepped; split <;> rfl
   have hs1_key : s1.key = s.key := by unfold s1 stepped; split <;> rfl
   have hs1_turn : s1.turn = s.turn := by unfold s1 stepped; split <;> rfl
+  have hs1_gen : s1.generation = s.generation := by unfold s1 stepped; split <;> rfl
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   have hsame : toHostLog (l ++ [ev]) = toHostLog l := by rw [toHostLog_append, hev_host, List.append_nil]
   have hnd : NonDecreasing (l ++ [ev]) :=
@@ -582,7 +586,7 @@ theorem pop_owed_rel_core
     · clock_same
       case clockLe => change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le
       case count =>
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = _; rw [hs1_rows]
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = _; rw [hs1_rows]
     · clock_rest
       case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
       case owed_len_le =>
@@ -683,7 +687,7 @@ theorem pop_owed_rel_core
               exact ⟨j, r', hs0, hid, hr⟩⟩ }
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by rw [hsame]; exact hR
-  have hRows' := rowsInv_same_host_same_rows (s := s) (s' := s'') hslot_eq hsame hrec_back hRows
+  have hRows' := rowsInv_same_host_same_rows (s := s) (s' := s'') hslot_eq hsame hrec_back hRows hs1_gen
   have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := s'') hslot_eq
     (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hsame hnb
   have hdue' := dueInv_same_host_same_rows (s := s) (s' := s'') hslot_eq

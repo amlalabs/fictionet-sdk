@@ -211,10 +211,10 @@ variable {M Bf Rn Rw Ow : Type}
 
 private theorem offer_tail_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (len : Usize)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (h : (if row.owes then do
         let (r, b) ← match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, true)
@@ -253,7 +253,7 @@ private theorem offer_tail_resend_gate
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan) := by
   split at h
   · obtain ⟨⟨r, b⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -281,7 +281,7 @@ private theorem offer_tail_resend_gate
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread⟩ := hRows.2.1 s.rows at_ row back hmut row4
         refine Or.inr ⟨rfl, row4, ?_, ?_⟩
-        · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row4)) at_ = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row4)) at_ = _
           rw [hread at_]; simp
         · split at hplan2
           · obtain ⟨⟨planned2, row5, b5⟩, hp2, heq2⟩ := bind_ok_inv hplan2
@@ -304,13 +304,13 @@ private theorem offer_tail_resend_gate
 
 private theorem offer_after_tick_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan) := by
   unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
@@ -331,13 +331,13 @@ private theorem offer_after_tick_resend_gate
 
 private theorem offer_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan) := by
   unfold Tcp.offer at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
@@ -359,14 +359,14 @@ private theorem offer_resend_gate
 
 private theorem choose_rows_cold_loop_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (ridx len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (some (ridx, len), s1) →
       s1.prepared = Prepared.Row ridx ∧
       ∃ c : conn.Conn Bf Rn,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan := by
   intro fuel
   induction fuel with
@@ -409,13 +409,13 @@ private theorem choose_rows_cold_loop_resend_gate
 
 private theorem choose_len_loop0_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at_ seen = ok (some len, s1) →
       s1.prepared = Prepared.Reset ∨
       ∃ at_ c, s1.prepared = Prepared.Row at_ ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan := by
   intro fuel
   induction fuel with
@@ -451,12 +451,12 @@ private theorem choose_len_loop0_resend_gate
 
 private theorem choose_len_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (len at_ : Usize)
     (hcl : Tcp.choose_len mem s now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     ∃ c : conn.Conn Bf Rn,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
       ResendGate c s1.clock s1.built.plan := by
   unfold Tcp.choose_len at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
@@ -558,7 +558,7 @@ theorem prepare_resend_gate {mem : memory.Memory M Bf Rn Rw Ow}
         subst hat_eq
         obtain ⟨c, hc, gate⟩ := choose_len_resend_gate mem laws.rows s self1 now len at1 hcl hsp
         have ⟨_, _, _, hslot_r⟩ := hslot
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows at1 = ok (some row) at hslot_r
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at1 = ok (some row) at hslot_r
         have hc_eq : c = row := Option.some.inj (ok_inj (hc.symm.trans hslot_r))
         subst hc_eq
         show ResendGate c self1.clock b.plan

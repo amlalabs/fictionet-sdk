@@ -48,8 +48,8 @@ last row without a four-tuple, flags raised. -/
 theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row R row2 : conn.Conn Bf Rn} {back back2 : Option (conn.Conn Bf Rn) → Rw}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some R)) at_ =
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some R)) at_ =
       ok (some R, back2))
     (gone : ¬ HasFourTuple row2.state)
     (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
@@ -58,13 +58,13 @@ theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
   obtain ⟨c1, r1⟩ := laws.rows.2.1 s.rows at_ row back hmut R
   obtain ⟨c2, r2⟩ := laws.rows.2.1 (back (some R)) at_ R back2 hmut2 row2
   refine recordsInv_gone (row' := row2) hold ?_ ?_ hslot ?_ gone off
-  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some row2)) = _
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some row2)) = _
     rw [c2, c1]
   · intro j hj
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) j = _
     rw [r2 j, r1 j]
     simp [hj]
-  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some row2)) at_ = _
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) at_ = _
     rw [r2 at_]
     simp
 
@@ -103,7 +103,7 @@ theorem tick_row_idle_rel_with_timing_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -174,7 +174,7 @@ theorem tick_row_idle_rel_with_reads_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -246,7 +246,7 @@ theorem tick_close_rel_with_timing_plus
     {r : Report}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row1.state = .Closed)
     (H :
       TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -337,7 +337,7 @@ theorem tick_close_rel_plus
     {r : Report}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row1.state = .Closed)
     (H :
       TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -416,7 +416,7 @@ theorem tick_row_tw_rel_with_timing_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -482,7 +482,7 @@ theorem tick_row_tw_rel_with_reads_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -550,7 +550,7 @@ theorem return_tw_close_step_with_timing_plus
     {mask : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -624,7 +624,7 @@ theorem return_tw_close_step_plus
     {mask : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -703,7 +703,7 @@ theorem return_listen_keep_step_plus
     {cm : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
@@ -772,8 +772,8 @@ theorem return_listen_close_step_with_timing_plus
     {cm : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some (listenOf rowI rs cm)))
       at_ = ok (some (listenOf rowI rs cm), back2))
     (H :
       TcpTopRel mem laws config key
@@ -849,8 +849,8 @@ theorem return_listen_close_step_plus
     {cm : U8}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some (listenOf rowI rs cm)))
       at_ = ok (some (listenOf rowI rs cm), back2))
     (H :
       TcpTopRel mem laws config key

@@ -135,7 +135,7 @@ theorem offer_tail_held_timers_spec
 `max s.clock now`, host metadata and other rows are untouched, and if `at_` holds a row
 whose wake timer is `< FAR` and `≤ max s.clock now`, the clock advances to `max s.clock now`. -/
 theorem offer_none_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     s.clock.val ≤ s1.clock.val ∧
@@ -144,11 +144,11 @@ theorem offer_none_facts
     s1.deferred_mask = s.deferred_mask ∧
     s1.deferred_at = s.deferred_at ∧
     s1.turn = s.turn ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-    (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
       row.timers.wake.val < seq.FAR.val →
       row.timers.wake.val ≤ max s.clock.val (callTime now) →
       max s.clock.val (callTime now) ≤ s1.clock.val) := by
@@ -164,7 +164,7 @@ theorem offer_none_facts
       by rw [hbn], fun j _ => by rw [hbn],
       fun row hrow => by rw [hrow0] at hrow; cases ok_inj hrow⟩
   | some row =>
-    have hrow_eq : ∀ row', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row') →
+    have hrow_eq : ∀ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row') →
         row' = row := fun row' hrow' => by
       rw [hrow0] at hrow'; exact (Option.some.inj (ok_inj hrow')).symm
     by_cases hwf : TcpLayerTier1.offerWakeActive row = true
@@ -178,14 +178,14 @@ theorem offer_none_facts
       · have hle' : row.timers.wake <= eff := hle
         simp only [hle', ↓reduceIte] at h
         obtain ⟨hc0, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-        have hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+        have hpres : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
             (back0 (some row)) at_ = ok (some r) := ⟨row, by rw [hread0 at_]; simp⟩
         obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ :=
           offer_after_tick_none_facts mem hRows _ s1 at_ now eff hpres h
         refine ⟨by omega, by omega, hC, hD, hE, hF, hG.trans hc0, fun j hj => ?_,
           fun _ _ _ _ => by omega⟩
         rw [hH j hj]
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
         rw [hread0 j]; simp [hj]
       · have hle' : ¬ (row.timers.wake <= eff) := hle
         simp only [hle', ↓reduceIte] at h
@@ -203,15 +203,15 @@ theorem offer_none_facts
 
 /-- Structural facts for `Tcp.choose_rows_cold_loop`. -/
 theorem choose_rows_cold_loop_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       s.clock.val ≤ s1.clock.val ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ p, o = some p → ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows p.1 = ok (some row)) := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      (∀ p, o = some p → ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows p.1 = ok (some row)) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -262,17 +262,17 @@ theorem choose_rows_cold_loop_facts
 
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop0`. -/
 theorem choose_len_loop0_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ len, o = some len →
         s'.prepared = Prepared.Reset ∨
         ∃ ridx row, s'.prepared = Prepared.Row ridx ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows ridx = ok (some row)) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows ridx = ok (some row)) ∧
       (o = none →
         s'.clock.val ≤ max s.clock.val (callTime now) ∧
         s'.owed_len = s.owed_len ∧
@@ -280,7 +280,7 @@ theorem choose_len_loop0_facts
         s'.deferred_at = s.deferred_at ∧
         (at_.val < count.val → ∀ j0 row0, j0.val < count.val →
           cycDist count.val at_.val j0.val < count.val - seen.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j0 = ok (some row0) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j0 = ok (some row0) →
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
           max s.clock.val (callTime now) ≤ s'.clock.val)) := by
@@ -343,7 +343,7 @@ theorem choose_len_loop0_facts
               simp [h1, hat1v]
           obtain ⟨hnext_lt, hdist_step⟩ := cycDist_step count.val at_.val nextAt.val j0.val
             hat_lt hj0 hj hnextv
-          have hrow0' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j0 = ok (some row0) := by
+          have hrow0' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j0 = ok (some row0) := by
             rw [hother1 j0 hne]; exact hrow0
           have := hhit2 hnext_lt j0 row0 hj0 (by omega) hrow0' hwf (by omega)
           omega
@@ -355,17 +355,17 @@ theorem choose_len_loop0_facts
 
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
 theorem choose_len_loop1_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ len, o = some len →
         s'.prepared = Prepared.Reset ∨
         ∃ ridx row, s'.prepared = Prepared.Row ridx ∧
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows ridx = ok (some row)) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows ridx = ok (some row)) ∧
       (o = none →
         s'.clock.val ≤ max s.clock.val (callTime now) ∧
         s'.owed_len = s.owed_len ∧
@@ -373,7 +373,7 @@ theorem choose_len_loop1_facts
         s'.deferred_at = s.deferred_at ∧
         (at_.val < count.val → ∀ j0 row0, j0.val < count.val →
           cycDist count.val at_.val j0.val < count.val - seen.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j0 = ok (some row0) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j0 = ok (some row0) →
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
           max s.clock.val (callTime now) ≤ s'.clock.val)) := by
@@ -385,17 +385,17 @@ theorem choose_len_loop1_facts
 
 /-- Complete structural facts for `Tcp.choose_len`. -/
 theorem choose_len_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (o : Option Usize) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hcl : Tcp.choose_len mem s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok count ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok count ∧
     (∀ len, o = some len →
       s'.prepared = Prepared.Reset ∨
       ∃ ridx row, s'.prepared = Prepared.Row ridx ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows ridx = ok (some row)) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows ridx = ok (some row)) ∧
     (o = none →
       s'.clock.val ≤ max s.clock.val (callTime now) ∧
       s'.owed_len = 0#usize ∧
@@ -404,7 +404,7 @@ theorem choose_len_facts
       (s.deferred_mask ≠ 0#u8 → s'.clock.val = max s.clock.val (callTime now)) ∧
       (s.owed_len = 0#usize → s.deferred_mask = 0#u8 →
         ∀ j0 row0, j0.val < count.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j0 = ok (some row0) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j0 = ok (some row0) →
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val (callTime now) →
           max s.clock.val (callTime now) ≤ s'.clock.val)) := by
@@ -421,7 +421,7 @@ theorem choose_len_facts
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
     have hs2_fields : s2.clock = effNow s now ∧ s2.owed_len = s.owed_len ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok count := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
       · simp only [hdm, ↓reduceIte] at hs2
         obtain ⟨h1, h2, h3, h4⟩ := maybe_clear_deferred_fields mem hRows (stepped s now) s2
@@ -540,9 +540,9 @@ theorem choose_len_facts
 
 /-- `Layer.prepare` returning `none` always comes from `Tcp.choose_len` returning `none`. -/
 theorem prepare_none_inv
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     Tcp.choose_len mem s now = ok (none, s') := by
@@ -569,11 +569,11 @@ theorem prepare_none_inv
 
 /-- `Layer.prepare` never decreases `s.clock`. -/
 theorem prepare_clock_le
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
     (count : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val := by

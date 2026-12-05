@@ -112,7 +112,7 @@ theorem offer_planned_nothing_records
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
       effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
@@ -143,7 +143,7 @@ theorem offer_planned_nothing_records
     unfold SlotSome
     rw [sameRows]
     exact slot
-  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+  have nextMutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
   have clockAdvance : s.clock.val ≤ (stepped s now).clock.val := by
     rw [nextClock, effNow_val]
@@ -171,14 +171,14 @@ theorem offer_planned_nothing_records
 
 /-- A non-due public offer with no output writes back the selected flight timer. -/
 theorem offer_not_due_none_retransmit
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
       effNow s now < row.timers.wake)
     (noReset : row.reset = .None) (run : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, after)) :
-    ∃ next, mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some next) ∧
+    ∃ next, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ = ok (some next) ∧
       next.timers.retransmit = row.timers.retransmit := by
   rw [offer_of_not_due mem now read notDue] at run
   obtain ⟨_, _, _, _, _, _, _, _, timer⟩ :=
@@ -295,7 +295,7 @@ theorem offer_denied_ack_records
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
       effNow s now < row.timers.wake)
     (owes : row.owes = true) (noReset : row.reset = .None)
@@ -387,7 +387,7 @@ theorem offer_denied_ack_records
     unfold SlotSome
     rw [sameRows]
     exact slot
-  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+  have nextMutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
   let nextRow : conn.Conn Bf Rn := { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers }
   let after : Tcp M Bf Rn Rw Ow := { s with
@@ -398,7 +398,7 @@ theorem offer_denied_ack_records
              owed := ?_
              owed_start := ?_
              owed_len := ?_
-             key_eq := ?_
+             key_eq := ?_, generation := ?_
              turn := ?_
              deferred_mask := ?_
              deferred_at := ?_
@@ -407,9 +407,9 @@ theorem offer_denied_ack_records
              at_row := ?_ }
     all_goals first
       | intro j different
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
         rw [readBack]; simp only [different, ↓reduceIte]
-      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+      | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
         rw [readBack]; simp
       | unfold after stepped; split <;> rfl
   have reportsForward : (stepped s now).reports_owed = true → after.reports_owed = true := by

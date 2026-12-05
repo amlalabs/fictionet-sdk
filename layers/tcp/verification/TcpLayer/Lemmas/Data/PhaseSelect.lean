@@ -149,11 +149,11 @@ theorem arrive_selected_of_general_step_unicast
     have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
       have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
         split <;> rfl
-      have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
         simpa only [sameRows] using baseObs.2.1
-      have sameRow (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
         simpa only [sameRows] using baseObs.2.2 j
       obtain ⟨p, d, a, z, n, bs, decoded, sy', hb, haddr, hnet, hbytes,
         hdecode, hsyns, hign, hfind, hslot, hfin⟩ := target

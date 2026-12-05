@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # The TCP invariant across a host step that changes one row slot
 
@@ -88,12 +89,13 @@ structure SlotStep (mem : memory.Memory M Bf Rn Rw Ow)
     (at_ : Usize) (row row' : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc inc2 : Inc Msg) : Prop where
   slot : SlotSome mem s at_ row
-  at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
-  count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
-  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row')
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
   generation_eq : row'.generation = row.generation
+  host_generation : s'.generation = s.generation := by first | rfl | assumption
   cs_nm : cs (slotRecordId at_ row) = init ++ [inc]
   cs'_nm : cs' (slotRecordId at_ row) = init ++ [inc2]
   cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n
@@ -302,8 +304,8 @@ every clause over the logs of one record taken at the record's new last log
 * `rowsInv_after`: across a `SlotStep`, `RowsInv` holds after the step given
   `ChangedRows` and `ChangedPairs` of the changed slot, the host's reading of the
   new logs and the clock invariant after the step. Every other slot and record
-  keeps its clauses from before the step; `gen_mono` of the changed slot comes
-  from its unchanged generation.
+  keeps its clauses from before the step; `gen_mono` holds as the host's
+  generation and the names given are unchanged.
 * `changedRows_now_owes`: `ChangedRows` for a row that changes only its clock
   `now` (forward) and `owes`, from `RowsInv` before the step, the row's match
   against `inc2` and the record's SYN window options after the step.
@@ -473,19 +475,14 @@ theorem rowsInv_after
     · exact hRows.listen_start_clean _ hnm_l inc0 (mem_init H hp) next
     · exact C.listen_start_clean next
     · exact hRows.listen_start_clean _ hnm_l inc0 hold next
-  refine
-    { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
+  refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (names_after H _).mp hnm)
+    { count_ok := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
       live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
-  · intro i r0 g hs0 hnm
-    have hnm_l := (names_after H _).mp hnm
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.generation_eq]; exact hRows.gen_mono _ row g H.slot hnm_l
-    · exact hRows.gen_mono i r0 g hs hnm_l
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.cold_mask_sound

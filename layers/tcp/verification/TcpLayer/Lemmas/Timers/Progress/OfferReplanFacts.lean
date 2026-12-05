@@ -74,29 +74,29 @@ section WalkFacts
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 private theorem clear_deferred_fields
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hcd : Tcp.clear_deferred mem s = ok s1) :
     s1.clock = s.clock ∧
     s1.owed_len = s.owed_len ∧
     s1.deferred_mask = 0#u8 ∧
     s1.deferred_at = seq.FAR ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
   obtain ⟨t', ht', hc', _⟩ := clear_deferred_spec mem hRows s (fun _ => ⟨n, hcnt⟩)
   rw [ht'] at hcd
   obtain rfl := ok_inj hcd
   exact ⟨rfl, rfl, rfl, rfl, hc'.trans hcnt⟩
 
 theorem maybe_clear_deferred_fields
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff ∧ s1.deferred_mask = s.deferred_mask) ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
   unfold Tcp.maybe_clear_deferred at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
@@ -139,18 +139,18 @@ private theorem owe_with_rows_clock
 /-- Structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
 `clock_at`. -/
 theorem offer_reset_facts_at
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
     s.clock.val ≤ s1.clock.val ∧
     s1.clock.val ≤ max (callTime now) s.clock.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ len, o = some len → s1.prepared = Prepared.Reset) ∧
     (o = none → s1.owed_len = s.owed_len ∧ s1.deferred_mask = s.deferred_mask ∧
       s1.deferred_at = s.deferred_at ∧ s1.turn = s.turn ∧
-      ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   unfold Tcp.offer_reset at h
   obtain ⟨places, _, h⟩ := bind_ok_inv h
   dsimp only at h
@@ -185,7 +185,7 @@ theorem offer_reset_facts_at
         rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
         refine ⟨by change s.clock.val ≤ (stepped s now).clock.val; omega, le_of_eq hst_clk,
           hc1, (fun _ hc => by cases hc), fun _ => ⟨hst_owed, hst_dm, hst_da, hst_turn, fun j hj => ?_⟩⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
         rw [hread1 j]; simp [hj]
       | Owed ends sq tos hop ts_p ts_v ts_e =>
         simp only [hr] at h
@@ -216,18 +216,18 @@ theorem offer_reset_facts_at
 
 /-- Structural facts for `Tcp.offer_reset` at `clock_at now`, the time the row walks ask. -/
 theorem offer_reset_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize)
     (h : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (o, s1)) :
     s.clock.val ≤ s1.clock.val ∧
     s1.clock.val ≤ max (callTime now) s.clock.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ len, o = some len → s1.prepared = Prepared.Reset) ∧
     (o = none → s1.owed_len = s.owed_len ∧ s1.deferred_mask = s.deferred_mask ∧
       s1.deferred_at = s.deferred_at ∧ s1.turn = s.turn ∧
-      ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   have facts := offer_reset_facts_at mem hRows s s1 at_ (TcpLayerStepClock.clockAt now) o h
   rwa [TcpLayerStepClock.callTime_clockAt] at facts
 
@@ -296,7 +296,7 @@ theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
 theorem offer_of_active_wake
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (reached : row.timers.wake ≤ effNow s now) (active : TcpLayerTier1.offerWakeActive row = true) :
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) =
       Tcp.offer_after_tick mem { s with rows := back (some row) } i (TcpLayerStepClock.clockAt now) (effNow s now) := by
@@ -310,7 +310,7 @@ theorem offer_of_active_wake
 theorem offer_of_due
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) =
       Tcp.offer_after_tick mem { s with rows := back (some row) } i (TcpLayerStepClock.clockAt now) (effNow s now) :=
@@ -332,7 +332,7 @@ theorem offerWakeDue_cases {B E : Type} {row : conn.Conn B E} {now : U64}
 theorem offer_after_tick_clock_update
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now eff : U64)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back)) :
     Tcp.offer_after_tick mem { s with clock := eff } i (TcpLayerStepClock.clockAt now) eff =
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) eff := by
   unfold Tcp.offer_after_tick
@@ -344,7 +344,7 @@ theorem offer_after_tick_clock_update
 theorem offer_slot_update {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some old, back)) :
+    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some old, back)) :
     TcpLayerTopTimersTickFrame.SlotUpdate mem s { s with rows := back (some row) } at_ row := by
   obtain ⟨sameCount, readback⟩ := laws.rows.2.1 s.rows at_ old back mutable row
   refine
@@ -352,9 +352,9 @@ theorem offer_slot_update {laws : TcpStorageLaws mem}
       key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
       count := sameCount, other := ?_, at_row := ?_ }
   · intro j different
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) j = _
     rw [readback]; simp only [different, ↓reduceIte]
-  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ = _
     rw [readback]; simp
 
 /-- A planner that skips initial sequence seating and finds no plan clears only the owes flag. -/
@@ -601,22 +601,22 @@ theorem plan_row_fresh
 /-- `Tcp.settle_listen` changes only the rows, keeps their count and every row but the
 one at `at_`, and either leaves that row as it was or closes it with `close_row`. -/
 theorem settle_listen_facts
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (b : Bool)
     (h : Tcp.settle_listen mem s at_ = ok (b, s1)) :
     s1 = { s with rows := s1.rows } ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-    (mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ ∨
-      ∃ r0 r1, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r0) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ ∨
+      ∃ r0 r1, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some r0) ∧
         arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst r0 = ok r1 ∧
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some r1)) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some r1)) := by
   unfold Tcp.settle_listen at h
   obtain ⟨o, _, h⟩ := bind_ok_inv h
   cases o with
@@ -641,9 +641,9 @@ theorem settle_listen_facts
         rw [hmut1] at hm'
         obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hm')
         refine ⟨rfl, hc1, fun j hj => ?_, Or.inr ⟨row1, row2, hr', hcl, ?_⟩⟩
-        · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row2)) j = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row2)) j = _
           rw [hread1 j]; simp [hj]
-        · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back1 (some row2)) at_ = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row2)) at_ = _
           rw [hread1 at_]; simp
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact ⟨rfl, rfl, fun _ _ => rfl, Or.inl rfl⟩
@@ -653,10 +653,10 @@ theorem settle_listen_facts
 row went from SYN-RECEIVED back to LISTEN. Its rows keep their count and every row but
 the one at `at_`, the row at `at_` is still there, and the other host fields are kept. -/
 theorem offer_after_tick_self1
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hself1 : (if relisten then do
         let (_, self2) ← Tcp.settle_listen mem
           { s with rows := back (some row1), reports_owed := b, advice_owed := b1, clock := eff } at_
@@ -665,13 +665,13 @@ theorem offer_after_tick_self1
       = ok self1) :
     self1.clock = eff ∧ self1.owed_len = s.owed_len ∧ self1.deferred_mask = s.deferred_mask ∧
     self1.deferred_at = s.deferred_at ∧ self1.turn = s.turn ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-    ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row self1.rows at_ = ok (some r) := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some r) := by
   obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut row1
-  have hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ =
+  have hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ =
       ok (some row1) := by rw [hread1 at_]; simp
   split at hself1
   · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
@@ -681,14 +681,14 @@ theorem offer_after_tick_self1
     rw [hs2]
     refine ⟨rfl, rfl, rfl, rfl, rfl, by rw [hc2]; exact hc1, fun j hj => ?_, ?_⟩
     · rw [hrest2 j hj]
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
       rw [hread1 j]; simp [hj]
     · rcases hat2 with hsame | ⟨r0, r1, _, _, hr1⟩
       · exact ⟨row1, by rw [hsame]; exact hat⟩
       · exact ⟨r1, hr1⟩
   · obtain rfl := ok_inj hself1
     refine ⟨rfl, rfl, rfl, rfl, rfl, hc1, fun j hj => ?_, row1, hat⟩
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
 
 theorem cycDist_step (count at_ at1 j0 : Nat)

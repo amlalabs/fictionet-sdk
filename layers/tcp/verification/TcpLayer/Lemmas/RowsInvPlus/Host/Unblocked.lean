@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: unblocked, release and refused -/
 
@@ -138,13 +139,10 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     rw [TcpLayerTopTimersDeferred.walkRow_id]
     exact lastRecords_walkRow (hRec i row hs)
   have hRows' : RowsInv mem laws config key (TcpLayerTopTimersDeferred.cleared s t') cs l :=
+    (hRows.keep (fun _ _ hnm => hnm)
     { count_ok := by
         obtain ⟨n, hn, hle⟩ := hRows.count_ok
         exact ⟨n, hcnt'.trans hn, hle⟩
-      gen_mono := fun i row' g hs' hnm => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        rw [TcpLayerTopTimersDeferred.walkRow_generation]
-        exact hRows.gen_mono i row g hs hnm
       cold_mask_sound := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
         have hsound := hRows.cold_mask_sound i row hs
@@ -267,7 +265,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       reopen_saved_sync := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.reopen_saved_sync i row inc ha0 }
+        rw [heq]; exact hRows.reopen_saved_sync i row inc ha0 })
   have hNB' : NotBeforeInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { rto_floor := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha

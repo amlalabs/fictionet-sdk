@@ -42,9 +42,9 @@ theorem call_send_records
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
       (.SendWritten nm count urgent, data) := by
-  have hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n :=
+  have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
-  have hwf_room : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row =
+  have hwf_room : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
       ok (some row) → RingWf (bufLaw laws) row.send_buffer :=
     fun row hr => (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
   obtain ⟨room, back, hroom, rows₁, hs₁, hheld, hwrit⟩ :=

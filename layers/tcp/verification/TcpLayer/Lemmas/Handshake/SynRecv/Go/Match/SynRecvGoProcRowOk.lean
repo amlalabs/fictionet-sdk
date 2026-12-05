@@ -3456,8 +3456,7 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 old row's `RowReads`, `old_reads`), the row clauses
 (`TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses`), the timer clauses
 (`TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses`, with the RTT
-configuration from `old_cfg`, `NotBeforeInv.rtt_min_floor`), `gen_mono`
-(`TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_gen_mono`), `time_wait_exact`
+configuration from `old_cfg`, `NotBeforeInv.rtt_min_floor`), `time_wait_exact`
 (the row is ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2), and the delayed-ACK
 deadlines (`synRecv_go_ack_armed` on the old row's `DueInv.ack_deadline_armed`,
 `old_armed`, carried over the reaction by `ack_armed_react`). The slot rows come from `synRecv_go_slot_wf` and
@@ -3489,8 +3488,6 @@ theorem synRecv_go_procRowOk
     (old_smb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (old_reads : TcpLayerTopRowReads.RowReads c inc)
-    (old_gen : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l) →
-      g.val ≤ c.generation.val)
     (old_reset : c.reset = conn.Reset.None)
     (old_close : c.reports.close = conn.CloseReport.None)
     (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
@@ -3577,8 +3574,6 @@ theorem synRecv_go_procRowOk
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
       ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
-    (hrest : toHostLog rest =
-      es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
     (hclk : clk.val ≤ s'.clock.val)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -3649,8 +3644,7 @@ theorem synRecv_go_procRowOk
     have := congrArg UScalar.val heq; omega
   have hbuffered : 0 < c'.send_buffer.len.val → c'.owes = true := fun h => r_owes (by omega)
   exact
-    { gen_mono := TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_gen_mono old_gen k.generation hrest
-      cold_mask_sound := r_cms
+    { cold_mask_sound := r_cms
       live_no_reset := r_reset
       live_no_close_report := r_close
       est_fin_none := r_estfin

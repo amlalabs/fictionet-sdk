@@ -41,7 +41,7 @@ include laws in
 /-- The row read at `at_` is the one `row_mut` hands out. -/
 theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hslot : SlotSome mem s at_ r) : r = row := by
   obtain ⟨o, back', hrd, hm⟩ := laws.rows.1 s.rows at_
   rw [hmut] at hm
@@ -56,13 +56,13 @@ theorem tick_loop_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ : Usize)
     (quiet : ∀ i row, at_.val ≤ i.val → i.val < count.val →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       ¬ TcpLayerTopTimersTickEarly.TickDue row now) :
     ∃ rows, Tcp.tick_loop mem s now count at_ = ok { s with rows := rows } ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
   generalize remaining : count.val - at_.val = n
   induction n using Nat.strong_induction_on generalizing s at_ with
   | h n ih =>
@@ -77,10 +77,10 @@ theorem tick_loop_quiet
           intro row eq
           exact quiet at_ row (le_refl _) inside (eq ▸ read))
       have frame :
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count middle.rows =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-          ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows i =
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count middle.rows =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+          ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row middle.rows i =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
         cases o with
         | none =>
           have same := laws.rows.2.2.2 s.rows at_ back readMut
@@ -89,7 +89,7 @@ theorem tick_loop_quiet
           obtain ⟨cnt, reads⟩ := laws.rows.2.1 s.rows at_ row back readMut row
           refine ⟨cnt, ?_⟩
           intro i
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _
           rw [reads]
           split
           · rename_i same; subst i; exact read.symm
@@ -98,7 +98,7 @@ theorem tick_loop_quiet
         have : at_.val < count.val := inside
         omega
       have quietNext : ∀ i row, next.val ≤ i.val → i.val < count.val →
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows i = ok (some row) →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row middle.rows i = ok (some row) →
           ¬ TcpLayerTopTimersTickEarly.TickDue row now := by
         intro i row lo hi observed
         exact quiet i row (by omega) hi ((frame.2 i).symm.trans observed)
@@ -114,14 +114,14 @@ theorem tick_quiet
     (s : Tcp M Bf Rn Rw Ow) (now effective : U64)
     (clocked : Tcp M Bf Rn Rw Ow) (count : Usize)
     (clock : Tcp.step_clock mem s now = ok (effective, clocked))
-    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count)
     (quiet : ∀ i row, i.val < count.val →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row clocked.rows i = ok (some row) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row clocked.rows i = ok (some row) →
       ¬ TcpLayerTopTimersTickEarly.TickDue row effective) :
     ∃ rows, Tcp.tick mem s now = ok { clocked with rows := rows } ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows = ok count ∧
-      ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows i =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row clocked.rows i := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok count ∧
+      ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row clocked.rows i := by
   obtain ⟨rows, run, sameCount, sameRows⟩ := tick_loop_quiet laws clocked effective count 0#usize
     (by intro i row _ hi read; exact quiet i row hi read)
   refine ⟨rows, ?_, sameCount.trans counted, sameRows⟩

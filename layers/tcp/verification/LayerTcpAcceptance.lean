@@ -989,7 +989,9 @@ def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option 
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
   coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
-  fictionet_corelayerRowsSelf_RowsConnInst := sliceRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := sliceRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun rs _ x => ok (.Err x, rs)
+  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun rs _ => ok (none, rs)
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
 
@@ -1029,6 +1031,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   owed_start := 0#usize
   owed_len := 1#usize
   key := Std.Array.repeat 32#usize 0#u8
+  generation := 0#u64
   turn := 0#usize
   prepared := .Nothing
   built := emptyBuilt
@@ -1171,7 +1174,7 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
     exact absurd h.1 (by simp))
   (pin := 7848189285005120907)
 
-theorem testHost_count : testMem.fictionet_corelayerRowsSelf_RowsConnInst.count testHost.rows = ok 1#usize := by
+theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count testHost.rows = ok 1#usize := by
   simp only [testMem, sliceRows, testHost, ok.injEq]
   apply UScalar.eq_of_val_eq
   simp [sl1]
@@ -3699,7 +3702,9 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
   coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
-  fictionet_corelayerRowsSelf_RowsConnInst := emptyRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := emptyRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun _ _ x => ok (.Err x, ())
+  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun _ _ => ok (none, ())
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
 
@@ -3709,6 +3714,7 @@ def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
     owed_start := 0#usize,
     owed_len := 0#usize,
     key := Std.Array.repeat 32#usize 0#u8,
+    generation := 0#u64,
     turn := 0#usize,
     prepared := .Nothing,
     built := emptyBuilt,

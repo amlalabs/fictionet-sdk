@@ -212,7 +212,7 @@ theorem settle_hard_icmp_listener_spec {M B E W O : Type}
         incarnation.cold_mask := mask }) :
     (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
       ∃ back closed,
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows slot =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot =
           ok (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
             incarnation.cold_mask := mask }, back) ∧
         Tcp.settle_listen mem s slot = ok (true, { s with rows := back (some closed) }) ∧
@@ -587,7 +587,7 @@ theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
     {s : Tcp M B E W O} {slot : Usize} {row listener : conn.Conn B E}
     {back : Option (conn.Conn B E) → W}
     (old : SlotSome mem s slot row)
-    (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows slot = ok (some row, back))
+    (write : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (some row, back))
     (port : listener.ends.local_port = row.ends.local_port)
     (bound : listener.bound = row.bound) :
     let written := { s with rows := back (some listener) }
@@ -598,19 +598,19 @@ theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
   intro written
   obtain ⟨count, readback⟩ := laws.rows.2.1 s.rows slot row back write listener
   obtain ⟨n, hcount, hslot, _⟩ := old
-  have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count written.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := count
-  have exactly : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows slot =
+  have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count written.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := count
+  have exactly : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows slot =
       ok (some listener) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some listener)) slot = _
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some listener)) slot = _
     rw [readback slot]
     simp
   refine ⟨⟨n, sameCount.trans hcount, hslot, exactly⟩, ?_⟩
   have sameCompetitor (j : Usize) (r : conn.Conn B E) (other : j ≠ slot) :
       SlotSome mem written j r ↔ SlotSome mem s j r := by
-    have sameRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some listener)) j = _
+    have sameRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some listener)) j = _
       rw [readback j]
       simp [other]
     unfold SlotSome

@@ -107,7 +107,7 @@ open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed DecodedArrival)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
-open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc)
+open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open)
 open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
   open_data_has_four_tuple open_data_sync_state open_data_open_with_state open_data_ack_go_fields
   open_data_ack_always_go take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
@@ -212,13 +212,21 @@ theorem peerFin_arrival_quiet_plus
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s1.rows i row back emut row0
   let s1b : Tcp M Bf Rn Rw Ow := { s1 with rows := back (some row0) }
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s1b i row0 :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
-      fun j hj => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
-        rw [eread]; simp only [hj, ↓reduceIte],
-      by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
-        rw [eread]; simp⟩
+    { clock := rfl
+      owed := rfl
+      owed_start := rfl
+      owed_len := rfl
+      key_eq := rfl
+      turn := rfl
+      deferred_mask := rfl
+      deferred_at := rfl
+      count := ecount
+      other := fun j hj => by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) j = _
+        rw [eread]; simp only [hj, ↓reduceIte]
+      at_row := by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) i = _
+        rw [eread]; simp }
   obtain ⟨cs, hR, hRows1, hNb1, hDue1, hRec1⟩ := relPlus1.witness_records
   obtain ⟨rel1b, hRows, hNb, hDue⟩ :=
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records rel1 hR hRows1 hNb1 hDue1
@@ -570,15 +578,15 @@ theorem peerFin_arrival_quiet_plus
     have hadv' : s'.advice_owed = s1b.advice_owed := hadvice
     have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key).clock L now1 := by
       rw [hL]; exact hnow1_t
-    have hcnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1b.rows := ecount'
-    have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1b.rows j := by
+    have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1b.rows := ecount'
+    have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1b.rows j := by
       intro j hj
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some final) := by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) i = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := goPlus (m := m) rel1b hR hRows hNb hDue hslot1b
       openRow hcs_eq hmatch hrec0 env hco hnow0 hrecv hdec hseg rfl rfl hrep hdisc hnc hnet_pair hloc_a.symm

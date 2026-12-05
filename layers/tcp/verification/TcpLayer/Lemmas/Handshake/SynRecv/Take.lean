@@ -72,7 +72,7 @@ steps to `now`, and the report and advice flags pick up the row's. -/
 theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR))
     (htw : ¬ (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (hst : row.incarnation.state ≠ .Closed) :
@@ -335,7 +335,7 @@ private theorem after_tick_row_without_stamps (mem : memory.Memory M Bf Rn Rw Ow
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
     (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) else initial = at_)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hstate : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -360,7 +360,7 @@ private theorem after_tick_row_without_stamps (mem : memory.Memory M Bf Rn Rw Ow
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
-  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
+  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
@@ -404,7 +404,7 @@ private theorem after_tick_row_with_stamps (mem : memory.Memory M Bf Rn Rw Ow)
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
     (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) else initial = at_)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hstate : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -429,7 +429,7 @@ private theorem after_tick_row_with_stamps (mem : memory.Memory M Bf Rn Rw Ow)
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
-  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
+  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
@@ -475,7 +475,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
     (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) else initial = at_)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hstate : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -532,7 +532,7 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →

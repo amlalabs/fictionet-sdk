@@ -67,6 +67,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1073,7 +1074,7 @@ theorem arrive_phase3_reopen_taken
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩
   have hends_ok : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends :=
     ends_of_eq_row_ends hnet_m_sym hsp_eq.symm hdp_eq.symm
-  have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
+  have hrow_get : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hrep_sound_i : row.reports.pending = true → s.reports_owed = true := fun hp => by
     cases hro : s.reports_owed
@@ -1601,12 +1602,10 @@ theorem arrive_phase3_reopen_taken
       exact hRows.listen_start_clean nm (hnames_sub nm named) c member starts
   have hRows' : RowsInv mem laws config key s' cs' l' := by
     refine
-      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
-        gen_mono := fun j r' g hsl' hg => by
+      (hRows.keep (fun j g hg => by
           have hg0 := hnames_sub _ hg
-          rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-          · rw [hrf.generation, htp02.generation]; exact hRows.gen_mono j row g hslot hg0
-          · exact hRows.gen_mono j r' g hsl0 hg0
+          exact hg0)
+      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
         cold_mask_sound := fun j r' hsl' => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · exact hrf.cold_sound
@@ -1685,7 +1684,7 @@ theorem arrive_phase3_reopen_taken
           · rw [hrf.state] at hl1; cases hl1
           · rw [hrf.state] at hl2; cases hl2
           · exact hRows.unique_listen j1 j2 r1 r2 hne hsl10 hsl20 hl1 hl2
-        reopen_saved_sync := ?_ }
+        reopen_saved_sync := ?_ })
     · -- `closed_inc_ended`
       intro nm hnm c0 hc0 hna'
       have hack_of_end : ended c0.proto = true →

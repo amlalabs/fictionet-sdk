@@ -207,11 +207,11 @@ theorem path_reduction_uncapped_frame
     (row actual reduced : conn.Conn Bf Rn)
     (put : Option (conn.Conn Bf Rn) → Rw) (actualRead : actual = reduced)
     (frame :
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count (put (some actual)) =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (put (some actual)) j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (put (some actual)) =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some actual)) j =
         if j = at_ then ok (some actual)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     let clocked : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     let final : Tcp M Bf Rn Rw Ow :=
       if row.reports.pending then { clocked with rows := put (some actual), reports_owed := true }
@@ -221,16 +221,16 @@ theorem path_reduction_uncapped_frame
       (final.reports_owed = true ∨ final.reports_owed = s.reports_owed) ∧
       final.advice_owed = s.advice_owed ∧
       final.deferred_mask = s.deferred_mask ∧ final.deferred_at = s.deferred_at ∧ final.clock = eff ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count final.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
         if j = at_ then ok (some reduced)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   intro clocked final
   have addressed j :
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row (put (some actual)) j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some actual)) j =
         if j = at_ then ok (some reduced)
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+        else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     rw [← actualRead]
     exact frame.2 j
   cases h : row.reports.pending

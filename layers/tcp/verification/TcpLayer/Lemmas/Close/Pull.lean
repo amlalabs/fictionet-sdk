@@ -56,14 +56,14 @@ def NoReport (o : Option (conn.Conn Bf Rn)) : Prop :=
 /-- The rows `t'` read as `t` skimmed on the slots `[lo, hi)` and unchanged
 elsewhere. -/
 def Skimmed (t t' : Rw) (lo hi : Nat) : Prop :=
-  mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t ∧
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t ∧
   ∀ j : Usize,
-    (lo ≤ j.val → j.val < hi → ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
-      NoReport o ∧ mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (skim o)) ∧
+    (lo ≤ j.val → j.val < hi → ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok o ∧
+      NoReport o ∧ mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (skim o)) ∧
     (¬ (lo ≤ j.val ∧ j.val < hi) →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j)
 
 theorem skimmed_refl (t : Rw) (lo : Nat) : Skimmed mem t t lo lo :=
   ⟨rfl, fun _ => ⟨fun h1 h2 => by omega, fun _ => rfl⟩⟩
@@ -77,16 +77,16 @@ def LoopOut (t : Rw) (b : Bool) (count at_ : Usize)
   (∃ (i : Usize) (r : conn.Conn Bf Rn) (rep : conn.Report) (rs : conn.Reports) (tr : Rw),
     at_.val ≤ i.val ∧ i.val < count.val ∧
     Skimmed mem t tr at_.val i.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some r) ∧
     r.reports.pending = true ∧ firstReport r.reports = some rep ∧
     conn.Conn.take_report mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (some rep, { r with reports := rs }) ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count tr ∧
-    (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tr ∧
+    (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
       if j = i then ok (some { r with reports := rs })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j) ∧
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j) ∧
     b' = b ∧
     ∃ tr', tcp_report_of rep = ok tr' ∧
       p = .Up (.Report { «name» := { row := i, generation := r.generation }, report := tr' }))
@@ -96,11 +96,11 @@ back skimmed) before the rest of the walk from `at + 1` skimmed `[at + 1, hi)`:
 the whole walk skimmed `[at, hi)`. -/
 theorem skimmed_cons (t t1 t' : Rw) (at_ : Usize) (hi : Nat) (o : Option (conn.Conn Bf Rn))
     (hlt : at_.val < hi)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok o) (hno : NoReport o)
-    (hc1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t)
-    (hrow1 : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
-      if j = at_ then ok (skim o) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok o) (hno : NoReport o)
+    (hc1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t1 =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t)
+    (hrow1 : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j =
+      if j = at_ then ok (skim o) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j)
     (hs : Skimmed mem t1 t' (at_.val + 1) hi) :
     Skimmed mem t t' at_.val hi := by
   refine ⟨hs.1.trans hc1, fun j => ⟨fun h1 h2 => ?_, fun hout => ?_⟩⟩
@@ -124,11 +124,11 @@ theorem loopOut_cons (t t1 t' : Rw) (b b' : Bool) (count at_ at1 : Usize)
     (p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
       fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError))
     (o : Option (conn.Conn Bf Rn)) (hlt : at_.val < count.val) (hat1 : at1.val = at_.val + 1)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok o) (hno : NoReport o)
-    (hc1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t)
-    (hrow1 : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
-      if j = at_ then ok (skim o) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok o) (hno : NoReport o)
+    (hc1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t1 =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t)
+    (hrow1 : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j =
+      if j = at_ then ok (skim o) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j)
     (h : LoopOut mem t1 b count at1 p t' b') :
     LoopOut mem t b count at_ p t' b' := by
   rcases h with ⟨hp, hb, hs⟩ | ⟨i, r, rep, rs, tr, hi1, hi2, hs, hr, hpend, hfirst, htake, hct, hrows, hb, hp⟩
@@ -136,7 +136,7 @@ theorem loopOut_cons (t t1 t' : Rw) (b b' : Bool) (count at_ at1 : Usize)
     exact Or.inl ⟨hp, hb, skimmed_cons mem t t1 t' at_ count.val o hlt hrow hno hc1 hrow1 hs⟩
   · rw [hat1] at hs hi1
     have hne : i ≠ at_ := fun h => by subst h; omega
-    have hr' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) := by
+    have hr' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some r) := by
       rw [hrow1 i] at hr; simpa [hne] using hr
     exact Or.inr ⟨i, r, rep, rs, tr, by omega, hi2,
       skimmed_cons mem t t1 tr at_ i.val o (by omega) hrow hno hc1 hrow1 hs,
@@ -148,9 +148,9 @@ theorem tcp_report_of_ok (rep : conn.Report) : ∃ tr', tcp_report_of rep = ok t
 /-- `Tcp::pull_report`'s walk, from slot `at` (at most `count`, the rows'
 count): it ends, and its outcome is `LoopOut`. -/
 theorem pull_report_loop_spec
-    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (fuel : Nat) (t : Rw) (b : Bool) (count at_ : Usize)
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok count)
+    (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok count)
     (hle : at_.val ≤ count.val) (hfuel : count.val - at_.val ≤ fuel) :
     ∃ p t' b', Tcp.pull_report_loop mem t b count at_ = ok (p, t', b') ∧
       LoopOut mem t b count at_ p t' b' := by
@@ -188,7 +188,7 @@ theorem pull_report_loop_spec
             mem.coreconvertAsMutSelf_RunsSliceRunInst row
           obtain ⟨hfirst, hnone, -⟩ := hpt hp
           have hset := hR.2.1 t at_ row back hmut { row with reports := rs }
-          have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+          have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
               (back (some { row with reports := rs })) = ok count := hset.1.trans hcount
           cases o1 with
           | none =>
@@ -216,7 +216,7 @@ theorem pull_report_loop_spec
             simp [hlt, hmut, hp, htr, htr']
         · have hpf : row.reports.pending = false := by simpa using hp
           have hset := hR.2.1 t at_ row back hmut row
-          have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row)) =
+          have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row)) =
               ok count := hset.1.trans hcount
           obtain ⟨p, t', b', hrec, hout⟩ := ih _ at1 hcnt1 hle1 hfuel1
           refine ⟨p, t', b', ?_, ?_⟩
@@ -244,9 +244,9 @@ theorem pull_report_loop_spec
 `rows` and `reports_owed` change (`LoopOut`: `reports_owed` is cleared when
 no row holds a report, kept when one is handed up). -/
 theorem pull_report_spec
-    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count) :
+    (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) :
     ∃ p t b', Tcp.pull_report mem s = ok (p, { s with rows := t, reports_owed := b' }) ∧
       LoopOut mem s.rows s.reports_owed count 0#usize p t b' := by
   obtain ⟨p, t, b', hloop, hout⟩ := pull_report_loop_spec mem hR count.val s.rows s.reports_owed

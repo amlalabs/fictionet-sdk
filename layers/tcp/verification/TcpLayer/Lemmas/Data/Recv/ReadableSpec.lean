@@ -31,12 +31,12 @@ ring holds, and empty when the name names no live row. -/
 theorem tcp_readable_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
-    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer) :
     ∃ a b, stream.Tcp.readable mem s nm = ok (a, b) ∧
-      (mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none →
+      (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         a.val ++ b.val = []) ∧
-      ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+      ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         (row.generation = nm.generation → row.incarnation.state ≠ .Closed →
           a.val ++ b.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed →
@@ -59,7 +59,7 @@ theorem tcp_readable_spec
     refine ⟨_, _, hempty hn, fun _ => hnil, fun row hr => ?_⟩
     rw [hrow] at hr; cases okInj hr
   | some row =>
-    have hrow_eq : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+    have hrow_eq : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (okInj hr)).symm
     by_cases hlive : row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed

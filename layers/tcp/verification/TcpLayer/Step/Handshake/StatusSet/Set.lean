@@ -130,7 +130,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨he, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
         unfold Tcp.host_set
-        have hmut1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows nm.row = ok (some row, back) := hmut
+        have hmut1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows nm.row = ok (some row, back) := hmut
         have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]
         rw [hmut1, bind_ok]
         simp only [uncurry_apply_pair]

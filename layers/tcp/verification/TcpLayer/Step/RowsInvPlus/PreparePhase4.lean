@@ -330,7 +330,7 @@ theorem heldFuturePlus :
     rows.1 notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.2.1)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back) := by
+  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
     rw [read] at slotRead; rw [readMut, ok_inj slotRead]
   obtain ⟨row1, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists

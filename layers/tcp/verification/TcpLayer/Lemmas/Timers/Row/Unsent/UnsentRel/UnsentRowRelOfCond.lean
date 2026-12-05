@@ -107,19 +107,20 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hslot' : SlotSome mem s'' at_ row')
     (hclk'' : s''.clock = TcpLayerStepClock.effNow s' now)
-    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
-    (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
+    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
+    (hs_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
     (hs_ow : s''.owed = s'.owed) (hs_os : s''.owed_start = s'.owed_start)
     (hs_ol : s''.owed_len = s'.owed_len) (hs_dm : s''.deferred_mask = s'.deferred_mask)
     (hs_da : s''.deferred_at = s'.deferred_at) (hs_ro : s''.reports_owed = s'.reports_owed)
     (hs_ao : s''.advice_owed = s'.advice_owed)
-    (hs_turn : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val)
+    (hs_turn : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val)
     (hs_key : s''.key = s'.key)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc)
-    (hcond : UnsentSentCond mem laws config key s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
+    (hcond : UnsentSentCond mem laws config key s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
+    (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption) :
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
     TcpTopRel mem laws config key s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) [ev] ∧
@@ -447,12 +448,12 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hclk'']
         exact unsent_row_fresh_isn hslot hslot' hready.live hready.rto_ge hRows' hci'
           hsent hcore hrow'_eq hs_cnt hs_other hclk_le
-  have hslot_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row) := by
+  have hslot_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
-  have hslot'_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
+  have hslot'_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ = ok (some row') := by
     obtain ⟨_, _, _, hr⟩ := hslot'; exact hr
   have hslot_step : SlotStep mem laws s' s'' cs cs' (l ++ es) [ev] hcond.tx.t at_ row row' init inc inc2 := by
-    refine ⟨hslot, hslot'_row, hs_cnt, hs_other, hrow'_gen, hcs_nm, by simp [cs', nm],
+    refine ⟨hslot, hslot'_row, hs_cnt, hs_other, hrow'_gen, hs'_gen, hcs_nm, by simp [cs', nm],
       fun n hn => by simp [cs', show n ≠ nm from hn], rfl, rfl, rfl, rfl,
       hmatch0, ?_, by rw [hclk'']; exact hclk_le, fun h => by rw [hs_ro]; exact h⟩
     · intro h0 hmem0

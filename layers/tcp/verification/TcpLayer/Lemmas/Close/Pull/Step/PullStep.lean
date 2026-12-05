@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Close.Reports
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,16 +54,16 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     {tr' : fictionet_interface_streams.tcp.TcpReport}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
     (hsk : Skimmed mem s.rows tr 0 i.val)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r))
     (hpend : r.reports.pending = true)
     (htake : conn.Conn.take_report mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (some rep, { r with reports := rs }))
-    (hct : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count tr)
-    (hrows' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+    (hct : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tr)
+    (hrows' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
       if j = i then ok (some { r with reports := rs })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j)
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j)
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
@@ -80,14 +81,14 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     { s with clock := now1, rows := t', reports_owed := s.reports_owed }
   let l' : List (CallsEv Msg) :=
     l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)]
-  have hcountEq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hct.trans hsk.1
-  have htrEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := skimmed_rows_eq hrel hsk
-  have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+  have hcountEq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hct.trans hsk.1
+  have htrEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := skimmed_rows_eq hrel hsk
+  have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = i then ok (some { r with reports := rs })
-      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := fun j => by
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = _
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := fun j => by
+    show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = _
     rw [hrows' j, htrEq j]
   obtain ⟨hen, hlist, hnotmem, hpendRs⟩ := take_report_pending
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -257,14 +258,12 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           exact hji (congrArg fictionet_interface_streams.tcp.TcpName.row hname)
   · rw [hhost]; exact hreads
   · refine
+      (hrows.keep (fun j g hnm => by
+          rw [hhost] at hnm
+          exact hnm)
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hrows.count_ok
           exact ⟨n, hcountEq.trans hn, hle⟩
-        gen_mono := fun j r' g hsl hnm => by
-          rw [hhost] at hnm
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.gen_mono i r g hslI hnm
-          · exact hrows.gen_mono j r' g hsl0 hnm
         cold_mask_sound := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.cold_mask_sound i r hslI
@@ -356,7 +355,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         reopen_saved_sync := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hrows.reopen_saved_sync i r inc ha0
-          · exact hrows.reopen_saved_sync j r' inc ha0 }
+          · exact hrows.reopen_saved_sync j r' inc ha0 })
   · refine
       { rto_floor := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩

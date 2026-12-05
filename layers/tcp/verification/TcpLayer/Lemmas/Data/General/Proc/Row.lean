@@ -53,8 +53,6 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
   -- RowsInv, at slot `at_`
-  gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
-    g.val ≤ row'.generation.val
   cold_mask_sound : ColdMaskSound row'
   live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
   live_no_close_report : row'.state ≠ .Closed →

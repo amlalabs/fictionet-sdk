@@ -88,7 +88,7 @@ structure TcpStorageLaws (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
     mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
   rows : Machines.Storage.RowsLawful
-    mem.fictionet_corelayerRowsSelf_RowsConnInst
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
   owed : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst
@@ -98,9 +98,9 @@ structure TcpStorageLaws (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
 /-- Row slot `i` in `s.rows` holds `some row` (with `i.val < count`). -/
 def SlotSome (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (row : conn.Conn Bf Rn) : Prop :=
-  ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧
+  ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
     i.val < n.val ∧
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row)
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row)
 
 /-- Canonical `HostForm` record ID for row slot `i` at its current `generation`. -/
 def slotRecordId {Bf Rn : Type} (i : Usize) (row : conn.Conn Bf Rn) : Nat :=

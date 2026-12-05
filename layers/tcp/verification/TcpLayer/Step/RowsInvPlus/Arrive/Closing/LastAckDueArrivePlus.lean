@@ -207,7 +207,7 @@ theorem closing_due_unicast_plus
       rw [show (stepped start now).rows = start.rows from sameRows]
       exact startSlot
     obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 (stepped start now).rows i
-    have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (stepped start now).rows i =
+    have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (stepped start now).rows i =
         ok (some row, back) := by
       obtain ⟨_, _, _, hr⟩ := steppedSlot
       rw [hrd] at hr

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # TcpLayerTopRowsInvPlusHost: pull with the same host log -/
 
@@ -91,8 +92,8 @@ theorem pull_of_same_hostLog
     subst hs_eq
     rcases hout with ⟨rfl, rfl, hsk⟩ |
       ⟨i, r0, rep, rs, tr, -, -, hsk, hrow, hpend, -, htake, hct, hrows', rfl, tr', htr, rfl⟩
-    · have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+    · have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
         TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
       exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel' hsk.1
         (slotSome_iff_of_rows hsk.1 hrowEq) hsame hnowLe
@@ -105,11 +106,11 @@ theorem pull_of_same_hostLog
       have hcl_keep : r0.state ≠ .Closed → rs.close = conn.CloseReport.None :=
         fun live => pull_keeps_close_report_none r0 rs (hRows.live_no_close_report i r0 hslotI live) hlist
       have hsk_rows := TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
-      have hcountEq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hct.trans hsk.1
-      have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+      have hcountEq : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hct.trans hsk.1
+      have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
           if j = i then ok (some { r0 with reports := rs })
-          else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+          else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
         intro j; rw [hrows' j]; split
         · rfl
         · exact hsk_rows j
@@ -118,9 +119,9 @@ theorem pull_of_same_hostLog
       have hslotBack : ∀ j r', SlotSome mem s1' j r' →
           (j = i ∧ r' = { r0 with reports := rs }) ∨ (j ≠ i ∧ SlotSome mem s j r') := by
         intro j r' ⟨n, hn, hj, hr'⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n at hn
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n at hn
         rw [hcountEq] at hn
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (some r') at hr'
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (some r') at hr'
         rw [hrowEq j] at hr'
         by_cases hji : j = i
         · subst hji; simp only [↓reduceIte] at hr'
@@ -131,7 +132,7 @@ theorem pull_of_same_hostLog
           SlotSome mem s1' j (if j = i then { r0 with reports := rs } else r1) := by
         intro j r1 ⟨n, hn, hj, hr1⟩
         refine ⟨n, hcountEq.trans hn, hj, ?_⟩
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = _
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = _
         rw [hrowEq j]
         by_cases hji : j = i
         · subst hji; simp
@@ -165,12 +166,10 @@ theorem pull_of_same_hostLog
         hRel''.no_wire_close, hRel''.no_rtt_cleared, hRel''.open_first⟩
       · rw [hsame]; exact hR
       · refine
-          { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
-            gen_mono := fun j r' g hs hnm => by
+          (hRows.keep (fun j g hnm => by
               rw [hsame] at hnm
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.gen_mono j r0 g hslotI hnm
-              · exact hRows.gen_mono j r' g hs0 hnm
+              exact hnm)
+          { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
             cold_mask_sound := fun j r' hs => by
               rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
               · subst hji; subst hr'; exact hRows.cold_mask_sound j r0 hslotI
@@ -258,7 +257,7 @@ theorem pull_of_same_hostLog
             reopen_saved_sync := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · exact hRows.reopen_saved_sync j r0 inc ha0
-              · exact hRows.reopen_saved_sync j r' inc ha0 }
+              · exact hRows.reopen_saved_sync j r' inc ha0 })
       · exact
           { rto_floor := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩

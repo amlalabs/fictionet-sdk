@@ -70,7 +70,7 @@ def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInv mem laws config key s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     s.clock = effNow s now →
     row.owes = true → row.reset = .None →
     user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -105,7 +105,7 @@ def DueOfferReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInv mem laws config key s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
@@ -114,7 +114,7 @@ def DueOfferReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ ticked planned planBack esTick cs',
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧
       TcpTopRel mem laws config key ticked ((l ++ clockEvents) ++ esTick) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

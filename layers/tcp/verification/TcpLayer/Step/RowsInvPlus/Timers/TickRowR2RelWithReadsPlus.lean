@@ -69,7 +69,7 @@ theorem tick_row_r2_rel_with_timing_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -141,7 +141,7 @@ theorem tick_row_r2_rel_with_reads_plus
     {back : Option (conn.Conn Bf Rn) → Rw}
     {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (H :
       ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧

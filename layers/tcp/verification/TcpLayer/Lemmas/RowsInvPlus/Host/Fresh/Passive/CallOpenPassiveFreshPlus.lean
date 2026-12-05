@@ -49,12 +49,12 @@ theorem call_open_passive_fresh_plus
     (H : TcpTopInvPlus mem laws config key s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
-    (hgen : row.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
+    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
     (hconf : Tcp.listen_conflicts mem s at_ lp cb = ok false) :
     CallOblPlus mem laws config key s l h now (.OpenPassive at_ lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  have read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := slotSome_row hslot
+  have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := slotSome_row hslot
   obtain ⟨reuse, reusable, reuse_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s at_
   have canReuse : reuse = true := reuse_iff.mpr ⟨row, read, hgen, hrep, fun imp => absurd hrst imp⟩
   rw [canReuse] at reusable
@@ -68,23 +68,23 @@ theorem call_open_passive_fresh_plus
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have noConflict : Tcp.listen_conflicts mem s1 at_ lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [Tcp.row_reusable, s1] using reusable
-  obtain ⟨flushed, flush, equivalent⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
+  obtain ⟨flushed, flush, equivalent, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
-  obtain ⟨row', back, ev, mutable, opened, atClock, related, forward⟩ :=
+  obtain ⟨g, row', back, ev, next, mutable, opened, atClock, related, forward⟩ :=
     step_fresh_open_passive_plus now eff at_ lp bound cb data row H
       effective equivalent hcb hslot hcl hrst hgen hrep hconf
-  let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row') }
+  let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row'), generation := g }
   have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data) =
-      ok ((.Named { row := at_, generation := row'.generation }, []), final) :=
+      ok ((.Named { row := at_, generation := g }, []), final) :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]; unfold Tcp.host_open_passive
-      simp only [hcb, s1, read, noConflict, refused, reusable1, flush, mutable, opened,
+      simp only [hcb, s1, read, noConflict, refused, reusable1, flush, next, mutable, opened,
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
         Bool.false_eq_true, ↓reduceIte]
       rfl)
-  refine ⟨(.Named { row := at_, generation := row'.generation }, []), final,
+  refine ⟨(.Named { row := at_, generation := g }, []), final,
     [ev], call, related, ?_, forward⟩
   intro e member t' time
   obtain rfl := List.mem_singleton.mp member

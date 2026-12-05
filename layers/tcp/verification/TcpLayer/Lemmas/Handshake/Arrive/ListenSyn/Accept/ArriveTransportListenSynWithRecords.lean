@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -133,7 +134,8 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     exact Nat.le_trans before (Nat.le_max_right _ _)
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel, hher,
       hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn, finalReports,
-      finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected, finalOther⟩ :=
+      finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected, finalOther,
+      finalGeneration⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hrec_raw hseg_hdr usableMss htake_arr
   obtain ⟨hreads, hrows, hnb, hdue⟩ := pre
@@ -214,7 +216,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     decoded.fields.source_port decoded.fields.destination_port
   rw [hfind] at hres_f; obtain rfl := ok_inj hres_f
   obtain ⟨row_f, ⟨_, _, _, hrf_at⟩, hm_f⟩ := hsome_f at_ rfl
-  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+  have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hrf_eq : row_f = row := Option.some.inj (ok_inj (hrf_at.symm.trans hrow_at))
   rw [hrf_eq] at hm_f
@@ -489,12 +491,10 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
       exact hrows.all_syns_ws n hn_l c0 hc0 hnc
   have hrows' : RowsInv mem laws config key s2 cs' (l ++ [.host he]) :=
-    { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
-      gen_mono := fun j rj g hsj hmem => by
+    (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · rw [hr'_gen]; exact hrows.gen_mono at_ row g hslot hmem_l
-        · exact hrows.gen_mono j rj g hs_old hmem_l
+        exact hmem_l)
+    { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       cold_mask_sound := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hcms'
@@ -665,7 +665,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
         · have h0 := hrows.reopen_saved_sync j rj c0 ha0 hftw
           have hnm_ne := hslot_ne_nm j rj hja ha0.1
           have hnm_l := (hnames' _).mp (hrm_other _ _ _ hnm_ne ha0.2.2.2).in_names
-          simpa [cs', hnm_ne, hnm_l] using h0 }
+          simpa [cs', hnm_ne, hnm_l] using h0 })
   have hnb' := listen_syn_not_before hnb (by rw [finalClock]; exact hclk_le)
     hact_cases hslot2_cases hr'_st hnb_row'
   have hdue' : DueInv mem laws s2 cs' (l ++ [.host he]) :=

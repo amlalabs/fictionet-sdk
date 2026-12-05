@@ -100,9 +100,9 @@ private theorem selected_row_read
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (writeBack : Option (conn.Conn Bf Rn) → Rw)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, writeBack)) :
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
   obtain ⟨opt, back, read, write⟩ := laws.rows.1 s.rows at_
   rw [selected] at write
   simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
@@ -111,7 +111,7 @@ theorem no_opening_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (writeBack : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, writeBack))
     (notListen : row.state ≠ .Listen) (notTimeWait : row.state ≠ .TimeWait)
     (notSynSent : row.state ≠ .SynSent) :
@@ -238,7 +238,7 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .Listen)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -268,7 +268,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (true, s2))
     (next : Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .Listen)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed)) :
@@ -305,7 +305,7 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (true, s2))
     (next : Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .Listen)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (wr opening : Bool)
@@ -373,7 +373,7 @@ theorem take_general_after_tick_listen_ignore
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)) :
-    ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows index =
+    ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
       Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
         { ticked with
@@ -384,7 +384,7 @@ theorem take_general_after_tick_listen_ignore
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   let ready := { row with now := clock }
-  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows index =
+  have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows index =
       ok (some row) := by obtain ⟨_, _, _, read⟩ := slot; exact read
   obtain ⟨observed, back, read, mutate⟩ := laws.rows.1 ticked.rows index
   rw [readRow] at read
@@ -460,7 +460,7 @@ theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .SynSent)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -487,7 +487,7 @@ theorem take_general_lastAck_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : row2.state = .LastAck)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →

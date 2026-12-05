@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowsInvKeep
 
 /-! # A record's log ends and the next one starts: `RowsInv`, `NotBeforeInv`, `DueInv`
 
@@ -234,8 +235,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
   have hother := endNext_other_id_ne H
   have hslot_cs : ∀ i r0, i ≠ at_ → cs2 (slotRecordId i r0) = cs (slotRecordId i r0) :=
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
-  refine
-    { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
+  refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (endNext_names H _).mp hnm)
+    { count_ok := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
       live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_,
@@ -243,11 +244,6 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
       all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
-  · intro i r0 g hs' hnm
-    have hnm_l := (endNext_names H _).mp hnm
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.generation]; exact hRows.gen_mono i row g H.slot hnm_l
-    · exact hRows.gen_mono i r0 g hs hnm_l
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact H.cold
