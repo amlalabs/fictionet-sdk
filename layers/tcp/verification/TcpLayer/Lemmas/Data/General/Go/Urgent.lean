@@ -146,7 +146,7 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         ∃ n, optUrg = some n ∧ n = uOff - dl) ∧
     (optUrg = none → c'.reports = c.reports ∧
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-    (∀ n, optUrg = some n → UrgentSet c c' n) ∧
+    (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
     RxUrgentAt c' inc.agreed (inc.proto ++ [.received x]) dl ∧
     c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧
     (c'.recv_cold.urgent_signaled = false →
@@ -202,9 +202,9 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     exact ⟨hr, congrArg conn.Reports.pending hr, by unfold rowPendingReports; rw [hr]⟩
   · intro n hn
     obtain ⟨hr, hv⟩ := hsome n hn
-    unfold UrgentSet
-    rw [hrep', hr, hreports5]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hv⟩
+    apply UrgentSet.of_reports
+    · rw [hrep', hr, hreports5]
+    · rw [hrep', hr, hreports5]; exact hv
   · unfold RxUrgentAt at hur ⊢
     rw [hrecv', hsig']; exact hur
   · rw [hrecv']; exact hlo
@@ -244,7 +244,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         ∃ n, optUrg = some n ∧ n = uOff - dl) ∧
     (optUrg = none → c'.reports = c.reports ∧
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-    (∀ n, optUrg = some n → UrgentSet c c' n) ∧
+    (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
     RxUrgentAt c' inc.agreed (inc.proto ++ [.received x]) dl ∧
     c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧
     (c'.recv_cold.urgent_signaled = false →

@@ -95,7 +95,7 @@ theorem urgentReport_reports {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Se
     (hkeep : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false → c'.reports = c.reports) :
     (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
     (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-      TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
+      TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) := by
   refine ⟨fun h0 => ?_, fun n h0 => ?_⟩
   · unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at h0
     cases hn : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
@@ -107,12 +107,7 @@ theorem urgentReport_reports {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Se
     · rw [hn] at h0
       simp at h0
       subst h0
-      have e := hset hn
-      unfold TcpLayerTopDataGeneralGo.UrgentSet
-      exact ⟨(congrArg conn.Reports.pending e).trans rfl,
-        (congrArg conn.Reports.close e).trans rfl, (congrArg conn.Reports.icmp e).trans rfl,
-        (congrArg conn.Reports.r1 e).trans rfl, (congrArg conn.Reports.abandoned e).trans rfl,
-        (congrArg conn.Reports.urgent e).trans rfl, rfl⟩
+      exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports (hset hn) rfl
 
 #print axioms arrive_text_reports
 #print axioms urgentReport_reports
@@ -145,7 +140,7 @@ theorem peerFin_go_host {B E : Type}
         (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) →
         (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
         (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-          TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
+          TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
         (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
           c'.reports.urgent_remaining.val =
             max c.recv.urgent.val
@@ -232,7 +227,7 @@ theorem peerFin_go_host {B E : Type}
       (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) →
       (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-        TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
+        TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
       (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
         c'.reports.urgent_remaining.val =
           max c.recv.urgent.val

@@ -715,7 +715,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed)
     (hnone : optUrg = none →
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c)
-    (hsome : ∀ n, optUrg = some n → UrgentSet c c' n)
+    (hsome : ∀ n, optUrg = some n → UrgentSet c.reports c'.reports n)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       (∃ r, optRtt = some r) ∨

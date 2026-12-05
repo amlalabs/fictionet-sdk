@@ -1075,7 +1075,7 @@ theorem other_go_procOut_of_procRowOk
         rs)
     (hnone : optUrg = none →
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c)
-    (hsome : ∀ n, optUrg = some n → UrgentSet c c' n)
+    (hsome : ∀ n, optUrg = some n → UrgentSet c.reports c'.reports n)
     (hok :
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)
       let es := burstEs x.t (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed ++ rs

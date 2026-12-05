@@ -800,7 +800,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept : OtherGoKeptStepOf
       (x := x) hmatch0 hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
       hrfin hseg
       (TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized inc.agreed inc.proto x hsyn env.phase) rfl (fun ht => (hrepU.1 ht).2)
-  have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n := by
+  have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n := by
     intro n hn0
     have hn : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n := hn0
     unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at hn
@@ -808,9 +808,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept : OtherGoKeptStepOf
     · rw [ht] at hn; cases hn
     · simp only [ht, ↓reduceIte, Option.some.injEq] at hn
       obtain ⟨e1, -⟩ := hrepU.1 ht
-      unfold TcpLayerTopDataGeneralGo.UrgentSet
-      rw [e1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hn⟩
+      exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports e1 hn
   have hnone' : u = none →
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c := by
     intro hn0

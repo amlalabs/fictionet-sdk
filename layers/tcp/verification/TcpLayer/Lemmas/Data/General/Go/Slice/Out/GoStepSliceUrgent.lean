@@ -428,7 +428,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
         (entries inc'.log) inc'.start.isReopened ∧
       (optUrg = none → c'.reports = c.reports ∧
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-      (∀ n, optUrg = some n → UrgentSet c c' n) ∧
+      (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
       RxUrgentAt c' inc.agreed (inc.proto ++ [.received x])
         (receivedStream (entries inc.log)).length ∧
       c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧

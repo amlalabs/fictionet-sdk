@@ -265,7 +265,7 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     TextHostFrame c c' ∧ c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧
       (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-        TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
+        TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
       (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
         c'.reports.urgent_remaining.val =
           max c.recv.urgent.val

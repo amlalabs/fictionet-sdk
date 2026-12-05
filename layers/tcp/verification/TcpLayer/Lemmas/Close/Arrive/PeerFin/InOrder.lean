@@ -348,7 +348,7 @@ theorem peerFin_in_order_step
     obtain ⟨hnone, hsome, -⟩ := hreports hcap hfresh hst
     cases hu : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg with
     | none => rw [hnone hu]
-    | some n => exact (hsome n hu).2.1
+    | some n => exact (hsome n hu).close_kept
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env
       hopen hr' hm hpass hsyn' hack' hgo hrun hlim'
@@ -422,7 +422,7 @@ theorem peerFin_in_order_urgent
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
     (optUrg = none → c'.reports.pending = c.reports.pending ∧
       rowPendingReports c' = rowPendingReports c) ∧
-    (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
+    (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) := by
   intro x optUrg
   have hopen : IsOpenDataState c.state := by
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]

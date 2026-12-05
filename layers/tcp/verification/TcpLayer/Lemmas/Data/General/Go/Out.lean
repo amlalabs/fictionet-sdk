@@ -148,16 +148,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGo
 
-/-- The row `row` with its urgent report set to `n` (`reports.urgent`, `urgent_remaining`). -/
-def UrgentSet {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (n : Nat) : Prop :=
-  row'.reports.pending = true ∧
-  row'.reports.close = row.reports.close ∧
-  row'.reports.icmp = row.reports.icmp ∧
-  row'.reports.r1 = row.reports.r1 ∧
-  row'.reports.abandoned = row.reports.abandoned ∧
-  row'.reports.urgent = true ∧
-  row'.reports.urgent_remaining.val = n
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The row-level half of a `.process` arrival on slot `at_` (row `row` before,
@@ -208,7 +198,7 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
   reports_none : urg = none →
     row'.reports.pending = row.reports.pending ∧ rowPendingReports row' = rowPendingReports row
-  reports_some : ∀ n, urg = some n → UrgentSet row row' n
+  reports_some : ∀ n, urg = some n → UrgentSet row.reports row'.reports n
   advice : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed
   ok : ProcRowOk mem laws config key s'
     (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc'

@@ -119,11 +119,7 @@ theorem arrive_process_step_records
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
-    (hurgent_row : ∀ n, urg = some n →
-      row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
-      row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
-      row'.reports.abandoned = row.reports.abandoned ∧
-      row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
+    (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')

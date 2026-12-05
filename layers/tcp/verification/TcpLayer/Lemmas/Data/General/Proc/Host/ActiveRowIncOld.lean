@@ -29,6 +29,32 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
+namespace TcpLayerTopDataGeneralGo
+
+/-- The fields set and preserved when the row reports urgent data. -/
+structure UrgentSet (before after : conn.Reports) (n : Nat) : Prop where
+  pending : after.pending = true
+  close_kept : after.close = before.close
+  icmp_kept : after.icmp = before.icmp
+  r1_kept : after.r1 = before.r1
+  abandoned_kept : after.abandoned = before.abandoned
+  urgent : after.urgent = true
+  remaining : after.urgent_remaining.val = n
+
+theorem UrgentSet.of_reports {before after : conn.Reports} {n : Nat}
+    (h : after = { before with
+      pending := true, urgent := true, urgent_remaining := after.urgent_remaining })
+    (remaining : after.urgent_remaining.val = n) : UrgentSet before after n where
+  pending := (congrArg conn.Reports.pending h).trans rfl
+  close_kept := (congrArg conn.Reports.close h).trans rfl
+  icmp_kept := (congrArg conn.Reports.icmp h).trans rfl
+  r1_kept := (congrArg conn.Reports.r1 h).trans rfl
+  abandoned_kept := (congrArg conn.Reports.abandoned h).trans rfl
+  urgent := (congrArg conn.Reports.urgent h).trans rfl
+  remaining := remaining
+
+end TcpLayerTopDataGeneralGo
+
 namespace TcpLayerTopDataGeneralProcHost
 
 open TcpLayerArrive (ok_inj)

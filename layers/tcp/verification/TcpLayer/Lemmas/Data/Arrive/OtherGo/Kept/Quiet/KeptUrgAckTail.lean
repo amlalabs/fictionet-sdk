@@ -655,7 +655,7 @@ theorem kept_urg_reports
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
     c'.state = .CloseWait ∧
     (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-      TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
+      TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
     (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) := by
   obtain ⟨-, hcw', -, -, -, -, -, -, hrepU, -⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo
@@ -666,9 +666,7 @@ theorem kept_urg_reports
     · rw [ht] at hn; cases hn
     · simp only [ht, ↓reduceIte, Option.some.injEq] at hn
       obtain ⟨e1, -⟩ := hrepU.1 ht
-      unfold TcpLayerTopDataGeneralGo.UrgentSet
-      rw [e1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hn⟩
+      exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports e1 hn
   · unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport at hn
     cases ht : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg
     · exact hrepU.2 ht

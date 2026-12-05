@@ -226,7 +226,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       refine ⟨by rw [h'], ?_⟩
       unfold rowPendingReports
       rw [h']
-    have hsome : ∀ n, optUrg = some n → UrgentSet row c' n := fun n h0 => hrepSome n h0
+    have hsome : ∀ n, optUrg = some n → UrgentSet row.reports c'.reports n := fun n h0 => hrepSome n h0
     -- The ACK acknowledges our SYN (RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED
     -- STATE: "If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state"), so the log
     -- with the arrival is established (`advancing_post_una`).

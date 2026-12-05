@@ -1359,7 +1359,7 @@ def DataQuietGoInputsResidual : Prop :=
       c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-      (∀ n, optUrg = some n → UrgentSet c c' n) ∧
+      (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
       ProcRowOk mem laws config key s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)

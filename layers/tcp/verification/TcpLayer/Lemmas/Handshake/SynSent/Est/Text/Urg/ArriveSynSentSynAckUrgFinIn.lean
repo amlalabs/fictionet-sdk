@@ -368,8 +368,7 @@ theorem synAck_urgProcOut
     exact ⟨by rw [h], by unfold rowPendingReports; rw [h]⟩
   reports_some := fun n hn => by
     obtain ⟨h1, h2⟩ := hrepSome n hn
-    unfold TcpLayerTopDataGeneralGo.UrgentSet
-    exact ⟨by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], h2⟩
+    exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports h1 h2
   advice := hadvice
   ok := hok
   rto_est := est

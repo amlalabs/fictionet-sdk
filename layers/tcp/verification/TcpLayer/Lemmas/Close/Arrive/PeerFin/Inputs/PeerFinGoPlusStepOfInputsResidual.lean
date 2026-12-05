@@ -129,7 +129,7 @@ theorem peerFin_no_urg_clauses {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx}
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, (none : Option Nat) = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
-    (∀ n, (none : Option Nat) = some n → UrgentSet c c' n) := by
+    (∀ n, (none : Option Nat) = some n → UrgentSet c.reports c'.reports n) := by
   refine ⟨fun _ h => (by cases h), fun _ hnone uOff hu _ _ => ?_, fun _ h => (by cases h)⟩
   exfalso
   rcases hno with hnurg | hsome
@@ -365,7 +365,7 @@ structure PeerFinGoInputsResidual : Prop where
               ∃ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
-          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
+          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c.reports c'.reports n)) ∧ HasFourTuple c'.state
   /-- In-order `<FIN>` taken (`c'.recv.fin = true`, any URG) on `Established` with same-ACK (`ack = c.send.una`):
   `q = []`, `optUrg = urgentReport c c' sg` (any URG), `samp = none`, `optRtt = none`, `ReceiveQueueOk`,
   `CrossingAckCompatible`, all 4 urgent/report conjuncts, all 7 host fields,
@@ -475,7 +475,7 @@ structure PeerFinGoInputsResidual : Prop where
               ∃ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
-          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
+          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c.reports c'.reports n)) ∧ HasFourTuple c'.state
   /-- In-order `<FIN>` taken (`c'.recv.fin = true`, any URG) on `FinWait1` or `FinWait2` (or `Established` with old ACK
   `ack < c.send.una`): `q = []`, `optUrg = urgentReport c c' sg` (any URG), `ReceiveQueueOk`, `CrossingAckCompatible`,
   all 4 urgent/report conjuncts, all 7 host fields, `FinTaken`, `FinTailKeep c2 c'`, `c'.owes = true`,
@@ -595,7 +595,7 @@ structure PeerFinGoInputsResidual : Prop where
               ∃ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
-          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
+          (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c.reports c'.reports n)) ∧ HasFourTuple c'.state
 /-- **`PeerFinGoPlusStep` from `PeerFinGoInputsResidual`**: the FIN-WAIT-1 row of a
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
@@ -670,7 +670,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed →
     (optUrg = none → c'.reports.pending = c.reports.pending ∧
       rowPendingReports c' = rowPendingReports c) →
-    (∀ n, optUrg = some n → UrgentSet c c' n) →
+    (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) →
     ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key s' cs l

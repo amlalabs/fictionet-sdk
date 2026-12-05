@@ -160,7 +160,7 @@ structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
   negative_advice : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   pending_without_urgent : urgent_offset = none →
     c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c
-  urgent_set : ∀ n, urgent_offset = some n → UrgentSet c c' n
+  urgent_set : ∀ n, urgent_offset = some n → UrgentSet c.reports c'.reports n
   row_ok :
     let x := peerFinRx c bts arv q sampled_timestamp
     let rest := advRest (slotRecordId at_ c) x.t rtt_report urgent_offset congestion

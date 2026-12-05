@@ -122,11 +122,7 @@ theorem arrive_process_step_rel_with
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
-    (hurgent_row : ∀ n, urg = some n →
-      row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
-      row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
-      row'.reports.abandoned = row.reports.abandoned ∧
-      row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
+    (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
@@ -324,15 +320,16 @@ theorem arrive_process_step_rel_with
               exact ⟨at_, row, hslot, hrec_id'.symm.trans hrid, by rwa [hrow_reports] at hrp⟩
             · exact ⟨i, r0, hsi0, hrid, hrp⟩
       | some n =>
-        obtain ⟨hrow_pending, hclose, hicmp, hr1, habandoned, hu, hn⟩ := hurgent_row n rfl
-        have hrow_reports := row_pending_urgent_membership hclose hicmp hr1 habandoned hu hn
+        have urgent := hurgent_row n rfl
+        have hrow_reports := row_pending_urgent_membership urgent.close_kept urgent.icmp_kept
+          urgent.r1_kept urgent.abandoned_kept urgent.urgent urgent.remaining
         obtain ⟨hnd, hmem⟩ := matched_reports_after_urgent hslot hslot_at' rfl hrec_id'
           hother_id_ne hslot_fwd hslot_rel hnodup_prs hprs_iff hrow_reports
         refine ⟨upsertReport prs nm (.urgent n), ?_, hnd, fun i r0 hsi => ?_, hmem⟩
         · rw [pendingReports_append_burst_reports hrest hprs]
           exact congrArg (pendingReportsFrom prs) (hurgent_events n rfl)
         · rcases hslot_rel i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
-          · rw [hrow_pending]
+          · rw [urgent.pending]
             refine ⟨fun _ hnil => ?_, fun _ => rfl⟩
             have hh := (hrow_reports (.urgent n)).mpr (Or.inl rfl)
             rw [hnil] at hh
@@ -845,11 +842,7 @@ theorem arrive_process_step_rel
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
-    (hurgent_row : ∀ n, urg = some n →
-      row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
-      row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
-      row'.reports.abandoned = row.reports.abandoned ∧
-      row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
+    (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
