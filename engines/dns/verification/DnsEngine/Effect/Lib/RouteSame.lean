@@ -2,12 +2,11 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.EndpointSame
 import DnsEngine.Effect.Lib.RouteIsTcp
 
-/-! # `Route::same`, the one place proofs read it
+/-! # `Route::same`
 
 `same` holds for two UDP routes whose local and remote endpoints are the
 same (`Endpoint::same`), and for two TCP routes on one connection key; a UDP
-and a TCP route are never the same. Its value is `routeSame`.
-`route_same_eq` is the only proof that unfolds `Route.same`. -/
+and a TCP route are never the same. Its value is `routeSame`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

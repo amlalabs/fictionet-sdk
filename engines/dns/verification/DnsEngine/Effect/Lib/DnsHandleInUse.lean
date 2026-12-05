@@ -1,11 +1,10 @@
 import FictionetEngineDns
 
-/-! # `Dns::handle_in_use`, the one place proofs read it
+/-! # `Dns::handle_in_use`
 
 `handle_in_use` asks the lookup slots whether a live lookup holds handle
 `handle` (`Slots::any` with the handle as the test). It is straight-line:
-its equation `dns_handle_in_use_eq` is the only proof that unfolds
-`Dns.handle_in_use`. -/
+its equation is `dns_handle_in_use_eq`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

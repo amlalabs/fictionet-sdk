@@ -61,8 +61,9 @@ structure NewParts (cfg : Config P X) (s0 : Dns L S A C Q P X) : Prop where
 theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) :
     NewParts cfg s0 := by
-  cases (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
-  | @built q p sl _ _ checks _ queue _ rows _ fields =>
+  match (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
+  | .built (q := q) (p := p) (sl := sl) (checks := checks) (queue := queue) (rows := rows)
+      (fields := fields) .. =>
   obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
   rw [hq0, ok_eq_ok] at queue
   subst queue
@@ -327,9 +328,9 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
     rcases hf hh hn with h1 | h1
     · left; rw [lastBegin_append_nb _ _ _ hb]; exact h1
     · right; exact endedIn_append_nb _ _ _ hb h1
-  cases c with
-  | take at_ r msg => exact absurd rfl (hnt at_ r msg)
-  | reply route msg =>
+  match c with
+  | .take (at_ := at_) (route := r) (msg := msg) => exact absurd rfl (hnt at_ r msg)
+  | .reply (route := route) (msg := msg) =>
     cases a with
     | stepped _ => cases hc
     | taken _ => cases hc
@@ -340,7 +341,7 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
       split at he
       · simp at he; subst he; rfl
       · cases he
-  | step input =>
+  | .step (input := input) =>
     cases a with
     | taken _ => cases hc
     | replied _ _ => cases hc
@@ -391,8 +392,8 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
       | Drain =>
         obtain ⟨xs, hxs⟩ := h.2
         obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
-        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
-        | drainEmpty hpop =>
+        match (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
+        | .drainEmpty (pop := hpop) .. =>
           rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
           obtain ⟨hnone, rfl⟩ := hpop'
           cases xs with
@@ -403,7 +404,7 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
           rw [QueueProofs.holds_unique _ _ _ hys hh']
           have := hw [] hxs p hp
           exact this
-        | @drained q item o1 hpop ho1 =>
+        | .drained (q := q) (item := item) (out := o1) (pop := hpop) (emit := ho1) =>
           rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
           obtain ⟨hsome, rfl⟩ := hpop'
           cases xs with
@@ -583,8 +584,8 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
     have hd : Dns.step (st k) .Drain = ok (some (.Failed h why), st (k + 1)) := hcall
     obtain ⟨xs, hxs⟩ := (hK k (by omega)).2
     generalize st (k + 1) = s1 at hd
-    cases (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
-    | @drained q2 item _ hpop ho1 =>
+    match (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
+    | .drained (q := q2) (item := item) (pop := hpop) (emit := ho1) .. =>
     obtain ⟨q'', hpop', -⟩ := QueueProofs.pop_spec _ xs hxs
     rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
     obtain ⟨hhead, -⟩ := hpop'
@@ -659,8 +660,8 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
     have hd : Dns.step (st k) .Drain = ok (some (.Query h route id q opt), st (k + 1)) := hcall
     obtain ⟨xs, hxs⟩ := (hK k (by omega)).2
     generalize st (k + 1) = s1 at hd
-    cases (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
-    | @drained q2 item _ hpop ho1 =>
+    match (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
+    | .drained (q := q2) (item := item) (pop := hpop) (emit := ho1) .. =>
     obtain ⟨q'', hpop', -⟩ := QueueProofs.pop_spec _ xs hxs
     rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
     obtain ⟨hhead, -⟩ := hpop'

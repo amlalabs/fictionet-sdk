@@ -4,7 +4,7 @@ import DnsEngine.Effect.Table.Remove
 import DnsEngine.Effect.Table.Tests
 import DnsEngine.Record.Resolver
 
-/-! # `lookup::lose`, the one place proofs read it
+/-! # `lookup::lose`
 
 `loseConnection` for one lookup: when a live transmission is on connection
 `key`, those transmissions leave the table (`table::remove`) and the lookup

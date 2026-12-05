@@ -1,12 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `rtt::tally`, the one place proofs read it
+/-! # `rtt::tally`
 
 `tally` counts one transmission toward `sole_send`'s scan: a transmission on
 the route (`Route::same`) adds one to the count and gives its send time; any
 other leaves the count and time as they were. `tally_effect` states a run as
-`TallyRun`; it is the only proof that unfolds `rtt.tally`. -/
+`TallyRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

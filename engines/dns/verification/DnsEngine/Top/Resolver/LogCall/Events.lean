@@ -295,8 +295,8 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
     K m (tr ++ (match out with | some o => [LEv.out s.now o (peerOf s o)] | none => [])) s' := by
   obtain ⟨xs, hxs⟩ := h.2
   obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
-  cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hd with
-  | drainEmpty pop =>
+  match (DnsEffect.Lib.dns_step_effect s _ out s').mp hd with
+  | .drainEmpty (pop := pop) .. =>
     rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop'
     obtain ⟨hnone, rfl⟩ := hpop'
     cases xs with
@@ -306,7 +306,7 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
     refine ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨[], hxs, by
       rw [QueueProofs.holds_unique _ _ _ hys hh']; rfl, fun hh why hm => by
         rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm; cases hm⟩), _, hh'⟩
-  | @drained q item o1 pop ho1 =>
+  | .drained (q := q) (item := item) (out := o1) (pop := pop) (emit := ho1) =>
     rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop'
     obtain ⟨hsome, rfl⟩ := hpop'
     cases xs with
@@ -476,8 +476,8 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
   have hsrc : srcOf s route = some (serverOf p0.request k.val hk) := by
     have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
       unfold cntOf at hkc; split <;> scalar_tac
-    cases (DnsEffect.Reply.route_server_effect s slot route k).mp hrs with
-    | @udp loc rem _ _ read server =>
+    match (DnsEffect.Reply.route_server_effect s slot route k).mp hrs with
+    | .udp (l := loc) (remote := rem) (read := read) (server := server) .. =>
       rw [hidx, ok.injEq] at read
       subst read
       obtain ⟨k', hk', _, _hr2⟩ := DnsEngineTakeReplyServer.server_at_spec p0 rem
@@ -485,7 +485,7 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
       rw [server, ok_eq_ok] at hk'; subst hk'
       simp only [srcOf, serverOf, Option.some.injEq]
       exact (hat' hk hc).symm
-    | @tcp key remote _ _ read conn server =>
+    | .tcp (key := key) (remote := remote) (read := read) (conn := conn) (server := server) .. =>
       rw [hidx, ok.injEq] at read
       subst read
       obtain ⟨k', hk', _, _hr1⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
@@ -494,7 +494,7 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
       simp only [srcOf, conn, ofResult_ok]
       simp only [serverOf, Option.some.injEq]
       exact (hat' hk hc).symm
-    | closed read _ count =>
+    | .closed (read := read) (count := count) .. =>
       rw [hidx, ok.injEq] at read
       subst read
       have := server_count_cnt _ _ count

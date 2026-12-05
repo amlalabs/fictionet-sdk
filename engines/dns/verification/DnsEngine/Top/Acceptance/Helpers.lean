@@ -317,10 +317,14 @@ theorem sampleEng_finish_ok (why : Failure) :
     array_make1_idx0 samplePending0Rem (by decide)
   obtain ⟨lookups, hrem⟩ := DnsEffect.Slots.remove_at_ok
     (Pending.Insts.CoreMarkerCopy 1#usize 1#usize) sampleEngExhausted.lookups 0#usize
-  obtain ⟨q, hdrop, hq⟩ := DnsEffect.Table.drop_where_spec
-    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued sampleEngExhausted.output
-    samplePending0Rem.request.handle [] (fun _ => false) (fun _ h => absurd h (List.not_mem_nil))
-    (emptyQueue_holds Queued)
+  have hnone : ∀ x ∈ ([] : List Queued), table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test
+      samplePending0Rem.request.handle x = ok ((fun _ => false) x) :=
+    fun _ h => absurd h List.not_mem_nil
+  obtain ⟨q, walk⟩ := DnsEffect.Table.DropWalk.total
+    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued samplePending0Rem.request.handle
+    (emptyQueue_holds Queued) hnone
+  have hdrop := (DnsEffect.Table.drop_where_effect _ sampleEngExhausted.output _ q).mpr walk
+  have hq := walk.holds (emptyQueue_holds Queued) hnone
   obtain ⟨q1, henq, -⟩ := DnsEffect.Dns.enqueue_room
     { sampleEngExhausted with client_credits := 4#u64, output := q, lookups := lookups }
     (Queued.Failed samplePending0Rem.request.handle why) [] hq (by decide)
@@ -341,9 +345,16 @@ theorem sampleEng_close_idle_ok :
         (fun a _ => DnsEffect.Lib.route_is_tcp_eq a.route 7#u64)), ok.injEq]
     decide
   -- Nothing is queued.
-  obtain ⟨q, hscan, hq⟩ := DnsEffect.Table.queue_any_spec
-    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued sampleEngIdleConn.output 7#u64 []
-    (fun _ => false) (fun _ h => absurd h (List.not_mem_nil)) (emptyQueue_holds Queued)
+  have hnone : ∀ x ∈ ([] : List Queued),
+      table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test 7#u64 x = ok ((fun _ => false) x) :=
+    fun _ h => absurd h List.not_mem_nil
+  obtain ⟨⟨b, q⟩, walk⟩ := DnsEffect.Table.AnyWalk.total
+    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued 7#u64
+    (emptyQueue_holds Queued) hnone
+  have hb : b = false := walk.found (emptyQueue_holds Queued) hnone
+  subst hb
+  have hscan := (DnsEffect.Table.queue_any_effect _ sampleEngIdleConn.output _ _).mpr walk
+  have hq := walk.holds (emptyQueue_holds Queued) hnone
   have hout : wake.Dns.outstanding sampleEngIdleConn 7#u64 =
       ok (false, { sampleEngIdleConn with output := q }) :=
     (DnsEffect.Wake.outstanding_effect _ _ _).mpr (.queued hl hscan)

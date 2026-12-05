@@ -1,15 +1,14 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::again_classic`, the one place proofs read it
+/-! # `Dns::again_classic`
 
 After a failed extension from server `server`, `again_classic` asks again
 without OPT (`retry_classic`, RFC 6891 section 6.2.2) when the lookup in
 slot `slot` sent OPT and may go on without it, at once at that server
 (`replied`); otherwise the lookup at list position `pos` ends (`finish` with
 `EdnsUnavailable`). `again_classic_effect` states a run as
-`AgainClassicRun`, one constructor per outcome; it is the only proof that
-unfolds `reply.Dns.again_classic`. -/
+`AgainClassicRun`, one constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

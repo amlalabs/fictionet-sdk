@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `lookup::count_send`, the one place proofs read it
+/-! # `lookup::count_send`
 
 One more send to server `server` on the lookup's transport: its TCP or UDP
 send count grows by one; nothing changes for a server past the table. -/
@@ -91,8 +91,6 @@ theorem count_send_effect (p p' : Pending S A) (server : Usize) :
       | outside _ => rfl
       | tcp h _ _ _ => omega
       | udp h _ _ _ => omega
-
-/-! ## res-log -/
 
 /-- What `count_send` does to the send counts: one more on the row's
 transport to `server`; the work left and the transport are kept. -/

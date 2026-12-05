@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::question_fits`, the one place proofs read it
+/-! # `reply::question_fits`
 
 `question_fits` is whether a reply's question section fits lookup `p`'s
 current question: one question that matches it, or none on TCP (RFC 7766
 section 7). `question_fits_effect` states a run as `QuestionFitsRun`, one
-constructor per outcome; it is the only proof that unfolds
-`reply.question_fits`. -/
+constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

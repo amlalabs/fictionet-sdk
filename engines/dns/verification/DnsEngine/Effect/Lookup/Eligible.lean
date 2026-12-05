@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Lookup.Sends
 
-/-! # `lookup::eligible`, the one place proofs read it
+/-! # `lookup::eligible`
 
 RFC 1035 section 7.1 (`eligibleServers`): server `j` is not removed and was
 sent to fewer than `retry` times on the lookup's current transport. -/

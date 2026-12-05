@@ -90,9 +90,12 @@ theorem rowAt_slot {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl : slot
   have hsv : slot.val = (sl.order.val[at_.val]'hol).val := by
     rw [← hs, DnsEffect.Slots.slotAt_val _ _ hN]
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hol]
-  refine ⟨_, List.getElem?_eq_getElem hol, hsv, .intro (by omega) ?_⟩
-  unfold rowAt
-  rw [List.getElem?_eq_getElem hol, hsv]
+  have ho : sl.order.val[at_.val]? = some (sl.order.val[at_.val]'hol) := List.getElem?_eq_getElem hol
+  have hsN : slot.val < N.val := by omega
+  have hrow : rowAt sl at_.val = sl.rows.val[slot.val]? := by
+    unfold rowAt
+    rw [ho, hsv]
+  exact ⟨_, by and_intros <;> assumption⟩
 
 /-- Two positions of the order name the same slot only when they are one. -/
 theorem order_inj {T : Type} {N : Usize} (sl : slots.Slots T N) (h : SlotsOk sl) {i j : Nat}
@@ -196,9 +199,9 @@ theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     (s s' : slots.Slots T N) (h : SlotsOk s) (hc : s.count.val < N.val)
     (hr : slots.Slots.take_free inst s = ok s') :
     TakeFreeLive s s' := by
-  cases (DnsEffect.Slots.take_free_effect inst s s').mp hr with
-  | full full => omega
-  | @taken c1 _ hc1 =>
+  match (DnsEffect.Slots.take_free_effect inst s s').mp hr with
+  | .full (full := full) => omega
+  | .taken (c := c1) (inc := hc1) .. =>
       have hc1v : c1.val = s.count.val + 1 := by
         have := UScalar.add_equiv s.count 1#usize
         rw [hc1] at this; simp at this; omega

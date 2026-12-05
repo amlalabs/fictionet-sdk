@@ -1,11 +1,10 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.EndpointSameAddr
 
-/-! # `Endpoint::same`, the one place proofs read it
+/-! # `Endpoint::same`
 
 `same` holds when two endpoints have the same port and the same address
-(`Endpoint::same_addr`). Its value is `endpointSame`.
-`endpoint_same_eq` is the only proof that unfolds `Endpoint.same`. -/
+(`Endpoint::same_addr`). Its value is `endpointSame`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

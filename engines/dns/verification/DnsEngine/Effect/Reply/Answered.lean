@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::answered`, the one place proofs read it
+/-! # `reply::answered`
 
 `answered` is whether lookup `p` is within its deadline at clock `now`, has
 a transmission the test `test` picks (`table::any` with `Answers`'s test),
 and asks the reply's question (`question_fits`). `answered_effect` states a
-run as `AnsweredRun`, one constructor per outcome; it is the only proof that
-unfolds `reply.answered`. -/
+run as `AnsweredRun`, one constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

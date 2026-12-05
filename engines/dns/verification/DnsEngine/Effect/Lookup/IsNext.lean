@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.InRound
 
-/-! # `lookup::is_next`, the one place proofs read it
+/-! # `lookup::is_next`
 
 RFC 1035 sections 4.2.1 and 7.2 (`NextServer`): server `j` is eligible, and
 it is the server that sent TC when there is one, otherwise one not tried in

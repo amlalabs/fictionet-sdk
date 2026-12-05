@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `Slots::free`, the one place proofs read it
+/-! # `Slots::free`
 
 The first free slot: the order's entry at position `count`, or `N` when
 every slot is live. -/

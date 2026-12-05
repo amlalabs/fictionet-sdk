@@ -67,9 +67,10 @@ theorem begin_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (hv : lookup.valid req = ok true) (h : Inv cfg d s) :
     Ok (Dns.begin s req) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_begin_effect s s' req).mp h' with
-  | full => exact h
-  | @begun slot unr row row' sl _ _ _ _ _ _ _ start take _ _ _ =>
+  match (DnsEffect.Lib.dns_begin_effect s s' req).mp h' with
+  | .full .. => exact h
+  | .begun (slot := slot) (unreachable := unr) (row := row) (row' := row') (sl := sl)
+      (start := start) (take := take) .. =>
     obtain ⟨hn, hq⟩ := valid_row req hv
     rw [DnsEffect.Lookup.begin_eq, ok_eq_ok] at start
     subst start
@@ -92,25 +93,26 @@ theorem admit_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : Inv cfg d s) :
     Ok (Dns.admit s req) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_admit_effect s s' req).mp h' with
-  | invalid _ fail =>
+  match (DnsEffect.Lib.dns_admit_effect s s' req).mp h' with
+  | .invalid (fail := fail) .. =>
     exact enqueue_inv _ (Queued.Failed req.handle .BadRequest) h
       (by constructor <;> intro h <;> cases h) s' fail
-  | late _ _ fail => exact enqueue_inv _ (Queued.Failed req.handle .Timeout) h timeout_ok s' fail
-  | begun valid _ start => exact begin_inv s req valid h s' start
+  | .late (fail := fail) .. =>
+      exact enqueue_inv _ (Queued.Failed req.handle .Timeout) h timeout_ok s' fail
+  | .begun (valid := valid) (start := start) .. => exact begin_inv s req valid h s' start
 
 theorem lookup_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : Inv cfg d s) :
     Ok (Dns.lookup s req) (fun r => Inv cfg d r.2 ∧ ∀ x, r.1 = some x → OutOk cfg d x) := by
   rintro ⟨out, s'⟩ h'
-  cases (DnsEffect.Dns.lookup_effect s s' req out).mp h' with
-  | inUse => exact ⟨h, fun x hx => by cases hx⟩
-  | busy =>
+  match (DnsEffect.Dns.lookup_effect s s' req out).mp h' with
+  | .inUse .. => exact ⟨h, fun x hx => by cases hx⟩
+  | .busy .. =>
     refine ⟨h, fun x hx => ?_⟩
     simp only [Option.some.injEq] at hx
     subst hx
     constructor <;> intro h <;> cases h
-  | admitted _ _ admit => exact ⟨admit_inv s req h s' admit, fun x hx => by cases hx⟩
+  | .admitted (admit := admit) .. => exact ⟨admit_inv s req h s' admit, fun x hx => by cases hx⟩
 
 /-! ## Connections -/
 
@@ -125,11 +127,11 @@ theorem established_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (c : Connection) (h : Inv cfg d s) :
     Ok (Dns.established s c) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_established_effect s s' c).mp h' with
-  | added _ _ _ _ settle =>
+  match (DnsEffect.Lib.dns_established_effect s s' c).mp h' with
+  | .added (settle := settle) .. =>
     refine remove_opening_inv _ _ _ ?_ s' settle
     exact h.same rfl rfl rfl rfl
-  | kept _ _ settle => exact remove_opening_inv _ _ _ h s' settle
+  | .kept (settle := settle) .. => exact remove_opening_inv _ _ _ h s' settle
 
 theorem lose_same (p : Pending S A) (key now : U64) :
     Ok (lookup.lose p key now) (SameKey p) := by
@@ -147,13 +149,13 @@ private theorem lose_from_rows {cfg : Config P X} {key now : U64}
     {sl : slots.Slots (Pending S A) L} {at_ : Usize} {rows : Array (Pending S A) L}
     (run : DnsEffect.Lookup.LoseFrom key now sl at_ rows) (hs : RowsOk cfg sl.rows) :
     RowsOk cfg rows := by
-  induction run with
-  | done => exact hs
-  | past _ _ _ _ ih => exact ih hs
-  | stale _ _ _ _ _ _ ih => exact ih hs
-  | lose _ _ _ _ row lost _ _ ih =>
+  match run with
+  | .done .. => exact hs
+  | .past (rest := rest) .. => exact lose_from_rows rest hs
+  | .stale (rest := rest) .. => exact lose_from_rows rest hs
+  | .lose (row := row) (lost := lost) (rest := rest) .. =>
     obtain ⟨hsl, rfl⟩ := rows_index _ _ _ row
-    exact ih (rowsOk_set hs _ (rowOk_of_same (rowsOk_get hs _ hsl) (lose_same _ _ _ _ lost)
+    exact lose_from_rows rest (rowsOk_set hs _ (rowOk_of_same (rowsOk_get hs _ hsl) (lose_same _ _ _ _ lost)
       (lose_count _ _ _ _ lost)))
 
 /-- `Unsend1` keeps every row `RowOk` and the table's order and count. -/
@@ -166,10 +168,10 @@ theorem unsend1_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cf
   · subst h; exact ⟨hr, rfl, rfl⟩
   · obtain ⟨t0, t, hrun⟩ := h
     obtain ⟨rfl, ht, rfl⟩ := hrun
-    cases (DnsEffect.Lib.dns_unsend_effect t0 t _ remote).mp ht with
-    | missing => exact ⟨hr, rfl, rfl⟩
-    | outside => exact ⟨hr, rfl, rfl⟩
-    | @unsent _ slot sv _ row' _ _ _ _ read _ unsend =>
+    match (DnsEffect.Lib.dns_unsend_effect t0 t _ remote).mp ht with
+    | .missing .. => exact ⟨hr, rfl, rfl⟩
+    | .outside .. => exact ⟨hr, rfl, rfl⟩
+    | .unsent (slot := slot) (server := sv) (row' := row') (read := read) (unsend := unsend) .. =>
       obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
       exact ⟨rowsOk_set hr slot (unsend_row _ sv (rowsOk_get hr slot hsL) hA row' unsend).1, rfl, rfl⟩
 
@@ -204,8 +206,8 @@ theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (Dns.lose_connection s key) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_lose_connection_effect s s' key).mp h' with
-  | @run s1 _ _ q _ release _ drop lose =>
+  match (DnsEffect.Lib.dns_lose_connection_effect s s' key).mp h' with
+  | .run (s1 := s1) (q := q) (release := release) (drop := drop) (lose := lose) .. =>
     have h1 := release_unsent_inv s key h s1 release
     obtain ⟨rows, walk, rfl⟩ := (DnsEffect.Lookup.lose_all_effect _ _ _ _).mp lose
     exact Inv.frame h1 [.dns .connection_count, .dns .output, .dns .lookups, .dns .connections, .rows]
@@ -218,10 +220,10 @@ theorem abort_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (Dns.abort_connection s key) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_abort_connection_effect s s' key).mp h' with
-  | @closed s1 _ _ _ lose close =>
+  match (DnsEffect.Lib.dns_abort_connection_effect s s' key).mp h' with
+  | .closed (s1 := s1) (lose := lose) (close := close) .. =>
     exact enqueue_inv _ (Queued.Close key) (lose_connection_inv s key h s1 lose) trivial s' close
-  | kept => exact h
+  | .kept .. => exact h
 
 /-! ## The caller's other inputs -/
 
@@ -229,11 +231,11 @@ theorem reduce_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : Inv cfg d s) :
     Ok (Dns.reduce_udp s handle size) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_reduce_udp_effect s s' handle size).mp h' with
-  | missing => exact h
-  | outside => exact h
-  | refused => exact h
-  | @reduced _ slot row _ _ _ _ _ read allow reduce =>
+  match (DnsEffect.Lib.dns_reduce_udp_effect s s' handle size).mp h' with
+  | .missing .. => exact h
+  | .outside .. => exact h
+  | .refused .. => exact h
+  | .reduced (slot := slot) (row := row) (read := read) (allow := allow) (reduce := reduce) .. =>
     obtain ⟨hsl, hrw⟩ := rows_index _ _ _ read
     have hrow : RowOk cfg row := by rw [hrw]; exact rowsOk_get h.rows slot hsl
     rw [DnsEffect.Lookup.reduce_allowed_eq, ok_eq_ok] at allow
@@ -259,14 +261,14 @@ theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (handle : U64) (h : Inv cfg d s) :
     Ok (Dns.cancel s handle) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_cancel_effect s s' handle).mp h' with
-  | @refunded _ _ sl q remove _ _ drop =>
+  match (DnsEffect.Lib.dns_cancel_effect s s' handle).mp h' with
+  | .refunded (sl := sl) (q := q) (remove := remove) (drop := drop) .. =>
     obtain ⟨_, -, walk⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
     have hrows : sl.rows = s.lookups.rows := walk.rows
     exact Inv.frame h [.dns .client_credits, .dns .output, .dns .lookups] (by inv_same) (by
       intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
       exact drop_where_good _ _ _ h.queue q drop)
-  | @owned _ sl q remove _ drop =>
+  | .owned (sl := sl) (q := q) (remove := remove) (drop := drop) .. =>
     obtain ⟨_, -, walk⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
     have hrows : sl.rows = s.lookups.rows := walk.rows
     exact Inv.frame h [.dns .output, .dns .lookups] (by inv_same) (by

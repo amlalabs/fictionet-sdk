@@ -1,12 +1,11 @@
 import FictionetEngineDns
 
-/-! # `Slots::find_from`, the one place proofs read it
+/-! # `Slots::find_from`
 
 The position of the first entry from position `from` on that the row test
 picks, or the count. An entry is picked when its position and its slot are
 inside the table and its row passes (`picks`). For a test that answers `p`
-on every row, the call answers `findFrom s p from`. `find_from_effect` is
-the only proof that reads the loop `slots.Slots.find_from_loop`. -/
+on every row, the call answers `findFrom s p from`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

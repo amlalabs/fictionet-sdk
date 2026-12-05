@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `lookup::removed`, the one place proofs read it
+/-! # `lookup::removed`
 
 Server `j` was removed after a failure when bit `j` of the lookup's
 `removed` mask is set; a server at `64` or past it never is. -/
@@ -17,11 +17,6 @@ variable {S A : Usize}
 private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
 
 /-- Bit `j` of the lookup's `removed` mask. -/
 def removedBit (p : Pending S A) (j : Nat) : Bool :=

@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `CLOCK_LIMIT` and `HIGH_PORTS`, the one place proofs read them
+/-! # `CLOCK_LIMIT` and `HIGH_PORTS`
 
 `CLOCK_LIMIT` is the bound the resolver keeps its clock and deadlines under
 (2^62 milliseconds); `HIGH_PORTS` is the count of ports from 1024 up

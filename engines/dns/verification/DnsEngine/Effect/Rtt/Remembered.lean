@@ -2,13 +2,12 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.RttForTest
 
-/-! # `Dns::remembered`, the one place proofs read it
+/-! # `Dns::remembered`
 
 `remembered` looks up the RTT cache for the pair `(local, remote)`: the first
 row in order for the pair (`Slots::find` with the key `rttForKey`), its slot
 (`Slots::slot`), and the value of the row in that slot when the slot is a
-row of the cache. `remembered_effect` states a run as `RememberedRun`; it is
-the only proof that unfolds `rtt.Dns.remembered`. -/
+row of the cache. `remembered_effect` states a run as `RememberedRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

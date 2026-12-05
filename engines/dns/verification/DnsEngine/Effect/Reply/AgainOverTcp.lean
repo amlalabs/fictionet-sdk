@@ -1,14 +1,14 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::again_over_tcp`, the one place proofs read it
+/-! # `Dns::again_over_tcp`
 
 After a truncated UDP reply from server `server` of the lookup at list
 position `pos` (slot `slot`), `again_over_tcp` retries it over TCP at that
 server (`retry_tcp`, RFC 2181 section 9, RFC 7766 section 5); a server
 outside the lookup's servers ends it (`finish` with `Truncated`).
 `again_over_tcp_effect` states a run as `AgainOverTcpRun`, one constructor
-per outcome; it is the only proof that unfolds `reply.Dns.again_over_tcp`. -/
+per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

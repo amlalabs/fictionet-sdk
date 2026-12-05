@@ -3,13 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::replied`, the one place proofs read it
+/-! # `Dns::replied`
 
 `replied` (RFC 1035 section 7.2 with RFC 6891 section 6.2.2): a reply from
 server `server` ends its retry wait, so the lookup in slot `slot` may ask it
 again at once: the row's `server_next` at `server` becomes the clock; a
 server index out of range changes nothing. `replied_effect` states a run as
-`RepliedRun`; it is the only proof that unfolds `reply.Dns.replied`. -/
+`RepliedRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

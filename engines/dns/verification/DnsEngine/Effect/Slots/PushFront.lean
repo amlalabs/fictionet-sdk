@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.ShiftDown
 
-/-! # `Slots::push_front`, the one place proofs read it
+/-! # `Slots::push_front`
 
 Puts `entry` first, in the first free slot: its row takes the entry, the
 other entries move down one position (`frontOrder`), and the count grows by

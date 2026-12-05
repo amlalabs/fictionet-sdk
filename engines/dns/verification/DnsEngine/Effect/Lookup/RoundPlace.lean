@@ -1,11 +1,10 @@
 import FictionetEngineDns
 
-/-! # `lookup::round_place`, the one place proofs read it
+/-! # `lookup::round_place`
 
 The position of server `srv` in the lookup's round (`roundPlace`): the first
 position below `round_count` (and inside the table) naming it, or
-`round_count` when none does. `round_place_effect` is the only proof that
-reads the loop `lookup.round_place_loop`. -/
+`round_count` when none does. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

@@ -3,14 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::consume_attempt`, the one place proofs read it
+/-! # `Dns::consume_attempt`
 
 `consume_attempt` removes from the lookup in slot `slot` its transmissions
 with the answered route and ID (`table::remove` with the key
 `consumeAttemptKey`), and writes the row back with the transmissions left
 (`consumeAttemptRow`). `consume_attempt_effect` states a run as
-`ConsumeAttemptRun`; it is the only proof that unfolds
-`retry.Dns.consume_attempt`. -/
+`ConsumeAttemptRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

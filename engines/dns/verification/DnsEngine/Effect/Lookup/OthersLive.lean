@@ -2,11 +2,9 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.Removed
 
-/-! # `lookup::others_live`, the one place proofs read it
+/-! # `lookup::others_live`
 
-Whether a server of the request other than `server` is not removed.
-`others_live_eq` is the only proof that reads the loop
-`lookup.others_live_loop`. -/
+Whether a server of the request other than `server` is not removed. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

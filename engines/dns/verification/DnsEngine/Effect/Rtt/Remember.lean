@@ -3,14 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.RttForTest
 
-/-! # `Dns::remember`, the one place proofs read it
+/-! # `Dns::remember`
 
 `remember` stores `value` as the RTT of the pair `(local, remote)`: the
 cache's rows for the pair leave it (`Slots::remove_all` with the key
 `rttForKey`); a full cache (`RTT_ROWS` rows) drops its last row in order
 (`Slots::remove_at`); the new row `rememberRow` goes first in order
-(`Slots::push_front`). `remember_effect` states a run as `RememberRun`; it is
-the only proof that unfolds `rtt.Dns.remember`. A run changes the RTT cache
+(`Slots::push_front`). `remember_effect` states a run as `RememberRun`. A run changes the RTT cache
 only (`RememberRun.same`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib

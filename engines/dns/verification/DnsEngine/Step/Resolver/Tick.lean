@@ -27,13 +27,14 @@ theorem close_if_idle_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.close_if_idle s at_) (fun r => Inv cfg d r.2) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Tick.close_if_idle_effect s s' at_ b).mp h' with
-  | outside => exact h
-  | early => exact h
-  | active => exact h
-  | busy _ _ _ _ _ _ outstanding => exact outstanding_inv s _ h (true, _) outstanding
-  | full _ _ _ _ _ _ outstanding => exact outstanding_inv s _ h (false, _) outstanding
-  | @closed _ _ _ s1 _ count conns _ _ _ _ _ _ outstanding _ _ enqueue =>
+  match (DnsEffect.Tick.close_if_idle_effect s s' at_ b).mp h' with
+  | .outside .. => exact h
+  | .early .. => exact h
+  | .active .. => exact h
+  | .busy (outstanding := outstanding) .. => exact outstanding_inv s _ h (true, _) outstanding
+  | .full (outstanding := outstanding) .. => exact outstanding_inv s _ h (false, _) outstanding
+  | .closed (s1 := s1) (count := count) (conns := conns) (outstanding := outstanding)
+      (enqueue := enqueue) .. =>
     have hi1 : Inv cfg d s1 := outstanding_inv s _ h (false, s1) outstanding
     exact enqueue_inv { s1 with connection_count := count, connections := conns } (Queued.Close _)
       (hi1.same rfl rfl rfl rfl) trivial _ enqueue

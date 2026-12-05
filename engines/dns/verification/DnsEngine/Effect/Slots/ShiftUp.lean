@@ -1,12 +1,11 @@
 import FictionetEngineDns
 
-/-! # `slots::shift_up`, the one place proofs read it
+/-! # `slots::shift_up`
 
 `shift_up(order, from, count)` moves the entries at positions `from` to
 `count - 1` up one position: afterwards position `i` holds the entry that
 was at `i + 1` when `from ≤ i + 1 < count` (and `i + 1` is inside the
-array), and keeps its entry otherwise (`shiftUp`). `shift_up_eq` is the
-only proof that reads the loop `slots.shift_up_loop`. -/
+array), and keeps its entry otherwise (`shiftUp`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

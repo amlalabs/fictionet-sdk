@@ -3,15 +3,14 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L2Loops
 
-/-! # `Dns::finish`, the one place proofs read it
+/-! # `Dns::finish`
 
 `finish` fails the lookup at list position `at` with `why`: when the
 position names a slot of the table, the lookup leaves the list
 (`remove_at`), its credits (two per unit of work left, and one for its
 result) are released, every query of its handle still queued leaves the
 output queue (`QueryOf`), and its failure is queued. A position past the
-table changes nothing. `finish_effect` states a run as `FinishRun`; it is the
-only proof that unfolds `tick.Dns.finish`. -/
+table changes nothing. `finish_effect` states a run as `FinishRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

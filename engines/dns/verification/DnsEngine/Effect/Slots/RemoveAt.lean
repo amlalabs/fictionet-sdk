@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.ShiftUp
 
-/-! # `Slots::remove_at`, the one place proofs read it
+/-! # `Slots::remove_at`
 
 Removing the entry at a live position `at_` (below the count, with the count
 inside the table): the later entries move up one position, its slot becomes

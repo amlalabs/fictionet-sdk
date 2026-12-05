@@ -44,8 +44,8 @@ theorem restart_rows (s : Dns L S A C Q P X) (slot : Usize) :
       s'.lookups.count = s.lookups.count ∧ ∀ p, s.lookups.rows.val[slot.val]? = some p →
         s'.lookups.rows.val[slot.val]? = some { p with attempt_count := 0#usize, next := s.now }) := by
   intro s' h
-  cases (DnsEffect.Retry.restart_effect s s' slot).mp h with
-  | @run s1 row clear read =>
+  match (DnsEffect.Retry.restart_effect s s' slot).mp h with
+  | .run (s1 := s1) (row := row) (clear := clear) (read := read) =>
     obtain ⟨hl, hn⟩ := clear_queries_rows s slot s1 clear
     obtain ⟨hsl, hrow⟩ := arr_index _ _ _ read
     refine ⟨hn, by rw [DnsEffect.Lib.withRow_count, hl], fun p hp => ?_⟩
@@ -61,26 +61,53 @@ theorem spend_rows (s : Dns L S A C Q P X) (slot : Usize) :
       s'.lookups.count = s.lookups.count ∧ ∀ p, s.lookups.rows.val[slot.val]? = some p →
         ∃ rem, s'.lookups.rows.val[slot.val]? = some { p with remaining := rem }) := by
   intro s' h
-  cases (DnsEffect.Retry.spend_effect s s' slot).mp h with
-  | @spent row rem cred read left take charge =>
+  match (DnsEffect.Retry.spend_effect s s' slot).mp h with
+  | .spent (row := row) (rem := rem) (read := read) .. =>
     obtain ⟨hsl, hrow⟩ := arr_index _ _ _ read
     refine ⟨rfl, rfl, fun p hp => ⟨rem, ?_⟩⟩
     have hrp : row = p := by
       rw [hrow]; exact Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hp)
     subst hrp
     exact DnsEngineTakeReplyRetry.set_get _ slot _ _ hp
-  | idle => exact ⟨rfl, rfl, fun p hp => ⟨p.remaining, hp⟩⟩
+  | .idle .. => exact ⟨rfl, rfl, fun p hp => ⟨p.remaining, hp⟩⟩
+
+/-- The row `p'` is `p` asked again over TCP at `now`: its request, `tcp`
+set, no transmissions outstanding, due at `now`. -/
+structure TcpRetried (p p' : Pending S A) (now : U64) : Prop where
+  request : p'.request = p.request
+  tcp : p'.tcp = true
+  restarted : p'.attempt_count.val = 0
+  due : p'.next = now
+
+/-- A lookup at list position `at_` of `s`, in slot `slot` with row `p`,
+that `s'` holds as `p'`, asked again over TCP. -/
+structure RetriedOverTcp (s s' : Dns L S A C Q P X) (at_ slot : Usize) (p p' : Pending S A) :
+    Prop where
+  slot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot
+  row : s.lookups.rows.val[slot.val]? = some p
+  row' : s'.lookups.rows.val[slot.val]? = some p'
+  retried : TcpRetried p p' s.now
+
+/-- `RetriedOverTcp` as `truncated_replies_handled` states it. -/
+theorem RetriedOverTcp.holds {s s' : Dns L S A C Q P X} {at_ slot : Usize} {p p' : Pending S A}
+    (h : RetriedOverTcp s s' at_ slot p p') :
+    ∃ slot p, slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot ∧
+      s.lookups.rows.val[slot.val]? = some p ∧
+      ∃ p', s'.lookups.rows.val[slot.val]? = some p' ∧ p'.request = p.request ∧
+        p'.tcp = true ∧ p'.attempt_count.val = 0 ∧ p'.next = s.now := by
+  have := h.slot_eq; have := h.row; have := h.row'; have := h.retried.request
+  have := h.retried.tcp; have := h.retried.restarted; have := h.retried.due
+  exact ⟨slot, p, by and_intros <;> first | assumption | exact ⟨p', by and_intros <;> assumption⟩⟩
 
 /-- `retry_tcp`: the row goes over TCP, with no transmissions outstanding,
 due now, with its request. -/
 theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
     Ok (retry.Dns.retry_tcp s slot server) (fun s' => s'.lookups.count = s.lookups.count ∧
       ∀ p, s.lookups.rows.val[slot.val]? = some p →
-        ∃ p', s'.lookups.rows.val[slot.val]? = some p' ∧ p'.request = p.request ∧
-          p'.tcp = true ∧ p'.attempt_count.val = 0 ∧ p'.next = s.now) := by
+        ∃ p', s'.lookups.rows.val[slot.val]? = some p' ∧ TcpRetried p p' s.now) := by
   intro s' h
-  cases (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h with
-  | @run s1 _ row keep restart read eligible spend =>
+  match (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h with
+  | .run (s1 := s1) (row := row) (restart := restart) (read := read) (spend := spend) .. =>
     obtain ⟨hn1, hc1, hr1⟩ := restart_rows s slot s1 restart
     obtain ⟨-, hc2, hr2⟩ := spend_rows _ slot s' spend
     refine ⟨by rw [hc2, DnsEffect.Lib.withRow_count, hc1], fun p hp => ?_⟩
@@ -90,7 +117,7 @@ theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
       rw [hrow]; exact Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hp1)
     subst hrp
     obtain ⟨rem, hrem⟩ := hr2 _ (DnsEngineTakeReplyRetry.set_get _ slot _ _ hp1)
-    exact ⟨_, hrem, rfl, .intro rfl ⟨rfl, rfl⟩⟩
+    exact ⟨_, hrem, { request := rfl, tcp := rfl, restarted := rfl, due := rfl }⟩
 
 /-- RFC 2181 9 over every run: see the module comment. `bytes` are the
 reply's octets as the engine's message view reads them and `r` its decoding,
@@ -140,46 +167,45 @@ theorem truncated_replies_handled
     · rintro key rfl; exact h1
     · rintro loc rem rfl; exact h1
   generalize st (i + 1) = s1 at htr ⊢
-  cases (DnsEffect.Reply.take_reply_effect inst (st i) at_ route msg t' s1).mp htr with
-  | unlisted big => exact absurd hat (by scalar_tac)
-  | unslotted => exact ⟨by simp, fun _ _ => rfl, fun _ _ _ => Or.inl rfl⟩
-  | truncated => exact ⟨by simp, fun _ _ => rfl, fun _ _ _ => Or.inl rfl⟩
-  | classic pick =>
+  match (DnsEffect.Reply.take_reply_effect inst (st i) at_ route msg t' s1).mp htr with
+  | .unlisted (big := big) => exact absurd hat (by scalar_tac)
+  | .unslotted .. => exact ⟨by simp, fun _ _ => rfl, fun _ _ _ => Or.inl rfl⟩
+  | .truncated .. => exact ⟨by simp, fun _ _ => rfl, fun _ _ _ => Or.inl rfl⟩
+  | .classic (pick := pick) .. =>
     obtain ⟨h1, h2⟩ := hact pick
     cases route with
     | Tcp key => cases h1 key rfl
     | Udp loc rem => cases h2 loc rem rfl
-  | fault_kept pick =>
+  | .fault_kept (pick := pick) .. =>
     obtain ⟨h1, h2⟩ := hact pick
     cases route with
     | Tcp key => cases h1 key rfl
     | Udp loc rem => cases h2 loc rem rfl
-  | fault_ended pick =>
+  | .fault_ended (pick := pick) .. =>
     obtain ⟨h1, h2⟩ := hact pick
     cases route with
     | Tcp key => cases h1 key rfl
     | Udp loc rem => cases h2 loc rem rfl
-  | answer pick =>
+  | .answer (pick := pick) .. =>
     obtain ⟨h1, h2⟩ := hact pick
     cases route with
     | Tcp key => cases h1 key rfl
     | Udp loc rem => cases h2 loc rem rfl
-  | @over_tcp slot server row t s' pick again =>
+  | .over_tcp (slot := slot) (server := server) (row := row) (pick := pick) (again := again) =>
     obtain ⟨h1, -⟩ := hact pick
     cases route with
     | Tcp key => cases h1 key rfl
     | Udp loc rem =>
-      cases (DnsEffect.Reply.again_over_tcp_effect _ _ _ _ _ _).mp again with
-      | ended => exact ⟨by simp, (fun _ h => by cases h), fun _ _ _ => Or.inl rfl⟩
-      | again _ _ _ tcp =>
+      match (DnsEffect.Reply.again_over_tcp_effect _ _ _ _ _ _).mp again with
+      | .ended .. => exact ⟨by simp, (fun _ h => by cases h), fun _ _ _ => Or.inl rfl⟩
+      | .again (tcp := tcp) .. =>
         obtain ⟨hsl, hpe⟩ := arr_index _ _ _ pick.read
         have hrowp : (st i).lookups.rows.val[slot.val]? = some row := by
           rw [hpe]; exact List.getElem?_eq_getElem _
         obtain ⟨-, hrt⟩ := retry_tcp_rows (st i) slot server _ tcp
-        obtain ⟨p', hp', hreq, hrest⟩ := hrt row hrowp
-        refine ⟨by simp, (fun _ h => by cases h), fun _ _ _ => Or.inr ⟨rfl, slot, row, ?_⟩⟩
-        refine ⟨pick.slot_eq, hrowp, p', ?_⟩
-        exact ⟨hp', hreq, hrest⟩
+        obtain ⟨p', hp', hret⟩ := hrt row hrowp
+        exact ⟨by simp, (fun _ h => by cases h), fun _ _ _ => Or.inr ⟨rfl,
+          RetriedOverTcp.holds { slot_eq := pick.slot_eq, row := hrowp, row' := hp', retried := hret }⟩⟩
 
 #print axioms truncated_replies_handled
 

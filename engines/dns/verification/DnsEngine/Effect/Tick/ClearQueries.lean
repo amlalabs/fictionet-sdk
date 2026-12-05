@@ -2,13 +2,12 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::clear_queries`, the one place proofs read it
+/-! # `Dns::clear_queries`
 
 `clear_queries` drops from the output queue the queued queries of the
 transmissions of the lookup in slot `slot` (`table::drop_where` with the
 lookup itself as the test); a lookup with no transmission leaves the queue
-as it is. `clear_queries_effect` states a run as `ClearQueriesRun`; it is the
-only proof that unfolds `tick.Dns.clear_queries`. The test it drops by,
+as it is. `clear_queries_effect` states a run as `ClearQueriesRun`. The test it drops by,
 `Pending`'s `Test<Queued>` instance, is read through `pending_test_*`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib

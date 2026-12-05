@@ -3,14 +3,13 @@ import DnsEngine.Effect.Lookup.RoundPlace
 import DnsEngine.Effect.Lookup.AllInRound
 import DnsEngine.Effect.Slots.ShiftDown
 
-/-! # `lookup::rotate`, the one place proofs read it
+/-! # `lookup::rotate`
 
 `nextRound`: the round restarts when every eligible server was tried
 (`allIn`, `restarted`); `server` moves to the front of the round from its
 place (`fronted`), the round growing by one when it was not in it; and the
 round restarts again when that completes it. A server with no place inside
-the table leaves the round as it is. `rotate_effect` is the only proof that
-reads the loop `lookup.rotate_loop`. -/
+the table leaves the round as it is. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -230,8 +229,6 @@ theorem rotate_effect (p p' : Pending S A) (server : Usize) (retry : U32) (allIn
         subst find
         rw [all, bind_ok]
         cases b <;> rfl
-
-/-! ## res-log -/
 
 /-- What `rotate` keeps: it changes the round only. -/
 structure RotateKeeps (p p' : Pending S A) : Prop where

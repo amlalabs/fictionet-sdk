@@ -1,12 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Rtt::is_for`, the one place proofs read it
+/-! # `Rtt::is_for`
 
 `is_for` says whether an RTT cache row is for the pair `(local, remote)`:
 the row's local address is `local`'s (`Endpoint::same_addr`), and then its
 remote endpoint is `remote` (`Endpoint::same`). `rtt_is_for_effect` states a
-run as `RttIsForRun`; it is the only proof that unfolds `Rtt.is_for`. -/
+run as `RttIsForRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

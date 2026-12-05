@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.Find
 
-/-! # `Slots::any`, the one place proofs read it
+/-! # `Slots::any`
 
 Whether an entry passes the row test: the search finds one below the count. -/
 

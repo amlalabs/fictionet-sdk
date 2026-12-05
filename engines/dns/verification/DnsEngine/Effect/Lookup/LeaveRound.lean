@@ -2,13 +2,11 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.RoundPlace
 import DnsEngine.Effect.Slots.ShiftUp
 
-/-! # `lookup::leave_round`, the one place proofs read it
+/-! # `lookup::leave_round`
 
 `removeServer`'s `tried`: the round without server `server`. When the
 server has a place in the round, the later entries move up one position
-(`dropped`) and the round's length drops by one; otherwise nothing changes.
-`leave_round_effect` is the only proof that reads the loop
-`lookup.leave_round_loop`. -/
+(`dropped`) and the round's length drops by one; otherwise nothing changes. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -40,11 +38,6 @@ private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
     ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
   obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
   exact ⟨c, hc, by simpa using hv⟩
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 private theorem index_lt {α : Type} {n : Usize} {v : Array α n} {i : Usize} {x : α}
     (h : Array.index_usize v i = ok x) : i.val < v.val.length := by

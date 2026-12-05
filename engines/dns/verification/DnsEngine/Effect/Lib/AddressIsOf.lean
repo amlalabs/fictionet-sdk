@@ -2,12 +2,11 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Address
 import DnsEngine.Effect.Lib.EndpointSameAddr
 
-/-! # `Address::is_of`, the one place proofs read it
+/-! # `Address::is_of`
 
 `is_of` holds when an endpoint has this address: the same family and the
 same octets in use (`Endpoint::same_addr` of the address at port 0 and the
-endpoint). Its value is `addressIsOf`. `address_is_of_eq` is the only proof
-that unfolds `Address.is_of`. -/
+endpoint). Its value is `addressIsOf`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

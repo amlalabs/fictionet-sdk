@@ -65,8 +65,8 @@ theorem record_same (p : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) :
     Ok (lookup.record p server attempt delay retry all_in) (SameKey p) := by
   intro p' h
-  cases (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
-  | mk rot _ _ cnt _ _ arm =>
+  match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
+  | .mk (rot := rot) (cnt := cnt) (arm := arm) .. =>
     obtain ⟨sn, rfl⟩ := arm_server_frame _ _ _ arm
     exact (rotate_same p server retry all_in _ rot).trans
       (SameKey.trans ⟨rfl, rfl, rfl⟩ ((count_send_same _ server _ cnt).trans ⟨rfl, rfl, rfl⟩))
@@ -209,9 +209,9 @@ structure CountSendSpec (p p' : Pending S A) (server : Usize) : Prop where
 theorem count_send_spec (p : Pending S A) (server : Usize) (hs : server.val < S.val)
     (p' : Pending S A) (h : lookup.count_send p server = ok p') :
     CountSendSpec p p' server := by
-  cases (DnsEffect.Lookup.count_send_effect p p' server).mp h with
-  | outside hout => omega
-  | tcp _ ht read inc =>
+  match (DnsEffect.Lookup.count_send_effect p p' server).mp h with
+  | .outside (h := hout) => omega
+  | .tcp (tcp := ht) (read := read) (inc := inc) .. =>
     obtain ⟨_, hieq⟩ := arr_index _ _ _ read
     have hv := u32_succ inc
     rw [hieq] at hv
@@ -222,7 +222,7 @@ theorem count_send_spec (p : Pending S A) (server : Usize) (hs : server.val < S.
     by_cases hjs : j = server.val
     · subst hjs; simp [hv, ht]
     · rw [List.getElem_set_ne (Ne.symm hjs)]; simp [hjs]
-  | udp _ ht read inc =>
+  | .udp (udp := ht) (read := read) (inc := inc) .. =>
     obtain ⟨_, hieq⟩ := arr_index _ _ _ read
     have hv := u32_succ inc
     rw [hieq] at hv
@@ -271,8 +271,9 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
     Ok (lookup.record p server attempt delay retry all_in) (RowOk cfg) := by
   intro p' h
   have hk := record_same p server attempt delay retry all_in p' h
-  cases (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
-  | @mk p1 p2 _ atts ac sents sc n r rot _ log cnt _ work arm =>
+  match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
+  | .mk (p1 := p1) (p2 := p2) (atts := atts) (ac := ac) (sents := sents) (sc := sc) (n := n)
+      (r := r) (rot := rot) (log := log) (cnt := cnt) (work := work) (arm := arm) .. =>
   obtain ⟨sn, hfin⟩ := arm_server_frame _ _ _ arm
   have e1 : p'.sent = p2.sent := by rw [hfin]
   have e2 : p'.sent_count = p2.sent_count := by rw [hfin]
@@ -350,9 +351,9 @@ theorem clear_queries_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.clear_queries s slot) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Tick.clear_queries_effect s s' slot).mp h' with
-  | none => exact h
-  | dropped _ _ drop => exact h.output rfl (drop_where_good _ _ _ h.queue _ drop) rfl rfl
+  match (DnsEffect.Tick.clear_queries_effect s s' slot).mp h' with
+  | .none .. => exact h
+  | .dropped (drop := drop) .. => exact h.output rfl (drop_where_good _ _ _ h.queue _ drop) rfl rfl
 
 theorem remove_at_rows {T : Type} {N : Usize} (inst : core.marker.Copy T) (s : slots.Slots T N)
     (at_ : Usize) : Ok (slots.Slots.remove_at inst s at_) (fun s' => s'.rows = s.rows) :=
@@ -363,9 +364,10 @@ theorem finish_inv {cfg : Config P X} {d : List (U16 × U16)}
     (hwhy : why ≠ .NoData ∧ why ≠ .NameError) :
     Ok (tick.Dns.finish s at_ why) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Tick.finish_effect s s' at_ why).mp h' with
-  | outside => exact h
-  | @failed _ row _ _ lookups q _ _ _ _ _ remove _ drop enqueue =>
+  match (DnsEffect.Tick.finish_effect s s' at_ why).mp h' with
+  | .outside .. => exact h
+  | .failed (row := row) (lookups := lookups) (q := q) (remove := remove) (drop := drop)
+      (enqueue := enqueue) .. =>
     refine enqueue_inv _ (Queued.Failed row.request.handle why) ?_ hwhy s' enqueue
     exact h.output rfl (drop_where_good _ _ _ h.queue q drop) (remove_at_rows _ s.lookups at_ lookups remove) rfl
 
@@ -394,8 +396,8 @@ theorem spend_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.spend s slot) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.spend_effect s s' slot).mp h' with
-  | @spent row rem _ read _ take _ =>
+  match (DnsEffect.Retry.spend_effect s s' slot).mp h' with
+  | .spent (row := row) (rem := rem) (read := read) (take := take) .. =>
     have hv := u32_pred take
     have hc : SameCount row { row with remaining := rem } := {
       sent := rfl
@@ -405,6 +407,6 @@ theorem spend_inv {cfg : Config P X} {d : List (U16 × U16)}
       remaining_le := by simp only; omega }
     exact (h.withRow (row' := { row with remaining := rem }) read ⟨rfl, rfl, rfl⟩ hc).same
       rfl rfl rfl rfl
-  | idle => exact h
+  | .idle .. => exact h
 
 end DnsResolverInv

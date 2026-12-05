@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `Slots::slot`, the one place proofs read it
+/-! # `Slots::slot`
 
 The slot of the entry at position `at_`: the order's entry there, or `0`
 past the table. -/

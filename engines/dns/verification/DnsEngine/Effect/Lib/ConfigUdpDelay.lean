@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Config::udp_delay`, the one place proofs read it
+/-! # `Config::udp_delay`
 
 `udp_delay predicted` is how long a UDP send waits for its reply when the
 round trip is predicted to take `predicted`: half again the prediction
 (the half rounded up), and never less than `udp_minimum`. It answers exactly
 when that sum fits in a `u64`. `udp_delay_effect` states a run with the
-closed form `udpDelay`; this file is the only proof that unfolds
-`Config.udp_delay`. -/
+closed form `udpDelay`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

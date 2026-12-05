@@ -2,14 +2,12 @@ import FictionetEngineDns
 import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
 
-/-! # `Slots::remove_all`, the one place proofs read it
+/-! # `Slots::remove_all`
 
 `remove_all` searches for the first entry the row test picks, and while the
 position it finds is below the count, removes the entry there and searches
 again from that position. `RemoveAllFrom` states that loop as a relation over
-its rounds, each stated with `remove_at` and `find_from`;
-`remove_all_effect` is the only proof that reads the loop
-`slots.Slots.remove_all_loop`. -/
+its rounds, each stated with `remove_at` and `find_from`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

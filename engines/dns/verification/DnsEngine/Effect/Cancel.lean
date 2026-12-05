@@ -1,5 +1,6 @@
 import FictionetEngineDns
 import Queue
+import DnsEngine.Effect.Table.DropWhere
 
 /-! # DNS engine: a cancelled lookup
 
@@ -469,52 +470,6 @@ private theorem remove_handle_loop_spec (handle : Std.U64) :
       rw [List.filter_eq_self.mpr hall]
       exact ⟨rfl, le_refl _, fun h => by scalar_tac⟩
 
-/-- `drop_where_loop` visits the unvisited items `xs` in order and keeps,
-after the items it kept, those `pred` does not pick. -/
-theorem drop_where_loop_spec {T K : Type} {N : Std.Usize}
-    (TestInst : table.Test K T) (test : K) (pred : T → Bool)
-    (htest : ∀ x, TestInst.test test x = ok (pred x)) :
-    ∀ (k : Nat) (left : Std.Usize) (q : fictionet_core.queue.Queue T N) (xs kept : List T),
-      left.val = k → k = xs.length → QueueProofs.Holds q (xs ++ kept) →
-      ∃ q', table.drop_where_loop TestInst q test left = ok q' ∧
-        QueueProofs.Holds q' (kept ++ xs.filter fun x => !pred x) := by
-  intro k
-  induction k with
-  | zero =>
-    intro left q xs kept hlv hk hh
-    have hng : ¬ (left > 0#usize) := by scalar_tac
-    cases xs with
-    | nil => exact ⟨q, by unfold table.drop_where_loop; simp [hng], by simpa using hh⟩
-    | cons _ _ => simp at hk
-  | succ k ih =>
-    intro left q xs kept hlv hk hh
-    cases xs with
-    | nil => simp at hk
-    | cons x rest =>
-      have hpos : left > 0#usize := by scalar_tac
-      obtain ⟨q1, hpop, hh1⟩ := QueueProofs.pop_spec q (x :: rest ++ kept) hh
-      simp only [List.cons_append, List.head?_cons, List.tail_cons] at hpop hh1
-      obtain ⟨left1, hleft1, hleft1v⟩ := usize_sub_ok left 1#usize (by scalar_tac)
-      have hl1 : left1.val = k := by simp at hleft1v; omega
-      cases hp : pred x with
-      | true =>
-        obtain ⟨q', hloop, hh'⟩ := ih left1 q1 rest kept hl1 (by simp at hk; omega) hh1
-        refine ⟨q', ?_, by simpa [List.filter_cons, hp] using hh'⟩
-        unfold table.drop_where_loop
-        simp only [hpos, ↓reduceIte, hpop, bind_ok]
-        simp [htest x, hp, hleft1, hloop]
-      | false =>
-        obtain ⟨r, q2, hpush, hcase⟩ := QueueProofs.push_spec q1 (rest ++ kept) hh1 x
-        have hh2 : QueueProofs.Holds q2 (rest ++ (kept ++ [x])) := by
-          rcases hcase with ⟨_, _, h⟩ | ⟨hfull, _, _⟩
-          · simpa [List.append_assoc] using h
-          · have hcap := hh.2.1; simp at hcap hfull; omega
-        obtain ⟨q', hloop, hh'⟩ := ih left1 q2 rest (kept ++ [x]) hl1 (by simp at hk; omega) hh2
-        refine ⟨q', ?_, by simpa [List.filter_cons, hp, List.append_assoc] using hh'⟩
-        unfold table.drop_where_loop
-        simp only [hpos, ↓reduceIte, hpop, bind_ok]
-        simp [htest x, hp, hpush, hleft1, hloop]
-
 /-- Whether a queued output is a query of lookup `handle`. -/
 def queryOf (q : Queued) (handle : Std.U64) : Bool :=
   match q with
@@ -524,16 +479,16 @@ def queryOf (q : Queued) (handle : Std.U64) : Bool :=
   | .Close _ => false
 
 /-- `drop_where`: the queue without the outputs `pred` picks, the others in
-order. -/
+order. Kept for the readers in `Lemmas/Resolver` (`LogInv/Base`,
+`LogStepUnsent`, `LogReplyBase`); read through `Table.drop_where_effect`. -/
 theorem drop_where_spec {T K : Type} {N : Std.Usize} (TestInst : table.Test K T) (test : K)
     (pred : T → Bool) (htest : ∀ x, TestInst.test test x = ok (pred x))
     (q : fictionet_core.queue.Queue T N) (xs : List T) (hq : QueueProofs.Holds q xs) :
     ∃ q', table.drop_where TestInst q test = ok q' ∧
       QueueProofs.Holds q' (xs.filter fun x => !pred x) := by
-  obtain ⟨q', hq', hh'⟩ := drop_where_loop_spec TestInst test pred htest
-    xs.length q.len q xs [] hq.1 rfl (by simpa using hq)
-  refine ⟨q', ?_, by simpa using hh'⟩
-  simpa [table.drop_where, fictionet_core.queue.Queue.impl.len] using hq'
+  obtain ⟨r, w⟩ := DnsEffect.Table.DropWalk.total TestInst test hq (fun x _ => htest x)
+  exact ⟨r, (DnsEffect.Table.drop_where_effect TestInst q test r).mpr w,
+    w.holds hq (fun x _ => htest x)⟩
 
 theorem queryOf_test (handle : Std.U64) (x : Queued) :
     table.Test.test table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued handle x =
@@ -616,13 +571,8 @@ theorem cancel_retracts
       table.drop_where inst self.output test = ok q →
       QueueProofs.Holds q (outXs.filter fun x => !pred x) := by
     intro K inst test pred htest q hdrop
-    have hdrop' : table.drop_where_loop inst self.output test self.output.len = ok q := by
-      simpa [table.drop_where, fictionet_core.queue.Queue.impl.len] using hdrop
-    obtain ⟨q', hq', hh'⟩ := drop_where_loop_spec inst test pred htest
-      outXs.length self.output.len self.output outXs [] hOut.1 rfl (by simpa using hOut)
-    rw [hq', ok.injEq] at hdrop'
-    subst hdrop'
-    simpa using hh'
+    exact ((DnsEffect.Table.drop_where_effect inst self.output test q).mp hdrop).holds hOut
+      (fun x _ => htest x)
   by_cases hc : cr > 0#u64
   · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at hcancel
     obtain ⟨cc, -, hcancel⟩ := bind_eq_ok hcancel

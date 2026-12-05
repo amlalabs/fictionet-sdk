@@ -1,13 +1,11 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::connection_remote`, the one place proofs read it
+/-! # `reply::connection_remote`
 
 `connection_remote` is the remote end of connection `key` among the first
 `count` connections: the last of them with that key, or none.
-`connection_remote_eq` states it as the closed form `connectionRemoteOf`;
-it is the only proof that unfolds `reply.connection_remote` or names its
-loop. -/
+`connection_remote_eq` states it as the closed form `connectionRemoteOf`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
@@ -117,8 +115,6 @@ theorem connectionRemoteOf_none (conns : Array Connection C) (count : Usize) (ke
     connectionRemoteOf conns count key = none ↔ ∀ c ∈ conns.val.take count.val, c.key ≠ key := by
   unfold connectionRemoteOf
   simp [List.filter_eq_nil_iff]
-
-/-! ## res-log -/
 
 /-- `connection_remote` reads only the keys and the remote ends of the
 connections. -/

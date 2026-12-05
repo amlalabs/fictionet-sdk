@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::server_at`, the one place proofs read it
+/-! # `reply::server_at`
 
 `server_at` is the index among lookup `p`'s servers of the first server the
 same as `remote` (`Endpoint::same`), or the server count
 (`lookup::server_count`) when none is. `server_at_effect` states a run as
 `ServerAtRun`: the server found, every earlier one not the same
-(`ServerAtMiss`), or the count with every server not the same. It is the
-only proof that unfolds `reply.server_at` or names its loop. -/
+(`ServerAtMiss`), or the count with every server not the same. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

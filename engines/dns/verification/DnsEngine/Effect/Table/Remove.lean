@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Table.Any
 
-/-! # `table::remove`, the one place proofs read it
+/-! # `table::remove`
 
 `table::remove` drops the live rows (`live rows count`) that pass the row
 test and keeps the others in order at the front. For a test that answers `p`
 on every live row, the call answers the number of kept rows and the rows
 `removed rows count p`: the kept rows (`kept rows count p`) first, then the
-array as it was from that position on. `remove_spec` is the only proof that
-reads the loop `table.remove_loop`. -/
+array as it was from that position on. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

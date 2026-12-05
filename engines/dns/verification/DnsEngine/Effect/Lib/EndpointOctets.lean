@@ -1,10 +1,9 @@
 import FictionetEngineDns
 
-/-! # `Endpoint::octets`, the one place proofs read it
+/-! # `Endpoint::octets`
 
 `octets` is the count of address octets an endpoint uses: 16 for an IPv6
-(`wide`) endpoint, 4 for IPv4. `endpoint_octets_eq` is the only proof that
-unfolds `Endpoint.octets`. -/
+(`wide`) endpoint, 4 for IPv4. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

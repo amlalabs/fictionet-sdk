@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `lookup::ready`, the one place proofs read it
+/-! # `lookup::ready`
 
 RFC 1035 section 7.2: a UDP query may go to server `j` at `now` when its
 own retry wait (`server_next`) has passed; never to a server past the table. -/

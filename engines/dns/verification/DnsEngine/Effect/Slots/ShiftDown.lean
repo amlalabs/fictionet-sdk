@@ -1,12 +1,11 @@
 import FictionetEngineDns
 
-/-! # `slots::shift_down`, the one place proofs read it
+/-! # `slots::shift_down`
 
 `shift_down(order, count)` moves the entries at positions `0` to
 `count - 1` down one position, from the last one: afterwards position `i`
 holds the entry that was at `i - 1` when `1 ≤ i ≤ count`, and keeps its
-entry otherwise (`shiftDown`). `shift_down_eq` is the only proof that reads
-the loop `slots.shift_down_loop`. -/
+entry otherwise (`shiftDown`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -20,11 +19,6 @@ variable {T K : Type} {N : Usize}
 private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
 
 private theorem usize_pred (a : Usize) (h : 0 < a.val) :
     ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by

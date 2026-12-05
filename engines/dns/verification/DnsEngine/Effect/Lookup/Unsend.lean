@@ -25,19 +25,6 @@ private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
 private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
     ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
   obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
@@ -302,8 +289,6 @@ theorem unsend_effect (p p' : Pending S A) (server : Usize) :
         | keep _ _ _ => rfl
         | drop _ read found counted _ _ =>
           rw [hread, ok.injEq] at read; subst read; exact absurd ⟨found, counted⟩ hcv
-
-/-! ## res-rest -/
 
 /-- When `latestFrom` finds nothing below `count`, no position below `at_`
 (and below `bound`) is a TCP send to `server`. -/

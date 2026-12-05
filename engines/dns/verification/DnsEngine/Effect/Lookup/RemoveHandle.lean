@@ -4,7 +4,7 @@ import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
 import DnsEngine.Effect.Slots.Find
 
-/-! # `lookup::remove_handle`, the one place proofs read it
+/-! # `lookup::remove_handle`
 
 Every lookup with handle `handle` leaves the list, the others keeping their
 order, and the call answers the credits they held (`pendingCredits`: two per
@@ -12,8 +12,7 @@ unit of work left, plus one). The search finds the first such lookup; while
 the position found is below the count, its credits are added (`Gain`), the
 entry is removed (`Slots::remove_at`) and the search goes on from that
 position (`Slots::find_from`). `RemoveHandleFrom` states that loop as a
-relation over its rounds; `remove_handle_effect` is the only proof that reads
-the loop `lookup.remove_handle_loop`. -/
+relation over its rounds. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

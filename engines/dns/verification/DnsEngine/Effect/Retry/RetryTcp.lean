@@ -6,14 +6,13 @@ import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.Spend
 
-/-! # `Dns::retry_tcp`, the one place proofs read it
+/-! # `Dns::retry_tcp`
 
 `retry_tcp` (`retryTcp`, RFC 7766 section 5 after a truncated reply) asks
 the lookup in slot `slot` again over TCP: `restart`, the row switched to
 TCP (`retryTcpSwitched`) and written with server `server` preferred when it
 is still eligible over TCP (`lookup::eligible`, `retryTcpPreferred`), then
-`spend`. `retry_tcp_effect` states a run as `RetryTcpRun`; it is the only
-proof that unfolds `retry.Dns.retry_tcp`. -/
+`spend`. `retry_tcp_effect` states a run as `RetryTcpRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lookup.RoundPlace
 
-/-! # `lookup::in_round`, the one place proofs read it
+/-! # `lookup::in_round`
 
 Whether server `srv` was tried in this round: its place is below the round's
 length. -/

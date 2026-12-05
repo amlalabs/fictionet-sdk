@@ -3,6 +3,7 @@ import Queue
 import DnsEngine.Effect.Config
 import DnsEngine.Effect.Retry.Route
 import DnsEngine.Effect.Cancel
+import DnsEngine.Effect.Table.DropWhere
 
 /-! # The rewrites of a lookup the reply step makes, one spec per function
 
@@ -115,14 +116,10 @@ theorem clear_queries_spec (self : Dns L S A C Q P X)
     let pred : Queued → Bool := fun x => Classical.choose (htot x)
     have htest : ∀ x, (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A).test p x =
         ok (pred x) := fun x => Classical.choose_spec (htot x)
-    obtain ⟨q', hq', hh'⟩ := DnsEngineCancel.drop_where_loop_spec
-      (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A) p pred htest xs.length
-      self.output.len self.output xs [] hout.1 rfl (by simpa using hout)
-    have hdrop : table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A)
-        self.output p = ok q' := by
-      unfold table.drop_where
-      simpa [fictionet_core.queue.Queue.impl.len] using hq'
-    refine ⟨q', _, ?_, hh'⟩
+    obtain ⟨q', w⟩ := DnsEffect.Table.DropWalk.total
+      (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A) p hout (fun x _ => htest x)
+    have hdrop := (DnsEffect.Table.drop_where_effect _ self.output p q').mpr w
+    refine ⟨q', _, ?_, w.holds hout (fun x _ => htest x)⟩
     have hne : (p.attempt_count != 0#usize) = true := by simp [bne_iff_ne, hz]
     simp only [hidx, bind_ok, bind_tc_ok, hne, ↓reduceIte, hdrop]
 
@@ -309,10 +306,11 @@ theorem finish_spec (self : Dns L S A C Q P X)
     (hcred : 2 * p.remaining.val + 1 ≤ self.client_credits.val) :
     ∃ self', FinishSpec self at_ why p self' := by
   obtain ⟨hsl, hidx⟩ := row_index self.lookups.rows slot p hrow
-  obtain ⟨q, hdrop, hq⟩ := DnsEngineCancel.drop_where_spec
-    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle
-    (fun x => DnsEngineCancel.queryOf x p.request.handle)
-    (DnsEngineCancel.queryOf_test p.request.handle) self.output xs hout
+  have htest := fun x (_ : x ∈ xs) => DnsEngineCancel.queryOf_test p.request.handle x
+  obtain ⟨q, w⟩ := DnsEffect.Table.DropWalk.total
+    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle hout htest
+  have hdrop := (DnsEffect.Table.drop_where_effect _ self.output _ q).mpr w
+  have hq := w.holds hout htest
   set ys := xs.filter fun x => !DnsEngineCancel.queryOf x p.request.handle
   have hslL : slot < L := by scalar_tac
   have hcast : (UScalar.cast .U64 p.remaining).val = p.remaining.val := by scalar_tac

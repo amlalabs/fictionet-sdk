@@ -3,13 +3,12 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::retry_classic`, the one place proofs read it
+/-! # `Dns::retry_classic`
 
 `retry_classic` (`retryClassic`, RFC 6891 section 6.2.2) asks again without
 OPT in a new round: `restart`, the row written as `classic` (no OPT, round
 emptied, no preferred server), then `spend`. `retry_classic_effect` states a
-run as `RetryClassicRun`; it is the only proof that unfolds
-`retry.Dns.retry_classic`. -/
+run as `RetryClassicRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

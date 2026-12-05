@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Queue
+import DnsEngine.Effect.Table.QueueAny
 
 /-! # DNS engine idle connection closing against `rfc/dns`
 
@@ -42,11 +43,6 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
   obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
   exact ⟨z, hz, by simpa using hzv⟩
 
-private theorem usize_sub_ok (a b : Std.Usize) (h : b.val ≤ a.val) :
-    ∃ z : Std.Usize, a - b = ok z ∧ z.val = a.val - b.val := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv.1⟩
-
 /-- Whether a route refers to TCP connection `key`. -/
 def routeIsTcp (r : Route) (key : Std.U64) : Bool :=
   match r with
@@ -77,76 +73,16 @@ def attemptsOnKey (lookups : slots.Slots (Pending S A) L) (key : Std.U64) :
   (activeLookups lookups).flatMap fun p =>
     (p.attempts.val.take p.attempt_count.val).filter (fun a => routeIsTcp a.route key)
 
-theorem queue_any_loop_spec {T K : Type} {N : Std.Usize}
-    (TestInst : table.Test K T) (test : K) (pred : T → Bool)
-    (htest : ∀ x, TestInst.test test x = ok (pred x)) :
-    ∀ (k : Nat) (left : Std.Usize) (q : fictionet_core.queue.Queue T N) (xs : List T) (found : Bool),
-      left.val = k → k ≤ xs.length → QueueProofs.Holds q xs →
-      ∃ q', table.queue_any_loop TestInst q test found left =
-          ok (found || (xs.take k).any pred, q') ∧
-        QueueProofs.Holds q' (xs.drop k ++ xs.take k) := by
-  intro k
-  induction k with
-  | zero =>
-    intro left q xs found hlv _ hh
-    have hng : ¬ (left > 0#usize) := by scalar_tac
-    refine ⟨q, by unfold table.queue_any_loop; simp [hng], by simpa using hh⟩
-  | succ k ih =>
-    intro left q xs found hlv hle hh
-    cases xs with
-    | nil => simp at hle
-    | cons x rest =>
-      have hpos : left > 0#usize := by scalar_tac
-      obtain ⟨q1, hpop, hh1⟩ := QueueProofs.pop_spec q (x :: rest) hh
-      obtain ⟨r, q2, hpush, hcase⟩ := QueueProofs.push_spec q1 rest hh1 x
-      have hh2 : QueueProofs.Holds q2 (rest ++ [x]) := by
-        rcases hcase with ⟨_, _, h⟩ | ⟨hfull, _, _⟩
-        · exact h
-        · have hcap := hh.2.1; simp at hcap hfull; omega
-      obtain ⟨left1, hleft1, hleft1v⟩ := usize_sub_ok left 1#usize (by scalar_tac)
-      obtain ⟨q', hloop, hh'⟩ := ih left1 q2 (rest ++ [x]) (found || pred x)
-        (by simp at hleft1v; omega) (by simp at hle ⊢; omega) hh2
-      refine ⟨q', ?_, ?_⟩
-      · unfold table.queue_any_loop
-        simp only [hpos, ↓reduceIte, hpop, List.head?_cons, bind_ok]
-        change (do
-          let (queue2, found1) ← (do
-            let b ← TestInst.test test x
-            let (_, queue3) ← fictionet_core.queue.Queue.push q1 x
-            ok (queue3, found || b))
-          let left1 ← left - 1#usize
-          table.queue_any_loop TestInst queue2 test found1 left1) = _
-        rw [htest x, bind_tc_ok, hpush, bind_tc_ok]
-        change (do
-          let __x ← ok (q2, found || pred x)
-          match __x with
-          | (queue2, found1) => do
-            let left1 ← left - 1#usize
-            table.queue_any_loop TestInst queue2 test found1 left1) = _
-        rw [bind_tc_ok]
-        change (do
-          let left1 ← left - 1#usize
-          table.queue_any_loop TestInst q2 test (found || pred x) left1) = _
-        rw [hleft1, bind_tc_ok, hloop]
-        congr 2
-        have htake : (rest ++ [x]).take k = rest.take k := List.take_append_of_le_length (by simp at hle; omega)
-        rw [htake, List.take_succ_cons, List.any_cons, Bool.or_assoc]
-      · have hlenR : k ≤ rest.length := by simp at hle; omega
-        have hdrop : (rest ++ [x]).drop k = rest.drop k ++ [x] := List.drop_append_of_le_length hlenR
-        have htake : (rest ++ [x]).take k = rest.take k := List.take_append_of_le_length hlenR
-        rw [hdrop, htake, List.append_assoc, List.singleton_append] at hh'
-        simpa [List.drop_succ_cons, List.take_succ_cons] using hh'
-
-theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
+/-- `table::queue_any` on a queue holding `xs`, for a test that always
+answers `pred`, read through `Table.queue_any_effect`. -/
+private theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
     (TestInst : table.Test K T) (test : K) (pred : T → Bool)
     (htest : ∀ x, TestInst.test test x = ok (pred x))
     (q : fictionet_core.queue.Queue T N) (xs : List T) (hh : QueueProofs.Holds q xs) :
     ∃ q', table.queue_any TestInst q test = ok (xs.any pred, q') ∧ QueueProofs.Holds q' xs := by
-  unfold table.queue_any fictionet_core.queue.Queue.impl.len
-  obtain ⟨q', hloop, hh'⟩ := queue_any_loop_spec TestInst test pred htest xs.length q.len q xs false
-    hh.1 (le_refl _) hh
-  refine ⟨q', by simp [hloop], ?_⟩
-  simpa [List.drop_length, List.take_length] using hh'
+  obtain ⟨r, w⟩ := DnsEffect.Table.AnyWalk.total TestInst test hh (fun x _ => htest x)
+  refine ⟨r.2, ?_, w.holds hh (fun x _ => htest x)⟩
+  rw [(DnsEffect.Table.queue_any_effect TestInst q test _).mpr w, ← w.found hh (fun x _ => htest x)]
 
 private theorem table_any_onTcp_spec (p : Pending S A) (key : Std.U64)
     (hcnt : p.attempt_count.val ≤ A.val) :

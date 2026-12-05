@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `lookup::server_count`, the one place proofs read it
+/-! # `lookup::server_count`
 
 The servers a request gives: its `server_count`, at most `S`. -/
 

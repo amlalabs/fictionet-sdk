@@ -1,6 +1,6 @@
 import FictionetEngineDns
 
-/-! # `lookup::sends`, the one place proofs read it
+/-! # `lookup::sends`
 
 The sends a lookup counted to server `j` over TCP or UDP: `0` for a server
 past the table. -/

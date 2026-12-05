@@ -3,12 +3,12 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::restart`, the one place proofs read it
+/-! # `Dns::restart`
 
 `restart` starts a retry of the lookup in slot `slot`: its queued queries
 leave the queue (`clear_queries`), and its row has no transmission in flight
 and is due now (`restarted`). `restart_effect` states a run as
-`RestartRun`; it is the only proof that unfolds `retry.Dns.restart`. -/
+`RestartRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

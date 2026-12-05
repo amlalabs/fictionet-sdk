@@ -2,12 +2,11 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L3Loop
 
-/-! # `Config::source_for`, the one place proofs read it
+/-! # `Config::source_for`
 
 `source_for` answers the first configured source (index below
 `source_count`) of the same address family as `remote`, or `source_count`
-when there is none. `source_for_effect` states a run as `SourceForRun`; this
-file is the only proof that unfolds `tick.Config.source_for` or its loop. -/
+when there is none. `source_for_effect` states a run as `SourceForRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

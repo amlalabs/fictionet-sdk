@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::rtt_mean`, the one place proofs read it
+/-! # `Dns::rtt_mean`
 
 `rtt_mean` is the RTT estimate a UDP reply on `route` to the lookup in slot
 `slot` gives: none for a slot out of range or with no sample
 (`sole_send`); otherwise the sample `now - sent` (`rttMeanSample`, saturating),
 averaged with the value remembered for the pair when there is one.
-`rtt_mean_effect` states a run as `RttMeanRun`; it is the only proof that
-unfolds `rtt.Dns.rtt_mean`. -/
+`rtt_mean_effect` states a run as `RttMeanRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

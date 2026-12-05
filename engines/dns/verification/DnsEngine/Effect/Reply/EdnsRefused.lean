@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::edns_refused`, the one place proofs read it
+/-! # `reply::edns_refused`
 
 `edns_refused` is whether an EDNS query was answered without OPT with
 FORMERR or NOTIMP, or for a lookup that requires EDNS (RFC 6891 section
 6.2.2). `edns_refused_effect` states a run as `EdnsRefusedRun`, one
-constructor per outcome; it is the only proof that unfolds
-`reply.edns_refused`. -/
+constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

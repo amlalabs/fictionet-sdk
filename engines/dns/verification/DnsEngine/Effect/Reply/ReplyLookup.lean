@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::reply_lookup`, the one place proofs read it
+/-! # `Dns::reply_lookup`
 
 `reply_lookup` (`ReplyMatches`) is the list position of the first lookup a
 reply on `route` answers (`first_answered`), or the number of lookups when it
@@ -9,7 +9,7 @@ answers none: a reply is a response (QR) to a standard query (OPCODE 0), and
 a TCP reply comes on a live connection (`has_connection`). The test it
 searches with has the route, the reply's ID and its size.
 `reply_lookup_effect` states a run as `ReplyLookupRun`, one constructor per
-outcome; it is the only proof that unfolds `reply.Dns.reply_lookup`. -/
+outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

@@ -3,7 +3,7 @@ import DnsEngine.Effect.Lookup.Rotate
 import DnsEngine.Effect.Lookup.CountSend
 import DnsEngine.Effect.Lookup.ArmServer
 
-/-! # `lookup::record`, the one place proofs read it
+/-! # `lookup::record`
 
 `sentState` for the lookup: rotate the round (`lookup::rotate`), keep the
 transmission and log the send while their tables have room (`Logged`),
@@ -162,8 +162,6 @@ theorem record_effect (p p' : Pending S A) (server : Usize) (attempt : Attempt) 
         rw [hsent, bind_ok]
         try simp only [Aeneas.Std.uncurry_apply_pair]
         rw [cnt, bind_ok, middle_ok, bind_ok, due, bind_ok, work, bind_ok, arm]
-
-/-! ## res-log -/
 
 /-- What `record` does to the send counts and the work left: one more send
 to `server` over the row's transport, one unit of work used. -/

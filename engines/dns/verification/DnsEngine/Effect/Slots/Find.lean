@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.FindFrom
 
-/-! # `Slots::find`, the one place proofs read it
+/-! # `Slots::find`
 
 The position of the first entry the row test picks, or the count: the
 search from position `0`. -/

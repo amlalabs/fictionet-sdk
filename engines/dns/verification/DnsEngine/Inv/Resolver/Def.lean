@@ -293,12 +293,9 @@ theorem drop_where_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}
     (hq : QGood cfg d q) : Ok (table.drop_where inst q test) (QGood cfg d) := by
   intro r h
   obtain ⟨xs, hh, hall⟩ := hq
-  have tests := DnsEffect.Table.drop_where_tests inst q test xs hh h
-  obtain ⟨q', run, hh'⟩ := DnsEffect.Table.drop_where_spec inst q test xs
-    (DnsEffect.Table.answer inst test) (fun x hx => DnsEffect.Table.answer_eq (tests x hx)) hh
-  rw [run, ok_eq_ok] at h
-  subst h
-  exact ⟨_, hh', fun x hx => hall x (List.mem_filter.mp hx).1⟩
+  have w := (DnsEffect.Table.drop_where_effect inst q test r).mp h
+  obtain ⟨p, htest⟩ := w.tests hh
+  exact ⟨_, w.holds hh htest, fun x hx => hall x (List.mem_filter.mp hx).1⟩
 
 /-- `queue_any` puts back the items of the queue it was given. -/
 theorem queue_any_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}
@@ -306,11 +303,8 @@ theorem queue_any_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}
     (hq : QGood cfg d q) : Ok (table.queue_any inst q test) (fun r => QGood cfg d r.2) := by
   intro r h
   obtain ⟨xs, hh, hall⟩ := hq
-  have tests := DnsEffect.Table.queue_any_tests inst q test xs hh h
-  obtain ⟨q', run, hh'⟩ := DnsEffect.Table.queue_any_spec inst q test xs
-    (DnsEffect.Table.answer inst test) (fun x hx => DnsEffect.Table.answer_eq (tests x hx)) hh
-  rw [run, ok_eq_ok] at h
-  subst h
-  exact ⟨xs, hh', hall⟩
+  have w := (DnsEffect.Table.queue_any_effect inst q test r).mp h
+  obtain ⟨p, htest⟩ := w.tests hh
+  exact ⟨xs, w.holds hh htest, hall⟩
 
 end DnsResolverInv

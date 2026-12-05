@@ -3,7 +3,7 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::remove_server`, the one place proofs read it
+/-! # `Dns::remove_server`
 
 `remove_server` takes server `server` out of the lookup in slot `slot`
 after a server fault. With no other live server the lookup ends
@@ -12,8 +12,7 @@ removed mask (`removeServerMark`), the server leaves the round
 (`lookup::leave_round`), a new round starts when every other server was
 tried, the row is due now with no preferred server (`removeServerRow`), and
 one unit of work is spent (`spend`). `remove_server_effect` states a run as
-`RemoveServerRun`; it is the only proof that unfolds
-`retry.Dns.remove_server`. -/
+`RemoveServerRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

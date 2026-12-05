@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::route_server`, the one place proofs read it
+/-! # `Dns::route_server`
 
 `route_server` is the server of the lookup in slot `slot` that a reply on
 `route` came from (`server_at`): the remote end of a UDP route, or of the
 live connection a TCP route names (`connection_remote`); with no such
 connection, the server count. `route_server_effect` states a run as
-`RouteServerRun`, one constructor per outcome; it is the only proof that
-unfolds `reply.Dns.route_server`. -/
+`RouteServerRun`, one constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

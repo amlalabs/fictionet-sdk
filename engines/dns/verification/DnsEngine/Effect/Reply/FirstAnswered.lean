@@ -1,15 +1,14 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::first_answered`, the one place proofs read it
+/-! # `reply::first_answered`
 
 `first_answered` is the list position of the first lookup that `answered`
 picks (within its deadline, a transmission the test picks, the reply's
 question), or the lookup count when none does; a position whose slot is out
 of range is passed over. `first_answered_effect` states a run as
 `FirstAnsweredRun`: the position found, with every earlier position passed
-over (`FirstAnsweredSkip`), or the count with every position passed over. It
-is the only proof that unfolds `reply.first_answered` or names its loop. -/
+over (`FirstAnsweredSkip`), or the count with every position passed over. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

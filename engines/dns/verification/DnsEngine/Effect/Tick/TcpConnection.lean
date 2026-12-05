@@ -2,13 +2,12 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L3Loop
 
-/-! # `Dns::tcp_connection`, the one place proofs read it
+/-! # `Dns::tcp_connection`
 
 `tcp_connection remote id` answers the key of the first open client
 connection to `remote` (`ClientTo`'s test) whose route is `fresh` for the
 query ID `id`, or `none`. `tcp_connection_effect` states a run as
-`TcpConnectionRun`; this file is the only proof that unfolds
-`tick.Dns.tcp_connection` or its loop. -/
+`TcpConnectionRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

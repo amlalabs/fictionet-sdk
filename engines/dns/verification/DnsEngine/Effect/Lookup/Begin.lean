@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 
-/-! # `lookup::begin`, the one place proofs read it
+/-! # `lookup::begin`
 
 `beginLookup` in the row's own place (`begun`): the request, a fresh clock
 and work count, the transmission, round and send logs empty by their counts,

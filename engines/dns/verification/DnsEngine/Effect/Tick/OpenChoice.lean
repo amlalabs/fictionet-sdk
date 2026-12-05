@@ -2,15 +2,14 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L3Loop
 
-/-! # `tick::open_choice`, the one place proofs read it
+/-! # `tick::open_choice`
 
 `open_choice` decides what a lookup without a usable TCP connection does,
 looking at its servers in order: at the first server that is next in turn
 (`lookup::is_next`) and either has a connection opening to it (`Wait`) or a
 configured source that reaches it (`source_to`; `Open` from that source),
 it stops; with no such server, `Nothing`. `open_choice_effect` states a run
-as `OpenChoiceRun`; this file is the only proof that unfolds
-`tick.open_choice` or its loop. -/
+as `OpenChoiceRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

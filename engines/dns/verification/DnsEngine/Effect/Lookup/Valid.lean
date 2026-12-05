@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.ServersValid
 
-/-! # `lookup::valid`, the one place proofs read it
+/-! # `lookup::valid`
 
 `Lookup.Valid` but for the handle: a valid name (`Name::valid`), not a
 transfer QTYPE (251, 252), a nonempty server list, and its servers valid and

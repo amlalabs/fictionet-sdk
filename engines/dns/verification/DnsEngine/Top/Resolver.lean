@@ -77,8 +77,9 @@ theorem empty_row (cfg : Config P X) (p : Pending S A)
 /-- `Dns::new` establishes the invariant, with no draws yet. -/
 theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) : Inv cfg [] s0 := by
-  cases (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
-  | @built q p sl sr _ checks tables queue empty rows rtts fields =>
+  match (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
+  | .built (p := p) (checks := checks) (tables := tables) (queue := queue) (empty := empty)
+      (rows := rows) (fields := fields) .. =>
     obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
     rw [hq0, ok_eq_ok] at queue
     subst queue
@@ -189,27 +190,26 @@ theorem sent_ok {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
     (hq : QueryOk cfg d route id question opt) :
     DnsResolverRun.SentOk (hostOf cfg) before (sentOf route id question opt) := by
   obtain ⟨port, hp, hport⟩ := hq.drawn
-  have hname := hq.name_ok
-  have hqt := hq.not_axfr
-  have hopt := hq.opt_le
   have hudp := hq.udp_route
-  refine ⟨⟨port, hd _ _ hp, fun src dst he => ?_⟩, fun src dst he => ?_, ?_⟩
-  · cases route with
+  refine DnsResolverRun.SentShows.sentOk {
+    drawn := ⟨port, hd _ _ hp, ?_⟩
+    source := ?_
+    message := DnsResolverRun.query_message_ok question _ rfl rfl rfl hq.name_ok hq.not_axfr
+      cfg.udp_receive.val (fun sz h => ⟨hc.receive, hq.opt_le sz h⟩) }
+  · intro src dst he
+    cases route with
     | Udp loc rem =>
       simp only [sentOf, Option.some.injEq, Prod.mk.injEq] at he
       obtain ⟨rfl, -⟩ := he
       rw [← hport loc rem rfl]; rfl
     | Tcp _ => simp [sentOf] at he
-  · cases route with
+  · intro src dst he
+    cases route with
     | Udp loc rem =>
       simp only [sentOf, Option.some.injEq, Prod.mk.injEq] at he
       obtain ⟨rfl, rfl⟩ := he
       exact hudp loc rem rfl
     | Tcp _ => simp [sentOf] at he
-  · obtain ⟨n, hqm⟩ := DnsResolverRun.query_message_ok id question hname opt hqt cfg.udp_receive.val
-      (fun sz h => ⟨hc.receive, hopt sz h⟩) _
-    exact .intro n ⟨hqm.valid, hqm.flat, hqm.sender_rules,
-      .intro hqm.encodes ⟨hqm.udp_fits, hqm.axfr_ok, hqm.payload_ok⟩⟩
 
 theorem failed_ok (why : Failure) (h : why ≠ .NoData ∧ why ≠ .NameError) :
     Dns.Resolver.TemporaryFailureNotAbsence none (resultOf why) := by

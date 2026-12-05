@@ -1,10 +1,9 @@
 import FictionetEngineDns
 
-/-! # `Endpoint::valid`, the one place proofs read it
+/-! # `Endpoint::valid`
 
 `valid` holds for an endpoint with a nonzero port. Its value is
-`endpointValid`. `endpoint_valid_eq` is the only proof that unfolds
-`Endpoint.valid`. -/
+`endpointValid`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

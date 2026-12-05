@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::take_reply`, the one place proofs read it
+/-! # `Dns::take_reply`
 
 The reply step: the reply `msg` on `route`, matched to the lookup at list
 position `pos`. A position past the list or a slot out of range ends with
@@ -13,8 +13,7 @@ ends the lookup (`finish` with `Truncated`); one on UDP goes to TCP
 the lookup asks again when it is still listed; NOERROR and NXDOMAIN record
 the RTT sample (`record_rtt`) and give the answer section to the caller.
 `take_reply_effect` states a run as `TakeReplyRun`, one constructor per
-outcome, with the shared reads in `TakeReplyPick`; it is the only proof that
-unfolds `reply.Dns.take_reply`. -/
+outcome, with the shared reads in `TakeReplyPick`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

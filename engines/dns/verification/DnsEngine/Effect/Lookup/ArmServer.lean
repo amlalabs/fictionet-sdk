@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 
-/-! # `lookup::arm_server`, the one place proofs read it
+/-! # `lookup::arm_server`
 
 RFC 1035 section 7.2: after a UDP send to server `server`, the server waits
 as long as the lookup does: its `server_next` becomes the lookup's `next`.

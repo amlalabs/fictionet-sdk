@@ -3,15 +3,14 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.DnsReleaseUnsent
 
-/-! # `Dns::lose_connection`, the one place proofs read it
+/-! # `Dns::lose_connection`
 
 `lose_connection` handles a connection with key `key` that closed: its
 unsent TCP queries are given back to their lookups (`release_unsent`), the
 connection leaves the table (`table::remove` by key), the queued outputs
 that use it leave the output queue (`table::drop_where` by `Uses`), and the
 lookups lose it (`lookup::lose_all`). `dns_lose_connection_effect` states a
-run as `DnsLoseConnectionRun`; it is the only proof that unfolds
-`Dns.lose_connection`. -/
+run as `DnsLoseConnectionRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

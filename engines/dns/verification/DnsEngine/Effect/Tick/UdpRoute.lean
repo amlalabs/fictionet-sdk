@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L3Loop
 
-/-! # `Dns::udp_route`, the one place proofs read it
+/-! # `Dns::udp_route`
 
 `udp_route slot all_in id port` picks the server and route the next UDP
 query of the lookup in slot `slot` goes to, with ID `id` from local port
@@ -10,8 +10,7 @@ query of the lookup in slot `slot` goes to, with ID `id` from local port
 otherwise the first of the lookup's servers that is next in turn
 (`lookup::is_next`), whose wait has passed (`lookup::ready`) and that has a
 source (`Dns::udp_source`); none when no server qualifies.
-`udp_route_effect` states a run as `UdpRouteRun`; this file is the only
-proof that unfolds `tick.Dns.udp_route` or its loop. -/
+`udp_route_effect` states a run as `UdpRouteRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
@@ -200,8 +199,6 @@ theorem udp_route_effect (s : Dns L S A C Q P X) (slot : Usize) (all_in : Bool) 
     (r : Option (Usize × Route)) :
     tick.Dns.udp_route s slot all_in id port = ok r ↔ UdpRouteRun s slot all_in id port r :=
   ⟨run_of_udp_route, udp_route_of_run⟩
-
-/-! ## res-rest -/
 
 /-- A run that finds server `i`, for a port no lookup holds under any key on
 that port: the key is the one the body builds. -/

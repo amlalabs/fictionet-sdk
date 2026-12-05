@@ -46,9 +46,10 @@ theorem established_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (c : Connection) (h : K m tr s) :
     Ok (Dns.established s c) (K m tr) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_established_effect s s' c).mp h' with
-  | kept _ _ settle => exact remove_opening_K _ _ _ h s' settle
-  | @added a i _ has fits store count settle =>
+  match (DnsEffect.Lib.dns_established_effect s s' c).mp h' with
+  | .kept (settle := settle) .. => exact remove_opening_K _ _ _ h s' settle
+  | .added (a := a) (i := i) (has := has) (fits := fits) (store := store) (count := count)
+      (settle := settle) .. =>
     refine remove_opening_K _ _ _ ?_ s' settle
     have hcCv : s.connection_count.val < C.val := by scalar_tac
     have hav := DnsResolverInv.arr_update _ _ _ _ hcCv store
@@ -86,18 +87,18 @@ theorem abort_K {m : Nat} {tr : List (LEv S)}
     (h : K m tr s) :
     Ok (Dns.abort_connection s key) (K m tr) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_abort_connection_effect s s' key).mp h' with
-  | closed _ _ lose close =>
+  match (DnsEffect.Lib.dns_abort_connection_effect s s' key).mp h' with
+  | .closed (lose := lose) (close := close) .. =>
     exact K.enqueue_nf _ _ rfl rfl (lose_connection_K s key hi h _ lose) s' close
-  | kept _ _ _ => exact h
+  | .kept .. => exact h
 
 theorem spend_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : K m tr s) (hp : LivePos s at_ slot) :
     Ok (retry.Dns.spend s slot) (K m tr) := by
   intro s' h'
-  cases (DnsEffect.Retry.spend_effect s s' slot).mp h' with
-  | idle _ _ => exact h
-  | @spent row rem _ read _ take _ =>
+  match (DnsEffect.Retry.spend_effect s s' slot).mp h' with
+  | .idle .. => exact h
+  | .spent (row := row) (rem := rem) (read := read) (take := take) .. =>
     obtain ⟨hsL, rfl⟩ := DnsResolverInv.rows_index _ _ _ read
     exact h.write at_ slot hp hsL
       { s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL) with remaining := rem } {
@@ -111,11 +112,11 @@ theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : K m tr s) :
     Ok (Dns.reduce_udp s handle size) (K m tr) := by
   intro s' h'
-  cases (DnsEffect.Lib.dns_reduce_udp_effect s s' handle size).mp h' with
-  | missing _ _ => exact h
-  | outside _ _ _ _ => exact h
-  | refused _ _ _ _ _ _ => exact h
-  | @reduced at_ slot _ _ _ live locate _ _ _ reduce =>
+  match (DnsEffect.Lib.dns_reduce_udp_effect s s' handle size).mp h' with
+  | .missing .. => exact h
+  | .outside .. => exact h
+  | .refused .. => exact h
+  | .reduced (idx := at_) (slot := slot) (live := live) (locate := locate) (reduce := reduce) .. =>
     have hp : LivePos s at_ slot := ⟨by scalar_tac, locate⟩
     cases (DnsEffect.Lib.dns_reduce_row_effect s s' slot size).mp reduce with
     | run read spend =>
@@ -135,16 +136,17 @@ theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
 theorem remove_handle_slots {handle : U64} {sl sl' : slots.Slots (Pending S A) L} {c c' : U64}
     {at_ : Usize} (steps : DnsEffect.Lookup.RemoveHandleFrom handle sl c at_ c' sl')
     (h : SlotsOk sl) : SlotsOk sl' := by
-  induction steps with
-  | done _ => exact h
-  | step hat _ _ rm _ _ ih => exact ih (remove_at_live _ _ _ h _ hat rm).1
+  match steps with
+  | .done .. => exact h
+  | .step (h := hat) (rm := rm) (rest := rest) .. =>
+    exact remove_handle_slots rest (remove_at_live _ _ _ h _ hat rm).1
 
 /-- `cancel` keeps the lookup table well formed. -/
 theorem cancel_slots {s s' : Dns L S A C Q P X} {handle : U64}
     (run : DnsEffect.Lib.DnsCancelRun s handle s') (h : SlotsOk s.lookups) :
     SlotsOk s'.lookups := by
-  cases run with
-  | refunded remove _ _ _ | owned remove _ _ =>
+  match run with
+  | .refunded (remove := remove) .. | .owned (remove := remove) .. =>
     obtain ⟨_, _, steps⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
     exact remove_handle_slots steps h
 

@@ -4,14 +4,13 @@ import DnsEngine.Effect.Lib.L2Loops
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Tick.Expire
 
-/-! # `Dns::advance`, the one place proofs read it
+/-! # `Dns::advance`
 
 `advance` moves the clock on by `elapsed`, then walks the lookup list by
 position: `expire` at each position, staying at a position whose lookup
 left the list and moving past one that stayed (`AdvanceSteps`), and at the
 end drops the opens past their deadline (`table::remove` with `Expired`).
-`advance_effect` states a run as `AdvanceRun`; this file is the only one
-that unfolds `tick.Dns.advance` or names its loop. -/
+`advance_effect` states a run as `AdvanceRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

@@ -52,8 +52,6 @@ theorem fresh_effect (s : Dns L S A C Q P X) (route : Route) (id : U16) (b : Boo
     tick.Dns.fresh s route id = ok b ↔ FreshRun s route id b :=
   ⟨run_of_fresh, fresh_of_run⟩
 
-/-! ## res-rest -/
-
 /-- `fresh` answers the opposite of what `Slots::any` answers for every
 transmission key on the route with the ID: the key is the one the body builds. -/
 theorem fresh_of_any {s : Dns L S A C Q P X} {route : Route} {id : U16} {found : Bool}

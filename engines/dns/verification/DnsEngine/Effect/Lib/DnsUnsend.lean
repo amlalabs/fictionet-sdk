@@ -3,13 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::unsend`, the one place proofs read it
+/-! # `Dns::unsend`
 
 `unsend` finds the live lookup with handle `handle`; when it is there and
 its slot is in range, it takes back from the lookup the TCP send to the
 server at `remote` (`reply::server_at`, then `lookup::unsend`) and writes
 the row back; otherwise it changes nothing. `dns_unsend_effect` states a
-run as `DnsUnsendRun`; it is the only proof that unfolds `Dns.unsend`. -/
+run as `DnsUnsendRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

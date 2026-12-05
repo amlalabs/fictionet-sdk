@@ -28,24 +28,25 @@ theorem replied_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
     Ok (reply.Dns.replied s slot server) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Reply.replied_effect s s' slot server).mp h' with
-  | stamped _ read _ => exact h.withRow read ⟨rfl, rfl, rfl⟩ (SameCount.refl' rfl rfl rfl rfl rfl)
-  | skipped => exact h
+  match (DnsEffect.Reply.replied_effect s s' slot server).mp h' with
+  | .stamped (read := read) .. =>
+      exact h.withRow read ⟨rfl, rfl, rfl⟩ (SameCount.refl' rfl rfl rfl rfl rfl)
+  | .skipped .. => exact h
 
 theorem restart_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.restart s slot) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.restart_effect s s' slot).mp h' with
-  | @run s1 _ clear read =>
+  match (DnsEffect.Retry.restart_effect s s' slot).mp h' with
+  | .run (s1 := s1) (clear := clear) (read := read) .. =>
     exact (clear_queries_inv s slot h s1 clear).withRow read ⟨rfl, rfl, rfl⟩ (SameCount.refl' rfl rfl rfl rfl rfl)
 
 theorem retry_classic_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.retry_classic s slot) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.retry_classic_effect s s' slot).mp h' with
-  | @run s1 _ row restart read spend =>
+  match (DnsEffect.Retry.retry_classic_effect s s' slot).mp h' with
+  | .run (s1 := s1) (row := row) (restart := restart) (read := read) (spend := spend) .. =>
     exact spend_inv _ slot ((restart_inv s slot h s1 restart).withRow
       (row' := DnsEffect.Retry.classic row) read ⟨rfl, rfl, rfl⟩
       (SameCount.refl' rfl rfl rfl rfl rfl)) s' spend
@@ -54,8 +55,8 @@ theorem retry_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.retry_tcp s slot server) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h' with
-  | @run s1 _ row keep restart read _ spend =>
+  match (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h' with
+  | .run (s1 := s1) (row := row) (keep := keep) (restart := restart) (read := read) (spend := spend) .. =>
     exact spend_inv _ slot ((restart_inv s slot h s1 restart).withRow
       (row' := DnsEffect.Retry.retryTcpRow row (DnsEffect.Retry.retryTcpPreferred keep server))
       read ⟨rfl, rfl, rfl⟩ (SameCount.refl' rfl rfl rfl rfl rfl)) s' spend
@@ -74,9 +75,10 @@ theorem remove_server_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.remove_server s at_ slot server) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.remove_server_effect s s' at_ slot server).mp h' with
-  | noServers _ _ finish => exact finish_inv s at_ _ h no_servers_ok s' finish
-  | @removed p row tried bit _ read _ _ _ leave spend =>
+  match (DnsEffect.Retry.remove_server_effect s s' at_ slot server).mp h' with
+  | .noServers (finish := finish) .. => exact finish_inv s at_ _ h no_servers_ok s' finish
+  | .removed (p := p) (row := row) (tried := tried) (bit := bit) (read := read) (leave := leave)
+      (spend := spend) .. =>
     have hk : SameKey row (DnsEffect.Retry.removeServerRow row tried s.now) := by
       unfold DnsEffect.Retry.removeServerRow; split <;> exact ⟨rfl, rfl, rfl⟩
     have hc : SameCount row (DnsEffect.Retry.removeServerRow row tried s.now) := by
@@ -99,9 +101,9 @@ theorem server_fault_inv {cfg : Config P X} {d : List (U16 × U16)}
     (h : Inv cfg d s) :
     Ok (retry.Dns.server_fault s at_ slot server route id) (Inv cfg d) := by
   intro s' h'
-  cases (DnsEffect.Retry.server_fault_effect s s' at_ slot server route id).mp h' with
-  | ended remove _ => exact remove_server_inv s at_ slot server h s' remove
-  | @kept s1 _ remove _ consume =>
+  match (DnsEffect.Retry.server_fault_effect s s' at_ slot server route id).mp h' with
+  | .ended (remove := remove) .. => exact remove_server_inv s at_ slot server h s' remove
+  | .kept (s1 := s1) (remove := remove) (consume := consume) .. =>
     exact consume_attempt_inv s1 slot route id (remove_server_inv s at_ slot server h s1 remove)
       s' consume
 
@@ -123,21 +125,21 @@ theorem take_reply_inv {cfg : Config P X}
     (route : Route) (msg : message.Message B R) (h : Inv cfg d s) :
     Ok (reply.Dns.take_reply inst s at_ route msg) (fun r => Inv cfg d r.2) := by
   rintro ⟨t, s'⟩ h'
-  cases (DnsEffect.Reply.take_reply_effect inst s at_ route msg t s').mp h' with
-  | unlisted => exact h
-  | unslotted => exact h
-  | truncated _ finish => exact finish_inv s at_ _ h truncated_ok s' finish
-  | @over_tcp slot server _ _ _ _ again =>
-    cases (DnsEffect.Reply.again_over_tcp_effect s at_ slot server t s').mp again with
-    | ended _ _ _ finish => exact finish_inv s at_ _ h truncated_ok s' finish
-    | again _ _ _ tcp => exact retry_tcp_inv s slot server h s' tcp
-  | @classic slot server _ _ _ _ again =>
-    cases (DnsEffect.Reply.again_classic_effect s at_ slot server t s').mp again with
-    | @again _ s1 _ _ _ _ classic replied =>
+  match (DnsEffect.Reply.take_reply_effect inst s at_ route msg t s').mp h' with
+  | .unlisted .. => exact h
+  | .unslotted .. => exact h
+  | .truncated (finish := finish) .. => exact finish_inv s at_ _ h truncated_ok s' finish
+  | .over_tcp (slot := slot) (server := server) (again := again) .. =>
+    match (DnsEffect.Reply.again_over_tcp_effect s at_ slot server t s').mp again with
+    | .ended (finish := finish) .. => exact finish_inv s at_ _ h truncated_ok s' finish
+    | .again (tcp := tcp) .. => exact retry_tcp_inv s slot server h s' tcp
+  | .classic (slot := slot) (server := server) (again := again) .. =>
+    match (DnsEffect.Reply.again_classic_effect s at_ slot server t s').mp again with
+    | .again (s1 := s1) (classic := classic) (replied := replied) .. =>
       exact replied_inv s1 slot server (retry_classic_inv s slot h s1 classic) s' replied
-    | ended _ _ finish => exact finish_inv s at_ _ h edns_unavailable_ok s' finish
-  | fault_kept _ _ fault _ => exact server_fault_inv s at_ _ _ route _ h s' fault
-  | fault_ended _ _ fault _ => exact server_fault_inv s at_ _ _ route _ h s' fault
-  | answer _ rtt => exact record_rtt_inv s _ route h s' rtt
+    | .ended (finish := finish) .. => exact finish_inv s at_ _ h edns_unavailable_ok s' finish
+  | .fault_kept (fault := fault) .. => exact server_fault_inv s at_ _ _ route _ h s' fault
+  | .fault_ended (fault := fault) .. => exact server_fault_inv s at_ _ _ route _ h s' fault
+  | .answer (rtt := rtt) .. => exact record_rtt_inv s _ route h s' rtt
 
 end DnsResolverInv

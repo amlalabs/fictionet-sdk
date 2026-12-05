@@ -3,13 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Tick.Finish
 
-/-! # `Dns::expire`, the one place proofs read it
+/-! # `Dns::expire`
 
 `expire` finishes the lookup at list position `at` when its deadline has
 passed (`Timeout`), or when its work is used up and its current wait has
 elapsed (`Exhausted`), and says whether it left the list. A position past
 the table, or a lookup with neither, changes nothing. `expire_effect` states
-a run as `ExpireRun`; it is the only proof that unfolds `tick.Dns.expire`. -/
+a run as `ExpireRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

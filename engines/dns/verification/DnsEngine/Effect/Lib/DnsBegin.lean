@@ -3,14 +3,13 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::begin`, the one place proofs read it
+/-! # `Dns::begin`
 
 `begin` starts a lookup in a free slot: with a free slot in range it reads
 the servers the request cannot reach (`Config::unreachable`), starts the row
 (`lookup::begin`), takes the slot (`Slots::take_free`), and charges the
 client `2 * work_limit + 1` credits; with no free slot it changes nothing.
-`dns_begin_effect` states a run as `DnsBeginRun`; it is the only proof that
-unfolds `Dns.begin`. -/
+`dns_begin_effect` states a run as `DnsBeginRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

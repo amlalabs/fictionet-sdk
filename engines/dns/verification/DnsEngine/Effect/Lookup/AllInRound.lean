@@ -3,11 +3,9 @@ import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.InRound
 
-/-! # `lookup::all_in_round`, the one place proofs read it
+/-! # `lookup::all_in_round`
 
-Whether every eligible server of the request was tried in this round.
-`all_in_round_eq` is the only proof that reads the loop
-`lookup.all_in_round_loop`. -/
+Whether every eligible server of the request was tried in this round. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

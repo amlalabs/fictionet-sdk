@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Config::usable_port`, the one place proofs read it
+/-! # `Config::usable_port`
 
 `usable_port port` says whether the resolver may send queries from local
 port `port`: a reserved port (below 1024, other than 53) never; any other
 port when it is not in the configured excluded ports. `usable_port_effect`
-states a run as `UsablePortRun`; this file is the only proof that unfolds
-`Config.usable_port`. -/
+states a run as `UsablePortRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

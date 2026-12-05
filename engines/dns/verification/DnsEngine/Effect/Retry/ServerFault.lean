@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::server_fault`, the one place proofs read it
+/-! # `Dns::server_fault`
 
 `server_fault` handles a reply with a server fault from server `server`:
 the server is taken out of the lookup (`remove_server`); when the lookup
 goes on (the lookup count is unchanged), the answered transmission is
 consumed (`consume_attempt`). `server_fault_effect` states a run as
-`ServerFaultRun`; it is the only proof that unfolds
-`retry.Dns.server_fault`. -/
+`ServerFaultRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

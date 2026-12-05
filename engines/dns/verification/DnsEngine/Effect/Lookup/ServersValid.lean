@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Table.Any
 
-/-! # `lookup::servers_valid`, the one place proofs read it
+/-! # `lookup::servers_valid`
 
 The first `count` servers (at most `S`) are valid and distinct: each is valid
 (`Endpoint::valid`) and is the same endpoint (`Endpoint::same`) as none
 before it. For `Endpoint::valid` and `Endpoint::same` answering `valid` and
-`same` on those servers, the call answers `serversOk`. `servers_valid_eq` is
-the only proof that reads the loop `lookup.servers_valid_loop`. -/
+`same` on those servers, the call answers `serversOk`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

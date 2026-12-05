@@ -72,11 +72,11 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
   intro p' h
   have hc := hrow.count_ok
   have hscA : p.sent_count.val ≤ A.val := by have := hc.1; omega
-  cases (DnsEffect.Lookup.unsend_effect p p' server).mp h with
-  | outside hge =>
+  match (DnsEffect.Lookup.unsend_effect p p' server).mp h with
+  | .outside (h := hge) =>
     refine ⟨hrow, ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, fun j hj => ?_⟩
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-  | @keep v hsS read miss =>
+  | .keep (v := v) (h := hsS) (read := read) (miss := miss) =>
     obtain ⟨hiS, rfl⟩ := arr_index _ _ _ read
     have hcnt := (hc.2 server.val).2 hsS
     refine ⟨hrow, ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, fun j hj => ?_⟩
@@ -103,7 +103,8 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
         · omega
       omega
     · rfl
-  | @drop v n c hsS read found counted less dec =>
+  | .drop (v := v) (n := n) (c := c) (h := hsS) (read := read) (found := found) (counted := counted)
+      (less := less) (dec := dec) =>
     change RowOk cfg (unsentRow p server c n) ∧ Unsent p (unsentRow p server c n) server.val
     obtain ⟨hiS, rfl⟩ := arr_index _ _ _ read
     have hcnt := (hc.2 server.val).2 hsS
@@ -279,14 +280,14 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
     {left : Usize} (loop : DnsEffect.Lib.DnsReleaseUnsentLoop key remote s left s') :
     ∀ xs, QueueProofs.Holds s.output xs → left.val ≤ xs.length →
       ∃ sl q, Released key remote s s' xs left.val sl q := by
-  induction loop with
-  | @done s left stop =>
+  match loop with
+  | .done (stop := stop) =>
     intro xs hxs _
     have h0 : left.val = 0 := by scalar_tac
     refine ⟨s.lookups, s.output, { state := rfl, holds := by simpa [h0] using hxs, unsends := ?_ }⟩
     rw [h0, List.take_zero]
     rfl
-  | @empty s s' left left' q go pop next rest ih =>
+  | .empty (pop := pop) .. =>
     intro xs hxs hn
     obtain ⟨q2, hpop, -⟩ := QueueProofs.pop_spec _ _ hxs
     rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop
@@ -294,7 +295,8 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
     cases xs with
     | nil => simp at hn; omega
     | cons x xs' => simp at hpop
-  | @other s s' left left' item q q' b go pop skip push next rest ih =>
+  | .other (left' := left') (item := item) (pop := pop) (skip := skip) (push := push) (next := next)
+      (rest := rest) .. =>
     intro xs hxs hn
     have hl1 := usize_pred next
     obtain ⟨q2, hpop, -⟩ := QueueProofs.pop_spec _ _ hxs
@@ -306,7 +308,7 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
       obtain ⟨rfl, -⟩ := hpop
       have hq' := pop_push_holds hxs pop push
       rw [tcp_query_on_eq, ok_eq_ok] at skip
-      obtain ⟨sl, q'', r⟩ := ih (xs' ++ [item]) hq' (by simp at hn ⊢; omega)
+      obtain ⟨sl, q'', r⟩ := release_loop_spec rest (xs' ++ [item]) hq' (by simp at hn ⊢; omega)
       have hq'' := r.holds
       have hus := r.unsends
       refine ⟨sl, q'', { state := r.state, holds := ?_, unsends := ?_ }⟩
@@ -317,7 +319,8 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
         rw [List.take_append_of_le_length (by simp at hn; omega)] at hus
         rw [he, List.take_succ_cons]
         exact ⟨s.lookups, unsend1_none s.lookups skip, hus⟩
-  | @unsent s s1 s' left left' item handle q q' b go pop query unsend push next rest ih =>
+  | .unsent (s1 := s1) (left' := left') (item := item) (handle := handle) (q := q) (pop := pop)
+      (query := query) (unsend := unsend) (push := push) (next := next) (rest := rest) .. =>
     intro xs hxs hn
     have hl1 := usize_pred next
     obtain ⟨q2, hpop, -⟩ := QueueProofs.pop_spec _ _ hxs
@@ -332,7 +335,7 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
       rw [hout] at push
       have hq' := pop_push_holds hxs pop push
       rw [tcp_query_on_eq, ok_eq_ok] at query
-      obtain ⟨sl, q'', r⟩ := ih (xs' ++ [item]) hq' (by simp at hn ⊢; omega)
+      obtain ⟨sl, q'', r⟩ := release_loop_spec rest (xs' ++ [item]) hq' (by simp at hn ⊢; omega)
       have hq'' := r.holds
       have hus := r.unsends
       refine ⟨sl, q'', { state := by rw [r.state, he1], holds := ?_, unsends := ?_ }⟩
@@ -354,9 +357,9 @@ theorem release_unsent_spec (s : Dns L S A C Q P X) (key : U64)
     ∃ remote sl q, reply.connection_remote s.connections s.connection_count key =
       ok (some remote) ∧ s' = { s with lookups := sl, output := q } ∧ QueueProofs.Holds q xs ∧
       Unsends (C := C) (Q := Q) (P := P) (X := X) key remote s.lookups xs sl := by
-  cases (DnsEffect.Lib.dns_release_unsent_effect s s' key).mp h with
-  | unknown find => exact Or.inl ⟨find, rfl⟩
-  | @released remote left _ find len loop =>
+  match (DnsEffect.Lib.dns_release_unsent_effect s s' key).mp h with
+  | .unknown (find := find) => exact Or.inl ⟨find, rfl⟩
+  | .released (remote := remote) (left := left) (find := find) (len := len) (loop := loop) .. =>
     right
     have hlv : left.val = xs.length := by
       rw [DnsEffect.Queue.len_eq, ok_eq_ok] at len

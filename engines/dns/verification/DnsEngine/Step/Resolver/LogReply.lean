@@ -38,8 +38,9 @@ theorem retry_tcp_J {m : Nat} {tr : List (LEv S)}
     (hsc : ∀ p, (live s.lookups)[at_.val]? = some p → server.val < cntOf p.request) :
     Ok (retry.Dns.retry_tcp s slot server) (J m tr) := by
   intro s' h'
-  cases (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h' with
-  | @run s1 _ row keep restart read eligible spend =>
+  match (DnsEffect.Retry.retry_tcp_effect s s' slot server).mp h' with
+  | .run (s1 := s1) (row := row) (keep := keep) (restart := restart) (read := read)
+      (eligible := eligible) (spend := spend) .. =>
   obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 restart
   have hp1 := hp.congr ho1 hc1
   obtain ⟨hsL0, hpl0⟩ := livePos_row h.1.slots hp
@@ -92,8 +93,8 @@ next-send times. -/
 theorem leave_round_keeps (p : Pending S A) (server : Usize) :
     Ok (lookup.leave_round p server) (fun p' => SameRow p p' ∧ Keep p p' ∧ p'.next = p.next) := by
   intro p' h
-  cases (DnsEffect.Lookup.leave_round_effect p p' server).mp h with
-  | absent _ _ | present _ _ _ _ => exact ⟨{
+  match (DnsEffect.Lookup.leave_round_effect p p' server).mp h with
+  | .absent .. | .present .. => exact ⟨{
     request := rfl,
     current := rfl,
     server_next := rfl,
@@ -120,8 +121,8 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
       (s'.lookups.count = s.lookups.count → s'.lookups.order = s.lookups.order)) := by
   intro s' h'
   obtain ⟨hsL0, hpl0⟩ := livePos_row h.1.slots hp
-  cases (DnsEffect.Retry.remove_server_effect s s' at_ slot server).mp h' with
-  | @noServers p0 _ read hlive finish =>
+  match (DnsEffect.Retry.remove_server_effect s s' at_ slot server).mp h' with
+  | .noServers (p := p0) (read := read) (live := hlive) (finish := finish) .. =>
     obtain ⟨hsL', rfl⟩ := rows_index _ _ _ read
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL0)
     have hg := h.1.rowsGood p (List.mem_of_getElem? hpl0)
@@ -149,7 +150,8 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
       simp only at this
       rw [hc] at this
       omega
-  | @removed p0 row1 tried bit _ read _ _ shift leave spend =>
+  | .removed (p := p0) (row := row1) (tried := tried) (bit := bit) (read := read) (shift := shift)
+      (leave := leave) (spend := spend) .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL0)
     have hg := h.1.rowsGood p (List.mem_of_getElem? hpl0)
@@ -221,8 +223,8 @@ theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
     (hp : LivePos s at_ slot) :
     Ok (retry.Dns.consume_attempt s slot route id) (J m tr) := by
   intro s' h'
-  cases (DnsEffect.Retry.consume_attempt_effect s s' slot route id).mp h' with
-  | @run row count attempts read remove =>
+  match (DnsEffect.Retry.consume_attempt_effect s s' slot route id).mp h' with
+  | .run (row := row) (count := count) (attempts := attempts) (read := read) (remove := remove) =>
   set pr : Attempt → Bool := fun x =>
     if x.id != (DnsEffect.Retry.consumeAttemptKey route id).id then false
     else DnsEffect.Lib.routeSame x.route (DnsEffect.Retry.consumeAttemptKey route id).route with hpr
@@ -264,9 +266,9 @@ theorem server_fault_J {m : Nat} {tr : List (LEv S)}
         ErrFrom (lifeOf tr p.request.handle) p.request.handle (serverOf p.request server.val hk)) :
     Ok (retry.Dns.server_fault s at_ slot server route id) (J m tr) := by
   intro s' h'
-  cases (DnsEffect.Retry.server_fault_effect s s' at_ slot server route id).mp h' with
-  | ended remove _ => exact (remove_server_J s at_ slot server h hp hErr s' remove).1
-  | @kept s1 _ remove stays consume =>
+  match (DnsEffect.Retry.server_fault_effect s s' at_ slot server route id).mp h' with
+  | .ended (remove := remove) .. => exact (remove_server_J s at_ slot server h hp hErr s' remove).1
+  | .kept (s1 := s1) (remove := remove) (stays := stays) (consume := consume) .. =>
     obtain ⟨h1, ho1⟩ := remove_server_J s at_ slot server h hp hErr s1 remove
     exact consume_attempt_J s1 at_ slot route id h1 (hp.congr (ho1 stays) stays) s' consume
 
@@ -288,8 +290,8 @@ theorem retry_classic_J {m : Nat} {tr : List (LEv S)}
     Ok (retry.Dns.retry_classic s slot) (fun s' => J m tr s' ∧ LivePos s' at_ slot ∧
       s'.now = s.now ∧ ReqAt s' at_ r) := by
   intro s' h'
-  cases (DnsEffect.Retry.retry_classic_effect s s' slot).mp h' with
-  | @run s1 _ row restart read spend =>
+  match (DnsEffect.Retry.retry_classic_effect s s' slot).mp h' with
+  | .run (s1 := s1) (row := row) (restart := restart) (read := read) (spend := spend) .. =>
   obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 restart
   have hr1 := restart_req s at_ slot h.1.slots hp r hr s1 restart
   have hp1 := hp.congr ho1 hc1
@@ -366,8 +368,8 @@ theorem classify_facts (inst : message.Octets B) (p : Pending S A)
     (act = .EdnsFailure → p.edns = true ∧ ((factsOf inst route msg).rcode = 16 ∨
       ((factsOf inst route msg).opt = false ∧ ((factsOf inst route msg).rcode = 1 ∨
         (factsOf inst route msg).rcode = 4 ∨ p.request.edns = .Required)))) := by
-  cases (DnsEffect.Reply.classify_header_effect inst p route msg act).mp h with
-  | truncated tc =>
+  match (DnsEffect.Reply.classify_header_effect inst p route msg act).mp h with
+  | .truncated (tc := tc) =>
     have htc : (factsOf inst route msg).tc = true := by simp [factsOf, tc, ofResult_ok]
     cases route with
     | Udp loc rem =>
@@ -376,11 +378,11 @@ theorem classify_facts (inst : message.Octets B) (p : Pending S A)
     | Tcp key =>
       rw [DnsEffect.Reply.truncationOf_tcp]
       exact ⟨fun _ => ⟨htc, rfl⟩, (fun he => by cases he), (fun he => by cases he)⟩
-  | @badvers rcode _ rc bad on =>
+  | .badvers (rcode := rcode) (rc := rc) (bad := bad) (on := on) .. =>
     have hrcv : (factsOf inst route msg).rcode = rcode.val := by simp [factsOf, rc, ofResult_ok]
     refine ⟨(fun he => by cases he), (fun he => by cases he), fun _ => ⟨on, Or.inl ?_⟩⟩
     rw [hrcv, bad]; rfl
-  | @refused rcode _ rc _ refused =>
+  | .refused (rcode := rcode) (rc := rc) (refused := refused) .. =>
     have hrcv : (factsOf inst route msg).rcode = rcode.val := by simp [factsOf, rc, ofResult_ok]
     refine ⟨(fun he => by cases he), (fun he => by cases he), fun _ => ?_⟩
     obtain ⟨on, opt, href⟩ := edns_refused_true
@@ -391,21 +393,21 @@ theorem classify_facts (inst : message.Octets B) (p : Pending S A)
     · left; rw [hrcv, h1]; rfl
     · right; left; rw [hrcv, h4]; rfl
     · right; right; exact hm
-  | @fault rcode _ rc _ _ error =>
+  | .fault (rcode := rcode) (rc := rc) (error := error) .. =>
     have hrcv : (factsOf inst route msg).rcode = rcode.val := by simp [factsOf, rc, ofResult_ok]
     refine ⟨(fun he => by cases he), fun _ => ⟨?_, ?_⟩, (fun he => by cases he)⟩
     · rw [hrcv]; intro h0; exact error.1 (UScalar.eq_of_val_eq (by rw [h0]; rfl))
     · rw [hrcv]; intro h3; exact error.2 (UScalar.eq_of_val_eq (by rw [h3]; rfl))
-  | answer _ _ _ _ _ =>
+  | .answer .. =>
     exact ⟨(fun he => by cases he), (fun he => by cases he), (fun he => by cases he)⟩
 
 /-- A header run on a TCP reply never asks to retry over TCP. -/
 theorem classify_not_tcp {inst : message.Octets B} {p : Pending S A} {key : U64}
     {msg : message.Message B R} {act : reply.HeaderAction}
     (run : DnsEffect.Reply.ClassifyHeaderRun inst p (.Tcp key) msg act) : act ≠ .Tcp := by
-  cases run with
-  | truncated _ => rw [DnsEffect.Reply.truncationOf_tcp]; intro he; cases he
-  | badvers _ _ _ _ | refused _ _ _ _ | fault _ _ _ _ _ | answer _ _ _ _ _ => intro he; cases he
+  match run with
+  | .truncated .. => rw [DnsEffect.Reply.truncationOf_tcp]; intro he; cases he
+  | .badvers .. | .refused .. | .fault .. | .answer .. => intro he; cases he
 
 /-- An attempt the `Answers` test passes is on the test's route. -/
 theorem answers_route {t : reply.Answers} {a : Attempt} {b : Bool}
@@ -428,14 +430,14 @@ theorem reply_lookup_att (inst : message.Octets B)
       ∃ a ∈ attList p, ∃ loc' rem', a.route = .Udp loc' rem' ∧ epOf rem' = epOf rem := by
   intro loc rem hr p hp
   subst hr
-  cases (DnsEffect.Reply.reply_lookup_effect inst s _ msg at_).mp h with
-  | query _ => omega
-  | other_opcode _ _ _ => omega
-  | closed _ _ tcp _ => cases tcp
-  | @searched _ _ _ test _ _ _ _ _ testRoute _ _ first =>
-    cases (DnsEffect.Reply.first_answered_effect inst s.lookups s.now _ msg test at_).mp first with
-    | none _ => omega
-    | @found _ slot q _ _ hslot _ read yes =>
+  match (DnsEffect.Reply.reply_lookup_effect inst s _ msg at_).mp h with
+  | .query .. => omega
+  | .other_opcode .. => omega
+  | .closed (tcp := tcp) .. => cases tcp
+  | .searched (test := test) (testRoute := testRoute) (first := first) .. =>
+    match (DnsEffect.Reply.first_answered_effect inst s.lookups s.now _ msg test at_).mp first with
+    | .none .. => omega
+    | .found (sl := slot) (p := q) (slot := hslot) (read := read) (yes := yes) .. =>
       obtain ⟨-, ⟨i, hi, hic, htest⟩, -⟩ := DnsEngineReplyLookup.answered_true inst _ s.now _ msg _ yes
       obtain ⟨hsL, hpl⟩ := livePos_row hsl ⟨hat, hslot⟩
       obtain ⟨_, rfl⟩ := rows_index _ _ _ read
@@ -487,10 +489,10 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       ∃ a ∈ attList p, ∃ loc' rem', a.route = .Udp loc' rem' ∧ epOf rem' = epOf rem) :
     Ok (reply.Dns.take_reply inst s at_ route msg) (fun r => J m tr r.2) := by
   rintro ⟨t, s'⟩ h'
-  cases (DnsEffect.Reply.take_reply_effect inst s at_ route msg t s').mp h' with
-  | unlisted _ => exact h
-  | unslotted _ _ _ => exact h
-  | @truncated slot server row _ pick finish =>
+  match (DnsEffect.Reply.take_reply_effect inst s at_ route msg t s').mp h' with
+  | .unlisted .. => exact h
+  | .unslotted .. => exact h
+  | .truncated (slot := slot) (server := server) (row := row) (pick := pick) (finish := finish) .. =>
     -- RFC 2181 9: TC over TCP
     have hpl := pick_live h.1.slots pick
     have hat : at_.val < s.lookups.count.val := pick.listed
@@ -500,7 +502,7 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
     have hbeg := (h.1.begun row (List.mem_of_getElem? hpl)).1
     refine Or.inr ⟨tr, List.prefix_refl tr, row.request, ?_⟩
     exact ⟨hbeg, _, _, by exact ⟨_, hev row hpl, htc, htcp⟩⟩
-  | @over_tcp slot server row _ _ pick again =>
+  | .over_tcp (slot := slot) (server := server) (row := row) (pick := pick) (again := again) .. =>
     have hpl := pick_live h.1.slots pick
     have hp : LivePos s at_ slot := ⟨pick.listed, pick.slot_eq⟩
     have hg := h.1.rowsGood row (List.mem_of_getElem? hpl)
@@ -510,8 +512,8 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
         n = (if row.request.server_count < S then row.request.server_count else S) := by
       intro n hn
       rw [DnsEngineTakeReplyServer.server_count_spec, ok_eq_ok] at hn; exact hn.symm
-    cases (DnsEffect.Reply.again_over_tcp_effect s at_ slot server t s').mp again with
-    | @ended row' n _ read count outside _ =>
+    match (DnsEffect.Reply.again_over_tcp_effect s at_ slot server t s').mp again with
+    | .ended (row := row') (n := n) (read := read) (count := count) (outside := outside) .. =>
       -- the reply came over UDP from none of the lookup's servers: impossible
       rw [pick.read, ok.injEq] at read
       subst read
@@ -536,7 +538,7 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
             scalar_tac
           rw [hcnt] at hkc
           exact hbefore j hj (by omega) (by have := hje.symm.trans hre; exact this)
-    | @again row' n _ read count inside tcp =>
+    | .again (row := row') (n := n) (read := read) (count := count) (inside := inside) (tcp := tcp) .. =>
       rw [pick.read, ok.injEq] at read
       subst read
       refine retry_tcp_J s at_ slot server h hp hS (fun p' hp' => ?_) s' tcp
@@ -545,15 +547,16 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       have : server.val < (if row.request.server_count < S then row.request.server_count else S).val := by
         scalar_tac
       rw [hcnt] at this; exact this
-  | @classic slot server row _ _ pick again =>
+  | .classic (slot := slot) (server := server) (row := row) (pick := pick) (again := again) .. =>
     have hpl := pick_live h.1.slots pick
     have hp : LivePos s at_ slot := ⟨pick.listed, pick.slot_eq⟩
     have hpm : row ∈ live s.lookups := List.mem_of_getElem? hpl
     have hg := h.1.rowsGood row hpm
     have hat : at_.val < s.lookups.count.val := pick.listed
     obtain ⟨-, -, hfE⟩ := classify_facts inst row route msg _ pick.header
-    cases (DnsEffect.Reply.again_classic_effect s at_ slot server t s').mp again with
-    | @again row' s1 _ read _ optional classic replied =>
+    match (DnsEffect.Reply.again_classic_effect s at_ slot server t s').mp again with
+    | .again (row := row') (s1 := s1) (read := read) (optional := optional) (classic := classic)
+        (replied := replied) .. =>
       rw [pick.read, ok.injEq] at read
       subst read
       have hr0 : ReqAt s at_ row.request := ⟨_, hpl, rfl⟩
@@ -568,7 +571,7 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       have hout : s'.output = s1.output :=
         ((DnsEffect.Reply.replied_effect s1 s' slot server).mp replied).same .output (by decide)
       exact ⟨hi2, hn2, by unfold QHolds; rw [hout]; exact h1.2.2⟩
-    | @ended row' _ read stop finish =>
+    | .ended (row := row') (read := read) (stop := stop) (finish := finish) .. =>
       -- RFC 6891 6.2.2: EDNS required, and the server failed it
       rw [pick.read, ok.injEq] at read
       subst read
@@ -587,7 +590,9 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       refine ⟨hbeg, hreq, (h.1.optOk xs hxs row hpm hreq).1, ?_⟩
       have hrc' := hrc.imp id And.left
       exact ⟨_, _, _, by exact ⟨hev row hpl, hrc'⟩⟩
-  | @fault_kept slot server row _ _ pick _ fault _ | @fault_ended slot server row _ _ pick _ fault _ =>
+  | .fault_kept (slot := slot) (server := server) (row := row) (pick := pick) (fault := fault) ..
+      | .fault_ended (slot := slot) (server := server) (row := row) (pick := pick)
+      (fault := fault) .. =>
     -- RFC 1035 7.2: a server fault
     have hpl := pick_live h.1.slots pick
     have hp : LivePos s at_ slot := ⟨pick.listed, pick.slot_eq⟩
@@ -600,6 +605,6 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       rw [hs] at he
       refine ⟨s.now, _, he, ?_⟩
       exact ⟨h0, h3⟩) s' fault
-  | answer _ rtt => exact record_rtt_J s _ route h s' rtt
+  | .answer (rtt := rtt) .. => exact record_rtt_J s _ route h s' rtt
 
 end DnsResolverLog

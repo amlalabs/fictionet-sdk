@@ -1,14 +1,19 @@
 import FictionetEngineDns
 import Queue
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Queue.Len
+import DnsEngine.Effect.Table.Rounds
 
 /-! # `table::queue_any`, the one place proofs read it
 
 `table::queue_any` takes each queued item out and puts it back, once round,
-and answers whether the test picked one. On a queue holding `xs`, for a test
-that answers `p` on every item of `xs`, the call answers `xs.any p` and a
-queue that holds `xs` again. `queue_any_spec` is the only proof that reads
-the loop `table.queue_any_loop`. -/
+and answers whether the test picked one. `queue_any_effect` states a run as
+an `AnyWalk`, round by round; it is the only proof that reads the loop
+`table.queue_any_loop`. The facts after it read the walk on a queue holding
+`xs`: every item of `xs` was tested (`AnyWalk.tests`); for a test that
+answers `p` on them the call answers `xs.any p` (`AnyWalk.found`) and the
+queue holds `xs` again (`AnyWalk.holds`); such a test always gives a run
+(`AnyWalk.total`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -19,135 +24,226 @@ namespace DnsEffect.Table
 
 variable {T K : Type} {N : Usize}
 
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
+/-- The rounds of `table::queue_any_loop` from queue `q`, with `found` so far
+and `left` rounds to go, to the answer `r`. -/
+inductive AnyWalk (inst : table.Test K T) (test : K) :
+    fictionet_core.queue.Queue T N → Bool → Usize → Bool × fictionet_core.queue.Queue T N → Prop
+  /-- No round left: what was found, and the queue as it is. -/
+  | done {q : fictionet_core.queue.Queue T N} {found : Bool} {left : Usize}
+      (stop : ¬ left > 0#usize) : AnyWalk inst test q found left (found, q)
+  /-- The queue had no item to take. -/
+  | empty {q q1 : fictionet_core.queue.Queue T N} {found : Bool} {left left1 : Usize}
+      {r : Bool × fictionet_core.queue.Queue T N} (more : left > 0#usize)
+      (pop : fictionet_core.queue.Queue.pop q = ok (none, q1)) (next : left - 1#usize = ok left1)
+      (rest : AnyWalk inst test q1 found left1 r) : AnyWalk inst test q found left r
+  /-- The item was tested and put back at the end. -/
+  | item {q q1 q2 : fictionet_core.queue.Queue T N} {x : T} {b found : Bool}
+      {u : core.result.Result Unit T} {left left1 : Usize}
+      {r : Bool × fictionet_core.queue.Queue T N} (more : left > 0#usize)
+      (pop : fictionet_core.queue.Queue.pop q = ok (some x, q1))
+      (answer : inst.test test x = ok b)
+      (push : fictionet_core.queue.Queue.push q1 x = ok (u, q2))
+      (next : left - 1#usize = ok left1)
+      (rest : AnyWalk inst test q2 (found || b) left1 r) : AnyWalk inst test q found left r
 
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
+private theorem loop_walk (inst : table.Test K T) (test : K) :
+    ∀ (n : Nat) (q : fictionet_core.queue.Queue T N) (found : Bool) (left : Usize)
+      (r : Bool × fictionet_core.queue.Queue T N), left.val = n →
+      table.queue_any_loop inst q test found left = ok r → AnyWalk inst test q found left r := by
+  intro n
+  induction n with
+  | zero =>
+    intro q found left r hl h
+    have hng : ¬ left > 0#usize := by scalar_tac
+    rw [table.queue_any_loop] at h
+    simp only [hng, ↓reduceIte] at h
+    obtain rfl := DnsEffect.Lib.ok_inj h
+    exact .done hng
+  | succ n ih =>
+    intro q found left r hl h
+    have hpos : left > 0#usize := by scalar_tac
+    rw [table.queue_any_loop] at h
+    simp only [hpos, ↓reduceIte] at h
+    obtain ⟨⟨o, q1⟩, hpop, h⟩ := DnsEffect.Lib.bind_ok_inv h
+    obtain ⟨⟨q2, found1⟩, hm, h⟩ := DnsEffect.Lib.bind_ok_inv h
+    obtain ⟨left1, hl1, h⟩ := DnsEffect.Lib.bind_ok_inv h
+    have rest := ih q2 found1 left1 r (by have := pred_val hpos hl1; omega) h
+    cases o with
+    | none =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hm)
+      exact .empty hpos hpop hl1 rest
+    | some x =>
+      obtain ⟨b, hx, hm⟩ := DnsEffect.Lib.bind_ok_inv hm
+      obtain ⟨⟨u, q3⟩, hpush, hm⟩ := DnsEffect.Lib.bind_ok_inv hm
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hm)
+      exact .item hpos hpop hx hpush hl1 rest
 
-/-- The loop after `k` more rounds: the first `k` items read, in order, and
-moved to the back. -/
-private theorem queue_any_loop_spec (inst : table.Test K T) (test : K) (p : T → Bool) :
-    ∀ (k : Nat) (left : Usize) (q : fictionet_core.queue.Queue T N) (zs : List T)
-      (found : Bool), left.val = k → k ≤ zs.length →
-      (∀ x ∈ zs.take k, inst.test test x = ok (p x)) → QueueProofs.Holds q zs →
-      ∃ q', table.queue_any_loop inst q test found left = ok (found || (zs.take k).any p, q') ∧
-        QueueProofs.Holds q' (zs.drop k ++ zs.take k) := by
+private theorem walk_loop (inst : table.Test K T) (test : K)
+    {q : fictionet_core.queue.Queue T N} {found : Bool} {left : Usize}
+    {r : Bool × fictionet_core.queue.Queue T N}
+    (w : AnyWalk inst test q found left r) :
+    table.queue_any_loop inst q test found left = ok r := by
+  induction w with
+  | done stop => rw [table.queue_any_loop]; simp [stop]
+  | empty more pop next _ ih => rw [table.queue_any_loop]; simp [more, pop, next, ih]
+  | item more pop answer push next _ ih =>
+    rw [table.queue_any_loop]; simp [more, pop, answer, push, next, ih]
+
+/-- The effect of `table::queue_any`: a walk of `len` rounds over the queue,
+from nothing found. -/
+theorem queue_any_effect (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
+    (r : Bool × fictionet_core.queue.Queue T N) :
+    table.queue_any inst q test = ok r ↔ AnyWalk inst test q false q.len r := by
+  simp only [table.queue_any, DnsEffect.Queue.len_eq, bind_tc_ok, bind_ok]
+  exact ⟨loop_walk inst test _ q false q.len r rfl, walk_loop inst test⟩
+
+/-- A walk with `left` rounds over a queue holding `zs` tested each of the
+first `left` items. -/
+private theorem walk_tests (inst : table.Test K T) (test : K)
+    {q : fictionet_core.queue.Queue T N} {found : Bool} {left : Usize}
+    {r : Bool × fictionet_core.queue.Queue T N}
+    (w : AnyWalk inst test q found left r) :
+    ∀ zs, QueueProofs.Holds q zs → left.val ≤ zs.length →
+      ∀ x ∈ zs.take left.val, ∃ b, inst.test test x = ok b := by
+  induction w with
+  | done stop =>
+    intro zs _ _ x hx
+    have : ¬ 0 < _ := stop
+    simp at this; simp [this] at hx
+  | empty more pop next _ =>
+    intro zs hh hle
+    exact (pop_none hh pop (by scalar_tac)).elim
+  | item more pop answer push next _ ih =>
+    intro zs hh hle y hy
+    obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
+    have hcap := holds_cap hh
+    have hh2 := push_holds hh1 (by simp at hcap; omega) push
+    rw [pred_val more next] at hle hy
+    rw [List.take_succ_cons, List.mem_cons] at hy
+    rcases hy with rfl | hy
+    · exact ⟨_, answer⟩
+    · refine ih _ hh2 (by simp at hle ⊢; omega) y ?_
+      rw [List.take_append_of_le_length (by simp at hle; omega)]; exact hy
+
+/-- What a walk of `k` rounds over `zs` answers, from `found`. -/
+private structure Rounds (zs : List T) (k : Nat) (p : T → Bool) (found : Bool)
+    (r : Bool × fictionet_core.queue.Queue T N) : Prop where
+  found : r.1 = (found || (zs.take k).any p)
+  holds : QueueProofs.Holds r.2 (zs.drop k ++ zs.take k)
+
+/-- A walk with `left` rounds over a queue holding `zs`, for a test that
+answers `p` on the first `left` items: whether one of them passed, and those
+items moved to the back, in order. -/
+private theorem walk_rounds (inst : table.Test K T) (test : K) (p : T → Bool)
+    {q : fictionet_core.queue.Queue T N} {found : Bool} {left : Usize}
+    {r : Bool × fictionet_core.queue.Queue T N}
+    (w : AnyWalk inst test q found left r) :
+    ∀ zs, QueueProofs.Holds q zs → left.val ≤ zs.length →
+      (∀ x ∈ zs.take left.val, inst.test test x = ok (p x)) → Rounds zs left.val p found r := by
+  induction w with
+  | done stop =>
+    intro zs hh _ _
+    have : ¬ 0 < _ := stop
+    simp at this
+    exact { found := by simp [this], holds := by simpa [this] using hh }
+  | empty more pop next _ =>
+    intro zs hh hle _
+    exact (pop_none hh pop (by scalar_tac)).elim
+  | item more pop answer push next _ ih =>
+    intro zs hh hle htest
+    obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
+    have hcap := holds_cap hh
+    have hh2 := push_holds hh1 (by simp at hcap; omega) push
+    rw [pred_val more next] at hle htest ⊢
+    rw [List.take_succ_cons] at htest
+    have hx := htest _ List.mem_cons_self
+    rw [answer] at hx
+    obtain rfl := DnsEffect.Lib.ok_inj hx
+    have hlenR := hle
+    simp only [List.length_cons, Nat.add_le_add_iff_right] at hlenR
+    have h' := ih _ hh2 (by simp at hle ⊢; omega)
+      (fun y hy => htest y (by rw [List.take_append_of_le_length hlenR] at hy; simp [hy]))
+    have hfound := h'.found
+    have hholds := h'.holds
+    rw [List.take_append_of_le_length hlenR] at hfound
+    rw [List.drop_append_of_le_length hlenR, List.take_append_of_le_length hlenR,
+      List.append_assoc, List.singleton_append] at hholds
+    exact {
+      found := by rw [hfound, List.take_succ_cons, List.any_cons, Bool.or_assoc]
+      holds := by simpa [List.drop_succ_cons, List.take_succ_cons] using hholds }
+
+/-- A test that answers `p` on the first `k` items gives a walk of `k`
+rounds. -/
+private theorem walk_total (inst : table.Test K T) (test : K) (p : T → Bool) :
+    ∀ (k : Nat) (left : Usize) (q : fictionet_core.queue.Queue T N) (zs : List T) (found : Bool),
+      left.val = k → k ≤ zs.length → QueueProofs.Holds q zs →
+      (∀ x ∈ zs.take k, inst.test test x = ok (p x)) →
+      ∃ r, AnyWalk inst test q found left r := by
   intro k
   induction k with
   | zero =>
-    intro left q zs found hl _ _ hh
-    have hng : ¬ (left > 0#usize) := by scalar_tac
-    refine ⟨q, ?_, by simpa using hh⟩
-    unfold table.queue_any_loop; simp [hng]
+    intro left q _ found hl _ _ _
+    exact ⟨_, .done (by scalar_tac)⟩
   | succ k ih =>
-    intro left q zs found hl hle htest hh
+    intro left q zs found hl hle hh htest
+    have hpos : left > 0#usize := by scalar_tac
     cases zs with
     | nil => simp at hle
     | cons x rest =>
-      have hpos : left > 0#usize := by scalar_tac
-      have hlenR : k ≤ rest.length := by simp at hle; omega
       obtain ⟨q1, hpop, hh1⟩ := QueueProofs.pop_spec q (x :: rest) hh
-      obtain ⟨r, q2, hpush, hcase⟩ := QueueProofs.push_spec q1 rest hh1 x
-      have hh2 : QueueProofs.Holds q2 (rest ++ [x]) := by
-        rcases hcase with ⟨_, _, h⟩ | ⟨hfull, _, _⟩
-        · exact h
-        · have hcap := hh.2.1; simp at hcap hfull; omega
-      obtain ⟨left1, hleft1, hleft1v⟩ := usize_pred left (by scalar_tac)
-      have htake : (rest ++ [x]).take k = rest.take k := List.take_append_of_le_length hlenR
-      have hdrop : (rest ++ [x]).drop k = rest.drop k ++ [x] := List.drop_append_of_le_length hlenR
-      have hx : inst.test test x = ok (p x) := htest x (by simp)
-      obtain ⟨q', hloop, hh'⟩ := ih left1 q2 (rest ++ [x]) (found || p x)
-        (by omega) (by simp; omega)
-        (fun y hy => htest y (by rw [htake] at hy; simp [List.take_succ_cons, hy]))
-        hh2
-      refine ⟨q', ?_, ?_⟩
-      · unfold table.queue_any_loop
-        simp [hpos, hpop, hx, hpush, hleft1, hloop, htake, List.take_succ_cons, Bool.or_assoc]
-      · rw [hdrop, htake, List.append_assoc, List.singleton_append] at hh'
-        simpa [List.drop_succ_cons, List.take_succ_cons] using hh'
-
-/-- The effect of `table::queue_any`: whether an item of the queue passes the
-test, and the queue holding the same items. -/
-theorem queue_any_spec (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
-    (xs : List T) (p : T → Bool) (htest : ∀ x ∈ xs, inst.test test x = ok (p x))
-    (hh : QueueProofs.Holds q xs) :
-    ∃ q', table.queue_any inst q test = ok (xs.any p, q') ∧ QueueProofs.Holds q' xs := by
-  unfold table.queue_any fictionet_core.queue.Queue.impl.len
-  obtain ⟨q', hloop, hh'⟩ := queue_any_loop_spec inst test p xs.length q.len q xs false
-    hh.1 (le_refl _) (by rw [List.take_length]; exact htest) hh
-  refine ⟨q', ?_, by simpa using hh'⟩
-  simp only [bind_ok]; rw [hloop]; simp
-
-/-! ## res-rest -/
-
-/-- A run of the loop with `k` rounds left tested each of the first `k`
-items, and every test answered. -/
-private theorem queue_any_loop_tests (inst : table.Test K T) (test : K) :
-    ∀ (k : Nat) (left : Usize) (q : fictionet_core.queue.Queue T N) (zs : List T) (found : Bool) (r : (Bool × fictionet_core.queue.Queue T N)),
-      left.val = k → k ≤ zs.length → QueueProofs.Holds q zs →
-      table.queue_any_loop inst q test found left = ok r →
-      ∀ x ∈ zs.take k, ∃ b, inst.test test x = ok b := by
-  intro k
-  induction k with
-  | zero => intro _ _ _ _ _ _ _ _ _ x hx; simp at hx
-  | succ k ih =>
-    intro left q zs found r hl hle hh h
-    cases zs with
-    | nil => simp at hle
-    | cons x rest =>
-      have hpos : left > 0#usize := by scalar_tac
+      simp only [List.tail_cons, List.head?_cons] at hpop hh1
+      obtain ⟨left1, hleft1, hv⟩ := DnsEffect.Lib.ok_of_spec
+        (UScalar.sub_spec (x := left) (y := 1#usize) (by scalar_tac))
+      have hl1 : left1.val = k := by simp at hv; omega
+      obtain ⟨u, q2, hpush, _⟩ := QueueProofs.push_spec q1 rest hh1 x
+      have hcap := holds_cap hh
+      have hh2 := push_holds hh1 (by simp at hcap; omega) hpush
       have hlenR : k ≤ rest.length := by simp at hle; omega
-      obtain ⟨q1, hpop, hh1⟩ := QueueProofs.pop_spec q (x :: rest) hh
-      obtain ⟨left1, hleft1, hleft1v⟩ := usize_pred left (by scalar_tac)
-      rw [table.queue_any_loop] at h
-      simp only [hpos, ↓reduceIte] at h
-      obtain ⟨⟨o, q1'⟩, hpop', h⟩ := DnsEffect.Lib.bind_ok_inv h
-      rw [hpop] at hpop'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hpop')
-      obtain ⟨⟨q2, found1⟩, hm, h⟩ := DnsEffect.Lib.bind_ok_inv h
-      obtain ⟨left1', hl1, h⟩ := DnsEffect.Lib.bind_ok_inv h
-      rw [hleft1] at hl1
-      obtain rfl := DnsEffect.Lib.ok_inj hl1
-      simp only [List.head?_cons] at hm
-      obtain ⟨b, hx, hm⟩ := DnsEffect.Lib.bind_ok_inv hm
-      obtain ⟨⟨u, q3⟩, hpush', hm⟩ := DnsEffect.Lib.bind_ok_inv hm
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hm)
-      obtain ⟨r', q2', hpush, hcase⟩ := QueueProofs.push_spec q1 rest hh1 x
-      rw [hpush] at hpush'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hpush')
-      have hh2 : QueueProofs.Holds q2' (rest ++ [x]) := by
-        rcases hcase with ⟨_, _, h⟩ | ⟨hfull, _, _⟩
-        · exact h
-        · have hcap := hh.2.1; simp at hcap hfull; omega
-      have htake : (rest ++ [x]).take k = rest.take k := List.take_append_of_le_length hlenR
-      have ih' := ih left1 q2' (rest ++ [x]) _ r (by omega) (by simp; omega) hh2 h
-      rw [htake] at ih'
-      intro y hy
-      simp only [List.take_succ_cons, List.mem_cons] at hy
-      rcases hy with rfl | hy
-      · exact ⟨b, hx⟩
-      · exact ih' y hy
+      obtain ⟨r, w⟩ := ih left1 q2 (rest ++ [x]) (found || p x) hl1 (by simp; omega) hh2
+        (fun y hy => htest y (by
+          rw [List.take_append_of_le_length hlenR] at hy; simp [List.take_succ_cons, hy]))
+      exact ⟨r, .item hpos hpop (htest x (by simp)) hpush hleft1 w⟩
 
-/-- A run of `table::queue_any` on a queue holding `xs` tested every item of
-`xs`, and every test answered. -/
-theorem queue_any_tests (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
-    (xs : List T) (hh : QueueProofs.Holds q xs) {r : (Bool × fictionet_core.queue.Queue T N)}
-    (h : table.queue_any inst q test = ok r) : ∀ x ∈ xs, ∃ b, inst.test test x = ok b := by
-  unfold table.queue_any fictionet_core.queue.Queue.impl.len at h
-  simp only [bind_ok] at h
-  have := queue_any_loop_tests inst test xs.length q.len q xs false r hh.1 (le_refl _) hh h
-  rwa [List.take_length] at this
+/-- A run on a queue holding `xs` tested every item of `xs`, and every test
+answered. -/
+theorem AnyWalk.tests {inst : table.Test K T} {test : K} {q : fictionet_core.queue.Queue T N}
+    {r : Bool × fictionet_core.queue.Queue T N} (w : AnyWalk inst test q false q.len r)
+    {xs : List T} (hh : QueueProofs.Holds q xs) :
+    ∃ p : T → Bool, ∀ x ∈ xs, inst.test test x = ok (p x) := by
+  classical
+  have ht := walk_tests inst test w xs hh (by rw [hh.1])
+  rw [hh.1, List.take_length] at ht
+  refine ⟨fun x => if hx : x ∈ xs then Classical.choose (ht x hx) else false, fun x hx => ?_⟩
+  simp only [hx, ↓reduceDIte]
+  exact Classical.choose_spec (ht x hx)
 
-/-- The test as a function: its answer on each item it answers. -/
-noncomputable def answer (inst : table.Test K T) (test : K) (x : T) : Bool :=
-  Classical.epsilon (fun b => inst.test test x = ok b)
+/-- A run on a queue holding `xs`, for a test that answers `p` on `xs`:
+whether an item of `xs` passes. -/
+theorem AnyWalk.found {inst : table.Test K T} {test : K} {q : fictionet_core.queue.Queue T N}
+    {r : Bool × fictionet_core.queue.Queue T N} (w : AnyWalk inst test q false q.len r)
+    {xs : List T} (hh : QueueProofs.Holds q xs) {p : T → Bool}
+    (htest : ∀ x ∈ xs, inst.test test x = ok (p x)) : r.1 = xs.any p := by
+  have h := walk_rounds inst test p w xs hh (by rw [hh.1])
+    (by rw [hh.1, List.take_length]; exact htest)
+  simpa [hh.1] using h.found
 
-theorem answer_eq {inst : table.Test K T} {test : K} {x : T}
-    (hx : ∃ b, inst.test test x = ok b) : inst.test test x = ok (answer inst test x) :=
-  Classical.epsilon_spec hx
+/-- A run on a queue holding `xs`, for a test that answers on `xs`: the
+queue holds `xs` again. -/
+theorem AnyWalk.holds {inst : table.Test K T} {test : K} {q : fictionet_core.queue.Queue T N}
+    {r : Bool × fictionet_core.queue.Queue T N} (w : AnyWalk inst test q false q.len r)
+    {xs : List T} (hh : QueueProofs.Holds q xs) {p : T → Bool}
+    (htest : ∀ x ∈ xs, inst.test test x = ok (p x)) : QueueProofs.Holds r.2 xs := by
+  have h := walk_rounds inst test p w xs hh (by rw [hh.1])
+    (by rw [hh.1, List.take_length]; exact htest)
+  simpa [hh.1] using h.holds
+
+/-- A test that answers `p` on every item of a queue holding `xs` gives a
+run. -/
+theorem AnyWalk.total (inst : table.Test K T) (test : K) {q : fictionet_core.queue.Queue T N}
+    {xs : List T} (hh : QueueProofs.Holds q xs) {p : T → Bool}
+    (htest : ∀ x ∈ xs, inst.test test x = ok (p x)) :
+    ∃ r, AnyWalk inst test q false q.len r :=
+  walk_total inst test p xs.length q.len q xs false hh.1 (le_refl _) hh
+    (by rw [List.take_length]; exact htest)
 
 end DnsEffect.Table

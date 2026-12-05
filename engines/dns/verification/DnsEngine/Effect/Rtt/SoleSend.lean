@@ -1,14 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `rtt::sole_send`, the one place proofs read it
+/-! # `rtt::sole_send`
 
 `sole_send` scans a lookup's transmissions in order, `tally`ing each against
 the route, and gives the send time of the transmission on the route when
 exactly one is (RFC 1035 section 7.3: an ambiguous reply gives no sample).
 The scan is `SoleSendScan`, one step per transmission; `sole_send_effect`
-states a run as `SoleSendRun`. This file is the only one that unfolds
-`rtt.sole_send` or names its loop. -/
+states a run as `SoleSendRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

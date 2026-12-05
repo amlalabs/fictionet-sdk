@@ -1,12 +1,11 @@
 import FictionetEngineDns
 
-/-! # `table::any`, the one place proofs read it
+/-! # `table::any`
 
 `table::any` asks whether one of the first `count` rows passes the row test.
 For a test that answers `p` on every row it reads, the call answers
 `(live rows count).any p`: the rows from position `0` to `count` (all `N`
-rows when `count` passes `N`). `any_eq` is the only proof that reads the
-loop `table.any_loop`. -/
+rows when `count` passes `N`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

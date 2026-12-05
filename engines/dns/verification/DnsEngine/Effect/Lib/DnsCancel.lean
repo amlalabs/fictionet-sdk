@@ -2,14 +2,14 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::cancel`, the one place proofs read it
+/-! # `Dns::cancel`
 
 `cancel` removes the lookup with handle `handle` (`lookup::remove_handle`,
 which answers the credits the lookup still held). With credits held, they
 are given back and the lookup's queued queries leave the output queue
 (`table::drop_where` by `QueryOf`); with none, every queued output the
 handle owns leaves it (`OwnedBy`). `dns_cancel_effect` states a run as
-`DnsCancelRun`; it is the only proof that unfolds `Dns.cancel`. -/
+`DnsCancelRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

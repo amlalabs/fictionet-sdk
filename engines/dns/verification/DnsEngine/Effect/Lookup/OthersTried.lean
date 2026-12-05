@@ -3,12 +3,10 @@ import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Lookup.InRound
 
-/-! # `lookup::others_tried`, the one place proofs read it
+/-! # `lookup::others_tried`
 
 Whether every server of the request other than `server` that is not removed
-was tried in this round (`removeServer`'s test for a new round).
-`others_tried_eq` is the only proof that reads the loop
-`lookup.others_tried_loop`. -/
+was tried in this round (`removeServer`'s test for a new round). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

@@ -3,12 +3,12 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.WithRow
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::spend`, the one place proofs read it
+/-! # `Dns::spend`
 
 `spend` takes one unit of the work of the lookup in slot `slot` and its two
 credits; with no work left it changes nothing (it writes the row back as it
 was). `spend_effect` states a run as `SpendRun`, one constructor per
-outcome; it is the only proof that unfolds `retry.Dns.spend`. -/
+outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 

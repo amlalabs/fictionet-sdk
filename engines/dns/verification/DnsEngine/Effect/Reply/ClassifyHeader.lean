@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Reply.Truncation
 
-/-! # `reply::classify_header`, the one place proofs read it
+/-! # `reply::classify_header`
 
 `classify_header` is what the header of a reply decides for lookup `p`
 before its answer section is read: a truncated reply goes by the channel it
@@ -11,8 +11,7 @@ an extension refused (`edns_refused`, RFC 6891 sections 6.1.3 and 6.2.2), is
 an extension failure; another RCODE than NOERROR and NXDOMAIN is a server
 fault; NOERROR and NXDOMAIN go on to the answer section.
 `classify_header_effect` states a run as `ClassifyHeaderRun`, one
-constructor per outcome; it is the only proof that unfolds
-`reply.classify_header`. -/
+constructor per outcome. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

@@ -2,14 +2,13 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Reply.Offered
 
-/-! # `Answers`'s test on a transmission, the one place proofs read it
+/-! # `Answers`'s test on a transmission
 
 A reply with ID `t.id`, on route `t.route` and of `t.size` octets answers a
 transmission (`Answers`'s `Test<Attempt>` instance) when it has the same ID
 and route, and the size is within the transmission's offer on UDP
 (`offered`) or within 65,535 octets on TCP. `answers_test_effect` states a
-run as `AnswersTestRun`; it is the only proof that unfolds
-`reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test`. -/
+run as `AnswersTestRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

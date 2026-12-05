@@ -1,15 +1,14 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::new`, the one place proofs read it
+/-! # `Dns::new`
 
 `new` checks the configuration against the table sizes (`DnsNewChecks`) and
 the configured tables (`Config::tables_valid`); when both pass it builds a
 resolver with an empty output queue (`Queue::new`), empty lookup slots
 (`lookup::empty`, `Slots::new`), empty RTT slots, no connections, no
 openings, no credits, no draw and the clock at zero (`DnsNewFields`);
-otherwise it answers `None`. `dns_new_effect` states a run as `DnsNewRun`;
-it is the only proof that unfolds `Dns.new`. -/
+otherwise it answers `None`. `dns_new_effect` states a run as `DnsNewRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

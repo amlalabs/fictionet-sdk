@@ -2,14 +2,13 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::outstanding`, the one place proofs read it
+/-! # `Dns::outstanding`
 
 `outstanding` says whether the TCP connection with key `key` still has work:
 a lookup with a transmission on it (`Slots::any` with the `OnTcp` test), or
 else a queued output that uses it (`table::queue_any` with the `Uses` test,
 which cycles the output queue and answers it). `outstanding_effect` states a
-run as `OutstandingRun`; it is the only proof that unfolds
-`wake.Dns.outstanding`. A run changes the output queue only
+run as `OutstandingRun`. A run changes the output queue only
 (`OutstandingRun.same`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib

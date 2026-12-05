@@ -2,11 +2,10 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.IsNext
 
-/-! # `lookup::first_next`, the one place proofs read it
+/-! # `lookup::first_next`
 
 The first server of the request that may be the next one (`isNextAt`), or
-the server count when there is none. `first_next_effect` is the only proof
-that reads the loop `lookup.first_next_loop`. -/
+the server count when there is none. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

@@ -65,12 +65,12 @@ theorem step_contract {cfg : Config P X} {d : List (U16 × U16)}
   | drainEmpty pop =>
     obtain ⟨hq, -⟩ := qgood_pop h.queue _ pop
     exact ⟨hnil (h.output rfl hq rfl rfl), fun x hx => by cases hx⟩
-  | @drained q item out pop emit =>
+  | drained pop emit =>
     obtain ⟨hq, ho⟩ := qgood_pop h.queue _ pop
     refine ⟨hnil (h.output rfl hq rfl rfl), fun x hx => ?_⟩
     simp only [Option.some.injEq] at hx
     subst hx
-    exact outOk_of_queued item (ho item rfl) out emit
+    exact outOk_of_queued _ (ho _ rfl) _ emit
   | tick _ _ advance => exact ⟨hnil (tick_inv s _ h _ advance), fun x hx => by cases hx⟩
   | tickLate => exact ⟨hnil h, fun x hx => by cases hx⟩
   | reduceUdp reduce => exact ⟨hnil (reduce_udp_inv s _ _ h _ reduce), fun x hx => by cases hx⟩

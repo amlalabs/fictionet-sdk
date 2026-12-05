@@ -2,14 +2,13 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.L3Loop
 
-/-! # `Dns::tcp_route`, the one place proofs read it
+/-! # `Dns::tcp_route`
 
 `tcp_route slot all_in id` picks the server and open connection the next
 TCP query of the lookup in slot `slot`, with ID `id`, goes on: the first of
 the lookup's servers that is next in turn (`lookup::is_next`) and has an
 open connection fresh for `id` (`Dns::tcp_connection`), or `none`.
-`tcp_route_effect` states a run as `TcpRouteRun`; this file is the only
-proof that unfolds `tick.Dns.tcp_route` or its loop. -/
+`tcp_route_effect` states a run as `TcpRouteRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

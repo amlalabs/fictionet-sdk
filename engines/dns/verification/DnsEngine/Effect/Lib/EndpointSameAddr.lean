@@ -1,15 +1,13 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.EndpointOctets
 
-/-! # `Endpoint::same_addr`, the one place proofs read it
+/-! # `Endpoint::same_addr`
 
 `same_addr` compares two endpoints' addresses: the same family and the same
 address octets (the first 4, or 16 for IPv6). Its value is
 `endpointSameAddr`: whether the two endpoints' address octets
 (`endpointAddrOctets`, the octets the family uses) are equal, which holds
-only within one family since the families use different counts.
-`endpoint_same_addr_eq` is the only proof that unfolds `Endpoint.same_addr`
-or names its loop. -/
+only within one family since the families use different counts. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

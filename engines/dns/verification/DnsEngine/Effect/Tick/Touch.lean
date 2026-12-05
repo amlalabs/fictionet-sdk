@@ -157,8 +157,6 @@ theorem TouchRun.same {s s' : Dns L S A C Q P X} {route : Route} (run : TouchRun
   | udp => intro p _; exact DnsPart.Same.refl p s
   | tcp walk => exact walk.same
 
-/-! ## res-log -/
-
 /-- The walk of `touch` keeps the key and the remote end of every
 connection. -/
 theorem TouchSteps.keys {key : U64} {s s' : Dns L S A C Q P X} {at_ : Usize}

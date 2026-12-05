@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::close_if_idle`, the one place proofs read it
+/-! # `Dns::close_if_idle`
 
 `close_if_idle` (`idleDue` and its close) closes connection `at` when its
 idle time (`idle_ms`) has passed since its last activity, no work is in
@@ -9,7 +9,7 @@ flight or queued on it (`outstanding`), and the queue has a place for the
 close (`room`): the connection leaves the table (`table::remove` with
 `KeyIs`) and its close is queued. It says whether it closed. A position past
 the table changes nothing. `close_if_idle_effect` states a run as
-`CloseIfIdleRun`; it is the only proof that unfolds `tick.Dns.close_if_idle`. -/
+`CloseIfIdleRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 

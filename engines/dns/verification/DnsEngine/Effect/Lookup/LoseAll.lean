@@ -1,13 +1,12 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Lose
 
-/-! # `lookup::lose_all`, the one place proofs read it
+/-! # `lookup::lose_all`
 
 `loseConnection` for every outstanding lookup, in list order: each live
 position whose slot is inside the table has its row taken through
 `lookup::lose`. `LoseFrom` states the loop as a relation over its rounds;
-the order and the count are kept. `lose_all_effect` is the only proof that
-reads the loop `lookup.lose_all_loop`. -/
+the order and the count are kept. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

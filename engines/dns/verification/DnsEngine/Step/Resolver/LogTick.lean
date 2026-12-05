@@ -50,9 +50,9 @@ theorem send_qholds (s : Dns L S A C Q P X) (slot srv : Usize)
     (route : Route) (id : U16) (delay : U64) (all_in : Bool) (h : QHolds s) :
     Ok (tick.Dns.send s slot srv route id delay all_in) QHolds := by
   intro s' h'
-  cases (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
-  | outside _ => exact h
-  | @sent _ _ _ _ _ s1 _ _ _ _ _ _ _ touch _ _ enqueue =>
+  match (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
+  | .outside .. => exact h
+  | .sent (s1 := s1) (touch := touch) (enqueue := enqueue) .. =>
     have e2 := (touch_frame _ route s1 touch).output
     refine enqueue_qholds _ _ ?_ s' enqueue
     show ∃ xs, QueueProofs.Holds s1.output xs
@@ -69,8 +69,8 @@ theorem record_next (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     p'.next.val = attempt.sent.val + delay.val := by
-  cases (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
-  | @mk _ _ _ _ _ _ _ n _ _ _ _ _ due _ arm =>
+  match (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h with
+  | .mk (n := n) (due := due) (arm := arm) .. =>
     obtain ⟨sn, hp', -, -⟩ := arm_server_spec _ _ server arm
     have hnv : n.val = attempt.sent.val + delay.val := by
       have := UScalar.add_equiv attempt.sent delay
@@ -106,9 +106,11 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     (hdel : 0 < delay.val) :
     Ok (tick.Dns.send s slot srv route id delay all_in) QNext := by
   intro s' h'
-  cases (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
-  | outside _ => exact hq
-  | @sent p0 p2 p3 att cred s1 _ question _ hp0 attempt hrec _ htouch _ hp3 enqueue =>
+  match (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
+  | .outside .. => exact hq
+  | .sent (row := p0) (row' := p2) (row1 := p3) (att := att) (cred := cred) (s1 := s1)
+      (q := question) (read := hp0) (attempt := attempt) (record := hrec) (touch := htouch)
+      (reread := hp3) (enqueue := enqueue) .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     obtain ⟨o, ho, hso, _hr33⟩ := rowAt_slot _ _ hi2.slots at_ slot hp.1 hp.2
@@ -167,8 +169,9 @@ theorem start_open_K {m : Nat} {tr : List (LEv S)}
     (hq : QNext s) (hp : LivePos s at_ slot) :
     Ok (tick.Dns.start_open s slot loc remote) (fun s' => K m tr s' ∧ QNext s') := by
   intro s' h'
-  cases (DnsEffect.Tick.start_open_effect s s' slot loc remote).mp h' with
-  | @opened _ _ _ _ _ rem _ _ _ _ _ _ _ cost enqueue | @full _ rem _ _ _ cost enqueue =>
+  match (DnsEffect.Tick.start_open_effect s s' slot loc remote).mp h' with
+  | .opened (rem := rem) (cost := cost) (enqueue := enqueue) .. | .full (rem := rem) (cost := cost)
+      (enqueue := enqueue) .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ cost.read
     refine ⟨K.enqueue_nf _ _ rfl rfl ?_ s' enqueue, QNext.enqueue _ _ rfl ?_ ?_ s' enqueue⟩
     · exact h.write at_ slot hp hsL
@@ -228,21 +231,21 @@ theorem udp_wait_fold_some {row : Pending S A} {c : Config P X} {all_in : Bool} 
     {i : Usize} {acc r : Option U64}
     (fold : DnsEffect.Lib.LoopFold n (DnsEffect.Tick.UdpWaitStep row c all_in) i acc r)
     (h : acc.isSome ∨ ∃ j, i.val ≤ j ∧ j < n.val ∧ good j) : r.isSome := by
-  induction fold with
-  | done past =>
+  match fold with
+  | .done (past := past) =>
     rcases h with h | ⟨j, h1, h2, _⟩
     · exact h
     · omega
-  | @step i i1 acc acc' r below st inc rest ih =>
-    apply ih
+  | .step (i1 := i1) (acc' := acc') (st := st) (inc := inc) (rest := rest) .. =>
+    apply udp_wait_fold_some good hgood rest
     have hi1 : i1.val = i.val + 1 := DnsResolverInv.usize_succ inc
     rcases h with h | ⟨j, h1, h2, hj⟩
     · left
-      cases st with
-      | far _ => exact h
-      | notNext _ => exact h
-      | noSource _ _ _ _ => exact h
-      | due _ _ _ _ _ => rfl
+      match st with
+      | .far .. => exact h
+      | .notNext .. => exact h
+      | .noSource .. => exact h
+      | .due .. => rfl
     · by_cases hji : j = i.val
       · subst hji
         exact Or.inl (hgood i acc acc' hj st)
@@ -256,8 +259,8 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
   obtain ⟨hnext, hfS⟩ := first_next_is_next p _ all_in first hfirst hlt
   obtain ⟨k, hk, hkc, hfit⟩ := fits_of_not_removed p hg first.val hfS (by omega)
     (is_next_not_removed p first _ _ hnext)
-  cases (DnsEffect.Tick.udp_wait_effect p cfg all_in w).mp hw with
-  | @run n _ count steps =>
+  match (DnsEffect.Tick.udp_wait_effect p cfg all_in w).mp hw with
+  | .run (n := n) (count := count) (steps := steps) .. =>
   rw [DnsEffect.Lookup.server_count_eq, ok.injEq] at count
   subst count
   have hsc : (DnsEffect.Lookup.serverCount p.request).val = cntOf p.request := by
@@ -266,16 +269,16 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
     (Or.inr ⟨first.val, by simp, by omega, rfl⟩)
   have hjf : j = first := UScalar.eq_of_val_eq hj
   subst hjf
-  cases st with
-  | far past => exact absurd hfS past
-  | notNext next => rw [hnext] at next; simp at next
-  | noSource _ toward source hno =>
+  match st with
+  | .far (past := past) .. => exact absurd hfS past
+  | .notNext (next := next) .. => rw [hnext] at next; simp at next
+  | .noSource (toward := toward) (source := source) (none := hno) .. =>
     exfalso
     rw [DnsEffect.Table.index_live _ _ hfS, ok.injEq] at toward
     subst toward
-    cases (DnsEffect.Tick.source_for_effect cfg _ _).mp source with
-    | found below _ _ _ => exact hno below
-    | none all =>
+    match (DnsEffect.Tick.source_for_effect cfg _ _).mp source with
+    | .found (below := below) .. => exact hno below
+    | .none (all := all) =>
       obtain ⟨kk, hkk⟩ : ∃ kk : Usize, kk.val = k :=
         ⟨UScalar.ofNatCore k (by scalar_tac), UScalar.ofNatCore_val_eq _⟩
       subst hkk
@@ -285,7 +288,7 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
         rw [DnsEffect.Table.index_live _ _ hk, ok.injEq] at read
         subst read
         exact family (fits_wide _ _ _ hfit)
-  | due _ _ _ _ _ => rfl
+  | .due .. => rfl
 
 /-- RFC 7766 6.2.1: a due TCP lookup with a next server has an open to wait
 for or a source to open one from. -/
@@ -300,14 +303,15 @@ theorem open_choice_some {life : List (LEv S)} (cfg : Config P X)
     rw [DnsEffect.Lookup.serverCount_val]; rfl
   intro hr0
   subst hr0
-  cases (DnsEffect.Tick.open_choice_effect p cfg opening oc all_in _).mp hr with
-  | @nothing n count all =>
+  match (DnsEffect.Tick.open_choice_effect p cfg opening oc all_in _).mp hr with
+  | .nothing (n := n) (count := count) (all := all) =>
     rw [DnsEffect.Lookup.server_count_eq, ok.injEq] at count
     subst count
-    cases all first (by omega) with
-    | far past => exact past hfS
-    | notNext next => rw [hnext] at next; simp at next
-    | @unreachable remote wanted v _ toward _ want source hno =>
+    match all first (by omega) with
+    | .far (past := past) => exact past hfS
+    | .notNext (next := next) => rw [hnext] at next; simp at next
+    | .unreachable (remote := remote) (wanted := wanted) (src := v) (toward := toward)
+        (want := want) (source := source) (none := hno) .. =>
       rw [DnsEffect.Table.index_live _ _ hfS, ok.injEq] at toward want
       subst toward
       subst want
@@ -327,9 +331,9 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
       tick.udp_wait p s.config all_in = ok w → w.isSome) :
     Ok (tick.Dns.service_udp s at_ slot all_in) (fun r => K m tr r.2 ∧ QNext r.2) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Tick.service_udp_effect s s' at_ slot all_in b).mp h' with
-  | exhausted read wait _ => exact absurd (hwait _ read _ wait) (by simp)
-  | @later row time read wait not_yet =>
+  match (DnsEffect.Tick.service_udp_effect s s' at_ slot all_in b).mp h' with
+  | .exhausted (read := read) (wait := wait) .. => exact absurd (hwait _ read _ wait) (by simp)
+  | .later (row := row) (time := time) (read := read) (wait := wait) (not_yet := not_yet) =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
     refine ⟨h.write at_ slot hp hsL _ ?_ rfl rfl rfl, QNext.write hq h.1.slots at_ slot hp hsL _ rfl rfl
       rfl rfl (fun _ => by simp only; scalar_tac)⟩
@@ -339,10 +343,11 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
       server_next := rfl,
       udp_sends := rfl,
       remaining_le := Nat.le_refl _ }
-  | noDraw _ _ _ _ => exact ⟨h, hq⟩
-  | noRoute _ _ _ _ _ =>
+  | .noDraw .. => exact ⟨h, hq⟩
+  | .noRoute .. =>
     exact ⟨⟨Inv2.frame h.1 h.1.slots rfl rfl (QKeep.same rfl), h.2⟩, hq.same rfl rfl rfl⟩
-  | @sent row time id port srv route delay s' hp0 _ _ _ ho1 hdelay hs1 =>
+  | .sent (row := row) (time := time) (id := id) (port := port) (server := srv) (route := route)
+      (d := delay) (s1 := s') (read := hp0) (pick := ho1) (delay := hdelay) (send := hs1) .. =>
         obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
         obtain ⟨hsS, hnx⟩ := udp_route_next s slot all_in id port _ ho1 srv route rfl
         have helig := DnsResolverInv.is_next_elig _ srv _ all_in (hnx _ hp0).1 hsS
@@ -386,14 +391,14 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
       tick.open_choice p s.config s.opening s.opening_count all_in = ok r → r ≠ tick.OpenChoice.Nothing) :
     Ok (tick.Dns.service_tcp s at_ slot all_in) (fun r => K m tr r.2 ∧ QNext r.2) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Tick.service_tcp_effect s s' at_ slot all_in b).mp h' with
-  | noDraw _ _ => exact ⟨h, hq⟩
-  | noRoute _ _ _ =>
+  match (DnsEffect.Tick.service_tcp_effect s s' at_ slot all_in b).mp h' with
+  | .noDraw .. => exact ⟨h, hq⟩
+  | .noRoute .. =>
     exact ⟨⟨Inv2.frame h.1 h.1.slots rfl rfl (QKeep.same rfl), h.2⟩, hq.same rfl rfl rfl⟩
-  | wait _ _ _ => exact ⟨h, hq⟩
-  | opens _ _ _ start => exact start_open_K s at_ slot _ _ h hq hp _ start
-  | exhausted _ hp0 hch _ => exact absurd rfl (hopen _ hp0 _ hch)
-  | @sent id port srv key s' _ _ ho hs1 =>
+  | .wait .. => exact ⟨h, hq⟩
+  | .opens (start := start) .. => exact start_open_K s at_ slot _ _ h hq hp _ start
+  | .exhausted (read := hp0) (choice := hch) .. => exact absurd rfl (hopen _ hp0 _ hch)
+  | .sent (id := id) (port := port) (srv := srv) (key := key) (s1 := s') (pick := ho) (send := hs1) .. =>
         obtain ⟨hsS, -⟩ := tcp_route_next s slot all_in id _ ho srv key rfl
         have hconn := tcp_route_conn s slot all_in id _ ho srv key rfl
         refine ⟨⟨send_inv2 s at_ slot srv (Route.Tcp key) id s.config.tcp_wait all_in h.1 h.2 hL
@@ -493,11 +498,12 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) (hat : at_.val < s.lookups.count.val) :
     Ok (tick.Dns.service_one s at_) (fun r => K m tr r.2 ∧ QNext r.2) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Tick.service_one_effect s s' at_ b).mp h' with
-  | outside _ _ => exact ⟨h, hq⟩
-  | waiting _ _ _ _ => exact ⟨h, hq⟩
-  | full _ _ _ _ _ => exact ⟨h, hq⟩
-  | @noServers slot first count row allIn _ hslot _ hp0 ready hge finish =>
+  match (DnsEffect.Tick.service_one_effect s s' at_ b).mp h' with
+  | .outside .. => exact ⟨h, hq⟩
+  | .waiting .. => exact ⟨h, hq⟩
+  | .full .. => exact ⟨h, hq⟩
+  | .noServers (slot := slot) (first := first) (count := count) (row := row) (allIn := allIn)
+      (find := hslot) (read := hp0) (ready := ready) (none := hge) (finish := finish) .. =>
     -- RFC 1035 7.1: no server is left
     have hp : LivePos s at_ slot := ⟨hat, hslot⟩
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
@@ -518,7 +524,8 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
     obtain ⟨hsub, -, hn1⟩ := finish_live_sub s at_ _ h.1.slots hat s' finish
     obtain ⟨-, -, hfrom⟩ := finish_queue s at_ _ h.2 s' finish
     exact ⟨finish_K s at_ _ h hat hwhy s' finish, hq.of_sub hsub hn1 hfrom⟩
-  | @tcp slot first count row allIn _ _ hslot _ hp0 ready hlt ht serve =>
+  | .tcp (slot := slot) (first := first) (count := count) (row := row) (allIn := allIn)
+      (find := hslot) (read := hp0) (ready := ready) (some := hlt) (overTcp := ht) (serve := serve) .. =>
     have hp : LivePos s at_ slot := ⟨hat, hslot⟩
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
     obtain ⟨hpl, hg⟩ := service_one_row s at_ slot h hp hsL
@@ -531,7 +538,8 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
       (fun p' hp' r' hr' => by
         rw [hp0, ok_eq_ok] at hp'; subst hp'
         exact open_choice_some _ _ hg _ _ _ first ready.firstNext hlt' r' hr') (b, s') serve
-  | @udp slot first count row allIn _ _ hslot _ hp0 ready hlt ht serve =>
+  | .udp (slot := slot) (first := first) (count := count) (row := row) (allIn := allIn)
+      (find := hslot) (read := hp0) (ready := ready) (some := hlt) (overUdp := ht) (serve := serve) .. =>
     have hp : LivePos s at_ slot := ⟨hat, hslot⟩
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
     obtain ⟨hpl, hg⟩ := service_one_row s at_ slot h hp hsL
@@ -551,14 +559,14 @@ theorem service_steps_K {m : Nat} {tr : List (LEv S)}
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16)
     {s s' : Dns L S A C Q P X} {at_ : Usize} (steps : DnsEffect.Tick.ServiceSteps s at_ s')
     (hi : Inv cfg d s) (hk : K m tr s) (hq : QNext s) : K m tr s' := by
-  induction steps with
-  | done _ => exact hk
-  | left within serve _ ih =>
+  match steps with
+  | .done .. => exact hk
+  | .left (within := within) (serve := serve) (rest := rest) .. =>
     obtain ⟨hk1, hq1⟩ := service_one_K _ _ hi hk hq hm hm0 htw hL within (true, _) serve
-    exact ih (service_one_inv _ _ hi (true, _) serve) hk1 hq1
-  | kept within serve _ _ ih =>
+    exact service_steps_K hm hm0 htw hL rest (service_one_inv _ _ hi (true, _) serve) hk1 hq1
+  | .kept (within := within) (serve := serve) (rest := rest) .. =>
     obtain ⟨hk1, hq1⟩ := service_one_K _ _ hi hk hq hm hm0 htw hL within (false, _) serve
-    exact ih (service_one_inv _ _ hi (false, _) serve) hk1 hq1
+    exact service_steps_K hm hm0 htw hL rest (service_one_inv _ _ hi (false, _) serve) hk1 hq1
 
 theorem service_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (hi : Inv cfg d s)
@@ -585,8 +593,8 @@ theorem outstanding_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (key : U64) (h : K m tr s) :
     Ok (wake.Dns.outstanding s key) (fun r => OutstandingK m tr s r.2 key r.1) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Wake.outstanding_effect s key (b, s')).mp h' with
-  | lookup _ =>
+  match (DnsEffect.Wake.outstanding_effect s key (b, s')).mp h' with
+  | .lookup .. =>
     exact {
       k := h
       lookups := rfl
@@ -595,12 +603,12 @@ theorem outstanding_K {m : Nat} {tr : List (LEv S)}
       connections := rfl
       connection_count := rfl
       quiet := fun hf => by cases hf }
-  | @queued b q _ scan =>
+  | .queued (b := b) (q := q) (scan := scan) .. =>
     obtain ⟨xs, hxs⟩ := h.2
-    obtain ⟨q', hq', hh'⟩ := DnsEngineIdle.table_queue_any_spec _ key (usesKey key)
-      (uses_test key) s.output xs hxs
-    rw [scan, ok_eq_ok, Prod.mk.injEq] at hq'
-    obtain ⟨rfl, rfl⟩ := hq'
+    have walk := (DnsEffect.Table.queue_any_effect _ s.output key (b, q)).mp scan
+    have hh' : QueueProofs.Holds q xs := walk.holds hxs (fun x _ => uses_test key x)
+    have hb : b = xs.any (usesKey key) := walk.found hxs (fun x _ => uses_test key x)
+    subst hb
     refine {
       k := ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨xs, hxs, by
         rw [QueueProofs.holds_unique _ _ _ hys hh'], fun hh why hm => Or.inl (by
@@ -620,17 +628,18 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : K m tr s) :
     Ok (tick.Dns.close_if_idle s at_) (fun r => K m tr r.2 ∧ r.2.now = s.now) := by
   rintro ⟨b, s'⟩ h'
-  cases (DnsEffect.Tick.close_if_idle_effect s s' at_ b).mp h' with
-  | outside _ => exact ⟨h, rfl⟩
-  | early _ _ _ _ => exact ⟨h, rfl⟩
-  | active _ _ _ _ _ _ => exact ⟨h, rfl⟩
-  | busy _ _ _ _ _ _ outstanding =>
+  match (DnsEffect.Tick.close_if_idle_effect s s' at_ b).mp h' with
+  | .outside .. => exact ⟨h, rfl⟩
+  | .early .. => exact ⟨h, rfl⟩
+  | .active .. => exact ⟨h, rfl⟩
+  | .busy (outstanding := outstanding) .. =>
     have o := outstanding_K s _ h (true, s') outstanding
     exact ⟨o.k, o.now⟩
-  | full _ _ _ _ _ _ outstanding _ =>
+  | .full (outstanding := outstanding) .. =>
     have o := outstanding_K s _ h (false, s') outstanding
     exact ⟨o.k, o.now⟩
-  | @closed c _ _ s1 _ i1 a _ _ _ _ _ _ outstanding _ hrem hs2 =>
+  | .closed (conn := c) (s1 := s1) (count := i1) (conns := a) (outstanding := outstanding)
+      (remove := hrem) (enqueue := hs2) .. =>
     have o := outstanding_K s _ h (false, s1) outstanding
     have h1 := o.k
     have hcon := remove_conns s1 c.key i1 a hrem
@@ -664,10 +673,12 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
 private theorem close_idle_steps_K {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} {at_ : Usize} (steps : DnsEffect.Tick.CloseIdleSteps s at_ s')
     (h : K m tr s) : K m tr s' := by
-  induction steps with
-  | done => exact h
-  | closed _ close _ ih => exact ih (close_if_idle_K _ _ h (true, _) close).1
-  | kept _ close _ _ ih => exact ih (close_if_idle_K _ _ h (false, _) close).1
+  match steps with
+  | .done .. => exact h
+  | .closed (close := close) (rest := rest) .. =>
+    exact close_idle_steps_K rest (close_if_idle_K _ _ h (true, _) close).1
+  | .kept (close := close) (rest := rest) .. =>
+    exact close_idle_steps_K rest (close_if_idle_K _ _ h (false, _) close).1
 
 theorem close_idle_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (h : K m tr s) : Ok (tick.Dns.close_idle s) (K m tr) := fun s' h' =>
@@ -681,8 +692,8 @@ theorem tick_K {m : Nat} {tr : List (LEv S)}
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) :
     Ok (tick.Dns.tick s elapsed) (K m tr) := by
   intro s' h'
-  cases (DnsEffect.Tick.tick_effect s s' elapsed).mp h' with
-  | run advance service closeIdle =>
+  match (DnsEffect.Tick.tick_effect s s' elapsed).mp h' with
+  | .run (advance := advance) (service := service) (closeIdle := closeIdle) .. =>
     obtain ⟨hj1, -⟩ := advance_J s elapsed h hw _ advance
     have hi1 := advance_inv s elapsed hi _ advance
     have hk2 := service_K _ hi1 (K.of_J hj1) (QNext.of_noq hj1.2.1) hm hm0 htw hL _ service

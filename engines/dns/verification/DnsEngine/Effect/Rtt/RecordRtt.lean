@@ -3,13 +3,12 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.Remember
 
-/-! # `Dns::record_rtt`, the one place proofs read it
+/-! # `Dns::record_rtt`
 
 `record_rtt` (`recordRtt`) keeps the RTT estimate a reply gives: a reply on
 TCP changes nothing; a reply on UDP with an estimate (`rtt_mean`) has it
 remembered for the route's pair (`remember`); without one nothing changes.
-`record_rtt_effect` states a run as `RecordRttRun`; it is the only proof
-that unfolds `rtt.Dns.record_rtt`. A run changes the RTT cache only
+`record_rtt_effect` states a run as `RecordRttRun`. A run changes the RTT cache only
 (`RecordRttRun.same`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
