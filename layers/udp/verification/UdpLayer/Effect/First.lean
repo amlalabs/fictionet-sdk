@@ -1,5 +1,5 @@
 import FictionetLayerUdp
-import ReceiveBufferProofs
+import Library
 
 /-! # Effect of `Udp::first`
 
@@ -35,7 +35,7 @@ theorem first_effect (s : Udp X M P R AD) (at_ : Usize) (o : Option Meta) :
   constructor
   · intro h
     unfold Udp.first at h
-    obtain ⟨o1, row, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨o1, row, h⟩ := Library.bind_ok_inv h
     rcases o1 with _ | socket
     · simp only [Result.ok.injEq] at h
       subst h

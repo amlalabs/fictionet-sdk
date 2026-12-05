@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
 
 /-! # Emit keeps `Sim`
@@ -116,7 +117,7 @@ theorem emit_sim
     rw [hdlen_eq, ← hdata, octs_length, octetsOf]; exact congrArg (8 + ·) hdatalen
   have hout' : out.length = 8 + m.len.val := by rw [hout, hdlen_m]
   obtain ⟨d, hd_ok, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx met pay hv.hmeta hv.hpay
-    hne hst' (by rw [hmeq]; exact hfit) (by rw [hmeq]; simp [Meta.options, hent])
+    hne hst' (by rw [hmeq]; exact hfit) (by rw [hmeq]; simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent])
   rw [hmeq] at hdv
   have hdl : d.length = m.len.val := by show d.val.length = _; rw [hdv]; exact hdatalen
   have hAc : SameIp addrR m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by

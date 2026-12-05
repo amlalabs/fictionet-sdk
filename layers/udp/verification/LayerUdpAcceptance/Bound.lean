@@ -2,6 +2,7 @@ import LayerUdpAcceptance.Net
 import UdpLayer.Top.Rfc.Send
 import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
+import UdpLayer.Effect.QueueFront
 
 /-! # RFC acceptance of the UDP layer: binding port 53
 
@@ -131,9 +132,10 @@ theorem bound53_recv_none :
   have hlen0 : sock53Top.rx.len = 0#usize := rfl
   have hrec : Socket.receive (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Top 0#usize emptySl =
       ok (some (.Received 0#usize none), sock53Top, emptySl) := by
-    unfold Socket.receive Queue.front
-    rw [hlen0]
-    simp only [↓reduceIte, bind_ok]
+    unfold Socket.receive
+    rw [(UdpQueue.front_effect (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Top.rx none).mpr
+      (.empty hlen0)]
+    simp only [bind_ok]
   unfold Udp.call
   dsimp only
   have hrm : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut bound53Layer.rows 0#usize =

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.SendProgress
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,6 +31,11 @@ def Queue.clear
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   Result (Queue M P)
   := do
-  ok { self with start := 0#usize, len := 0#usize, tail := 0#usize }
+  ok
+    {
+      self
+        with
+        start := 0#usize, len := 0#usize, tail := 0#usize, fragment := none
+    }
 
 end fictionet_layer_udp

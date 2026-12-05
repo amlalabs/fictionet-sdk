@@ -181,6 +181,36 @@ pub fn seal(
     out[..HEADER_LEN].copy_from_slice(&word.to_be_bytes());
 }
 
+/// Writes the prefix of a UDP datagram for the first IP fragment. The
+/// length and checksum cover all of `data`.
+pub fn write_prefix(
+    addresses: &Addresses,
+    source: u16,
+    destination: u16,
+    data: &[u8],
+    out: &mut [u8],
+) {
+    if data.len() > LENGTH_MAX - HEADER_LEN
+        || out.len() < HEADER_LEN
+        || out.len() - HEADER_LEN > data.len()
+    {
+        return;
+    }
+    let length = HEADER_LEN + data.len();
+    let mut sum = begin(addresses, source, destination, length);
+    let _ = sum.run(data);
+    seal(
+        source,
+        destination,
+        length as u16,
+        Checksum::Computed,
+        &sum,
+        out,
+    );
+    let prefix = out.len() - HEADER_LEN;
+    out[HEADER_LEN..].copy_from_slice(&data[..prefix]);
+}
+
 /// The checksum of the datagram `octets` between `addresses`.
 ///
 /// It is the 16-bit one's complement of the one's complement sum of the

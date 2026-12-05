@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Effect.SocketClose
 
 /-! # Close keeps `Sim`
 
@@ -92,17 +93,9 @@ theorem close_sim
     have hes0 := hrq.unbound
     have hheld := hrq.held
     obtain ⟨hcl, hv'⟩ := clear_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
-    set s1 : Socket M P :=
-      { s0 with
-        port := 0#u16
-        address := none
-        checked4 := SourceCheck.Unchecked
-        checked6 := SourceCheck.Unchecked
-        remote := none
-        bootstrap := Bootstrap.Off
-        rx := { s0.rx with start := 0#usize, len := 0#usize, tail := 0#usize } } with hs1
-    have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 = ok s1 := by
-      simp [Socket.close, hcl, s1]
+    set s1 : Socket M P := UdpQueue.closed s0 with hs1
+    have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 = ok s1 :=
+      UdpQueue.close_eq _ _ _ _ s0
     have hcall : Udp.call mem s now
         (.Close hd) out = ok (some (.Closed hd), { s with rows := back (some s1) }, out) := by
       simp [Udp.call, hrm, hclose]

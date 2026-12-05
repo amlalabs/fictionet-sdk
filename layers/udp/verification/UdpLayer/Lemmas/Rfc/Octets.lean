@@ -4,6 +4,7 @@ import UdpDatagram
 import Udp.Facts.HostSpec
 import UdpLayer.Lemmas.Send
 import UdpLayer.Lemmas.Ring
+import UdpLayer.Effect.UdpAddresses
 
 /-! # Octets and addresses, translated and `rfc/udp`'s
 
@@ -174,7 +175,7 @@ scoped notation:max "same " a:max addrs:max =>
 
 theorem udp_addresses_spec (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs)
     (h : SameIp src dst A) : ∃ x, udp_addresses src dst = ok (some x) ∧ same x A := by
-  unfold udp_addresses
+  rw [UdpEffect.udp_addresses_eq]
   match src, dst, A, h with
   | .V4 s, .V4 d, .v4 _ _ _ _, ⟨hs, hd⟩ => exact ⟨.V4 s d, rfl, hs, hd⟩
   | .V6 s, .V6 d, .v6 _ _ _ _, ⟨hs, hd⟩ => exact ⟨.V6 s d, rfl, hs, hd⟩

@@ -1,6 +1,6 @@
 import FictionetLayerUdp
 import UdpLayer.Effect.FirstCopy
-import ReceiveBufferProofs
+import Library
 
 /-! # Effect of `Udp::unsendable`
 
@@ -106,25 +106,25 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
       fictionet_interface_datagrams.IcmpMessage)}
     (h : Udp.unsendable mem s at_ now = ok (r, s')) : UnsendableRun mem s at_ now r s' := by
   unfold Udp.unsendable at h
-  obtain ⟨o, hf, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨x, hx, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨o, hf, h⟩ := Library.bind_ok_inv h
+  obtain ⟨x, hx, h⟩ := Library.bind_ok_inv h
   obtain ⟨held, waits, notLocal, hv, rfl⟩ : ∃ held waits notLocal,
       Verdict mem s at_ held waits notLocal ∧ x = (s, held, waits, notLocal) := by
     rcases o with _ | m
     · simp only [Result.ok.injEq] at hx
       exact ⟨_, _, _, .empty hf, hx.symm⟩
-    · obtain ⟨b, hu, hx⟩ := ReceiveBufferProofs.bind_ok_inv hx
-      obtain ⟨y, hy, hx⟩ := ReceiveBufferProofs.bind_ok_inv hx
+    · obtain ⟨b, hu, hx⟩ := Library.bind_ok_inv hx
+      obtain ⟨y, hy, hx⟩ := Library.bind_ok_inv hx
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte] at hy
-        obtain ⟨held, hh, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
-        obtain ⟨waits, hw, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
+        obtain ⟨held, hh, hy⟩ := Library.bind_ok_inv hy
+        obtain ⟨waits, hw, hy⟩ := Library.bind_ok_inv hy
         simp only [Result.ok.injEq] at hy
         subst hy
         simp at hx
         exact ⟨_, _, _, .specified hf hu hh hw, hx.symm⟩
       · simp only [↓reduceIte] at hy
-        obtain ⟨fits, hfit, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
+        obtain ⟨fits, hfit, hy⟩ := Library.bind_ok_inv hy
         simp only [Result.ok.injEq] at hy
         subst hy
         simp at hx
@@ -132,7 +132,7 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
   simp at h
   cases waits
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨s2, hs2, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
     have hdrop : Dropped mem s at_ held s2 := by
       cases held
       · simp only [Bool.false_eq_true, ↓reduceIte] at hs2
@@ -140,16 +140,16 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
       · simp only [↓reduceIte, Result.ok.injEq] at hs2
         subst hs2
         exact .kept
-    obtain ⟨⟨o1, back⟩, hrm, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨o1, back⟩, hrm, h⟩ := Library.bind_ok_inv h
     simp at h
-    obtain ⟨t, ht, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨t, ht, h⟩ := Library.bind_ok_inv h
     have hre : Rechecked mem s2 at_ t := by
       rcases o1 with _ | sk
       · simp only [Result.ok.injEq] at ht
         subst ht
         exact .none hrm
-      · obtain ⟨a, ha, ht⟩ := ReceiveBufferProofs.bind_ok_inv ht
-        obtain ⟨sk', hck, ht⟩ := ReceiveBufferProofs.bind_ok_inv ht
+      · obtain ⟨a, ha, ht⟩ := Library.bind_ok_inv ht
+        obtain ⟨sk', hck, ht⟩ := Library.bind_ok_inv ht
         simp only [Result.ok.injEq] at ht
         subst ht
         exact .some hrm ha hck
@@ -159,7 +159,7 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
         exact ⟨h.1.symm, h.2.symm⟩
     exact .checked hv hdrop hre
   · simp only [↓reduceIte] at h
-    obtain ⟨s2, hd, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s2, hd, h⟩ := Library.bind_ok_inv h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact .deferred hv hd

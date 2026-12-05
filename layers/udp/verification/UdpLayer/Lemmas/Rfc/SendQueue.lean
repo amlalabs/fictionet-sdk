@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Rfc.Find
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
+import UdpLayer.Effect.QueuePop
+import UdpLayer.Effect.QueueFront
 
 /-! # Sending: the send queue
 
@@ -22,9 +24,9 @@ theorem front_spec
     (q : Queue M P) (met : Slice Meta)
     (hm : refM.as_ref q.meta = ok met) (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length) :
     Queue.front refM mutM refP mutP q = ok (some (met.val[q.start.val]'hst)) := by
-  unfold Queue.front
   obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
-  simp [hne, hm, hmv, hmeq]
+  subst hmeq
+  exact (UdpQueue.front_effect refM mutM refP mutP q _).mpr (.entry hne hm hmv)
 
 theorem front_data_spec
     (q : Queue M P) (met : Slice Meta) (pay : Slice U8)
@@ -62,7 +64,6 @@ theorem pop_spec
     (q : Queue M P) (met : Slice Meta)
     (hm : refM.as_ref q.meta = ok met) (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length) :
     ∃ q', Queue.pop refM mutM refP mutP q = ok q' := by
-  unfold Queue.pop
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 1#usize) (by
     have := met.property; scalar_tac))
   obtain ⟨i1, hi1, -⟩ := wrap_slot_spec i (Slice.len met)
@@ -72,9 +73,8 @@ theorem pop_spec
     omega
   obtain ⟨i2, hi2, -⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
   by_cases h0 : i2 = 0#usize
-  · exact ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      by simp [hne, hi2, h0]⟩
-  · exact ⟨{ q with start := i1, len := i2 }, by simp [hne, hm, hi, hi1, hi2, h0]⟩
+  · exact ⟨_, (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0)⟩
+  · exact ⟨_, (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 hm hi hi1)⟩
 
 /-- Every row is reached from `turn` within `count` steps. -/
 theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = i := by
@@ -228,16 +228,16 @@ theorem pop_spec2
   rw [one] at hiv hi2v
   rw [slice_len_val] at hi1v
   by_cases h0 : i2 = 0#usize
-  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      { call := by unfold Queue.pop; simp [hne, hi2, h0], metas := rfl, payload := rfl, len := by simp only; omega,
+  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
+      { call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), metas := rfl, payload := rfl, len := by simp only; omega,
         inv := ?_, start := ?_ }⟩
     · intro met' pay' hm' hp'
       have : i2.val = 0 := by rw [h0]; rfl
       refine ⟨by simp only; omega, fun h => absurd this h, fun k hk' => by simp only at hk'; omega⟩
     · intro h; exfalso; apply h; show i2.val = 0; rw [h0]; rfl
   · have hi2n : i2.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
-    refine ⟨{ q with start := i1, len := i2 }, {
-      call := by unfold Queue.pop; simp [hne, hm, hi, hi1, hi2, h0],
+    refine ⟨{ q with start := i1, len := i2, fragment := none }, {
+      call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 hm hi hi1),
       metas := rfl, payload := rfl, len := by simp only; omega, inv := ?_, start := fun _ met' hm' => by
         rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv] }⟩
     intro met' pay' hm' hp'

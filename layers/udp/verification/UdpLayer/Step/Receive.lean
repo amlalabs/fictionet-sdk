@@ -7,6 +7,8 @@ import UdpLayer.Record.Build.Delivered
 import UdpLayer.Record.Build.Held
 import UdpLayer.Record.Build.IpAddrs
 import UdpLayer.Record.Build.ReceivePort
+import UdpLayer.Effect.MetaOptions
+import UdpLayer.Effect.QueueFront
 
 /-! # Receive keeps `Sim`
 
@@ -29,8 +31,7 @@ theorem front_none
     {q : Queue M P} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q [] met pay) : Queue.front refM mutM refP mutP q = ok none := by
   have h0 : q.len = 0#usize := UScalar.eq_of_val_eq (by rw [v.len]; rfl)
-  unfold Queue.front
-  simp [h0]
+  exact (front_effect refM mutM refP mutP q none).mpr (.empty h0)
 
 /-- The data then the options, copied to the front of a buffer at least as
 long, read back. -/
@@ -112,7 +113,7 @@ theorem receive_spec
     rw [hrunv, octetsOf, List.length_take, List.length_drop]
     simp only [Slice.length] at hb
     omega
-  have hopt : Meta.options m = ok k := by simp [Meta.options, hent]
+  have hopt : Meta.options m = ok k := by simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent]
   obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (Usize.sub_spec (x := m.len) (y := k) hk)
   -- The record the answer carries.
   set hl : fictionet_interface_datagrams_with_ports.Held Usize :=

@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.Meta
+import UdpLayer.Effect.QueuePop
+import UdpLayer.Effect.QueueClear
 
 /-! # A translated queue as a list of entries
 
@@ -262,7 +264,6 @@ theorem pop_view
   have hlen := v.len
   have hne : q.len ≠ 0#usize := by
     intro h; rw [h] at hlen; simp at hlen
-  unfold Queue.pop
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 1#usize) (by
     have := v.fitsM; scalar_tac))
   obtain ⟨i1, hi1, hi1v⟩ := wrap_slot_spec i (Slice.len met)
@@ -276,8 +277,8 @@ theorem pop_view
       have : i2.val = 0 := by rw [h0]; rfl
       exact List.eq_nil_of_length_eq_zero (by omega)
     subst hes
-    refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      by simp [hne, hi2, h0], {
+    refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
+      (pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), {
         hmeta := v.hmeta, hpay := v.hpay, entries := v.entries,
         len := hi2v', room := ?_, start := by simp; exact v.entries,
         slots := fun k hk => by simp at hk, layout := by simp [UdpRing.Layout], fitsP := v.fitsP,
@@ -285,7 +286,8 @@ theorem pop_view
     rw [h0]; simp
   · have hes : es ≠ [] := by
       intro he; apply h0; apply UScalar.eq_of_val_eq; rw [hi2v', he]; rfl
-    refine ⟨{ q with start := i1, len := i2 }, by simp [hne, v.hmeta, hi, hi1, hi2, h0],
+    refine ⟨{ q with start := i1, len := i2, fragment := none },
+      (pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 v.hmeta hi hi1),
       { hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := hi2v',
         room := by have := v.room; simp only at *; omega, start := ?_, slots := ?_, layout := ?_,
         fitsP := v.fitsP, fitsM := v.fitsM }⟩
@@ -506,12 +508,11 @@ theorem push_tx_view
 theorem clear_view
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) :
-    Queue.clear refM mutM refP mutP q = ok { q with start := 0#usize, len := 0#usize, tail := 0#usize } ∧
-      View refM refP { q with start := 0#usize, len := 0#usize, tail := 0#usize } [] met pay :=
-  ⟨rfl, {
-    hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := rfl, room := by simp,
-    start := by simp; exact v.entries, slots := fun k hk => by simp at hk,
-    layout := by simp [UdpRing.Layout], fitsP := v.fitsP, fitsM := v.fitsM }⟩
+    Queue.clear refM mutM refP mutP q = ok (cleared q) ∧ View refM refP (cleared q) [] met pay :=
+  ⟨clear_eq refM mutM refP mutP q, {
+    hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := rfl, room := by simp [cleared],
+    start := by simp [cleared]; exact v.entries, slots := fun k hk => by simp at hk,
+    layout := by simp [cleared, UdpRing.Layout], fitsP := v.fitsP, fitsM := v.fitsM }⟩
 
 /-! ## Checking the sources of queued sends
 

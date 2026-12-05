@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Notation
+import UdpLayer.Effect.MetaOptions
 
 /-! # The UDP layer's send against `rfc/udp`
 
@@ -405,7 +406,7 @@ theorem send_rfc_core
       have hfit' : (met.val[s.tx.start.val]'hst').offset.val +
           (met.val[s.tx.start.val]'hst').len.val ≤ pay.length := by rw [← hmeq]; exact hfit
       obtain ⟨d, hd, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met pay hmet hpay hne hst'
-        hfit' (by rw [← hmeq]; simp [Meta.options, hent])
+        hfit' (by rw [← hmeq]; simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent])
       rw [← hmeq] at hdv
       have hdl : d.length = m.len.val := by
         show d.val.length = _; rw [hdv]; exact hdatalen
