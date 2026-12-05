@@ -30,9 +30,10 @@ every check passes moves `rel/main-candidate` and `main` to it, together and
 compare-and-swap (if either moved meanwhile, it rebases and verifies
 again). It never pushes. When `XTASK_REMOTE` names a program, verify runs
 as `$XTASK_REMOTE <worktree> cargo xtask verify`, on a build machine. When
-`LAND_REQUEST` names a request in a queue directory, it lands every waiting
-request as one batch with one verify, splitting a failing batch in halves
-until each failure is alone (`cargo xtask land --help`).
+`LAND_REQUEST` names a request in a queue directory, it stacks the waiting
+requests in queue order, verifies every stacked commit at the same time
+(up to `LAND_VERIFIES`), and lands the longest run that passed from the
+first (`cargo xtask land --help`).
 
 While working, `lake build <library>`, `lake build +<Module>` and `cargo test
 -p <package>` check one part.
