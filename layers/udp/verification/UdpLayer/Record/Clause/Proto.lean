@@ -102,6 +102,19 @@ theorem noChecksumRefused_iff {ctx : Udp.RecvCtx} {b : Udp.Bytes} :
   · rintro ⟨h, ⟨h0, h1, h2, h3⟩⟩
     exact ⟨h, h0, h1, h2, h3⟩
 
+/-- The facts of `Udp.Datagram.Fits`, by name. -/
+structure DatagramFit (d : Udp.Datagram) : Prop where
+  src_port : d.srcPort < 65536
+  dst_port : d.dstPort < 65536
+  length : Udp.headerLen + d.data.length ≤ Udp.maxLength
+
+theorem datagramFits_iff {d : Udp.Datagram} : d.Fits ↔ DatagramFit d := by
+  constructor
+  · rintro ⟨h0, h1, h2⟩
+    exact ⟨h0, h1, h2⟩
+  · rintro ⟨h0, h1, h2⟩
+    exact ⟨h0, h1, h2⟩
+
 /-- The facts of `Udp.Encodes`, by name, with the Checksum field `x`. -/
 structure Encoding (ctx : Udp.SendCtx) (d : Udp.Datagram) (out : Udp.Bytes) (x : Nat) : Prop where
   src_port : d.srcPort < 65536

@@ -136,8 +136,9 @@ theorem write_of_copy_into_free {B : Type}
         hi2v]; omega
     · simp at h'
   have hs1l' : s1.val.length = first.val := hs1l
-  obtain ⟨p1, hp1, -, -, hs4v⟩ := ok_of_spec (CodecMeaning.copy_spec sum s1 s3
+  obtain ⟨p1, hp1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum s1 s3
     (by rw [hs1l', hs3l]) (by rw [hs1l']; omega))
+  have hs4v := hcopied1.copied
   rw [hc1] at hp1
   obtain rfl := ok_inj hp1
   simp only at hs4v
@@ -184,8 +185,9 @@ theorem write_of_copy_into_free {B : Type}
         simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop,
           Nat.sub_zero, hi3v]; omega
       · simp at h'
-    obtain ⟨p2, hp2, -, -, hs9v⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 s5 s8
+    obtain ⟨p2, hp2, hcopied2⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 s5 s8
       (by rw [hs5l, hs8l]) (by rw [hs5l]; omega))
+    have hs9v := hcopied2.copied
     rw [hc2] at hp2
     obtain rfl := ok_inj hp2
     simp only at hs9v

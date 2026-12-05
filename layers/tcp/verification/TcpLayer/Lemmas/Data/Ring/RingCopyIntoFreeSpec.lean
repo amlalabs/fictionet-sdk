@@ -113,7 +113,7 @@ theorem copy_text_total {B E : Type}
     have prefixSize : first.val.length = lead.val.length := by
       change first.length = lead.length
       simpa only [Slice.len_val] using prefixLength.symm
-    obtain ⟨⟨_, sum1, filledPrefix⟩, prefixCopy, _, _, _⟩ :=
+    obtain ⟨⟨_, sum1, filledPrefix⟩, prefixCopy, hcopied1⟩ :=
       ok_of_spec (CodecMeaning.copy_spec sum first lead prefixSize (by
         change first.length + 8 ≤ Usize.max
         omega))
@@ -135,7 +135,7 @@ theorem copy_text_total {B E : Type}
         change second.length = suffix.length
         simp only [sameLength, Slice.len_val] at suffixLength
         omega
-      obtain ⟨⟨_, sum2, filledSuffix⟩, suffixCopy, _, _, _⟩ :=
+      obtain ⟨⟨_, sum2, filledSuffix⟩, suffixCopy, hcopied2⟩ :=
         ok_of_spec (CodecMeaning.copy_spec sum1 second suffix suffixSize (by
           change second.length + 8 ≤ Usize.max
           omega))
@@ -580,10 +580,12 @@ theorem ring_copy_into_free_spec {B : Type}
       (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
         { start := at_, «end» := i2 } st (by change at_.val ≤ i2.val; rw [hi2v]; exact Nat.le_add_right _ _) (by exact hi2_le))
     dsimp only at hs3v hs3l hback_s3
-    obtain ⟨⟨_, sum1, s4⟩, hc1, -, hsum1, hs4v⟩ := ok_of_spec
+    obtain ⟨⟨_, sum1, s4⟩, hc1, hcopied3⟩ := ok_of_spec
       (CodecMeaning.copy_spec sum s1 s3
         (by show s1.length = s3.length; omega)
         (by show s1.length + 8 ≤ Usize.max; omega))
+    have hsum1 := hcopied3.sum
+    have hs4v := hcopied3.copied
     simp only at hsum1 hs4v
     simp only [hi0, hat_, hi1, hfirst_eq, Slice.index_SliceIndexRangeToUsizeSliceInst, hs1,
       hmut0, ← hst_def, hi2, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs3, hc1,
@@ -625,10 +627,12 @@ theorem ring_copy_into_free_spec {B : Type}
         (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
           { «end» := i3 } s6 (by dsimp only; rw [hs6_len]; clear hatv; omega))
       dsimp only at hs8v hs8l hback_s8
-      obtain ⟨⟨_, sum2, s9⟩, hc2, -, hsum2, hs9v⟩ := ok_of_spec
+      obtain ⟨⟨_, sum2, s9⟩, hc2, hcopied4⟩ := ok_of_spec
         (CodecMeaning.copy_spec sum1 s5 s8
           (by show s5.length = s8.length; omega)
           (by show s5.length + 8 ≤ Usize.max; omega))
+      have hsum2 := hcopied4.sum
+      have hs9v := hcopied4.copied
       simp only at hsum2 hs9v
       simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs5, hmut1, ht1_view, hi3,
         Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs8, hc2, bind_ok, uncurry_apply_pair]

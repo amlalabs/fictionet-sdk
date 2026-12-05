@@ -347,6 +347,7 @@ theorem send_sim
             | .V4 _, .V4 _, .v4 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
             | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
           have hsfits : Udp.Host.SendFits effF (sendOf req) := hbfitv.1 rfl
+          have hdf := UdpClause.datagramFits_iff.mp (UdpClause.sendFits_iff.mp hsfits).datagram
           have hchkAddrs : (Udp.Host.sendCtx effF (sendOf req) A).checksumAddrs = A := by
             rw [heffF]
             cases A <;> rfl
@@ -376,7 +377,7 @@ theorem send_sim
                 source := hssrc', reported_eq := (fun a ha => by rw [Option.some.injEq] at ha; exact ha.symm),
                 source_ok := hsrcOk, owns_port := (by rw [heffF]; rfl), fits := hsfits,
                 encoded := ⟨A, hipA, UdpClause.encodes_iff.mpr ⟨_,
-                  { src_port := hsfits.1.1, dst_port := hsfits.1.2.1, length := hsfits.1.2.2,
+                  { src_port := hdf.src_port, dst_port := hdf.dst_port, length := hdf.length,
                     octets := rfl, checksum := Or.inl (by rw [hchkAddrs]) }⟩⟩ }⟩⟩
         have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst t' = c.slotCount := by
           rw [udpSlotCount_replace mem.fictionet_corelayerRowsSelf_RowsSocketInst hs.count hcnt' (fun i _ => by

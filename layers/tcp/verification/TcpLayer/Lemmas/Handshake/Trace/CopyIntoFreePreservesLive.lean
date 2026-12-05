@@ -568,8 +568,9 @@ theorem copy_into_free_preserves_live {B : Type}
         omega
       · simp at hs3
     obtain ⟨⟨_, sum1, s4⟩, hc1, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨p1, hp1, -, -, hs4v⟩ := ok_of_spec
+    obtain ⟨p1, hp1, hcopied1⟩ := ok_of_spec
       (CodecMeaning.copy_spec sum s1 s3 (by rw [hs1l, hs3_facts.1]) (by rw [hs1l]; omega))
+    have hs4v := hcopied1.copied
     rw [hc1] at hp1
     obtain rfl := TcpLayerScoreboard.ok_inj hp1
     have hs4l : s4.val.length = first.val := by rw [hs4v, hs1l]
@@ -637,8 +638,9 @@ theorem copy_into_free_preserves_live {B : Type}
           omega
         · simp at hs8
       obtain ⟨⟨_, sum2, s9⟩, hc2, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨p2, hp2, -, -, hs9v⟩ := ok_of_spec
+      obtain ⟨p2, hp2, hcopied2⟩ := ok_of_spec
         (CodecMeaning.copy_spec sum1 s5 s8 (by rw [hs5l, hs8_facts.1]) (by rw [hs5l]; omega))
+      have hs9v := hcopied2.copied
       rw [hc2] at hp2
       obtain rfl := TcpLayerScoreboard.ok_inj hp2
       have hs9l : s9.val.length = data.val.length - first.val := by rw [hs9v, hs5l]

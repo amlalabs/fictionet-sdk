@@ -421,9 +421,10 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
     · simp at h'
   obtain ⟨⟨_, sum1, s4⟩, hc1, h⟩ := bind_ok_inv h
   have hs1l' : s1'.val.length = first.val := hs1l
-  obtain ⟨p1, hp1, -, hsum1, -⟩ := ok_of_spec (CodecMeaning.copy_spec sum s1' s3
+  obtain ⟨p1, hp1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum s1' s3
     (by rw [hs1l', hs3l])
     (by rw [hs1l']; omega))
+  have hsum1 := hcopied1.sum
   rw [hc1] at hp1
   obtain rfl := ok_inj hp1
   simp only at hsum1
@@ -458,9 +459,10 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
         simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop, Nat.sub_zero, hi3v]; omega
       · simp at h'
     obtain ⟨⟨_, sum2, s9⟩, hc2, h⟩ := bind_ok_inv h
-    obtain ⟨p2, hp2, -, hsum2, -⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 s5 s8
+    obtain ⟨p2, hp2, hcopied2⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 s5 s8
       (by rw [hs5l', hs8l])
       (by rw [hs5l']; omega))
+    have hsum2 := hcopied2.sum
     rw [hc2] at hp2
     obtain rfl := ok_inj hp2
     simp only at hsum2

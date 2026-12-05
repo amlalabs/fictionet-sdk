@@ -164,6 +164,22 @@ theorem tunnelSender_iff {ports : List ReceivePort} {hostAddresses : List Addres
 
 end Icmp
 
+/-- The facts of `SendFits`, by name. -/
+structure Fit (f : SendFacts) (req : SendRequest) : Prop where
+  datagram : (Udp.Datagram.mk req.srcPort req.dstPort req.data).Fits
+  options : req.destination.isV4 = true → req.options.length ≤ 40
+  length : Udp.headerLen + req.data.length ≤
+    lengthLimit req.destination.isV4 (effectiveOptionLen f req)
+  mms : (f.localFragmentation = false ∨ req.dontFragment = true) →
+    Udp.headerLen + req.data.length + effectiveOptionLen f req ≤ f.mmsS
+
+theorem sendFits_iff {f : SendFacts} {req : SendRequest} : SendFits f req ↔ Fit f req := by
+  constructor
+  · rintro ⟨h0, h1, h2, h3⟩
+    exact ⟨h0, h1, h2, h3⟩
+  · rintro ⟨h0, h1, h2, h3⟩
+    exact ⟨h0, h1, h2, h3⟩
+
 /-- The facts of `SendAllowed` at `.sent`, by name, with the source `src`. -/
 structure Sent (f : SendFacts) (req : SendRequest) (o : IpSend) (reported : Option Address)
     (src : Address) : Prop where

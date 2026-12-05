@@ -268,8 +268,10 @@ theorem copy_text_facts (c : conn.Conn B E) (sum : fictionet_codec.checksum.Inte
   subst e1 e2
   simp only [Slice.len_val] at hsmv hsml hback
   obtain ⟨⟨n1, sum1, s1⟩, hc1, h⟩ := bind_ok_inv h
-  obtain ⟨r1, hr1, -, hsum1, hs1v⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
+  obtain ⟨r1, hr1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
     rw [← hfl]; exact hsml.symm) (by simp only [Slice.length] at hsz; omega))
+  have hsum1 := hcopied1.sum
+  have hs1v := hcopied1.copied
   rw [hc1] at hr1
   have e3 := ok_inj hr1
   subst e3
@@ -306,10 +308,12 @@ theorem copy_text_facts (c : conn.Conn B E) (sum : fictionet_codec.checksum.Inte
     subst e1 e2
     simp only [Slice.len_val] at hsm2v hsm2l hback2
     obtain ⟨⟨n2, sum2, s3⟩, hc2, h⟩ := bind_ok_inv h
-    obtain ⟨r2, hr2, -, hsum2, hs3v⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 second sm2' (by
+    obtain ⟨r2, hr2, hcopied2⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 second sm2' (by
       have : sm2'.val.length = sm2'.length := rfl
       rw [← hsl, this, hsm2l]; simp only [Slice.length]; rw [hout1]; simp; omega)
       (by simp only [Slice.length] at hsz; omega))
+    have hsum2 := hcopied2.sum
+    have hs3v := hcopied2.copied
     rw [hc2] at hr2
     have e3 := ok_inj hr2
     subst e3

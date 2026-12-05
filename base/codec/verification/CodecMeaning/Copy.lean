@@ -445,13 +445,23 @@ theorem copy_run_tail (s1 : checksum.Internet) (src to1 : Slice U8) (i : Usize)
     simp only [List.foldl_cons, List.foldl_nil]
     congr 2
 
+/-- What `Internet::copy` of `src` from state `s` gives (`p`: the count,
+the state and the written slice), by name. -/
+structure Copied (s : checksum.Internet) (src : Slice U8)
+    (p : Usize × checksum.Internet × Slice U8) : Prop where
+  /-- It copied every octet of `src`. -/
+  count : p.1.val = src.val.length
+  /-- The state takes the octets one at a time. -/
+  sum : p.2.1 = src.val.foldl ibyte s
+  /-- The written slice holds `src`'s octets. -/
+  copied : p.2.2.val = src.val
+
 /-- `Internet::copy` copies `src` into `dst`, which is as long, and leaves
 the state `byte` leaves taking the bytes one at a time, the state `run`
 leaves (`run_spec`). -/
 theorem copy_spec (s : checksum.Internet) (src dst : Slice U8)
     (h : src.val.length = dst.val.length) (hsz : src.val.length + 8 ≤ Usize.max) :
-    checksum.Internet.copy s src dst ⦃ p =>
-      p.1.val = src.val.length ∧ p.2.1 = src.val.foldl ibyte s ∧ p.2.2.val = src.val ⦄ := by
+    checksum.Internet.copy s src dst ⦃ p => Copied s src p ⦄ := by
   unfold checksum.Internet.copy
   have hne : ¬ (Slice.len src != Slice.len dst) = true := by
     simp only [bne_iff_ne, ne_eq, not_not]
@@ -462,15 +472,14 @@ theorem copy_spec (s : checksum.Internet) (src dst : Slice U8)
   · simp only [hemp, decide_true, ↓reduceIte, WP.spec_ok]
     have hs0 : src.val = [] := List.eq_nil_of_length_eq_zero hemp
     have hd0 : dst.val = [] := List.eq_nil_of_length_eq_zero (by rw [← h]; exact hemp)
-    refine ⟨?_, by rw [hs0]; rfl, by rw [hd0, hs0]⟩
-    simp
+    exact { count := by simp [hs0], sum := by rw [hs0]; rfl, copied := by rw [hd0, hs0] }
   simp only [hemp, decide_false, Bool.false_eq_true, ↓reduceIte]
   rcases hs : s.odd with _ | hb
   · simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
       bind_ok, uncurry_apply_pair]
     apply WP.spec_mono (copy_run_tail s src dst 0#usize (by simp) (Or.inl hs) h.symm (by simp) hsz)
     rintro ⟨n, t, o⟩ ⟨h1, h2, h3⟩
-    exact ⟨h1, by rw [h2, hz, List.drop_zero], h3⟩
+    exact { count := h1, sum := by rw [h2, hz, List.drop_zero], copied := h3 }
   · simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte]
     rw [get_usize, bind_ok]
     rcases hr : src.val with _ | ⟨x, rest⟩
@@ -478,7 +487,7 @@ theorem copy_spec (s : checksum.Internet) (src dst : Slice U8)
       apply WP.spec_mono (copy_run_tail s src dst 0#usize (by simp) (Or.inr (by simp [hr]))
         h.symm (by simp) hsz)
       rintro ⟨n, t, o⟩ ⟨h1, h2, h3⟩
-      exact ⟨by rw [h1, hr], by rw [h2, hr]; rfl, by rw [h3, hr]⟩
+      exact { count := by rw [h1, hr], sum := by rw [h2, hr]; rfl, copied := by rw [h3, hr] }
     · simp only [hz, List.getElem?_cons_zero]
       have hdl : 0 < dst.length := by simp only [Slice.length]; rw [← h, hr]; simp
       obtain ⟨u, hu, huv⟩ := ok_of_spec (Slice.update_spec dst 0#usize x (by rw [hz]; exact hdl))
@@ -494,7 +503,7 @@ theorem copy_spec (s : checksum.Internet) (src dst : Slice U8)
       apply WP.spec_mono (copy_run_tail (ibyte s x) src u 1#usize (by simp [hr])
         (Or.inl (ibyte_some s x hb hs).1) hul hut hsz)
       rintro ⟨n, t, o⟩ ⟨h1, h2, h3⟩
-      exact ⟨by rw [h1, hr], by rw [h2, hr]; rfl, by rw [h3, hr]⟩
+      exact { count := by rw [h1, hr], sum := by rw [h2, hr]; rfl, copied := by rw [h3, hr] }
 
 end CodecMeaning
 
