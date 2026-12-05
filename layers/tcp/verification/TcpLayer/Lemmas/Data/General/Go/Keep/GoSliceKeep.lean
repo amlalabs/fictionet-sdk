@@ -47,7 +47,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -322,10 +322,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_, ?_⟩
     · have hc32 : c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
         have h := hc3
-        unfold alive.Conn.heard at h
-        rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
-        simp only [h2idle, hoff, Bool.false_eq_true, ↓reduceIte] at h
-        rw [TcpLayerAliveHeardOff.off_branch] at h
+        rw [TcpLayerHeard.heard_off_eq _ _ _ _ _ _ (h2idle.trans hoff)] at h
         exact (TcpLayerArrive.ok_inj h).symm
       rw [hc32] at v
       obtain ⟨o1, o2, o3⟩ := s_off hoff

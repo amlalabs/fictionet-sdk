@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -275,9 +276,8 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨settled, settledRun, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       have hsettled : settled.incarnation.state = .TimeWait := by
-        unfold alive.Conn.settle_idle at settledRun
-        simp only [lift, bind_ok] at settledRun
-        split at settledRun <;> rw [← ok_inj settledRun]
+        rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
+        rw [← ok_inj settledRun]
       obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM settled self1' hself1'
       have hs1_eq := ok_inj hrtw_eq

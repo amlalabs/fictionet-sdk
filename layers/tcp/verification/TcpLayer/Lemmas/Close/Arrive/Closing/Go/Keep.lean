@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 

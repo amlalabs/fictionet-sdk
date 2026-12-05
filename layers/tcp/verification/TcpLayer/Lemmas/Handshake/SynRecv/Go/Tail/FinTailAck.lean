@@ -36,7 +36,8 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -616,16 +617,12 @@ theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c now = ok c') :
     (c.idle = .On → c'.probes_unanswered = 0#u8) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
-  unfold alive.Conn.heard at h
-  rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
-  cases hi : c.incarnation.idle with
-  | Off =>
-    simp only [hi, Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h
-    obtain rfl := TcpLayerArrive.ok_inj h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | off idleOn =>
+    have hi := TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn
     exact ⟨(fun h0 => by change c.incarnation.idle = .On at h0; rw [hi] at h0; cases h0), fun _ => rfl⟩
-  | On =>
-    simp only [hi, ↓reduceIte] at h
+  | on idleOn h =>
+    have hi := TcpLayerIdleOn.on_of_idle_on _ _ _ _ idleOn
     obtain ⟨_, _, _, harm, -⟩ := TcpLayerTopDataArriveAck.alive_arm_idle_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _

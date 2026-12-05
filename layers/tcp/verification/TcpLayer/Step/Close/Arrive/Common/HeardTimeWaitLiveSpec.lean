@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -179,26 +179,18 @@ theorem reopen_no_send_room_of_zero
     · simp only [stamps, Bool.false_eq_true, ↓reduceIte] at zero
       split <;> omega
 
-private theorem idle_on_spec_local (c : conn.Conn B E) :
-    alive.Conn.idle_on iR iM eR eM c =
-      ok (match c.incarnation.idle with | .Off => false | .On => true) := by
-  unfold alive.Conn.idle_on; cases hid : c.incarnation.idle <;> simp [hid]
-
 theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.incarnation.state = conn.State.TimeWait) (hnow : c.now = now1) :
     ∃ c2, alive.Conn.heard iR iM eR eM c now1 = ok c2 ∧
       TwPreserved c c2 now1 := by
-  unfold alive.Conn.heard
-  rw [idle_on_spec_local, bind_ok]
   cases hid : c.incarnation.idle with
   | Off =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
-      TcpLayerAliveHeardOff.off_branch iR iM eR eM c, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      TcpLayerHeard.heard_off_eq iR iM eR eM c now1 hid, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl⟩⟩
   | On =>
-    simp only [↓reduceIte]
+    rw [TcpLayerHeard.heard_on_eq iR iM eR eM c now1 hid]
     let c_h : conn.Conn B E :=
       { c with
         incarnation.keep_alive_owed := conn.KeepAlive.No,

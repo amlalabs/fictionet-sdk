@@ -20,7 +20,8 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,8 +197,7 @@ theorem alive_idle_on_spec {B E : Type}
     (c : conn.Conn B E) :
     alive.Conn.idle_on bR bM eR eM c =
       ok (match c.incarnation.idle with | .Off => false | .On => true) := by
-  unfold alive.Conn.idle_on
-  cases c.incarnation.idle <;> rfl
+  rw [TcpLayerIdleOn.idle_on_eq]; rfl
 
 private theorem max64_ok (a b : U64) : ∃ m : U64, seq.max64 a b = ok m := by
   unfold seq.max64; split <;> exact ⟨_, rfl⟩
@@ -390,12 +390,9 @@ theorem alive_heard_spec {B E : Type}
       c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
       c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
       c'.incarnation.timers.persist = c.incarnation.timers.persist := by
-  unfold alive.Conn.heard
-  rw [alive_idle_on_spec, bind_ok]
   cases hi : c.incarnation.idle
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, TcpLayerAliveHeardOff.off_branch bR bM eR eM c, rfl, rfl, rfl, rfl, rfl⟩
-  · simp only [↓reduceIte]
+  · exact ⟨_, TcpLayerHeard.heard_off_eq bR bM eR eM c now hi, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [TcpLayerHeard.heard_on_eq bR bM eR eM c now hi]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, -, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM
         { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
@@ -423,12 +420,9 @@ theorem alive_heard_wake_spec {B E : Type}
         min c'.incarnation.timers.retransmit.val
           (min c'.incarnation.timers.ack.val (min c'.incarnation.timers.time_wait.val (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))) ∨
        c'.incarnation.timers = c.incarnation.timers) := by
-  unfold alive.Conn.heard
-  rw [alive_idle_on_spec, bind_ok]
   cases hi : c.incarnation.idle
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, TcpLayerAliveHeardOff.off_branch bR bM eR eM c, rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
-  · simp only [↓reduceIte]
+  · exact ⟨_, TcpLayerHeard.heard_off_eq bR bM eR eM c now hi, rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+  · rw [TcpLayerHeard.heard_on_eq bR bM eR eM c now hi]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, hwake, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM
         { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }

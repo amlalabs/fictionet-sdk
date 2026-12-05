@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -489,8 +491,7 @@ theorem idle_on_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ b : Bool, alive.Conn.idle_on bR bM eR eM c = ok b := by
-  unfold alive.Conn.idle_on
-  cases c.incarnation.idle <;> exact ⟨_, rfl⟩
+  exact ⟨_, TcpLayerIdleOn.idle_on_eq _ _ _ _ _⟩
 
 theorem clamp_idle_ms_spec (ms : U64) :
     ∃ v : U64, alive.clamp_idle_ms ms = ok v ∧
@@ -693,8 +694,7 @@ private theorem setting_preserves_settle_idle {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ c', alive.Conn.settle_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
-  unfold alive.Conn.settle_idle
-  simp only [lift, bind_ok]
+  simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
   split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
 
 private theorem setting_preserves_arm_idle {B E : Type}

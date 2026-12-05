@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # TcpLayerTopTimersBurstSent: the walk prefix of sent: last send and retry fields -/
 
@@ -146,7 +147,7 @@ theorem sent_walk_prefix_karn {B E : Type}
   simp only [lift, bind_ok] at h
   obtain ⟨idle, hidle_on, h⟩ := bind_ok_inv h
   have hidle_iff : idle = true ↔ c.incarnation.idle = conn.Idle.On := by
-    unfold alive.Conn.idle_on at hidle_on
+    simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at hidle_on
     rw [hs1_eq] at hidle_on
     cases hi : c.incarnation.idle <;> rw [hi] at hidle_on <;> obtain rfl := ok_inj hidle_on <;> simp
   obtain ⟨self2, hs2, h⟩ := bind_ok_inv h

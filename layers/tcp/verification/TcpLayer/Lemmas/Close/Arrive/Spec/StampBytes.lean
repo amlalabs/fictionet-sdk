@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -312,7 +313,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.min_rtt_sample := none,
           incarnation.isn := conn.Isn.Due,
           incarnation.soft_error := none,
-          incarnation.idle := reopenIdle c.settings,
+          incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
           incarnation.retrans := { c.incarnation.retrans with
             una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
@@ -383,7 +384,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due,
     incarnation.soft_error := none,
-    incarnation.idle := reopenIdle c.settings,
+    incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
@@ -430,11 +431,10 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     rw [hseat_run, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, lwB.as_ref, bind_ok, hsl, bind_ok]
     unfold output.shift_for
     rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
-    unfold alive.Conn.settle_idle
-    simp only [lift, bind_ok]
+    simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>
       simp only [hidle, ↓reduceIte, bind_ok, alive.Conn.start_idle] <;>
-      simp only [c_pre_idle, reopenIdle, hidle, ↓reduceIte] at harm0' <;>
+      simp only [c_pre_idle, TcpLayerSettleIdle.idleOf, hidle, ↓reduceIte] at harm0' <;>
       rw [harm0', bind_ok, hrcm1]
   have hdef_zero : (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef1]

@@ -10,7 +10,7 @@ import TcpProtoSpec.Lookup
 import TcpSerialEquivalence
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -590,11 +590,9 @@ theorem heard_ecn_eq
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64) (h : alive.Conn.heard iR iM eR eM c now = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.agreed = c.incarnation.agreed ∧ c'.reopen = c.reopen := by
-  unfold alive.Conn.heard at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · have h1 := arm_idle_ecn_eq iR iM eR eM _ c' h; exact h1
-  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h => have h1 := arm_idle_ecn_eq iR iM eR eM _ c' h; exact h1
+  | off => exact ⟨rfl, rfl, rfl⟩
 
 theorem note_timestamp_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

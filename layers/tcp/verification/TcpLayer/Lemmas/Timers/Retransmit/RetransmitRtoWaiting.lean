@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -302,9 +303,7 @@ theorem retransmit_rto_waiting {B E : Type}
     rfl
   by_cases off : marked.incarnation.idle = .Off
   · have inactive : alive.Conn.idle_on bR bM eR eM backed = ok false := by
-      unfold alive.Conn.idle_on
-      change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
-      rw [off]
+      exact TcpLayerIdleOn.idle_on_of_off _ _ _ _ off
     refine ⟨backed, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
       rttShort, deadlineValue, Or.inl ⟨off, rfl⟩⟩, sameEstimate⟩
     rw [inactive, bind_ok]
@@ -321,9 +320,7 @@ theorem retransmit_rto_waiting {B E : Type}
         { backed with incarnation.keep_alive_owed := ko }
     have shape := ok_inj (arm.symm.trans arm')
     have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
-      unfold alive.Conn.idle_on
-      change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
-      rw [enabled]
+      exact TcpLayerIdleOn.idle_on_of_on _ _ _ _ enabled
     refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
       rttShort, deadlineValue, Or.inr ⟨enabled, ko, ka, ut, idle, wake, hko, arm, shape⟩⟩,
       by rw [shape]; exact sameEstimate⟩

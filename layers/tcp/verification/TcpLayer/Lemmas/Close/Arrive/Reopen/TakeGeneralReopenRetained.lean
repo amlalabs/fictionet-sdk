@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -614,9 +615,9 @@ theorem slotWf_reopen_new
     exact timeout
   · change c'.incarnation.idle = .Off ↔
       c'.settings.keep_alive_ms = seq.FAR ∧ c'.settings.user_timeout_ms = seq.FAR
-    have idleState : c'.incarnation.idle = reopenIdle row2.settings := hrf.idle
+    have idleState : c'.incarnation.idle = TcpLayerSettleIdle.idleOf row2.settings := hrf.idle
     rw [idleState, hrf.settings]
-    unfold reopenIdle
+    unfold TcpLayerSettleIdle.idleOf
     let a := row2.settings.keep_alive_ms
     let b := row2.settings.user_timeout_ms
     change (if a &&& b = seq.FAR then conn.Idle.Off else conn.Idle.On) =

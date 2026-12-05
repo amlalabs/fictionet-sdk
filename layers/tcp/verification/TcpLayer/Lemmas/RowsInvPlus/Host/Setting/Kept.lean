@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # TcpLayerTopRowsInvPlusHost: SettingRecordsKept and the setting's changed parts -/
 
@@ -157,7 +158,8 @@ theorem settingRecordsKept_start_keeping {B E : Type}
     (hrun : alive.Conn.start_keeping bR bM eR eM c = ok c') :
     SettingRecordsKept c c' ∧ c'.state = c.state ∧ c'.send = c.send ∧
     c'.keep_alive_ms = c.keep_alive_ms := by
-  unfold alive.Conn.start_keeping alive.Conn.idle_on at hrun
+  unfold alive.Conn.start_keeping at hrun
+  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at hrun
   cases h : c.incarnation.idle
   · rw [h] at hrun; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hrun
     split at hrun

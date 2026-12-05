@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -391,15 +391,14 @@ theorem heard_spec {B E : Type}
       (c.incarnation.idle = .Off → c' = { c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } }) ∧
       (c.incarnation.state = .Closed ∨ c.incarnation.state = .Listen →
         c'.incarnation.timers.idle = (match c.incarnation.idle with | .Off => c.incarnation.timers.idle | .On => seq.FAR)) := by
-  unfold alive.Conn.heard alive.Conn.idle_on
   cases hidle : c.incarnation.idle with
   | Off =>
     exact ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
-      by simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact TcpLayerAliveHeardOff.off_branch bR bM eR eM c,
+      TcpLayerHeard.heard_off_eq bR bM eR eM c now hidle,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl)⟩
   | On =>
-    simp only [bind_ok, ↓reduceIte]
+    rw [TcpLayerHeard.heard_on_eq bR bM eR eM c now hidle]
     obtain ⟨ka, ut, idle1, w, harm, -, -, hcl, -, -⟩ := arm_idle_spec bR bM eR eM
       { c with
           incarnation.keep_alive_owed := conn.KeepAlive.No,

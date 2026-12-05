@@ -14,7 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,14 +151,11 @@ theorem heard_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') : Kept c c' := by
-  unfold alive.Conn.heard at h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; kept_rfl
-  · simp only [↓reduceIte] at h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h =>
     refine Kept.trans ?_ (arm_idle_kept iR iM eR eM _ c' h)
     kept_rfl
+  | off => kept_rfl
 
 /-- `arrive.Conn.syn_acked` keeps the fields of `Kept`. -/
 theorem syn_acked_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -233,14 +230,11 @@ theorem heard_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') :
     c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
-  unfold alive.Conn.heard at h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · simp only [↓reduceIte] at h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h =>
     have k := arm_idle_rtt iR iM eR eM _ c' h
     exact k
+  | off => exact ⟨rfl, rfl⟩
 
 /-- `arrive.Conn.agree` keeps the RTT estimator and its configuration. -/
 theorem agree_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))

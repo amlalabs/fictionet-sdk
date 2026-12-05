@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -306,9 +307,9 @@ private theorem reopen_seat_iss_settings (c d : conn.Conn B E) (iss : U32)
 private theorem reopen_settle_idle_settings (c d : conn.Conn B E)
     (h : alive.Conn.settle_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
-  unfold alive.Conn.settle_idle at h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  split at h <;> (obtain rfl := TcpLayerArrive.ok_inj h; exact ⟨rfl, rfl⟩)
+  rw [TcpLayerSettleIdle.settle_idle_eq] at h
+  obtain rfl := TcpLayerArrive.ok_inj h
+  exact ⟨rfl, rfl⟩
 
 private theorem reopen_start_idle_settings (c d : conn.Conn B E)
     (h : alive.Conn.start_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
@@ -624,9 +625,6 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
   refine ⟨edge, rfl, by omega, by omega, by omega, ?_, by omega⟩
   have : edge.val - c.incarnation.recv.next.val ≤ 65535 := by omega
   exact Nat.le_trans this (Nat.le_mul_of_pos_right _ hpow)
-
-def reopenIdle (settings : conn.Settings) : conn.Idle :=
-  if (settings.keep_alive_ms &&& settings.user_timeout_ms) = seq.FAR then .Off else .On
 
 def negotiatedStamp (offer : Bool) (stamps : Option (U32 × U32)) : Option U32 :=
   if offer then stamps.map Prod.fst else none

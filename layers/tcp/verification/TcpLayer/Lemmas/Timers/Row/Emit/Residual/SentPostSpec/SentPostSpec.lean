@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentTextCwr
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1335,7 +1336,7 @@ theorem sent_post_spec {B E : Type}
   -- Step 2: idle_on + idle_sent
   obtain ⟨idle, hidle_on, h⟩ := bind_ok_inv h
   have hidle_iff : idle = (match c.incarnation.idle with | .On => true | .Off => false) := by
-    unfold alive.Conn.idle_on at hidle_on
+    simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at hidle_on
     rw [hs1_idl] at hidle_on
     cases hi : c.incarnation.idle <;> rw [hi] at hidle_on <;> exact (ok_inj hidle_on).symm
   obtain ⟨self2, hs2, h⟩ := bind_ok_inv h

@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Process.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -215,10 +215,9 @@ theorem crossing_keeps_isn_chosen_at {B E : Type}
     arrive_syn_sent_crossing_spec bR bM eR eM c mss ws sackPerm seg bytes shift mssSize
       noAck noRst synSet room positive shiftBound
   have heardClock : heard.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at := by
-    unfold alive.Conn.heard at heardRun
-    obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun
-    split at heardRun
-    · unfold alive.Conn.arm_idle at heardRun
+    cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp heardRun with
+    | on _ heardRun =>
+      unfold alive.Conn.arm_idle at heardRun
       obtain ⟨⟨state, _⟩, stateRun, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun
       have sameState : state = c.incarnation.state := by
         cases stateEq : c.incarnation.state <;> simp only [stateEq] at stateRun <;>
@@ -227,7 +226,7 @@ theorem crossing_keeps_isn_chosen_at {B E : Type}
       simp only [uncurry_apply_pair] at heardRun
       iterate 6 (obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun)
       rw [← TcpLayerArrive.ok_inj heardRun]
-    · rw [TcpLayerAliveHeardOff.off_branch] at heardRun; rw [← TcpLayerArrive.ok_inj heardRun]
+    | off => rfl
   let beforeAgree : conn.Conn B E :=
     { heard with
       incarnation.last_ack_sent := next,

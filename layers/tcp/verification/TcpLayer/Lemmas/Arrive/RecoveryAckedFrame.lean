@@ -9,7 +9,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -693,10 +693,9 @@ theorem heard_frame {B E : Type}
     (h : alive.Conn.heard iR iM eR eM x now = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧ d.incarnation.agreed = x.incarnation.agreed ∧
     d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
-  unfold alive.Conn.heard at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · unfold alive.Conn.arm_idle at h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h =>
+    unfold alive.Conn.arm_idle at h
     obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
     have hseq : s = x.incarnation.state := by
       cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
@@ -704,7 +703,7 @@ theorem heard_frame {B E : Type}
     simp only [uncurry_apply_pair] at h
     iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | off => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem heard_ef {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -712,11 +711,9 @@ theorem heard_ef {B E : Type}
     (x d : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM x now = ok d) :
     d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
-  unfold alive.Conn.heard at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact (arm_idle_ef iR iM eR eM _ _ h :)
-  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h => exact (arm_idle_ef iR iM eR eM _ _ h :)
+  | off => rfl
 
 section keptfin
 

@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -441,11 +441,9 @@ theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
 
 theorem heard_bit (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') : BitKeep c c' := by
-  unfold alive.Conn.heard at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact BitKeep.mid (arm_idle_bit iR iM eR eM _ c' h) rfl id
-  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, id⟩
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h => exact BitKeep.mid (arm_idle_bit iR iM eR eM _ c' h) rfl id
+  | off => exact ⟨rfl, id⟩
 
 theorem note_timestamp_bit (c c' : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') : BitKeep c c' := by

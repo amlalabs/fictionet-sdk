@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Alive.SettleIdle
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -169,10 +170,9 @@ theorem restore_time_wait_refresh_spec {B E : Type}
   · unfold arrive.Conn.restore_time_wait
     simp only [present, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear]
     split <;>
-      simp only [bind_ok, alive.Conn.settle_idle, lift] <;>
+      simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf, lift] <;>
       split <;>
       (rename_i limit idle
-       simp only [bind_ok]
        have settled : ∀ next : conn.Conn B E,
            next = timeWaitRestoreRow row saved →
            conn.Conn.refresh_cold_mask bR bM eR eM next =

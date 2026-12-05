@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,8 +49,7 @@ functions in `arrive.rs`, `conn.rs`, `alive.rs`, and `lib.rs`:
 private theorem idle_on_spec (x : conn.Conn B E) :
     alive.Conn.idle_on iR iM eR eM x =
       ok (match x.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) := by
-  unfold alive.Conn.idle_on
-  cases h : x.incarnation.idle <;> simp [h]
+  rw [TcpLayerIdleOn.idle_on_eq]; rfl
 
 /-! ## `after_ack_spec` -/
 

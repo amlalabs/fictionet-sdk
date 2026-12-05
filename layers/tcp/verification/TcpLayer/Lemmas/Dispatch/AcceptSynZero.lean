@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -271,9 +272,9 @@ private theorem start_sending_path_and_offer (x d : conn.Conn B E)
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
   unfold alive.Conn.start_idle at startRun
   rw [arm_idle_cold iR iM eR eM _ _ startRun]
-  unfold alive.Conn.settle_idle at settleRun
-  simp only [lift, bind_ok] at settleRun
-  split at settleRun <;> rw [← ok_inj settleRun] <;> simp [conn.Conn.send_cold, conn.SendCold.EMPTY]
+  rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
+  rw [← ok_inj settleRun]
+  simp [conn.Conn.send_cold, conn.SendCold.EMPTY]
 
 /-- `seat_iss` leaves the Timestamps setting. -/
 private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
@@ -309,10 +310,10 @@ private theorem start_sending_offer (x d : conn.Conn B E)
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
   unfold alive.Conn.start_idle at startRun
   rw [arm_idle_offer iR iM eR eM _ _ startRun]
-  unfold alive.Conn.settle_idle at settleRun
-  simp only [lift, bind_ok] at settleRun
+  rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
   have unchanged := seat_iss_offer iR iM eR eM _ _ _ hs1
-  split at settleRun <;> (rw [← ok_inj settleRun]; exact unchanged)
+  rw [← ok_inj settleRun]
+  exact unchanged
 
 /-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
 twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS

@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ChallengeArrivalOkOfWindow
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -355,12 +355,10 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
           tm.idle.val = min (keepAliveVal c1).val (userTimeoutVal c1).val ∧
           tm.wake.val = min c.incarnation.timers.retransmit.val
             (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val tm.idle.val)))) := by
-  unfold alive.Conn.heard alive.Conn.idle_on
   cases hi : c.incarnation.idle with
   | Off =>
-    refine ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
-      by simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact TcpLayerAliveHeardOff.off_branch iR iM eR eM c,
-      fun _ => rfl, fun h => by cases h⟩
+    exact ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
+      TcpLayerHeard.heard_off_eq iR iM eR eM c now hi, fun _ => rfl, fun h => by cases h⟩
   | On =>
     let c1 : conn.Conn B E := { c with
       incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -370,17 +368,8 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
     obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c1
     refine ⟨_, ?_, (fun h => by cases h), fun _ =>
       ⟨{ c1.incarnation.timers with idle := idl, wake := w }, rfl, rfl, rfl, rfl, rfl, hidlv, hwv⟩⟩
-    have hc1_idle :
-        ({ c with
-          incarnation.idle := conn.Idle.On,
-          incarnation.keep_alive_owed := conn.KeepAlive.No,
-          incarnation.probes_unanswered := 0#u8,
-          incarnation.last_heard := now,
-          incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = c1 := by
-      dsimp only [c1]; rw [hi]
-    simp only [hi, bind_ok, ↓reduceIte]
-    rw [hc1_idle, harm]
-    simp only [c1, hi]
+    rw [TcpLayerHeard.heard_on_eq iR iM eR eM c now hi]
+    exact harm
 
 /-- Before SYN acknowledgment, only the inactive probe clock and cold mask are updated. -/
 theorem zwp_acked_before_syn_ack (c : conn.Conn B E)

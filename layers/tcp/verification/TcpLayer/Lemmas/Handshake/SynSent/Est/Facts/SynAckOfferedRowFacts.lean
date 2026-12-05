@@ -26,7 +26,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -225,12 +226,10 @@ theorem heard_shape {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (now : U64) (r : conn.Conn B E)
     (h : alive.Conn.heard bR bM eR eM x now = ok r) : HeardShape bR bM eR eM x now r := by
-  unfold alive.Conn.heard alive.Conn.idle_on at h
   unfold HeardShape
-  cases hi : x.incarnation.idle <;> rw [hi] at h <;>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  · rw [TcpLayerAliveHeardOff.off_branch] at h; exact (ok_inj h).symm
-  · exact h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on idleOn arm => rw [TcpLayerIdleOn.on_of_idle_on _ _ _ _ idleOn]; exact arm
+  | off idleOn => rw [TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn]
 
 /-- `heard` keeps our Timestamps offer (it touches only the idle bookkeeping). -/
 theorem heard_offer {B E : Type}
@@ -383,7 +382,7 @@ theorem syn_acked_shape {B E : Type}
   obtain rfl := ok_inj hs3
   refine ⟨t, rtt', minRtt, kact, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
     hwv, ?_⟩
-  unfold alive.Conn.idle_on at h
+  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at h
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h <;> dsimp only
   · rw [hi]; exact (ok_inj h).symm

@@ -4,6 +4,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 
@@ -360,7 +361,7 @@ theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
   simp only [hlt, ↓reduceIte, hrow, bind_ok]
   unfold nearB
   rcases hs : row.incarnation.state <;> rcases hf : row.incarnation.send.fin <;> rcases hi : row.incarnation.idle <;>
-    simp [alive.Conn.idle_on, hat1]
+    simp [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn, hat1]
 
 theorem near_max_loop_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

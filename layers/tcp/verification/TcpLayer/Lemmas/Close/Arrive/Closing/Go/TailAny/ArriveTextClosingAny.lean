@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -257,10 +257,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
   have heard_off : c2.idle = .Off → c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
     intro hoff
     have h := hc3
-    unfold alive.Conn.heard at h
-    rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
-    simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h
+    rw [TcpLayerHeard.heard_off_eq _ _ _ _ _ _ hoff] at h
     exact (TcpLayerArrive.ok_inj h).symm
   obtain ⟨ka3, pu3, lh3, kf3, lk3, tm3, kat3, uat3, hc3e⟩ : ∃ ka3 pu3 lh3 kf3 lk3 tm3 kat3 uat3,
       c3 = { c2 with

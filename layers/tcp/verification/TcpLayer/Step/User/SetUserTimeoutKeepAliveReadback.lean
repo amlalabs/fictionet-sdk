@@ -5,6 +5,8 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,9 +144,9 @@ theorem set_keep_alive_off_readback {row final : conn.Conn B E}
   obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
   obtain ⟨hms, hcount, howed⟩ := arm_idle_keep_alive_fields h
   rw [hms, hcount, howed]
-  unfold alive.Conn.settle_idle at settledRun
-  simp only [lift, bind_ok] at settledRun
-  split at settledRun <;> (rw [← Result.ok_injective settledRun]; exact ⟨rfl, rfl, rfl⟩)
+  rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
+  rw [← Result.ok_injective settledRun]
+  exact ⟨rfl, rfl, rfl⟩
 
 #print axioms set_keep_alive_off_readback
 
@@ -157,7 +159,8 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
   obtain ⟨prepared, keep, h⟩ := bind_ok_inv h
   have before : prepared.keep_alive_ms = row.keep_alive_ms ∧
       prepared.probes_unanswered.val ≤ row.probes_unanswered.val := by
-    unfold alive.Conn.start_keeping alive.Conn.idle_on at keep
+    unfold alive.Conn.start_keeping at keep
+    simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at keep
     cases idle : row.incarnation.idle with
     | Off =>
       simp only [idle, bind_ok, Bool.false_eq_true, ↓reduceIte] at keep
@@ -180,11 +183,9 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
   obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
   obtain ⟨hms, hcount, _⟩ := arm_idle_keep_alive_fields h
   rw [hms, hcount]
-  unfold alive.Conn.settle_idle at settledRun
-  simp only [lift, bind_ok] at settledRun
-  split at settledRun <;>
-    (rw [← Result.ok_injective settledRun]
-     exact ⟨before.1, hprobes.le.trans before.2⟩)
+  rw [TcpLayerSettleIdle.settle_idle_eq] at settledRun
+  rw [← Result.ok_injective settledRun]
+  exact ⟨before.1, hprobes.le.trans before.2⟩
 
 #print axioms set_user_timeout_keep_alive_readback
 

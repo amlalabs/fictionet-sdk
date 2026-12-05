@@ -32,7 +32,8 @@ import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Frame
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -346,16 +347,11 @@ theorem RowTwFacts.of_heard {B E : Type}
       (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
     (h : alive.Conn.heard bR bM eR eM c now = ok c') :
     RowTwFacts c' ∧ c'.probes_unanswered = 0#u8 := by
-  unfold alive.Conn.heard alive.Conn.idle_on at h
-  cases hidle : c.incarnation.idle with
-  | Off =>
-    simp only [hidle, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h
-    obtain rfl := ok_inj h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | off idleOn =>
     exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state,
-      facts.saved_tw⟩, facts.idle_off_probes_of_iff four idle_iff hidle⟩
-  | On =>
-    simp only [hidle, bind_ok, ↓reduceIte] at h
+      facts.saved_tw⟩, facts.idle_off_probes_of_iff four idle_iff (TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn)⟩
+  | on _ h =>
     obtain ⟨_, _, _, _, harm, _⟩ := arm_idle_spec bR bM eR eM _
     rw [harm] at h
     obtain rfl := ok_inj h

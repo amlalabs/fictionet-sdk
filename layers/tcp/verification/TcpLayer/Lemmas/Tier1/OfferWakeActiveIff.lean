@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,13 +442,11 @@ theorem restore_time_wait_fields {B E : Type}
     simp only [arrive.Conn.restore_time_wait, selected, ring.Ring.clear, assemble.Runs.clear,
       lift, bind_ok] at h
     split at h <;>
-      (simp only [bind_ok, alive.Conn.settle_idle, lift] at h
-       split at h <;>
-         (simp only [bind_ok] at h
-          obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-          rw [hmask, bind_ok] at h
-          rw [← ok_inj h]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩))
+      (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h
+       obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
+       rw [hmask, bind_ok] at h
+       rw [← ok_inj h]
+       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
 
 private theorem close_row_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1999,14 +1998,12 @@ theorem restore_time_wait_reset_rfc {B E : Type}
   · simp only [arrive.Conn.restore_time_wait, selected,
       ring.Ring.clear, assemble.Runs.clear, lift, bind_ok] at h_rst
     split at h_rst <;>
-      (simp only [bind_ok, alive.Conn.settle_idle, lift] at h_rst
-       split at h_rst <;>
-         (simp only [bind_ok] at h_rst
-          obtain ⟨cold, hcold⟩ := refresh_cold_mask_eq iR iM eR eM _
-          rw [hcold, bind_ok] at h_rst
-          have out := ok_inj h_rst
-          subst c_rst
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩))
+      (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h_rst
+       obtain ⟨cold, hcold⟩ := refresh_cold_mask_eq iR iM eR eM _
+       rw [hcold, bind_ok] at h_rst
+       have out := ok_inj h_rst
+       subst c_rst
+       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   · intro state reopened
     unfold arrive.Conn.reset at h_res
     rw [show c.incarnation.state = .SynReceived from state] at h_res

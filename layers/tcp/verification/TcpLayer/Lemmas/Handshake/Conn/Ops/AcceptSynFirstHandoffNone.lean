@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,9 +208,7 @@ theorem settle_idle_spec {B E : Type}
     alive.Conn.settle_idle bR bM eR eM c = ok { c with
       incarnation.idle := if (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR
         then .Off else .On } := by
-  unfold alive.Conn.settle_idle
-  simp only [lift, bind_ok]
-  split <;> rename_i h <;> simp only [h, ↓reduceIte]
+  rw [TcpLayerSettleIdle.settle_idle_eq]; rfl
 
 theorem window_offered_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

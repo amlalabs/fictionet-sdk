@@ -19,6 +19,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.SettleIdle
 
 /-! # TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps -/
 
@@ -133,7 +135,8 @@ theorem start_keeping_wf {B E : Type}
         c'.keep_alive_from.val ≤ c'.now.val ∧ c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val) ∧
       c'.settings = c.settings ∧ c'.send_cold = c.send_cold ∧
       (KaOwedDue c → KaOwedDue c') := by
-  unfold alive.Conn.start_keeping alive.Conn.idle_on
+  unfold alive.Conn.start_keeping
+  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn]
   cases hid : c.incarnation.idle with
   | On =>
     simp only [hid, bind_ok, ↓reduceIte]
@@ -194,8 +197,7 @@ theorem settle_idle_wf {B E : Type}
       apply congrArg BitVec.toNat
       rw [UScalar.bv_and]
       exact BitVec.and_self
-  unfold alive.Conn.settle_idle
-  simp only [lift, bind_ok]
+  simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
   by_cases h : (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR
   · exact ⟨.Off, by simp only [h, ↓reduceIte], by simp [hand_far.mp h]⟩
   · refine ⟨.On, by simp only [h, ↓reduceIte], ?_⟩

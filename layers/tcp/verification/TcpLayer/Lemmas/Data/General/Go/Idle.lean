@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 import TcpLayer.Lemmas.Handshake.StatusSet.ArmIdle
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.Heard
 
 /-! # TcpLayerTopDataGeneralGo: IdleView and IdleClauses -/
 
@@ -134,9 +135,7 @@ theorem heard_on_clauses {c2 c3 : conn.Conn B E}
         keep_alive_from := c2.now, last_keep_alive := seq.FAR } }
   have hheard : alive.Conn.heard iR iM eR eM c2 c2.now =
       alive.Conn.arm_idle iR iM eR eM heardRow := by
-    unfold alive.Conn.heard
-    rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok]
-    simp only [hon, ↓reduceIte, heardRow]
+    exact TcpLayerHeard.heard_on_eq _ _ _ _ _ _ hon
   rw [hheard] at hrun
   obtain ⟨ka, ut, idle1, w, harm, hmin, -, -, -, -, hka, hut, hutv, hidle⟩ :=
     TcpLayerTopHandshakeStatusSet.arm_idle_full_spec iR iM eR eM heardRow

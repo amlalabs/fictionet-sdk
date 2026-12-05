@@ -17,7 +17,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -211,13 +211,9 @@ theorem heard_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  unfold alive.Conn.heard at h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    simpa using arm_idle_preserves iR iM eR eM _ c' h
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h => simpa using arm_idle_preserves iR iM eR eM _ c' h
+  | off => exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (sg : arrive.Seg)

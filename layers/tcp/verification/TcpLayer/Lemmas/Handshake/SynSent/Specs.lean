@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -307,7 +308,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
     h2_rc, h2_rtt, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm, h2_txb, h2_txm,
     h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, h2_rlt, h2_tw, h2_iw, h2_count, h2_min⟩ := hstep2
   rw [hc2, bind_ok]
-  unfold alive.Conn.idle_on
+  simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn]
   cases c2.incarnation.idle with
   | Off =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]

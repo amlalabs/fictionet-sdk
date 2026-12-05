@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row -/
 
@@ -663,9 +664,7 @@ theorem accept_ack_stage_core
           tm6.idle.val = min (keepAliveVal self5).val (userTimeoutVal self5).val) := by
       have hion : alive.Conn.idle_on iR iM eR eM self5 =
           ok (match self5.idle with | .Off => false | .On => true) := by
-        unfold alive.Conn.idle_on
-        simp only [conn.Conn.idle]
-        cases self5.incarnation.idle <;> rfl
+        rw [TcpLayerIdleOn.idle_on_eq]; rfl
       cases hb : (match self5.idle with | .Off => false | .On => true) with
       | false =>
         rw [hb] at hion

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -652,8 +653,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           tm.retransmit.val := by
         rw [← sameRto]; exact atLe
       have hidle : ∃ b : Bool, alive.Conn.idle_on iR iM eR eM { base with incarnation.timers := tm } = ok b := by
-        unfold alive.Conn.idle_on
-        cases self1.incarnation.idle <;> exact ⟨_, rfl⟩
+        exact ⟨_, TcpLayerIdleOn.idle_on_eq _ _ _ _ _⟩
       obtain ⟨b, hb⟩ := hidle
       dsimp only [base] at hrto hs2_ok hb
       cases b with
@@ -662,7 +662,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           tm, base.incarnation.retrans, self1.incarnation.outstanding_since,
           (by simp only [tailCold, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
             Or.inr rfl, Or.inl rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe),
-            fun _ => ⟨rfl, rfl, rfl, fun hon => by unfold alive.Conn.idle_on at hb; simp [partialAck, hon] at hb⟩,
+            fun _ => ⟨rfl, rfl, rfl, fun hon => by rw [TcpLayerIdleOn.idle_on_eq] at hb; simp [TcpLayerIdleOn.idleOn, partialAck, hon] at hb⟩,
             fun full _ => (hge (by rw [full])).elim⟩⟩
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]

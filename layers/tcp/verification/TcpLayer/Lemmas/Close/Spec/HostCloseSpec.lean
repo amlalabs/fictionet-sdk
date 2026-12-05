@@ -10,6 +10,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,7 +186,7 @@ theorem close_spec (c : conn.Conn B E) :
           fun _ h => (nomatch h),
           fun _ h => (by rcases h with h | h <;> cases h),
           fun _ _ => ⟨rfl, fun _ => by simp [hi], fun h => (nomatch h)⟩⟩
-        simp [hf, hs, hi, alive.Conn.idle_on, closeIwMask, unsentNat]
+        simp [hf, hs, hi, TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn, closeIwMask, unsentNat]
         rfl
       | On =>
         set c0 : conn.Conn B E :=
@@ -215,7 +216,7 @@ theorem close_spec (c : conn.Conn B E) :
           fun _ h => (nomatch h),
           fun _ h => (by rcases h with h | h <;> cases h),
           fun _ _ => ⟨rfl, fun h => (nomatch h), fun _ => ⟨w, hwv, by simp [hi]⟩⟩⟩
-        simp only [hf, hs, bind_ok, alive.Conn.idle_on, hi, ↓reduceIte, c0] at harm ⊢
+        simp only [hf, hs, bind_ok, TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn, hi, ↓reduceIte, c0] at harm ⊢
         simp [harm, closeIwMask, unsentNat]
         rfl
     | SynSent =>

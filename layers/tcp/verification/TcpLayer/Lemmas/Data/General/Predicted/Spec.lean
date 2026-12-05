@@ -17,7 +17,8 @@ import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Alive.IdleOn
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -112,9 +113,7 @@ theorem idle_on_off {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (h : x.idle = .Off) :
     alive.Conn.idle_on iR iM eR eM x = ok false := by
-  unfold alive.Conn.idle_on
-  have h' : x.incarnation.idle = .Off := h
-  rw [h']
+  exact TcpLayerIdleOn.idle_on_of_off _ _ _ _ h
 
 /-- With the idle probe off and no keep-alive outstanding, hearing from the
 peer changes nothing. -/
@@ -124,7 +123,7 @@ theorem heard_off {B E : Type}
     (x : conn.Conn B E) (now : U64) (h : x.idle = .Off)
     (hk : x.incarnation.last_keep_alive = seq.FAR) :
     alive.Conn.heard iR iM eR eM x now = ok x :=
-  TcpLayerAliveHeardOff.heard_off_far iR iM eR eM x now h hk
+  TcpLayerHeard.heard_off_far iR iM eR eM x now h hk
 
 theorem send_fin_eta {B E : Type} (x : conn.Conn B E) (f : conn.Fin) (h : x.send.fin = f) :
     ({ x with incarnation := { x.incarnation with send := { x.incarnation.send with fin := f } } } :

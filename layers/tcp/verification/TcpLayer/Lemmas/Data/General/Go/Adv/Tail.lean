@@ -46,7 +46,7 @@ import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Alive.HeardOff
+import TcpLayer.Effect.Alive.Heard
 
 /-! # The receive tail after the ACK check, whatever SEG.ACK (`TcpLayerTopDataGeneralGoAdvTail`)
 
@@ -439,10 +439,7 @@ theorem go_tail_keep {B E : Type}
     rw [e6agreed, h54.2.2.1, h43.2.2.1, g_agreed]
   · have hc32 : c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
       have h := hc3
-      unfold alive.Conn.heard at h
-      rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
-      simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
-      rw [TcpLayerAliveHeardOff.off_branch] at h
+      rw [TcpLayerHeard.heard_off_eq _ _ _ _ _ _ hoff] at h
       exact (TcpLayerArrive.ok_inj h).symm
     rw [hc32] at v
     exact ⟨v.idle_timer, v.keep_alive_at, v.user_timeout_at, v.keep_alive_owed,

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -565,7 +566,7 @@ theorem sent_total_and_core {B E : Type}
   rw [hs1, bind_ok]; simp only [uncurry_apply_pair, lift, bind_ok]
   -- Step 2: `idle_on` + `idle_sent`
   have hidle_ex : ∃ idle : Bool, alive.Conn.idle_on bR bM eR eM self1 = ok idle := by
-    unfold alive.Conn.idle_on; cases self1.incarnation.idle <;> exact ⟨_, rfl⟩
+    exact ⟨_, TcpLayerIdleOn.idle_on_eq _ _ _ _ _⟩
   obtain ⟨idle, hidle_on⟩ := hidle_ex
   rw [hidle_on, bind_ok]
   have hs2_ex : ∃ self2 : conn.Conn B E,

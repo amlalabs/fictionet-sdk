@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.RowUnsent.Sent.SentStep3Total
 import TcpLayer.Lemmas.Timers.RowUnsent.Sent.SentStep6ColdTotal
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,8 +53,7 @@ private theorem idle_on_total {B E : Type}
     (row : conn.Conn B E) :
     alive.Conn.idle_on bR bM eR eM row =
       ok (match row.incarnation.idle with | .Off => false | .On => true) := by
-  unfold alive.Conn.idle_on
-  cases row.incarnation.idle <;> rfl
+  rw [TcpLayerIdleOn.idle_on_eq]; rfl
 
 variable {M Bf Rn Rw Ow : Type}
 

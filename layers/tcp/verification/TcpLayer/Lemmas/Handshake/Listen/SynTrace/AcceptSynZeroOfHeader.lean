@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.SettleIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,9 +114,7 @@ theorem start_sending_listen_readback {B E : Type}
       alive.Conn.settle_idle bR bM eR eM row =
         ok { row with incarnation.idle :=
           if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
-    unfold alive.Conn.settle_idle
-    simp only [lift, bind_ok]
-    split <;> rename_i h <;> simp only [h, ↓reduceIte]
+    rw [TcpLayerSettleIdle.settle_idle_eq]; rfl
   rw [settle, bind_ok] at hs1
   unfold alive.Conn.start_idle at hs1
   obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
