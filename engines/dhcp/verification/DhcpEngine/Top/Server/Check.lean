@@ -25,6 +25,13 @@ import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Request.JoinedBytes
 import DhcpEngine.Effect.Server.Budget.ControlBytes
+import DhcpEngine.Effect.Server.Budget.ExplicitLongest
+import DhcpEngine.Effect.Server.Budget.ClientsLongest
+import DhcpEngine.Effect.Server.Budget.ClassesLongest
+import DhcpEngine.Effect.Server.Budget.SubnetsLongest
+import DhcpEngine.Effect.Server.Budget.DefaultLongest
+import DhcpEngine.Effect.Server.Budget.CodeCost
+import DhcpEngine.Effect.Server.Budget.SizesFit
 import DhcpEngine.Effect.Server.Table.BindingsSound
 import DhcpEngine.Effect.Server.Table.BindingSound
 import DhcpEngine.Effect.Server.Table.StoredSound
@@ -258,45 +265,39 @@ theorem cost_zero (c : server.config.Config) (he : c.explicit.val = [])
     (hcl : c.clients.val = []) (hcs : c.classes.val = []) (hsn : c.subnets.val = [])
     (hr : c.recognized = Array.repeat 4#usize 0#u64) (code : U8) :
     server.budget.code_cost c code = ok 0#usize := by
-  simp only [server.budget.code_cost, server.budget.explicit_longest,
-    server.budget.clients_longest, server.budget.classes_longest,
-    server.budget.subnets_longest, server.budget.default_longest]
-  rw [server.budget.explicit_longest_loop, server.budget.clients_longest_loop,
-    server.budget.classes_longest_loop, server.budget.subnets_longest_loop]
-  simp [len_nil _ he, len_nil _ hcl, len_nil _ hcs, len_nil _ hsn, DhcpServerBudget.longer_spec, hr,
-    codes_none]
+  obtain ⟨e, he', hev⟩ := DhcpServerBudget.explicit_longest_eq c code (by simp [he])
+  obtain ⟨cl, hcl', hclv⟩ := DhcpServerBudget.clients_longest_eq c code (by simp [hcl])
+  obtain ⟨cs, hcs', hcsv⟩ := DhcpServerBudget.classes_longest_eq c code (by simp [hcs])
+  obtain ⟨sn, hsn', hsnv⟩ := DhcpServerBudget.subnets_longest_eq c code (by simp [hsn])
+  have hd : server.budget.default_longest c code = ok 0#usize :=
+    (DhcpServerBudget.default_longest_effect c code _).2 (.unrecognized (by rw [hr, codes_none]))
+  rw [he, DhcpServerBudget.longestOf] at hev
+  rw [hcl, DhcpServerBudget.longestOf] at hclv
+  rw [hcs, DhcpServerBudget.longestOf] at hcsv
+  rw [hsn, DhcpServerBudget.longestOf] at hsnv
+  simp only [List.foldl_nil] at hev hclv hcsv hsnv
+  obtain ⟨x, hx, hxv⟩ := DhcpServerBudget.code_cost_eq c code e cl cs sn 0#usize he' hcl' hcs' hsn'
+    hd (by omega) (by omega) (by omega) (by omega) (by simp)
+  rw [hx]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [hxv, hev, hclv, hcsv, hsnv]
+  simp [DhcpServerBudget.costFrom]
 
-theorem cost_cfg (code : U8) : server.budget.code_cost cfgR code = ok 0#usize :=
+theorem cost_cfg (code : U8) : server.budget.code_cost cfg code = ok 0#usize :=
   cost_zero _ (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) rfl code
 
-theorem sizes_loop (n : Nat) : ∀ code total : Usize, 255 - code.val = n → code.val ≤ 255 →
-    server.budget.sizes_fit_loop cfg.pools cfg.values cfg.explicit cfg.clients cfg.classes
-      cfg.subnets cfg.recognized cfg.host cfg.default_lease cfg.maximum_lease cfg.lease_requests
-      cfg.offer_hold_ms cfg.decline_probation_s cfg.unicast cfg.boot_server cfg.server_name
-      cfg.boot_file cfg.client_id_bytes_max cfg.vendor_items total code = ok total := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  induction n with
-  | zero =>
-    intro code total hn hle
-    rw [server.budget.sizes_fit_loop]
-    have hlt : ¬ (code < 255#usize) := by change ¬ (code.val < (255#usize).val); simp; omega
-    simp only [hlt, ↓reduceIte]
-  | succ n ih =>
-    intro code total hn hle
-    rw [server.budget.sizes_fit_loop]
-    have hlt : code < 255#usize := by change code.val < (255#usize).val; simp; omega
-    simp only [hlt, ↓reduceIte, lift, bind_ok]
-    rw [cost_cfg, bind_ok, usize_add total 0#usize total (by simp), bind_ok]
-    obtain ⟨c1, hc1, hc1v⟩ := okOf (Usize.add_spec (x := code) (y := 1#usize) (by simp; omega))
-    rw [hc1, bind_ok]
-    exact ih c1 total (by simp at hc1v; omega) (by simp at hc1v; omega)
-
 theorem sizes_ok : server.budget.sizes_fit cfg = ok true := by
-  unfold server.budget.sizes_fit
-  rw [DhcpServerEffect.control_bytes, bind_ok, usize_add 273#usize 2#usize 275#usize rfl, bind_ok,
-    usize_add 275#usize cfg.client_id_bytes_max 339#usize (by simp [cfg]), bind_ok,
-    sizes_loop _ 1#usize 339#usize rfl (by simp)]
-  simp +decide [DhcpServerEffect.REPLY_BYTES_MAX_eq]
+  rw [DhcpServerBudget.sizes_fit_eq cfg (fun _ => 0) (fun code => ⟨_, cost_cfg code, rfl⟩)
+    (fun _ _ => by omega) (by simp [cfg])]
+  have hz : ∀ l : List Nat, (l.map (fun _ => (0 : Nat))).sum = 0 := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]
+  have h0 : DhcpServerBudget.sumFrom (fun _ => 0) 1 = 0 := hz _
+  rw [h0]
+  simp [cfg]
 
 theorem broadcasts_ok :
     server.budget.configured_broadcasts_legal cfg = ok true ∧

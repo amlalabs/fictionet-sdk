@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Lemmas.Server.HostReq
+import DhcpEngine.Effect.Server.Budget.CountAll
 
 /-! # What `budget`'s broadcast checks establish (`engines/dhcp/src/server/budget.rs`)
 
@@ -25,162 +26,6 @@ def allSpans (c : server.config.Config) (code : U8) : List server.config.Span :=
   ((c.clients.val.filter (fun r => r.code == code)).map (·.value) ++
   ((c.classes.val.filter (fun r => r.code == code)).map (·.value) ++
   (c.subnets.val.filter (fun r => r.code == code)).map (·.value)))
-
-theorem count_explicit_spec (s : Slice server.config.Param) (code : U8) :
-    ∀ n (i acc : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      acc.val + (s.val.length - i.val) ≤ Usize.max →
-      ∃ x, server.budget.count_explicit_loop s code acc i = ok x ∧
-        x.val = acc.val + ((s.val.drop i.val).filter (fun r => r.code == code)).length := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  intro n
-  induction n with
-  | zero =>
-    intro i acc hn hle hacc
-    rw [server.budget.count_explicit_loop]
-    simp only [not_lt_len i s (by omega), ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega)]
-    exact ⟨acc, rfl, by simp⟩
-  | succ n ih =>
-    intro i acc hn hle hacc
-    have hi : i.val < s.val.length := by omega
-    rw [server.budget.count_explicit_loop]
-    simp only [lt_len i s hi, ↓reduceIte, DhcpEncode.slice_idx s i hi, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
-    rw [List.drop_eq_getElem_cons hi, List.filter_cons]
-    by_cases hc : s.val[i.val].code = code
-    · obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (Usize.add_spec (x := acc) (y := 1#usize)
-        (by simp; omega))
-      have ha1' : a1.val = acc.val + 1 := by rw [ha1v]; simp
-      simp only [hc, ↓reduceIte, ha1, bind_ok, beq_self_eq_true, List.length_cons]
-      rw [hi2, bind_ok]
-      have hlen : ((s.val.drop (i.val + 1)).filter (fun r => r.code == code)).length ≤
-          s.val.length - (i.val + 1) := by
-        exact le_trans (List.length_filter_le _ _) (by simp)
-      obtain ⟨x, hx, hxv⟩ := ih i2 a1 (by omega) (by omega) (by omega)
-      refine ⟨x, hx, ?_⟩
-      rw [hxv, ha1', hi2v]; omega
-    · have hf : (s.val[i.val].code == code) = false := by simpa using hc
-      simp only [hc, ↓reduceIte, bind_ok, hf, Bool.false_eq_true]
-      rw [hi2, bind_ok]
-      obtain ⟨x, hx, hxv⟩ := ih i2 acc (by omega) (by omega) (by omega)
-      exact ⟨x, hx, by rw [hxv, hi2v]⟩
-
-theorem count_clients_spec (s : Slice server.config.ClientParam) (code : U8) :
-    ∀ n (i acc : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      acc.val + (s.val.length - i.val) ≤ Usize.max →
-      ∃ x, server.budget.count_clients_loop s code acc i = ok x ∧
-        x.val = acc.val + ((s.val.drop i.val).filter (fun r => r.code == code)).length := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  intro n
-  induction n with
-  | zero =>
-    intro i acc hn hle hacc
-    rw [server.budget.count_clients_loop]
-    simp only [not_lt_len i s (by omega), ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega)]
-    exact ⟨acc, rfl, by simp⟩
-  | succ n ih =>
-    intro i acc hn hle hacc
-    have hi : i.val < s.val.length := by omega
-    rw [server.budget.count_clients_loop]
-    simp only [lt_len i s hi, ↓reduceIte, DhcpEncode.slice_idx s i hi, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
-    rw [List.drop_eq_getElem_cons hi, List.filter_cons]
-    by_cases hc : s.val[i.val].code = code
-    · obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (Usize.add_spec (x := acc) (y := 1#usize)
-        (by simp; omega))
-      have ha1' : a1.val = acc.val + 1 := by rw [ha1v]; simp
-      simp only [hc, ↓reduceIte, ha1, bind_ok, beq_self_eq_true, List.length_cons]
-      rw [hi2, bind_ok]
-      have hlen : ((s.val.drop (i.val + 1)).filter (fun r => r.code == code)).length ≤
-          s.val.length - (i.val + 1) := by
-        exact le_trans (List.length_filter_le _ _) (by simp)
-      obtain ⟨x, hx, hxv⟩ := ih i2 a1 (by omega) (by omega) (by omega)
-      refine ⟨x, hx, ?_⟩
-      rw [hxv, ha1', hi2v]; omega
-    · have hf : (s.val[i.val].code == code) = false := by simpa using hc
-      simp only [hc, ↓reduceIte, bind_ok, hf, Bool.false_eq_true]
-      rw [hi2, bind_ok]
-      obtain ⟨x, hx, hxv⟩ := ih i2 acc (by omega) (by omega) (by omega)
-      exact ⟨x, hx, by rw [hxv, hi2v]⟩
-
-theorem count_classes_spec (s : Slice server.config.ClassParam) (code : U8) :
-    ∀ n (i acc : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      acc.val + (s.val.length - i.val) ≤ Usize.max →
-      ∃ x, server.budget.count_classes_loop s code acc i = ok x ∧
-        x.val = acc.val + ((s.val.drop i.val).filter (fun r => r.code == code)).length := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  intro n
-  induction n with
-  | zero =>
-    intro i acc hn hle hacc
-    rw [server.budget.count_classes_loop]
-    simp only [not_lt_len i s (by omega), ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega)]
-    exact ⟨acc, rfl, by simp⟩
-  | succ n ih =>
-    intro i acc hn hle hacc
-    have hi : i.val < s.val.length := by omega
-    rw [server.budget.count_classes_loop]
-    simp only [lt_len i s hi, ↓reduceIte, DhcpEncode.slice_idx s i hi, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
-    rw [List.drop_eq_getElem_cons hi, List.filter_cons]
-    by_cases hc : s.val[i.val].code = code
-    · obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (Usize.add_spec (x := acc) (y := 1#usize)
-        (by simp; omega))
-      have ha1' : a1.val = acc.val + 1 := by rw [ha1v]; simp
-      simp only [hc, ↓reduceIte, ha1, bind_ok, beq_self_eq_true, List.length_cons]
-      rw [hi2, bind_ok]
-      have hlen : ((s.val.drop (i.val + 1)).filter (fun r => r.code == code)).length ≤
-          s.val.length - (i.val + 1) := by
-        exact le_trans (List.length_filter_le _ _) (by simp)
-      obtain ⟨x, hx, hxv⟩ := ih i2 a1 (by omega) (by omega) (by omega)
-      refine ⟨x, hx, ?_⟩
-      rw [hxv, ha1', hi2v]; omega
-    · have hf : (s.val[i.val].code == code) = false := by simpa using hc
-      simp only [hc, ↓reduceIte, bind_ok, hf, Bool.false_eq_true]
-      rw [hi2, bind_ok]
-      obtain ⟨x, hx, hxv⟩ := ih i2 acc (by omega) (by omega) (by omega)
-      exact ⟨x, hx, by rw [hxv, hi2v]⟩
-
-theorem count_subnets_spec (s : Slice server.config.SubnetParam) (code : U8) :
-    ∀ n (i acc : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      acc.val + (s.val.length - i.val) ≤ Usize.max →
-      ∃ x, server.budget.count_subnets_loop s code acc i = ok x ∧
-        x.val = acc.val + ((s.val.drop i.val).filter (fun r => r.code == code)).length := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  intro n
-  induction n with
-  | zero =>
-    intro i acc hn hle hacc
-    rw [server.budget.count_subnets_loop]
-    simp only [not_lt_len i s (by omega), ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega)]
-    exact ⟨acc, rfl, by simp⟩
-  | succ n ih =>
-    intro i acc hn hle hacc
-    have hi : i.val < s.val.length := by omega
-    rw [server.budget.count_subnets_loop]
-    simp only [lt_len i s hi, ↓reduceIte, DhcpEncode.slice_idx s i hi, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
-    rw [List.drop_eq_getElem_cons hi, List.filter_cons]
-    by_cases hc : s.val[i.val].code = code
-    · obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (Usize.add_spec (x := acc) (y := 1#usize)
-        (by simp; omega))
-      have ha1' : a1.val = acc.val + 1 := by rw [ha1v]; simp
-      simp only [hc, ↓reduceIte, ha1, bind_ok, beq_self_eq_true, List.length_cons]
-      rw [hi2, bind_ok]
-      have hlen : ((s.val.drop (i.val + 1)).filter (fun r => r.code == code)).length ≤
-          s.val.length - (i.val + 1) := by
-        exact le_trans (List.length_filter_le _ _) (by simp)
-      obtain ⟨x, hx, hxv⟩ := ih i2 a1 (by omega) (by omega) (by omega)
-      refine ⟨x, hx, ?_⟩
-      rw [hxv, ha1', hi2v]; omega
-    · have hf : (s.val[i.val].code == code) = false := by simpa using hc
-      simp only [hc, ↓reduceIte, bind_ok, hf, Bool.false_eq_true]
-      rw [hi2, bind_ok]
-      obtain ⟨x, hx, hxv⟩ := ih i2 acc (by omega) (by omega) (by omega)
-      exact ⟨x, hx, by rw [hxv, hi2v]⟩
 
 theorem nth_explicit_spec (c : server.config.Config) (code : U8) :
     ∀ n (k j : Usize), c.explicit.val.length - j.val = n → j.val ≤ c.explicit.val.length →
@@ -545,29 +390,9 @@ theorem nth_span_spec (c : server.config.Config) (code : U8) (i : Usize)
 /-- `count_all`: the number of configured values of a code. -/
 theorem count_all_spec (c : server.config.Config) (code : U8) (x : Usize)
     (h : server.budget.count_all c code = ok x) : x.val = (allSpans c code).length := by
-  unfold server.budget.count_all server.budget.count_explicit server.budget.count_clients
-    server.budget.count_classes server.budget.count_subnets at h
-  obtain ⟨e, he, hev⟩ := count_explicit_spec c.explicit code _ 0#usize 0#usize rfl (by simp)
-    (by simp)
-  obtain ⟨cl, hcl, hclv⟩ := count_clients_spec c.clients code _ 0#usize 0#usize rfl (by simp)
-    (by simp)
-  obtain ⟨cs, hcs, hcsv⟩ := count_classes_spec c.classes code _ 0#usize 0#usize rfl (by simp)
-    (by simp)
-  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_spec c.subnets code _ 0#usize 0#usize rfl (by simp)
-    (by simp)
-  rw [he, bind_ok, hcl, bind_ok] at h
-  obtain ⟨a, ha, h⟩ := DhcpEncode.bind_eq_ok h
-  rw [hcs, bind_ok] at h
-  obtain ⟨b, hb, h⟩ := DhcpEncode.bind_eq_ok h
-  rw [hsn, bind_ok] at h
-  have hav := DhcpEncode.usize_add_of_ok ha
-  have hbv := DhcpEncode.usize_add_of_ok hb
-  have hxv := DhcpEncode.usize_add_of_ok h
-  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, Nat.zero_add] at hev hclv hcsv hsnv
-  rw [hxv, hbv, hav, hev, hclv, hcsv, hsnv]
-  simp [allSpans]
+  rw [DhcpServerBudget.count_all_val c code x h]
+  simp [allSpans, DhcpServerBudget.countOf]
   omega
-
 
 /-- Every configured value of a code lies in a table. -/
 theorem allSpans_mem (c : server.config.Config) (code : U8) (sp : server.config.Span)

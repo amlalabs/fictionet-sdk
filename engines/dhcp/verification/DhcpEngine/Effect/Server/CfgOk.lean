@@ -1,0 +1,55 @@
+import DhcpEngine.Record.Server.View
+
+/-! # What `config::sound` establishes, as facts
+
+`CfgOk c` is what a configuration `config::sound` accepts satisfies
+(`DhcpServerReplyCfg.cfg_of_sound` reads the checks back as it): every
+pool's subnet number is its own under its mask and no two pools overlap,
+every configured parameter is a configuration code other than T1 and T2
+whose value lies in `values` (`ParamOk`), the keys and classes lie in
+`values` (`SpanIn`), the client identifiers the server keeps are at most
+255 octets, the keepalive interval is at least two hours, 'sname' and
+'file' fit their fields with no NUL, and the vendor rules and
+`budget::fits` hold. The effect lemmas of the functions that read a sound
+configuration take it as a premise. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpServerView
+
+namespace DhcpServerReplyCfg
+
+/-- A span lies in `values`. -/
+def SpanIn (values : Slice U8) (sp : server.config.Span) : Prop :=
+  sp.start.val + sp.length.val ≤ values.val.length
+
+/-- What `param_sound` checks of a configured parameter. -/
+structure ParamOk (values : Slice U8) (code : U8) (sp : server.config.Span) : Prop where
+  config : Dhcp.isConfigParam (oct code) = true
+  not58 : code ≠ 58#u8
+  not59 : code ≠ 59#u8
+  inside : SpanIn values sp
+  len : sp.length.val ≤ 255
+  valid : ∀ s, server.config.octets values sp = ok s → dhcp.option_valid code s = ok true
+
+/-- The facts `sound` establishes. -/
+structure CfgOk (c : server.config.Config) : Prop where
+  network : ∀ i (hi : i < c.pools.val.length),
+    (c.pools.val[i].network &&& c.pools.val[i].mask) = c.pools.val[i].network
+  disjoint : ∀ i j (hi : i < c.pools.val.length) (hj : j < c.pools.val.length), i < j →
+    (c.pools.val[i].network &&& c.pools.val[j].mask) ≠ c.pools.val[j].network ∧
+    (c.pools.val[j].network &&& c.pools.val[i].mask) ≠ c.pools.val[i].network
+  explicit : ∀ r ∈ c.explicit.val, ParamOk c.values r.code r.value
+  clients : ∀ r ∈ c.clients.val, r.pool.val < c.pools.val.length ∧
+    SpanIn c.values r.key.octets ∧ ParamOk c.values r.code r.value
+  classes : ∀ r ∈ c.classes.val, SpanIn c.values r.class ∧ ParamOk c.values r.code r.value
+  subnets : ∀ r ∈ c.subnets.val, r.pool.val < c.pools.val.length ∧
+    ParamOk c.values r.code r.value
+  idmax : c.client_id_bytes_max.val ≤ 255
+  keepalive : 7200 ≤ c.host.keepalive_interval_seconds.val
+  sname : c.server_name.val.length ≤ 63 ∧ ∀ x ∈ c.server_name.val, x ≠ 0#u8
+  file : c.boot_file.val.length ≤ 127 ∧ ∀ x ∈ c.boot_file.val, x ≠ 0#u8
+  vendor : server.config.vendor_sound c = ok true
+  fits : server.budget.fits c = ok true
+
+end DhcpServerReplyCfg
