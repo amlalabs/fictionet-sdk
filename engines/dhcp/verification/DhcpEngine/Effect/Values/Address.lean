@@ -1,5 +1,7 @@
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.DurationOf
+import DhcpEngine.Effect.Values.DurLe
+import DhcpEngine.Effect.Client.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -187,7 +189,8 @@ theorem duration_of_spec (word : U32) :
 
 theorem dur_le_spec (a b : fictionet_engine_dhcp.Duration) :
     dur_le a b = ok (Dhcp.durLe (specDuration a) (specDuration b)) := by
-  cases a <;> cases b <;> simp [dur_le, specDuration, Dhcp.durLe]
+  rw [DhcpEffect.dur_le_eq]
+  cases a <;> cases b <;> simp [DhcpEffect.durLe, specDuration, Dhcp.durLe]
 
 theorem lt_t_spec (a b : Option U64) :
     lt_t a b = ok (Dhcp.ltT (a.map UScalar.val) (b.map UScalar.val)) := by
@@ -195,10 +198,11 @@ theorem lt_t_spec (a b : Option U64) :
 
 theorem reached_spec (now : U64) (target : Option U64) :
     reached now target = ok (!Dhcp.ltT (some now.val) (target.map UScalar.val)) := by
+  rw [DhcpClientTimers.reached_eq]
   cases target with
-  | none => simp [reached, Dhcp.ltT]
+  | none => simp [DhcpClientTimers.rch, Dhcp.ltT]
   | some t =>
-    simp only [reached, Option.map_some, Dhcp.ltT, Result.ok.injEq]
+    simp only [DhcpClientTimers.rch, Option.map_some, Dhcp.ltT, Result.ok.injEq]
     change decide (t.val ≤ now.val) = !decide (now.val < t.val)
     by_cases h : t.val ≤ now.val
     · have h' : ¬ now.val < t.val := by omega

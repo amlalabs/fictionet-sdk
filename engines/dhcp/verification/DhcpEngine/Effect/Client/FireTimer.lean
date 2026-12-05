@@ -8,8 +8,9 @@ import DhcpEngine.Effect.Client.FireOrdinary
 
 /-! # `Client::fire`, the one place proofs read it
 
-`fire` runs the code of the due timer (`timerOf`): nothing when none is due
-(`fire_eq_none`), else `fireBody` (`fire_eq_some`). -/
+Form: one equation over the whole result, given `timer`'s answer
+(`fire_of_timer`). `fire` runs the code of the due timer: nothing when none
+is due (`fire_none_of`, `fire_eq_none`), else `fireBody` (`fire_eq_some`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -27,12 +28,6 @@ def addrOf (c : Client B M V D W S OFFERS OUT) : U32 :=
   match c.lease with
   | none => 0#u32
   | some l => l.configuration.address
-
-theorem fire_eq_none (entropy : E) (c : Client B M V D W S OFFERS OUT)
-    (hs : c.started_at.val + 60000 < 2 ^ 64) (ht : timerOf c = none) :
-    Client.fire asRef cl inst EInst c entropy = ok (false, c) := by
-  unfold Client.fire
-  rw [timer_eq asRef cl inst c hs, ht, bind_ok]
 
 /-- What `Client.fire` runs for the due timer `t`. -/
 def fireBody (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer) :
@@ -52,15 +47,37 @@ def fireBody (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer) :
     ok (true, c₁)
   | t => Client.fire_ordinary asRef cl inst EInst c entropy t
 
+/-- The effect lemma of `Client::fire`: given `timer`'s answer, nothing when
+no timer is due, else `fireBody`. -/
+theorem fire_of_timer (entropy : E) (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+    (ht : Client.timer asRef cl inst c = ok o) :
+    Client.fire asRef cl inst EInst c entropy =
+      match o with
+      | none => ok (false, c)
+      | some t => fireBody asRef cl inst EInst entropy c t := by
+  unfold Client.fire
+  cases o with
+  | none => simp only [ht, bind_ok]
+  | some t =>
+    simp only [ht, bind_ok]
+    unfold fireBody addrOf
+    cases hle : c.lease <;> (simp only [bind_ok]; cases t <;> simp [with_lease_self' c _ hle])
+
+/-- `Client.fire` with no timer due changes nothing. -/
+theorem fire_none_of (entropy : E) (c : Client B M V D W S OFFERS OUT)
+    (ht : Client.timer asRef cl inst c = ok none) :
+    Client.fire asRef cl inst EInst c entropy = ok (false, c) :=
+  fire_of_timer asRef cl inst EInst entropy c none ht
+
+theorem fire_eq_none (entropy : E) (c : Client B M V D W S OFFERS OUT)
+    (hs : c.started_at.val + 60000 < 2 ^ 64) (ht : timerOf c = none) :
+    Client.fire asRef cl inst EInst c entropy = ok (false, c) :=
+  fire_none_of asRef cl inst EInst entropy c (by rw [timer_eq asRef cl inst c hs, ht])
+
 theorem fire_eq_some (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)
     (hs : c.started_at.val + 60000 < 2 ^ 64) (ht : timerOf c = some t) :
-    Client.fire asRef cl inst EInst c entropy = fireBody asRef cl inst EInst entropy c t := by
-  have htm := timer_eq asRef cl inst c hs
-  rw [ht] at htm
-  unfold Client.fire
-  rw [htm, bind_ok]
-  unfold fireBody addrOf
-  cases hle : c.lease <;> (simp only [bind_ok]; cases t <;> simp [with_lease_self' c _ hle])
+    Client.fire asRef cl inst EInst c entropy = fireBody asRef cl inst EInst entropy c t :=
+  fire_of_timer asRef cl inst EInst entropy c (some t) (by rw [timer_eq asRef cl inst c hs, ht])
 
 end DhcpClientTimers
 

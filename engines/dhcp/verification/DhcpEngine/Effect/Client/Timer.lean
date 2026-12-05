@@ -4,7 +4,10 @@ import DhcpEngine.Effect.Client.TimerAfterExpiry
 
 /-! # `Client::timer`, the one place proofs read it
 
-`timer` answers `timerOf`: the due timer, expiry first (`timer_eq`). -/
+Form: one equation over the whole result (`timer_step`), stated with
+`timer_after_expiry`'s call (`timerR`), and the equation lemma it gives once
+the retransmission deadline fits (`timer_eq`, `timerOf`): the due timer,
+expiry first. `timer_step` is the only proof that unfolds `Client.timer`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -39,29 +42,61 @@ theorem with_lease_self' (c : Client B M V D W S OFFERS OUT) (o : Option (Lease 
     (h : c.lease = o) : { c with lease := o } = c := by
   subst h; rfl
 
-theorem timer_eq (c : Client B M V D W S OFFERS OUT)
-    (hs : c.started_at.val + 60000 < 2 ^ 64) :
-    Client.timer asRef cl inst c = ok (timerOf c) := by
-  have ha : ∀ (c' : Client B M V D W S OFFERS OUT) cand t2 t1,
-      c'.started_at.val + 60000 < 2 ^ 64 →
-      Client.timer_after_expiry asRef cl inst c' cand t2 t1 = ok (afterOf c' cand t2 t1) :=
-    fun c' cand t2 t1 h => timer_after_expiry_eq asRef cl inst c' cand t2 t1 h
+/-- The timers once the lease has not expired, stated with
+`timer_after_expiry`'s call. -/
+def candR (c : Client B M V D W S OFFERS OUT) (t2 t1 : Bool) : Result (Option Timer) :=
+  match c.candidate with
+  | none => Client.timer_after_expiry asRef cl inst c false t2 t1
+  | some l =>
+    if rch c.now l.expires then ok (some .CandidateExpire)
+    else Client.timer_after_expiry asRef cl inst c true t2 t1
+
+/-- `Client.timer`, stated with `timer_after_expiry`'s call: expiry first. -/
+def timerR (c : Client B M V D W S OFFERS OUT) : Result (Option Timer) :=
+  match c.lease with
+  | none => candR asRef cl inst c false false
+  | some l =>
+    if rch c.now l.expires then ok (some .Expire)
+    else candR asRef cl inst c (rch c.now l.t2) (rch c.now l.t1)
+
+/-- The effect lemma of `Client::timer`, over the whole result. -/
+theorem timer_step (c : Client B M V D W S OFFERS OUT) :
+    Client.timer asRef cl inst c = timerR asRef cl inst c := by
   have hlc : ∀ l ca, c.lease = l → c.candidate = ca → { c with lease := l, candidate := ca } = c := by
     rintro l ca rfl rfl; rfl
-  unfold Client.timer timerOf candOf
+  unfold Client.timer timerR candR
   cases hle : c.lease with
   | none =>
     cases hca : c.candidate with
-    | none => simp [hlc _ _ hle hca, ha _ _ _ _ hs]
-    | some l =>
-      cases hx : rch c.now l.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, ha _ _ _ _ hs]
+    | none => simp [hlc _ _ hle hca]
+    | some l => cases hx : rch c.now l.expires <;> simp [hlc _ _ hle hca, reached_eq, hx]
   | some l =>
     cases hx : rch c.now l.expires
     · cases hca : c.candidate with
-      | none => simp [hlc _ _ hle hca, reached_eq, hx, ha _ _ _ _ hs]
+      | none => simp [hlc _ _ hle hca, reached_eq, hx]
       | some l' =>
-        cases hy : rch c.now l'.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, hy, ha _ _ _ _ hs]
+        cases hy : rch c.now l'.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, hy]
     · simp [reached_eq, hx]
+
+theorem timer_eq (c : Client B M V D W S OFFERS OUT)
+    (hs : c.started_at.val + 60000 < 2 ^ 64) :
+    Client.timer asRef cl inst c = ok (timerOf c) := by
+  have ha : ∀ cand t2 t1,
+      Client.timer_after_expiry asRef cl inst c cand t2 t1 = ok (afterOf c cand t2 t1) :=
+    fun cand t2 t1 => timer_after_expiry_eq asRef cl inst c cand t2 t1 hs
+  rw [timer_step]
+  unfold timerR candR timerOf candOf
+  cases hle : c.lease with
+  | none =>
+    cases hca : c.candidate with
+    | none => simp [ha]
+    | some l => cases hx : rch c.now l.expires <;> simp [hx, ha]
+  | some l =>
+    cases hx : rch c.now l.expires
+    · cases hca : c.candidate with
+      | none => simp [hx, ha]
+      | some l' => cases hy : rch c.now l'.expires <;> simp [hx, hy, ha]
+    · simp [hx]
 
 end DhcpClientTimers
 
@@ -204,8 +239,7 @@ theorem timer_none_of (c : Client B M V D W S OFFERS OUT)
     (hl : c.lease = none) (hc : c.candidate = none) (hp : c.phase ≠ .Selecting)
     (hn : ∀ t, c.next_at = some t → c.now.val < t.val) :
     Client.timer asRef cl inst c = ok none := by
-  have hr : reached c.now c.next_at = ok false := by
-    rw [DhcpClientTimers.reached_eq]
+  have hr : DhcpClientTimers.rch c.now c.next_at = false := by
     cases h : c.next_at with
     | none => rfl
     | some t =>
@@ -213,8 +247,10 @@ theorem timer_none_of (c : Client B M V D W S OFFERS OUT)
       have hnle : ¬ (t ≤ c.now) := fun h' => by
         have := (UScalar.le_equiv _ _).1 h'; omega
       simp [DhcpClientTimers.rch, hnle]
-  unfold Client.timer Client.timer_after_expiry
-  simp only [hl, hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  rw [DhcpClientTimers.timer_step]
+  simp only [DhcpClientTimers.timerR, DhcpClientTimers.candR, hl, hc]
+  rw [DhcpClientTimers.timer_after_expiry_step]
+  unfold DhcpClientTimers.afterR DhcpClientTimers.idleR
   cases hph : c.phase <;> simp_all
 
 end Moved_410
@@ -234,11 +270,10 @@ retransmit has no timer due. -/
 theorem stopped_timer_none (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Stopped)
     (hl : c.lease = none) (hc : c.candidate = none) (hn : c.next_at = none) :
     Client.timer asRef cl inst c = ok none := by
-  unfold Client.timer Client.timer_after_expiry
-  rw [hl, hc]; dsimp only
-  rw [hp]; dsimp only
-  rw [DhcpClientTimers.reached_eq, hn]
-  simp [DhcpClientTimers.rch]
+  rw [DhcpClientTimers.timer_step]
+  simp only [DhcpClientTimers.timerR, DhcpClientTimers.candR, hl, hc]
+  rw [DhcpClientTimers.timer_after_expiry_step]
+  simp [DhcpClientTimers.afterR, DhcpClientTimers.idleR, hp, hn, DhcpClientTimers.rch]
 
 end Moved_7599
 

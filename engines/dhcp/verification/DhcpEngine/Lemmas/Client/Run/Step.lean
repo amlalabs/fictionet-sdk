@@ -307,10 +307,10 @@ theorem pop_none_spec {T : Type} {N : Usize} (q q' : fictionet_core.queue.Queue 
     | cons x _ => simp at hp
   subst hxs
   have hz : q.len = 0#usize := UScalar.eq_of_val_eq (by rw [hq.1]; rfl)
-  cases (DhcpEffect.pop_effect q (none, q')).mp h with
-  | empty _ => rfl
-  | outside _ _ => rfl
-  | taken hl _ _ _ _ => exact absurd hz hl
+  rw [DhcpEffect.pop_empty_eq q hz] at h
+  simp only [Result.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨-, rfl⟩ := h
+  rfl
 
 /-- `Client.drain`: nothing taken with the client unchanged, or an output
 taken, then the pump. -/

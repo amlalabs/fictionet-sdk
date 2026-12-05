@@ -12,6 +12,7 @@ import Queue
 import StorageLaws
 import DhcpEngine.Effect.Client.Push
 import DhcpEngine.Effect.Client.AckFor
+import DhcpEngine.Effect.Client.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -139,7 +140,7 @@ theorem within_true {OFFERS OUT : Usize}
 
 theorem reached_spec (now : U64) (target : Option U64) :
     reached now target = ok (match target with | none => false | some t => decide (t ≤ now)) := by
-  unfold reached
+  rw [DhcpClientTimers.reached_eq]
   cases target <;> rfl
 
 theorem reached_iff_ltT (now : U64) (target : Option U64) :

@@ -4,8 +4,10 @@ import DhcpEngine.Effect.Client.RetryTimer
 
 /-! # `Client::timer_after_expiry`, the one place proofs read it
 
-`timer_after_expiry` answers `afterOf`: the due timer once no expiry is due
-(`timer_after_expiry_eq`). -/
+Form: one equation over the whole result (`timer_after_expiry_step`), stated
+with `retry_timer`'s call (`afterR`), and the equation lemma it gives once
+`retry_timer` answers (`timer_after_expiry_eq`, `afterOf`): the due timer
+once no expiry is due. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -35,13 +37,37 @@ def afterOf (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Option Tim
     else if rch c.now c.next_at then retryOf c else none
   | _ => idleOf c cand
 
+/-- The timers of a state with no expiry due, stated with `retry_timer`'s
+call: none while a lease is checked, else the retransmission timer once its
+moment has come. -/
+def idleR (c : Client B M V D W S OFFERS OUT) (cand : Bool) : Result (Option Timer) :=
+  if cand then ok none
+  else if rch c.now c.next_at then Client.retry_timer asRef cl inst c else ok none
+
+/-- `Client.timer_after_expiry`, stated with `retry_timer`'s call. -/
+def afterR (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Result (Option Timer) :=
+  match c.phase with
+  | .Bound => if t1 then ok (some .Renew) else idleR asRef cl inst c cand
+  | .Renewing => if t2 then ok (some .Rebind) else idleR asRef cl inst c cand
+  | .Selecting =>
+    if cand then ok none
+    else if decide (c.offer_count > 0#usize) && rch c.now c.choose_at then ok (some .Choose)
+    else if rch c.now c.next_at then Client.retry_timer asRef cl inst c else ok none
+  | _ => idleR asRef cl inst c cand
+
+/-- The effect lemma of `Client::timer_after_expiry`, over the whole result. -/
+theorem timer_after_expiry_step (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) :
+    Client.timer_after_expiry asRef cl inst c cand t2 t1 = afterR asRef cl inst c cand t2 t1 := by
+  unfold Client.timer_after_expiry afterR idleR
+  cases hp : c.phase <;> cases cand <;> cases t1 <;> cases t2 <;> simp [reached_eq]
+
 theorem timer_after_expiry_eq (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool)
     (hs : c.started_at.val + 60000 < 2 ^ 64) :
     Client.timer_after_expiry asRef cl inst c cand t2 t1 = ok (afterOf c cand t2 t1) := by
   have hr := retry_timer_eq asRef cl inst c hs
-  unfold Client.timer_after_expiry afterOf idleOf
-  cases hp : c.phase <;> cases cand <;> cases t1 <;> cases t2 <;>
-    simp [reached_eq, hr, ite_ok]
+  rw [timer_after_expiry_step]
+  unfold afterR afterOf idleR idleOf
+  cases hp : c.phase <;> cases cand <;> cases t1 <;> cases t2 <;> simp [hr, ite_ok]
 
 end DhcpClientTimers
 

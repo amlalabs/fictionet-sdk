@@ -1,5 +1,4 @@
-import DhcpEngine.Effect.Client.Elapsed
-import DhcpEngine.Effect.Send.Defs
+import DhcpEngine.Effect.Client.Message
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -7,107 +6,6 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 namespace DhcpEngineSend
 
 variable {B M V D W S : Type _}
-
-/-! ## Elapsed seconds (`Client.elapsed`) -/
-
-/-- `Client.elapsed` always succeeds and returns either `0` or
-`(self.now.val - self.started_at.val) / 1000` (RFC 2131 Table 5 'secs'). -/
-theorem elapsed_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    ∃ s, Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self = ok s ∧
-      (s.val = 0 ∨ s.val = (self.now.val - self.started_at.val) / 1000) ∧
-      s.val =
-        if self.started_at.val ≤ self.now.val ∧
-            (self.now.val - self.started_at.val) / 1000 ≤ 65535 then
-          (self.now.val - self.started_at.val) / 1000
-        else 0 :=
-  DhcpEffect.elapsed_ok coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-
-/-- `Client.elapsed` depends only on `now` and `started_at`. -/
-private theorem elapsed_irrel
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self self' : Client B M V D W S OFFERS OUT)
-    (hnow : self'.now = self.now) (hstart : self'.started_at = self.started_at) :
-    Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self' =
-      Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self :=
-  DhcpEffect.elapsed_congr coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self self' hnow hstart
-
-/-! ## Outgoing message builder (`Client.message`) -/
-
-/-- `Client.message` always succeeds for any client state and `Kind`, producing
-a send with exactly the fields `expectedSend` fixes. -/
-theorem message_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) :
-    ∃ secs send,
-      Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self = ok secs ∧
-      Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send ∧
-      (secs.val = 0 ∨ secs.val = (self.now.val - self.started_at.val) / 1000) ∧
-      send = expectedSend self secs send kind := by
-  obtain ⟨secs, hsecs, hsecs_val, -⟩ :=
-    elapsed_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-  suffices h : ∃ send,
-      Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send ∧
-      send = expectedSend self secs send kind by
-    obtain ⟨send, h1, h2⟩ := h
-    exact ⟨secs, send, hsecs, ⟨h1, hsecs_val, h2⟩⟩
-  unfold Client.message
-  dsimp only
-  have hel : ∀ (s' : Client B M V D W S OFFERS OUT), s'.now = self.now → s'.started_at = self.started_at →
-      Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst s' = ok secs :=
-    fun s' h1 h2 => (elapsed_irrel _ _ _ self s' h1 h2).trans hsecs
-  cases hkt : self.known_tried with
-  | true =>
-    simp only [↓reduceIte, bind_ok, hel]
-    cases kind with
-    | Discover => simp [expectedSend, knownDest, hkt]
-    | Select xid server address =>
-      by_cases ht : self.tries = 1#u64
-      · simp [expectedSend, selectDest, hkt, ht]
-      · by_cases hgt : 1 < self.tries.val <;>
-          simp [expectedSend, selectDest, hkt, ht, hgt]
-    | Reboot address => simp [expectedSend, knownDest, hkt]
-    | Renew address server => simp [expectedSend]
-    | Rebind address => simp [expectedSend]
-    | Inform address => cases hds : self.discover_sent <;> simp [expectedSend, knownDest, hkt, hds]
-    | Decline address server => simp [expectedSend]
-    | Release address server => simp [expectedSend]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hks : self.config.known_server with
-    | none =>
-      simp only [bind_ok, hel]
-      cases kind with
-      | Discover => simp [expectedSend, knownDest, hkt, hks]
-      | Select xid server address =>
-        by_cases ht : self.tries = 1#u64 <;> simp [expectedSend, selectDest, hkt, ht]
-      | Reboot address => simp [expectedSend, knownDest, hkt, hks]
-      | Renew address server => simp [expectedSend]
-      | Rebind address => simp [expectedSend]
-      | Inform address =>
-        cases hds : self.discover_sent <;> simp [expectedSend, knownDest, hkt, hks, hds]
-      | Decline address server => simp [expectedSend]
-      | Release address server => simp [expectedSend]
-    | some s =>
-      simp only [bind_ok, hel]
-      cases kind with
-      | Discover => simp [expectedSend, knownDest, hkt, hks]
-      | Select xid server address =>
-        by_cases ht : self.tries = 1#u64 <;> simp [expectedSend, selectDest, hkt, ht]
-      | Reboot address => simp [expectedSend, knownDest, hkt, hks]
-      | Renew address server => simp [expectedSend]
-      | Rebind address => simp [expectedSend]
-      | Inform address =>
-        cases hds : self.discover_sent <;> simp [expectedSend, knownDest, hkt, hks, hds]
-      | Decline address server => simp [expectedSend]
-      | Release address server => simp [expectedSend]
 
 /-! ## RFC 2131 / 2132 conformance of `Client.message` -/
 
