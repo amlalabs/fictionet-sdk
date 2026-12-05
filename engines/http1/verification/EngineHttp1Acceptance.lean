@@ -1,9 +1,9 @@
 import RfcAcceptance
-import Http1EngineLengthBodyRfc
+import Http1Engine.Top.LengthBodyRfc
 import Http1BridgeDecoder
 import Http1BridgeEncoderState
-import Http1EngineOverPipe
-import Http1EngineRuns
+import Http1Engine.Top.OverPipe
+import Http1Engine.Top.Runs
 import Http1Reference.Config
 
 /-! # HTTP/1.1 engine: the RFC acceptance test

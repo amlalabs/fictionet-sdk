@@ -1,7 +1,7 @@
-import Http1EngineRuns.ServerSteps
-import Http1EngineRuns.ClientSteps
-import Http1EngineLengthBody.Entry
-import Http1EngineLengthBodyRun
+import Http1Engine.Lemmas.Runs.ServerSteps
+import Http1Engine.Step.Runs.ClientSteps
+import Http1Engine.Lemmas.LengthBody.Entry
+import Http1Engine.Lemmas.LengthBody.Run
 
 /-! # End-to-end RFC 9112 connection trace theorems for the HTTP/1.1 engine
 

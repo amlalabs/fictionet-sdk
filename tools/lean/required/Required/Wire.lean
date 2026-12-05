@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import NetRefines
+import WireProofs.Top.Refines
 
 /-! The release theorems of the library `wire`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

@@ -1,6 +1,6 @@
 import RfcAcceptance
-import DiscardExample
-import QuietStackExample
+import CoreExamples.Top.DiscardExample
+import CoreExamples.Top.QuietStackExample
 import StorageLaws
 
 /-! # `#stack_shape` on the Discard example

@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import CryptoObligations
+import KdfProofs.Top.Obligations
 
 /-! The release theorems of the library `kdf`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

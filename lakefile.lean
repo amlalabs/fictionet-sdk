@@ -113,7 +113,8 @@ input_file codecAcceptancePins where
 
 @[default_target] lean_lib coreExamples where
   srcDir := "base/core-examples/verification"
-  roots := #[`PoolExample, `DiscardExample, `QuietStackExample]
+  roots := #[`CoreExamples]
+  globs := #[.submodules `CoreExamples]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib coreExamplesAcceptance where
@@ -167,7 +168,8 @@ input_file coreAcceptancePins where
 
 @[default_target] lean_lib kdf where
   srcDir := "base/crypto/kdf/verification"
-  roots := #[`Crypto, `CryptoTls13, `CryptoObligations, `CryptoVectors, `CryptoSha1]
+  roots := #[`KdfProofs]
+  globs := #[.submodules `KdfProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetPzCheck where
@@ -179,7 +181,8 @@ input_file coreAcceptancePins where
 
 @[default_target] lean_lib pzCheck where
   srcDir := "base/pz/check/verification"
-  roots := #[`OptionRecord]
+  roots := #[`PzCheckProofs]
+  globs := #[.submodules `PzCheckProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetPz where
@@ -243,11 +246,8 @@ input_file engineDnsAcceptancePins where
 
 @[default_target] lean_lib engineHttp1 where
   srcDir := "engines/http1/verification"
-  roots := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
-    `Http1EngineLengthBody, `Http1EngineRules, `Http1EngineOverPipe, `Http1EngineRuns]
-  globs := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
-    .andSubmodules `Http1EngineLengthBody, .andSubmodules `Http1EngineRules,
-    .andSubmodules `Http1EngineOverPipe, .andSubmodules `Http1EngineRuns]
+  roots := #[`Http1Engine, `Http1EngineRuns.Rfc]
+  globs := #[.submodules `Http1Engine, `Http1EngineRuns.Rfc]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file engineHttp1AcceptancePins where
@@ -282,8 +282,8 @@ input_file engineHttp1AcceptancePins where
 
 @[default_target] lean_lib interfaceByteStream where
   srcDir := "interfaces/byte-stream/verification"
-  roots := #[`BuffersProofs, `PipeProofs, `PipeFailure, `PipeClosing, `PipeMemory, `PipeKept,
-    `PipeStep, `PipeDrain]
+  roots := #[`ByteStreamProofs]
+  globs := #[.submodules `ByteStreamProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetInterfaceDatagramsWithPorts where
@@ -306,7 +306,8 @@ input_file engineHttp1AcceptancePins where
 
 @[default_target] lean_lib interfaceStreams where
   srcDir := "interfaces/streams/verification"
-  roots := #[`StreamsReach, `StreamsPipe, `StreamsOver]
+  roots := #[`StreamsProofs]
+  globs := #[.submodules `StreamsProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `layers/` -/
@@ -418,7 +419,8 @@ input_file layerUdpAcceptancePins where
 
 @[default_target] lean_lib net where
   srcDir := "net/verification"
-  roots := #[`NetFacade, `NetInstallRoutes, `NetTopCore, `NetTop]
+  roots := #[`NetProofs]
+  globs := #[.submodules `NetProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `protocols/` -/
@@ -1294,7 +1296,8 @@ input_file protoX509AcceptancePins where
 
 @[default_target] lean_lib stack where
   srcDir := "stack/verification"
-  roots := #[`StackClock, `StackDifftest, `StackHeadlineJoinCore, `StackHeadlineJoin]
+  roots := #[`StackProofs]
+  globs := #[.submodules `StackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file stackAcceptancePins where
@@ -1360,9 +1363,8 @@ alone (`#rests_on_foundations`): one module per library. -/
 
 @[default_target] lean_lib wire where
   srcDir := "wire/verification"
-  roots := #[`NetBasic, `NetHeader, `NetLookup, `NetRouteFacts, `NetLookupBuild, `NetSetup,
-    `NetHeap, `NetRanked, `NetCreate, `NetRankedOps, `NetModel, `NetReach, `NetBasics, `NetView,
-    `NetDeliver, `NetWake, `NetFate, `NetTake, `NetRefines]
+  roots := #[`WireProofs]
+  globs := #[.submodules `WireProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib wireSpec where

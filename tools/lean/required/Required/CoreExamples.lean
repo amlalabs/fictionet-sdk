@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import PoolExample
+import CoreExamples.Top.PoolExample
 
 /-! The release theorems of the library `coreExamples`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

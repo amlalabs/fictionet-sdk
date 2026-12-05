@@ -1,5 +1,5 @@
 import RfcAcceptance
-import StackDifftest
+import StackProofs.Top.Difftest
 
 /-! # RFC acceptance: `fictionet-stack` differential-testing fixes
 
