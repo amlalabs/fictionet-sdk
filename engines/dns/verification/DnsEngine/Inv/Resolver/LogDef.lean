@@ -317,6 +317,25 @@ def FailReason (cfg : Config P X) (tr : List (LEv S)) (h : U64) (why : Failure)
   why = .BadRequest ∨ ∃ pre, pre <+: tr ∧ ∃ req, lastBegin pre h = some req ∧
     FailOk cfg req (lifeOf pre h) why now
 
+/-- A failure that rests on an allowed reason in the life of the lookup up to
+`pre`, a prefix of the run. -/
+theorem FailReason.rests {cfg : Config P X} {tr pre : List (LEv S)} {h : U64} {why : Failure}
+    {now : Nat} {req : Lookup S} (within : pre <+: tr) (begun : lastBegin pre h = some req)
+    (ok : FailOk cfg req (lifeOf pre h) why now) : FailReason cfg tr h why now :=
+  Or.inr ⟨pre, within, req, begun, ok⟩
+
+/-- Reading a `FailReason`: a refused request, or a failure that rests on an
+allowed reason in a prefix of the run. -/
+theorem FailReason.elim {cfg : Config P X} {tr : List (LEv S)} {h : U64} {why : Failure}
+    {now : Nat} {motive : Prop} (hr : FailReason cfg tr h why now)
+    (bad : why = .BadRequest → motive)
+    (rests : ∀ (pre : List (LEv S)) (req : Lookup S), pre <+: tr → lastBegin pre h = some req →
+      FailOk cfg req (lifeOf pre h) why now → motive) : motive := by
+  rcases hr with hb | ⟨pre, hpre, hrest⟩
+  · exact bad hb
+  · obtain ⟨req, hbeg, hok⟩ := hrest
+    exact rests pre req hpre hbeg hok
+
 /-- The live connections, in order. -/
 def connsOf (s : Dns L S A C Q P X) : List Connection :=
   s.connections.val.take s.connection_count.val

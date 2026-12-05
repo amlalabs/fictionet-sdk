@@ -561,8 +561,7 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
         FailReason s.config tr p'.request.handle .NoServers s.now.val := by
       intro p' hp'
       rw [hpl] at hp'; cases hp'
-      refine Or.inr ⟨tr, List.prefix_refl tr, ?_⟩
-      refine ⟨_, (h.1.begun _ hpm).1, ?_⟩
+      refine FailReason.rests (List.prefix_refl tr) (h.1.begun _ hpm).1 ?_
       refine no_servers_reason s h _ hpm (fun xs hxs hex => ready.due ?_) hall'
       have := hq xs hxs _ hpm hex
       scalar_tac

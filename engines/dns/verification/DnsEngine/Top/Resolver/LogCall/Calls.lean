@@ -434,8 +434,7 @@ theorem lookup_K {m : Nat} {tr : List (LEv S)}
         (fun p hp => hfree p (hl1 ▸ hp))
       simp only [Queued.Failed.injEq] at he
       obtain ⟨rfl, rfl⟩ := he
-      refine Or.inr ⟨tr ++ [.begin req], List.prefix_refl _, req, ?_⟩
-      refine ⟨by rw [lastBegin_snoc]; simp, ?_⟩
+      refine FailReason.rests (req := req) (List.prefix_refl _) (by rw [lastBegin_snoc]; simp) ?_
       simp only [FailOk]
       scalar_tac
     | .begun (valid := hbv) (start := hs1) .. =>

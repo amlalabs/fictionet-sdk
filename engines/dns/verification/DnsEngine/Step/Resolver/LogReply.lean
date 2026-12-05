@@ -134,8 +134,8 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
       unfold cntOf; split <;> scalar_tac
     refine ⟨finish_J s at_ _ h hp.1 (fun p' hp' => ?_) s' finish, fun hc => ?_⟩
     · rw [hpl0] at hp'; cases hp'
-      refine Or.inr ⟨tr, List.prefix_refl tr, p.request, ?_⟩
-      refine ⟨(h.1.begun p (List.mem_of_getElem? hpl0)).1, hg.cntPos, fun j hj hjc => ?_⟩
+      refine FailReason.rests (List.prefix_refl tr) (h.1.begun p (List.mem_of_getElem? hpl0)).1
+        ⟨hg.cntPos, fun j hj hjc => ?_⟩
       by_cases hjs : j = server.val
       · subst hjs
         exact Or.inr (Or.inl (hErr p hpl0 hj hjc))
@@ -500,8 +500,7 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
     rw [hpl] at hp'; cases hp'
     obtain ⟨htc, htcp⟩ := (classify_facts inst row route msg _ pick.header).1 rfl
     have hbeg := (h.1.begun row (List.mem_of_getElem? hpl)).1
-    refine Or.inr ⟨tr, List.prefix_refl tr, row.request, ?_⟩
-    exact ⟨hbeg, _, _, by exact ⟨_, hev row hpl, htc, htcp⟩⟩
+    exact FailReason.rests (List.prefix_refl tr) hbeg ⟨_, _, by exact ⟨_, hev row hpl, htc, htcp⟩⟩
   | .over_tcp (slot := slot) (server := server) (row := row) (pick := pick) (again := again) .. =>
     have hpl := pick_live h.1.slots pick
     have hp : LivePos s at_ slot := ⟨pick.listed, pick.slot_eq⟩
@@ -586,8 +585,7 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
         | Optional => exact absurd ⟨hon, hm⟩ stop
       obtain ⟨xs, hxs⟩ := h.2.2
       have hbeg := (h.1.begun row hpm).1
-      refine Or.inr ⟨tr, List.prefix_refl tr, row.request, ?_⟩
-      refine ⟨hbeg, hreq, (h.1.optOk xs hxs row hpm hreq).1, ?_⟩
+      refine FailReason.rests (List.prefix_refl tr) hbeg ⟨hreq, (h.1.optOk xs hxs row hpm hreq).1, ?_⟩
       have hrc' := hrc.imp id And.left
       exact ⟨_, _, _, by exact ⟨hev row hpl, hrc'⟩⟩
   | .fault_kept (slot := slot) (server := server) (row := row) (pick := pick) (fault := fault) ..
