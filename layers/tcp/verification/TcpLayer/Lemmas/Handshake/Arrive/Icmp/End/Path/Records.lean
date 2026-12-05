@@ -84,12 +84,10 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
-set_option warningAsError false in
-/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across a path MTU cut. At
+/-- `RowReads.iss_guard` across a path MTU cut. At
 SND.UNA = ISS the cut follows `PathMtuWindow` (at most one SMSS stays so; above one SMSS becomes
-`min cwnd (initialWindow cmss)`), the data end and marker are kept. NEEDS `0 < cmss` (icmp.rs
-`room > ip + 20 + options`): false as stated for `cmss = 0`.
-Witness: tests/falsify_rest.rs `iss_guard`. -/
+`min cwnd (initialWindow cmss)`), the data end and marker are kept. Needs `0 < cmss` when the
+cut lowers the congestion MSS (`hcpos`; icmp.rs `room > ip + 20 + options`). -/
 theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     {pmss smss cmss cwnd : U64} {owes : Bool}
     (old : TcpLayerTopRowReads.IssGuard row)
