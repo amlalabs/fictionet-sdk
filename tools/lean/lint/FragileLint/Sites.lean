@@ -1,5 +1,6 @@
 import FragileLint.Shapes
 import FragileLint.Resolve
+import FragileLint.Chains
 
 /-!
 The sites of a command: each shape with what it touches, and whether the
@@ -9,7 +10,9 @@ The rules (the generated libraries do not load the plugin):
 
 - `projection`: a numeric projection chain longer than 3;
 - `slots`: an anonymous constructor, or an `rcases`/`obtain`/`rintro` tuple,
-  with more than 4 slots;
+  with more than 4 slots; and (shapes `read` and `build`, `FragileLint.Chains`)
+  a hypothesis read, or a goal built, by position in more than 4 slots across
+  a chain of smaller pieces;
 - `unfold`: `unfold`, `delta`, a `simp` lemma or a `rw` rule naming a
   translated function, outside an `Effect/` folder;
 - `loop`: an Aeneas loop (`*_loop`) named outside an `Effect/` folder;
@@ -33,15 +36,6 @@ names.
 open Lean Elab Meta Command
 
 namespace FragileLint
-
-/-- The longest projection chain allowed. -/
-def maxDepth : Nat := 3
-/-- The most slots a constructor or tuple pattern may have. -/
-def maxSlots : Nat := 4
-/-- The most top-level conjuncts a proposition may have. -/
-def maxConjuncts : Nat := 4
-/-- The most lines a hand-written file may have. -/
-def maxLines : Nat := 1000
 
 /-- One site. -/
 structure Site where
@@ -172,6 +166,21 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
     if generatedConst env n then
       out := out.push <| site "uses" "name" id n 0 false ""
+  -- Chains: one hypothesis read, or one goal built, by position in pieces.
+  for ch in ← chains stx ix do
+    if ch.pieces.size < 2 then continue
+    let n := ch.slots
+    let (first, _, _) := ch.pieces[0]!
+    let ty ← if ch.kind == "read" then
+        inferredHeadAt ix (if first.getKind == projKind then (projChain first).2 else first)
+      else typeHeadAt ix first
+    let refused := n > maxSlots && !ch.pieces.any (·.2.2)
+    let k := ch.pieces.size
+    out := out.push <| site "slots" ch.kind first ty n refused <|
+      if ch.kind == "read" then
+        s!"fragile proof (slots): a hypothesis read by position in {n} slots across {k} patterns and projections (more than {maxSlots}){ofType "of" ty}; read the fields by name"
+      else
+        s!"fragile proof (slots): a goal built by position in {n} slots across {k} constructors (more than {maxSlots}){ofType "of" ty}; build it with named fields"
   -- Conjunctions: the declarations of the command.
   for (decl, id) in declsOf env (← getCurrNamespace) stx do
     let sites ← liftTermElabM <| try conjSites decl id catch _ => pure #[]

@@ -13,6 +13,15 @@ open Lean
 
 namespace FragileLint
 
+/-- The longest projection chain allowed. -/
+def maxDepth : Nat := 3
+/-- The most slots a constructor or tuple pattern may have. -/
+def maxSlots : Nat := 4
+/-- The most top-level conjuncts a proposition may have. -/
+def maxConjuncts : Nat := 4
+/-- The most lines a hand-written file may have. -/
+def maxLines : Nat := 1000
+
 /-- A shape found in the syntax, before its names are resolved. -/
 inductive Shape where
   /-- `e.2.2.1`: a chain of `depth` numeric projections read from `base`. -/

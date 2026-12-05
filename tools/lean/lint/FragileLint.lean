@@ -14,7 +14,9 @@ libraries' modules:
   configuration raising `maxSteps` is an error, so the module fails to build
   and `lake build` fails;
 - the other rules (the fragile proof shapes) are errors only in a library
-  whose `leanOptions` set `fragile.enabled` (the lint's own tests).
+  whose `leanOptions` set `fragile.enabled` (the lint's own tests); the
+  chain sites of the `slots` rule (shapes `read` and `build`) only where
+  `fragile.chains` is set too.
 
 The plugin reads no option a file could use to turn the `limit` rule off.
 
@@ -44,6 +46,15 @@ register_option fragile.enabled : Bool := {
   descr := "report the fragile proof shapes too, not only raised limits (set in a library's leanOptions)"
 }
 
+register_option fragile.chains : Bool := {
+  defValue := false
+  descr := "with fragile.enabled, report positional reads and builds measured across a chain too (the `read` and `build` sites of the slots rule)"
+}
+
+/-- Whether `s` is a chain site of the `slots` rule. -/
+def Site.isChain (s : Site) : Bool :=
+  s.rule == "slots" && (s.shape == "read" || s.shape == "build")
+
 /-- The JSON line of a site. -/
 def siteJson (fileMap : FileMap) (file : String) (mod : Name) (decl : Name) (s : Site) : String :=
   let (l, c, el, ec) := match s.ref.getRange? with
@@ -66,8 +77,10 @@ def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit 
   let out := fragile.sites.get (← getOptions)
   if out.isEmpty then
     let all := fragile.enabled.get (← getOptions)
+    let chained := fragile.chains.get (← getOptions)
     for s in sites do
-      if s.refused && (all || s.rule == "limit") then logErrorAt s.ref s.message
+      if s.refused && ((all && (chained || !s.isChain)) || s.rule == "limit") then
+        logErrorAt s.ref s.message
   else if !sites.isEmpty then
     let fileMap ← getFileMap
     let file ← getFileName

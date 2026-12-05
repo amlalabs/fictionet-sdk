@@ -18,6 +18,9 @@ structure Index where
   refs : Array (Name × Syntax) := #[]
   /-- A context of the command, for resolving names the trees do not hold. -/
   ctx? : Option ContextInfo := none
+  /-- The goals before and after each tactic, by its source range (the first
+  in tree order for each range). -/
+  tactics : Std.HashMap (Nat × Nat) (List MVarId × List MVarId) := {}
 
 /-- The canonical source range of `stx`, as byte offsets. -/
 def rangeOf? (stx : Syntax) : Option (Nat × Nat) :=
@@ -42,8 +45,25 @@ def index (trees : PersistentArray InfoTree) : Index := Id.run do
       | .ofFieldInfo fi =>
         if (rangeOf? fi.stx).isSome then { acc with refs := acc.refs.push (fi.projName, fi.stx) }
         else acc
+      | .ofTacticInfo ti =>
+        match rangeOf? ti.stx with
+        | some r =>
+          if acc.tactics.contains r then acc
+          else { acc with tactics := acc.tactics.insert r (ti.goalsBefore, ti.goalsAfter) }
+        | none => acc
       | _ => acc
   return out
+
+/-- The expression elaborated at `stx`, as the info trees recorded it (no
+metavariable instantiated). -/
+def exprAt? (ix : Index) (stx : Syntax) : Option Expr := do
+  let r ← rangeOf? stx
+  let (_, ti) ← ix.terms[r]?
+  return ti.expr.consumeMData
+
+/-- The goals before and after the tactic `stx`. -/
+def goalsAt? (ix : Index) (stx : Syntax) : Option (List MVarId × List MVarId) := do
+  ix.tactics[(← rangeOf? stx)]?
 
 /-- The head constant of a type, without unfolding it (`ReopenBody s s'` is
 `ReopenBody`; `a ∧ b` is `And`). -/

@@ -1341,8 +1341,10 @@ lean_lib toolsLintTest where
   srcDir := "tools/lean/lint/test"
   roots := #[`Clean, `DeepProjection, `WideConstructor, `WidePattern, `UnfoldOutsideEffect,
     `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
-    `Step.Base, `Step.Import]
-  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩]
+    `Step.Base, `Step.Import, `ChainedObtain, `GeneratedNames, `ChainedProjection, `ExistsIntro,
+    `AndIntro, `OrChain, `SmallChains]
+  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩,
+    ⟨`weak.fragile.chains, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- Each library's release theorems, checked to rest on Lean's foundations
