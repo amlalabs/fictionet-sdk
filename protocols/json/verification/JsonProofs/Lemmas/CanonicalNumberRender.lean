@@ -39,37 +39,54 @@ private theorem digitChar_bounds {digit : Nat} (fits : digit < 10) :
     '0' ≤ digit.digitChar ∧ digit.digitChar ≤ '9' := by
   apply decimal_char_bounds <;> rw [digitChar_toNat fits] <;> omega
 
+private structure PositiveToDigits (value : Nat) where
+  first : Char
+  rest : List Char
+  digits_eq : Nat.toDigits 10 value = first :: rest
+  nonzero : first ≠ '0'
+  decimal : ∀ c ∈ first :: rest, '0' ≤ c ∧ c ≤ '9'
+  folded : (first :: rest).foldl (fun n c => 10 * n + (c.toNat - 48)) 0 = value
+
 private theorem positive_toDigits (value : Nat) (positive : 0 < value) :
-    ∃ first rest, Nat.toDigits 10 value = first :: rest ∧ first ≠ '0' ∧
-      (∀ c ∈ first :: rest, '0' ≤ c ∧ c ≤ '9') ∧
-      (first :: rest).foldl (fun n c => 10 * n + (c.toNat - 48)) 0 = value := by
+    Nonempty (PositiveToDigits value) := by
   induction value using Nat.strong_induction_on with
   | h value ih =>
     by_cases small : value < 10
-    · refine ⟨value.digitChar, [], Nat.toDigits_of_lt_base small, ?_, ?_, ?_⟩
-      · intro zero
-        have := congrArg Char.toNat zero
-        rw [digitChar_toNat small, show '0'.toNat = 48 from rfl] at this
-        omega
-      · simpa using digitChar_bounds small
-      · simp [digitChar_toNat small]
+    · exact ⟨{
+        first := value.digitChar
+        rest := []
+        digits_eq := Nat.toDigits_of_lt_base small
+        nonzero := fun zero => by
+          have := congrArg Char.toNat zero
+          rw [digitChar_toNat small, show '0'.toNat = 48 from rfl] at this
+          omega
+        decimal := by simpa using digitChar_bounds small
+        folded := by simp [digitChar_toNat small]
+      }⟩
     · have earlier : value / 10 < value := Nat.div_lt_self positive (by decide)
       have quotient : 0 < value / 10 := Nat.div_pos (by omega) (by decide)
       have remainder : value % 10 < 10 := Nat.mod_lt _ (by decide)
-      obtain ⟨first, rest, splitDigits, firstNonzero, decimal, folded⟩ := ih _ earlier quotient
+      obtain ⟨prev⟩ := ih _ earlier quotient
       have decomposition : 10 * (value / 10) + value % 10 = value := by omega
-      refine ⟨first, rest ++ [(value % 10).digitChar], ?_, firstNonzero, ?_, ?_⟩
-      · rw [← decomposition, ← Nat.toDigits_append_toDigits (by decide) quotient remainder,
-          splitDigits, Nat.toDigits_of_lt_base remainder]
-        simp only [decomposition, List.cons_append]
-      · intro c member
-        have belongs : c ∈ (first :: rest) ++ [(value % 10).digitChar] := member
-        rcases List.mem_append.mp belongs with previous | new
-        · exact decimal c previous
-        · simpa using List.mem_singleton.mp new ▸ digitChar_bounds remainder
-      · change (((first :: rest) ++ [(value % 10).digitChar]).foldl _ 0) = _
-        rw [List.foldl_append, folded]
-        simpa [digitChar_toNat remainder] using decomposition
+      exact ⟨{
+        first := prev.first
+        rest := prev.rest ++ [(value % 10).digitChar]
+        digits_eq := by
+          conv_lhs =>
+            rw [← decomposition, ← Nat.toDigits_append_toDigits (by decide) quotient remainder,
+              prev.digits_eq, Nat.toDigits_of_lt_base remainder]
+          simp only [List.cons_append]
+        nonzero := prev.nonzero
+        decimal := fun c member => by
+          have belongs : c ∈ (prev.first :: prev.rest) ++ [(value % 10).digitChar] := member
+          rcases List.mem_append.mp belongs with previous | new
+          · exact prev.decimal c previous
+          · simpa using List.mem_singleton.mp new ▸ digitChar_bounds remainder
+        folded := by
+          change (((prev.first :: prev.rest) ++ [(value % 10).digitChar]).foldl _ 0) = _
+          rw [List.foldl_append, prev.folded]
+          simpa [digitChar_toNat remainder] using decomposition
+      }⟩
 
 private theorem renderExponent_canonical (adjusted : Int) :
     CanonicalExponentText (renderExponent adjusted) adjusted := by
@@ -78,17 +95,21 @@ private theorem renderExponent_canonical (adjusted : Int) :
     cases value with
     | zero => exact .omitted
     | succ value =>
-      obtain ⟨first, rest, splitDigits, firstNonzero, decimal, folded⟩ :=
-        positive_toDigits (value + 1) (by omega)
+      obtain ⟨pd⟩ := positive_toDigits (value + 1) (by omega)
       change CanonicalExponentText ('e' :: Nat.toDigits 10 (value + 1)) ((value + 1 : Nat) : Int)
-      rw [splitDigits, ← folded]
-      exact .positive firstNonzero (decimal first (by simp)) (fun c m => decimal c (by simp [m]))
+      have h : CanonicalExponentText ('e' :: pd.first :: pd.rest)
+          (((pd.first :: pd.rest).foldl (fun n c => 10 * n + (c.toNat - 48)) 0 : Nat) : Int) :=
+        .positive pd.nonzero (pd.decimal pd.first (by simp)) (fun c m => pd.decimal c (by simp [m]))
+      rw [pd.folded] at h
+      exact (congrArg (fun d => CanonicalExponentText ('e' :: d) ((value + 1 : Nat) : Int)) pd.digits_eq).mpr h
   | negSucc value =>
-    obtain ⟨first, rest, splitDigits, firstNonzero, decimal, folded⟩ :=
-      positive_toDigits (value + 1) (by omega)
+    obtain ⟨pd⟩ := positive_toDigits (value + 1) (by omega)
     have minus : Int.negSucc value = -((value + 1 : Nat) : Int) := by omega
-    rw [renderExponent, splitDigits, minus, ← folded]
-    exact .negative firstNonzero (decimal first (by simp)) (fun c m => decimal c (by simp [m]))
+    have h : CanonicalExponentText ('e' :: '-' :: pd.first :: pd.rest)
+        (-(((pd.first :: pd.rest).foldl (fun n c => 10 * n + (c.toNat - 48)) 0 : Nat) : Int)) :=
+      .negative pd.nonzero (pd.decimal pd.first (by simp)) (fun c m => pd.decimal c (by simp [m]))
+    rw [pd.folded, ← minus] at h
+    exact (congrArg (fun d => CanonicalExponentText ('e' :: '-' :: d) (Int.negSucc value)) pd.digits_eq).mpr h
 
 private theorem rendered_coefficient {first : U8} {rest : List U8}
     (normalized : NormalizedOctets (first :: rest)) :
@@ -166,11 +187,18 @@ theorem render_scanned_number_readable {source : Slice U8} {start : Usize} {numb
   cases magnitude : number.magnitude
   · exact canonicalNumber_zero
   · rw [magnitude] at exactRead
-    obtain ⟨digits, run, _, _, lower, upper, normalized, interoperable⟩ := exactRead
-    cases digits with
-    | nil => obtain ⟨_, impossible, _⟩ := normalized.first; contradiction
+    obtain ⟨exactRead⟩ := exactRead
+    have run := exactRead.run
+    have normalized := exactRead.normalized
+    have interoperable := exactRead.interoperable
+    cases hDigits : exactRead.digits with
+    | nil =>
+      rw [hDigits] at normalized
+      obtain ⟨_, impossible, _⟩ := normalized.first
+      contradiction
     | cons first rest =>
-      exact ⟨first :: rest, run, render_normalized_decimal _ normalized lower upper interoperable⟩
+      rw [hDigits] at run normalized interoperable
+      exact ⟨first :: rest, run, render_normalized_decimal _ normalized exactRead.lower exactRead.upper interoperable⟩
 
 private theorem canonical_number_char_properties {source : List Char} (read : canonicalNumber source = some value) :
     ∀ c ∈ source, c.toNat < 128 ∧ numberChar c = true := by
@@ -179,23 +207,25 @@ private theorem canonical_number_char_properties {source : List Char} (read : ca
   · subst source
     obtain rfl := List.mem_singleton.mp member
     decide
-  · obtain ⟨negative, first, digits, text, adjusted, shape, lo, hi, _, decimal, _, exponent, _⟩ :=
-      canonical_nonzero_source read zero
-    rw [shape] at member
+  · obtain ⟨src⟩ := canonical_nonzero_source read zero
+    rw [src.shape] at member
     rcases List.mem_append.mp member with sign | unsigned
-    · cases negative <;> simp at sign
+    · cases hNeg : src.negative <;> simp [hNeg] at sign
       subst c
       decide
     · rcases List.mem_cons.mp unsigned with rfl | tail
-      · exact decimal_char_properties ⟨lo, hi⟩
+      · exact decimal_char_properties ⟨src.first_lo, src.first_hi⟩
       · rcases List.mem_append.mp tail with fraction | exponentDigit
-        · by_cases empty : digits.isEmpty
+        · by_cases empty : src.digits.isEmpty
           · simp [empty] at fraction
           · simp only [empty, Bool.false_eq_true, ↓reduceIte] at fraction
             rcases List.mem_cons.mp fraction with rfl | digit
             · decide
-            · exact decimal_char_properties (decimal c digit)
-        · cases exponent with
+            · exact decimal_char_properties (src.digits_decimal c digit)
+        · have hexp := src.exponent
+          generalize src.text = expText at hexp exponentDigit
+          generalize src.adjusted = expAdj at hexp
+          cases hexp with
           | omitted => simp at exponentDigit
           | positive _ firstBound digitBounds =>
             rcases List.mem_cons.mp exponentDigit with rfl | later

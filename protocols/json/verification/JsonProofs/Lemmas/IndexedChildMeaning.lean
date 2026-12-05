@@ -51,25 +51,37 @@ def ChildAgreement {capacity : Usize} (input : Slice U8) (final : parse.Index ca
     (mode : Spelling) (slot : ChildEntry) (wire : NamedValue) : Prop :=
   slot.2 = wire.1 ∧ ∃ value, IndexedValue input final slot.1 value ∧ ValueAgreement mode wire.2 value
 
+private structure OrderedChildMeanings {capacity : Usize} (input : Slice U8)
+    (final : parse.Index capacity) (mode : Spelling) (children : List ChildEntry)
+    (wire : List NamedValue) where
+  indexed : List NamedValue
+  names : indexed.map Prod.fst = children.map Prod.snd
+  decoded : List.Forall₂ (IndexedValue input final) (children.map Prod.fst) (indexed.map Prod.snd)
+  equivalent : EquivalentMembers wire indexed
+  canonical : mode = .Canonical → wire = indexed
+
 private theorem ordered_child_meanings {capacity : Usize} {input : Slice U8} {final : parse.Index capacity}
     {mode : Spelling} {children : List ChildEntry} {wire : List NamedValue}
     (matched : List.Forall₂ (ChildAgreement input final mode) children wire) :
-    ∃ indexed : List NamedValue, indexed.map Prod.fst = children.map Prod.snd ∧
-      List.Forall₂ (IndexedValue input final) (children.map Prod.fst) (indexed.map Prod.snd) ∧
-      EquivalentMembers wire indexed ∧ (mode = .Canonical → wire = indexed) := by
+    Nonempty (OrderedChildMeanings input final mode children wire) := by
   induction matched with
-  | nil => exact ⟨[], rfl, .nil, .nil, fun _ => rfl⟩
+  | nil =>
+    exact ⟨{ indexed := [], names := rfl, decoded := .nil, equivalent := .nil, canonical := fun _ => rfl }⟩
   | @cons child wire children rest first _ ih =>
     obtain ⟨label, value, indexed, agreement⟩ := first
-    obtain ⟨later, names, decoded, equivalent, canonical⟩ := ih
-    refine ⟨(wire.1, value) :: later, ?_, .cons indexed decoded, ?_, ?_⟩
-    · simp [label, names]
-    · cases wire
-      exact .cons agreement.equivalent equivalent
-    · intro modeIsCanonical
-      obtain ⟨_, wireValue⟩ := wire
-      have sameValue : wireValue = value := agreement.canonical modeIsCanonical
-      rw [sameValue, canonical modeIsCanonical]
+    obtain ⟨later⟩ := ih
+    exact ⟨{
+      indexed := (wire.1, value) :: later.indexed
+      names := by simp [label, later.names]
+      decoded := .cons indexed later.decoded
+      equivalent := by
+        cases wire
+        exact .cons agreement.equivalent later.equivalent
+      canonical := fun modeIsCanonical => by
+        obtain ⟨_, wireValue⟩ := wire
+        have sameValue : wireValue = value := agreement.canonical modeIsCanonical
+        exact congrArg₂ List.cons (congrArg (Prod.mk _) sameValue) (later.canonical modeIsCanonical)
+    }⟩
 
 private theorem member_values_equivalent {wire indexed : List NamedValue}
     (agreement : EquivalentMembers wire indexed) :
@@ -93,27 +105,28 @@ theorem ChildList.agrees {capacity : Usize} {input : Slice U8} {final : parse.In
   | @array row children read kind chain owned =>
     have exactOrder := order.exactOrder (.inr rfl)
     subst slots
-    obtain ⟨values, _, decoded, equivalent, canonical⟩ := ordered_child_meanings matched
+    obtain ⟨om⟩ := ordered_child_meanings matched
+    have decoded := om.decoded
     have sameSlots : (children.map (fun slot => (slot, ([] : List Char)))).map Prod.fst = children := by
       rw [List.map_map]
       change children.map id = children
       simp
     rw [sameSlots] at decoded
     have indexed := IndexedValue.array read kind chain owned decoded
-    exact ⟨_, indexed, ⟨.array (member_values_equivalent equivalent),
-      fun mode => congrArg (containerValue .array) (canonical mode)⟩⟩
+    exact ⟨_, indexed, ⟨.array (member_values_equivalent om.equivalent),
+      fun mode => congrArg (containerValue .array) (om.canonical mode)⟩⟩
   | object read kind chain owned =>
     cases mode with
     | Canonical =>
       have exactOrder := order.exactOrder (.inl rfl)
       subst slots
-      obtain ⟨values, names, decoded, equivalent, canonical⟩ := ordered_child_meanings matched
-      exact ⟨_, .object read kind chain owned names decoded,
-        ⟨.object (List.Perm.refl _) equivalent, fun _ => congrArg ValueOf.object (canonical rfl)⟩⟩
+      obtain ⟨om⟩ := ordered_child_meanings matched
+      exact ⟨_, .object read kind chain owned om.names om.decoded,
+        ⟨.object (List.Perm.refl _) om.equivalent, fun _ => congrArg ValueOf.object (om.canonical rfl)⟩⟩
     | Alternate =>
       obtain ⟨ordered, related, permuted⟩ := List.perm_comp_forall₂ order.perm.symm matched
-      obtain ⟨values, names, decoded, equivalent, _⟩ := ordered_child_meanings related
-      exact ⟨_, .object read kind chain owned names decoded,
-        ⟨.object permuted.symm equivalent, fun impossible => by cases impossible⟩⟩
+      obtain ⟨om⟩ := ordered_child_meanings related
+      exact ⟨_, .object read kind chain owned om.names om.decoded,
+        ⟨.object permuted.symm om.equivalent, fun impossible => by cases impossible⟩⟩
 
 end JsonProtoSpec.Runtime

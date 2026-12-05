@@ -23,13 +23,8 @@ private theorem canonical_number_value_scan {input : Slice U8} {start depth endi
     (read : parse.value_end input start .Number depth limits .Canonical = ok (.Ok ending)) :
     ∃ number, lex.scan_number input start = ok (.Ok number) ∧
       number.end = ending ∧ number.spelling = .Canonical := by
-  obtain ⟨number, scanned, ends⟩ := number_value_scan read
-  refine ⟨number, scanned, ends, ?_⟩
-  have checked := read
-  cases actual : number.spelling <;>
-    simp [parse.value_end, scanned, lex.number_spelling, actual, parse.check_spelling,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at checked ⊢
+  obtain ⟨number, scanned, ends, spelling⟩ := (value_end_number_ok_iff ..).mp read
+  exact ⟨number, scanned, ends, spelling rfl⟩
 
 theorem number_source_octets {input : Slice U8} {start ending : Nat}
     (ascii : ∀ c ∈ numberSpanChars input start ending, c.toNat < 128) :

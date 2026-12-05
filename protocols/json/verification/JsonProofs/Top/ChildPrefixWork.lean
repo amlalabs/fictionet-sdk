@@ -30,17 +30,17 @@ theorem child_prefix_reads {input : Slice U8} {mode : Spelling} {parent : Node}
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
     ∃ count, ChildPrefixReads input mode parent position count ∧ count ≤ start.val - position.val := by
   by_cases objectKind : parent.kind = .Object
-  · obtain ⟨_, quoted, _, separator, afterColon, beforeColon, colon, advanced, afterName⟩ :=
-      child_prefix_stages objectKind accepted
-    obtain ⟨before, beforeReads, _⟩ := skip_byte_reads beforeColon
-    obtain ⟨after, afterReads, _⟩ := skip_byte_reads afterName
+  · obtain ⟨st⟩ := child_prefix_stages objectKind accepted
+    obtain ⟨before, beforeReads, _⟩ := skip_byte_reads st.beforeColon
+    obtain ⟨after, afterReads, _⟩ := skip_byte_reads st.afterName
     have beforeExact := beforeReads.success_count
     have afterExact := afterReads.success_count
-    obtain ⟨_, _, _, quotedBody, _⟩ := string_progress quoted
-    obtain ⟨first, _, _, _, opening, body, _⟩ := quotedBody
-    have openingAdvance := advance_value opening
-    have bodyAdvance := body.work.1
-    refine ⟨before + 1 + after, .object objectKind quoted beforeColon beforeReads colon advanced afterName afterReads, ?_⟩
+    obtain ⟨_, ⟨quotedBody⟩, _⟩ := (string_progress st.quoted).2.2
+    have openingAdvance := advance_value quotedBody.advance
+    have bodyAdvance := quotedBody.body.work.1
+    have colonAdv := st.afterColon_val
+    refine ⟨before + 1 + after, .object objectKind st.quoted st.beforeColon beforeReads st.colon
+      colonAdv st.afterName afterReads, ?_⟩
     omega
   · exact ⟨0, .array objectKind, Nat.zero_le _⟩
 
@@ -66,14 +66,13 @@ theorem step_child_prefix_reads {capacity : Usize} {input : Slice U8} {mode : Sp
       count ≤ following.position.val - cursor.position.val := by
   rcases step_has_child_or_preserves_count step with sameLength | ⟨position, skipped, added⟩
   · exact ⟨0, .noChild sameLength, Nat.zero_le _⟩
-  obtain ⟨parent, start, span, node, _, _, _, parentRead, prefixRead, parsed, _, _, _, entered⟩ :=
-    child_stages added
-  obtain ⟨count, reads, countBound⟩ := child_prefix_reads prefixRead
+  obtain ⟨st⟩ := child_stages added
+  obtain ⟨count, reads, countBound⟩ := child_prefix_reads st.prefix_read
   have skippedForward := (skip_progress within skipped).1
-  have ⟨_, valueForward, _⟩ := value_progress parsed
-  have endValue := congrArg (fun position : Usize => position.val) (enter_position entered)
-  change following.position.val = node.span.end.val at endValue
-  exact ⟨count, .child skipped added parentRead prefixRead reads, by omega⟩
+  have ⟨_, valueForward, _⟩ := value_progress st.parsed
+  have endValue := congrArg (fun position : Usize => position.val) (enter_position st.entered)
+  change following.position.val = st.node.span.end.val at endValue
+  exact ⟨count, .child skipped added st.parent_read st.prefix_read reads, by omega⟩
 
 /-- Accumulate the object-prefix scans and colon probes along the actual
 successful outer steps. Their source intervals fit in the consumed input. -/
@@ -133,41 +132,27 @@ theorem refused_prefix_reads {input : Slice U8} {mode : Spelling} {parent : Node
     (refused : parse.child_prefix input parent position limits mode = ok (.Err error)) :
     ∃ count, RefusedPrefixReads input mode limits parent position count ∧
       count ≤ input.length - position.val + 2 := by
-  by_cases objectKind : parent.kind = .Object
-  · simp only [parse.child_prefix, objectKind, bind_ok, ↓reduceIte] at refused
-    split at refused
-    · rename_i full
-      exact ⟨0, .full full, Nat.zero_le _⟩
-    · obtain ⟨quoted, nameRead, refused⟩ := (bind_returns _ _ _).mp refused
-      cases quoted with
-      | Err reason => exact ⟨0, .name nameRead, Nat.zero_le _⟩
-      | Ok nameEnd =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at refused
-        obtain ⟨skipped, before, refused⟩ := (bind_returns _ _ _).mp refused
-        obtain ⟨beforeCount, beforeReads, beforeBound⟩ := skip_byte_reads before
-        have ⟨advances, nameInside, _⟩ := string_progress nameRead
-        cases skipped with
-        | Err reason =>
-          exact ⟨beforeCount, .beforeColon nameRead before beforeReads, by omega⟩
-        | Ok separator =>
-          simp only [bind_ok] at refused
-          obtain ⟨token, byte, refused⟩ := (bind_returns _ _ _).mp refused
-          by_cases colon : token = 58#u8
-          · subst token
-            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at refused
-            obtain ⟨afterColon, advanced, refused⟩ := (bind_returns _ _ _).mp refused
-            obtain ⟨skipped, after, refused⟩ := (bind_returns _ _ _).mp refused
-            cases skipped with
-            | Ok start =>
-              simp at refused
-            | Err reason =>
-              obtain ⟨afterCount, afterReads, afterBound⟩ := skip_byte_reads after
-              have beforeExact := beforeReads.success_count
-              have moves := advance_value advanced
-              have inside := byte_in_bounds byte (by decide)
-              exact ⟨_, .afterColon nameRead before beforeReads byte advanced after afterReads, by omega⟩
-          · exact ⟨_, .colon nameRead before beforeReads byte colon, by omega⟩
-  · cases kind : parent.kind <;> simp_all [parse.child_prefix]
+  cases child_prefix_err_of_eval refused with
+  | full _ atLimit _ =>
+    exact ⟨0, .full atLimit, Nat.zero_le _⟩
+  | «name» _ nameRead =>
+    exact ⟨0, .name nameRead, Nat.zero_le _⟩
+  | before_colon _ nameEnd nameRead before =>
+    obtain ⟨beforeCount, beforeReads, beforeBound⟩ := skip_byte_reads before
+    have ⟨advances, nameInside, _⟩ := string_progress nameRead
+    exact ⟨beforeCount, .beforeColon nameRead before beforeReads, by omega⟩
+  | colon _ nameEnd separator token nameRead before byte wrong _ =>
+    obtain ⟨beforeCount, beforeReads, beforeBound⟩ := skip_byte_reads before
+    have ⟨advances, nameInside, _⟩ := string_progress nameRead
+    exact ⟨_, .colon nameRead before beforeReads byte wrong, by omega⟩
+  | after_colon _ nameEnd separator afterColon nameRead before byte advanced after =>
+    obtain ⟨beforeCount, beforeReads, beforeBound⟩ := skip_byte_reads before
+    obtain ⟨afterCount, afterReads, afterBound⟩ := skip_byte_reads after
+    have ⟨advances, nameInside, _⟩ := string_progress nameRead
+    have beforeExact := beforeReads.success_count
+    have moves := advance_value advanced
+    have inside := byte_in_bounds byte (by decide)
+    exact ⟨_, .afterColon nameRead before beforeReads byte advanced after afterReads, by omega⟩
 
 /-- A failed outer step can reach a successful or refused child prefix
 only after dispatch to the child branch. -/
@@ -234,27 +219,54 @@ theorem StepRefusalNameWork.prefix_reads {capacity : Usize} {input : Slice U8} {
     | push parentRead accepted _ _ => exact acceptedReads parentRead accepted
     | predecessor parentRead _ accepted _ _ _ _ _ _ => exact acceptedReads parentRead accepted
 
+/-- Child-prefix byte-read budget for a `DecodeLoopTrace`. -/
+structure DecodeLoopChildPrefixReads {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (mode : Spelling) (index : parse.Index capacity)
+    (cursor : parse.Cursor)
+    (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error) where
+  ending : parse.Index capacity
+  last : parse.Cursor
+  continued : Nat
+  terminal : Nat
+  reads : ParserChildPrefixReads input limits mode index cursor continued ending last
+  final : TerminalPrefixReads input mode limits ending last outcome terminal
+  bound : continued + terminal ≤ input.length - cursor.position.val + 2
+
 /-- Include the final failed prefix, if one is reached, in the loop budget. -/
 theorem decode_loop_child_prefix_reads_bound {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {index : parse.Index capacity}
     {cursor : parse.Cursor} {outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error}
     (known : IndexMembers input index limits.object_members_max.val)
     (valid : CursorValid index limits.depth_max cursor) (within : cursor.position.val ≤ input.length)
-    (returned : parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-      limits.string_bytes_max mode index cursor = ok outcome) :
-    ∃ ending last continued terminal,
-      ParserChildPrefixReads input limits mode index cursor continued ending last ∧
-      TerminalPrefixReads input mode limits ending last outcome terminal ∧
-      continued + terminal ≤ input.length - cursor.position.val + 2 := by
-  obtain ⟨_, ending, last, run, stops⟩ := decode_loop_trace input limits mode index cursor outcome within returned
-  obtain ⟨continued, reads, bounded⟩ := run.child_prefix_reads within
-  obtain ⟨moves, lastWithin⟩ := run.bounded within
-  rcases stops with ⟨closed, finished⟩ | ⟨opened, error, refused, attempt, same⟩
-  · exact ⟨ending, last, continued, 0, reads, .finish closed finished, by omega⟩
-  · cases same
-    obtain ⟨_, step, _⟩ := step_refusal_name_work (run.members known valid)
-      (reached_cursor_valid run known valid) opened attempt
+    (returned : DecodeLoopTrace input limits mode index cursor outcome) :
+    Nonempty (DecodeLoopChildPrefixReads input limits mode index cursor outcome) := by
+  obtain ⟨tr⟩ := decode_loop_trace input limits mode index cursor outcome returned
+  obtain ⟨continued, reads, bounded⟩ := tr.steps.child_prefix_reads within
+  obtain ⟨moves, lastWithin⟩ := tr.steps.bounded within
+  cases tr.stop with
+  | finished closed finished =>
+    exact ⟨{
+      ending := tr.ending
+      last := tr.finalCursor
+      continued := continued
+      terminal := 0
+      reads := reads
+      final := .finish closed finished
+      bound := by omega
+    }⟩
+  | refused opened error refused attempt same =>
+    cases same
+    obtain ⟨_, step, _⟩ := step_refusal_name_work (tr.steps.members known valid)
+      (reached_cursor_valid tr.steps known valid) opened attempt
     obtain ⟨terminal, traced, charged⟩ := step.prefix_reads lastWithin
-    exact ⟨ending, last, continued, terminal, reads, traced, by omega⟩
+    exact ⟨{
+      ending := tr.ending
+      last := tr.finalCursor
+      continued := continued
+      terminal := terminal
+      reads := reads
+      final := traced
+      bound := by omega
+    }⟩
 
 end JsonProtoSpec.Runtime

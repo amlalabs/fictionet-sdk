@@ -22,11 +22,13 @@ private theorem octets_append (a b : List U8) : octets (a ++ b) = octets a ++ oc
 
 /-- A fragment covers one node and its descendants, ending before the
 separator and the next sibling. -/
-private def Fragment {capacity : Usize} (index : parse.Index capacity) (opening : Node → List U8)
-    (slot : Usize) (text : List Char) : Prop :=
-  ∃ node inner children, readNode index slot = ok node ∧
-    EncoderForest index opening node.first slot inner children ∧
-      octets (opening node ++ inner ++ closeBytes node.kind) = utf8 text
+private inductive Fragment {capacity : Usize} (index : parse.Index capacity) (opening : Node → List U8)
+    (slot : Usize) (text : List Char) : Prop where
+  | mk (node : Node) (inner : List U8) (children : List Usize)
+      (read : readNode index slot = ok node)
+      (tree : EncoderForest index opening node.first slot inner children)
+      (rendered : octets (opening node ++ inner ++ closeBytes node.kind) = utf8 text) :
+      Fragment index opening slot text
 
 private theorem forest_of_fragments {capacity : Usize} {index : parse.Index capacity} {opening : Node → List U8}
     {owner first : Usize} (chain : SiblingChain index first slots) (owned : ∀ child ∈ slots, OwnedChild index owner child)
@@ -39,30 +41,31 @@ private theorem forest_of_fragments {capacity : Usize} {index : parse.Index capa
     cases fragments with
     | cons fragment rest =>
       rename_i text texts
-      obtain ⟨_, _, row, found, ownerLink⟩ := owned slot (by simp)
-      have same := ok_injective (found.symm.trans lookup)
-      subst row
-      obtain ⟨row, inner, children, read, tree, rendered⟩ := fragment
-      have same := ok_injective (read.symm.trans lookup)
-      subst row
-      obtain ⟨later, siblings, forest, remainder⟩ := ih (fun child found =>
-        owned child (List.mem_cons_of_mem _ found)) rest
-      refine ⟨_, _, .cons present lookup ownerLink tree forest, ?_⟩
-      rw [octets_append, octets_append, rendered, remainder]
-      cases texts with
-      | nil =>
-        cases rest
-        have terminal : node.next = NO_NODE := tail.first_eq
-        simp [terminal, utf8, octets]
-      | cons next texts =>
-        have another : node.next ≠ NO_NODE := by
-          cases slots with
-          | nil => cases rest
-          | cons child others =>
-            have starts : node.next = child := tail.first_eq
-            exact starts ▸ slot_not_sentinel_of_lt (owned child (by simp)).2.1
-        rw [ite_eq_right another, List.intercalate_cons_cons, utf8_append, utf8_append]
-        rfl
+      obtain ⟨oi⟩ := (owned slot (by simp)).info
+      have same := ok_injective (oi.read.symm.trans lookup)
+      have ownerLink : node.parent = owner := (congrArg Node.parent same.symm).trans oi.parent
+      cases fragment with
+      | mk row inner children read tree rendered =>
+        have sameRow := ok_injective (read.symm.trans lookup)
+        subst row
+        obtain ⟨later, siblings, forest, remainder⟩ := ih (fun child found =>
+          owned child (List.mem_cons_of_mem _ found)) rest
+        refine ⟨_, _, .cons present lookup ownerLink tree forest, ?_⟩
+        rw [octets_append, octets_append, rendered, remainder]
+        cases texts with
+        | nil =>
+          cases rest
+          have terminal : node.next = NO_NODE := tail.first_eq
+          simp [terminal, utf8, octets]
+        | cons next texts =>
+          have another : node.next ≠ NO_NODE := by
+            cases slots with
+            | nil => cases rest
+            | cons child others =>
+              have starts : node.next = child := tail.first_eq
+              exact starts ▸ slot_not_sentinel_of_lt (owned child (by simp)).occupied
+          rw [ite_eq_right another, List.intercalate_cons_cons, utf8_append, utf8_append]
+          rfl
 
 private theorem align_items {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     {rel : Usize → List Char → Prop}
@@ -145,7 +148,7 @@ private theorem render_indexed_fragment {capacity : Usize} {input : Slice U8} {i
       have childless := (origins slot node used read).1.childless noObject noArray
       have closed : closeBytes node.kind = [] := by
         cases kind : node.kind <;> simp_all [closeBytes]
-      refine ⟨node, [], [], read, childless ▸ .empty _, ?_⟩
+      refine .mk node [] [] read (childless ▸ .empty _) ?_
       simpa [closed, octets, utf8] using localOpening.scalar_rendered atom
     | array found kind chain owned decoded =>
       have same := ok_injective (found.symm.trans read)
@@ -153,17 +156,18 @@ private theorem render_indexed_fragment {capacity : Usize} {input : Slice U8} {i
       have chain : SiblingChain index node.first _ := same ▸ chain
       have rendered := align_items (rel := Fragment index (fun row => (opening row).bytes)) decoded (by
         intro child contained item childMeaning
-        obtain ⟨after, occupied, row, located, parent⟩ := owned child contained
-        have smaller : index.len.val - child.val < remaining := by omega
-        have fragment := ih _ smaller occupied located childMeaning rfl
-        have placement := (origins child row occupied located).2
+        obtain ⟨oi⟩ := (owned child contained).info
+        have smaller : index.len.val - child.val < remaining := by
+          have := oi.after_owner; have := oi.occupied; omega
+        have fragment := ih _ smaller oi.occupied oi.read childMeaning rfl
+        have placement := (origins child oi.node oi.occupied oi.read).2
         have notObject : node.kind ≠ .Object := by simp [kind]
-        have naming := placement.child node (parent.symm ▸ read)
-        have empty : row.name.start = row.name.end := Classical.not_not.mp (notObject ∘ naming.mp)
-        have label := (checked child row occupied located).nameless.mpr empty.symm
+        have naming := placement.child node (oi.parent.symm ▸ read)
+        have empty : oi.node.name.start = oi.node.name.end := Classical.not_not.mp (notObject ∘ naming.mp)
+        have label := (checked child oi.node oi.occupied oi.read).nameless.mpr empty.symm
         simpa [label, renderMemberPrefix] using fragment)
       obtain ⟨inner, opened, forest, bytes⟩ := forest_of_fragments chain owned rendered
-      refine ⟨node, inner, opened, read, forest, ?_⟩
+      refine .mk node inner opened read forest ?_
       have openByte := render_array_open (opening node).value (localOpening.kind.trans kind)
       have head : octets (opening node).bytes = utf8 (renderMemberPrefix (opening node).label ++ (opening node).value.render) :=
         localOpening.rendered
@@ -178,15 +182,15 @@ private theorem render_indexed_fragment {capacity : Usize} {input : Slice U8} {i
       have chain : MemberChain input index node.first _ := same ▸ chain
       have rendered := align_members (rel := Fragment index (fun row => (opening row).bytes)) labels decoded (by
         intro entry member value childMeaning
-        obtain ⟨after, occupied, row, located, parent⟩ := owned entry member
-        have smaller : index.len.val - entry.1.val < remaining := by omega
-        have fragment := ih _ smaller occupied located childMeaning rfl
-        have placement := (origins entry.1 row occupied located).2
-        have named := (placement.child node (parent.symm ▸ read)).mpr kind
-        obtain ⟨_, stored, first, found, advance, decoded⟩ := chain.lookup member
-        have same := ok_injective (found.symm.trans located)
-        subst stored
-        have label := chosen_name (checked entry.1 row occupied located) named advance decoded
+        obtain ⟨oi⟩ := (owned entry member).info
+        have smaller : index.len.val - entry.1.val < remaining := by
+          have := oi.after_owner; have := oi.occupied; omega
+        have fragment := ih _ smaller oi.occupied oi.read childMeaning rfl
+        have placement := (origins entry.1 oi.node oi.occupied oi.read).2
+        have named := (placement.child node (oi.parent.symm ▸ read)).mpr kind
+        obtain ⟨ml⟩ := chain.lookup member
+        have same := ok_injective (ml.read.symm.trans oi.read)
+        have label := chosen_name (checked entry.1 oi.node oi.occupied oi.read) named (same ▸ ml.advance) ml.decoded
         simpa [label, renderMemberPrefix, renderMember, List.append_assoc] using fragment)
       obtain ⟨inner, opened, forest, bytes⟩ := forest_of_fragments chain.sibling_chain (by
         intro child contained
@@ -198,7 +202,7 @@ private theorem render_indexed_fragment {capacity : Usize} {input : Slice U8} {i
       have order : (values.map Prod.fst).Pairwise NameBefore := by
         rw [labels, chain.unique object.chain]
         exact object.ordered
-      refine ⟨node, inner, opened, read, forest, ?_⟩
+      refine .mk node inner opened read forest ?_
       have openByte := render_object_open (opening node).value (localOpening.kind.trans kind)
       have head : octets (opening node).bytes = utf8 (renderMemberPrefix (opening node).label ++ (opening node).value.render) :=
         localOpening.rendered
@@ -245,36 +249,40 @@ theorem encode_indexed_value {capacity : Usize} {input : Slice U8} {limits : fic
   have occupied : (0#usize).val < document.index.len.val := (document_node_bound decoded).1
   obtain ⟨root, read⟩ := node_room (index := document.index) (occupied.trans_le members.1)
   obtain ⟨parentless, siblingless⟩ := members.root_links occupied read
-  obtain ⟨opening, payload, visited, checked, walked, output⟩ := encode_decoded_document_openings decoded
+  obtain ⟨oe⟩ := encode_decoded_document_openings decoded
   have rootOrigin := (origins 0#usize root occupied read).2
-  have label := (checked 0#usize root occupied read).nameless.mpr (rootOrigin.root parentless).symm
-  obtain ⟨node, inner, children, lookup, descendants, rendered⟩ :=
-    render_indexed_fragment members origins opening checked occupied read meaning
-  have same := ok_injective (lookup.symm.trans read)
-  subst node
-  have rootPresent := slot_not_sentinel_of_lt occupied
-  have forest : EncoderForest document.index (fun row => (opening row).bytes) 0#usize NO_NODE
-      ((opening root).bytes ++ inner ++ closeBytes root.kind) (0#usize :: children) := by
-    have finish : EncoderForest document.index (fun row => (opening row).bytes) root.next NO_NODE [] [] := by
-      rw [siblingless]
-      exact .empty _
-    simpa [siblingless] using EncoderForest.cons rootPresent read parentless descendants finish
-  have samePayload := walked.payload_unique forest.root_walk
-  refine ⟨payload, ?_, output⟩
-  rw [samePayload]
-  simpa [label, renderMemberPrefix, octets, utf8] using rendered
+  have label := (oe.node_openings 0#usize root occupied read).nameless.mpr (rootOrigin.root parentless).symm
+  cases render_indexed_fragment members origins oe.opening oe.node_openings occupied read meaning with
+  | mk node inner children lookup descendants rendered =>
+    have same := ok_injective (lookup.symm.trans read)
+    subst node
+    have rootPresent := slot_not_sentinel_of_lt occupied
+    have forest : EncoderForest document.index (fun row => (oe.opening row).bytes) 0#usize NO_NODE
+        ((oe.opening root).bytes ++ inner ++ closeBytes root.kind) (0#usize :: children) := by
+      have finish : EncoderForest document.index (fun row => (oe.opening row).bytes) root.next NO_NODE [] [] := by
+        rw [siblingless]
+        exact .empty _
+      simpa [siblingless] using EncoderForest.cons rootPresent read parentless descendants finish
+    have samePayload := oe.walk.payload_unique forest.root_walk
+    refine ⟨oe.payload, ?_, oe.emits⟩
+    rw [samePayload]
+    simpa [label, renderMemberPrefix, octets, utf8] using rendered
+
+structure EncodedDecodedValue {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) (value : Value) (payload : List U8) : Prop where
+  meaning : IndexedValue input document.index 0#usize value
+  rendered : payload.map (fun byte => UInt8.ofNat byte.val) = (renderValue value).flatMap String.utf8EncodeChar
+  emits : ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
+    payload.length ≤ output.length → DocumentEmits document output payload
 
 /-- The encoder for any successful public decode emits the canonical
 rendering of the unique indexed value when the bytes fit. -/
 theorem encode_decoded_value {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
-    ∃ value payload, IndexedValue input document.index 0#usize value ∧
-      payload.map (fun byte => UInt8.ofNat byte.val) = (renderValue value).flatMap String.utf8EncodeChar ∧
-      ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
-        payload.length ≤ output.length → DocumentEmits document output payload := by
+    ∃ value payload, EncodedDecodedValue input limits document value payload := by
   obtain ⟨value, meaning, _⟩ := decoded_value_unique decoded
   obtain ⟨payload, rendered, emitted⟩ := encode_indexed_value decoded meaning
-  exact ⟨value, payload, meaning, rendered, emitted⟩
+  exact ⟨value, payload, { meaning := meaning, rendered := rendered, emits := emitted }⟩
 
 end JsonProtoSpec.Runtime

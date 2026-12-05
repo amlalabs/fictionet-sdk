@@ -16,10 +16,17 @@ private def decimal : Slice U8 :=
   Slice.from [49#u8, 48#u8, 46#u8, 48#u8, 50#u8, 48#u8, 101#u8, 45#u8, 48#u8, 51#u8]
     (by simp; scalar_tac)
 
+private structure MantissaExampleOk where
+  state : lex.Mantissa
+  scanned : lex.scan_mantissa decimal 0#usize = ok (.Ok state)
+  pointEq : state.point.val = 2
+  endEq : state.end.val = 6
+  firstEq : state.first.val = 0
+  lastEq : state.last.val = 4
+
 /-- The mantissa of 10.020e-03 ends before the exponent. Its significant
 digits start at offset zero and end at the 2, ignoring the trailing zero. -/
-example : ∃ state, lex.scan_mantissa decimal 0#usize = ok (.Ok state) ∧
-    state.point.val = 2 ∧ state.end.val = 6 ∧ state.first.val = 0 ∧ state.last.val = 4 := by
+example : Nonempty MantissaExampleOk := by
   have integer : integerDigits decimal (0#usize).val = [49#u8, 48#u8] := by decide +kernel
   have fraction : fractionDigits decimal 2 = some [48#u8, 50#u8, 48#u8] := by decide +kernel
   obtain ⟨outcome, scanned, checked⟩ := Runtime.ok_value (scan_mantissa_spec decimal 0#usize)
@@ -30,15 +37,24 @@ example : ∃ state, lex.scan_mantissa decimal 0#usize = ok (.Ok state) ∧
   cases outcome with
   | Err _ => simp at checked
   | Ok state =>
-    obtain ⟨digits, _, same, pointEq, ending, _, offsets⟩ := checked
-    have digitsEq := Option.some.inj same
-    subst digits
-    obtain ⟨first, last⟩ := offsets
-    refine ⟨state, scanned, pointEq, ending, ?_, ?_⟩
-    · refine first.trans ?_
-      decide +kernel
-    · refine last.trans ?_
-      decide +kernel
+    have digitsEq : scannedFraction decimal 0#usize = [48#u8, 50#u8, 48#u8] := by
+      unfold scannedFraction
+      rw [integer, point, fraction]
+      rfl
+    have offsets := checked.offsets
+    rw [integer, digitsEq] at offsets
+    have endEq := checked.endEq
+    rw [integer, digitsEq] at endEq
+    have pointEq := checked.pointEq
+    rw [integer] at pointEq
+    exact ⟨{
+      state := state
+      scanned := scanned
+      pointEq := pointEq
+      endEq := by simpa using endEq
+      firstEq := offsets.1.trans (by decide +kernel)
+      lastEq := offsets.2.trans (by decide +kernel)
+    }⟩
 
 private def missingFraction : Slice U8 :=
   Slice.from [49#u8, 46#u8] (by simp; scalar_tac)
@@ -47,18 +63,22 @@ private def scientificToken : Slice U8 :=
   Slice.from [45#u8, 49#u8, 46#u8, 50#u8, 53#u8, 101#u8, 45#u8, 51#u8, 93#u8]
     (by simp; scalar_tac)
 
+private structure ScientificExampleOk where
+  number : lex.Number
+  scanned : lex.scan_number scientificToken 0#usize = ok (.Ok number)
+  canonical : number.spelling = .Canonical
+  endEq : number.end.val = 8
+  meaning : match number.magnitude with
+    | .Zero => False
+    | .Nonzero => ∃ digits,
+        SignificandDigits scientificToken number.point number.last number.first digits ∧
+        Decimal.nonzero (numberNegative number.sign) (decimalDigits digits)
+          (number.exponent.val - (digits.length - 1 : Nat)) = .nonzero true 125 (-5)
+
 set_option exponentiation.threshold 1200 in
 /-- The actual translated scanner gives -1.25e-3 its exact decimal and
 stops before the closing array bracket. -/
-example : ∃ number,
-    lex.scan_number scientificToken 0#usize = ok (.Ok number) ∧
-    number.spelling = .Canonical ∧ number.end.val = 8 ∧
-    (match number.magnitude with
-      | .Zero => False
-      | .Nonzero => ∃ digits,
-          SignificandDigits scientificToken number.point number.last number.first digits ∧
-          Decimal.nonzero (numberNegative number.sign) (decimalDigits digits)
-            (number.exponent.val - (digits.length - 1 : Nat)) = .nonzero true 125 (-5)) := by
+example : Nonempty ScientificExampleOk := by
   have checked := scan_canonical_number_ready scientificToken 0#usize "-1.25e-3".toList [93#u8]
     (value := .nonzero true 125 (-5)) rfl (by decide +kernel)
     (by
@@ -66,13 +86,25 @@ example : ∃ number,
       have same : 93#u8 = byte := Option.some.inj atHead
       subst byte
       decide) (by decide) (by decide) (by decide)
-  obtain ⟨result, scanned, number, found, spelling, ending, meaning⟩ := Runtime.ok_value checked
-  subst result
-  refine ⟨number, scanned, spelling, ending, ?_⟩
-  cases observed : number.magnitude <;> rw [observed] at meaning
-  · contradiction
-  · obtain ⟨digits, run, equal⟩ := meaning
-    exact ⟨digits, run, equal.symm⟩
+  cases scanned : lex.scan_number scientificToken 0#usize with
+  | div => simp [scanned] at checked
+  | vis _ _ => simp [scanned] at checked
+  | ret result =>
+    rw [scanned, WP.spec_ok] at checked
+    obtain ⟨number, found, cr⟩ := checked
+    subst result
+    exact ⟨{
+      number := number
+      scanned := scanned
+      canonical := cr.canonical
+      endEq := cr.end_eq
+      meaning := by
+        have meaning := cr.meaning
+        cases observed : number.magnitude <;> rw [observed] at meaning
+        · contradiction
+        · obtain ⟨digits, run, equal⟩ := meaning
+          exact ⟨digits, run, equal.symm⟩
+    }⟩
 
 /-- The translated mantissa rejects a bare decimal point. -/
 example : lex.scan_mantissa missingFraction 0#usize = ok (.Err fictionet_proto_json.Error.Syntax) := by
@@ -85,12 +117,21 @@ example : lex.scan_mantissa missingFraction 0#usize = ok (.Err fictionet_proto_j
   rw [point, fraction] at checked
   cases outcome with
   | Err error => exact checked.1 ▸ scanned
-  | Ok _ => simp at checked
+  | Ok _ =>
+    have fr := checked.fractionRead
+    rw [integer, point, fraction] at fr
+    cases fr
+
+private structure ExponentExampleOk where
+  exponent : lex.Exp
+  scanned : lex.scan_exponent decimal 6#usize = ok (.Ok exponent)
+  endEq : exponent.end.val = 10
+  valueEq : exponent.value.val = -3
+  spellingEq : exponent.spelling = .Alternate
 
 /-- The exponent in 10.020e-03 consumes the whole suffix. Its value is
 minus three and its leading zero makes the spelling alternate. -/
-example : ∃ exponent, lex.scan_exponent decimal 6#usize = ok (.Ok exponent) ∧
-    exponent.end.val = 10 ∧ exponent.value.val = -3 ∧ exponent.spelling = .Alternate := by
+example : Nonempty ExponentExampleOk := by
   have read : decimal.val[(6#usize).val]? = some 101#u8 := by decide +kernel
   have start : exponentDigitStart decimal ((6#usize).val + 1) = 8 := by decide +kernel
   have digits : exponentDigits decimal 8 = [48#u8, 51#u8] := by decide +kernel
@@ -108,17 +149,19 @@ example : ∃ exponent, lex.scan_exponent decimal 6#usize = ok (.Ok exponent) �
   cases outcome with
   | Err _ => simp at checked
   | Ok exponent =>
-    obtain ⟨_, ending, _, value, spelling⟩ := checked
-    refine ⟨exponent, scanned, ending, value.trans ?_, spelling.trans ?_⟩
-    · rw [sign]
-      decide +kernel
-    · simp
+    exact ⟨{
+      exponent := exponent
+      scanned := scanned
+      endEq := checked.endEq
+      valueEq := checked.valueEq.trans (by rw [sign]; decide +kernel)
+      spellingEq := checked.spellingEq.trans (by rw [start, digits, sign]; simp)
+    }⟩
 
 private def singleDigit (digit : U8) : Slice U8 :=
   Slice.from [digit] (by simp; scalar_tac)
 
 private def singleMantissa : lex.Mantissa :=
-  ⟨0#usize, 0#usize, 1#usize, 1#usize⟩
+  lex.Mantissa.mk 0#usize 0#usize 1#usize 1#usize
 
 private theorem singleDigitRun (digit : U8) :
     SignificandDigits (singleDigit digit) singleMantissa.point singleMantissa.last

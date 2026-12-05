@@ -13,6 +13,28 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
+/-- Replay witness for reading a child's prefix and value opener from a lexed suffix. -/
+structure ChildPrefixReplayReady (input : Slice U8) (cursor : parse.Cursor) (parent : Node)
+    (limits : fictionet_proto_json.Limits) (canonical : Bool) (kind : ContainerKind)
+    (label : List Char) (tokens : List Token) (valueKind : Kind) where
+  position : Usize
+  byte : U8
+  start : Usize
+  nameSpan : Span
+  node : Node
+  tail : List Char
+  skipped : parse.skip input cursor.position (if canonical then .Canonical else .Alternate) = ok (.Ok position)
+  read_byte : parse.byte input position = ok byte
+  not_close : byte ≠ kind.closeByte
+  prefix_read : parse.child_prefix input parent position limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok (start, nameSpan))
+  parsed : parse.value input start cursor.depth limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok node)
+  node_kind : node.kind = valueKind
+  remaining : sourceSuffix input node.span.end = wireBytes tail
+  rest : LexedSource canonical tail tokens
+  object_name : kind = .object → ∃ first, nameSpan.start + 1#usize = ok first ∧ NameScalars input first label
+
 theorem child_prefix_replay_ready {input : Slice U8} {cursor : parse.Cursor} {parent : Node}
     {limits : fictionet_proto_json.Limits} {canonical : Bool} {kind : ContainerKind}
     {label source : List Char} {token : Token} {tokens : List Token} {valueKind : Kind}
@@ -22,52 +44,71 @@ theorem child_prefix_replay_ready {input : Slice U8} {cursor : parse.Cursor} {pa
     (hasKind : tokenValueKind token = some valueKind) (fits : tokenValueFits limits cursor.depth token)
     (keyFits : kind = .object → tokenValueFits limits cursor.depth (.string label))
     (room : kind = .object → parent.members.val < limits.object_members_max.val) :
-    ∃ position byte start nameSpan node tail,
-      parse.skip input cursor.position (if canonical then .Canonical else .Alternate) = ok (.Ok position) ∧
-      parse.byte input position = ok byte ∧ byte ≠ kind.closeByte ∧
-      parse.child_prefix input parent position limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok (start, nameSpan)) ∧
-      parse.value input start cursor.depth limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok node) ∧
-      node.kind = valueKind ∧ sourceSuffix input node.span.end = wireBytes tail ∧
-      LexedSource canonical tail tokens ∧
-      (kind = .object → ∃ first, nameSpan.start + 1#usize = ok first ∧ NameScalars input first label) := by
+    Nonempty (ChildPrefixReplayReady input cursor parent limits canonical kind label tokens valueKind) := by
   cases kind with
   | array =>
     change LexedSource canonical source (token :: tokens) at lexed
-    obtain ⟨position, _, tail, byte, skipped, valueWire, dispatch, valuePrefix, rest, closes⟩ :=
-      lexed_next_ready lexed wire
-    have starts : byte ≠ ContainerKind.closeByte .array := by
+    obtain ⟨nxt⟩ := lexed_next_ready lexed wire
+    have starts : nxt.byte ≠ ContainerKind.closeByte .array := by
       intro equal
-      have tokenCloses := closes .array equal
+      have tokenCloses := nxt.close_dispatch .array equal
       rw [tokenCloses] at hasKind
       cases hasKind
-    obtain ⟨node, parsed, typed, remaining⟩ := parse_value_prefix_ready valuePrefix hasKind fits valueWire
-    exact ⟨position, byte, position, parse.NO_NAME, node, tail, skipped, dispatch, starts,
-      array_prefix_ready container, parsed, typed, remaining, rest, fun equal => by cases equal⟩
+    obtain ⟨node, parsed, typed, remaining⟩ := parse_value_prefix_ready nxt.head hasKind fits nxt.wire
+    exact ⟨{
+      position := nxt.position
+      byte := nxt.byte
+      start := nxt.position
+      nameSpan := parse.NO_NAME
+      node := node
+      tail := nxt.tail
+      skipped := nxt.skipped
+      read_byte := nxt.read_byte
+      not_close := starts
+      prefix_read := array_prefix_ready container
+      parsed := parsed
+      node_kind := typed
+      remaining := remaining
+      rest := nxt.rest
+      object_name := fun equal => by cases equal
+    }⟩
   | object =>
     change LexedSource canonical source (.string label :: .colon :: token :: tokens) at lexed
-    obtain ⟨position, _, _, byte, skipped, nameWire, dispatch, namePrefix, afterName, closes⟩ :=
-      lexed_next_ready lexed wire
-    have starts : byte ≠ ContainerKind.closeByte .object := by
+    obtain ⟨nameNxt⟩ := lexed_next_ready lexed wire
+    have starts : nameNxt.byte ≠ ContainerKind.closeByte .object := by
       intro equal
-      have tokenCloses := closes .object equal
+      have tokenCloses := nameNxt.close_dispatch .object equal
       cases tokenCloses
-    cases namePrefix with
+    have hHead := nameNxt.head
+    have hWire := nameNxt.wire
+    generalize nameNxt.body = nameBody at hHead hWire
+    cases hHead with
     | fixed literal => cases literal
     | string read =>
-      obtain ⟨quoted, first, quotedName, advancedName, names, separatorWire⟩ :=
-        parse_string_prefix_ready (limits := limits) read (keyFits rfl) nameWire
-      obtain ⟨separator, _, _, _, beforeColon, colonWire, _, colonPrefix, afterSeparator, _⟩ :=
-        lexed_next_ready afterName separatorWire
+      obtain ⟨sp⟩ := parse_string_prefix_ready (limits := limits) read (keyFits rfl) hWire
+      obtain ⟨colNxt⟩ := lexed_next_ready nameNxt.rest sp.remaining
       obtain ⟨colon, afterColon, advanced, afterColonWire⟩ :=
-        delimiter_ready colonPrefix .colon (byte := 58#u8) rfl colonWire
-      obtain ⟨start, _, tail, _, beforeValue, valueWire, _, valuePrefix, rest, _⟩ :=
-        lexed_next_ready afterSeparator afterColonWire
-      obtain ⟨node, parsed, typed, remaining⟩ := parse_value_prefix_ready valuePrefix hasKind fits valueWire
-      exact ⟨position, byte, start, ⟨position, quoted⟩, node, tail, skipped, dispatch, starts,
-        object_prefix_ready container (room rfl) quotedName beforeColon colon advanced beforeValue,
-        parsed, typed, remaining, rest, fun _ => ⟨first, advancedName, names⟩⟩
+        delimiter_ready colNxt.head .colon (byte := 58#u8) rfl colNxt.wire
+      obtain ⟨valNxt⟩ := lexed_next_ready colNxt.rest afterColonWire
+      obtain ⟨node, parsed, typed, remaining⟩ := parse_value_prefix_ready valNxt.head hasKind fits valNxt.wire
+      exact ⟨{
+        position := nameNxt.position
+        byte := nameNxt.byte
+        start := valNxt.position
+        nameSpan := Span.mk nameNxt.position sp.ending
+        node := node
+        tail := valNxt.tail
+        skipped := nameNxt.skipped
+        read_byte := nameNxt.read_byte
+        not_close := starts
+        prefix_read := object_prefix_ready container (room rfl) sp.parsed colNxt.skipped
+          colon advanced valNxt.skipped
+        parsed := parsed
+        node_kind := typed
+        remaining := remaining
+        rest := valNxt.rest
+        object_name := fun _ => ⟨sp.first, sp.advance, sp.names⟩
+      }⟩
 
 private theorem replay_child_list_kind {capacity : Usize} {input : Slice U8}
     {index : parse.Index capacity} {owner : Usize} {parent : Node} {kind : ContainerKind}
@@ -76,6 +117,40 @@ private theorem replay_child_list_kind {capacity : Usize} {input : Slice U8}
   cases linked with
   | array found typed _ _ | object found typed _ _ =>
     exact ok_injective (found.symm.trans read) ▸ typed
+
+/-- Result of inserting one child during parser replay. -/
+structure ReplayInsertChild {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
+    (cursor : parse.Cursor) (limits : fictionet_proto_json.Limits) (canonical : Bool)
+    (kind : ContainerKind) (previous : List ChildEntry) (label : List Char)
+    (tokens : List Token) (valueKind : Kind) where
+  next : parse.Index capacity
+  following : parse.Cursor
+  node : Node
+  nameSpan : Span
+  row : Node
+  storedChildren : List ChildEntry
+  storedLabel : List Char
+  tail : List Char
+  stepped : parse.Index.step index input cursor limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok following, next)
+  len_val : next.len.val = index.len.val + 1
+  members : IndexMembers input next limits.object_members_max.val
+  cursor_valid : CursorValid next limits.depth_max following
+  frame : MemberFrame index next cursor.parent
+  row_read : readNode next index.len = ok row
+  slot_occupied : index.len.val < next.len.val
+  row_parent : row.parent = cursor.parent
+  row_kind : row.kind = valueKind
+  row_first : row.first = NO_NODE
+  node_kind : node.kind = valueKind
+  entered : parse.enter index.len {node with «name» := nameSpan, parent := cursor.parent} cursor.depth =
+    ok following
+  wire : sourceSuffix input following.position = wireBytes tail
+  rest : LexedSource canonical tail tokens
+  child_list : ChildList input next cursor.parent kind storedChildren
+  child_order : ChildOrder (if canonical then .Canonical else .Alternate) kind
+    (previous ++ [(index.len, storedLabel)]) storedChildren
+  object_label : kind = .object → storedLabel = label
 
 theorem replay_insert_child {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     {cursor : parse.Cursor} {parent : Node} {limits : fictionet_proto_json.Limits} {canonical : Bool}
@@ -92,20 +167,7 @@ theorem replay_insert_child {capacity : Usize} {input : Slice U8} {index : parse
     (nameAllowed : kind = .object → tokenValueFits limits cursor.depth (.string label) ∧
       previous.length < limits.object_members_max.val ∧ label ∉ previous.map Prod.snd ∧
       (canonical = true → ∀ old ∈ previous.map Prod.snd, NameBefore old label)) :
-    ∃ (next : parse.Index capacity) (following : parse.Cursor) (node : Node) (nameSpan : Span)
-      (row : Node) (storedChildren : List ChildEntry) (storedLabel tail : List Char),
-      parse.Index.step index input cursor limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok following, next) ∧ next.len.val = index.len.val + 1 ∧
-      IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following ∧
-      MemberFrame index next cursor.parent ∧ readNode next index.len = ok row ∧
-      index.len.val < next.len.val ∧ row.parent = cursor.parent ∧ row.kind = valueKind ∧
-      row.first = NO_NODE ∧ node.kind = valueKind ∧
-      parse.enter index.len {node with «name» := nameSpan, parent := cursor.parent} cursor.depth =
-        ok following ∧ sourceSuffix input following.position = wireBytes tail ∧ LexedSource canonical tail tokens ∧
-      ChildList input next cursor.parent kind storedChildren ∧
-      ChildOrder (if canonical then .Canonical else .Alternate) kind
-        (previous ++ [(index.len, storedLabel)]) storedChildren ∧
-      (kind = .object → storedLabel = label) := by
+    Nonempty (ReplayInsertChild input index cursor limits canonical kind previous label tokens valueKind) := by
   have objectKind : parent.kind = .Object ↔ kind = .object := by
     cases kind <;> simp_all [ContainerKind.parserKind]
   have objectList : ∀ members, ObjectMembers input index cursor.parent parent members →
@@ -121,53 +183,87 @@ theorem replay_insert_child {capacity : Usize} {input : Slice U8} {index : parse
     obtain ⟨members, object, _⟩ := facts
     rw [object.count, ← objectList members object isObject]
     exact (nameAllowed isObject).2.1
-  obtain ⟨position, byte, start, nameSpan, node, tail, skipped, dispatch, starts, identified,
-    parsed, typed, remaining, rest, nameRead⟩ :=
-    child_prefix_replay_ready lexed wire container hasKind fits (fun h => (nameAllowed h).1) memberRoom
-  obtain ⟨following, next, child, size, entered⟩ :=
-    child_ready known valid occupied room parentRead identified parsed (by
+  obtain ⟨pref⟩ := child_prefix_replay_ready lexed wire container hasKind fits (fun h => (nameAllowed h).1) memberRoom
+  obtain ⟨ch⟩ :=
+    child_ready known valid occupied room parentRead pref.prefix_read pref.parsed (by
       intro parentObject members object
       have isObject := objectKind.mp parentObject
-      obtain ⟨first, advanced, decoded⟩ := nameRead isObject
+      obtain ⟨first, advanced, decoded⟩ := pref.object_name isObject
       obtain ⟨_, _, absent, ordered⟩ := nameAllowed isObject
       rw [objectList members object isObject] at absent ordered
-      refine ⟨first, label, advanced, decoded, ?_, ?_⟩
-      · intro entry listed equal
-        exact absent (equal ▸ List.mem_map_of_mem listed)
-      · intro mode entry listed
-        have canonicalMode : canonical = true := by cases canonical <;> simp_all
-        exact ordered canonicalMode entry.2 (List.mem_map_of_mem listed))
-  have stepped := step_child_ready skipped parentRead container dispatch starts phase child
-  obtain ⟨updated, validNext, _, frame, actualParent, actualStart, actualName, actualNode, slot, row,
-    foundParent, foundPrefix, foundNode, _, used, foundRow, owner, opening, inserted, slotEq, empty⟩ :=
-    child_refines known occupied valid child
-  have parentEq := ok_injective (foundParent.symm.trans parentRead)
-  subst actualParent
-  have pairEq := core.result.Result.Ok.inj (ok_injective (foundPrefix.symm.trans identified))
-  have nameEq : actualName = nameSpan := congrArg Prod.snd pairEq
-  have startEq : actualStart = start := congrArg Prod.fst pairEq
-  subst actualName
-  subst actualStart
-  have nodeEq := core.result.Result.Ok.inj (ok_injective (foundNode.symm.trans parsed))
-  subst actualNode
-  subst slot
-  obtain ⟨actualKind, storedLabel, oldChildren, storedChildren, oldList, newList, order, _, storedName⟩ :=
-    inserted.lists known updated occupied (occupied.trans_le frame.length)
-  have kindEq : actualKind = kind := by
-    have same := (replay_child_list_kind oldList parentRead).symm.trans container
-    cases actualKind <;> cases kind <;> simp_all [ContainerKind.parserKind]
-  subst actualKind
-  have previousEq := oldList.unique prior
-  subst oldChildren
-  refine ⟨next, following, node, nameSpan, row, storedChildren, storedLabel, tail, stepped, size, updated,
-    validNext, frame, foundRow, used, owner, opening.kind.trans typed, empty, typed, entered,
-    ?_, rest, newList, order, ?_⟩
-  · rw [enter_position entered]
-    exact remaining
-  · intro isObject
-    obtain ⟨oldFirst, oldAdvance, oldName⟩ := storedName isObject
-    obtain ⟨first, advance, decoded⟩ := nameRead isObject
-    have sameFirst := ok_injective (oldAdvance.symm.trans advance)
-    exact oldName.unique (sameFirst.symm ▸ decoded)
+      exact ⟨{
+        first := first
+        key := label
+        advance := advanced
+        decoded := decoded
+        absent := fun entry listed equal => absent (equal ▸ List.mem_map_of_mem listed)
+        canonical_order := fun mode entry listed => by
+          have canonicalMode : canonical = true := by cases canonical <;> simp_all
+          exact ordered canonicalMode entry.2 (List.mem_map_of_mem listed)
+      }⟩)
+  have stepped := step_child_ready pref.skipped parentRead container pref.read_byte pref.not_close phase ch.child
+  obtain ⟨cr⟩ := child_refines known occupied valid ch.child
+  have parentEq := ok_injective (cr.parent_read.symm.trans parentRead)
+  have pairEq := core.result.Result.Ok.inj (ok_injective ((parentEq ▸ cr.prefix_read).symm.trans pref.prefix_read))
+  have nameEq : cr.memberName = pref.nameSpan := congrArg Prod.snd pairEq
+  have startEq : cr.start = pref.start := congrArg Prod.fst pairEq
+  have nodeEq := core.result.Result.Ok.inj (ok_injective ((startEq ▸ cr.value_read).symm.trans pref.parsed))
+  have slotEq : cr.slot = index.len := cr.slot_eq
+  obtain ⟨cl⟩ := cr.insertion.lists known cr.members occupied (occupied.trans_le cr.frame.length)
+  have kindEq : kind = cl.kind := by
+    have same := container.symm.trans (replay_child_list_kind cl.old_list parentRead)
+    cases hCk : cl.kind <;> cases kind
+    · rfl
+    · rw [hCk] at same; cases same
+    · rw [hCk] at same; cases same
+    · rfl
+  have clOld := cl.old_list
+  have clNew := cl.new_list
+  have clOrd := cl.order
+  have clObj := cl.object_name
+  generalize cl.kind = clKind at kindEq clOld clNew clOrd clObj
+  generalize cl.previous = clPrev at clOld clOrd
+  subst clKind
+  have previousEq : previous = clPrev := prior.unique clOld
+  subst clPrev
+  have rowRead : readNode ch.next index.len = ok cr.row :=
+    Eq.mp (congrArg (fun s => readNode ch.next s = ok cr.row) slotEq) cr.row_read
+  have slotOcc : index.len.val < ch.next.len.val :=
+    Eq.mp (congrArg (fun s => s.val < ch.next.len.val) slotEq) cr.slot_occupied
+  have clOrd' : ChildOrder (if canonical then .Canonical else .Alternate) kind
+      (previous ++ [(index.len, cl.label)]) cl.children :=
+    Eq.mp (congrArg (fun s => ChildOrder (if canonical then .Canonical else .Alternate) kind
+      (previous ++ [(s, cl.label)]) cl.children) slotEq) clOrd
+  exact ⟨{
+    next := ch.next
+    following := ch.following
+    node := pref.node
+    nameSpan := pref.nameSpan
+    row := cr.row
+    storedChildren := cl.children
+    storedLabel := cl.label
+    tail := pref.tail
+    stepped := stepped
+    len_val := ch.size
+    members := cr.members
+    cursor_valid := cr.cursor_valid
+    frame := cr.frame
+    row_read := rowRead
+    slot_occupied := slotOcc
+    row_parent := cr.row_parent
+    row_kind := cr.same_opening.kind.trans ((congrArg Node.kind nodeEq).trans pref.node_kind)
+    row_first := cr.row_first
+    node_kind := pref.node_kind
+    entered := ch.entered
+    wire := by rw [enter_position ch.entered]; exact pref.remaining
+    rest := pref.rest
+    child_list := clNew
+    child_order := clOrd'
+    object_label := fun isObject => by
+      obtain ⟨oldFirst, oldAdvance, oldName⟩ := clObj isObject
+      obtain ⟨first, advance, decoded⟩ := pref.object_name isObject
+      have sameFirst := ok_injective ((nameEq ▸ oldAdvance).symm.trans advance)
+      exact oldName.unique (sameFirst.symm ▸ decoded)
+  }⟩
 
 end JsonProtoSpec.Runtime

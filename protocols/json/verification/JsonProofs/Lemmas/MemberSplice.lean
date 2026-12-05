@@ -153,7 +153,8 @@ theorem MemberChain.splice {capacity : Usize} {input : Slice U8}
     have remaining := chain.transport (next := next) (by
       intro slot oldKey inside node lookup
       obtain ⟨changed, read, unchanged, tail⟩ := frame slot oldKey inside node lookup
-      have distinct := (chain.lookup inside).1
+      obtain ⟨lk⟩ := chain.lookup inside
+      have distinct := lk.present
       exact ⟨changed, read, unchanged, by simpa [lastMemberSlot, distinct] using tail⟩)
     have boundary := chain.first_eq
     rw [boundary] at remaining

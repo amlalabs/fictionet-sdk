@@ -54,22 +54,11 @@ private theorem parsed_string_work {input : Slice U8} {limits : fictionet_proto_
     {mode : Spelling} {start ending : Usize}
     (parsed : parse.string input start limits mode = ok (.Ok ending)) :
     ∃ visits, ParsedStringWork input limits mode start ending visits := by
-  have observed := parsed
-  unfold parse.string at observed
-  obtain ⟨read, scanned, observed⟩ := (bind_returns _ _ _).mp observed
-  cases read with
-  | Err error =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at observed
-  | Ok pair =>
-    obtain ⟨last, spelling⟩ := pair
-    have scanner := scan_string_trace input limits.string_bytes_max start
-    rw [scanned, WP.spec_ok] at scanner
-    obtain ⟨visits, trace⟩ := scanner
-    cases mode <;> cases spelling <;>
-      simp [parse.check_spelling, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at observed
-    all_goals subst last; exact ⟨visits, parsed, _, scanned, trace⟩
+  obtain ⟨spelling, scanned, _⟩ := (parse_string_ok_iff ..).mp parsed
+  have scanner := scan_string_trace input limits.string_bytes_max start
+  rw [scanned, WP.spec_ok] at scanner
+  obtain ⟨visits, trace⟩ := scanner
+  exact ⟨visits, { parsed := parsed, scanned := ⟨spelling, scanned, trace⟩ }⟩
 
 inductive ValueStringWork (input : Slice U8) (limits : fictionet_proto_json.Limits) (mode : Spelling)
     (start : Usize) (node : Node) : Nat → Prop where
@@ -176,19 +165,29 @@ private theorem string_work_from {capacity : Usize} {input : Slice U8} {limits :
     obtain ⟨visits, tail, remaining, bounded⟩ := ih (step_position_progress within stepped).2
     exact ⟨headVisits + visits, .continued running stepped head tail, by omega, bounded⟩
 
-def DocumentStringWork {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
-    (mode : Spelling) (final : parse.Index capacity) (tokens : List Token) (visits : Nat) : Prop :=
-  ∃ (start : Usize) (node : Node) (slot : Usize) (index : parse.Index capacity)
-      (cursor finalCursor : parse.Cursor) (token : Token) (rest : List Token) (rootVisits tailVisits : Nat),
-    parse.skip input 0#usize mode = ok (.Ok start) ∧
-    parse.value input start 0#usize limits mode = ok (.Ok node) ∧
-    parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ node = ok (.Ok slot, index) ∧
-    parse.enter 0#usize node 0#usize = ok cursor ∧ OpeningToken input node token ∧
-    ValueStringWork input limits mode start node rootVisits ∧
-    StringWorkFrom input limits mode index cursor final finalCursor rest tailVisits ∧
-    finalCursor.parent = NO_NODE ∧
-    parse.skip input finalCursor.position mode = ok (.Ok (Slice.len input)) ∧
-    tokens = token :: rest ∧ visits = rootVisits + tailVisits
+inductive DocumentStringWork {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (mode : Spelling) (final : parse.Index capacity) (tokens : List Token) (visits : Nat) : Prop where
+  | mk (start : Usize) (node : Node) (slot : Usize) (index : parse.Index capacity)
+      (cursor finalCursor : parse.Cursor) (token : Token) (rest : List Token) (rootVisits tailVisits : Nat)
+      (leading : parse.skip input 0#usize mode = ok (.Ok start))
+      (parsed : parse.value input start 0#usize limits mode = ok (.Ok node))
+      (reserved : parse.Index.push (emptyIndex capacity) node = ok (.Ok slot, index))
+      (entered : parse.enter 0#usize node 0#usize = ok cursor)
+      (opened : OpeningToken input node token)
+      (root : ValueStringWork input limits mode start node rootVisits)
+      (tail : StringWorkFrom input limits mode index cursor final finalCursor rest tailVisits)
+      (closed : finalCursor.parent = NO_NODE)
+      (trailing : parse.skip input finalCursor.position mode = ok (.Ok (Slice.len input)))
+      (sameTokens : tokens = token :: rest)
+      (visits_eq : visits = rootVisits + tailVisits) :
+      DocumentStringWork input limits mode final tokens visits
+
+structure DocumentStringWorkResult {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (mode : Spelling) (document : fictionet_proto_json.Document capacity) (tokens : List Token)
+    (value : Value) (visits : Nat) : Prop where
+  grammar : JsonProtoSpec.Document tokens value
+  work : DocumentStringWork input limits mode document.index tokens visits
+  bound : visits ≤ input.length
 
 /-- The aggregate counts scalar reference visits at the quotes and within
 each successfully read name or string value. The scan spans are disjoint,
@@ -196,19 +195,20 @@ so the total is at most the length of the original source. -/
 theorem document_string_work {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
-    ∃ tokens value visits, JsonProtoSpec.Document tokens value ∧
-      DocumentStringWork input limits mode document.index tokens visits ∧ visits ≤ input.length := by
-  obtain ⟨tokens, value, observed, grammar⟩ := document_token_grammar decoded
-  obtain ⟨start, node, slot, index, cursor, finalCursor, token, rest, leading, parsed, reserved, entered,
-    opened, steps, closed, trailing, sameTokens⟩ := observed
-  obtain ⟨rootVisits, root, rootBound⟩ := value_string_work parsed
-  have position : cursor.position = node.span.end := enter_position entered
-  have within : cursor.position.val ≤ input.length := position.symm ▸ (value_progress parsed).2.2
-  obtain ⟨tailVisits, tail, tailBound, sourceBound⟩ := string_work_from steps within
-  refine ⟨tokens, value, rootVisits + tailVisits, grammar,
-    ⟨start, node, slot, index, cursor, finalCursor, token, rest, rootVisits, tailVisits, leading, parsed,
-      reserved, entered, opened, root, tail, closed, trailing, sameTokens, rfl⟩, ?_⟩
+    ∃ tokens value visits, DocumentStringWorkResult input limits mode document tokens value visits := by
+  obtain ⟨tokens, value, ⟨observed⟩, grammar⟩ := document_token_grammar decoded
+  obtain ⟨rootVisits, root, rootBound⟩ := value_string_work observed.parsed
+  have position : observed.cursor.position = observed.node.span.end := enter_position observed.entered
+  have within : observed.cursor.position.val ≤ input.length :=
+    position.symm ▸ (value_progress observed.parsed).2.2
+  obtain ⟨tailVisits, tail, tailBound, sourceBound⟩ := string_work_from observed.observed within
   rw [position] at tailBound
-  omega
+  exact ⟨tokens, value, rootVisits + tailVisits, {
+    grammar := grammar
+    work := .mk observed.start observed.node observed.slot observed.index observed.cursor observed.finalCursor
+      observed.token observed.rest rootVisits tailVisits observed.initial observed.parsed observed.pushed
+      observed.entered observed.opened root tail observed.completed observed.trailing observed.tokens_eq rfl
+    bound := by omega
+  }⟩
 
 end JsonProtoSpec.Runtime

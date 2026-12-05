@@ -67,15 +67,17 @@ abbrev OpenContainer := Usize × ContainerKind
 /-- The remaining grammar productions along the open ancestry, together
 with the occupied slots that realize each newly read value in the final
 index. Each container accounts for its previously linked children too. -/
-def IndexedGrammarTail {capacity : Usize} (input : Slice U8) (current final : parse.Index capacity)
-    (mode : Spelling) (phase : parse.Phase) : List OpenContainer → List Token → Prop
-  | [], tokens => tokens = []
-  | (owner, kind) :: ancestors, tokens =>
-    ∃ rest pending values, ReadsChildren kind phase tokens rest values ∧
-      List.Forall₂ (ChildAgreement input final mode) pending values ∧
-      (∀ previous, ChildList input current owner kind previous →
-        ∃ stored, ChildList input final owner kind stored ∧ ChildOrder mode kind (previous ++ pending) stored) ∧
-      IndexedGrammarTail input current final mode .After ancestors rest
+inductive IndexedGrammarTail {capacity : Usize} (input : Slice U8) (current final : parse.Index capacity)
+    (mode : Spelling) : parse.Phase → List OpenContainer → List Token → Prop where
+  | nil {phase : parse.Phase} : IndexedGrammarTail input current final mode phase [] []
+  | cons {phase : parse.Phase} {owner : Usize} {kind : ContainerKind} {ancestors : List OpenContainer}
+      {tokens rest : List Token} {pending : List ChildEntry} {values : List NamedValue}
+      (reads : ReadsChildren kind phase tokens rest values)
+      (matched : List.Forall₂ (ChildAgreement input final mode) pending values)
+      (grows : ∀ previous, ChildList input current owner kind previous →
+        ∃ stored, ChildList input final owner kind stored ∧ ChildOrder mode kind (previous ++ pending) stored)
+      (outer : IndexedGrammarTail input current final mode .After ancestors rest) :
+      IndexedGrammarTail input current final mode phase ((owner, kind) :: ancestors) tokens
 
 theorem IndexedGrammarTail.rebase {capacity : Usize} {input : Slice U8}
     {before current final : parse.Index capacity} {mode : Spelling} {phase : parse.Phase}
@@ -84,22 +86,21 @@ theorem IndexedGrammarTail.rebase {capacity : Usize} {input : Slice U8}
     (preserved : ∀ entry ∈ path, ∀ previous, ChildList input before entry.1 entry.2 previous →
       ChildList input current entry.1 entry.2 previous) :
     IndexedGrammarTail input before final mode phase path tokens := by
-  induction path generalizing phase tokens with
-  | nil => exact tail
-  | cons entry ancestors ih =>
-    obtain ⟨owner, kind⟩ := entry
-    obtain ⟨rest, pending, values, read, matched, grows, outer⟩ := tail
-    exact ⟨rest, pending, values, read, matched, fun children chain =>
-      grows children (preserved (owner, kind) (by simp) children chain),
-      ih outer (fun entry listed => preserved entry (List.mem_cons_of_mem _ listed))⟩
+  induction tail with
+  | nil => exact .nil
+  | cons read matched grows _ ih =>
+    exact .cons read matched
+      (fun children chain => grows children (preserved (_, _) (by simp) children chain))
+      (ih (fun entry listed => preserved entry (List.mem_cons_of_mem _ listed)))
 
 theorem IndexedGrammarTail.comma {capacity : Usize} {input : Slice U8} {current final : parse.Index capacity}
     {mode : Spelling} {owner : Usize} {kind : ContainerKind} {ancestors : List OpenContainer}
     {tokens : List Token}
     (tail : IndexedGrammarTail input current final mode .Next ((owner, kind) :: ancestors) tokens) :
     IndexedGrammarTail input current final mode .After ((owner, kind) :: ancestors) (.comma :: tokens) := by
-  obtain ⟨rest, pending, values, reads, matched, grows, outer⟩ := tail
-  exact ⟨rest, pending, values, reads.comma, matched, grows, outer⟩
+  cases tail with
+  | cons reads matched grows outer =>
+    exact .cons reads.comma matched grows outer
 
 theorem IndexedGrammarTail.child {capacity : Usize} {input : Slice U8}
     {before current final : parse.Index capacity} {mode : Spelling} {phase : parse.Phase}
@@ -115,28 +116,48 @@ theorem IndexedGrammarTail.child {capacity : Usize} {input : Slice U8}
     (preserved : ∀ entry ∈ ancestors, ∀ previous, ChildList input before entry.1 entry.2 previous →
       ChildList input current entry.1 entry.2 previous) :
     IndexedGrammarTail input before final mode phase ((owner, kind) :: ancestors) (childHeader kind label ++ tokens) := by
-  obtain ⟨rest, pending, values, later, matched, grows, outer⟩ := tail
-  refine ⟨rest, (slot, label) :: pending, (label, value) :: values, later.child allowed read, .cons child matched,
-    ?_, outer.rebase preserved⟩
-  intro earlier children
-  have same := children.unique oldList
-  subst earlier
-  obtain ⟨stored, finalList, growth⟩ := grows _ newList
-  exact ⟨stored, finalList, by simpa only [List.append_assoc, List.singleton_append] using
-    (order.append pending).trans growth⟩
+  cases tail with
+  | @cons _ _ _ _ _ rest pending values later matched grows outer =>
+    refine .cons (later.child allowed read) (.cons child matched) ?_ (outer.rebase preserved)
+    intro earlier children
+    have same := children.unique oldList
+    subst earlier
+    obtain ⟨stored, finalList, growth⟩ := grows _ newList
+    exact ⟨stored, finalList, by simpa only [List.append_assoc, List.singleton_append] using
+      (order.append pending).trans growth⟩
+
+structure EnteredGrammarTail {capacity : Usize} (input : Slice U8) (current final : parse.Index capacity)
+    (mode : Spelling) (owner : Usize) (kind : ContainerKind) (ancestors : List OpenContainer)
+    (tokens : List Token) where
+  rest : List Token
+  value : Value
+  indexed : Value
+  work : Nat
+  read : Reads .value (kind.opener :: tokens) value rest work
+  indexed_value : IndexedValue input final owner indexed
+  agreement : ValueAgreement mode value indexed
+  outer : IndexedGrammarTail input current final mode .After ancestors rest
 
 theorem IndexedGrammarTail.entered {capacity : Usize} {input : Slice U8} {current final : parse.Index capacity}
     {mode : Spelling} {owner : Usize} {kind : ContainerKind} {ancestors : List OpenContainer}
     {tokens : List Token}
     (tail : IndexedGrammarTail input current final mode .First ((owner, kind) :: ancestors) tokens)
     (empty : ChildList input current owner kind []) :
-    ∃ rest value indexed work, Reads .value (kind.opener :: tokens) value rest work ∧
-      IndexedValue input final owner indexed ∧ ValueAgreement mode value indexed ∧
-      IndexedGrammarTail input current final mode .After ancestors rest := by
-  obtain ⟨rest, pending, values, read, matched, grows, outer⟩ := tail
-  obtain ⟨stored, finalList, order⟩ := grows [] empty
-  obtain ⟨indexed, value, agreement⟩ := finalList.agrees order matched
-  obtain ⟨work, grammar⟩ := read.value
-  exact ⟨rest, containerValue kind values, indexed, work, grammar, value, agreement, outer⟩
+    Nonempty (EnteredGrammarTail input current final mode owner kind ancestors tokens) := by
+  cases tail with
+  | @cons _ _ _ _ _ rest pending values read matched grows outer =>
+    obtain ⟨stored, finalList, order⟩ := grows [] empty
+    obtain ⟨indexed, value, agreement⟩ := finalList.agrees order matched
+    obtain ⟨work, grammar⟩ := read.value
+    exact ⟨{
+      rest := rest
+      value := containerValue kind values
+      indexed := indexed
+      work := work
+      read := grammar
+      indexed_value := value
+      agreement := agreement
+      outer := outer
+    }⟩
 
 end JsonProtoSpec.Runtime

@@ -53,9 +53,12 @@ theorem encode_rfc (input output : Slice U8) :
   by_cases capacity : output.length < (input.length * 4 + 2) / 3
   · obtain ⟨outcome, run, same⟩ := returned (encode_output_too_small input output capacity)
     subst same
-    refine ⟨_, _, run, ?_, rfl⟩
-    rw [size]
-    simpa [Slice.length] using capacity
+    have tooSmall : output.val.length < (encode (input.val.map UScalar.val)).length ∧
+        output = output := by
+      refine ⟨?_, rfl⟩
+      rw [size]
+      simpa [Slice.length] using capacity
+    exact ⟨_, _, run, tooSmall⟩
   · obtain ⟨⟨status, result⟩, run, checked⟩ :=
       returned (encode_payload_refines input output (by omega))
     refine ⟨status, result, run, ?_⟩
@@ -177,6 +180,44 @@ theorem decode_rfc (input output : Slice U8) :
           · rw [bytes, written', front]
           · rw [bytes, written', back]
 
+private theorem roundtrip_decode_witness (input text recovered : Slice U8)
+    (back : input.val.length ≤ recovered.val.length)
+    (spelled : text.val.map UScalar.val = encode (input.val.map UScalar.val)) :
+    ∃ count out, base64.decode text recovered = ok (.Ok count, out) ∧
+      count.val = input.val.length ∧ out.val.take count.val = input.val := by
+  obtain ⟨status', out, run', checked'⟩ := decode_rfc text recovered
+  have accepted : decodeWith .reject (encode (input.val.map UScalar.val)) =
+      some (input.val.map UScalar.val) :=
+    decode_encode _ (octets input)
+  rw [spelled, accepted] at checked'
+  cases status' with
+  | Err _ =>
+    obtain ⟨_, small, _⟩ := checked'
+    simp only [List.length_map] at small
+    omega
+  | Ok count =>
+    obtain ⟨counted, bytes, _⟩ := checked'
+    simp only [List.length_map] at counted
+    have restored : count.val = input.val.length ∧ out.val.take count.val = input.val := by
+      refine ⟨counted, ?_⟩
+      apply List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal)
+      rw [List.map_take, bytes]
+    exact ⟨count, out, run', restored⟩
+
+private theorem roundtrip_slice_witness (input result recovered : Slice U8) (written : Usize)
+    (back : input.val.length ≤ recovered.val.length)
+    (front : (result.val.map UScalar.val).take written.val = encode (input.val.map UScalar.val)) :
+    ∃ text : Slice U8, text.val = result.val.take written.val ∧
+      ∃ count out, base64.decode text recovered = ok (.Ok count, out) ∧
+        count.val = input.val.length ∧ out.val.take count.val = input.val := by
+  let text : Slice U8 := Slice.from (result.val.take written.val) (by
+    have := result.length_ineq
+    simp only [List.length_take]
+    omega)
+  have spelled : text.val.map UScalar.val = encode (input.val.map UScalar.val) := by
+    rw [Slice.from_val, List.map_take, front]
+  exact ⟨text, Slice.from_val _ _, roundtrip_decode_witness input text recovered back spelled⟩
+
 /-- RFC 4648 §§4, 5 and RFC 7515 §2: decoding what the translated encoder
 wrote, when both buffers have room, succeeds and restores every input octet. -/
 theorem roundtrip_rfc (input encoded recovered : Slice U8)
@@ -190,36 +231,8 @@ theorem roundtrip_rfc (input encoded recovered : Slice U8)
   cases status with
   | Err _ => exact absurd checked.1 (by omega)
   | Ok written =>
-    obtain ⟨size, front, _⟩ := checked
-    refine ⟨written, result, run, Slice.from (result.val.take written.val) (by
-      have := result.length_ineq
-      simp only [List.length_take]
-      omega), Slice.from_val _ _, ?_⟩
-    have spelled : (Slice.from (result.val.take written.val) (by
-        have := result.length_ineq
-        simp only [List.length_take]
-        omega)).val.map UScalar.val = encode (input.val.map UScalar.val) := by
-      rw [Slice.from_val, List.map_take, front]
-    obtain ⟨status', out, run', checked'⟩ := decode_rfc
-      (Slice.from (result.val.take written.val) (by
-        have := result.length_ineq
-        simp only [List.length_take]
-        omega)) recovered
-    have accepted : decodeWith .reject (encode (input.val.map UScalar.val)) =
-        some (input.val.map UScalar.val) :=
-      decode_encode _ (octets input)
-    rw [spelled, accepted] at checked'
-    cases status' with
-    | Err _ =>
-      obtain ⟨_, small, _⟩ := checked'
-      simp only [List.length_map] at small
-      omega
-    | Ok count =>
-      obtain ⟨counted, bytes, _⟩ := checked'
-      simp only [List.length_map] at counted
-      refine ⟨count, out, run', counted, ?_⟩
-      apply List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal)
-      rw [List.map_take, bytes]
+    obtain ⟨_, front, _⟩ := checked
+    exact ⟨written, result, run, roundtrip_slice_witness input result recovered written back front⟩
 
 /-- RFC 4648 §10's vector "f" is "Zg": the encoding, as octet values. -/
 theorem encode_f : encode [102] = [90, 103] := by decide

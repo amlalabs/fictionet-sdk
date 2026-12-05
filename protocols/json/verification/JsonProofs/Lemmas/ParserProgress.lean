@@ -1,64 +1,13 @@
 module
 
 public import JsonProofs.Lemmas.ValueProgress
+public import JsonProofs.Effect.Parser.Decode
 
 @[expose] public section
 
 namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
-
-theorem colon_prefix_progress {input : Slice U8} {ending start : Usize}
-    {span parsedSpan : Span} {mode : Spelling}
-    (inside : ending.val ≤ input.length)
-    (accepted : (do
-      let result ← parse.skip input ending mode
-      let branch ← core.result.Result.Insts.CoreOpsTry.branch result
-      match branch with
-      | .Continue separator =>
-        let token ← parse.byte input separator
-        if token != 58#u8 then ok (core.result.Result.Err fictionet_proto_json.Error.Syntax)
-        else
-          let next ← separator + 1#usize
-          let result ← parse.skip input next mode
-          let branch ← core.result.Result.Insts.CoreOpsTry.branch result
-          match branch with
-          | .Continue afterColon => ok (core.result.Result.Ok (afterColon, span))
-          | .Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Usize × Span) (core.convert.FromSame fictionet_proto_json.Error) residual
-      | .Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Usize × Span) (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok (start, parsedSpan))) :
-    ending.val < start.val ∧ start.val ≤ input.length := by
-  obtain ⟨skipped, skipBefore, accepted⟩ := (bind_returns _ _ _).mp accepted
-  cases skipped with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-  | Ok separator =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
-    obtain ⟨token, read, accepted⟩ := (bind_returns _ _ _).mp accepted
-    by_cases colon : token = 58#u8
-    · subst token
-      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at accepted
-      have separatorInside := byte_in_bounds read (by decide)
-      obtain ⟨next, addition, accepted⟩ := (bind_returns _ _ _).mp accepted
-      have advances := advance_value addition
-      obtain ⟨tail, skipAfter, accepted⟩ := (bind_returns _ _ _).mp accepted
-      cases tail with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-      | Ok afterColon =>
-        simp only [bind_ok] at accepted
-        have same := congrArg Prod.fst (core.result.Result.Ok.inj (ok_injective accepted))
-        change afterColon = start at same
-        subst start
-        have before := skip_progress inside skipBefore
-        have after := skip_progress (by omega) skipAfter
-        exact ⟨by omega, after.2⟩
-    · rw [ite_eq_left (bne_iff_ne.mpr colon)] at accepted
-      simp at accepted
 
 /-- For a successful object child, the prefix consumes the quoted name and
 colon. For an array child, the value starts at the original position. -/
@@ -67,22 +16,14 @@ theorem child_prefix_progress {input : Slice U8} {parent : Node}
     (bounded : position.val ≤ input.length)
     (accepted : parse.child_prefix input parent position limits spelling = ok (.Ok (start, memberName))) :
     position.val ≤ start.val ∧ start.val ≤ input.length := by
-  cases kind : parent.kind <;>
-    simp only [parse.child_prefix, kind, bind_ok, Bool.false_eq_true, ↓reduceIte] at accepted
-  case Object =>
-    split at accepted
-    · simp at accepted
-    · obtain ⟨quoted, nameRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-      cases quoted with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-      | Ok ending =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
-        have nameBounds := string_progress nameRead
-        have afterName := colon_prefix_progress (span := ⟨position, ending⟩) nameBounds.2.1 accepted
-        exact ⟨by omega, afterName.2⟩
-  all_goals
+  by_cases isObj : parent.kind = .Object
+  · obtain ⟨st⟩ := child_prefix_object_ok isObj accepted
+    have nameBounds := string_progress st.quoted
+    have before := skip_progress nameBounds.2.1 st.beforeColon
+    have colonInside := byte_in_bounds st.colon (by decide)
+    have after := skip_progress (by have := st.afterColon_val; omega) st.afterName
+    exact ⟨by have := st.afterColon_val; omega, after.2⟩
+  · rw [child_prefix_non_object input parent position limits spelling isObj] at accepted
     have same := congrArg Prod.fst (core.result.Result.Ok.inj (ok_injective accepted))
     change position = start at same
     subst start
@@ -95,11 +36,11 @@ theorem child_position_progress {capacity : Usize} {index next : parse.Index cap
     (within : position.val ≤ input.length)
     (added : parse.Index.child index input cursor position limits spelling = ok (.Ok following, next)) :
     position.val < following.position.val ∧ following.position.val ≤ input.length := by
-  obtain ⟨_, _, _, node, _, _, _, _, prefixRead, value, _, _, _, entered⟩ := child_stages added
-  have start := child_prefix_progress within prefixRead
-  have ⟨_, consumed, bounded⟩ := value_progress value
-  have positionEq := enter_position entered
-  change following.position = node.span.end at positionEq
+  obtain ⟨st⟩ := child_stages added
+  have start := child_prefix_progress within st.prefix_read
+  have ⟨_, consumed, bounded⟩ := value_progress st.parsed
+  have positionEq := enter_position st.entered
+  dsimp only at positionEq
   rw [positionEq]
   exact ⟨by omega, bounded⟩
 
@@ -110,45 +51,23 @@ theorem step_position_progress {capacity : Usize} {index next : parse.Index capa
     (within : cursor.position.val ≤ input.length)
     (stepped : parse.Index.step index input cursor limits spelling = ok (.Ok following, next)) :
     cursor.position.val < following.position.val ∧ following.position.val ≤ input.length := by
-  unfold parse.Index.step at stepped
-  obtain ⟨skipped, spaces, rest⟩ := (bind_returns _ _ _).mp stepped
-  cases skipped with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-  | Ok position =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
-    have ⟨afterSpace, positionBound⟩ := skip_progress within spaces
-    obtain ⟨parent, _, rest⟩ := (bind_returns _ _ _).mp rest
-    obtain ⟨delimiter, dispatched, rest⟩ := (bind_returns _ _ _).mp rest
-    obtain ⟨token, read, rest⟩ := (bind_returns _ _ _).mp rest
-    split at rest
-    · rename_i closes
-      have nonzero : delimiter ≠ 0#u8 := by
-        cases kind : parent.kind <;> simp only [kind] at dispatched <;>
-          rw [← ok_injective dispatched] <;> decide
-      have tokenNonzero : token ≠ 0#u8 := by rw [closes]; exact nonzero
-      have positionInside := byte_in_bounds read tokenNonzero
-      have advance := (close_progress rest).2
-      exact ⟨by omega, by omega⟩
-    · cases phase : cursor.phase <;> rw [phase] at rest
-      · have ⟨advance, bounded⟩ := child_position_progress positionBound rest
-        exact ⟨by omega, bounded⟩
-      · have ⟨advance, bounded⟩ := child_position_progress positionBound rest
-        exact ⟨by omega, bounded⟩
-      · dsimp only at rest
-        by_cases comma : token = 44#u8
-        · subst token
-          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at rest
-          obtain ⟨ending, added, returned⟩ := (bind_returns _ _ _).mp rest
-          have same := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective returned))
-          have ends : following.position = ending := (congrArg parse.Cursor.position same).symm
-          have advance := advance_value added
-          have commaInside := byte_in_bounds read (by decide)
-          rw [ends]
-          exact ⟨by omega, by omega⟩
-        · rw [ite_eq_left (bne_iff_ne.mpr comma)] at rest
-          simp at rest
+  cases step_ok_of_eval stepped with
+  | close position parent token skipped _ byteRead isClose closed =>
+    have ⟨afterSpace, _⟩ := skip_progress within skipped
+    have nonzero : closeDelimiter parent.kind ≠ 0#u8 := by cases parent.kind <;> decide
+    have positionInside := byte_in_bounds byteRead (isClose ▸ nonzero)
+    have advance := (close_progress closed).2
+    exact ⟨by omega, by omega⟩
+  | child position _ _ skipped _ _ _ _ added =>
+    have ⟨afterSpace, positionBound⟩ := skip_progress within skipped
+    have ⟨advance, bounded⟩ := child_position_progress positionBound added
+    exact ⟨by omega, bounded⟩
+  | comma position nextPos _ skipped _ byteRead _ _ _ advVal followingEq _ =>
+    have ⟨afterSpace, _⟩ := skip_progress within skipped
+    have commaInside := byte_in_bounds byteRead (by decide)
+    have ends : following.position = nextPos := by rw [followingEq]
+    rw [ends]
+    exact ⟨by omega, by omega⟩
 
 /-- A finite sequence of successful steps of the translated outer loop. -/
 inductive ParserSteps {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits) (spelling : Spelling) :
@@ -188,43 +107,75 @@ theorem step_well_founded (capacity : Usize) (input : Slice U8) (limits : fictio
     exact Nat.sub_lt_sub_left (advancing.trans_le bounded) advancing
   · exact (measure _).wf
 
-/-- A translated loop that returns to its caller has a finite trace of
-successful continuations followed by a finish or an explicit refusal. -/
+/-- Terminal outcome reached at the end of a `ParserSteps` run. -/
+inductive ParserStop {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (spelling : Spelling) (ending : parse.Index capacity) (finalCursor : parse.Cursor)
+    (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error) : Prop where
+  | finished (atRoot : finalCursor.parent = NO_NODE)
+      (finish : parse.finish input ending finalCursor.position spelling = ok outcome)
+  | refused (openContainer : finalCursor.parent ≠ NO_NODE)
+      (error : fictionet_proto_json.Error) (refusedIndex : parse.Index capacity)
+      (stepErr : parse.Index.step ending input finalCursor limits spelling = ok (.Err error, refusedIndex))
+      (outcome_eq : outcome = .Err error)
+
+/-- A finite step-count trace paired with its terminal finish or refusal. -/
+structure ParserTraceOutcome {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (spelling : Spelling)
+    (index : parse.Index capacity) (cursor : parse.Cursor)
+    (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error) where
+  count : Nat
+  ending : parse.Index capacity
+  finalCursor : parse.Cursor
+  steps : ParserSteps input limits spelling index cursor count ending finalCursor
+  stop : ParserStop input limits spelling ending finalCursor outcome
+
+/-- A translated loop trace has a finite sequence of successful continuations
+followed by a finish or an explicit refusal. -/
 theorem decode_loop_trace {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (spelling : Spelling) (index : parse.Index capacity) (cursor : parse.Cursor)
     (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error)
-    (within : cursor.position.val ≤ input.length)
-    (decoded : parse.decode_loop input limits.input_bytes_max limits.depth_max
-      limits.object_members_max limits.string_bytes_max spelling index cursor = ok outcome) :
-    ∃ count ending finalCursor,
-      ParserSteps input limits spelling index cursor count ending finalCursor ∧
-      ((finalCursor.parent = NO_NODE ∧
-        parse.finish input ending finalCursor.position spelling = ok outcome) ∨
-        (finalCursor.parent ≠ NO_NODE ∧ ∃ error refused,
-          parse.Index.step ending input finalCursor limits spelling = ok (.Err error, refused) ∧
-          outcome = .Err error)) := by
-  induction rank : input.length - cursor.position.val using Nat.strong_induction_on
-      generalizing index cursor with
-  | h remaining ih =>
-    rw [parse.decode_loop] at decoded
-    split at decoded
-    · rename_i finished
-      exact ⟨0, index, cursor, .stopped, Or.inl ⟨finished, decoded⟩⟩
-    · rename_i openContainer
-      obtain ⟨⟨stepped, next⟩, step, rest⟩ := (bind_returns _ _ _).mp decoded
-      dsimp only [uncurry] at rest
-      cases stepped with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-        exact ⟨0, index, cursor, .stopped, Or.inr ⟨openContainer, error, next, step, rest.symm⟩⟩
-      | Ok following =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
-        have ⟨moves, bounded⟩ := step_position_progress within step
-        have decreasing : input.length - following.position.val < remaining := by omega
-        obtain ⟨count, ending, finalCursor, path, stop⟩ :=
-          ih _ decreasing next following bounded rest rfl
-        exact ⟨count + 1, ending, finalCursor, .continued openContainer step path, stop⟩
+    (decoded : DecodeLoopTrace input limits spelling index cursor outcome) :
+    Nonempty (ParserTraceOutcome input limits spelling index cursor outcome) := by
+  induction decoded with
+  | done atRoot finished =>
+    exact ⟨{
+      count := 0
+      ending := _
+      finalCursor := _
+      steps := .stopped
+      stop := .finished atRoot finished
+    }⟩
+  | step_err running refused =>
+    exact ⟨{
+      count := 0
+      ending := _
+      finalCursor := _
+      steps := .stopped
+      stop := .refused running _ _ refused rfl
+    }⟩
+  | step_ok running stepped _ ih =>
+    obtain ⟨ih⟩ := ih
+    exact ⟨{
+      count := ih.count + 1
+      ending := ih.ending
+      finalCursor := ih.finalCursor
+      steps := .continued running stepped ih.steps
+      stop := ih.stop
+    }⟩
+
+/-- Bounded outer-step trace for an accepted document decode. -/
+structure DocumentStepBound {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (spelling : Spelling)
+    (document : fictionet_proto_json.Document capacity) where
+  count : Nat
+  index : parse.Index capacity
+  cursor : parse.Cursor
+  ending : parse.Index capacity
+  finalCursor : parse.Cursor
+  steps : ParserSteps input limits spelling index cursor count ending finalCursor
+  bound : count < input.length
+  atRoot : finalCursor.parent = NO_NODE
+  finished : parse.finish input ending finalCursor.position spelling = ok (.Ok document.index)
 
 /-- Either successful document decoder has a finite outer trace with
 strictly fewer steps than source bytes. The separately read root consumed
@@ -233,21 +184,29 @@ theorem document_step_bound {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {spelling : Spelling}
     {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits spelling = ok (.Ok document)) :
-    ∃ count index cursor ending finalCursor,
-      ParserSteps input limits spelling index cursor count ending finalCursor ∧
-      count < input.length ∧ finalCursor.parent = NO_NODE ∧
-      parse.finish input ending finalCursor.position spelling = ok (.Ok document.index) := by
+    Nonempty (DocumentStepBound input limits spelling document) := by
   have parsed := (document_parse_result decoded).2.2
-  obtain ⟨_, root, _, index, cursor, _, read, _, entered, loop⟩ := decode_initial_stages parsed
-  have ends : cursor.position = root.span.end := enter_position entered
-  have ⟨_, advances, bounded⟩ := value_progress read
-  have within : cursor.position.val ≤ input.length := ends ▸ bounded
-  obtain ⟨count, ending, finalCursor, trace, stopped⟩ :=
-    decode_loop_trace input limits spelling index cursor (.Ok document.index) within loop
-  have ⟨consumed, completed⟩ := trace.bounded within
-  rcases stopped with finish | ⟨_, error, _, _, refused⟩
-  · rw [ends] at consumed
-    exact ⟨count, index, cursor, ending, finalCursor, trace, by omega, finish⟩
-  · cases refused
+  obtain ⟨rootSt⟩ := decode_initial_stages parsed
+  have ends : rootSt.cursor.position = rootSt.root.span.end := enter_position rootSt.entered
+  have ⟨_, advances, bounded⟩ := value_progress rootSt.parsed
+  have within : rootSt.cursor.position.val ≤ input.length := ends ▸ bounded
+  obtain ⟨tr⟩ := decode_loop_trace input limits spelling rootSt.index rootSt.cursor
+    (.Ok document.index) rootSt.trace
+  have ⟨consumed, completed⟩ := tr.steps.bounded within
+  cases tr.stop with
+  | finished atRoot fin =>
+    rw [ends] at consumed
+    exact ⟨{
+      count := tr.count
+      index := rootSt.index
+      cursor := rootSt.cursor
+      ending := tr.ending
+      finalCursor := tr.finalCursor
+      steps := tr.steps
+      bound := by omega
+      atRoot := atRoot
+      finished := fin
+    }⟩
+  | refused _ _ _ _ eqErr => cases eqErr
 
 end JsonProtoSpec.Runtime

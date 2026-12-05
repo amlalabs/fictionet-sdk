@@ -17,6 +17,35 @@ def OwnedChild {capacity : Usize} (index : parse.Index capacity) (owner slot : U
   owner.val < slot.val ∧ slot.val < index.len.val ∧
     ∃ node, readNode index slot = ok node ∧ node.parent = owner
 
+theorem OwnedChild.after_owner {capacity : Usize} {index : parse.Index capacity} {owner slot : Usize}
+    (owned : OwnedChild index owner slot) : owner.val < slot.val := owned.1
+
+theorem OwnedChild.occupied {capacity : Usize} {index : parse.Index capacity} {owner slot : Usize}
+    (owned : OwnedChild index owner slot) : slot.val < index.len.val := owned.2.1
+
+theorem OwnedChild.has_node {capacity : Usize} {index : parse.Index capacity} {owner slot : Usize}
+    (owned : OwnedChild index owner slot) : ∃ node, readNode index slot = ok node ∧ node.parent = owner :=
+  owned.2.2
+
+/-- Named decomposition of `OwnedChild` for positional-free callers. -/
+structure OwnedChildInfo {capacity : Usize} (index : parse.Index capacity) (owner slot : Usize) where
+  after_owner : owner.val < slot.val
+  occupied : slot.val < index.len.val
+  node : Node
+  read : readNode index slot = ok node
+  parent : node.parent = owner
+
+theorem OwnedChild.info {capacity : Usize} {index : parse.Index capacity} {owner slot : Usize}
+    (owned : OwnedChild index owner slot) : Nonempty (OwnedChildInfo index owner slot) := by
+  obtain ⟨node, read, parent⟩ := owned.has_node
+  exact ⟨{ after_owner := owned.after_owner, occupied := owned.occupied, node, read, parent }⟩
+
+theorem OwnedChild.of_info {capacity : Usize} {index : parse.Index capacity} {owner slot : Usize}
+    (info : OwnedChildInfo index owner slot) : OwnedChild index owner slot :=
+  have hNode : ∃ node, readNode index slot = ok node ∧ node.parent = owner :=
+    ⟨info.node, info.read, info.parent⟩
+  ⟨info.after_owner, info.occupied, hNode⟩
+
 /-- An object's metadata and sibling links describe a strictly ordered,
 finite list of names stored in occupied children of that object. -/
 structure ObjectMembers {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
@@ -45,7 +74,7 @@ theorem slot_not_sentinel_of_lt {slot bound : Usize} (occupied : slot.val < boun
     slot ≠ NO_NODE := by
   intro equal
   have maximal : bound.val ≤ Usize.max := by scalar_tac
-  have sentinel : NO_NODE.val = Usize.max := by simp [NO_NODE, core.num.Usize.MAX]
+  have sentinel : NO_NODE.val = Usize.max := NO_NODE_val
   rw [equal, sentinel] at occupied
   omega
 
@@ -56,29 +85,41 @@ theorem node_room {capacity : Usize} {index : parse.Index capacity} {slot : Usiz
   simp only [readNode, Aeneas.Std.Array.index_usize, Aeneas.Std.Array.getElem?_Usize_eq,
     List.getElem?_eq_getElem inArray]
 
+/-- Decomposed effect of a successful `parse.Index.push` on reads. -/
+structure PushReads {capacity : Usize} (index next : parse.Index capacity)
+    (node : Node) (slot : Usize) : Prop where
+  slot_eq : slot = index.len
+  len_val : next.len.val = index.len.val + 1
+  len_le : next.len.val ≤ capacity.val
+  read_new : readNode next slot = ok node
+  read_old : ∀ other original, other.val < index.len.val → readNode index other = ok original →
+    readNode next other = ok original
+
 /-- A successful reservation occupies the old end of the index. All reads
 of slots that were already occupied return the same node. -/
 theorem push_reads {capacity : Usize} {index next : parse.Index capacity} {node : Node} {slot : Usize}
     (pushed : parse.Index.push index node = ok (.Ok slot, next)) :
-    slot = index.len ∧ next.len.val = index.len.val + 1 ∧ next.len.val ≤ capacity.val ∧
-    readNode next slot = ok node ∧
-    ∀ other original, other.val < index.len.val → readNode index other = ok original →
-      readNode next other = ok original := by
+    PushReads index next node slot := by
   by_cases room : index.len.val < capacity.val
-  · obtain ⟨expected, result, writes, advances, bound⟩ := push_room index node room
-    have both := ok_injective (result.symm.trans pushed)
+  · obtain ⟨pr⟩ := push_room index node room
+    have both := ok_injective (pr.pushed.symm.trans pushed)
     have sameSlot := core.result.Result.Ok.inj (congrArg Prod.fst both)
-    have sameIndex : expected = next := congrArg Prod.snd both
+    have sameIndex : pr.next = next := congrArg Prod.snd both
     subst slot next
     obtain ⟨unused, wasUnused⟩ := node_room (index := index) room
-    refine ⟨rfl, advances, bound, ?_, ?_⟩
-    · change Aeneas.Std.Array.index_usize expected.nodes index.len = _
-      rw [writes]
-      exact lookup_set_same wasUnused node
-    · intro other original used read
-      change Aeneas.Std.Array.index_usize expected.nodes other = _
-      rw [writes]
-      exact lookup_set_other read (fun same => by rw [same] at used; omega) node
+    exact {
+      slot_eq := rfl
+      len_val := pr.len_val
+      len_le := pr.len_le
+      read_new := by
+        change Aeneas.Std.Array.index_usize pr.next.nodes index.len = _
+        rw [pr.nodes_eq]
+        exact lookup_set_same wasUnused node
+      read_old := fun other original used read => by
+        change Aeneas.Std.Array.index_usize pr.next.nodes other = _
+        rw [pr.nodes_eq]
+        exact lookup_set_other read (fun same => by rw [same] at used; omega) node
+    }
   · rw [push_full index node (by omega)] at pushed
     cases congrArg Prod.fst (ok_injective pushed)
 
@@ -112,7 +153,9 @@ theorem ObjectMembers.count_lt {capacity : Usize} {input : Slice U8}
     intro value contains
     obtain ⟨slot, listed, same⟩ := List.mem_map.mp contains
     obtain ⟨entry, member, slotEq⟩ := List.mem_map.mp listed
-    have ⟨afterOwner, within, _⟩ := object.owned entry member
+    obtain ⟨info⟩ := (object.owned entry member).info
+    have afterOwner := info.after_owner
+    have within := info.occupied
     subst slot value
     apply (List.mem_erase_of_ne (by omega)).mpr
     exact List.mem_range.mpr within
@@ -122,6 +165,37 @@ theorem ObjectMembers.count_lt {capacity : Usize} {input : Slice U8}
   simp only [slots, List.length_map] at length
   simp only [List.length_range] at erased
   omega
+
+/-- Result of linking a new member into an object container. -/
+structure AfterObjectLink {capacity : Usize} (input : Slice U8)
+    (index next : parse.Index capacity) (owner added previous : Usize)
+    (container member : Node) (key : List Char)
+    (front back : List (Usize × List Char)) where
+  updated : Node
+  predecessor : Node
+  read_owner : readNode next owner = ok updated
+  members : ObjectMembers input next owner updated (front ++ (added, key) :: back)
+  read_added : readNode next added = ok { member with next := firstMemberSlot back }
+  same_kind : updated.kind = container.kind
+  same_span : updated.span = container.span
+  same_name : updated.name = container.name
+  same_parent : updated.parent = container.parent
+  same_next : updated.next = container.next
+  pred_info : previous ≠ NO_NODE →
+    readNode index previous = ok predecessor ∧ predecessor.parent = owner
+  read_other : ∀ other original, other ≠ owner → other ≠ added →
+    readNode index other = ok original →
+    readNode next other = ok (if previous ≠ NO_NODE ∧ other = previous then
+      { original with next := added } else original)
+
+/-- Updated node fields for an older sibling after `parse.Index.link`. -/
+private structure OlderMemberUpdate {capacity : Usize} (next : parse.Index capacity)
+    (slot previous added : Usize) (node : Node) where
+  changed : Node
+  read : readNode next slot = ok changed
+  same_name : changed.name = node.name
+  same_parent : changed.parent = node.parent
+  next_eq : changed.next = if slot = previous then added else node.next
 
 /-- The selected predecessor and successor describe the same split as the
 name search. A successful translated link preserves count, order and ownership. -/
@@ -138,16 +212,7 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
     (advance : member.name.start + 1#usize = ok start) (decoded : NameScalars input start key)
     (low : ∀ entry ∈ front, NameBefore entry.2 key) (high : ∀ entry ∈ back, NameBefore key entry.2)
     (linked : parse.Index.link index owner added previous = ok next) :
-    ∃ updated predecessor,
-      readNode next owner = ok updated ∧
-      ObjectMembers input next owner updated (front ++ (added, key) :: back) ∧
-      readNode next added = ok { member with next := firstMemberSlot back } ∧
-      updated.kind = container.kind ∧ updated.span = container.span ∧ updated.name = container.name ∧
-      updated.parent = container.parent ∧ updated.next = container.next ∧
-      (previous ≠ NO_NODE → readNode index previous = ok predecessor ∧ predecessor.parent = owner) ∧
-      ∀ other original, other ≠ owner → other ≠ added → readNode index other = ok original →
-        readNode next other = ok (if previous ≠ NO_NODE ∧ other = previous then
-          { original with next := added } else original) := by
+    Nonempty (AfterObjectLink input index next owner added previous container member key front back) := by
   have beforeLength := object.count_lt (parentBefore.trans addedOccupied)
   have countFits : container.members.val + (1#usize).val ≤ Usize.max := by
     have bounded : index.len.val ≤ Usize.max := by scalar_tac
@@ -174,14 +239,16 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
       have here : entry ∈ front ++ back := List.mem_append_left _ (List.getLast_mem empty)
       have chosen : previous = entry.1 := by
         simpa [lastMemberSlot, List.getLast?_eq_some_getLast empty, entry] using atSplit
-      have present : previous ≠ NO_NODE := chosen ▸ (object.chain.lookup here).1
-      have ⟨afterOwner, _, predecessor, found, belongs⟩ := object.owned entry here
+      obtain ⟨lk⟩ := object.chain.lookup here
+      have present : previous ≠ NO_NODE := chosen ▸ lk.present
+      obtain ⟨oinfo⟩ := (object.owned entry here).info
+      have afterOwner := oinfo.after_owner
       have chain : MemberChain input index container.first (earlier ++ entry :: back) := by
         simpa [split, List.append_assoc] using object.chain
       obtain ⟨boundary, read, ends⟩ := chain.cut
-      have same := ok_injective (found.symm.trans read)
+      have same := ok_injective (oinfo.read.symm.trans read)
       subst boundary
-      exact ⟨predecessor, fun _ => ⟨chosen.symm ▸ found, belongs,
+      exact ⟨oinfo.node, fun _ => ⟨chosen.symm ▸ oinfo.read, oinfo.parent,
         fun equal => by rw [← chosen, equal] at afterOwner; omega,
         fun equal => fresh entry here (chosen.symm.trans equal)⟩,
         by simpa [present] using ends, by simp [present, empty]⟩
@@ -205,64 +272,103 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
     | cons first rest =>
       simpa [updated, headIff, firstMemberSlot] using object.chain.first_eq
   have older : ∀ slot oldKey, (slot, oldKey) ∈ front ++ back → ∀ node,
-      readNode index slot = ok node → ∃ changed, readNode next slot = ok changed ∧
-        changed.name = node.name ∧ changed.parent = node.parent ∧ changed.next =
-          if slot = previous then added else node.next := by
+      readNode index slot = ok node → Nonempty (OlderMemberUpdate next slot previous added node) := by
     intro slot oldKey inside node found
-    have ⟨afterOwner, occupied, _, _, _⟩ := object.owned (slot, oldKey) inside
-    change owner.val < slot.val at afterOwner
+    obtain ⟨oinfo⟩ := (object.owned (slot, oldKey) inside).info
+    have afterOwner : owner.val < slot.val := oinfo.after_owner
     have otherOwner : slot ≠ owner := fun same => by rw [same] at afterOwner; omega
     have otherNew := fresh (slot, oldKey) inside
-    have nonsentinel := slot_not_sentinel_of_lt occupied
+    have nonsentinel := slot_not_sentinel_of_lt oinfo.occupied
     have original := reads slot node found
     by_cases atPrevious : slot = previous
     · have present : previous ≠ NO_NODE := atPrevious ▸ nonsentinel
       have same := ok_injective (found.symm.trans (atPrevious.symm ▸ (predInfo present).1))
       subst predecessor
-      refine ⟨{ node with next := added }, ?_, rfl, rfl, ?_⟩
-      · rw [ite_eq_right otherOwner, ite_eq_right otherNew,
-          ite_eq_left (And.intro present atPrevious)] at original
-        exact original
-      · simp [atPrevious]
-    · exact ⟨node, by simpa [otherOwner, otherNew, atPrevious] using original,
-        rfl, rfl, by simp [atPrevious]⟩
+      refine ⟨{ changed := { node with next := added }
+                read := ?_
+                same_name := rfl
+                same_parent := rfl
+                next_eq := by simp [atPrevious] }⟩
+      rw [ite_eq_right otherOwner, ite_eq_right otherNew,
+        ite_eq_left (And.intro present atPrevious)] at original
+      exact original
+    · exact ⟨{ changed := node
+               read := by simpa [otherOwner, otherNew, atPrevious] using original
+               same_name := rfl
+               same_parent := rfl
+               next_eq := by simp [atPrevious] }⟩
   have chain := object.chain.splice addedPresent newRead advance decoded rfl (by
     intro slot oldKey inside node found
-    obtain ⟨changed, read, sameName, _, tail⟩ := older slot oldKey inside node found
-    exact ⟨changed, read, sameName, atSplit ▸ tail⟩)
+    obtain ⟨upd⟩ := older slot oldKey inside node found
+    exact ⟨upd.changed, upd.read, upd.same_name, atSplit ▸ upd.next_eq⟩)
   have length := link_preserves_length linked
-  refine ⟨updated, predecessor, parentRead, ⟨parentFirst ▸ chain, ?_, ?_,
-    ordered_member_insertion object.ordered low high, ?_⟩, newRead, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
-  · have suffixPresent : ∀ entry ∈ back, entry.1 ≠ NO_NODE := fun entry inside =>
-      (object.chain.lookup (List.mem_append_right _ inside)).1
-    simp [updated, firstMemberSlot_is_sentinel suffixPresent, lastMemberSlot_insert, object.last]
-  · have oldCount := object.count
-    change count.val = container.members.val + 1 at countVal
-    change count.val = _
-    simp only [List.length_append, List.length_cons] at oldCount ⊢
-    omega
-  · intro entry inside
-    rcases List.mem_append.mp inside with inFront | inTail
-    · rcases object.owned entry (List.mem_append_left _ inFront) with ⟨afterOwner, occupied, node, read, own⟩
-      obtain ⟨changed, found, _, sameOwner, _⟩ := older entry.1 entry.2 (List.mem_append_left _ inFront) node read
-      exact ⟨afterOwner, length.symm ▸ occupied, changed, found, sameOwner.trans own⟩
-    · rcases List.mem_cons.mp inTail with rfl | inBack
-      · exact ⟨parentBefore, length.symm ▸ addedOccupied, inserted, newRead, childParent⟩
-      · rcases object.owned entry (List.mem_append_right _ inBack) with ⟨afterOwner, occupied, node, read, own⟩
-        obtain ⟨changed, found, _, sameOwner, _⟩ := older entry.1 entry.2 (List.mem_append_right _ inBack) node read
-        exact ⟨afterOwner, length.symm ▸ occupied, changed, found, sameOwner.trans own⟩
-  · exact fun present => ⟨(predInfo present).1, (predInfo present).2.1⟩
-  · intro other original notOwner notChild found
-    have result := reads other original found
-    rw [ite_eq_right notOwner, ite_eq_right notChild] at result
-    by_cases changed : previous ≠ NO_NODE ∧ other = previous
-    · have same : predecessor = original := ok_injective
-        (((changed.2.symm ▸ found) : readNode index previous = ok original).symm.trans
-          (predInfo changed.1).1) |>.symm
-      rw [ite_eq_left changed, same] at result
-      rw [ite_eq_left changed]
-      exact result
-    · rw [ite_eq_right changed] at result ⊢
-      exact result
+  refine ⟨{
+    updated := updated
+    predecessor := predecessor
+    read_owner := parentRead
+    members := {
+      chain := parentFirst ▸ chain
+      last := by
+        have suffixPresent : ∀ entry ∈ back, entry.1 ≠ NO_NODE := fun entry inside => by
+          obtain ⟨lk⟩ := object.chain.lookup (List.mem_append_right _ inside)
+          exact lk.present
+        simp [updated, firstMemberSlot_is_sentinel suffixPresent, lastMemberSlot_insert, object.last]
+      count := by
+        have oldCount := object.count
+        change count.val = container.members.val + 1 at countVal
+        change count.val = _
+        simp only [List.length_append, List.length_cons] at oldCount ⊢
+        omega
+      ordered := ordered_member_insertion object.ordered low high
+      owned := by
+        intro entry inside
+        rcases List.mem_append.mp inside with inFront | inTail
+        · obtain ⟨oi⟩ := (object.owned entry (List.mem_append_left _ inFront)).info
+          obtain ⟨upd⟩ := older entry.1 entry.2 (List.mem_append_left _ inFront) oi.node oi.read
+          exact OwnedChild.of_info {
+            after_owner := oi.after_owner
+            occupied := length.symm ▸ oi.occupied
+            node := upd.changed
+            read := upd.read
+            parent := upd.same_parent.trans oi.parent
+          }
+        · rcases List.mem_cons.mp inTail with rfl | inBack
+          · exact OwnedChild.of_info {
+              after_owner := parentBefore
+              occupied := length.symm ▸ addedOccupied
+              node := inserted
+              read := newRead
+              parent := childParent
+            }
+          · obtain ⟨oi⟩ := (object.owned entry (List.mem_append_right _ inBack)).info
+            obtain ⟨upd⟩ := older entry.1 entry.2 (List.mem_append_right _ inBack) oi.node oi.read
+            exact OwnedChild.of_info {
+              after_owner := oi.after_owner
+              occupied := length.symm ▸ oi.occupied
+              node := upd.changed
+              read := upd.read
+              parent := upd.same_parent.trans oi.parent
+            }
+    }
+    read_added := newRead
+    same_kind := rfl
+    same_span := rfl
+    same_name := rfl
+    same_parent := rfl
+    same_next := rfl
+    pred_info := fun present => ⟨(predInfo present).1, (predInfo present).2.1⟩
+    read_other := fun other original notOwner notChild found => by
+      have result := reads other original found
+      rw [ite_eq_right notOwner, ite_eq_right notChild] at result
+      by_cases changed : previous ≠ NO_NODE ∧ other = previous
+      · have same : predecessor = original := ok_injective
+          (((changed.2.symm ▸ found) : readNode index previous = ok original).symm.trans
+            (predInfo changed.1).1) |>.symm
+        rw [ite_eq_left changed, same] at result
+        rw [ite_eq_left changed]
+        exact result
+      · rw [ite_eq_right changed] at result ⊢
+        exact result
+  }⟩
 
 end JsonProtoSpec.Runtime

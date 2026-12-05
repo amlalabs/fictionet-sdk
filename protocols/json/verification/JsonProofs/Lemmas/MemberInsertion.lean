@@ -42,32 +42,73 @@ private theorem scalarNameOrder_after (left right : List Char) :
 private theorem nameBefore_trans {a b c : List Char} (ab : NameBefore a b) (bc : NameBefore b c) :
     NameBefore a c := List.lex_trans Nat.lt_trans ab bc
 
+/-- Partition of a sorted member chain at the chosen predecessor slot. -/
+structure MemberSplit (key : List Char) (previous selected : Usize)
+    (members : List (Usize × List Char)) where
+  front : List (Usize × List Char)
+  back : List (Usize × List Char)
+  split : members = front ++ back
+  chosen : selected = lastMemberSlot previous front
+  low : ∀ entry ∈ front, NameBefore entry.2 key
+  high : ∀ entry ∈ back, NameBefore key entry.2
+
+/-- Partition returned by `parse.child_predecessor`, together with canonical
+append-only placement. -/
+structure PredecessorSplit (key : List Char) (previous : Usize) (mode : Spelling)
+    (members : List (Usize × List Char)) where
+  front : List (Usize × List Char)
+  back : List (Usize × List Char)
+  split : members = front ++ back
+  chosen : previous = lastMemberSlot NO_NODE front
+  low : ∀ entry ∈ front, NameBefore entry.2 key
+  high : ∀ entry ∈ back, NameBefore key entry.2
+  canonical_append : mode = .Canonical → back = []
+
 /-- In a successful search, the chosen predecessor is the end of a prefix
 whose keys precede the candidate. The candidate precedes the entire suffix. -/
 theorem memberSearch_split (ordered : (members.map Prod.snd).Pairwise NameBefore)
     (found : memberSearch key previous members = .Ok selected) :
-    ∃ front back, members = front ++ back ∧ selected = lastMemberSlot previous front ∧
-      (∀ entry ∈ front, NameBefore entry.2 key) ∧ (∀ entry ∈ back, NameBefore key entry.2) := by
+    Nonempty (MemberSplit key previous selected members) := by
   induction members generalizing previous with
   | nil =>
     simp only [memberSearch, core.result.Result.Ok.injEq] at found
-    exact ⟨[], [], rfl, found.symm, by simp, by simp⟩
+    exact ⟨{
+      front := []
+      back := []
+      split := rfl
+      chosen := found.symm
+      low := by simp
+      high := by simp
+    }⟩
   | cons head tail ih =>
     obtain ⟨slot, memberKey⟩ := head
     rw [memberSearch] at found
     simp only [List.map_cons, List.pairwise_cons] at ordered
     cases order : scalarNameOrder memberKey key <;> rw [order] at found
-    · obtain ⟨front, back, split, chosen, low, high⟩ := ih ordered.2 found
-      refine ⟨(slot, memberKey) :: front, back, by simp [split],
-        by rw [lastMemberSlot_cons]; exact chosen, ?_, high⟩
+    · obtain ⟨rest⟩ := ih ordered.2 found
+      refine ⟨{
+        front := (slot, memberKey) :: rest.front
+        back := rest.back
+        split := by simp [rest.split]
+        chosen := by rw [lastMemberSlot_cons]; exact rest.chosen
+        low := ?_
+        high := rest.high
+      }⟩
       intro entry inside
       rcases List.mem_cons.mp inside with rfl | inFront
       · exact (scalarNameOrder_before memberKey key).mp order
-      · exact low entry inFront
+      · exact rest.low entry inFront
     · cases found
     · have precedes := (scalarNameOrder_after memberKey key).mp order
       simp only [core.result.Result.Ok.injEq] at found
-      refine ⟨[], (slot, memberKey) :: tail, rfl, found.symm, by simp, ?_⟩
+      refine ⟨{
+        front := []
+        back := (slot, memberKey) :: tail
+        split := rfl
+        chosen := found.symm
+        low := by simp
+        high := ?_
+      }⟩
       intro entry inside
       rcases List.mem_cons.mp inside with rfl | inTail
       · exact precedes
@@ -105,30 +146,45 @@ theorem child_predecessor_split {capacity : Usize} {input : Slice U8}
     (advance : memberName.start + 1#usize = ok bodyStart)
     (candidate : NameScalars input bodyStart key)
     (found : parse.child_predecessor input index parent memberName mode = ok (.Ok previous)) :
-    ∃ front back, members = front ++ back ∧ previous = lastMemberSlot NO_NODE front ∧
-      (∀ entry ∈ front, NameBefore entry.2 key) ∧ (∀ entry ∈ back, NameBefore key entry.2) ∧
-      (mode = .Canonical → back = []) := by
+    Nonempty (PredecessorSplit key previous mode members) := by
   cases lastEntry : members.getLast? with
   | none =>
     have empty := List.getLast?_eq_none_iff.mp lastEntry
     have absent : parent.last = NO_NODE := by simpa [lastMemberSlot, lastEntry] using lastSlot
-    have same : NO_NODE = previous := by simpa [parse.child_predecessor, absent] using found
-    exact ⟨[], [], empty, same.symm, by simp, by simp, fun _ => rfl⟩
+    rw [child_predecessor_empty input index parent memberName mode absent] at found
+    have same := core.result.Result.Ok.inj (ok_injective found)
+    exact ⟨{
+      front := []
+      back := []
+      split := empty
+      chosen := same.symm
+      low := by simp
+      high := by simp
+      canonical_append := fun _ => rfl
+    }⟩
   | some entry =>
     obtain ⟨last, lastKey⟩ := entry
     obtain ⟨prior, lastSplit⟩ := List.getLast?_eq_some_iff.mp lastEntry
     have lastMember : (last, lastKey) ∈ members := by simp [lastSplit]
     have parentLast : parent.last = last := by simpa [lastMemberSlot, lastEntry] using lastSlot
-    obtain ⟨present, node, nodeBody, read, nodeAdvance, nodeName⟩ := chain.lookup lastMember
-    have compared : lex.compare_strings input node.name.start memberName.start =
-        ok (.Ok (scalarNameOrder lastKey key)) := by
-      simp [lex.compare_strings, nodeAdvance, advance, compareNames nodeName candidate]
-    simp only [parse.child_predecessor, parentLast, present, ↓reduceIte, object, bind_ok,
-      read, compared, core.result.Result.Insts.CoreOpsTry.branch] at found
-    cases order : scalarNameOrder lastKey key <;> rw [order] at found
-    · have same : last = previous := core.result.Result.Ok.inj (ok_injective found)
-      refine ⟨members, [], by simp, same.symm.trans (parentLast.symm.trans lastSlot), ?_,
-        by simp, fun _ => rfl⟩
+    obtain ⟨lk⟩ := chain.lookup lastMember
+    have compared := compare_strings_eq lk.node.name.start memberName.start
+      lk.bodyStart bodyStart lk.advance advance lk.decoded candidate
+    cases order : scalarNameOrder lastKey key with
+    | Before =>
+      rw [order] at compared
+      rw [child_predecessor_object_eq input index parent lk.node memberName mode object
+        (parentLast ▸ lk.present) (parentLast ▸ lk.read) compared] at found
+      have same : parent.last = previous := core.result.Result.Ok.inj (ok_injective found)
+      refine ⟨{
+        front := members
+        back := []
+        split := by simp
+        chosen := same.symm.trans lastSlot
+        low := ?_
+        high := by simp
+        canonical_append := fun _ => rfl
+      }⟩
       intro earlier inside
       have low := (scalarNameOrder_before lastKey key).mp order
       rw [lastSplit] at inside ordered
@@ -138,14 +194,29 @@ theorem child_predecessor_split {capacity : Usize} {input : Slice U8}
           (List.mem_map_of_mem inFront) lastKey (by simp)) low
       · have equal : earlier = (last, lastKey) := by simpa using atLast
         simpa [equal] using low
-    · exact (by cases ok_injective found : False).elim
-    · cases mode with
+    | Equal =>
+      rw [order] at compared
+      rw [child_predecessor_object_eq input index parent lk.node memberName mode object
+        (parentLast ▸ lk.present) (parentLast ▸ lk.read) compared] at found
+      exact (by cases ok_injective found : False).elim
+    | After =>
+      rw [order] at compared
+      rw [child_predecessor_object_eq input index parent lk.node memberName mode object
+        (parentLast ▸ lk.present) (parentLast ▸ lk.read) compared] at found
+      cases mode with
       | Canonical => exact (by cases ok_injective found : False).elim
       | Alternate =>
-        change parse.insert_before_loop input index memberName.start NO_NODE parent.first = _ at found
-        rw [insert_before_loop_refines chain NO_NODE memberName.start bodyStart advance candidate] at found
-        obtain ⟨front, back, split, selected, low, high⟩ := memberSearch_split ordered (ok_injective found)
-        exact ⟨front, back, split, selected, low, high, fun impossible => by cases impossible⟩
+        rw [insert_before_refines chain memberName.start bodyStart advance candidate] at found
+        obtain ⟨ms⟩ := memberSearch_split ordered (ok_injective found)
+        exact ⟨{
+          front := ms.front
+          back := ms.back
+          split := ms.split
+          chosen := ms.chosen
+          low := ms.low
+          high := ms.high
+          canonical_append := fun impossible => by cases impossible
+        }⟩
 
 /-- A successful object prefix records the quoted name, colon and both
 whitespace intervals at the positions read by the translated parser. -/
@@ -153,43 +224,8 @@ theorem child_prefix_stages {input : Slice U8} {parent : Node} {position start :
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (object : parent.kind = .Object)
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
-    span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
-      parent.members ≠ limits.object_members_max ∧
-      ∃ separator afterColon, parse.skip input span.end mode = ok (.Ok separator) ∧
-        parse.byte input separator = ok 58#u8 ∧ afterColon.val = separator.val + 1 ∧
-        parse.skip input afterColon mode = ok (.Ok start) := by
-  simp only [parse.child_prefix, object, bind_ok, ↓reduceIte] at accepted
-  split at accepted
-  · simp at accepted
-  rename_i notFull
-  obtain ⟨quoted, read, tail⟩ := (bind_returns _ _ _).mp accepted
-  cases quoted with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
-  | Ok ending =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at tail
-    obtain ⟨skipped, beforeColon, tail⟩ := (bind_returns _ _ _).mp tail
-    cases skipped with
-    | Err _ =>
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
-    | Ok separator =>
-      simp only [bind_ok] at tail
-      obtain ⟨token, byte, tail⟩ := (bind_returns _ _ _).mp tail
-      split at tail
-      · simp at tail
-      rename_i valid
-      have colon : token = 58#u8 := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using valid)
-      obtain ⟨after, advanced, tail⟩ := (bind_returns _ _ _).mp tail
-      obtain ⟨skipped, afterColon, tail⟩ := (bind_returns _ _ _).mp tail
-      cases skipped with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
-      | Ok following =>
-        simp only [bind_ok] at tail
-        have same := core.result.Result.Ok.inj (ok_injective tail)
-        cases same
-        exact ⟨rfl, read, notFull, separator, after, beforeColon, colon ▸ byte, advance_value advanced, afterColon⟩
+    Nonempty (ChildPrefixObjectOk input parent position start limits mode span) :=
+  child_prefix_object_ok object accepted
 
 /-- A successful object prefix supplies the name derivation used by member
 comparison. Its span records the opening and closing quote boundaries. -/
@@ -199,20 +235,20 @@ theorem child_prefix_read {input : Slice U8} {parent : Node} {position start : U
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
     span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
       parent.members ≠ limits.object_members_max ∧ span.end.val < start.val := by
-  obtain ⟨whereAt, nameRead, room, separator, after, beforeColon, colon, advance, afterColon⟩ :=
-    child_prefix_stages object accepted
-  have before := skip_progress (string_progress nameRead).2.1 beforeColon
-  have inside := byte_in_bounds colon (by decide)
-  have later := skip_progress (by omega : after.val ≤ input.length) afterColon
-  exact ⟨whereAt, nameRead, room, by omega⟩
+  obtain ⟨st⟩ := child_prefix_stages object accepted
+  have before := skip_progress (string_progress st.quoted).2.1 st.beforeColon
+  have inside := byte_in_bounds st.colon (by decide)
+  have afterVal := st.afterColon_val
+  have later := skip_progress (by omega : st.afterColon.val ≤ input.length) st.afterName
+  exact ⟨st.span_start, st.quoted, st.not_full, by omega⟩
 
 theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (object : parent.kind = .Object)
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
     span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
-      parent.members ≠ limits.object_members_max :=
-  let read := child_prefix_read object accepted
-  ⟨read.1, read.2.1, read.2.2.1⟩
+      parent.members ≠ limits.object_members_max := by
+  obtain ⟨st⟩ := child_prefix_stages object accepted
+  exact ⟨st.span_start, st.quoted, st.not_full⟩
 
 end JsonProtoSpec.Runtime

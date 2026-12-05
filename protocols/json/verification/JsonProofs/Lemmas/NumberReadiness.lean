@@ -27,7 +27,7 @@ zero. The source may end immediately after the mantissa. -/
 theorem scan_omitted_exponent_ready (source : Slice U8) (start : Usize)
     (within : start.val ≤ source.length) (noLower : source.val[start.val]? ≠ some 101#u8)
     (noUpper : source.val[start.val]? ≠ some 69#u8) :
-    lex.scan_exponent source start = ok (.Ok ⟨start, 0#i128, .Canonical⟩) := by
+    lex.scan_exponent source start = ok (.Ok (lex.Exp.mk start 0#i128 .Canonical)) := by
   obtain ⟨result, returned, checked⟩ := Runtime.ok_value (scan_exponent_spec source start within)
   rw [returned]
   unfold ExponentResult at checked
@@ -40,6 +40,11 @@ theorem scan_omitted_exponent_ready (source : Slice U8) (start : Usize)
       rintro (rfl | rfl) <;> contradiction
     simp only [head, notMarker, ↓reduceIte] at checked
     rw [checked]
+
+structure WrittenExponentReady (start : Usize) (len : Nat) (value : Int) (exponent : lex.Exp) : Prop where
+  end_eq : exponent.end.val = start.val + len
+  value_eq : exponent.value.val = value
+  canonical : exponent.spelling = .Canonical
 
 /-- A lowercase exponent marker, optional minus, and a nonempty normalized
 digit run followed by a nondigit produce the exact exponent and canonical
@@ -55,8 +60,7 @@ theorem scan_written_exponent_ready (source : Slice U8) (start : Usize)
     (lower : -324 ≤ value) (upper : value ≤ 308) :
     WP.spec (lex.scan_exponent source start) (fun result =>
       ∃ exponent, result = .Ok exponent ∧
-        exponent.end.val = start.val + 1 + (if negative then 1 else 0) + digits.length ∧
-        exponent.value.val = value ∧ exponent.spelling = .Canonical) := by
+        WrittenExponentReady start (1 + (if negative then 1 else 0) + digits.length) value exponent) := by
   have marker := source_drop_head suffix
   have afterMarker : source.val.drop (start.val + 1) = (if negative then [45#u8] else []) ++ digits ++ tail := by
     simpa only [List.drop_drop, List.drop_one, List.tail_cons] using congrArg (List.drop 1) suffix
@@ -109,7 +113,9 @@ theorem scan_written_exponent_ready (source : Slice U8) (start : Usize)
   cases result with
   | Err error => exact (nonempty (by simpa only [run] using checked.2)).elim
   | Ok exponent =>
-    obtain ⟨_, ending, _, signed, spelling⟩ := checked
+    have ending := checked.endEq
+    have signed := checked.valueEq
+    have spelling := checked.spellingEq
     rw [run] at ending signed spelling
     rw [startDigits] at ending
     change exponent.value.val = _ at signed
@@ -117,11 +123,17 @@ theorem scan_written_exponent_ready (source : Slice U8) (start : Usize)
     have arithmetic : exponent.value.val = value := by
       rcases cutoff with same | outside
       · cases negative <;> simp_all only [Bool.false_eq_true, ↓reduceIte]
-      · cases negative <;> simp_all only [Bool.false_eq_true, ↓reduceIte] <;> omega
+      · have hPos := outside.posOriginal
+        have hNeg := outside.negOriginal
+        cases negative <;> simp_all only [Bool.false_eq_true, ↓reduceIte] <;> omega
     have canonical : exponent.spelling = .Canonical := by
       have tests : source.val[start.val + 1]? ≠ some 43#u8 ∧ digits.head? ≠ some 48#u8 :=
         ⟨signTests.2, nonzero⟩
       simpa only [true_and, ite_eq_left tests] using spelling
-    exact ⟨exponent, rfl, ending, arithmetic, canonical⟩
+    exact ⟨exponent, rfl, {
+      end_eq := by omega
+      value_eq := arithmetic
+      canonical := canonical
+    }⟩
 
 end JsonProtoSpec

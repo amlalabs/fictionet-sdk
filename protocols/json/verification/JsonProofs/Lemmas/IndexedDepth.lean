@@ -25,65 +25,12 @@ private theorem IndexDepth.after_frame {capacity : Usize} {index next : parse.In
   intro slot node occupied stored container
   by_cases older : slot.val < index.len.val
   · obtain ⟨prior, found⟩ := node_room (index := index) (older.trans_le bound)
-    obtain ⟨row, read, _, parent, _, _, opening⟩ := frame.read slot prior older found
-    have same := ok_injective (read.symm.trans stored)
-    subst row
-    obtain ⟨depth, path, fits⟩ := before slot prior older found (opening.kind ▸ container)
-    exact ⟨depth, parent ▸ path.transport frame, fits⟩
+    obtain ⟨fr⟩ := frame.read slot prior older found
+    have same := ok_injective (fr.read.symm.trans stored)
+    subst same
+    obtain ⟨depth, path, fits⟩ := before slot prior older found (fr.same_opening.kind ▸ container)
+    exact ⟨depth, fr.same_parent ▸ path.transport frame, fits⟩
   · exact fresh slot node (by omega) occupied stored container
-
-private theorem link_child_shape {capacity : Usize} {index next : parse.Index capacity}
-    {owner child previous : Usize} {member : Node}
-    (stored : readNode index child = ok member) (distinct : owner ≠ child)
-    (linked : parse.Index.link index owner child previous = ok next) :
-    ∃ row, readNode next child = ok row ∧ row.parent = member.parent ∧ row.kind = member.kind := by
-  unfold parse.Index.link at linked
-  obtain ⟨⟨staged, successor⟩, first, linked⟩ := (bind_returns _ _ _).mp linked
-  have stagedRead : ∃ row, Aeneas.Std.Array.index_usize staged child = ok row ∧
-      row.parent = member.parent ∧ row.kind = member.kind := by
-    split at first
-    · obtain ⟨node, read, first⟩ := (bind_returns _ _ _).mp first
-      rw [mutable_lookup _ _ _ read, bind_ok] at first
-      have same := congrArg Prod.fst (ok_injective first)
-      dsimp only at same
-      rw [← same]
-      exact ⟨member, lookup_set_other stored distinct _, rfl, rfl⟩
-    · obtain ⟨node, read, first⟩ := (bind_returns _ _ _).mp first
-      rw [mutable_lookup _ _ _ read, bind_ok] at first
-      have same := congrArg Prod.fst (ok_injective first)
-      dsimp only at same
-      rw [← same]
-      by_cases equal : previous = child
-      · subst previous
-        have nodeEq := ok_injective (read.symm.trans stored)
-        subst node
-        exact ⟨_, lookup_set_same stored _, rfl, rfl⟩
-      · exact ⟨member, lookup_set_other stored equal _, rfl, rfl⟩
-  obtain ⟨row, located, parent, kind⟩ := stagedRead
-  dsimp only [uncurry] at linked
-  rw [mutable_lookup _ _ _ located, bind_ok] at linked
-  dsimp only [uncurry] at linked
-  obtain ⟨saved, write, linked⟩ := (bind_returns _ _ _).mp linked
-  let childRow := {row with next := successor}
-  have updated := lookup_set_same located childRow
-  have childRead : Aeneas.Std.Array.index_usize saved child = ok childRow := by
-    split at write
-    · obtain ⟨⟨_, _⟩, mutableRead, _⟩ := (bind_returns _ _ _).mp write
-      unfold Aeneas.Std.Array.index_mut_usize at mutableRead
-      obtain ⟨ownerRow, found, _⟩ := (bind_returns _ _ _).mp mutableRead
-      rw [mutable_lookup _ _ _ found, bind_ok] at write
-      rw [← ok_injective write]
-      exact lookup_set_other updated distinct _
-    · rw [← ok_injective write]
-      exact updated
-  obtain ⟨ownerRow, ownerRead, linked⟩ := (bind_returns _ _ _).mp linked
-  obtain ⟨_, _, linked⟩ := (bind_returns _ _ _).mp linked
-  rw [mutable_lookup _ _ _ ownerRead, bind_ok] at linked
-  have result := congrArg parse.Index.nodes (ok_injective linked)
-  refine ⟨childRow, ?_, parent, kind⟩
-  change Aeneas.Std.Array.index_usize next.nodes child = _
-  rw [← result]
-  exact lookup_set_other childRead distinct _
 
 private theorem child_depth {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {limits : fictionet_proto_json.Limits}
@@ -92,29 +39,29 @@ private theorem child_depth {capacity : Usize} {input : Slice U8} {index next : 
     (depths : IndexDepth index limits.depth_max)
     (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
     IndexDepth next limits.depth_max := by
-  obtain ⟨_, _, _, frame, _⟩ := child_refines before inside valid added
-  obtain ⟨_, _, _, parsed, slot, staged, _, _, _, valueRead, pushed, _, linked, _⟩ := child_stages added
-  obtain ⟨slotEq, length, _, stored, _⟩ := push_reads pushed
-  have nextLength := link_preserves_length linked
-  have distinct : cursor.parent ≠ slot := by
+  obtain ⟨cr⟩ := child_refines before inside valid added
+  obtain ⟨st⟩ := child_stages added
+  have pr := push_reads st.pushed
+  have nextLength := link_preserves_length st.linked
+  have distinct : cursor.parent ≠ st.slot := by
     intro same
-    rw [same, slotEq] at inside
+    rw [same, pr.slot_eq] at inside
     omega
-  obtain ⟨row, rowRead, parent, kind⟩ := link_child_shape stored distinct linked
-  refine depths.after_frame before.1 frame ?_
+  obtain ⟨row, rowRead, parent, kind⟩ := link_child_shape pr.read_new distinct st.linked
+  refine depths.after_frame before.1 cr.frame ?_
   intro new candidate older occupied loaded container
-  have newEq : new = slot := by
+  have newEq : new = st.slot := by
     apply UScalar.eq_of_val_eq
-    rw [nextLength, length] at occupied
-    rw [slotEq]
+    rw [nextLength, pr.len_val] at occupied
+    rw [pr.slot_eq]
     omega
   subst new
   have candidateEq := ok_injective (loaded.symm.trans rowRead)
   subst candidate
   change row.parent = cursor.parent at parent
-  change row.kind = parsed.kind at kind
-  exact ⟨cursor.depth.val, parent.symm ▸ valid.1.transport frame,
-    value_depth_room valueRead valid.2 (kind ▸ container)⟩
+  change row.kind = st.node.kind at kind
+  exact ⟨cursor.depth.val, parent.symm ▸ valid.1.transport cr.frame,
+    value_depth_room st.parsed valid.2 (kind ▸ container)⟩
 
 private theorem step_depth {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -124,30 +71,15 @@ private theorem step_depth {capacity : Usize} {input : Slice U8} {index next : p
     (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
     IndexDepth next limits.depth_max := by
   have inside := valid.1.occupied running
-  unfold parse.Index.step at step
-  obtain ⟨skipped, _, step⟩ := (bind_returns _ _ _).mp step
-  cases skipped with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at step
-  | Ok position =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at step
-    obtain ⟨node, read, step⟩ := (bind_returns _ _ _).mp step
-    obtain ⟨delimiter, _, step⟩ := (bind_returns _ _ _).mp step
-    obtain ⟨token, _, step⟩ := (bind_returns _ _ _).mp step
-    split at step
-    · obtain ⟨_, _, _, frame, _, _, _⟩ := close_refines before valid running read step
-      have size := (close_progress step).1
-      exact depths.after_frame before.1 frame (by intro _ _ older occupied; rw [size] at occupied; omega)
-    · cases phase : cursor.phase <;> rw [phase] at step
-      · exact child_depth before valid inside depths step
-      · exact child_depth before valid inside depths step
-      · dsimp only at step
-        split at step
-        · cases congrArg Prod.fst (ok_injective step)
-        · obtain ⟨_, _, returned⟩ := (bind_returns _ _ _).mp step
-          have same : index = next := congrArg Prod.snd (ok_injective returned)
-          exact same ▸ depths
+  cases step_ok_of_eval step with
+  | close _ _ _ _ parentRead _ _ closed =>
+    have cr := close_refines before valid running parentRead closed
+    have size := (close_progress closed).1
+    exact depths.after_frame before.1 cr.frame (by intro _ _ older occupied; rw [size] at occupied; omega)
+  | child _ _ _ _ _ _ _ _ added =>
+    exact child_depth before valid inside depths added
+  | comma _ _ _ _ _ _ _ _ _ _ _ unchanged =>
+    exact unchanged ▸ depths
 
 private theorem ParserSteps.depth {capacity : Usize} {input : Slice U8} {index ending : parse.Index capacity}
     {cursor finalCursor : parse.Cursor} {limits : fictionet_proto_json.Limits}
@@ -167,28 +99,28 @@ theorem document_index_depth {capacity : Usize} {input : Slice U8} {limits : fic
     {mode : Spelling} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
     IndexDepth document.index limits.depth_max := by
-  obtain ⟨_, root, slot, index, cursor, _, read, pushed, entered, loop⟩ :=
-    decode_initial_stages (document_parse_result decoded).2.2
-  obtain ⟨initialized, cursorIn, cursorWithin⟩ := initialized_parser read pushed entered
-  obtain ⟨slotEq, size, _, stored, _⟩ := push_reads pushed
-  have initial : IndexDepth index limits.depth_max := by
+  obtain ⟨rootSt⟩ := decode_initial_stages (document_parse_result decoded).2.2
+  obtain ⟨initialized, cursorIn, _⟩ := initialized_parser rootSt.parsed rootSt.pushed rootSt.entered
+  have pr := push_reads rootSt.pushed
+  have initial : IndexDepth rootSt.index limits.depth_max := by
     intro used node occupied loaded container
-    have uniqueSlot : used = slot := by
+    have uniqueSlot : used = rootSt.slot := by
       apply UScalar.eq_of_val_eq
-      change index.len.val = 1 at size
-      change slot = 0#usize at slotEq
+      have size : rootSt.index.len.val = 1 := by simpa [emptyIndex] using pr.len_val
+      have slotEq : rootSt.slot = 0#usize := pr.slot_eq
       rw [slotEq]
       change used.val = 0
       omega
     subst used
-    have same := ok_injective (stored.symm.trans loaded)
+    have same := ok_injective (pr.read_new.symm.trans loaded)
     subst node
-    have rootParent := (value_empty_member_links read).2.2.2.2
-    exact ⟨0, rootParent ▸ .completed, value_depth_room read (Nat.zero_le _) container⟩
-  obtain ⟨_, _, _, trace, stop⟩ := decode_loop_trace input limits mode index cursor
-    (.Ok document.index) cursorWithin loop
-  rcases stop with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
-  · exact finish_preserves_index finished ▸ trace.depth initialized cursorIn initial
-  · cases refused
+    have rootParent := (value_empty_member_links rootSt.parsed).parent
+    exact ⟨0, rootParent ▸ .completed, value_depth_room rootSt.parsed (Nat.zero_le _) container⟩
+  obtain ⟨tr⟩ := decode_loop_trace input limits mode rootSt.index rootSt.cursor
+    (.Ok document.index) rootSt.trace
+  cases tr.stop with
+  | finished _ finished =>
+    exact finish_preserves_index finished ▸ tr.steps.depth initialized cursorIn initial
+  | refused _ _ _ _ eqErr => cases eqErr
 
 end JsonProtoSpec.Runtime

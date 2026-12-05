@@ -27,15 +27,25 @@ def stringSourceOctets (wire : List Char) : List U8 :=
 /-- The independent string lexer, starting after the opening quote. -/
 def readStringBody := quoted
 
+/-- Result of translating one certified scalar chunk on a matching wire prefix. -/
+structure TranslatedChunk (input : Slice U8) (start : Usize) (wire : List Char)
+    (scalar : Char) (spelling : Spelling) where
+  byte : U8
+  next : Usize
+  code : U32
+  read : lex.byte input start = ok (.Ok byte)
+  not_quote : byte ≠ 34#u8
+  eval : lex.scalar_at input start = ok (.Ok (next, code, spelling))
+  next_val : next.val = start.val + (stringSourceOctets wire).length
+  code_val : code.val = scalar.toNat
+
 /-- A source fragment for which the translated scalar reader and the
 independent lexer report the same character and spelling. -/
 structure StringScalarChunk (wire : List Char) (scalar : Char) (spelling : Spelling) : Prop where
   nonempty : wire ≠ []
   translated : ∀ (input : Slice U8) (start : Usize) (suffix : List U8),
     input.val.drop start.val = stringSourceOctets wire ++ suffix →
-    ∃ byte next code, lex.byte input start = ok (.Ok byte) ∧ byte ≠ 34#u8 ∧
-      lex.scalar_at input start = ok (.Ok (next, code, spelling)) ∧
-      next.val = start.val + (stringSourceOctets wire).length ∧ code.val = scalar.toNat
+    Nonempty (TranslatedChunk input start wire scalar spelling)
   tokenized : ∀ (canonical : Bool) (fuel : Nat) (source chars rest : List Char),
     (canonical = true → spelling = .Canonical) →
     readStringBody canonical fuel source = some (chars, rest) →
@@ -49,10 +59,16 @@ theorem StringScalarChunk.literal (scalar : Char) (literal : LiteralCharacter sc
   · intro input start suffix wire
     have encoded : input.val.drop start.val = Runtime.utf8Bytes scalar.toNat ++ suffix := by
       simpa [stringSourceOctets] using wire
-    obtain ⟨byte, next, code, _, read, unquoted, evaluated, _, _, codeVal, advance⟩ :=
-      translated_head input start scalar suffix literal encoded
-    refine ⟨byte, next, code, read, unquoted, evaluated, ?_, codeVal⟩
-    simpa [stringSourceOctets, utf8Bytes_length] using advance
+    obtain ⟨hd⟩ := translated_head input start scalar suffix literal encoded
+    exact
+      ⟨{ byte := hd.byte
+         next := hd.next
+         code := hd.code
+         read := hd.read
+         not_quote := hd.not_quote
+         eval := hd.eval
+         next_val := by simpa [stringSourceOctets, utf8Bytes_length] using hd.next_val
+         code_val := hd.code_val }⟩
   · intro canonical fuel source chars rest _ suffix
     obtain ⟨control, notQuote, notSlash, _⟩ := literal
     change quoted canonical fuel source = some (chars, rest) at suffix
@@ -67,7 +83,7 @@ theorem StringScalarChunk.literal (scalar : Char) (literal : LiteralCharacter sc
       | omega
       | simp [suffix]
 
-private theorem short_escape_ascii (meaning : ShortEscapeMeaning wire scalar spelling) :
+theorem short_escape_ascii (meaning : ShortEscapeMeaning wire scalar spelling) :
     wire.toNat ≤ 127 := by
   rcases meaning with ⟨_, decoded⟩ | ⟨_, rfl, _⟩
   · unfold shortEscape at decoded
@@ -90,22 +106,28 @@ theorem StringScalarChunk.short (meaning : ShortEscapeMeaning wire scalar spelli
     have suffixWire : (input.val.drop start.val).map (·.val) =
         '\\'.toNat :: wire.toNat :: suffix.map (·.val) := by
       simpa [Runtime.octet_value (show wire.toNat < 256 by omega)] using values
-    obtain ⟨first, marker, slash, slashVal, advance, markerVal, afterSlash⟩ :=
-      ascii_next (c := '\\') suffixWire
-    have lead : first = 92#u8 := UScalar.eq_of_val_eq slashVal
-    subst first
-    obtain ⟨byte, next, read, same, ending, endingVal, _⟩ :=
-      ascii_next (c := wire) afterSlash
+    obtain ⟨step1⟩ := ascii_next (c := '\\') suffixWire
+    have lead : step1.byte = 92#u8 := UScalar.eq_of_val_eq step1.value
+    have slash : lex.byte input start = ok (.Ok 92#u8) := lead ▸ step1.read
+    obtain ⟨step2⟩ := ascii_next (c := wire) step1.rest
     obtain ⟨code, readScalar, codeVal⟩ :=
-      scalar_at_short_escape meaning slash advance read same ending
-    refine ⟨92#u8, next, code, slash, by decide, readScalar, ?_, codeVal⟩
+      scalar_at_short_escape meaning slash step1.advance step2.read step2.value step2.advance
     have width : (stringSourceOctets ['\\', wire]).length = 2 := by
       simp [stringSourceOctets, Runtime.utf8Bytes, ascii]
-    omega
+    have := step1.next_val; have := step2.next_val
+    exact
+      ⟨{ byte := 92#u8
+         next := step2.next
+         code := code
+         read := slash
+         not_quote := by decide
+         eval := readScalar
+         next_val := by omega
+         code_val := codeVal }⟩
   · intro canonical fuel source chars rest allowed suffix
     exact quoted_short_escape meaning allowed suffix
 
-private theorem codeUnit_ascii (decoded : interfaceCodeUnit [a, b, c, d] = some value) :
+theorem codeUnit_ascii (decoded : interfaceCodeUnit [a, b, c, d] = some value) :
     ∀ digit ∈ [a, b, c, d], digit.toNat ≤ 127 := by
   have ascii {char : Char} {digit : Nat} (hex : generalHex char = some digit) :
       char.toNat ≤ 127 := by
@@ -117,16 +139,16 @@ private theorem codeUnit_ascii (decoded : interfaceCodeUnit [a, b, c, d] = some 
       · split at hex
         · omega
         · contradiction
-  obtain ⟨_, _, _, _, first, second, third, fourth, _⟩ := codeUnit_digits decoded
+  obtain ⟨digits⟩ := codeUnit_digits decoded
   intro char member
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
-  · exact ascii first
-  · exact ascii second
-  · exact ascii third
-  · exact ascii fourth
+  · exact ascii digits.ha
+  · exact ascii digits.hb
+  · exact ascii digits.hc
+  · exact ascii digits.hd
 
-private theorem ascii_source_octets {wire : List Char}
+theorem ascii_source_octets {wire : List Char}
     (ascii : ∀ c ∈ wire, c.toNat ≤ 127) :
     stringSourceOctets wire = wire.map (fun c => Runtime.octet c.toNat) := by
   induction wire with
@@ -143,15 +165,10 @@ private theorem translated_unicode_chunk {wire : List Char} {scalar : Char} {spe
       lex.byte input start = ok (.Ok 92#u8) → start + 1#usize = ok marker →
       lex.byte input marker = ok (.Ok 117#u8) → marker + 1#usize = ok quad →
       (input.val.drop quad.val).map (·.val) = wire.map Char.toNat ++ rest →
-      WP.spec (lex.scalar_at input start) (fun result =>
-        ∃ ending code, result = .Ok (ending, code, spelling) ∧
-          ending.val = quad.val + wire.length ∧ code.val = scalar.toNat)) :
+      WP.spec (lex.scalar_at input start) (ScalarEvalSpec quad wire.length scalar spelling)) :
     ∀ (input : Slice U8) (start : Usize) (suffix : List U8),
       input.val.drop start.val = stringSourceOctets ('\\' :: 'u' :: wire) ++ suffix →
-      ∃ byte next code, lex.byte input start = ok (.Ok byte) ∧ byte ≠ 34#u8 ∧
-        lex.scalar_at input start = ok (.Ok (next, code, spelling)) ∧
-        next.val = start.val + (stringSourceOctets ('\\' :: 'u' :: wire)).length ∧
-        code.val = scalar.toNat := by
+      Nonempty (TranslatedChunk input start ('\\' :: 'u' :: wire) scalar spelling) := by
   intro input start suffix source
   have allAscii : ∀ c ∈ '\\' :: 'u' :: wire, c.toNat ≤ 127 := by
     intro c member
@@ -169,23 +186,28 @@ private theorem translated_unicode_chunk {wire : List Char} {scalar : Char} {spe
     intro c member
     exact Runtime.octet_value (show c.toNat < 256 from (allAscii c member).trans_lt (by decide))
   rw [octets] at mapped
-  obtain ⟨slash, marker, readSlash, slashValue, slashAdvance, markerVal, afterSlash⟩ :=
-    ascii_next (c := '\\') mapped
-  obtain ⟨u, quad, readU, uValue, uAdvance, quadVal, tail⟩ := ascii_next (c := 'u') afterSlash
-  have slashEq : slash = 92#u8 := UScalar.eq_of_val_eq slashValue
-  have uEq : u = 117#u8 := UScalar.eq_of_val_eq uValue
-  have checked := evaluate input start marker quad _ (slashEq ▸ readSlash) slashAdvance
-    (uEq ▸ readU) uAdvance tail
+  obtain ⟨slashStep⟩ := ascii_next (c := '\\') mapped
+  obtain ⟨uStep⟩ := ascii_next (c := 'u') slashStep.rest
+  have slashEq : slashStep.byte = 92#u8 := UScalar.eq_of_val_eq slashStep.value
+  have uEq : uStep.byte = 117#u8 := UScalar.eq_of_val_eq uStep.value
+  have checked := evaluate input start slashStep.next uStep.next _ (slashEq ▸ slashStep.read)
+    slashStep.advance (uEq ▸ uStep.read) uStep.advance uStep.rest
   cases evaluated : lex.scalar_at input start with
   | div => simp [evaluated] at checked
   | vis _ _ => simp [evaluated] at checked
   | ret result =>
     rw [evaluated, WP.spec_ok] at checked
-    obtain ⟨ending, code, found, ends, codeVal⟩ := checked
-    refine ⟨92#u8, ending, code, slashEq ▸ readSlash, by decide, ?_, ?_, codeVal⟩
-    · rw [found]
-    · rw [encoded, List.length_map, List.length_cons, List.length_cons]
-      omega
+    obtain ⟨checked⟩ := checked
+    have := slashStep.next_val; have := uStep.next_val; have := checked.end_val
+    exact
+      ⟨{ byte := 92#u8
+         next := checked.ending
+         code := checked.code
+         read := slashEq ▸ slashStep.read
+         not_quote := by decide
+         eval := evaluated.trans (congrArg ok checked.result_eq)
+         next_val := by rw [encoded, List.length_map, List.length_cons, List.length_cons]; omega
+         code_val := checked.code_val }⟩
 
 /-- An interoperable Unicode escape for a single BMP unit composes with
 arbitrary neighboring string fragments in either permitted parser mode. -/
@@ -246,36 +268,53 @@ inductive ChunkedStringBody : List Char → List Char → Spelling → Prop wher
       (tail : ChunkedStringBody suffix chars later) :
       ChunkedStringBody (wire ++ suffix) (scalar :: chars) (combineSpelling spelling later)
 
+private structure ChunkedBodyTranslated (input : Slice U8) (start : Usize)
+    (wire chars : List Char) (spelling : Spelling) where
+  ending : Usize
+  codes : List U32
+  body : StringBody input start ending codes (stringBytes chars) spelling
+  codes_eq : codes.map (·.val) = chars.map Char.toNat
+  end_val : ending.val = start.val + (stringSourceOctets wire).length + 1
+
 private theorem ChunkedStringBody.translated
     (body : ChunkedStringBody wire chars spelling)
     (source : input.val.drop start.val = stringSourceOctets wire ++ 34#u8 :: rest) :
-    ∃ ending codes, StringBody input start ending codes (stringBytes chars) spelling ∧
-      codes.map (·.val) = chars.map Char.toNat ∧
-      ending.val = start.val + (stringSourceOctets wire).length + 1 := by
+    Nonempty (ChunkedBodyTranslated input start wire chars spelling) := by
   induction body generalizing start with
   | empty =>
     have raw : input.val.drop start.val = 34#u8 :: rest := source
     have mapped := congrArg (List.map (fun byte : U8 => byte.val)) raw
-    obtain ⟨byte, ending, read, value, advance, endVal, _⟩ := ascii_next (c := '"') mapped
-    have quote : byte = 34#u8 := UScalar.eq_of_val_eq value
-    exact ⟨ending, [], .close (quote ▸ read) advance, rfl, endVal⟩
+    obtain ⟨step⟩ := ascii_next (c := '"') mapped
+    have quote : step.byte = 34#u8 := UScalar.eq_of_val_eq step.value
+    exact
+      ⟨{ ending := step.next
+         codes := []
+         body := .close (quote ▸ step.read) step.advance
+         codes_eq := rfl
+         end_val := step.next_val }⟩
   | @prepend wire scalar spelling suffix chars later head _ ih =>
     have splitSource : input.val.drop start.val = stringSourceOctets wire ++
         (stringSourceOctets suffix ++ 34#u8 :: rest) := by
       simpa [stringSourceOctets, List.flatMap_append, List.append_assoc] using source
-    obtain ⟨byte, next, code, read, unquoted, evaluated, advanced, codeVal⟩ :=
-      head.translated input start _ splitSource
-    have restWire : input.val.drop next.val = stringSourceOctets suffix ++ 34#u8 :: rest := by
-      rw [advanced, ← List.drop_drop, splitSource, List.drop_left]
-    obtain ⟨ending, codes, translated, agrees, endVal⟩ := ih restWire
-    obtain ⟨width, measured, widthVal⟩ := lexerUtf8Width code scalar codeVal
-    rw [stringBytes_cons, ← widthVal]
-    refine ⟨ending, code :: codes, .scalar read unquoted evaluated measured translated,
-      by simp [codeVal, agrees], ?_⟩
-    simp only [stringSourceOctets, List.flatMap_append, List.length_append] at advanced endVal ⊢
-    omega
+    obtain ⟨hd⟩ := head.translated input start _ splitSource
+    have restWire : input.val.drop hd.next.val = stringSourceOctets suffix ++ 34#u8 :: rest := by
+      rw [hd.next_val, ← List.drop_drop, splitSource, List.drop_left]
+    obtain ⟨tl⟩ := ih restWire
+    obtain ⟨width, measured, widthVal⟩ := lexerUtf8Width hd.code scalar hd.code_val
+    have piece := StringBody.scalar hd.read hd.not_quote hd.eval measured tl.body
+    rw [widthVal, ← stringBytes_cons] at piece
+    exact
+      ⟨{ ending := tl.ending
+         codes := hd.code :: tl.codes
+         body := piece
+         codes_eq := by simp [hd.code_val, tl.codes_eq]
+         end_val := by
+           have advanced := hd.next_val
+           have endVal := tl.end_val
+           simp only [stringSourceOctets, List.flatMap_append, List.length_append] at advanced endVal ⊢
+           omega }⟩
 
-private theorem ChunkedStringBody.tokenized (body : ChunkedStringBody wire chars spelling)
+theorem ChunkedStringBody.tokenized (body : ChunkedStringBody wire chars spelling)
     (allowed : canonical = true → spelling = .Canonical) (fuel : wire.length < n) :
     readStringBody canonical n (wire ++ '"' :: rest) = some (chars, rest) := by
   induction body generalizing n with
@@ -290,6 +329,18 @@ private theorem ChunkedStringBody.tokenized (body : ChunkedStringBody wire chars
     exact head.tokenized canonical m (suffix ++ '"' :: rest) chars rest (fun mode => (both mode).1)
       (ih (fun mode => (both mode).2) (by simp at fuel; omega))
 
+structure ChunkedStringOk (canonical : Bool) (input : Slice U8) (start : Usize)
+    (limits : fictionet_proto_json.Limits) (wire chars : List Char) where
+  ending : Usize
+  parsed : parse.string input start limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok ending)
+  endVal : ending.val = start.val + (stringSourceOctets wire).length + 2
+  first : Usize
+  advance : start + 1#usize = ok first
+  names : NameScalars input first chars
+  tokenized : (if canonical then canonicalTokens else generalTokens) ('"' :: wire ++ ['"']) =
+    some [.string chars]
+
 /-- A quoted composition of certified scalar fragments agrees with both
 parser modes and the independent tokenizer whenever its spelling and
 decoded byte count satisfy the mode and budget. -/
@@ -300,40 +351,52 @@ theorem parse_chunked_string (canonical : Bool) (wire chars : List Char) (rest :
         rest.map (fun byte => UInt8.ofNat byte.val))
     (allowed : canonical = true → spelling = .Canonical)
     (room : stringBytes chars ≤ limits.string_bytes_max.val) :
-    ∃ ending, parse.string input start limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok ending) ∧ ending.val = start.val + (stringSourceOctets wire).length + 2 ∧
-      (∃ first, start + 1#usize = ok first ∧ NameScalars input first chars) ∧
-      (if canonical then canonicalTokens else generalTokens) ('"' :: wire ++ ['"']) =
-        some [.string chars] := by
+    Nonempty (ChunkedStringOk canonical input start limits wire chars) := by
   have encoded : input.val.drop start.val = 34#u8 :: stringSourceOctets wire ++ 34#u8 :: rest := by
     apply (List.map_inj_right toLeanOctet_injective).mp
     rw [source]
     have quote : String.utf8EncodeChar '"' = [UInt8.ofNat (34#u8).val] := by decide
     simp [stringSourceOctets, List.flatMap_append, encoded_body_chars, quote, List.append_assoc]
   have mapped := congrArg (List.map (fun byte : U8 => byte.val)) encoded
-  obtain ⟨opening, first, read, openVal, advance, firstVal, _⟩ := ascii_next (c := '"') mapped
-  have quote : opening = 34#u8 := UScalar.eq_of_val_eq openVal
-  have remaining : input.val.drop first.val = stringSourceOctets wire ++ 34#u8 :: rest := by
+  obtain ⟨openStep⟩ := ascii_next (c := '"') mapped
+  have quote : openStep.byte = 34#u8 := UScalar.eq_of_val_eq openStep.value
+  have remaining : input.val.drop openStep.next.val = stringSourceOctets wire ++ 34#u8 :: rest := by
     have tail := congrArg List.tail encoded
-    rwa [List.tail_drop, ← firstVal] at tail
-  obtain ⟨ending, codes, translated, codesAgree, endVal⟩ := body.translated remaining
-  have fits : QuotedBody input start ending limits.string_bytes_max spelling :=
-    ⟨first, codes, stringBytes chars, quote ▸ read, advance, translated, room⟩
-  obtain ⟨decoded, names, agrees, _⟩ := translated.name_scalars
+    rwa [List.tail_drop, ← openStep.next_val] at tail
+  obtain ⟨tr⟩ := body.translated remaining
+  have fits : QuotedBody input start tr.ending limits.string_bytes_max spelling :=
+    { first := openStep.next
+      scalars := tr.codes
+      size := stringBytes chars
+      opening := quote ▸ openStep.read
+      advance := openStep.advance
+      body := tr.body
+      fits := room }
+  obtain ⟨decoded, names, agrees, _⟩ := tr.body.name_scalars
   have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
-    (agrees.trans codesAgree)
+    (agrees.trans tr.codes_eq)
   have tokenized := body.tokenized allowed (rest := []) (n := wire.length + 1) (by omega)
   change quoted canonical (wire.length + 1) (wire ++ ['"']) = _ at tokenized
-  refine ⟨ending, ?_, by omega, ⟨first, advance, same ▸ names⟩, ?_⟩
-  · cases canonical
-    · exact (parse_general_string_iff ..).mpr ⟨spelling, fits⟩
-    · exact (parse_canonical_string_iff ..).mpr (allowed rfl ▸ fits)
-  · cases canonical
-    · change lexWithFuel (·.dropWhile whitespace)
-        (readToken (fun suffix => quoted false suffix.length suffix) generalNumber) _ _ = _
-      simp [lexWithFuel, whitespace, readToken, tokenized]
-    · change lexWithFuel id
-        (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber) _ _ = _
-      simp [lexWithFuel, readToken, tokenized]
+  have := openStep.next_val
+  have := tr.end_val
+  exact ⟨{
+    ending := tr.ending
+    parsed := by
+      cases canonical
+      · exact (parse_general_string_iff ..).mpr ⟨spelling, ⟨fits⟩⟩
+      · exact (parse_canonical_string_iff ..).mpr ⟨allowed rfl ▸ fits⟩
+    endVal := by omega
+    first := openStep.next
+    advance := openStep.advance
+    names := same ▸ names
+    tokenized := by
+      cases canonical
+      · change lexWithFuel (·.dropWhile whitespace)
+          (readToken (fun suffix => quoted false suffix.length suffix) generalNumber) _ _ = _
+        simp [lexWithFuel, whitespace, readToken, tokenized]
+      · change lexWithFuel id
+          (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber) _ _ = _
+        simp [lexWithFuel, readToken, tokenized]
+  }⟩
 
 end JsonProtoSpec

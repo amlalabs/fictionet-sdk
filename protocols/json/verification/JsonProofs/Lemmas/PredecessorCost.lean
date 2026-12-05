@@ -54,24 +54,34 @@ theorem child_predecessor_eval {capacity : Usize} {input : Slice U8}
   cases lastEntry : members.getLast? with
   | none =>
     have sentinel : parent.last = NO_NODE := by simpa [lastMemberSlot, lastEntry] using object.last
-    simp [parse.child_predecessor, sentinel]
+    exact child_predecessor_empty input index parent nameSpan mode sentinel
   | some entry =>
     obtain ⟨slot, last⟩ := entry
     obtain ⟨prior, split⟩ := List.getLast?_eq_some_iff.mp lastEntry
     have present : (slot, last) ∈ members := by simp [split]
     have parentLast : parent.last = slot := by simpa [lastMemberSlot, lastEntry] using object.last
-    obtain ⟨notSentinel, lastNode, lastBody, read, lastAdvance, lastName⟩ := object.chain.lookup present
-    have comparison : lex.compare_strings input lastNode.name.start nameSpan.start =
-        ok (.Ok (scalarNameOrder last key)) := by
-      simp [lex.compare_strings, lastAdvance, advance, compareNames lastName decoded]
-    simp only [parse.child_predecessor, parentLast, notSentinel, ↓reduceIte, isObject, bind_ok,
-      read, comparison, core.result.Result.Insts.CoreOpsTry.branch]
-    cases scalarNameOrder last key
-    case After =>
+    obtain ⟨lk⟩ := object.chain.lookup present
+    have comparison := compare_strings_eq lk.node.name.start nameSpan.start lk.bodyStart bodyStart
+      lk.advance advance lk.decoded decoded
+    cases order : scalarNameOrder last key with
+    | Before =>
+      rw [order] at comparison
+      rw [child_predecessor_object_eq input index parent lk.node nameSpan mode isObject
+        (parentLast.symm ▸ lk.present) (parentLast.symm ▸ lk.read) comparison]
+      simp [order, parentLast]
+    | Equal =>
+      rw [order] at comparison
+      rw [child_predecessor_object_eq input index parent lk.node nameSpan mode isObject
+        (parentLast.symm ▸ lk.present) (parentLast.symm ▸ lk.read) comparison]
+      simp [order]
+    | After =>
+      rw [order] at comparison
+      rw [child_predecessor_object_eq input index parent lk.node nameSpan mode isObject
+        (parentLast.symm ▸ lk.present) (parentLast.symm ▸ lk.read) comparison]
+      simp only [order]
       cases mode with
       | Canonical => rfl
-      | Alternate => exact insert_before_loop_refines object.chain NO_NODE nameSpan.start bodyStart advance decoded
-    all_goals rfl
+      | Alternate => exact insert_before_refines object.chain nameSpan.start bodyStart advance decoded
 
 private theorem member_search_ready (key : List Char) (previous : Usize)
     (absent : ∀ entry ∈ members, entry.2 ≠ key) :
@@ -126,9 +136,9 @@ theorem child_predecessor_cost {capacity : Usize} {input : Slice U8}
     (scanned : QuotedBody input nameSpan.start nameSpan.end limit actual) :
     ∃ key, parse.child_predecessor input index parent nameSpan mode = ok (predecessorOutcome key mode members) ∧
       predecessorRounds key mode members ≤ (capacity.val + 1) * (limit.val + 1) := by
-  obtain ⟨bodyStart, key, advance, decoded, bounded⟩ := scanned.name_budget
-  exact ⟨key, child_predecessor_eval isObject object advance decoded mode,
-    (predecessorRounds_bound key mode members).trans (Nat.mul_le_mul
-      (Nat.add_le_add_right object.chain.capacity_bound 1) (Nat.add_le_add_right bounded 1))⟩
+  obtain ⟨nb⟩ := scanned.name_budget
+  exact ⟨nb.chars, child_predecessor_eval isObject object nb.advance nb.names mode,
+    (predecessorRounds_bound nb.chars mode members).trans (Nat.mul_le_mul
+      (Nat.add_le_add_right object.chain.capacity_bound 1) (Nat.add_le_add_right nb.bounded 1))⟩
 
 end JsonProtoSpec.Runtime

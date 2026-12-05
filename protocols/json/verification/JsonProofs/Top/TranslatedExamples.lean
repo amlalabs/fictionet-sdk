@@ -60,7 +60,7 @@ private def escapedNewline : Slice U8 :=
 /-- The public canonical decoder returns one string row for a complete
 short-escape token and gives it the independently read newline value. -/
 example : ∃ document : fictionet_proto_json.Document 1#usize,
-    decode_canonical 1#usize escapedNewline ⟨4#usize, 0#usize, 0#usize, 1#usize⟩ = ok (.Ok document) ∧
+    decode_canonical 1#usize escapedNewline (fictionet_proto_json.Limits.mk 4#usize 0#usize 0#usize 1#usize) = ok (.Ok document) ∧
     document.index.len.val = 1 ∧ Runtime.IndexedValue escapedNewline document.index 0#usize (.string ['\n']) := by
   exact Runtime.decode_canonical_string_root (input := escapedNewline)
     (fuel := 3) (source := "\\n\"".toList)
@@ -76,21 +76,18 @@ private def mixedSource : List Char := "é\\n\\u0041\\uD83D\\uDE00\",".toList
 
 private def mixedMeaning : List Char := ['é', '\n', 'A', '😀']
 
-private def mixedLimits : fictionet_proto_json.Limits := ⟨25#usize, 1#usize, 1#usize, 8#usize⟩
+private def mixedLimits : fictionet_proto_json.Limits :=
+  fictionet_proto_json.Limits.mk 25#usize 1#usize 1#usize 8#usize
 
 /-- The translated general parser decodes literal UTF-8, a short escape, a
 BMP escape, and a surrogate pair in one string, leaving the comma unread. -/
 example : ∃ ending first,
-    parse.string mixedString 0#usize mixedLimits .Alternate = ok (.Ok ending) ∧
-    NameScalars mixedString first mixedMeaning ∧
-    (mixedString.val.drop ending.val).map (fun byte => UInt8.ofNat byte.val) = [44] := by
-  have ready := parse_string_ready (canonical := false) (fuel := 24) (source := mixedSource)
+    ParseStringReady false mixedString 0#usize mixedLimits mixedMeaning [','] [] ending first := by
+  exact parse_string_ready (canonical := false) (fuel := 24) (source := mixedSource)
     (chars := mixedMeaning) (rest := [',']) (input := mixedString) (start := 0#usize) (limits := mixedLimits)
     (extra := []) (by decide +kernel)
     (by simp [mixedMeaning]; unfold Rfc.InteroperableScalar; decide +kernel) (by decide +kernel)
     (by decide +kernel)
-  obtain ⟨ending, first, parsed, _, meaning, remaining⟩ := ready
-  exact ⟨ending, first, parsed, meaning, remaining⟩
 
 private theorem advances (position next : Usize) (index : next.val = position.val + 1)
     (room : position.val + (1#usize).val ≤ Usize.max) : position + 1#usize = ok next := by
@@ -107,27 +104,34 @@ private theorem advances (position next : Usize) (index : next.val = position.va
 byte with the canonical spelling. -/
 example : lex.scan_string escapedNewline 0#usize 1#usize = ok (.Ok (4#usize, .Canonical)) := by
   apply (scan_string_iff ..).mpr
-  refine ⟨1#usize, [10#u32], 1, ?_, ?_, ?_, by decide⟩
-  · rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+  refine ⟨{
+    first := 1#usize
+    scalars := [10#u32]
+    size := 1
+    opening := by
+      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+      rfl
+    advance := advances 0#usize 1#usize rfl (by scalar_tac)
+    body := ?_
+    fits := by decide
+  }⟩
+  have head : lex.byte escapedNewline 1#usize = ok (.Ok 92#u8) := by
+    rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
     rfl
-  · exact advances 0#usize 1#usize rfl (by scalar_tac)
-  · have head : lex.byte escapedNewline 1#usize = ok (.Ok 92#u8) := by
-      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
-      rfl
-    have escape : lex.byte escapedNewline 2#usize = ok (.Ok 110#u8) := by
-      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
-      rfl
-    have closing : lex.byte escapedNewline 3#usize = ok (.Ok 34#u8) := by
-      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
-      rfl
-    have afterSlash := advances 1#usize 2#usize rfl (by scalar_tac)
-    have afterEscape := advances 2#usize 3#usize rfl (by scalar_tac)
-    have decoded : lex.scalar_at escapedNewline 1#usize =
-        ok (.Ok (3#usize, 10#u32, .Canonical)) := by
-      simp [lex.scalar_at, lex.escape_at, head, afterSlash, escape, afterEscape,
-        core.result.Result.Insts.CoreOpsTry.branch]
-      rfl
-    have width : lex.utf8_width 10#u32 = ok 1#usize := by simp [lex.utf8_width]
-    exact .scalar head (by decide) decoded width (.close closing (advances 3#usize 4#usize rfl (by scalar_tac)))
+  have escape : lex.byte escapedNewline 2#usize = ok (.Ok 110#u8) := by
+    rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+    rfl
+  have closing : lex.byte escapedNewline 3#usize = ok (.Ok 34#u8) := by
+    rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+    rfl
+  have afterSlash := advances 1#usize 2#usize rfl (by scalar_tac)
+  have afterEscape := advances 2#usize 3#usize rfl (by scalar_tac)
+  have decoded : lex.scalar_at escapedNewline 1#usize =
+      ok (.Ok (3#usize, 10#u32, .Canonical)) := by
+    rw [scalar_at_escape escapedNewline 1#usize 2#usize head afterSlash]
+    exact escape_at_short escapedNewline 2#usize 3#usize 110#u8 10#u32 .Canonical escape afterEscape
+      (by simp [ShortEscapeByte])
+  have width : lex.utf8_width 10#u32 = ok 1#usize := lexer_utf8_width_ascii 10#u32 (by decide)
+  exact .scalar head (by decide) decoded width (.close closing (advances 3#usize 4#usize rfl (by scalar_tac)))
 
 end JsonProtoSpec

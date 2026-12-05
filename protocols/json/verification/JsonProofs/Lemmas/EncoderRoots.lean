@@ -14,6 +14,17 @@ namespace JsonProtoSpec.Runtime
 open Aeneas Aeneas.Std Result
 open fictionet_proto_json
 
+/-- Root node properties guaranteed when a scalar document finishes decoding. -/
+structure DecodedScalarRoot {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) (root : Node) : Prop where
+  same_input : document.input = input
+  same_limits : document.limits = limits
+  lookup : Std.Array.index_usize document.index.nodes 0#usize = ok root
+  childless : root.first = NO_NODE
+  siblingless : root.next = NO_NODE
+  parentless : root.parent = NO_NODE
+  nameless : root.name.end = root.name.start
+
 /-- Completing a scalar document finishes immediately after reserving its
 root. The public document retains the freshly installed node at slot zero. -/
 theorem decoded_scalar_root {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
@@ -22,36 +33,48 @@ theorem decoded_scalar_root {capacity : Usize} {input : Slice U8} {limits : fict
     (skipped : parse.skip input 0#usize mode = ok (.Ok start))
     (read : parse.value input start 0#usize limits mode = ok (.Ok root))
     (noObject : root.kind ≠ .Object) (noArray : root.kind ≠ .Array) :
-    document.input = input ∧ document.limits = limits ∧
-    Std.Array.index_usize document.index.nodes 0#usize = ok root ∧
-    root.first = NO_NODE ∧ root.next = NO_NODE ∧ root.parent = NO_NODE ∧
-    root.name.end = root.name.start := by
+    DecodedScalarRoot input limits document root := by
   obtain ⟨sameInput, sameLimits, parsed⟩ := document_parse_result decoded
-  obtain ⟨initial, node, slot, index, cursor, skip, parsedRoot, push, enter, loop⟩ :=
-    decode_initial_stages parsed
-  have startEq := core.result.Result.Ok.inj (Result.ok_injective (skip.symm.trans skipped))
-  subst initial
-  have rootEq := core.result.Result.Ok.inj (Result.ok_injective (parsedRoot.symm.trans read))
-  subst node
+  obtain ⟨rootSt⟩ := decode_initial_stages parsed
+  have startEq := core.result.Result.Ok.inj (Result.ok_injective (rootSt.skipped.symm.trans skipped))
+  have rootEq := core.result.Result.Ok.inj (Result.ok_injective ((startEq ▸ rootSt.parsed).symm.trans read))
   have fields := (value_progress read).1
-  have links : root.first = NO_NODE ∧ root.next = NO_NODE ∧ root.parent = NO_NODE ∧
-      root.name.end = root.name.start := by
+  have childless : root.first = NO_NODE := by rw [fields]; exact Node_EMPTY_first
+  have siblingless : root.next = NO_NODE := by rw [fields]; exact Node_EMPTY_next
+  have parentless : root.parent = NO_NODE := by rw [fields]; exact Node_EMPTY_parent
+  have nameless : root.name.end = root.name.start := by
     rw [fields]
-    simp [Node.EMPTY]
-  have parent : cursor.parent = NO_NODE := by
-    cases kind : root.kind <;> try contradiction
-    all_goals
-      simp [parse.enter, parse.enter_parts, kind] at enter
-      subst cursor
-      exact links.2.2.1
-  rw [parse.decode_loop, ite_eq_left parent] at loop
-  have final := finish_preserves_index loop
-  obtain ⟨slotEq, _, _, located, _⟩ := push_reads push
-  change slot = 0#usize at slotEq
-  subst slot
-  refine ⟨sameInput, sameLimits, ?_, links⟩
-  rw [final]
-  exact located
+    exact Node_EMPTY_name_end.trans Node_EMPTY_name_start.symm
+  have entered := rootEq ▸ rootSt.entered
+  rw [enter_eq_enter_parts, enter_parts_scalar_eq noObject noArray] at entered
+  have parent : rootSt.cursor.parent = NO_NODE :=
+    (congrArg parse.Cursor.parent (ok_injective entered)).symm.trans parentless
+  have final : document.index = rootSt.index := by
+    cases rootSt.trace with
+    | done _ finished => exact finish_preserves_index finished
+    | step_ok running _ _ => exact (running parent).elim
+  have pr := push_reads (rootEq ▸ rootSt.pushed)
+  have slotEq : rootSt.slot = 0#usize := pr.slot_eq
+  exact {
+    same_input := sameInput
+    same_limits := sameLimits
+    lookup := by rw [final]; exact slotEq ▸ pr.read_new
+    childless := childless
+    siblingless := siblingless
+    parentless := parentless
+    nameless := nameless
+  }
+
+/-- Witness that a decoded root number renders to its interoperable decimal bytes. -/
+structure DecodedNumberRootEmission {capacity : Usize}
+    (limits : fictionet_proto_json.Limits) (document : fictionet_proto_json.Document capacity) where
+  decimal : Decimal
+  payload : List U8
+  interoperable : decimal.interoperable = true
+  rendered : payload.map (fun byte => UInt8.ofNat byte.val) =
+    (renderValue (.number decimal)).flatMap String.utf8EncodeChar
+  emits : ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
+    payload.length ≤ output.length → DocumentEmits document output payload
 
 /-- A decoded root number encodes to the independent serializer's bytes
 for the exact decimal that was scanned, in either decoding mode. -/
@@ -62,29 +85,28 @@ theorem encode_decoded_number_root {capacity : Usize} {input : Slice U8}
     (skipped : parse.skip input 0#usize mode = ok (.Ok start))
     (read : parse.value input start 0#usize limits mode = ok (.Ok node))
     (kind : node.kind = .Number) :
-    ∃ (decimal : Decimal) (payload : List U8), decimal.interoperable = true ∧
-      payload.map (fun byte => UInt8.ofNat byte.val) =
-        (renderValue (.number decimal)).flatMap String.utf8EncodeChar ∧
-      ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
-        payload.length ≤ output.length → DocumentEmits document output payload := by
-  obtain ⟨sameInput, sameLimits, lookup, childless, siblingless, parentless, nameless⟩ :=
-    decoded_scalar_root decoded skipped read (by simp [kind]) (by simp [kind])
+    Nonempty (DecodedNumberRootEmission limits document) := by
+  have sr := decoded_scalar_root decoded skipped read (by simp [kind]) (by simp [kind])
   have valueEnd := value_end_read read
   rw [kind] at valueEnd
   obtain ⟨number, scanned, _⟩ := number_value_scan valueEnd
   have sourceStart : node.span.start = start := congrArg (fun node => node.span.start) (value_progress read).1
-  obtain ⟨decimal, payload, interoperable, emits, matchesRenderer⟩ := emit_scanned_decimal scanned
-  refine ⟨decimal, payload, interoperable, by simpa [renderValue] using matchesRenderer, ?_⟩
+  obtain ⟨decimal, payload, em⟩ := emit_scanned_decimal scanned
+  refine ⟨{ decimal := decimal
+            payload := payload
+            interoperable := em.interoperable
+            rendered := by simpa [renderValue] using em.rendered
+            emits := ?_ }⟩
   intro output limit room
   have opening : OpensWith document.input node payload := by
-    rw [sameInput]
+    rw [sr.same_input]
     have exactOpening := open_emission input (fun _ => []) (fun _ => payload) node
-      (by simp [nameless]) (by simp [kind]) (fun _ => ⟨number, by simpa [sourceStart] using scanned, emits⟩)
+      (by simp [sr.nameless]) (by simp [kind]) (fun _ => ⟨number, by simpa [sourceStart] using scanned, em.emits⟩)
       (by simp [kind])
-    simpa [openingBytes, kind, nameless] using exactOpening
+    simpa [openingBytes, kind, sr.nameless] using exactOpening
   have close : closeBytes node.kind = [] := by simp [kind, closeBytes]
-  simpa [DocumentEmits, close] using document_encode_leaf document output node payload lookup childless
-    siblingless parentless opening (by simpa [close, sameLimits] using limit) (by simpa [close] using room)
+  simpa [DocumentEmits, close] using document_encode_leaf document output node payload sr.lookup sr.childless
+    sr.siblingless sr.parentless opening (by simpa [close, sr.same_limits] using limit) (by simpa [close] using room)
 
 private theorem read_literal_span (input literal : Slice U8) (span : Span)
     (valid : span.start.val ≤ input.length)
@@ -120,8 +142,7 @@ theorem encode_decoded_literal_root {capacity : Usize} {input : Slice U8}
         payload.length ≤ output.length → DocumentEmits document output payload := by
   have noObject : node.kind ≠ .Object := by rcases literal with kind | kind | kind <;> simp [kind]
   have noArray : node.kind ≠ .Array := by rcases literal with kind | kind | kind <;> simp [kind]
-  obtain ⟨sameInput, sameLimits, lookup, childless, siblingless, parentless, nameless⟩ :=
-    decoded_scalar_root decoded skipped read noObject noArray
+  have sr := decoded_scalar_root decoded skipped read noObject noArray
   have ⟨fields, progress, bounded⟩ := value_progress read
   have sourceStart : node.span.start = start := congrArg (fun node => node.span.start) fields
   have valueEnd := value_end_read read
@@ -130,30 +151,30 @@ theorem encode_decoded_literal_root {capacity : Usize} {input : Slice U8}
       parse.literal input node.span.start wire = ok (.Ok node.span.end) ∧
       wire.val.map (fun byte => UInt8.ofNat byte.val) = (renderValue value).flatMap String.utf8EncodeChar := by
     rcases literal with kind | kind | kind
-    · refine ⟨.null, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-        [110#u8, 117#u8, 108#u8, 108#u8]), ?_, by rw [renderValue]; rfl⟩
-      simpa [parse.value_end, kind, lift] using valueEnd
-    · refine ⟨.boolean false, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 5#usize
-        [102#u8, 97#u8, 108#u8, 115#u8, 101#u8]), ?_, by rw [renderValue]; rfl⟩
-      simpa [parse.value_end, kind, lift] using valueEnd
-    · refine ⟨.boolean true, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-        [116#u8, 114#u8, 117#u8, 101#u8]), ?_, by rw [renderValue]; rfl⟩
-      simpa [parse.value_end, kind, lift] using valueEnd
+    · refine ⟨.null, nullSlice, ?_, by rw [renderValue]; rfl⟩
+      rw [kind, value_end_null_eq] at valueEnd
+      exact valueEnd
+    · refine ⟨.boolean false, falseSlice, ?_, by rw [renderValue]; rfl⟩
+      rw [kind, value_end_false_eq] at valueEnd
+      exact valueEnd
+    · refine ⟨.boolean true, trueSlice, ?_, by rw [renderValue]; rfl⟩
+      rw [kind, value_end_true_eq] at valueEnd
+      exact valueEnd
   obtain ⟨value, wire, accepted, matchRenderer⟩ := expected
   have exactSpan := read_literal_span input wire node.span (by omega) accepted
   refine ⟨value, wire.val, matchRenderer, ?_⟩
   intro output limit room
   have opening : OpensWith document.input node wire.val := by
-    rw [sameInput]
-    have exactOpening := open_emission input (fun _ => []) (fun _ => []) node (by simp [nameless])
+    rw [sr.same_input]
+    have exactOpening := open_emission input (fun _ => []) (fun _ => []) node (by simp [sr.nameless])
       (by rcases literal with kind | kind | kind <;> simp [kind])
       (by rcases literal with kind | kind | kind <;> simp [kind])
       (fun _ => ⟨Nat.le_of_lt progress, bounded⟩)
     rcases literal with kind | kind | kind <;>
-      simpa [openingBytes, kind, nameless, exactSpan] using exactOpening
+      simpa [openingBytes, kind, sr.nameless, exactSpan] using exactOpening
   have close : closeBytes node.kind = [] := by rcases literal with kind | kind | kind <;> simp [kind, closeBytes]
-  simpa [DocumentEmits, close] using document_encode_leaf document output node wire.val lookup childless
-    siblingless parentless opening (by simpa [close, sameLimits] using limit) (by simpa [close] using room)
+  simpa [DocumentEmits, close] using document_encode_leaf document output node wire.val sr.lookup sr.childless
+    sr.siblingless sr.parentless opening (by simpa [close, sr.same_limits] using limit) (by simpa [close] using room)
 
 /-- A decoded root string encodes to the independent rendering of its
 decoded scalars. -/
@@ -169,25 +190,22 @@ theorem encode_decoded_string_root {capacity : Usize} {input : Slice U8}
         (renderValue (.string chars)).flatMap String.utf8EncodeChar ∧
       ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
         payload.length ≤ output.length → DocumentEmits document output payload := by
-  obtain ⟨sameInput, sameLimits, lookup, childless, siblingless, parentless, nameless⟩ :=
-    decoded_scalar_root decoded skipped read (by simp [kind]) (by simp [kind])
+  have sr := decoded_scalar_root decoded skipped read (by simp [kind]) (by simp [kind])
   have valueEnd := value_end_read read
   have sourceStart : node.span.start = start := congrArg (fun node => node.span.start) (value_progress read).1
-  rw [kind, ← sourceStart] at valueEnd
-  have string : parse.string input node.span.start limits mode = ok (.Ok node.span.end) := valueEnd
-  obtain ⟨_, _, spelling, quoted, _⟩ := string_progress string
-  obtain ⟨first, codes, size, _, firstRead, body, _⟩ := quoted
-  obtain ⟨chars, payload, _, emits, matchesRenderer⟩ := emit_scanned_string_render firstRead body
-  refine ⟨chars, payload, by simpa [renderValue] using matchesRenderer, ?_⟩
+  rw [kind, ← sourceStart, value_end_string_eq] at valueEnd
+  obtain ⟨_, ⟨quoted⟩, _⟩ := (string_progress valueEnd).2.2
+  obtain ⟨chars, payload, em⟩ := emit_scanned_string_render quoted.advance quoted.body
+  refine ⟨chars, payload, by simpa [renderValue] using em.rendered, ?_⟩
   intro output limit room
   have opening : OpensWith document.input node payload := by
-    rw [sameInput]
+    rw [sr.same_input]
     have exactOpening := open_emission input (fun _ => payload) (fun _ => []) node
-      (by simp [nameless]) (fun _ => emits) (by simp [kind]) (by simp [kind])
-    simpa [openingBytes, kind, nameless] using exactOpening
+      (by simp [sr.nameless]) (fun _ => em.emits) (by simp [kind]) (by simp [kind])
+    simpa [openingBytes, kind, sr.nameless] using exactOpening
   have close : closeBytes node.kind = [] := by simp [kind, closeBytes]
-  simpa [DocumentEmits, close] using document_encode_leaf document output node payload lookup childless
-    siblingless parentless opening (by simpa [close, sameLimits] using limit) (by simpa [close] using room)
+  simpa [DocumentEmits, close] using document_encode_leaf document output node payload sr.lookup sr.childless
+    sr.siblingless sr.parentless opening (by simpa [close, sr.same_limits] using limit) (by simpa [close] using room)
 
 /-- A childless array or object at the index root emits exactly the
 independent empty-container spelling. -/

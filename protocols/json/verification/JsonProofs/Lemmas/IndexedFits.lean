@@ -14,8 +14,11 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 /-- The profile reads its bounds from the translated parser configuration
 and from the fixed capacity of the returned index. -/
 def profileLimits (limits : fictionet_proto_json.Limits) (capacity : Usize) : JsonProtoSpec.Limits :=
-  ⟨limits.input_bytes_max.val, limits.depth_max.val, limits.object_members_max.val,
-    limits.string_bytes_max.val, capacity.val⟩
+  { inputBytesMax := limits.input_bytes_max.val
+    depthMax := limits.depth_max.val
+    objectMembersMax := limits.object_members_max.val
+    stringBytesMax := limits.string_bytes_max.val
+    valueNodesMax := capacity.val }
 
 private theorem name_fits {capacity : Usize} {index : parse.Index capacity}
     {input : Slice U8} {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -27,23 +30,21 @@ private theorem name_fits {capacity : Usize} {index : parse.Index capacity}
     (entry : Usize × List Char) (listed : entry ∈ names) :
     FitsString (profileLimits limits capacity) entry.2 := by
   obtain ⟨slot, key⟩ := entry
-  obtain ⟨_, row, first, stored, start, decoded⟩ := chain.lookup listed
-  obtain ⟨_, occupied, member, found, ownerEq⟩ := owned (slot, key) listed
-  have same := ok_injective (found.symm.trans stored)
-  subst member
-  obtain ⟨origin, placement⟩ := origins slot row occupied stored
-  have isMember : row.name.start ≠ row.name.end :=
-    (placement.child parent (ownerEq.symm ▸ parentRead)).mpr object
+  obtain ⟨ml⟩ := chain.lookup listed
+  obtain ⟨oi⟩ := (owned (slot, key) listed).info
+  have same := ok_injective (oi.read.symm.trans ml.read)
+  have mlNode : ml.node = oi.node := same.symm
+  obtain ⟨origin, placement⟩ := origins slot ml.node oi.occupied ml.read
+  have isMember : ml.node.name.start ≠ ml.node.name.end :=
+    (placement.child parent ((mlNode ▸ oi.parent).symm ▸ parentRead)).mpr object
   rcases origin.nameSpan with empty | ⟨_, nameRead⟩
   · exact (isMember empty).elim
-  · obtain ⟨_, _, _, quoted, _⟩ := string_progress nameRead
-    obtain ⟨actual, _, _, _, advance, body, room⟩ := quoted
-    have sameStart := ok_injective (start.symm.trans advance)
-    subst actual
-    obtain ⟨chars, nameScalars, exactCodes, interoperable⟩ := body.name_scalars
-    have sameName := decoded.unique nameScalars
+  · obtain ⟨_, ⟨quoted⟩, _⟩ := (string_progress nameRead).2.2
+    have sameStart := ok_injective (ml.advance.symm.trans quoted.advance)
+    obtain ⟨chars, nameScalars, exactCodes, interoperable⟩ := quoted.body.name_scalars
+    have sameName := ml.decoded.unique (sameStart ▸ nameScalars)
     subst chars
-    exact ⟨(body.decoded_bytes exactCodes).le.trans room, interoperable⟩
+    exact ⟨(quoted.body.decoded_bytes exactCodes).le.trans quoted.fits, interoperable⟩
 
 private theorem scalar_fits {capacity : Usize} {input : Slice U8} {node : Node}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -181,10 +182,10 @@ private theorem indexed_slot_fits {capacity : Usize} {input : Slice U8}
         (owned : OwnedChild document.index slot child) (meaning : IndexedValue input document.index child value') :
         ∃ opened, SubtreeSlots document.index child opened ∧
           Fits (profileLimits limits capacity) canonical (depth + 1) value' opened.length := by
-      obtain ⟨after, childOccupied, childRow, childRead, owner⟩ := owned
-      have parentPath : ParentPath document.index childRow.parent (depth + 1) :=
-        owner.symm ▸ ParentPath.opened occupied stored container ancestors
-      exact ih _ (by omega) child (depth + 1) childRow childOccupied childRead parentPath meaning rfl
+      obtain ⟨oi⟩ := owned.info
+      have parentPath : ParentPath document.index oi.node.parent (depth + 1) :=
+        oi.parent.symm ▸ ParentPath.opened occupied stored container ancestors
+      exact ih _ (by have := oi.after_owner; have := oi.occupied; omega) child (depth + 1) oi.node oi.occupied oi.read parentPath meaning rfl
     cases indexed with
     | scalar loaded meaning =>
       have same := ok_injective (loaded.symm.trans stored)
@@ -196,9 +197,9 @@ private theorem indexed_slot_fits {capacity : Usize} {input : Slice U8}
       have container : node.kind = .Object ∨ node.kind = .Array := Or.inr kind
       obtain ⟨actualDepth, actualPath, room⟩ := depths _ _ occupied loaded container
       have equalDepth := actualPath.unique_depth ancestors
-      obtain ⟨other, otherChain, _, _, ordered, _⟩ := document_array_children_ordered decoded occupied loaded kind
-      have same := otherChain.unique chain
-      subst other
+      obtain ⟨ac⟩ := document_array_children_ordered decoded occupied loaded kind
+      have same := ac.chain.unique chain
+      have ordered := same ▸ ac.ordered
       have distinct := ordered.imp (S := fun a b => a ≠ b) (fun before same => by cases same; exact Nat.lt_irrefl _ before)
       obtain ⟨opened, forest, fitsChildren⟩ := fits_items_of_reads reads distinct owned
         (fun child listed _ childRead => descend container child (owned child listed) childRead)

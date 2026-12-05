@@ -13,16 +13,13 @@ private theorem close_total {capacity : Usize} {input : Slice U8} {index : parse
     (read : readNode index cursor.parent = ok node) (within : position.val < input.length)
     (positive : 0 < cursor.depth.val) :
     WP.spec (parse.Index.close index cursor position) (fun _ => True) := by
-  unfold parse.Index.close
-  cases cursor.phase <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-  case Next => simp
-  all_goals
-    apply WP.spec_bind (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac))
-    intro ending _
-    rw [mutable_lookup index.nodes cursor.parent node read, bind_ok]
-    dsimp only [uncurry]
-    rw [lookup_set_same read {node with span := {node.span with «end» := ending}}, bind_ok]
-    exact WP.spec_bind (Usize.sub_spec (x := cursor.depth) (y := 1#usize) (by scalar_tac)) (by simp)
+  by_cases isNext : cursor.phase = .Next
+  · rw [close_next_err index cursor position isNext]
+    simp
+  · obtain ⟨ending, endAdv, _⟩ := ok_value (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac))
+    obtain ⟨nextDepth, depthSub, _⟩ := ok_value (Usize.sub_spec (x := cursor.depth) (y := 1#usize) (by scalar_tac))
+    rw [close_eq_of_ready isNext endAdv read depthSub]
+    simp
 
 /-- A step on a reachable open container returns another cursor or a
 protocol refusal. Its indexing and arithmetic cannot trap or diverge. -/
@@ -33,122 +30,91 @@ theorem step_total {capacity : Usize} {input : Slice U8} {index : parse.Index ca
     WP.spec (parse.Index.step index input cursor limits mode) (fun _ => True) := by
   have occupied := valid.1.occupied openContainer
   obtain ⟨node, read⟩ := node_room (index := index) (occupied.trans_le before.1)
-  change Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok node at read
-  unfold parse.Index.step
   obtain ⟨spaces, skipped, _⟩ := ok_value (skip_spec input cursor.position mode)
-  rw [skipped, bind_ok]
   cases spaces with
-  | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  | Err error =>
+    rw [step_eq_at_skip_err skipped]
+    simp
   | Ok position =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    rw [read, bind_ok]
-    cases node.kind <;> simp only [bind_ok]
-    all_goals
-      obtain ⟨token, readByte, _⟩ := ok_value (parser_byte_spec input position)
-      rw [readByte, bind_ok]
-      split
-      · rename_i closes
-        have nonzero : token ≠ 0#u8 := by rw [closes]; decide
-        exact close_total read (byte_in_bounds readByte nonzero) (valid.1.exit openContainer read).1
-      · cases cursor.phase <;> simp only
-        case First | Next => exact child_total position limits mode before valid openContainer
-        case After =>
-          by_cases comma : token = 44#u8
-          · rw [comma]
-            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-            have inside := byte_in_bounds (comma ▸ readByte) (by decide)
-            exact WP.spec_bind (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac)) (by simp)
-          · simp [bne_iff_ne.mpr comma]
+    obtain ⟨token, readByte, _⟩ := ok_value (parser_byte_spec input position)
+    by_cases isClose : token = closeDelimiter node.kind
+    · have nonzero : closeDelimiter node.kind ≠ 0#u8 := by cases node.kind <;> decide
+      rw [step_close_eq skipped read readByte isClose]
+      exact close_total read (byte_in_bounds readByte (isClose ▸ nonzero)) (valid.1.exit openContainer read).1
+    · cases phase : cursor.phase with
+      | First =>
+        rw [step_child_eq skipped read readByte isClose (Or.inl phase)]
+        exact child_total position limits mode before valid openContainer
+      | Next =>
+        rw [step_child_eq skipped read readByte isClose (Or.inr phase)]
+        exact child_total position limits mode before valid openContainer
+      | After =>
+        by_cases comma : token = 44#u8
+        · subst comma
+          have inside := byte_in_bounds readByte (by decide)
+          obtain ⟨nextPos, adv, _⟩ := ok_value (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac))
+          rw [step_comma_eq skipped read readByte phase adv]
+          simp
+        · rw [step_syntax_err_eq skipped read readByte isClose phase comma]
+          simp
 
-private theorem finish_total {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
-    (position : Usize) (mode : Spelling) : WP.spec (parse.finish input index position mode) (fun _ => True) := by
-  unfold parse.finish
-  apply WP.spec_bind (skip_spec input position mode)
-  intro result _
-  cases result with
-  | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  | Ok ending =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    split <;> simp
-
-/-- The translated outer loop returns on every reachable cursor. Its rank
-strictly decreases on every continuation, including comma and close steps. -/
-theorem decode_loop_total {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+/-- The translated outer loop has a finite trace on every reachable cursor. -/
+theorem decode_loop_trace_exists {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (mode : Spelling) (index : parse.Index capacity) (cursor : parse.Cursor)
     (before : IndexMembers input index limits.object_members_max.val) (valid : CursorValid index limits.depth_max cursor)
     (within : cursor.position.val ≤ input.length) :
-    WP.spec (parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-      limits.string_bytes_max mode index cursor) (fun _ => True) := by
+    ∃ result, DecodeLoopTrace input limits mode index cursor result := by
   induction rank : input.length - cursor.position.val using Nat.strong_induction_on
       generalizing index cursor with
   | h remaining ih =>
-    rw [parse.decode_loop]
-    split
-    · exact finish_total input index cursor.position mode
-    · rename_i openContainer
-      obtain ⟨⟨result, next⟩, stepped, _⟩ := ok_value (step_total before valid openContainer)
-      rw [stepped, bind_ok]
-      dsimp only [uncurry]
+    by_cases atRoot : cursor.parent = NO_NODE
+    · obtain ⟨res, fin, _⟩ := ok_value (finish_total input index cursor.position mode)
+      exact ⟨res, .done atRoot fin⟩
+    · obtain ⟨⟨result, next⟩, stepped, _⟩ := ok_value (step_total before valid atRoot)
       cases result with
-      | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      | Err error =>
+        exact ⟨.Err error, .step_err atRoot stepped⟩
       | Ok following =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        obtain ⟨after, nextValid⟩ := step_members before valid openContainer stepped
+        obtain ⟨after, nextValid⟩ := step_members before valid atRoot stepped
         obtain ⟨advances, bounded⟩ := step_position_progress within stepped
         have decreases : input.length - following.position.val < remaining := by omega
-        exact ih _ decreases next following after nextValid bounded rfl
+        obtain ⟨res, tail⟩ := ih _ decreases next following after nextValid bounded rfl
+        exact ⟨res, .step_ok atRoot stepped tail⟩
 
 private theorem parse_total (capacity : Usize) (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (mode : Spelling) : WP.spec (parse.decode capacity input limits mode) (fun _ => True) := by
-  unfold parse.decode
-  dsimp only
-  split
-  · simp
-  · apply WP.spec_bind (skip_spec input 0#usize mode)
-    intro result _
-    cases result with
-    | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | Ok start =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      obtain ⟨parsed, rootRead, _⟩ := ok_value (value_total input start 0#usize limits mode)
-      rw [rootRead, bind_ok]
-      cases parsed with
-      | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-      | Ok root =>
-        simp only [bind_ok]
-        let empty : parse.Index capacity := ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩
-        obtain ⟨⟨reserved, index⟩, pushed, _⟩ := ok_value (push_total empty root)
-        rw [pushed, bind_ok]
-        dsimp only [uncurry]
-        cases reserved with
-        | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        | Ok slot =>
-          simp only [bind_ok]
-          have bounded : (0#usize).val ≤ limits.depth_max.val := Nat.zero_le _
-          have enters := enter_total (slot := 0#usize) rootRead bounded root.name root.parent
-          have same : {root with «name» := root.name, parent := root.parent} = root := by cases root; rfl
-          rw [same] at enters
-          obtain ⟨cursor, entered, _⟩ := ok_value enters
-          rw [entered, bind_ok]
-          obtain ⟨validIndex, validCursor, within⟩ := initialized_parser rootRead pushed entered
-          exact decode_loop_total input limits mode index cursor validIndex validCursor within
+  apply decode_spec_of_rank
+    (Inv := fun index cursor =>
+      IndexMembers input index limits.object_members_max.val ∧
+      CursorValid index limits.depth_max cursor ∧
+      cursor.position.val ≤ input.length)
+    (rank := fun _ cursor => input.length - cursor.position.val)
+  · intro _; trivial
+  · intro _ root _ _ _ _ _ read pushed entered
+    exact initialized_parser read pushed entered
+  · intro _ root _ _ read container
+    have room := value_depth_room read (Nat.zero_le _) container
+    have maxBound : limits.depth_max.val ≤ Usize.max := by scalar_tac
+    omega
+  · intro index cursor _ _
+    exact finish_total input index cursor.position mode
+  · intro index cursor ⟨before, valid, within⟩ openContainer
+    have stepSpec := step_total (mode := mode) before valid openContainer
+    obtain ⟨⟨res, next⟩, stepped, _⟩ := ok_value stepSpec
+    rw [stepped, WP.spec_ok]
+    cases res with
+    | Err _ => trivial
+    | Ok following =>
+      obtain ⟨after, nextValid⟩ := step_members before valid openContainer stepped
+      obtain ⟨advances, bounded⟩ := step_position_progress within stepped
+      exact ⟨⟨after, nextValid, bounded⟩, by omega⟩
 
 /-- Each public spelling mode returns a document or an explicit Rust error
 on every input and configuration, including zero capacities. -/
 theorem decode_total (capacity : Usize) (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (mode : Spelling) :
     ∃ result, decode_with capacity input limits mode = ok result := by
-  have total : WP.spec (decode_with capacity input limits mode) (fun _ => True) := by
-    unfold decode_with
-    apply WP.spec_bind (parse_total capacity input limits mode)
-    intro result _
-    cases result <;> simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  obtain ⟨result, returned, _⟩ := ok_value total
+  obtain ⟨result, returned, _⟩ := ok_value (decode_with_total (parse_total capacity input limits mode))
   exact ⟨result, returned⟩
 
 end JsonProtoSpec.Runtime

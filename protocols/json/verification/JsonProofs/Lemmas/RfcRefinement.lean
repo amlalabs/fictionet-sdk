@@ -81,69 +81,83 @@ private theorem decode_colon (decoded : decodeRfcToken rfc = some .colon) :
     rfc = .colon := by
   cases rfc <;> simp_all [decodeRfcToken]
 
+private structure ReadsRefinesRfc (phrase : Phrase) (wireTokens : List RfcToken) (value : Meaning phrase)
+    (rest : List Token) (work : Nat) (rfcValue : MeaningOf (List StringAtom) Decimal phrase)
+    (rfcRest : List RfcToken) : Prop where
+  read : ReadsOf phrase wireTokens rfcValue rfcRest work
+  meaning : RfcPhrase phrase value rfcValue
+  aligned : RfcTokens rfcRest rest
+
 private theorem reads_refines_rfc (parsed : Reads phrase tokens value rest work)
     (aligned : RfcTokens wireTokens tokens) :
-    ∃ rfcValue rfcRest, ReadsOf phrase wireTokens rfcValue rfcRest work ∧
-      RfcPhrase phrase value rfcValue ∧ RfcTokens rfcRest rest := by
+    ∃ rfcValue rfcRest, ReadsRefinesRfc phrase wireTokens value rest work rfcValue rfcRest := by
   induction parsed generalizing wireTokens with
   | null =>
     cases aligned with
     | cons terminal tail =>
       cases decode_null terminal
-      exact ⟨_, _, .null, RfcMeaning.null, tail⟩
+      exact ⟨_, _, { read := .null, meaning := RfcMeaning.null, aligned := tail }⟩
   | boolean =>
     cases aligned with
     | cons terminal tail =>
       cases decode_boolean terminal
-      exact ⟨_, _, .boolean, RfcMeaning.boolean, tail⟩
+      exact ⟨_, _, { read := .boolean, meaning := RfcMeaning.boolean, aligned := tail }⟩
   | number =>
     cases aligned with
     | cons terminal tail =>
       cases decode_number terminal
-      exact ⟨_, _, .number, RfcMeaning.number, tail⟩
+      exact ⟨_, _, { read := .number, meaning := RfcMeaning.number, aligned := tail }⟩
   | string =>
     cases aligned with
     | cons terminal tail =>
       obtain ⟨atoms, rfl, decoded⟩ := decode_string terminal
-      exact ⟨_, _, .string, RfcMeaning.string decoded, tail⟩
+      exact ⟨_, _, { read := .string, meaning := RfcMeaning.string decoded, aligned := tail }⟩
   | array _ ih =>
     cases aligned with
     | cons terminal tail =>
       cases decode_leftBracket terminal
-      obtain ⟨items, remainder, read, meaning, alignedRest⟩ := ih tail
-      exact ⟨_, _, .array read, RfcMeaning.array meaning, alignedRest⟩
+      obtain ⟨items, remainder, h⟩ := ih tail
+      exact ⟨_, _, { read := .array h.read, meaning := RfcMeaning.array h.meaning, aligned := h.aligned }⟩
   | object _ ih =>
     cases aligned with
     | cons terminal tail =>
       cases decode_leftBrace terminal
-      obtain ⟨members, remainder, read, meaning, alignedRest⟩ := ih tail
-      exact ⟨_, _, .object read, RfcMeaning.object meaning, alignedRest⟩
+      obtain ⟨members, remainder, h⟩ := ih tail
+      exact ⟨_, _, { read := .object h.read, meaning := RfcMeaning.object h.meaning, aligned := h.aligned }⟩
   | emptyItems =>
     cases aligned with
     | cons terminal tail =>
       cases decode_rightBracket terminal
-      exact ⟨_, _, .emptyItems, RfcItems.nil, tail⟩
+      exact ⟨_, _, { read := .emptyItems, meaning := RfcItems.nil, aligned := tail }⟩
   | firstItem _ _ ihHead ihTail =>
-    obtain ⟨item, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-    obtain ⟨items, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-    exact ⟨_, _, .firstItem readHead readTail, RfcItems.cons head tail, alignedRest⟩
+    obtain ⟨item, suffix, hHead⟩ := ihHead aligned
+    obtain ⟨items, remainder, hTail⟩ := ihTail hHead.aligned
+    exact ⟨_, _, {
+      read := .firstItem hHead.read hTail.read
+      meaning := RfcItems.cons hHead.meaning hTail.meaning
+      aligned := hTail.aligned
+    }⟩
   | closeItems =>
     cases aligned with
     | cons terminal tail =>
       cases decode_rightBracket terminal
-      exact ⟨_, _, .closeItems, RfcItems.nil, tail⟩
+      exact ⟨_, _, { read := .closeItems, meaning := RfcItems.nil, aligned := tail }⟩
   | moreItems _ _ ihHead ihTail =>
     cases aligned with
     | cons terminal aligned =>
       cases decode_comma terminal
-      obtain ⟨item, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-      obtain ⟨items, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-      exact ⟨_, _, .moreItems readHead readTail, RfcItems.cons head tail, alignedRest⟩
+      obtain ⟨item, suffix, hHead⟩ := ihHead aligned
+      obtain ⟨items, remainder, hTail⟩ := ihTail hHead.aligned
+      exact ⟨_, _, {
+        read := .moreItems hHead.read hTail.read
+        meaning := RfcItems.cons hHead.meaning hTail.meaning
+        aligned := hTail.aligned
+      }⟩
   | emptyMembers =>
     cases aligned with
     | cons terminal tail =>
       cases decode_rightBrace terminal
-      exact ⟨_, _, .emptyMembers, RfcMembers.nil, tail⟩
+      exact ⟨_, _, { read := .emptyMembers, meaning := RfcMembers.nil, aligned := tail }⟩
   | firstMember _ _ ihHead ihTail =>
     cases aligned with
     | cons name aligned =>
@@ -151,15 +165,18 @@ private theorem reads_refines_rfc (parsed : Reads phrase tokens value rest work)
       cases aligned with
       | cons colon aligned =>
         cases decode_colon colon
-        obtain ⟨value, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-        obtain ⟨members, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-        exact ⟨_, _, .firstMember readHead readTail,
-          RfcMembers.cons decodedName head tail, alignedRest⟩
+        obtain ⟨value, suffix, hHead⟩ := ihHead aligned
+        obtain ⟨members, remainder, hTail⟩ := ihTail hHead.aligned
+        exact ⟨_, _, {
+          read := .firstMember hHead.read hTail.read
+          meaning := RfcMembers.cons decodedName hHead.meaning hTail.meaning
+          aligned := hTail.aligned
+        }⟩
   | closeMembers =>
     cases aligned with
     | cons terminal tail =>
       cases decode_rightBrace terminal
-      exact ⟨_, _, .closeMembers, RfcMembers.nil, tail⟩
+      exact ⟨_, _, { read := .closeMembers, meaning := RfcMembers.nil, aligned := tail }⟩
   | moreMembers _ _ ihHead ihTail =>
     cases aligned with
     | cons comma aligned =>
@@ -170,10 +187,13 @@ private theorem reads_refines_rfc (parsed : Reads phrase tokens value rest work)
         cases aligned with
         | cons colon aligned =>
           cases decode_colon colon
-          obtain ⟨value, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-          obtain ⟨members, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-          exact ⟨_, _, .moreMembers readHead readTail,
-            RfcMembers.cons decodedName head tail, alignedRest⟩
+          obtain ⟨value, suffix, hHead⟩ := ihHead aligned
+          obtain ⟨members, remainder, hTail⟩ := ihTail hHead.aligned
+          exact ⟨_, _, {
+            read := .moreMembers hHead.read hTail.read
+            meaning := RfcMembers.cons decodedName hHead.meaning hTail.meaning
+            aligned := hTail.aligned
+          }⟩
 
 mutual
 
@@ -215,28 +235,62 @@ private theorem fits_members_ijson (fits : FitsMembers limits canonical depth me
 
 end
 
+structure DocumentRefinesIjson (limits : Limits) (canonical : Bool) (wireTokens : List RfcToken)
+    (value : Value) (position : Rfc.StringPosition) (rfc : RfcValue) : Prop where
+  derived : DocumentOf wireTokens rfc
+  meaning : RfcMeaning value rfc
+  conforms : Rfc.IJsonValue position rfc
+
 theorem document_refines_ijson (within : Within limits canonical value)
     (document : Document tokens value) (aligned : RfcTokens wireTokens tokens) :
-    ∃ rfc, DocumentOf wireTokens rfc ∧ RfcMeaning value rfc ∧ Rfc.IJsonValue position rfc := by
+    ∃ rfc, DocumentRefinesIjson limits canonical wireTokens value position rfc := by
   obtain ⟨_, _, fits⟩ := within
   change ∃ work, Reads .value tokens value [] work at document
   obtain ⟨work, parsed⟩ := document
-  obtain ⟨rfc, remainder, read, meaning, alignedRest⟩ := reads_refines_rfc parsed aligned
-  cases alignedRest
-  exact ⟨rfc, ⟨work, read⟩, meaning, fits_ijson fits meaning⟩
+  obtain ⟨rfc, remainder, h⟩ := reads_refines_rfc parsed aligned
+  cases h.aligned
+  exact ⟨rfc, { derived := ⟨work, h.read⟩, meaning := h.meaning, conforms := fits_ijson fits h.meaning }⟩
+
+theorem jsonText_of {wire : ByteArray} {value : RfcValue} (text : String) (tokens : List RfcToken)
+    (utf8 : String.fromUTF8? wire = some text) (lexed : rfcTokens text.toList = some tokens)
+    (derived : DocumentOf tokens value) : Rfc.JsonText wire value := by
+  have body : String.fromUTF8? wire = some text ∧ rfcTokens text.toList = some tokens ∧
+      DocumentOf tokens value := ⟨utf8, lexed, derived⟩
+  exact ⟨text, tokens, body⟩
+
+structure JsonTextWitness (wire : ByteArray) (value : RfcValue) (text : String)
+    (tokens : List RfcToken) : Prop where
+  utf8 : String.fromUTF8? wire = some text
+  lexed : rfcTokens text.toList = some tokens
+  derived : DocumentOf tokens value
+
+private theorem jsonTextWitness_of_tail {wire : ByteArray} {value : RfcValue} {text : String}
+    {tokens : List RfcToken}
+    (rest : String.fromUTF8? wire = some text ∧ rfcTokens text.toList = some tokens ∧
+      DocumentOf tokens value) : JsonTextWitness wire value text tokens := by
+  obtain ⟨utf8, lexed, derived⟩ := rest
+  exact { utf8 := utf8, lexed := lexed, derived := derived }
+
+theorem jsonText_witness {wire : ByteArray} {value : RfcValue} (h : Rfc.JsonText wire value) :
+    ∃ text tokens, JsonTextWitness wire value text tokens := by
+  obtain ⟨text, tokens, rest⟩ := h
+  exact ⟨text, tokens, jsonTextWitness_of_tail rest⟩
 
 /-- Every bounded document in either mode is an I-JSON message with the
 same value, including the meanings of escaped names and number lexemes. -/
 theorem accepts_refines_ijson (accepted : Accepts limits canonical wire value) :
     ∃ rfc, Rfc.IJsonText wire rfc ∧ RfcMeaning value rfc := by
-  obtain ⟨_, text, tokens, utf8, parsed, document, within⟩ := accepted
+  obtain ⟨text, tokens, wireDecoded⟩ := accepted.decoded
   have lexical : ∃ wireTokens, rfcTokens text.toList = some wireTokens ∧
       RfcTokens wireTokens tokens := by
     cases canonical
-    · exact generalTokens_refines_rfc parsed
-    · exact canonicalTokens_refines_rfc parsed
+    · exact generalTokens_refines_rfc wireDecoded.lexed
+    · exact canonicalTokens_refines_rfc wireDecoded.lexed
   obtain ⟨wireTokens, lexed, aligned⟩ := lexical
-  obtain ⟨rfc, derived, meaning, conforms⟩ := document_refines_ijson within document aligned
-  exact ⟨rfc, ⟨⟨text, wireTokens, utf8, lexed, derived⟩, conforms⟩, meaning⟩
+  obtain ⟨rfc, refined⟩ :=
+    document_refines_ijson accepted.within wireDecoded.document aligned
+  exact ⟨rfc,
+    ⟨jsonText_of text wireTokens wireDecoded.utf8 lexed refined.derived, refined.conforms⟩,
+    refined.meaning⟩
 
 end JsonProtoSpec

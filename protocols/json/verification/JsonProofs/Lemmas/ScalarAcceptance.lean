@@ -14,23 +14,74 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
+private structure ScalarTokenShape (limits : fictionet_proto_json.Limits) (tokens : List Token) where
+  token : Token
+  kind : Kind
+  tokens_eq : tokens = [token]
+  has_kind : tokenValueKind token = some kind
+  fits : tokenValueFits limits 0#usize token
+  not_object : kind ≠ .Object
+  not_array : kind ≠ .Array
+
 private theorem scalar_token_shape {limits : fictionet_proto_json.Limits} {capacity : Usize}
     {canonical : Bool} {tokens : List Token} {value : Value} {count : Nat}
     (grammar : JsonProtoSpec.Document tokens value) (scalar : IsScalarValue value)
     (fits : Fits (profileLimits limits capacity) canonical 0 value count) :
-    ∃ token kind, tokens = [token] ∧ tokenValueKind token = some kind ∧
-      tokenValueFits limits 0#usize token ∧ kind ≠ .Object ∧ kind ≠ .Array := by
+    Nonempty (ScalarTokenShape limits tokens) := by
   obtain ⟨_, read⟩ := grammar
   cases read
-  case null => exact ⟨.null, .Null, rfl, rfl, trivial, Kind.noConfusion, Kind.noConfusion⟩
+  case null =>
+    exact ⟨{
+      token := .null
+      kind := .Null
+      tokens_eq := rfl
+      has_kind := rfl
+      fits := trivial
+      not_object := Kind.noConfusion
+      not_array := Kind.noConfusion
+    }⟩
   case boolean value =>
     cases value
-    · exact ⟨.boolean false, .False, rfl, rfl, trivial, Kind.noConfusion, Kind.noConfusion⟩
-    · exact ⟨.boolean true, .True, rfl, rfl, trivial, Kind.noConfusion, Kind.noConfusion⟩
-  case number => exact ⟨_, .Number, rfl, rfl, trivial, Kind.noConfusion, Kind.noConfusion⟩
+    · exact ⟨{
+        token := .boolean false
+        kind := .False
+        tokens_eq := rfl
+        has_kind := rfl
+        fits := trivial
+        not_object := Kind.noConfusion
+        not_array := Kind.noConfusion
+      }⟩
+    · exact ⟨{
+        token := .boolean true
+        kind := .True
+        tokens_eq := rfl
+        has_kind := rfl
+        fits := trivial
+        not_object := Kind.noConfusion
+        not_array := Kind.noConfusion
+      }⟩
+  case number =>
+    exact ⟨{
+      token := _
+      kind := .Number
+      tokens_eq := rfl
+      has_kind := rfl
+      fits := trivial
+      not_object := Kind.noConfusion
+      not_array := Kind.noConfusion
+    }⟩
   case string =>
     cases fits with
-    | string valid => exact ⟨_, .String, rfl, rfl, valid, Kind.noConfusion, Kind.noConfusion⟩
+    | string valid =>
+      exact ⟨{
+        token := _
+        kind := .String
+        tokens_eq := rfl
+        has_kind := rfl
+        fits := valid
+        not_object := Kind.noConfusion
+        not_array := Kind.noConfusion
+      }⟩
   case array | object => exact scalar.elim
 
 private theorem scalar_equivalent_eq (scalar : IsScalarValue wire)
@@ -45,39 +96,33 @@ theorem scalar_acceptance_complete {capacity : Usize} {input : Slice U8} {limits
     (scalar : IsScalarValue value) :
     ∃ document, decode_with capacity input limits (if canonical then .Canonical else .Alternate) = ok (.Ok document) ∧
       document.index.len.val = 1 ∧ IndexedValue input document.index 0#usize value := by
-  obtain ⟨inputRoom, chars, tokens, count, source, lexed, grammar, bounded, fits⟩ := acceptance_source accepted
-  obtain ⟨token, kind, tokenList, hasKind, tokenFits, noObject, noArray⟩ := scalar_token_shape grammar scalar fits
-  subst tokens
-  have space : 0 < capacity.val := (fits_positive_count fits).trans_le bounded
-  obtain ⟨start, body, tail, byte, leading, wire, _, first, trailing, _⟩ := lexed_next_ready lexed source
-  obtain ⟨root, parsed, opened, remaining⟩ := parse_value_prefix_ready first hasKind tokenFits wire
+  obtain ⟨src⟩ := acceptance_source accepted
+  obtain ⟨st⟩ := scalar_token_shape src.grammar scalar src.fits
+  have space : 0 < capacity.val := (fits_positive_count src.fits).trans_le src.bounded
+  obtain ⟨nxt⟩ := lexed_next_ready (st.tokens_eq ▸ src.lexed) src.source
+  obtain ⟨root, parsed, opened, remaining⟩ := parse_value_prefix_ready nxt.head st.has_kind st.fits nxt.wire
   let mode : Spelling := if canonical then .Canonical else .Alternate
-  let initial : parse.Index capacity := ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩
-  obtain ⟨index, reserved, _, one, _⟩ := push_room initial root space
-  have parent := (value_empty_member_links parsed).2.2.2.2
-  let cursor : parse.Cursor := ⟨NO_NODE, root.span.end, 0#usize, .After⟩
+  obtain ⟨pRoom⟩ := push_room (emptyIndex capacity) root space
+  have parent := (value_empty_member_links parsed).parent
+  let cursor : parse.Cursor := parse.Cursor.mk NO_NODE root.span.end 0#usize .After
   have entered : parse.enter 0#usize root 0#usize = ok cursor := by
-    have notObject : root.kind ≠ .Object := opened.symm ▸ noObject
-    have notArray : root.kind ≠ .Array := opened.symm ▸ noArray
-    unfold parse.enter
-    cases read : root.kind <;> first
-      | exact (notObject read).elim
-      | exact (notArray read).elim
-      | simp only [parse.enter_parts, cursor, parent]
-  have trailingSkip := lexed_end_ready trailing (value_progress parsed).2.2 remaining
-  have decoded := decode_trace_ready (mode := mode) inputRoom leading parsed
-    (show parse.Index.push initial root = ok (.Ok 0#usize, index) from reserved) entered
-    (ParserSteps.stopped (index := index) (cursor := cursor)) rfl trailingSkip
-  refine ⟨⟨input, index, limits⟩, decoded, one, ?_⟩
+    have notObject : root.kind ≠ .Object := opened.symm ▸ st.not_object
+    have notArray : root.kind ≠ .Array := opened.symm ▸ st.not_array
+    rw [enter_eq_enter_parts, enter_parts_scalar_eq notObject notArray, parent]
+  have trailingSkip := lexed_end_ready nxt.rest (value_progress parsed).2.2 remaining
+  have decoded := decode_trace_ready (mode := mode) src.input_room nxt.skipped parsed
+    (show parse.Index.push (emptyIndex capacity) root = ok (.Ok 0#usize, pRoom.next) from pRoom.pushed) entered
+    (ParserSteps.stopped (index := pRoom.next) (cursor := cursor)) rfl trailingSkip
+  refine ⟨Document.mk input pRoom.next limits, decoded, by simpa [emptyIndex] using pRoom.len_val, ?_⟩
   cases canonical with
   | false =>
-    have general : fictionet_proto_json.decode capacity input limits = ok (.Ok ⟨input, index, limits⟩) := decoded
-    obtain ⟨wireValue, indexed, independently, found, equivalent⟩ := general_decode_accepts general
-    have same := accepts_unique independently accepted
+    have general : fictionet_proto_json.decode capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) := decoded
+    obtain ⟨wireValue, indexed, h⟩ := general_decode_accepts_ok general
+    have same := accepts_unique h.accepted accepted
     subst wireValue
-    exact (scalar_equivalent_eq scalar equivalent).symm ▸ found
+    exact (scalar_equivalent_eq scalar h.agreement).symm ▸ h.found
   | true =>
-    have canonical : decode_canonical capacity input limits = ok (.Ok ⟨input, index, limits⟩) := decoded
+    have canonical : decode_canonical capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) := decoded
     obtain ⟨actual, independently, indexed⟩ := canonical_decode_accepts canonical
     exact accepts_unique independently accepted ▸ indexed
 

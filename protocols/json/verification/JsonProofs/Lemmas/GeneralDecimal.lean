@@ -29,14 +29,22 @@ inductive GeneralExponentText : List Char → Int → Prop where
 private theorem decimalDigit_test (c : Char) : decimalDigit c = true ↔ '0' ≤ c ∧ c ≤ '9' := by
   simp only [decimalDigit, Bool.and_eq_true, decide_eq_true_eq]
 
+private structure NotNumberMarker (c : Char) : Prop where
+  ne_minus : c ≠ '-'
+  ne_plus : c ≠ '+'
+  ne_lower_e : c ≠ 'e'
+  ne_upper_e : c ≠ 'E'
+  ne_dot : c ≠ '.'
+
 private theorem no_marker_digit {c : Char} (decimal : '0' ≤ c ∧ c ≤ '9') :
-    c ≠ '-' ∧ c ≠ '+' ∧ c ≠ 'e' ∧ c ≠ 'E' ∧ c ≠ '.' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro invalid <;> cases invalid
-  · exact (by decide : ¬ '0' ≤ '-') decimal.1
-  · exact (by decide : ¬ '0' ≤ '+') decimal.1
-  · exact (by decide : ¬ 'e' ≤ '9') decimal.2
-  · exact (by decide : ¬ 'E' ≤ '9') decimal.2
-  · exact (by decide : ¬ '0' ≤ '.') decimal.1
+    NotNumberMarker c := by
+  exact {
+    ne_minus := fun h => (by decide : ¬ '0' ≤ '-') (h ▸ decimal.1)
+    ne_plus := fun h => (by decide : ¬ '0' ≤ '+') (h ▸ decimal.1)
+    ne_lower_e := fun h => (by decide : ¬ 'e' ≤ '9') (h ▸ decimal.2)
+    ne_upper_e := fun h => (by decide : ¬ 'E' ≤ '9') (h ▸ decimal.2)
+    ne_dot := fun h => (by decide : ¬ '0' ≤ '.') (h ▸ decimal.1)
+  }
 
 private theorem GeneralExponentText.parses {text : List Char} {exactValue : Int}
     (wellFormed : GeneralExponentText text exactValue) : generalExponent text = some exactValue := by
@@ -61,11 +69,11 @@ private theorem GeneralExponentText.parses {text : List Char} {exactValue : Int}
         simp only [List.nil_append, generalExponent, markerCheck, Bool.false_eq_true, ↓reduceIte]
         split
         · rename_i same
-          exact (other.2.1 (List.cons.inj same).1).elim
+          exact (other.ne_plus (List.cons.inj same).1).elim
         · unfold sign
           split
           · rename_i same
-            exact (other.1 (List.cons.inj same).1).elim
+            exact (other.ne_minus (List.cons.inj same).1).elim
           · simp [notEmpty, allDigits, digitsValue, digitValue]
 
 private theorem GeneralExponentText.excludes_digit {text : List Char} {exactValue : Int}
@@ -126,7 +134,7 @@ theorem generalNumber_components (negative : Bool) (whole fractionDigits exponen
       cases whole with
       | nil => contradiction
       | cons first rest =>
-        have other := (no_marker_digit (wholeDecimal first (by simp))).1
+        have other := (no_marker_digit (wholeDecimal first (by simp))).ne_minus
         change sign (first :: (rest ++ tail)) = _
         unfold sign
         split <;> simp_all

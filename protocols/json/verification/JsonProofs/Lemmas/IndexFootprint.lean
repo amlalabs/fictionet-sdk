@@ -20,7 +20,7 @@ theorem IndexAncestor.le {capacity : Usize} {index : parse.Index capacity}
     (path : IndexAncestor index ancestor slot) : ancestor.val ≤ slot.val := by
   induction path with
   | self => rfl
-  | parent owned _ ih => exact ih.trans owned.1.le
+  | parent owned _ ih => exact ih.trans owned.after_owner.le
 
 theorem IndexAncestor.trans {capacity : Usize} {index : parse.Index capacity}
     (outer : IndexAncestor index ancestor root) (inner : IndexAncestor index root slot) :
@@ -38,12 +38,11 @@ private theorem IndexAncestor.comparable {capacity : Usize} {index : parse.Index
     cases right with
     | self => exact .inl (.parent owned rest)
     | parent other otherRest =>
-      obtain ⟨_, _, leftRow, leftRead, leftOwner⟩ := owned
-      obtain ⟨_, _, rightRow, rightRead, rightOwner⟩ := other
-      have same := ok_injective (leftRead.symm.trans rightRead)
-      cases same
-      rw [rightOwner] at leftOwner
-      exact ih (leftOwner ▸ otherRest)
+      obtain ⟨lInfo⟩ := owned.info
+      obtain ⟨rInfo⟩ := other.info
+      have same := ok_injective (lInfo.read.symm.trans rInfo.read)
+      have eqParent := lInfo.parent.symm.trans ((congrArg Node.parent same).trans rInfo.parent)
+      exact ih (eqParent ▸ otherRest)
 
 private theorem IndexAncestor.sibling_equal {capacity : Usize} {index : parse.Index capacity}
     {owner a b slot : Usize} (left : IndexAncestor index a slot) (right : IndexAncestor index b slot)
@@ -55,14 +54,13 @@ private theorem IndexAncestor.sibling_equal {capacity : Usize} {index : parse.In
     cases path with
     | self => rfl
     | parent parentOwn rest =>
-      obtain ⟨_, _, expected, expectedRead, expectedOwner⟩ := secondOwned
-      obtain ⟨_, _, actual, actualRead, actualOwner⟩ := parentOwn
-      have same := ok_injective (expectedRead.symm.trans actualRead)
-      cases same
-      rw [expectedOwner] at actualOwner
+      obtain ⟨sInfo⟩ := secondOwned.info
+      obtain ⟨pInfo⟩ := parentOwn.info
+      have same := ok_injective (sInfo.read.symm.trans pInfo.read)
+      have eqParent := pInfo.parent.symm.trans ((congrArg Node.parent same.symm).trans sInfo.parent)
       have before := rest.le
-      rw [← actualOwner] at before
-      have after := firstOwned.1
+      rw [eqParent] at before
+      have after := firstOwned.after_owner
       omega
   rcases left.comparable right with above | below
   · exact exclude above aOwned bOwned
@@ -124,7 +122,7 @@ theorem SubtreeSlots.tree {capacity : Usize} {index : parse.Index capacity} {roo
   have path {slot : Usize} (listed : slot ∈ slots) : IndexAncestor index root slot ∧ root.val < slot.val := by
     obtain ⟨child, found, below⟩ := forest.branches slot listed
     have owned := relay child found
-    exact ⟨(IndexAncestor.parent owned .self).trans below, owned.1.trans_le below.le⟩
+    exact ⟨(IndexAncestor.parent owned .self).trans below, owned.after_owner.trans_le below.le⟩
   refine ⟨List.nodup_cons.mpr ⟨fun found => (Nat.lt_irrefl _ (path found).2), forest.distinct⟩, ?_, ?_⟩
   · intro slot listed
     rcases List.mem_cons.mp listed with rfl | inner

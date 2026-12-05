@@ -90,14 +90,22 @@ private theorem general_exponent_syntax (parsed : generalExponent text = some ex
         exact .present allowed signSyntax (List.isEmpty_eq_false_iff.mp good.1) (fun c mem => by
           simpa [decimalDigit] using List.all_eq_true.mp good.2 c mem)
 
-private theorem general_number_syntax (parsed : generalNumber lexeme = some value) :
-    ∃ (negative : Bool) (whole fractionText exponentText : List Char) (exactExponent : Int),
-      lexeme = (if negative then ['-'] else []) ++ whole ++
-        (if fractionText.isEmpty then [] else '.' :: fractionText) ++ exponentText ∧
-      whole ≠ [] ∧ (∀ char ∈ whole, '0' ≤ char ∧ char ≤ '9') ∧
-      ¬ (whole.head? = some '0' ∧ 1 < whole.length) ∧
-      (∀ char ∈ fractionText, '0' ≤ char ∧ char ≤ '9') ∧
-      GeneralExponentText exponentText exactExponent := by
+structure GeneralNumberSyntax (lexeme : List Char) where
+  negative : Bool
+  whole : List Char
+  fractionText : List Char
+  exponentText : List Char
+  exactExponent : Int
+  shape : lexeme = (if negative then ['-'] else []) ++ whole ++
+    (if fractionText.isEmpty then [] else '.' :: fractionText) ++ exponentText
+  whole_ne : whole ≠ []
+  whole_decimal : ∀ char ∈ whole, '0' ≤ char ∧ char ≤ '9'
+  no_leading : ¬ (whole.head? = some '0' ∧ 1 < whole.length)
+  fraction_decimal : ∀ char ∈ fractionText, '0' ≤ char ∧ char ≤ '9'
+  exponent_syntax : GeneralExponentText exponentText exactExponent
+
+theorem general_number_syntax (parsed : generalNumber lexeme = some value) :
+    Nonempty (GeneralNumberSyntax lexeme) := by
   have parts : numberParts lexeme ≠ none := by
     intro noParts
     simp [generalNumber, noParts] at parsed
@@ -159,10 +167,19 @@ private theorem general_number_syntax (parsed : generalNumber lexeme = some valu
       have dropped := congrArg (List.drop whole.length) joined
       rw [List.drop_left] at dropped
       rw [show rest = unsigned.dropWhile decimalDigit from dropped.symm, joined]
-    refine ⟨negative, whole, digits, suffix, exp, ?_, wholeLive, decimal unsigned, noLeading, fractionDigits,
-      general_exponent_syntax expRead⟩
-    rw [sign_source signed, ← splitUnsigned, fractionWire]
-    simp [List.append_assoc]
+    exact ⟨{
+      negative := negative
+      whole := whole
+      fractionText := digits
+      exponentText := suffix
+      exactExponent := exp
+      shape := by rw [sign_source signed, ← splitUnsigned, fractionWire]; simp [List.append_assoc]
+      whole_ne := wholeLive
+      whole_decimal := decimal unsigned
+      no_leading := noLeading
+      fraction_decimal := fractionDigits
+      exponent_syntax := general_exponent_syntax expRead
+    }⟩
 
 private theorem octet_digit {char : Char} (bounds : '0' ≤ char ∧ char ≤ '9') :
     decimalOctet (Runtime.octet char.toNat) = true := by
@@ -200,6 +217,12 @@ private theorem marked_suffix_stops (expText : List Char) (expSyntax : GeneralEx
       cases head
       decide
 
+private structure GeneralMantissaReady (source : Slice U8) (start : Usize)
+    (whole fraction suffix : List U8) (mantissa : lex.Mantissa) : Prop where
+  scanned : MantissaScanResult source start (.Ok mantissa)
+  end_eq : mantissa.end.val = start.val + (whole ++ (if fraction.isEmpty then [] else 46#u8 :: fraction)).length
+  drop_eq : source.val.drop mantissa.end.val = suffix
+
 private theorem general_mantissa_ready (source : Slice U8) (start : Usize)
     (whole fraction suffix : List U8) (wholeLive : whole ≠ [])
     (wholeDecimal : ∀ byte ∈ whole, decimalOctet byte = true)
@@ -210,9 +233,7 @@ private theorem general_mantissa_ready (source : Slice U8) (start : Usize)
     (wire : source.val.drop start.val = whole ++
       (if fraction.isEmpty then [] else 46#u8 :: fraction) ++ suffix) :
     WP.spec (lex.scan_mantissa source start) (fun result =>
-      ∃ mantissa, result = .Ok mantissa ∧ MantissaScanResult source start (.Ok mantissa) ∧
-      mantissa.end.val = start.val + (whole ++ (if fraction.isEmpty then [] else 46#u8 :: fraction)).length ∧
-      source.val.drop mantissa.end.val = suffix) := by
+      ∃ mantissa, result = .Ok mantissa ∧ GeneralMantissaReady source start whole fraction suffix mantissa) := by
   let fractionWire := if fraction.isEmpty then [] else 46#u8 :: fraction
   have wholeDrop : source.val.drop start.val = whole ++ (fractionWire ++ suffix) := by
     simpa only [List.append_assoc] using wire
@@ -267,36 +288,44 @@ private theorem general_mantissa_ready (source : Slice U8) (start : Usize)
     simp only [reduceCtorEq, or_false] at invalid
     exact (wholeLive invalid).elim
   | Ok mantissa =>
-    have fields := read
-    obtain ⟨fractionRead, _, fractionEq, _, ending, _, _⟩ := fields
-    rw [integer] at fractionEq ending
-    rw [readFraction] at fractionEq
-    cases Option.some.inj fractionEq
+    have fractionEq := read.fractionRead
+    have ending := read.endEq
+    rw [integer, readFraction] at fractionEq
+    have fracSame : scannedFraction source start = fraction := (Option.some.inj fractionEq).symm
+    rw [integer, fracSame] at ending
     have endEq : mantissa.end.val = start.val + (whole ++ fractionWire).length := by
       rw [List.length_append, ← Nat.add_assoc]
       cases fraction <;> simpa [fractionWire, Nat.add_comm] using ending
-    exact ⟨mantissa, rfl, read, endEq, by rw [endEq]; exact drop_prefix wire⟩
+    exact ⟨mantissa, rfl, { scanned := read, end_eq := endEq, drop_eq := by rw [endEq]; exact drop_prefix wire }⟩
+
+private inductive ExpSignBytes : List U8 → Prop where
+  | omitted : ExpSignBytes []
+  | plus : ExpSignBytes [43#u8]
+  | minus : ExpSignBytes [45#u8]
+
+private inductive GeneralExpOctets (expText : List Char) : Prop where
+  | omitted (empty : charOctets expText = [])
+  | present (marker : U8) (signBytes digits : List U8)
+      (allowed : marker = 101#u8 ∨ marker = 69#u8)
+      (signOk : ExpSignBytes signBytes)
+      (live : digits ≠ [])
+      (decimal : ∀ byte ∈ digits, decimalOctet byte = true)
+      (textEq : charOctets expText = marker :: (signBytes ++ digits))
 
 private theorem general_exponent_octets (syntaxRead : GeneralExponentText expText exp) :
-    charOctets expText = [] ∨
-      ∃ (marker : U8) (signBytes digits : List U8),
-        (marker = 101#u8 ∨ marker = 69#u8) ∧
-        (signBytes = [] ∨ signBytes = [43#u8] ∨ signBytes = [45#u8]) ∧
-        digits ≠ [] ∧ (∀ byte ∈ digits, decimalOctet byte = true) ∧
-        charOctets expText = marker :: (signBytes ++ digits) := by
+    GeneralExpOctets expText := by
   cases syntaxRead with
-  | omitted => exact Or.inl rfl
+  | omitted => exact .omitted rfl
   | @present marker chars negative digits allowed signSyntax live decimal =>
-    refine Or.inr ⟨Runtime.octet marker.toNat, charOctets chars, charOctets digits, ?_, ?_, ?_, octets_digits _ decimal, ?_⟩
+    refine .present (Runtime.octet marker.toNat) (charOctets chars) (charOctets digits)
+      ?_ ?_ (fun empty => live (List.map_eq_nil_iff.mp empty)) (octets_digits _ decimal) (by simp [charOctets])
     · rcases allowed with rfl | rfl
       · exact Or.inl rfl
       · exact Or.inr rfl
     · cases signSyntax
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr rfl)
-    · exact fun empty => live (List.map_eq_nil_iff.mp empty)
-    · simp [charOctets]
+      · exact .omitted
+      · exact .plus
+      · exact .minus
 
 private theorem general_exponent_ready (source : Slice U8) (start : Usize)
     (expSyntax : GeneralExponentText expText exactExp) (tail : List U8)
@@ -307,8 +336,9 @@ private theorem general_exponent_ready (source : Slice U8) (start : Usize)
       ∃ exponent, result = .Ok exponent ∧ ExponentResult source start (.Ok exponent) ∧
         exponent.end.val = start.val + expText.length) := by
   have lengthOctets : (charOctets expText).length = expText.length := List.length_map _
-  rcases general_exponent_octets expSyntax with empty | ⟨marker, signBytes, digits, allowed, signOk, live, decimal, textEq⟩
-  · rw [empty] at wire lengthOctets
+  cases general_exponent_octets expSyntax with
+  | omitted empty =>
+    rw [empty] at wire lengthOctets
     have head : source.val[start.val]? = tail.head? := by
       rw [← List.head?_drop, wire]
       rfl
@@ -316,7 +346,8 @@ private theorem general_exponent_ready (source : Slice U8) (start : Usize)
     have checked := scan_exponent_spec source start within
     rw [read, WP.spec_ok] at checked ⊢
     exact ⟨_, rfl, checked, by simp [← lengthOctets]⟩
-  · rw [textEq] at wire lengthOctets
+  | present marker signBytes digits allowed signOk live decimal textEq =>
+    rw [textEq] at wire lengthOctets
     have markerRead : source.val[start.val]? = some marker := source_drop_head wire
     let after := start.val + 1
     have afterMarker : source.val.drop after = signBytes ++ (digits ++ tail) := by
@@ -324,8 +355,8 @@ private theorem general_exponent_ready (source : Slice U8) (start : Usize)
         congrArg (List.drop 1) wire
     have signLength : exponentDigitStart source after = after + signBytes.length := by
       unfold exponentDigitStart
-      by_cases omitted : signBytes = []
-      · rw [omitted] at afterMarker ⊢
+      cases signOk with
+      | omitted =>
         cases digits with
         | nil => contradiction
         | cons first rest =>
@@ -338,14 +369,14 @@ private theorem general_exponent_ready (source : Slice U8) (start : Usize)
             rintro rfl
             contradiction
           simp [firstRead, notPlus, notMinus]
-      · rcases signOk with rfl | rfl | rfl
-        · contradiction
-        · simp only [List.singleton_append] at afterMarker
-          rw [source_drop_head afterMarker]
-          rfl
-        · simp only [List.singleton_append] at afterMarker
-          rw [source_drop_head afterMarker]
-          rfl
+      | plus =>
+        simp only [List.singleton_append] at afterMarker
+        rw [source_drop_head afterMarker]
+        rfl
+      | minus =>
+        simp only [List.singleton_append] at afterMarker
+        rw [source_drop_head afterMarker]
+        rfl
     have digitRun : exponentDigits source (exponentDigitStart source after) = digits := by
       rw [exponentDigits, signLength, drop_prefix afterMarker]
       exact take_decimal_run digits tail decimal stopped
@@ -358,7 +389,7 @@ private theorem general_exponent_ready (source : Slice U8) (start : Usize)
     cases result with
     | Err error => exact (live (digitRun ▸ outcome.2)).elim
     | Ok exponent =>
-      have ending := outcome.2.1
+      have ending := outcome.endEq
       rw [digitRun, signLength] at ending
       exact ⟨exponent, rfl, checked, by simp only [List.length_cons, List.length_append] at lengthOctets; dsimp [after] at ending; omega⟩
 
@@ -392,24 +423,28 @@ private theorem decimal_octets_roundtrip (lexeme : List Char) (ascii : ∀ c ∈
 
 private theorem general_number_char_properties {lexeme : List Char} (parsed : generalNumber lexeme = some value) :
     ∀ c ∈ lexeme, c.toNat < 128 ∧ numberChar c = true := by
-  obtain ⟨negative, whole, digits, exponent, _, rfl, _, wholeDecimal, _, fractionDecimal, expSyntax⟩ :=
-    general_number_syntax parsed
+  obtain ⟨syn⟩ := general_number_syntax parsed
   have digitChar {c : Char} (digit : '0' ≤ c ∧ c ≤ '9') :
       c.toNat < 128 ∧ numberChar c = true := by
     refine ⟨(decimal_ascii digit).trans_lt (by decide), ?_⟩
     simp [numberChar, decimalDigit, digit.1, digit.2]
   intro c member
+  rw [syn.shape] at member
   simp only [List.mem_append] at member
   rcases member with ((inSign | inWhole) | inFraction) | inExponent
-  · cases negative <;> simp_all [numberChar]
-  · exact digitChar (wholeDecimal c inWhole)
-  · cases digits with
-    | nil => contradiction
+  · cases syn.negative <;> simp_all [numberChar]
+  · exact digitChar (syn.whole_decimal c inWhole)
+  · cases hFrac : syn.fractionText with
+    | nil => rw [hFrac] at inFraction; contradiction
     | cons d ds =>
+      rw [hFrac] at inFraction
       rcases List.mem_cons.mp inFraction with rfl | mem
       · decide
-      · exact digitChar (fractionDecimal c mem)
-  · cases expSyntax with
+      · exact digitChar (syn.fraction_decimal c (by rw [hFrac]; exact mem))
+  · have hexp := syn.exponent_syntax
+    generalize syn.exponentText = expText at hexp inExponent
+    generalize syn.exactExponent = expVal at hexp
+    cases hexp with
     | omitted => contradiction
     | present allowed signSyntax _ decimal =>
       rcases List.mem_cons.mp inExponent with rfl | rest
@@ -440,9 +475,9 @@ private theorem general_finish_ready {source : Slice U8} {start integer : Usize}
     (signText : (if negative then ['-'] else []) ++ numberSpanChars source integer.val exp.end.val = lexeme) :
     WP.spec (if mantissa.first = core.num.Usize.MAX then do
       let ending ← start + 1#usize
-      ok (core.result.Result.Ok (⟨exp.end, integer, integer, mantissa.point, 0#i16,
-        (if negative then .Negative else .Positive), .Zero,
-        if exp.end = ending then .Canonical else .Alternate⟩ : lex.Number))
+      ok (core.result.Result.Ok (lex.Number.mk exp.end integer integer mantissa.point 0#i16
+        (if negative then .Negative else .Positive) .Zero
+        (if exp.end = ending then .Canonical else .Alternate)))
       else lex.finish_nonzero source integer mantissa exp (if negative then .Negative else .Positive))
       (fun result => ∃ number, result = .Ok number ∧ number.end = exp.end) := by
   by_cases zero : mantissa.first = core.num.Usize.MAX
@@ -454,24 +489,35 @@ private theorem general_finish_ready {source : Slice U8} {start integer : Usize}
   · rw [ite_eq_right zero]
     let sign := if negative then lex.Sign.Negative else .Positive
     have signEq : numberNegative sign = negative := by cases negative <;> rfl
-    obtain ⟨digits, wire, normalized, _⟩ := mantissaScan.normalized_significand zero
-    have agrees := general_nonzero_lexeme sign mantissaScan expScan zero wire normalized
+    obtain ⟨ns⟩ := mantissaScan.normalized_significand zero
+    have agrees := general_nonzero_lexeme sign mantissaScan expScan zero ns.run ns.normalized
     rw [signEq, signText, parsed] at agrees
     let adjusted := exactExponentValue source mantissa.end + numberAdjustment mantissa.point.val mantissa.first.val
-    let exactDecimal := Decimal.nonzero negative (decimalDigits digits) (adjusted - (digits.length - 1 : Nat))
+    let exactDecimal := Decimal.nonzero negative (decimalDigits ns.digits) (adjusted - (ns.digits.length - 1 : Nat))
     have valid : exactDecimal.interoperable = true := by
       change some value = (if exactDecimal.interoperable then some exactDecimal else none) at agrees
       split at agrees
       · assumption
       · contradiction
     obtain ⟨actualDigits, actualWire, finish⟩ := finish_nonzero_interoperable (sign := sign) mantissaScan expScan zero
-    rw [significand_digits_unique actualWire wire] at finish
+    rw [significand_digits_unique actualWire ns.run] at finish
     rw [signEq] at finish
     change WP.spec _ (fun result => if exactDecimal.interoperable then _ else _) at finish
     simp only [valid, ↓reduceIte] at finish
     apply WP.spec_mono finish
-    rintro result ⟨number, success, _, ending, _⟩
-    exact ⟨number, success, ending⟩
+    rintro result ⟨number, success, okNum⟩
+    exact ⟨number, success, okNum.endEq⟩
+
+structure GeneralNumberReady (source : Slice U8) (start : Usize) (lexeme : List Char)
+    (value : Decimal) (number : lex.Number) : Prop where
+  end_eq : number.end.val = start.val + lexeme.length
+  meaning :
+    match number.magnitude with
+    | .Zero => value = .zero
+    | .Nonzero => ∃ digits,
+        SignificandDigits source number.point number.last number.first digits ∧
+        value = .nonzero (numberNegative number.sign) (decimalDigits digits)
+          (number.exponent.val - (digits.length - 1 : Nat))
 
 /-- Any complete lexeme accepted by the independent general number grammar
 is consumed in full by the translated scanner at a number boundary. The
@@ -483,78 +529,79 @@ theorem scan_general_number_ready (source : Slice U8) (start : Usize) (lexeme : 
     (noPoint : tail.head? ≠ some 46#u8) (noLower : tail.head? ≠ some 101#u8)
     (noUpper : tail.head? ≠ some 69#u8) :
     WP.spec (lex.scan_number source start) (fun result =>
-      ∃ number, result = .Ok number ∧ number.end.val = start.val + lexeme.length ∧
-        match number.magnitude with
-        | .Zero => value = .zero
-        | .Nonzero => ∃ digits,
-            SignificandDigits source number.point number.last number.first digits ∧
-            value = .nonzero (numberNegative number.sign) (decimalDigits digits)
-              (number.exponent.val - (digits.length - 1 : Nat))) := by
+      ∃ number, result = .Ok number ∧ GeneralNumberReady source start lexeme value number) := by
   have ascii := general_lexeme_ascii read
-  obtain ⟨negative, whole, fractionChars, expText, _, shape, live, wholeDecimal, noLeading, fractionDecimal, expSyntax⟩ :=
-    general_number_syntax read
-  let fractionText := if fractionChars.isEmpty then [] else '.' :: fractionChars
-  let unsignedText := whole ++ fractionText ++ expText
-  let signedText := if negative then ['-'] else []
+  obtain ⟨syn⟩ := general_number_syntax read
+  let fractionText := if syn.fractionText.isEmpty then [] else '.' :: syn.fractionText
+  let unsignedText := syn.whole ++ fractionText ++ syn.exponentText
+  let signedText := if syn.negative then ['-'] else []
   have shape' : lexeme = signedText ++ unsignedText := by
-    simpa only [signedText, unsignedText, fractionText, List.append_assoc] using shape
-  have signOctets : charOctets signedText = if negative then [45#u8] else [] := by
-    cases negative <;> rfl
+    simpa only [signedText, unsignedText, fractionText, List.append_assoc] using syn.shape
+  have signOctets : charOctets signedText = if syn.negative then [45#u8] else [] := by
+    cases hNeg : syn.negative <;> simp [signedText, hNeg, charOctets]; rfl
   have fractionOctets : charOctets fractionText =
-      if (charOctets fractionChars).isEmpty then [] else 46#u8 :: charOctets fractionChars := by
-    cases fractionChars <;> rfl
-  have noLeadingOctets : ¬ ((charOctets whole).head? = some 48#u8 ∧ 1 < (charOctets whole).length) := by
+      if (charOctets syn.fractionText).isEmpty then [] else 46#u8 :: charOctets syn.fractionText := by
+    cases hFrac : syn.fractionText <;> simp [fractionText, hFrac, charOctets]; rfl
+  have noLeadingOctets : ¬ ((charOctets syn.whole).head? = some 48#u8 ∧ 1 < (charOctets syn.whole).length) := by
     rintro ⟨head, length⟩
-    apply noLeading
+    apply syn.no_leading
     refine ⟨?_, by simpa [charOctets] using length⟩
-    cases whole with
-    | nil => contradiction
+    cases hWhole : syn.whole with
+    | nil => exact (syn.whole_ne hWhole).elim
     | cons first rest =>
+      rw [hWhole] at head
       have same : Runtime.octet first.toNat = 48#u8 := Option.some.inj head
-      have here := digit_of_octet (wholeDecimal first (by simp))
+      have here := digit_of_octet (syn.whole_decimal first (by rw [hWhole]; simp))
       rw [same] at here
       exact congrArg some here.symm
-  cases whole with
-  | nil => contradiction
+  cases hWhole : syn.whole with
+  | nil => exact (syn.whole_ne hWhole).elim
   | cons first wholeRest =>
     let firstByte := Runtime.octet first.toNat
     have asBytes : charOctets unsignedText ++ tail =
-        firstByte :: (charOctets wholeRest ++ (charOctets fractionText ++ (charOctets expText ++ tail))) := by
-      simp only [unsignedText, charOctets, List.map_append, List.map_cons, List.cons_append, firstByte, List.append_assoc]
-    have signedWire : source.val.drop start.val = (if negative then [45#u8] else []) ++
-        firstByte :: (charOctets wholeRest ++ (charOctets fractionText ++ (charOctets expText ++ tail))) := by
-      rw [wire, shape', show charOctets (signedText ++ unsignedText) =
+        firstByte :: (charOctets wholeRest ++ (charOctets fractionText ++ (charOctets syn.exponentText ++ tail))) := by
+      simp only [unsignedText, hWhole, charOctets, List.map_append, List.map_cons, List.cons_append, firstByte, List.append_assoc]
+    have signedWire : source.val.drop start.val = (if syn.negative then [45#u8] else []) ++
+        firstByte :: (charOctets wholeRest ++ (charOctets fractionText ++ (charOctets syn.exponentText ++ tail))) := by
+      rw [wire]
+      conv_lhs => rw [shape']
+      rw [show charOctets (signedText ++ unsignedText) =
         charOctets signedText ++ charOctets unsignedText from List.map_append, List.append_assoc, signOctets, asBytes]
-    obtain ⟨byte, integer, firstRead, signRead, advance, integerStart, unsignedWire⟩ :=
-      scan_sign_source source start negative firstByte _ (decimal_octet_bounds (wholeDecimal first (by simp))) signedWire
-    have unsignedFull : source.val.drop integer.val = charOctets unsignedText ++ tail := unsignedWire.trans asBytes.symm
+    obtain ⟨byte, integer, ss⟩ :=
+      scan_sign_source source start syn.negative firstByte _
+        (decimal_octet_bounds (syn.whole_decimal first (by rw [hWhole]; simp))) signedWire
+    have unsignedFull : source.val.drop integer.val = charOctets unsignedText ++ tail := ss.unsigned.trans asBytes.symm
     have mantissaWire : source.val.drop integer.val = charOctets (first :: wholeRest) ++
-        (if (charOctets fractionChars).isEmpty then [] else 46#u8 :: charOctets fractionChars) ++ (charOctets expText ++ tail) := by
+        (if (charOctets syn.fractionText).isEmpty then [] else 46#u8 :: charOctets syn.fractionText) ++
+          (charOctets syn.exponentText ++ tail) := by
       rw [unsignedFull]
       dsimp only [unsignedText]
-      rw [show charOctets ((first :: wholeRest) ++ fractionText ++ expText) =
-        charOctets (first :: wholeRest) ++ charOctets fractionText ++ charOctets expText by simp [charOctets],
-        List.append_assoc _ (charOctets expText), fractionOctets]
-    obtain ⟨expNotPoint, expStops⟩ := marked_suffix_stops expText expSyntax tail stopped noPoint
+      rw [hWhole, show charOctets ((first :: wholeRest) ++ fractionText ++ syn.exponentText) =
+        charOctets (first :: wholeRest) ++ charOctets fractionText ++ charOctets syn.exponentText by simp [charOctets],
+        List.append_assoc _ (charOctets syn.exponentText), fractionOctets]
+    obtain ⟨expNotPoint, expStops⟩ := marked_suffix_stops syn.exponentText syn.exponent_syntax tail stopped noPoint
     have readiness : WP.spec (lex.scan_number source start) (fun result =>
         ∃ number, result = .Ok number ∧ number.end.val = start.val + lexeme.length) := by
-      rw [scan_number_signed start integer byte negative firstRead signRead advance]
+      rw [scan_number_signed start integer byte syn.negative ss.leading ss.has_sign ss.advance]
       apply WP.spec_bind (general_mantissa_ready source integer _ _ _ (by simp [charOctets])
-        (octets_digits _ wholeDecimal) noLeadingOctets (octets_digits _ fractionDecimal) expStops expNotPoint mantissaWire)
-      rintro result ⟨mantissa, rfl, mantissaScan, mantissaEnd, expWire⟩
+        (octets_digits _ (by rw [← hWhole]; exact syn.whole_decimal))
+        (by rw [← hWhole]; exact noLeadingOctets)
+        (octets_digits _ syn.fraction_decimal) expStops expNotPoint mantissaWire)
+      rintro result ⟨mantissa, rfl, mr⟩
       simp only
-      apply WP.spec_bind (general_exponent_ready source mantissa.end expSyntax tail
-        mantissaScan.progress.2.2 expWire stopped noLower noUpper)
+      apply WP.spec_bind (general_exponent_ready source mantissa.end syn.exponent_syntax tail
+        mr.scanned.progress.2.2 mr.drop_eq stopped noLower noUpper)
       rintro result ⟨exp, rfl, expScan, expEnd⟩
       simp only
       have unsignedLen : exp.end.val = integer.val + unsignedText.length := by
-        rw [expEnd, mantissaEnd, ← fractionOctets]
-        simp only [unsignedText, List.length_append, charOctets, List.length_map]
+        rw [expEnd, mr.end_eq, ← fractionOctets]
+        simp only [unsignedText, hWhole, List.length_append, charOctets, List.length_map]
         omega
       have fullLen : exp.end.val = start.val + lexeme.length := by
-        rw [unsignedLen, integerStart, shape']
-        have signLength : signedText.length = if negative then 1 else 0 := by
-          cases negative <;> rfl
+        rw [unsignedLen, ss.integer_val]
+        conv_rhs => rw [shape']
+        have signLength : signedText.length = if syn.negative then 1 else 0 := by
+          cases hNeg : syn.negative <;> simp [signedText, hNeg]
         simp only [List.length_append, signLength, Nat.add_assoc]
       have chars : numberSpanChars source integer.val exp.end.val = unsignedText := by
         rw [numberSpanChars, numberSpanOctets, unsignedLen, Nat.add_sub_cancel_left,
@@ -565,25 +612,32 @@ theorem scan_general_number_ready (source : Slice U8) (start : Usize) (lexeme : 
         rw [shape']
         exact List.mem_append_right _ mem
       have beforeLimit : start.val < Usize.max := by
-        have progress := mantissaScan.progress
+        have progress := mr.scanned.progress
+        have intVal := ss.integer_val
         have bound := source.length_ineq
         change source.length ≤ Usize.max at bound
         omega
-      apply WP.spec_mono (general_finish_ready negative lexeme read beforeLimit mantissaScan expScan (by rw [chars, shape']))
+      apply WP.spec_mono (general_finish_ready syn.negative lexeme read beforeLimit mr.scanned expScan
+        (by rw [chars]; exact shape'.symm))
       rintro final ⟨number, found, ending⟩
       exact ⟨number, found, ending ▸ fullLen⟩
-    obtain ⟨result, returned, number, found, ending⟩ := Runtime.ok_value readiness
-    cases found
-    rw [returned, WP.spec_ok]
-    refine ⟨number, rfl, ending, ?_⟩
-    have span := number_span_read read wire ending
-    have sound := scan_general_number_span returned
-    rw [span] at sound
-    cases kind : number.magnitude with
-    | Zero => rw [kind] at sound; exact Option.some.inj (read.symm.trans sound)
-    | Nonzero =>
-      rw [kind] at sound
-      obtain ⟨digits, digitsRead, exactValue⟩ := sound
-      exact ⟨digits, digitsRead, Option.some.inj (read.symm.trans exactValue)⟩
+    cases returned : lex.scan_number source start with
+    | div => simp [returned] at readiness
+    | vis _ _ => simp [returned] at readiness
+    | ret result =>
+      rw [returned, WP.spec_ok] at readiness
+      obtain ⟨number, found, ending⟩ := readiness
+      cases found
+      rw [WP.spec_ok]
+      refine ⟨number, rfl, { end_eq := ending, meaning := ?_ }⟩
+      have span := number_span_read read wire ending
+      have sound := scan_general_number_span returned
+      rw [span] at sound
+      cases kind : number.magnitude with
+      | Zero => rw [kind] at sound; exact Option.some.inj (read.symm.trans sound)
+      | Nonzero =>
+        rw [kind] at sound
+        obtain ⟨digits, digitsRead, exactValue⟩ := sound
+        exact ⟨digits, digitsRead, Option.some.inj (read.symm.trans exactValue)⟩
 
 end JsonProtoSpec

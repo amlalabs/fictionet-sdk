@@ -23,10 +23,10 @@ private theorem whitespace_byte {byte : U8} (allowed : jsonWhitespace byte = tru
   split at allowed
   all_goals first
     | contradiction
-    | exact ⟨' ', Or.inl rfl, rfl⟩
-    | exact ⟨'\t', Or.inr (Or.inl rfl), rfl⟩
-    | exact ⟨'\r', Or.inr (Or.inr (Or.inl rfl)), rfl⟩
-    | exact ⟨'\n', Or.inr (Or.inr (Or.inr rfl)), rfl⟩
+    | exact ⟨' ', by simp [GeneralWhitespace], rfl⟩
+    | exact ⟨'\t', by simp [GeneralWhitespace], rfl⟩
+    | exact ⟨'\r', by simp [GeneralWhitespace], rfl⟩
+    | exact ⟨'\n', by simp [GeneralWhitespace], rfl⟩
 
 private theorem whitespace_source (input : Slice U8) (start count : Nat)
     (all : ∀ offset, start ≤ offset → offset < start + count → WhitespaceAt input offset) :
@@ -57,21 +57,35 @@ private theorem skip_source {input : Slice U8} {start ending : Usize}
       sourceSuffix input start = wireBytes spaces ++ sourceSuffix input ending := by
   have spec := skip_spec input start .Alternate
   rw [skipped, WP.spec_ok] at spec
-  have ordered : start.val ≤ ending.val := spec.1
+  have ordered : start.val ≤ ending.val := spec.le_end
   have exactEnd : start.val + (ending.val - start.val) = ending.val := by omega
   obtain ⟨spaces, whitespace, source⟩ := whitespace_source input start.val (ending.val - start.val)
-    (fun offset atStart beforeEnd => spec.2.2.1 offset atStart (by omega))
+    (fun offset atStart beforeEnd => spec.skipped offset atStart (by omega))
   rw [exactEnd] at source
   exact ⟨spaces, whitespace, source⟩
 
+private structure GeneralQuotedWord (input : Slice U8) (start ending : Usize) where
+  word : List Char
+  value : List Char
+  first : Usize
+  general : GeneralWord (.string value) word
+  advance : start + 1#usize = ok first
+  names : NameScalars input first value
+  source : sourceSuffix input start = wireBytes word ++ sourceSuffix input ending
+
 private theorem quoted_word {input : Slice U8} {limits : fictionet_proto_json.Limits} {start ending : Usize}
     (parsed : parse.string input start limits .Alternate = ok (.Ok ending)) :
-    ∃ word value first, GeneralWord (.string value) word ∧
-      start + 1#usize = ok first ∧ NameScalars input first value ∧
-      sourceSuffix input start = wireBytes word ++ sourceSuffix input ending := by
-  obtain ⟨body, value, first, advance, decoded, _, source, _, read⟩ :=
-    parse_string_source_tokens (canonical := false) parsed
-  exact ⟨_, value, first, .string read, advance, decoded, source⟩
+    Nonempty (GeneralQuotedWord input start ending) := by
+  obtain ⟨src⟩ := parse_string_source_tokens (canonical := false) parsed
+  exact ⟨{
+    word := '"' :: src.wire ++ ['"']
+    value := src.chars
+    first := src.first
+    general := .string src.tokenized
+    advance := src.advance
+    names := src.names
+    source := src.utf8_prefix
+  }⟩
 
 private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {start depth : Usize} {node : Node} {token : Token}
@@ -90,13 +104,11 @@ private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json
   | string semantics =>
     cases semantics with
     | string kind advance names =>
-      rw [kind, parse.value_end] at valueEnd
-      obtain ⟨word, result, first, valid, moved, found, source⟩ := quoted_word valueEnd
-      have same := ok_injective (moved.symm.trans (startEq ▸ advance))
-      subst first
-      have same := found.unique names
-      subst result
-      exact ⟨word, valid, source⟩
+      rw [kind, value_end_string_eq] at valueEnd
+      obtain ⟨qw⟩ := quoted_word valueEnd
+      have same := ok_injective (qw.advance.symm.trans (startEq ▸ advance))
+      have sameVal := qw.names.unique (same ▸ names)
+      exact ⟨qw.word, sameVal ▸ qw.general, qw.source⟩
   | number semantics =>
     cases semantics with
     | number _ meaning =>
@@ -113,15 +125,15 @@ private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json
   | null semantics =>
     cases semantics with
     | null kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_null_eq] at valueEnd
       exact ⟨_, .null, value_literal_source within valueEnd⟩
   | boolean semantics =>
     cases semantics with
     | false kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_false_eq] at valueEnd
       exact ⟨_, .false, value_literal_source within valueEnd⟩
     | true kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_true_eq] at valueEnd
       exact ⟨_, .true, value_literal_source within valueEnd⟩
 
 private theorem child_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
@@ -137,26 +149,24 @@ private theorem child_source {input : Slice U8} {limits : fictionet_proto_json.L
   obtain ⟨word, validWord, valueBytes⟩ := opening_source parsed observed
   cases named with
   | array kind parsed =>
-    have same : position = start := (by simpa [parse.child_prefix, kind] using parsed :
-      position = start ∧ parse.NO_NAME = nameSpan).1
+    rw [child_prefix_non_object input parent position limits .Alternate (by simp [kind])] at parsed
+    have same : position = start :=
+      congrArg Prod.fst (core.result.Result.Ok.inj (ok_injective parsed))
     refine ⟨[leading ++ word], .cons (.spaced leadingSpace validWord) .nil, ?_⟩
     rw [leadingBytes, same, valueBytes]
     simp [wireBytes, List.flatMap_append, List.append_assoc]
   | object kind parsed keyStart key =>
-    obtain ⟨spanStart, stringRead, _, separator, after, beforeColon, colon, advance, afterColon⟩ :=
-      child_prefix_stages kind parsed
-    obtain ⟨nameWord, value, first, wordProof, advanced, valueRead, nameBytes⟩ := quoted_word stringRead
-    have sameFirst := ok_injective (advanced.symm.trans (spanStart ▸ keyStart))
-    subst first
-    have sameValue := valueRead.unique key
-    subst value
-    obtain ⟨before, beforeSpace, beforeBytes⟩ := skip_source beforeColon
-    obtain ⟨after, afterSpace, afterBytes⟩ := skip_source afterColon
-    have colonBytes := source_byte_split colon (by decide) advance
-    refine ⟨[leading ++ nameWord, before ++ [':'], after ++ word],
-      .cons (.spaced leadingSpace wordProof) (.cons (.spaced beforeSpace .colon)
+    obtain ⟨st⟩ := child_prefix_stages kind parsed
+    obtain ⟨qw⟩ := quoted_word st.quoted
+    have sameFirst := ok_injective (qw.advance.symm.trans (st.span_start ▸ keyStart))
+    have sameValue := qw.names.unique (sameFirst ▸ key)
+    obtain ⟨before, beforeSpace, beforeBytes⟩ := skip_source st.beforeColon
+    obtain ⟨after, afterSpace, afterBytes⟩ := skip_source st.afterName
+    have colonBytes := source_byte_split st.colon (by decide) st.afterColon_val
+    refine ⟨[leading ++ qw.word, before ++ [':'], after ++ word],
+      .cons (.spaced leadingSpace (sameValue ▸ qw.general)) (.cons (.spaced beforeSpace .colon)
         (.cons (.spaced afterSpace validWord) .nil)), ?_⟩
-    rw [leadingBytes, nameBytes, beforeBytes, colonBytes, afterBytes, valueBytes]
+    rw [leadingBytes, qw.source, beforeBytes, colonBytes, afterBytes, valueBytes]
     simp [wireBytes, List.flatMap_append, List.append_assoc]
     rfl
 
@@ -200,50 +210,75 @@ private theorem TokensFrom.general_words {capacity : Usize} {input : Slice U8}
     rw [source, rest]
     simp only [wireBytes, List.flatten_append, List.flatMap_append, List.append_assoc]
 
-/-- The complete general-mode observation preserves every source lexeme and
-whitespace interval. -/
+/-- Words and trailing whitespace realizing a general-mode document token sequence. -/
+structure GeneralDocumentWords (input : Slice U8) (tokens : List Token) where
+  words : List (List Char)
+  trailing : List Char
+  valid : List.Forall₂ GeneralLexeme tokens words
+  spaces : ∀ c ∈ trailing, GeneralWhitespace c
+  source : sourceSuffix input 0#usize = wireBytes (words.flatten ++ trailing)
+
 theorem DocumentTokens.general_words {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {final : parse.Index capacity} {tokens : List Token}
     (document : DocumentTokens input limits .Alternate final tokens) :
-    ∃ words trailing, List.Forall₂ GeneralLexeme tokens words ∧
-      (∀ c ∈ trailing, GeneralWhitespace c) ∧
-      sourceSuffix input 0#usize = wireBytes (words.flatten ++ trailing) := by
-  obtain ⟨start, root, _, index, cursor, ending, token, tail, skipped, parsed, _, entered,
-    opened, trace, _, finished, same⟩ := document
-  subst tokens
-  obtain ⟨leading, leadingSpace, leadingBytes⟩ := skip_source skipped
-  obtain ⟨word, exactWord, first⟩ := opening_source parsed opened
-  obtain ⟨rest, exactRest, later⟩ := trace.general_words
-  obtain ⟨trailing, trailingSpace, closingBytes⟩ := skip_source finished
+    Nonempty (GeneralDocumentWords input tokens) := by
+  obtain ⟨leading, leadingSpace, leadingBytes⟩ := skip_source document.initial
+  obtain ⟨word, exactWord, first⟩ := opening_source document.parsed document.opened
+  obtain ⟨rest, exactRest, later⟩ := document.observed.general_words
+  obtain ⟨trailing, trailingSpace, closingBytes⟩ := skip_source document.trailing
   have noMore : sourceSuffix input (Slice.len input) = [] := by simp [sourceSuffix]
-  have enteredAt := enter_position entered
-  refine ⟨(leading ++ word) :: rest, trailing, .cons (.spaced leadingSpace exactWord) exactRest, trailingSpace, ?_⟩
+  have enteredAt := enter_position document.entered
+  rw [document.tokens_eq]
+  refine ⟨{
+    words := (leading ++ word) :: rest
+    trailing := trailing
+    valid := .cons (.spaced leadingSpace exactWord) exactRest
+    spaces := trailingSpace
+    source := ?_
+  }⟩
   rw [leadingBytes, first, ← enteredAt, later, closingBytes, noMore]
   simp [wireBytes, List.flatMap_append, List.append_assoc]
+
+/-- Independent UTF-8, general lexer, grammar and trace witness for a general decode. -/
+structure GeneralWireGrammar {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (document : fictionet_proto_json.Document capacity) where
+  text : String
+  tokens : List Token
+  value : Value
+  utf8 : String.fromUTF8? (inputByteArray input) = some text
+  lexed : generalTokens text.toList = some tokens
+  grammar : JsonProtoSpec.Document tokens value
+  observed : DocumentTokens input limits .Alternate document.index tokens
 
 /-- General-mode success implies the original bytes are UTF-8 and the
 independent lexer and structural grammar accept the complete source-order tokens. -/
 theorem general_decode_wire_grammar {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
-    ∃ text tokens value, String.fromUTF8? (inputByteArray input) = some text ∧
-      generalTokens text.toList = some tokens ∧ JsonProtoSpec.Document tokens value ∧
-      DocumentTokens input limits .Alternate document.index tokens := by
+    Nonempty (GeneralWireGrammar input limits document) := by
   have successful : decode_with capacity input limits .Alternate = ok (.Ok document) := decoded
-  obtain ⟨tokens, value, observed, grammar⟩ := document_token_grammar successful
-  obtain ⟨words, trailing, valid, spaces, source⟩ := observed.general_words
-  refine ⟨String.ofList (words.flatten ++ trailing), tokens, value, source_utf8 source, ?_, grammar, observed⟩
-  simpa only [String.toList_ofList] using general_tokens_of_words valid grammar trailing spaces
+  obtain ⟨tokens, value, ⟨observed⟩, grammar⟩ := document_token_grammar successful
+  obtain ⟨gw⟩ := observed.general_words
+  exact ⟨{
+    text := String.ofList (gw.words.flatten ++ gw.trailing)
+    tokens := tokens
+    value := value
+    utf8 := source_utf8 gw.source
+    lexed := by simpa only [String.toList_ofList] using general_tokens_of_words gw.valid grammar gw.trailing gw.spaces
+    grammar := grammar
+    observed := observed
+  }⟩
 
 /-- General-mode success refines RFC 8259 JSON text on the original bytes. -/
 theorem general_decode_rfc_text {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
     ∃ rfc, Rfc.JsonText (inputByteArray input) rfc := by
-  obtain ⟨text, tokens, _, utf8, lexed, ⟨work, grammar⟩, _⟩ := general_decode_wire_grammar decoded
-  obtain ⟨wireTokens, rfcLexed, aligned⟩ := generalTokens_refines_rfc lexed
-  obtain ⟨rfc, remaining, read, _, empty⟩ := reads_refines_rfc grammar aligned
-  cases empty
-  exact ⟨rfc, text, wireTokens, utf8, rfcLexed, work, read⟩
+  obtain ⟨wg⟩ := general_decode_wire_grammar decoded
+  obtain ⟨work, grammar⟩ := wg.grammar
+  obtain ⟨wireTokens, rfcLexed, aligned⟩ := generalTokens_refines_rfc wg.lexed
+  obtain ⟨rfc, remaining, h⟩ := reads_refines_rfc grammar aligned
+  cases h.aligned
+  exact ⟨rfc, jsonText_of wg.text wireTokens wg.utf8 rfcLexed ⟨work, h.read⟩⟩
 
 end JsonProtoSpec.Runtime

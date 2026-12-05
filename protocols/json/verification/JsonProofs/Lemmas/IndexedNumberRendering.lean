@@ -53,8 +53,8 @@ theorem IndexedValue.renderable_decimals {capacity : Usize} {input : Slice U8}
         (owned : OwnedChild document.index slot child)
         (meaning : IndexedValue input document.index child childValue) :
         RenderableDecimals childValue := by
-      obtain ⟨after, childOccupied, _, _, _⟩ := owned
-      exact ih _ (by omega) childOccupied meaning rfl
+      obtain ⟨oi⟩ := owned.info
+      exact ih _ (by have := oi.after_owner; have := oi.occupied; omega) oi.occupied meaning rfl
     cases indexed with
     | scalar read meaning =>
       exact meaning.renderable_decimals (origins _ _ occupied read).1

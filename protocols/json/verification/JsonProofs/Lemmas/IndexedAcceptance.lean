@@ -86,19 +86,49 @@ theorem canonical_decode_accepts {capacity : Usize} {input : Slice U8} {limits :
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
     ∃ value, Canonical (profileLimits limits capacity) (inputByteArray input) value ∧
       IndexedValue input document.index 0#usize value := by
-  obtain ⟨text, tokens, value, utf8, lexed, grammar, indexed⟩ := canonical_decode_index_agreement decoded
-  exact ⟨value, ⟨decode_wire_size decoded, text, tokens, utf8, lexed, grammar,
-    indexed_root_within decoded indexed true⟩, indexed⟩
+  obtain ⟨ag⟩ := canonical_decode_index_agreement decoded
+  exact ⟨ag.value,
+    { size_le := decode_wire_size decoded
+      decoded := ⟨ag.text, ag.tokens, { utf8 := ag.utf8, lexed := ag.lexed, document := ag.grammar }⟩
+      within := indexed_root_within decoded ag.indexed true },
+    ag.indexed⟩
+
+structure GeneralDecodeAccepts {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) (wire indexed : Value) : Prop where
+  accepted : General (profileLimits limits capacity) (inputByteArray input) wire
+  found : IndexedValue input document.index 0#usize indexed
+  agreement : Equivalent wire indexed
+
+theorem general_decode_accepts_ok {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {document : fictionet_proto_json.Document capacity}
+    (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
+    ∃ wire indexed, GeneralDecodeAccepts input limits document wire indexed := by
+  obtain ⟨ag⟩ := general_decode_index_agreement decoded
+  obtain ⟨count, bounded, fits⟩ := indexed_root_within decoded ag.found false
+  exact ⟨ag.wire, ag.indexed, {
+    accepted := {
+      size_le := decode_wire_size decoded
+      decoded := ⟨ag.text, ag.tokens, { utf8 := ag.utf8, lexed := ag.lexed, document := ag.grammar }⟩
+      within := ⟨count, bounded, ag.agreement.fits_general 0 count fits⟩
+    }
+    found := ag.found
+    agreement := ag.agreement
+  }⟩
+
+theorem GeneralDecodeAccepts.to_conj {capacity : Usize} {input : Slice U8}
+    {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
+    {wire indexed : Value} (h : GeneralDecodeAccepts input limits document wire indexed) :
+    General (profileLimits limits capacity) (inputByteArray input) wire ∧
+      IndexedValue input document.index 0#usize indexed ∧ Equivalent wire indexed :=
+  ⟨h.accepted, h.found, h.agreement⟩
 
 theorem general_decode_accepts {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {document : fictionet_proto_json.Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
     ∃ wire indexed, General (profileLimits limits capacity) (inputByteArray input) wire ∧
       IndexedValue input document.index 0#usize indexed ∧ Equivalent wire indexed := by
-  obtain ⟨text, tokens, wire, indexed, utf8, lexed, grammar, found, agreement⟩ := general_decode_index_agreement decoded
-  obtain ⟨count, bounded, fits⟩ := indexed_root_within decoded found false
-  exact ⟨wire, indexed, ⟨decode_wire_size decoded, text, tokens, utf8, lexed, grammar,
-    count, bounded, agreement.fits_general 0 count fits⟩, found, agreement⟩
+  obtain ⟨wire, indexed, h⟩ := general_decode_accepts_ok decoded
+  exact ⟨wire, indexed, h.to_conj⟩
 
 /-- Successful public decoding in either mode satisfies the mandatory
 I-JSON requirements on the original bytes, including decoded-name uniqueness. -/
@@ -112,26 +142,45 @@ theorem decode_refines_ijson {capacity : Usize} {input : Slice U8} {limits : fic
     obtain ⟨rfc, text, _⟩ := accepts_refines_ijson accepted
     exact ⟨rfc, text⟩
   | Alternate =>
-    obtain ⟨_, _, accepted, _, _⟩ := general_decode_accepts decoded
-    obtain ⟨rfc, text, _⟩ := accepts_refines_ijson accepted
+    obtain ⟨_, _, h⟩ := general_decode_accepts_ok decoded
+    obtain ⟨rfc, text, _⟩ := accepts_refines_ijson h.accepted
     exact ⟨rfc, text⟩
+
+structure AcceptanceSource {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (canonical : Bool) (value : Value) where
+  input_room : input.length ≤ limits.input_bytes_max.val
+  chars : List Char
+  tokens : List Token
+  count : Nat
+  source : sourceSuffix input 0#usize = wireBytes chars
+  lexed : LexedSource canonical chars tokens
+  grammar : JsonProtoSpec.Document tokens value
+  bounded : count ≤ capacity.val
+  fits : Fits (profileLimits limits capacity) canonical 0 value count
 
 /-- Recover the independently accepted source tokens and recursive budgets
 in the form needed to construct a translated parser run. -/
 theorem acceptance_source {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {canonical : Bool} {value : Value}
     (accepted : Accepts (profileLimits limits capacity) canonical (inputByteArray input) value) :
-    input.length ≤ limits.input_bytes_max.val ∧
-      ∃ chars tokens count, sourceSuffix input 0#usize = wireBytes chars ∧ LexedSource canonical chars tokens ∧
-        JsonProtoSpec.Document tokens value ∧ count ≤ capacity.val ∧
-        Fits (profileLimits limits capacity) canonical 0 value count := by
-  obtain ⟨room, text, tokens, decoded, lexed, grammar, count, bounded, fits⟩ := accepted
+    Nonempty (AcceptanceSource (capacity := capacity) input limits canonical value) := by
+  obtain ⟨text, tokens, wireDecoded⟩ := accepted.decoded
+  obtain ⟨count, bounded, fits⟩ := accepted.within
   have ready : LexedSource canonical text.toList tokens := by
     cases canonical
-    · exact general_tokens_source lexed
-    · exact canonical_tokens_source lexed
-  refine ⟨?_, text.toList, tokens, count, utf8_source decoded, ready, grammar, bounded, fits⟩
-  simpa [inputByteArray, sourceSuffix, profileLimits] using room
+    · exact general_tokens_source wireDecoded.lexed
+    · exact canonical_tokens_source wireDecoded.lexed
+  exact ⟨{
+    input_room := by simpa [inputByteArray, sourceSuffix, profileLimits] using accepted.size_le
+    chars := text.toList
+    tokens := tokens
+    count := count
+    source := utf8_source wireDecoded.utf8
+    lexed := ready
+    grammar := wireDecoded.document
+    bounded := bounded
+    fits := fits
+  }⟩
 
 /-- Any independent acceptance of the canonical bytes determines the same
 value as every valid reading of the translated decoder's returned index. -/

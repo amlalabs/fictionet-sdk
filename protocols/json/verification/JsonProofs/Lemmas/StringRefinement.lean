@@ -36,20 +36,9 @@ decoded-byte budget as the canonical parser. -/
 theorem parse_general_string_iff (input : Slice U8) (start ending : Usize)
     (limits : fictionet_proto_json.Limits) :
     parse.string input start limits .Alternate = ok (.Ok ending) ↔
-      ∃ actual, QuotedBody input start ending limits.string_bytes_max actual := by
-  simp only [← scan_string_iff]
-  have total := scan_string_spec input start limits.string_bytes_max
-  cases evaluated : lex.scan_string input start limits.string_bytes_max with
-  | div => simp [evaluated] at total
-  | vis _ _ => simp [evaluated] at total
-  | ret outcome =>
-    cases outcome with
-    | Err _ =>
-      simp [parse.string, evaluated, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | Ok pair =>
-      obtain ⟨next, actual⟩ := pair
-      simp [parse.string, evaluated, parse.check_spelling, core.result.Result.Insts.CoreOpsTry.branch]
+      ∃ actual, Nonempty (QuotedBody input start ending limits.string_bytes_max actual) := by
+  rw [Runtime.parse_string_ok_iff]
+  simp only [scan_string_iff, reduceCtorEq, false_implies, and_true]
 
 /-- Successful reads in both modes provide the semantic string used for
 member ordering, satisfying the interface byte and Unicode requirements. -/
@@ -58,19 +47,30 @@ theorem parse_string_fits (nodeCapacity : Nat)
     ∃ (actual : Spelling) (first : Usize) (chars : List Char),
       (required = .Canonical → actual = .Canonical) ∧
       start + 1#usize = ok first ∧ NameScalars input first chars ∧
-      FitsString ⟨limits.input_bytes_max.val, limits.depth_max.val, limits.object_members_max.val,
-        limits.string_bytes_max.val, nodeCapacity⟩ chars := by
+      FitsString
+        { inputBytesMax := limits.input_bytes_max.val
+          depthMax := limits.depth_max.val
+          objectMembersMax := limits.object_members_max.val
+          stringBytesMax := limits.string_bytes_max.val
+          valueNodesMax := nodeCapacity } chars := by
   have quoted : ∃ actual, (required = .Canonical → actual = .Canonical) ∧
-      QuotedBody input start ending limits.string_bytes_max actual := by
+      Nonempty (QuotedBody input start ending limits.string_bytes_max actual) := by
     cases required with
     | Canonical =>
       exact ⟨.Canonical, fun _ => rfl, (parse_canonical_string_iff ..).mp parsed⟩
     | Alternate =>
       obtain ⟨actual, body⟩ := (parse_general_string_iff ..).mp parsed
       exact ⟨actual, by simp, body⟩
-  obtain ⟨actual, allowedSpelling, first, codes, bytes, _, advance, body, budget⟩ := quoted
-  obtain ⟨chars, names, agreement, interoperable⟩ := body.name_scalars
-  exact ⟨actual, first, chars, allowedSpelling, advance, names,
-    ⟨(body.decoded_bytes agreement).le.trans budget, interoperable⟩⟩
+  obtain ⟨actual, allowedSpelling, ⟨q⟩⟩ := quoted
+  obtain ⟨chars, names, agreement, interoperable⟩ := q.body.name_scalars
+  refine ⟨actual, q.first, chars, ?_⟩
+  have fits : FitsString
+      { inputBytesMax := limits.input_bytes_max.val
+        depthMax := limits.depth_max.val
+        objectMembersMax := limits.object_members_max.val
+        stringBytesMax := limits.string_bytes_max.val
+        valueNodesMax := nodeCapacity } chars :=
+    ⟨(q.body.decoded_bytes agreement).le.trans q.fits, interoperable⟩
+  exact ⟨allowedSpelling, q.advance, names, fits⟩
 
 end JsonProtoSpec

@@ -36,14 +36,7 @@ theorem ascii_one (read : lex.byte input pos = ok (.Ok byte)) :
     by_contra! outside
     rw [lexerByteOutOfBounds input pos outside] at read
     cases ok_injective read
-  have bound := input.length_ineq
-  have checked := Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac)
-  cases evaluated : pos + 1#usize with
-  | ret next =>
-    rw [evaluated, WP.spec_ok] at checked
-    exact ⟨next, rfl, checked⟩
-  | vis _ _ => simp [evaluated] at checked
-  | div => simp [evaluated] at checked
+  exact next_position_of_lt input pos inside
 
 theorem ascii_scalar (literal : LiteralAscii c) (same : byte.val = c.toNat)
     (read : lex.byte input pos = ok (.Ok byte)) (advance : pos + 1#usize = ok next) :
@@ -62,22 +55,29 @@ theorem ascii_scalar (literal : LiteralAscii c) (same : byte.val = c.toNat)
     apply Char.toNat_inj.mp
     rw [← same, equality]
     rfl
-  simp only [lex.scalar_at, read, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-  split
-  · contradiction
-  · contradiction
-  · simp [UScalar.le_equiv, same, lower, upper, show ¬ c.toNat ≤ 31 by omega, advance, lift]
+  exact scalar_at_plain_ascii input pos next byte read ⟨same ▸ lower, same ▸ upper, differentQuote, differentSlash⟩ advance
+
+private structure AsciiBodyTranslated (input : Slice U8) (pos : Usize) (chars : List Char) where
+  ending : Usize
+  codes : List U32
+  body : StringBody input pos ending codes chars.length .Canonical
+  codes_eq : codes.map (·.val) = chars.map Char.toNat
+  end_val : ending.val = pos.val + chars.length + 1
 
 private theorem ascii_body (plain : ∀ c ∈ chars, LiteralAscii c)
     (wire : (input.val.drop pos.val).map (·.val) = (chars ++ ['"']).map Char.toNat ++ rest) :
-    ∃ ending codes, StringBody input pos ending codes chars.length .Canonical ∧
-      codes.map (·.val) = chars.map Char.toNat ∧ ending.val = pos.val + chars.length + 1 := by
+    Nonempty (AsciiBodyTranslated input pos chars) := by
   induction chars generalizing pos with
   | nil =>
     obtain ⟨byte, read, value⟩ := ascii_byte (c := '"') wire
     have quote : byte = 34#u8 := UScalar.eq_of_val_eq value
     obtain ⟨ending, next, endVal⟩ := ascii_one read
-    exact ⟨ending, [], .close (quote ▸ read) next, rfl, by simpa using endVal⟩
+    exact
+      ⟨{ ending := ending
+         codes := []
+         body := .close (quote ▸ read) next
+         codes_eq := rfl
+         end_val := by simpa using endVal }⟩
   | cons c chars ih =>
     obtain ⟨byte, read, same⟩ := ascii_byte (c := c) wire
     obtain ⟨next, advance, nextVal⟩ := ascii_one read
@@ -86,12 +86,11 @@ private theorem ascii_body (plain : ∀ c ∈ chars, LiteralAscii c)
       simpa only [← List.map_tail, List.tail_drop, List.cons_append, List.map_cons,
         List.tail_cons, nextVal] using tail
     have literal := plain c (by simp)
-    obtain ⟨ending, codes, body, codesEq, endVal⟩ :=
-      ih (fun ch member => plain ch (List.mem_cons_of_mem _ member)) restWire
+    obtain ⟨tail⟩ := ih (fun ch member => plain ch (List.mem_cons_of_mem _ member)) restWire
     let code := core.convert.num.FromU32U8.from byte
     have codeVal : code.val = c.toNat := (core.convert.num.FromU32U8.from_val_eq byte).trans same
-    have width : lex.utf8_width code = ok 1#usize := by
-      simp [lex.utf8_width, UScalar.le_equiv, codeVal, literal.2.1]
+    have width : lex.utf8_width code = ok 1#usize :=
+      lexer_utf8_width_ascii code (codeVal.symm ▸ literal.2.1)
     have unquoted : byte ≠ 34#u8 := by
       intro h
       apply literal.2.2.1
@@ -101,9 +100,15 @@ private theorem ascii_body (plain : ∀ c ∈ chars, LiteralAscii c)
     have sized : (1#usize).val + chars.length = (c :: chars).length := by
       simp
       omega
-    rw [← sized]
-    exact ⟨ending, code :: codes, .scalar read unquoted (ascii_scalar literal same read advance)
-      width body, by simp [codeVal, codesEq], by simp at *; omega⟩
+    have piece := StringBody.scalar read unquoted (ascii_scalar literal same read advance)
+      width tail.body
+    rw [sized] at piece
+    exact
+      ⟨{ ending := tail.ending
+         codes := code :: tail.codes
+         body := piece
+         codes_eq := by simp [codeVal, tail.codes_eq]
+         end_val := by have := tail.end_val; simp at *; omega }⟩
 
 private theorem ascii_quoted (plain : ∀ c ∈ chars, LiteralAscii c)
     (fuel : chars.length < n) :
@@ -124,17 +129,25 @@ private theorem ascii_quoted (plain : ∀ c ∈ chars, LiteralAscii c)
       | omega
       | simp [suffix]
 
+structure LiteralAsciiStringOk (canonical : Bool) (input : Slice U8) (start : Usize)
+    (limits : fictionet_proto_json.Limits) (chars : List Char) where
+  ending : Usize
+  parsed : parse.string input start limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok ending)
+  endVal : ending.val = start.val + chars.length + 2
+  first : Usize
+  advance : start + 1#usize = ok first
+  names : NameScalars input first chars
+  tokenized : (if canonical then canonicalTokens else generalTokens) ('"' :: chars ++ ['"']) =
+    some [.string chars]
+
 /-- Both translated parser modes consume the literal ASCII prefix whose
 independent tokenization is the same string. -/
 theorem parse_literal_ascii_string (canonical : Bool)
     (plain : ∀ c ∈ chars, LiteralAscii c)
     (wire : (input.val.drop start.val).map (·.val) = ('"' :: chars ++ ['"']).map Char.toNat ++ rest)
     (room : chars.length ≤ limits.string_bytes_max.val) :
-    ∃ ending, parse.string input start limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok ending) ∧ ending.val = start.val + chars.length + 2 ∧
-      (∃ first, start + 1#usize = ok first ∧ NameScalars input first chars) ∧
-      (if canonical then canonicalTokens else generalTokens) ('"' :: chars ++ ['"']) =
-        some [.string chars] := by
+    Nonempty (LiteralAsciiStringOk canonical input start limits chars) := by
   obtain ⟨byte, read, value⟩ := ascii_byte (c := '"') wire
   have quote : byte = 34#u8 := UScalar.eq_of_val_eq value
   obtain ⟨first, advance, firstVal⟩ := ascii_one read
@@ -142,28 +155,40 @@ theorem parse_literal_ascii_string (canonical : Bool)
     have tail := congrArg List.tail wire
     simpa only [← List.map_tail, List.tail_drop, List.map_cons, List.cons_append,
       List.tail_cons, firstVal] using tail
-  obtain ⟨ending, codes, body, codeAgreement, endVal⟩ := ascii_body plain bodyWire
-  have fits : QuotedBody input start ending limits.string_bytes_max .Canonical :=
-    ⟨first, codes, chars.length, quote ▸ read, advance, body, room⟩
+  obtain ⟨translated⟩ := ascii_body plain bodyWire
+  have fits : QuotedBody input start translated.ending limits.string_bytes_max .Canonical :=
+    { first := first
+      scalars := translated.codes
+      size := chars.length
+      opening := quote ▸ read
+      advance := advance
+      body := translated.body
+      fits := room }
   have tokenized : quoted canonical (chars ++ ['"']).length (chars ++ ['"']) =
       some (chars, []) := ascii_quoted (rest := []) plain (by simp)
   simp only [List.length_append, List.length_singleton] at tokenized
-  refine ⟨ending, ?_, by omega, ?_, ?_⟩
-  · cases canonical
-    · exact (parse_general_string_iff ..).mpr ⟨.Canonical, fits⟩
-    · exact (parse_canonical_string_iff ..).mpr fits
-  · obtain ⟨decoded, names, agreement, _⟩ := body.name_scalars
-    have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
-      (agreement.trans codeAgreement)
-    exact ⟨first, advance, same ▸ names⟩
-  · cases canonical
-    · change lexWithFuel (·.dropWhile whitespace)
-        (readToken (fun suffix => quoted false suffix.length suffix) generalNumber)
-        _ _ = _
-      simp [lexWithFuel, whitespace, readToken, tokenized]
-    · change lexWithFuel id
-        (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber)
-        _ _ = _
-      simp [lexWithFuel, readToken, tokenized]
+  have endVal := translated.end_val
+  obtain ⟨decoded, names, agreement, _⟩ := translated.body.name_scalars
+  have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
+    (agreement.trans translated.codes_eq)
+  exact ⟨{
+    ending := translated.ending
+    parsed := by
+      cases canonical
+      · exact (parse_general_string_iff ..).mpr ⟨.Canonical, ⟨fits⟩⟩
+      · exact (parse_canonical_string_iff ..).mpr ⟨fits⟩
+    endVal := by omega
+    first := first
+    advance := advance
+    names := same ▸ names
+    tokenized := by
+      cases canonical
+      · change lexWithFuel (·.dropWhile whitespace)
+          (readToken (fun suffix => quoted false suffix.length suffix) generalNumber) _ _ = _
+        simp [lexWithFuel, whitespace, readToken, tokenized]
+      · change lexWithFuel id
+          (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber) _ _ = _
+        simp [lexWithFuel, readToken, tokenized]
+  }⟩
 
 end JsonProtoSpec

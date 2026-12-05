@@ -9,7 +9,13 @@ import all JsonProofs.Lemmas.InterfaceLexical
 namespace JsonProtoSpec
 set_option exponentiation.threshold 1200
 
-private def limits : Limits := ⟨64, 2, 1, 4, 3⟩
+private def limits : Limits := {
+  inputBytesMax := 64
+  depthMax := 2
+  objectMembersMax := 1
+  stringBytesMax := 4
+  valueNodesMax := 3
+}
 
 private def payload := "{\"a\":[true]}"
 
@@ -19,17 +25,23 @@ private def tokens : List Token :=
   [.leftBrace, .string ['a'], .colon, .leftBracket, .boolean true, .rightBracket, .rightBrace]
 
 example : Canonical limits payload.toByteArray tree := by
-  refine ⟨by decide +kernel, payload, tokens, by decide +kernel, by rfl, ?_, 3, ?_, ?_⟩
-  · exact ⟨_, ReadsOf.object (.firstMember (.array (.firstItem .boolean .closeItems)) .closeMembers)⟩
-  · decide
-  · apply Fits.object (by decide) (by decide) (by simp)
+  refine {
+    size_le := by decide +kernel
+    decoded := ⟨payload, tokens, {
+      utf8 := by decide +kernel
+      lexed := by rfl
+      document := ⟨_, ReadsOf.object (.firstMember (.array (.firstItem .boolean .closeItems)) .closeMembers)⟩
+    }⟩
+    within := ⟨3, by decide, ?_⟩
+  }
+  apply Fits.object (by decide) (by decide) (by simp)
       (fun _ => by simp)
-    apply FitsMembers.cons (count := 2) (rest := 0)
-    · constructor
-      · decide +kernel
-      · simp [interoperableScalar, Rfc.InteroperableScalar]
-    · exact .array (by decide) (.cons .boolean .nil)
-    · exact .nil
+  apply FitsMembers.cons (count := 2) (rest := 0)
+  · constructor
+    · decide +kernel
+    · simp [interoperableScalar, Rfc.InteroperableScalar]
+  · exact .array (by decide) (.cons .boolean .nil)
+  · exact .nil
 
 example : generalTokens " \r\n -0.000E+01 ".toList = some [.number .zero] := by rfl
 example : canonicalTokens "-0".toList = none := by rfl

@@ -19,6 +19,14 @@ private theorem nonzero_last_offset (base : Nat) (digits : List U8)
   conv_lhs => rw [← List.dropLast_concat_getLast present, nonzero_positions_append]
   simp [nonzeroPositions, last, Nat.add_sub_assoc (List.length_pos_iff.mpr present)]
 
+structure CanonicalMantissaReady (source : Slice U8) (start : Usize) (fraction : List U8)
+    (mantissa : lex.Mantissa) : Prop where
+  scanned : MantissaScanResult source start (.Ok mantissa)
+  first_eq : mantissa.first = start
+  point_eq : mantissa.point.val = start.val + 1
+  last_eq : mantissa.last.val + 1 = mantissa.end.val
+  end_eq : mantissa.end.val = start.val + 1 + (if fraction.isEmpty then 0 else fraction.length + 1)
+
 /-- A nonzero canonical mantissa consumes one integer digit and the
 optional fraction. The translated scanner records exactly their positions. -/
 theorem scan_canonical_mantissa_ready (source : Slice U8) (start : Usize)
@@ -30,10 +38,7 @@ theorem scan_canonical_mantissa_ready (source : Slice U8) (start : Usize)
     (stopped : ∀ byte, tail.head? = some byte → decimalOctet byte = false)
     (notPoint : tail.head? ≠ some 46#u8) :
     WP.spec (lex.scan_mantissa source start) (fun result =>
-      ∃ mantissa, result = .Ok mantissa ∧ MantissaScanResult source start result ∧
-        mantissa.first = start ∧ mantissa.point.val = start.val + 1 ∧
-        mantissa.last.val + 1 = mantissa.end.val ∧
-        mantissa.end.val = start.val + 1 + (if fraction.isEmpty then 0 else fraction.length + 1)) := by
+      ∃ mantissa, result = .Ok mantissa ∧ CanonicalMantissaReady source start fraction mantissa) := by
   have head := source_drop_head suffix
   have afterHead : source.val.drop (start.val + 1) = (if fraction.isEmpty then [] else 46#u8 :: fraction) ++ tail := by
     simpa only [List.drop_drop, List.drop_one, List.tail_cons] using congrArg (List.drop 1) suffix
@@ -76,11 +81,14 @@ theorem scan_canonical_mantissa_ready (source : Slice U8) (start : Usize)
     simp at rejection
   | Ok mantissa =>
     have scanned := checked
-    obtain ⟨parsed, _, parsedRead, point, ending, _, positions⟩ := checked
-    have parsedEq : parsed = fraction := by
+    have parsedRead := checked.fractionRead
+    have point := checked.pointEq
+    have ending := checked.endEq
+    have positions := checked.offsets
+    have parsedEq : scannedFraction source start = fraction := by
       rw [whole, show [digit].length = 1 from rfl, fractionScan] at parsedRead
       exact (Option.some.inj parsedRead).symm
-    subst parsed
+    rw [parsedEq] at ending positions
     rw [whole] at point ending positions
     change mantissa.point.val = start.val + 1 at point
     change mantissa.end.val = start.val + 1 + (if fraction.isEmpty then 0 else fraction.length + 1) at ending
@@ -90,7 +98,13 @@ theorem scan_canonical_mantissa_ready (source : Slice U8) (start : Usize)
       at positions
     simp only [nonzeroPositions, nonzero, ↓reduceIte, List.singleton_append, List.head?_cons,
       Option.getD_some, List.getLast?_cons] at positions
-    refine ⟨mantissa, rfl, scanned, UScalar.eq_of_val_eq positions.1, point, ?_, ending⟩
+    refine ⟨mantissa, rfl, {
+      scanned := scanned
+      first_eq := UScalar.eq_of_val_eq positions.1
+      point_eq := point
+      last_eq := ?_
+      end_eq := ending
+    }⟩
     have last := positions.2
     cases fraction with
     | nil =>

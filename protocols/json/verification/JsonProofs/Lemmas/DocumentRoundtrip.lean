@@ -28,9 +28,23 @@ theorem rendered_document_accepts {capacity : Usize} {input : Slice U8} {limits 
   obtain ⟨tokens, lexed, grammar⟩ := canonical_render_document fits decimals
   have source : sourceSuffix wire 0#usize = wireBytes (renderValue value) := by
     simpa [sourceSuffix, wireBytes] using bytes
-  refine ⟨?_, String.ofList (renderValue value), tokens, source_utf8 source, ?_, grammar, count, within, fits⟩
-  · simpa [inputByteArray, sourceSuffix, profileLimits, Slice.length] using fitsWire
-  · simpa only [String.toList_ofList, ite_true] using lexed
+  exact {
+    size_le := by simpa [inputByteArray, sourceSuffix, profileLimits, Slice.length] using fitsWire
+    decoded := ⟨String.ofList (renderValue value), tokens, {
+      utf8 := source_utf8 source
+      lexed := by simpa only [String.toList_ofList, ite_true] using lexed
+      document := grammar
+    }⟩
+    within := ⟨count, within, fits⟩
+  }
+
+structure DocumentRoundtripResult {capacity : Usize} (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) (output : Slice U8) (payload : List U8)
+    (value : Value) (written : Usize) (result : Slice U8)
+    (recovered : fictionet_proto_json.Document capacity) : Prop where
+  emitted : DocumentEmission document output payload written result
+  decoded : decode_canonical capacity (documentEncodedPrefix result written) limits = ok (.Ok recovered)
+  meaning : IndexedValue (documentEncodedPrefix result written) recovered.index 0#usize value
 
 /-- The public encoder writes the same recursively indexed value in a
 canonical spelling. Canonical decoding of the returned prefix recovers that
@@ -43,21 +57,16 @@ theorem encode_decode_roundtrip {capacity : Usize} {input : Slice U8} {limits : 
       payload.map (fun byte => UInt8.ofNat byte.val) = (renderValue value).flatMap String.utf8EncodeChar ∧
       ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val → payload.length ≤ output.length →
         ∃ (written : Usize) (result : Slice U8) (recovered : fictionet_proto_json.Document capacity),
-          document.encode output = ok (.Ok written, result) ∧ written.val = payload.length ∧
-          result.length = output.length ∧
-          (∀ offset, result.val[offset]? =
-            if offset < payload.length then payload[offset]? else output.val[offset]?) ∧
-          decode_canonical capacity (documentEncodedPrefix result written) limits = ok (.Ok recovered) ∧
-          IndexedValue (documentEncodedPrefix result written) recovered.index 0#usize value := by
+          DocumentRoundtripResult limits document output payload value written result recovered := by
   obtain ⟨payload, rendered, emitted⟩ := encode_indexed_value decoded indexed
   refine ⟨payload, rendered, ?_⟩
   intro output limit room
-  obtain ⟨written, result, encoded, size, sameBufferSize, bytes⟩ := emitted output limit room
-  have source := emitted_prefix written result payload size bytes
+  obtain ⟨written, result, em⟩ := emitted output limit room
+  have source := emitted_prefix written result payload em.size_eq em.bytes
   have fitsWire : (documentEncodedPrefix result written).length ≤ limits.input_bytes_max.val := by
     simpa [Slice.length, source] using limit
   obtain ⟨recovered, returned, meaning⟩ := canonical_decode_complete
     (rendered_document_accepts decoded indexed fitsWire (by simpa [source] using rendered))
-  exact ⟨written, result, recovered, encoded, size, sameBufferSize, bytes, returned, meaning⟩
+  exact ⟨written, result, recovered, { emitted := em, decoded := returned, meaning := meaning }⟩
 
 end JsonProtoSpec.Runtime

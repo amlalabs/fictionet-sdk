@@ -150,8 +150,8 @@ private theorem codeUnit_bound (parsed : codeUnit chars = some (unit, tail)) :
     omega
   · contradiction
 
-private theorem codeUnit_suffix (parsed : codeUnit chars = some (unit, tail)) :
-    ∃ a b c d, chars = a :: b :: c :: d :: tail := by
+private theorem codeUnit_length (parsed : codeUnit chars = some (unit, tail)) :
+    tail.length + 4 = chars.length := by
   unfold codeUnit at parsed
   split at parsed
   · rename_i a b c d rest
@@ -159,7 +159,7 @@ private theorem codeUnit_suffix (parsed : codeUnit chars = some (unit, tail)) :
       cases hc : generalHex c <;> cases hd : generalHex d <;>
       simp [ha, hb, hc, hd] at parsed
     obtain ⟨_, rfl⟩ := parsed
-    exact ⟨_, _, _, _, rfl⟩
+    simp
   · contradiction
 
 private theorem quoted_general_refines
@@ -189,7 +189,7 @@ private theorem quoted_general_refines
         | none => simp [first] at parsed
         | some pair =>
           obtain ⟨unit, tail⟩ := pair
-          obtain ⟨a, b, c, d, rfl⟩ := codeUnit_suffix first
+          have firstLen := codeUnit_length first
           have unitBound := codeUnit_bound first
           by_cases basic : unit < 0xd800 ∨ unit ≥ 0xe000
           · try simp [first, basic] at parsed
@@ -198,7 +198,7 @@ private theorem quoted_general_refines
             | some result =>
               obtain ⟨suffix, remainder⟩ := result
               obtain ⟨atoms, wire, interpreted⟩ :=
-                ih (rfcFuel := rfcFuel) (by simp at fuelEnough; omega) decoded
+                ih (rfcFuel := rfcFuel) (by simp only [List.length_cons] at fuelEnough; omega) decoded
               simp [decoded] at parsed
               obtain ⟨rfl, rfl⟩ := parsed
               have rfcBasic : (decide (unit < 0xd800) ||
@@ -217,20 +217,23 @@ private theorem quoted_general_refines
                 | none => simp [low] at parsed
                 | some pair =>
                   obtain ⟨lowUnit, suffixInput⟩ := pair
-                  obtain ⟨_, _, _, _, rfl⟩ := codeUnit_suffix low
+                  have lowLen := codeUnit_length low
                   simp only [low, Option.bind_some] at parsed
                   split at parsed
                   · contradiction
                   · rename_i lowRange
                     cases rfcFuel with
-                    | zero => simp at fuelEnough
+                    | zero =>
+                      simp only [List.length_cons] at fuelEnough firstLen
+                      omega
                     | succ rfcFuel =>
                       cases decoded : quoted false fuel suffixInput with
                       | none => simp [decoded] at parsed
                       | some result =>
                         obtain ⟨suffix, remainder⟩ := result
                         obtain ⟨atoms, wire, interpreted⟩ :=
-                          ih (rfcFuel := rfcFuel) (by simp at fuelEnough; omega) decoded
+                          ih (rfcFuel := rfcFuel)
+                            (by simp only [List.length_cons] at fuelEnough firstLen; omega) decoded
                         simp [decoded] at parsed
                         obtain ⟨rfl, rfl⟩ := parsed
                         have rfcBasic : (decide (unit < 0xd800) ||

@@ -9,61 +9,6 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-/-- Count calls to the translated byte reader, including the final lookahead
-or the first whitespace byte that causes canonical refusal. -/
-inductive SkipByteReads (input : Slice U8) (mode : Spelling) :
-    Usize → core.result.Result Usize fictionet_proto_json.Error → Nat → Prop where
-  | stop (read : parse.byte input position = ok byte) (nonspace : jsonWhitespace byte = false) :
-      SkipByteReads input mode position (.Ok position) 1
-  | refuse (read : parse.byte input position = ok byte) (space : jsonWhitespace byte = true)
-      (canonical : mode = .Canonical) :
-      SkipByteReads input mode position (.Err .NonCanonical) 1
-  | advance (read : parse.byte input position = ok byte) (space : jsonWhitespace byte = true)
-      (alternate : mode = .Alternate) (added : position + 1#usize = ok next)
-      (tail : SkipByteReads input mode next result count) :
-      SkipByteReads input mode position result (count + 1)
-
-theorem skip_byte_reads {input : Slice U8} {position : Usize} {mode : Spelling}
-    {result : core.result.Result Usize fictionet_proto_json.Error}
-    (returned : parse.skip input position mode = ok result) :
-    ∃ count, SkipByteReads input mode position result count ∧ count ≤ input.length - position.val + 1 := by
-  induction rank : input.length - position.val using Nat.strong_induction_on generalizing position with
-  | h remaining ih =>
-    change parse.skip_loop input mode position = ok result at returned
-    rw [parse.skip_loop.eq_def] at returned
-    obtain ⟨byte, read, checked⟩ := (bind_returns _ _ _).mp returned
-    obtain ⟨classified, classifier, checked⟩ := (bind_returns _ _ _).mp checked
-    have matched : classified = jsonWhitespace byte := by
-      split at classifier <;> simp_all [jsonWhitespace]
-    subst classified
-    cases space : jsonWhitespace byte with
-    | false =>
-      simp only [space, Bool.false_eq_true, ↓reduceIte] at checked
-      cases ok_injective checked
-      exact ⟨1, .stop read space, by omega⟩
-    | true =>
-      simp only [space, ↓reduceIte] at checked
-      cases mode with
-      | Canonical =>
-        simp only [bind_ok, ↓reduceIte] at checked
-        cases ok_injective checked
-        exact ⟨1, .refuse read space rfl, by omega⟩
-      | Alternate =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at checked
-        obtain ⟨next, added, tail⟩ := (bind_returns _ _ _).mp checked
-        have byteSpec := parser_byte_spec input position
-        rw [read, WP.spec_ok] at byteSpec
-        have inside : position.val < input.length := by
-          by_contra! outside
-          rw [List.getElem?_eq_none outside] at byteSpec
-          have zero : byte = 0#u8 := byteSpec
-          rw [zero] at space
-          cases space
-        have advance := advance_value added
-        have decreases : input.length - next.val < remaining := by omega
-        obtain ⟨count, traced, bound⟩ := ih _ decreases (position := next) tail rfl
-        exact ⟨count + 1, .advance read space rfl added traced, by omega⟩
-
 /-- At the start of each outer step the scanner skips whitespace and, unless
 that already refused, reads one dispatch byte. A sentinel call is also charged. -/
 inductive StepDispatchReads (input : Slice U8) (mode : Spelling)
@@ -83,27 +28,32 @@ theorem step_dispatch_reads {capacity : Usize} {input : Slice U8}
     (attempt : parse.Index.step index input cursor limits mode = ok (result, next)) :
     ∃ count, StepDispatchReads input mode cursor result count ∧
       count ≤ input.length - cursor.position.val + 2 := by
-  unfold parse.Index.step at attempt
-  obtain ⟨skipped, skipRead, attempt⟩ := (bind_returns _ _ _).mp attempt
-  obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipRead
-  cases skipped with
-  | Err error =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from] at attempt
-    obtain ⟨reason, traced, returned⟩ := (bind_returns _ _ _).mp attempt
-    obtain ⟨value, valueRead, converted⟩ := (bind_returns _ _ _).mp traced
-    have valueEq : error = value := ok_injective valueRead
-    subst value
-    have same : .Err error = result :=
-      (ok_injective converted).trans (congrArg Prod.fst (ok_injective returned))
-    exact ⟨count, same ▸ .refused skipRead reads, by omega⟩
-  | Ok position =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at attempt
-    obtain ⟨_, _, attempt⟩ := (bind_returns _ _ _).mp attempt
-    obtain ⟨_, _, attempt⟩ := (bind_returns _ _ _).mp attempt
-    obtain ⟨_, byteRead, _⟩ := (bind_returns _ _ _).mp attempt
-    exact ⟨count + 1, .dispatch skipRead reads byteRead, by omega⟩
+  cases result with
+  | Ok following =>
+    cases step_ok_of_eval attempt with
+    | close _ _ _ skipped _ byteRead _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
+    | child _ _ _ skipped _ byteRead _ _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
+    | comma _ _ _ skipped _ byteRead _ _ _ _ _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
+  | Err err =>
+    cases step_err_of_eval attempt with
+    | skip_err skipped _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count, .refused skipped reads, by omega⟩
+    | close_err _ _ _ skipped _ byteRead _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
+    | child_err _ _ _ skipped _ byteRead _ _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
+    | comma_err _ _ _ skipped _ byteRead _ _ _ _ _ =>
+      obtain ⟨count, reads, bounded⟩ := skip_byte_reads skipped
+      exact ⟨count + 1, .dispatch skipped reads byteRead, by omega⟩
 
 private theorem SkipByteReads.count_eq {input : Slice U8} {mode : Spelling}
     {start : Usize} {result : core.result.Result Usize fictionet_proto_json.Error} {count : Nat}
@@ -133,44 +83,20 @@ private theorem successful_dispatch_reaches {capacity : Usize} {index next : par
     (stepped : parse.Index.step index input cursor limits spelling = ok (.Ok following, next)) :
     ∃ position, parse.skip input cursor.position spelling = ok (.Ok position) ∧
       position.val < following.position.val := by
-  unfold parse.Index.step at stepped
-  obtain ⟨skipped, spaces, rest⟩ := (bind_returns _ _ _).mp stepped
-  cases skipped with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-  | Ok position =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
+  cases step_ok_of_eval stepped with
+  | close position parent token spaces _ byteRead isClose closed =>
+    have nonzero : closeDelimiter parent.kind ≠ 0#u8 := by cases parent.kind <;> decide
+    have _ := byte_in_bounds byteRead (isClose ▸ nonzero)
+    have advance := (close_progress closed).2
+    exact ⟨position, spaces, by omega⟩
+  | child position _ _ spaces _ _ _ _ added =>
     have ⟨_, positionBound⟩ := skip_progress within spaces
-    obtain ⟨parent, _, rest⟩ := (bind_returns _ _ _).mp rest
-    obtain ⟨delimiter, dispatched, rest⟩ := (bind_returns _ _ _).mp rest
-    obtain ⟨token, read, rest⟩ := (bind_returns _ _ _).mp rest
-    split at rest
-    · rename_i closes
-      have nonzero : delimiter ≠ 0#u8 := by
-        cases kind : parent.kind <;> simp only [kind] at dispatched <;>
-          rw [← ok_injective dispatched] <;> decide
-      have tokenNonzero : token ≠ 0#u8 := by rw [closes]; exact nonzero
-      have positionInside := byte_in_bounds read tokenNonzero
-      have advance := (close_progress rest).2
-      exact ⟨position, spaces, by omega⟩
-    · cases phase : cursor.phase <;> rw [phase] at rest
-      · have ⟨advance, _⟩ := child_position_progress positionBound rest
-        exact ⟨position, spaces, advance⟩
-      · have ⟨advance, _⟩ := child_position_progress positionBound rest
-        exact ⟨position, spaces, advance⟩
-      · dsimp only at rest
-        by_cases comma : token = 44#u8
-        · subst token
-          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at rest
-          obtain ⟨ending, added, returned⟩ := (bind_returns _ _ _).mp rest
-          have same := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective returned))
-          have ends : following.position = ending := (congrArg parse.Cursor.position same).symm
-          have advance := advance_value added
-          have commaInside := byte_in_bounds read (by decide)
-          exact ⟨position, spaces, by rw [ends, advance]; omega⟩
-        · rw [ite_eq_left (bne_iff_ne.mpr comma)] at rest
-          simp at rest
+    have ⟨advance, _⟩ := child_position_progress positionBound added
+    exact ⟨position, spaces, advance⟩
+  | comma position nextPos _ spaces _ byteRead _ _ _ advVal followingEq _ =>
+    have _ := byte_in_bounds byteRead (by decide)
+    have ends : following.position = nextPos := by rw [followingEq]
+    exact ⟨position, spaces, by rw [ends, advVal]; omega⟩
 
 /-- Sum the whitespace and dispatch calls of successful outer steps. -/
 inductive ParserDispatchReads {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
@@ -221,6 +147,19 @@ inductive TerminalDispatchReads {capacity : Usize} (input : Slice U8)
       (reads : StepDispatchReads input mode cursor (.Err error) count) :
       TerminalDispatchReads input limits mode index cursor (.Err error) count
 
+/-- Outer-loop whitespace and dispatch read budget for a `DecodeLoopTrace`. -/
+structure DecodeLoopDispatchReads {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (mode : Spelling) (index : parse.Index capacity)
+    (cursor : parse.Cursor)
+    (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error) where
+  ending : parse.Index capacity
+  last : parse.Cursor
+  continued : Nat
+  terminal : Nat
+  reads : ParserDispatchReads input limits mode index cursor continued ending last
+  final : TerminalDispatchReads input limits mode ending last outcome terminal
+  bound : continued + terminal ≤ 2 * (input.length - cursor.position.val) + 2
+
 /-- The translated loop's outer whitespace and dispatch reads have a
 finite budget for either success or refusal. This includes the final
 finish or failed step and excludes calls inside child processing. -/
@@ -228,29 +167,76 @@ theorem decode_loop_dispatch_reads_bound {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {index : parse.Index capacity}
     {cursor : parse.Cursor} {outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error}
     (within : cursor.position.val ≤ input.length)
-    (returned : parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-      limits.string_bytes_max mode index cursor = ok outcome) :
-    ∃ ending last continued terminal,
-      ParserDispatchReads input limits mode index cursor continued ending last ∧
-      TerminalDispatchReads input limits mode ending last outcome terminal ∧
-      continued + terminal ≤ 2 * (input.length - cursor.position.val) + 2 := by
-  obtain ⟨_, ending, last, run, stops⟩ :=
-    decode_loop_trace input limits mode index cursor outcome within returned
-  obtain ⟨continued, reads, readsBound⟩ := run.dispatch_reads within
-  obtain ⟨moves, lastBound⟩ := run.bounded within
-  have terminalTrace : ∃ terminal, TerminalDispatchReads input limits mode ending last outcome terminal ∧
-      terminal ≤ input.length - last.position.val + 2 := by
-    rcases stops with ⟨closed, finished⟩ | ⟨opened, error, refused, attempt, same⟩
-    · have unfolded := finished
-      unfold parse.finish at unfolded
-      obtain ⟨skipped, skipRead, _⟩ := (bind_returns _ _ _).mp unfolded
-      obtain ⟨count, traced, bounded⟩ := skip_byte_reads skipRead
-      exact ⟨count, .finish closed finished skipRead traced, by omega⟩
-    · cases same
+    (returned : DecodeLoopTrace input limits mode index cursor outcome) :
+    Nonempty (DecodeLoopDispatchReads input limits mode index cursor outcome) := by
+  obtain ⟨tr⟩ := decode_loop_trace input limits mode index cursor outcome returned
+  obtain ⟨continued, reads, readsBound⟩ := tr.steps.dispatch_reads within
+  obtain ⟨moves, lastBound⟩ := tr.steps.bounded within
+  have terminalTrace : ∃ terminal, TerminalDispatchReads input limits mode tr.ending tr.finalCursor outcome terminal ∧
+      terminal ≤ input.length - tr.finalCursor.position.val + 2 := by
+    cases tr.stop with
+    | finished closed finished =>
+      cases outcome with
+      | Ok final =>
+        have skipRead := ((finish_ok_iff input tr.ending final tr.finalCursor.position mode).mp finished).2
+        obtain ⟨count, traced, bounded⟩ := skip_byte_reads skipRead
+        exact ⟨count, .finish closed finished skipRead traced, by omega⟩
+      | Err err =>
+        cases finish_err_cases finished with
+        | skipErr skipErr =>
+          obtain ⟨count, traced, bounded⟩ := skip_byte_reads skipErr
+          exact ⟨count, .finish closed finished skipErr traced, by omega⟩
+        | trailing stop _ skipOk _ =>
+          obtain ⟨count, traced, bounded⟩ := skip_byte_reads skipOk
+          exact ⟨count, .finish closed finished skipOk traced, by omega⟩
+    | refused opened error refused attempt same =>
+      cases same
       obtain ⟨count, traced, bounded⟩ := step_dispatch_reads attempt
       exact ⟨count, .refuse opened attempt traced, bounded⟩
   obtain ⟨terminal, traced, bounded⟩ := terminalTrace
-  exact ⟨ending, last, continued, terminal, reads, traced, by omega⟩
+  exact ⟨{
+    ending := tr.ending
+    last := tr.finalCursor
+    continued := continued
+    terminal := terminal
+    reads := reads
+    final := traced
+    bound := by omega
+  }⟩
+
+/-- Full dispatch-read budget for `parse.decode`, covering input-limit refusal,
+initialization refusals, and outer-loop executions. -/
+inductive DecodeDispatchReads {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (mode : Spelling)
+    (outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error) : Prop where
+  | input_limit (exceeded : Slice.len input > limits.input_bytes_max)
+  | skip_err (initial : Nat) (error : fictionet_proto_json.Error)
+      (skip : parse.skip input 0#usize mode = ok (.Err error))
+      (reads : SkipByteReads input mode 0#usize (.Err error) initial)
+      (bound : initial ≤ 2 * input.length + 2)
+  | value_err (start : Usize) (initial : Nat) (error : fictionet_proto_json.Error)
+      (skip : parse.skip input 0#usize mode = ok (.Ok start))
+      (reads : SkipByteReads input mode 0#usize (.Ok start) initial)
+      (valErr : parse.value input start 0#usize limits mode = ok (.Err error))
+      (bound : initial ≤ 2 * input.length + 2)
+  | push_err (start : Usize) (root : Node) (initial : Nat) (error : fictionet_proto_json.Error)
+      (refused : parse.Index capacity)
+      (skip : parse.skip input 0#usize mode = ok (.Ok start))
+      (reads : SkipByteReads input mode 0#usize (.Ok start) initial)
+      (parsed : parse.value input start 0#usize limits mode = ok (.Ok root))
+      (pushErr : parse.Index.push (emptyIndex capacity) root = ok (.Err error, refused))
+      (bound : initial ≤ 2 * input.length + 2)
+  | loop (start : Usize) (root : Node) (slot : Usize) (first : parse.Index capacity)
+      (cursor : parse.Cursor) (ending : parse.Index capacity) (last : parse.Cursor)
+      (initial continued terminal : Nat)
+      (skip : parse.skip input 0#usize mode = ok (.Ok start))
+      (reads : SkipByteReads input mode 0#usize (.Ok start) initial)
+      (parsed : parse.value input start 0#usize limits mode = ok (.Ok root))
+      (pushed : parse.Index.push (emptyIndex capacity) root = ok (.Ok slot, first))
+      (entered : parse.enter 0#usize root 0#usize = ok cursor)
+      (run : ParserDispatchReads input limits mode first cursor continued ending last)
+      (final : TerminalDispatchReads input limits mode ending last outcome terminal)
+      (bound : initial + continued + terminal ≤ 2 * input.length + 2)
 
 /-- Include the initial whitespace scan in the budget. The input limit
 bypasses it, and a refusal during initialization has no outer-loop reads. -/
@@ -258,59 +244,51 @@ theorem decode_dispatch_reads_bound {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {outcome : core.result.Result (parse.Index capacity) fictionet_proto_json.Error}
     (decoded : parse.decode capacity input limits mode = ok outcome) :
-    (Slice.len input > limits.input_bytes_max) ∨
-      (∃ skipped initial, parse.skip input 0#usize mode = ok skipped ∧
-        SkipByteReads input mode 0#usize skipped initial ∧
-        ((∃ error, skipped = .Err error) ∨
-          (∃ start error, skipped = .Ok start ∧ parse.value input start 0#usize limits mode = ok (.Err error)) ∨
-          (∃ start root error refused, skipped = .Ok start ∧
-            parse.value input start 0#usize limits mode = ok (.Ok root) ∧
-            parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root =
-              ok (.Err error, refused))) ∧ initial ≤ 2 * input.length + 2) ∨
-      ∃ start root slot first cursor ending last initial continued terminal,
-        parse.skip input 0#usize mode = ok (.Ok start) ∧ SkipByteReads input mode 0#usize (.Ok start) initial ∧
-        parse.value input start 0#usize limits mode = ok (.Ok root) ∧
-        parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root = ok (.Ok slot, first) ∧
-        parse.enter 0#usize root 0#usize = ok cursor ∧
-        ParserDispatchReads input limits mode first cursor continued ending last ∧
-        TerminalDispatchReads input limits mode ending last outcome terminal ∧
-        initial + continued + terminal ≤ 2 * input.length + 2 := by
-  unfold parse.decode at decoded
-  dsimp only at decoded
-  split at decoded
-  · rename_i exceeded
-    exact .inl exceeded
-  · obtain ⟨skipped, skipRead, decoded⟩ := (bind_returns _ _ _).mp decoded
-    obtain ⟨initial, initialReads, initialBound⟩ := skip_byte_reads skipRead
-    cases skipped with
-    | Err error => exact .inr (.inl ⟨_, initial, skipRead, initialReads, .inl ⟨error, rfl⟩, by omega⟩)
-    | Ok start =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
-      obtain ⟨parsed, parsedRead, decoded⟩ := (bind_returns _ _ _).mp decoded
-      cases parsed with
-      | Err error =>
-        exact .inr (.inl ⟨_, initial, skipRead, initialReads, .inr (.inl ⟨start, error, rfl, parsedRead⟩), by omega⟩)
-      | Ok root =>
-        simp only [bind_ok] at decoded
-        obtain ⟨⟨reserved, first⟩, pushed, decoded⟩ := (bind_returns _ _ _).mp decoded
-        dsimp only [uncurry] at decoded
-        cases reserved with
-        | Err error =>
-          exact .inr (.inl ⟨_, initial, skipRead, initialReads,
-            .inr (.inr ⟨start, root, error, first, rfl, parsedRead, pushed⟩), by omega⟩)
-        | Ok slot =>
-          simp only [bind_ok] at decoded
-          obtain ⟨cursor, entered, returned⟩ := (bind_returns _ _ _).mp decoded
-          have ⟨_, progresses, bound⟩ := value_progress parsedRead
-          have same := enter_position entered
-          have within : cursor.position.val ≤ input.length := by rw [same]; exact bound
-          obtain ⟨ending, last, continued, terminal, run, final, bounded⟩ :=
-            decode_loop_dispatch_reads_bound within returned
-          have initialExact := initialReads.success_count
-          have positionEq := congrArg (fun position : Usize => position.val) same
-          change 0 + initial = start.val + 1 at initialExact
-          refine .inr (.inr ⟨start, root, slot, first, cursor, ending, last, initial, continued, terminal,
-            skipRead, initialReads, parsedRead, pushed, entered, run, final, ?_⟩)
-          omega
+    DecodeDispatchReads input limits mode outcome := by
+  cases outcome with
+  | Ok final =>
+    obtain ⟨rt⟩ := decode_ok_of_eval decoded
+    obtain ⟨initial, initialReads, _⟩ := skip_byte_reads rt.skipped
+    have ⟨_, progresses, bound⟩ := value_progress rt.parsed
+    have same := enter_position rt.entered
+    have within : rt.cursor.position.val ≤ input.length := by rw [same]; exact bound
+    obtain ⟨res⟩ := decode_loop_dispatch_reads_bound within rt.trace
+    have initialExact := initialReads.success_count
+    have positionEq := congrArg (fun position : Usize => position.val) same
+    change 0 + initial = rt.start.val + 1 at initialExact
+    have := res.bound
+    exact .loop rt.start rt.root rt.slot rt.index rt.cursor res.ending res.last
+      initial res.continued res.terminal rt.skipped initialReads rt.parsed rt.pushed rt.entered
+      res.reads res.final (by omega)
+  | Err err =>
+    cases decode_err_of_eval decoded with
+    | input_limit tooLarge _ =>
+      have exceeded : Slice.len input > limits.input_bytes_max := by
+        change limits.input_bytes_max < Slice.len input
+        rw [UScalar.lt_equiv, Slice.len_val]
+        exact tooLarge
+      exact .input_limit exceeded
+    | skip_err _ skipErr =>
+      obtain ⟨initial, initialReads, initialBound⟩ := skip_byte_reads skipErr
+      exact .skip_err initial err skipErr initialReads (by omega)
+    | value_err _ start skipOk valErr =>
+      obtain ⟨initial, initialReads, initialBound⟩ := skip_byte_reads skipOk
+      exact .value_err start initial err skipOk initialReads valErr (by omega)
+    | push_err _ start root refused skipOk parsed pushErr =>
+      obtain ⟨initial, initialReads, initialBound⟩ := skip_byte_reads skipOk
+      exact .push_err start root initial err refused skipOk initialReads parsed pushErr (by omega)
+    | loop_err _ start slot root first cursor skipOk parsed pushed entered loopTrace =>
+      obtain ⟨initial, initialReads, _⟩ := skip_byte_reads skipOk
+      have ⟨_, progresses, bound⟩ := value_progress parsed
+      have same := enter_position entered
+      have within : cursor.position.val ≤ input.length := by rw [same]; exact bound
+      obtain ⟨res⟩ := decode_loop_dispatch_reads_bound within loopTrace
+      have initialExact := initialReads.success_count
+      have positionEq := congrArg (fun position : Usize => position.val) same
+      change 0 + initial = start.val + 1 at initialExact
+      have := res.bound
+      exact .loop start root slot first cursor res.ending res.last
+        initial res.continued res.terminal skipOk initialReads parsed pushed entered
+        res.reads res.final (by omega)
 
 end JsonProtoSpec.Runtime

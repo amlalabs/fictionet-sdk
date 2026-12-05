@@ -19,7 +19,7 @@ private theorem skip_canonical_nonspace (input : Slice U8) (position : Usize)
   obtain ⟨outcome, skipped, evidence⟩ := ok_value (skip_spec input position .Canonical)
   cases outcome with
   | Err _ => exact (nonspace evidence.2.2).elim
-  | Ok ending => exact evidence.2.2.2.2 rfl ▸ skipped
+  | Ok ending => exact evidence.canonical_eq rfl ▸ skipped
 
 private theorem skip_canonical_eof (input : Slice U8) :
     parse.skip input (Slice.len input) .Canonical = ok (.Ok (Slice.len input)) := by
@@ -44,11 +44,10 @@ private theorem canonical_number_head (input : Slice U8) (lexeme : List Char)
   by_cases zero : lexeme = ['0']
   · rw [wire, zero]
     exact ⟨48#u8, rfl, .inr (by decide)⟩
-  · obtain ⟨negative, first, digits, text, adjusted, shape, low, upper, _⟩ :=
-      canonical_nonzero_source read zero
-    rw [wire, shape]
-    cases negative
-    · exact ⟨Runtime.octet first.toNat, rfl, .inr (decimal_octet_bounds ⟨low, upper⟩)⟩
+  · obtain ⟨src⟩ := canonical_nonzero_source read zero
+    rw [wire, src.shape]
+    cases src.negative
+    · exact ⟨Runtime.octet src.first.toNat, rfl, .inr (decimal_octet_bounds ⟨src.first_lo, src.first_hi⟩)⟩
     · exact ⟨45#u8, rfl, .inl rfl⟩
 
 private theorem numeric_byte_nonspace (byte : U8) (numeric : byte = 45#u8 ∨ 48 ≤ byte.val ∧ byte.val ≤ 57) :
@@ -59,27 +58,30 @@ private theorem numeric_byte_nonspace (byte : U8) (numeric : byte = 45#u8 ∨ 48
     split
     all_goals first | rfl | exact False.elim ((by decide : ¬ _) bounded)
 
+private theorem byteValueKind_numeric {byte : U8}
+    (numeric : byte = 45#u8 ∨ 48 ≤ byte.val ∧ byte.val ≤ 57) :
+    byteValueKind byte = some .Number := by
+  rcases numeric with rfl | bounds
+  · rfl
+  · unfold byteValueKind
+    split
+    all_goals first
+      | exact False.elim ((by decide : ¬ _) bounds)
+      | simp [UScalar.le_equiv, bounds.1, bounds.2]
+
 private theorem parse_canonical_number_node {input : Slice U8} {start depth : Usize}
     {limits : fictionet_proto_json.Limits} {number : lex.Number} {byte : U8}
     (first : input.val[start.val]? = some byte)
     (numeric : byte = 45#u8 ∨ 48 ≤ byte.val ∧ byte.val ≤ 57)
     (scanned : lex.scan_number input start = ok (.Ok number)) (spelling : number.spelling = .Canonical) :
     parse.value input start depth limits .Canonical = ok (.Ok
-      {Node.EMPTY with kind := .Number, span := ⟨start, number.end⟩}) := by
+      {Node.EMPTY with kind := .Number, span := Span.mk start number.end}) := by
   obtain ⟨actual, led, eq⟩ := ok_value (parser_byte_spec input start)
   have same : actual = byte := by simpa [first] using eq
   rw [same] at led
-  have token : parse.value_end input start .Number depth limits .Canonical = ok (.Ok number.end) := by
-    simp [parse.value_end, scanned, lex.number_spelling, spelling, parse.check_spelling,
-      core.result.Result.Insts.CoreOpsTry.branch]
-  rw [parse.value, parse.value_parts, led, bind_ok]
-  rcases numeric with rfl | bounds
-  · split
-    all_goals first | contradiction | simp [token, core.result.Result.Insts.CoreOpsTry.branch]
-  · split
-    all_goals first
-      | exact False.elim ((by decide : ¬ _) bounds)
-      | simp [UScalar.le_equiv, bounds.1, bounds.2, token, core.result.Result.Insts.CoreOpsTry.branch]
+  have token : parse.value_end input start .Number depth limits .Canonical = ok (.Ok number.end) :=
+    (value_end_number_ok_iff ..).mpr ⟨number, scanned, rfl, fun _ => spelling⟩
+  exact value_eq_of_parts_ok (value_parts_of_end_ok led (byteValueKind_numeric numeric) token)
 
 private theorem significant_digits_unique
     (left : SignificandDigits source point last cursor digits)
@@ -110,26 +112,32 @@ theorem decode_canonical_number_root {capacity : Usize} {input : Slice U8}
   obtain ⟨byte, first, numeric⟩ := canonical_number_head input lexeme wire read
   have checked := scan_canonical_number_ready input 0#usize lexeme [] read
     (by simpa using wire) (by simp) (by simp) (by simp) (by simp)
-  obtain ⟨result, scanned, number, found, canonical, ending, exactValue⟩ := ok_value checked
-  subst result
-  let node : Node := {Node.EMPTY with kind := .Number, span := ⟨0#usize, number.end⟩}
-  have parsed : parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok node) :=
-    parse_canonical_number_node first numeric scanned canonical
-  have position : node.span.end = Slice.len input := by
-    apply UScalar.eq_of_val_eq
-    simp [node, ending, wire, charOctets]
-  have interpreted := scan_general_number_span scanned
-  have meaning : ScalarMeaning input node (.number value) := by
-    refine .number rfl ?_
-    change generalNumber (numberSpanChars input 0 number.end.val) = some value
-    cases magnitude : number.magnitude <;> rw [magnitude] at interpreted exactValue
-    · rwa [exactValue]
-    · obtain ⟨digits, run, read⟩ := interpreted
-      obtain ⟨other, otherRun, same⟩ := exactValue
-      rw [significant_digits_unique run otherRun] at read
-      exact same.symm ▸ read
-  exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token first (numeric_byte_nonspace byte numeric))
-    parsed (position.symm ▸ skip_canonical_eof input) meaning
+  cases scanned : lex.scan_number input 0#usize with
+  | div => simp [scanned] at checked
+  | vis _ _ => simp [scanned] at checked
+  | ret result =>
+    rw [scanned, WP.spec_ok] at checked
+    obtain ⟨number, found, cr⟩ := checked
+    subst result
+    let node : Node := {Node.EMPTY with kind := .Number, span := Span.mk 0#usize number.end}
+    have parsed : parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok node) :=
+      parse_canonical_number_node first numeric scanned cr.canonical
+    have position : node.span.end = Slice.len input := by
+      apply UScalar.eq_of_val_eq
+      simp [node, cr.end_eq, wire, charOctets]
+    have interpreted := scan_general_number_span scanned
+    have exactValue := cr.meaning
+    have meaning : ScalarMeaning input node (.number value) := by
+      refine .number rfl ?_
+      change generalNumber (numberSpanChars input 0 number.end.val) = some value
+      cases magnitude : number.magnitude <;> rw [magnitude] at interpreted exactValue
+      · rwa [exactValue]
+      · obtain ⟨digits, run, read⟩ := interpreted
+        obtain ⟨other, otherRun, same⟩ := exactValue
+        rw [significant_digits_unique run otherRun] at read
+        exact same.symm ▸ read
+    exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token first (numeric_byte_nonspace byte numeric))
+      parsed (position.symm ▸ skip_canonical_eof input) meaning
 
 /-- A canonical quoted string occupying the full input decodes to a single
 scalar row with the characters from the independent string reader. -/
@@ -143,12 +151,11 @@ theorem decode_canonical_string_root {capacity : Usize} {input : Slice U8}
     ∃ document : fictionet_proto_json.Document capacity,
       decode_canonical capacity input limits = ok (.Ok document) ∧
       document.index.len.val = 1 ∧ IndexedValue input document.index 0#usize (.string chars) := by
-  obtain ⟨ending, first, parsed, advance, names, remaining⟩ :=
+  obtain ⟨ending, first, sr⟩ :=
     parse_string_ready (input := input) (start := 0#usize) (limits := limits) (extra := [])
       read valid (by simpa using wire) room
-  have progress := string_progress parsed
-  obtain ⟨_, body, _⟩ := progress.2.2
-  obtain ⟨_, _, _, opening, _, _, _⟩ := body
+  obtain ⟨body⟩ := (parse_canonical_string_iff ..).mp sr.parsed
+  have opening := body.opening
   have quote : input.val[0]? = some 34#u8 := by
     by_cases inside : (0#usize).val < input.length
     · rw [lexerByteInBounds input 0#usize inside] at opening
@@ -160,24 +167,21 @@ theorem decode_canonical_string_root {capacity : Usize} {input : Slice U8}
   obtain ⟨byte, led, found⟩ := ok_value (parser_byte_spec input 0#usize)
   have actual : byte = 34#u8 := by simpa [quote] using found
   rw [actual] at led
-  let node : Node := {Node.EMPTY with kind := .String, span := ⟨0#usize, ending⟩}
+  let node : Node := {Node.EMPTY with kind := .String, span := Span.mk 0#usize ending}
   have value : parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok node) := by
-    have canonical : parse.string input 0#usize limits .Canonical = ok (.Ok ending) := parsed
-    rw [parse.value, parse.value_parts, led, bind_ok]
-    split
-    all_goals first
-      | contradiction
-      | simp [parse.value_end, canonical, node, core.result.Result.Insts.CoreOpsTry.branch]
+    have valEnd : parse.value_end input 0#usize .String 0#usize limits .Canonical = ok (.Ok ending) := by
+      rw [value_end_string_eq]; exact sr.parsed
+    exact value_eq_of_parts_ok (value_parts_of_end_ok led rfl valEnd)
   have position : node.span.end = Slice.len input := by
     apply UScalar.eq_of_val_eq
-    have size := congrArg List.length remaining
+    have size := congrArg List.length sr.remaining
     simp only [List.length_map, List.length_drop, List.flatMap_nil, List.map_nil, List.nil_append,
       List.length_nil] at size
-    have within := progress.2.1
+    have within := (string_progress sr.parsed).2.1
     change ending.val ≤ input.val.length at within
     change ending.val = input.val.length
     omega
   exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token quote (by decide))
-    value (position.symm ▸ skip_canonical_eof input) (.string rfl advance names)
+    value (position.symm ▸ skip_canonical_eof input) (.string rfl sr.advance sr.names)
 
 end JsonProtoSpec.Runtime

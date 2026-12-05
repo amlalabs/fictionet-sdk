@@ -139,11 +139,16 @@ theorem within_object_bounds (within : Within limits canonical (.object members)
     have children := object_members_le_nodes fits
     exact ⟨localBound, by omega⟩
 
-def Accepts (limits : Limits) (canonical : Bool) (wire : ByteArray) (value : Value) : Prop :=
-  wire.size ≤ limits.inputBytesMax ∧
-  ∃ text tokens, String.fromUTF8? wire = some text ∧
-    (if canonical then canonicalTokens else generalTokens) text.toList = some tokens ∧
-    Document tokens value ∧ Within limits canonical value
+structure DecodedWire (canonical : Bool) (wire : ByteArray) (text : String)
+    (tokens : List Token) (value : Value) : Prop where
+  utf8 : String.fromUTF8? wire = some text
+  lexed : (if canonical then canonicalTokens else generalTokens) text.toList = some tokens
+  document : Document tokens value
+
+structure Accepts (limits : Limits) (canonical : Bool) (wire : ByteArray) (value : Value) : Prop where
+  size_le : wire.size ≤ limits.inputBytesMax
+  decoded : ∃ text tokens, DecodedWire canonical wire text tokens value
+  within : Within limits canonical value
 
 abbrev General (limits : Limits) := Accepts limits false
 
@@ -153,13 +158,13 @@ abbrev Canonical (limits : Limits) := Accepts limits true
 the structural grammar determines the value and the dispatch boundary together. -/
 theorem accepts_unique (left : Accepts limits canonical wire value)
     (right : Accepts limits canonical wire other) : value = other := by
-  obtain ⟨_, text, tokens, hText, hTokens, hDocument, _⟩ := left
-  obtain ⟨_, text', tokens', hText', hTokens', hDocument', _⟩ := right
-  have sameText : text = text' := Option.some.inj (hText.symm.trans hText')
+  obtain ⟨text, tokens, hLeft⟩ := left.decoded
+  obtain ⟨text', tokens', hRight⟩ := right.decoded
+  have sameText : text = text' := Option.some.inj (hLeft.utf8.symm.trans hRight.utf8)
   subst text'
-  have sameTokens : tokens = tokens' := Option.some.inj (hTokens.symm.trans hTokens')
+  have sameTokens : tokens = tokens' := Option.some.inj (hLeft.lexed.symm.trans hRight.lexed)
   subst tokens'
-  exact document_unique hDocument hDocument'
+  exact document_unique hLeft.document hRight.document
 
 /-- An accepted canonical byte sequence has one semantic value. -/
 theorem canonical_unique (left : Canonical limits wire value)
@@ -168,14 +173,14 @@ theorem canonical_unique (left : Canonical limits wire value)
 
 theorem canonical_object_names_distinct
     (accepted : Canonical limits wire (.object members)) : (members.map Prod.fst).Nodup := by
-  obtain ⟨_, _, _, _, _, _, _, _, fits⟩ := accepted
+  obtain ⟨_, _, fits⟩ := accepted.within
   cases fits with
   | object _ _ distinct _ _ => exact distinct
 
 theorem canonical_object_names_ordered
     (accepted : Canonical limits wire (.object members)) :
     (members.map Prod.fst).Pairwise NameBefore := by
-  obtain ⟨_, _, _, _, _, _, _, _, fits⟩ := accepted
+  obtain ⟨_, _, fits⟩ := accepted.within
   cases fits with
   | object _ _ _ ordered _ => exact ordered rfl
 

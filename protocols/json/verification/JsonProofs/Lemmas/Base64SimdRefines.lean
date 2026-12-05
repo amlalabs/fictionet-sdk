@@ -49,10 +49,11 @@ theorem decode_block_refines : DecodeBlockRefines := by
     apply decode_lists text sextets (first12 (decodeGathered sextets))
     · intro i hi
       simp only [laneNat, getD_lane _ i hi]
+      rw [← b64Digit_eq]
       exact candidates_refines text valid i hi
     · intro g hg
       have fits (i : Nat) (hi : i < 16) : sextets[i].toNat < 64 :=
-        (symbol_of_digit (candidates_refines text valid i hi)).1
+        (b64Symbol_of_digit (candidates_refines text valid i hi)).1
       obtain ⟨first, second, third⟩ := decode_group_refines sextets g hg fits
       have h0 : 3 * g < 12 := by omega
       have h1 : 3 * g + 1 < 12 := by omega
@@ -63,19 +64,19 @@ theorem decode_block_refines : DecodeBlockRefines := by
       rw [first12_laneNat _ _ h0, first12_laneNat _ _ h1, first12_laneNat _ _ h2]
       simp only [laneNat, decodedGroup, first, second, third]
   · rename_i invalid
-    have fails : ¬ (∀ i (hi : i < 16), (digit text[i].toNat).getD 255 < 64) :=
+    have fails : ¬ (∀ i (hi : i < 16), (b64Digit text[i].toNat).getD 255 < 64) :=
       mt (classMask_refines text).mpr invalid
     obtain ⟨i, failsAt⟩ := Classical.not_forall.mp fails
     obtain ⟨hi, bad⟩ := Classical.not_forall.mp failsAt
     have badDigit : digit (laneNat text i) = none := by
-      rw [laneNat, getD_lane text i hi]
-      cases h : digit text[i].toNat with
+      rw [laneNat, getD_lane text i hi, ← b64Digit_eq]
+      cases h : b64Digit text[i].toNat with
       | none => rfl
       | some sextet =>
         exfalso
         apply bad
         rw [h]
-        exact (symbol_of_digit h).1
+        exact (b64Symbol_of_digit h).1
     have reference := decode_list_invalid text i hi badDigit
     rw [reduced]
     change none = decode (block.val.map UScalar.val)

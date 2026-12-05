@@ -13,83 +13,6 @@ namespace JsonProtoSpec
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-/-- The scalar obtained by joining the payloads of a UTF-16 surrogate pair. -/
-def surrogateScalar (high low : Nat) : Nat :=
-  65536 + (high - 55296) * 1024 + (low - 56320)
-
-private theorem surrogate_pair_agrees (input : Slice U8) (start : Usize) (high : U32)
-    (a b c d : Char) (rest : List Nat) (low : Nat) (scalar : Char)
-    (wire : (input.val.drop start.val).map (·.val) = ['\\', 'u', a, b, c, d].map Char.toNat ++ rest)
-    (highRange : 55296 ≤ high.val ∧ high.val < 56320)
-    (lowRead : interfaceCodeUnit [a, b, c, d] = some low)
-    (lowRange : 56320 ≤ low ∧ low ≤ 57343)
-    (scalarValue : scalar.toNat = surrogateScalar high.val low)
-    (interoperable : Rfc.InteroperableScalar scalar) :
-    WP.spec (lex.surrogate_pair input start high) (fun result =>
-      ∃ ending code, result = .Ok (ending, code, .Alternate) ∧
-        ending.val = start.val + 6 ∧ code.val = scalar.toNat) := by
-  have size := congrArg List.length wire
-  simp only [List.length_map, List.length_drop, List.length_append, List.length_cons, List.length_nil] at size
-  change input.length - start.val = _ at size
-  have room : start.val + 6 ≤ input.length := by omega
-  have inside : start.val < input.length := by omega
-  have bound : input.length ≤ Usize.max := input.length_ineq
-  obtain ⟨slash, second, slashRead, slashVal, afterSlash, secondVal, tail⟩ :=
-    ascii_next (c := '\\') wire
-  have slashEq : slash = 92#u8 := UScalar.eq_of_val_eq slashVal
-  subst slash
-  obtain ⟨byte, quad, uRead, uVal, _, quadVal, digits⟩ := ascii_next (c := 'u') tail
-  have uEq : byte = 117#u8 := UScalar.eq_of_val_eq uVal
-  subst byte
-  have highTest : ¬ 56320#u32 ≤ high := by scalar_tac
-  have inputTest : ¬ Slice.len input ≤ start := by scalar_tac
-  simp only [lex.surrogate_pair, highTest, inputTest, ↓reduceIte]
-  apply WP.spec_bind (Slice.index_usize_spec input start inside)
-  intro first firstVal
-  have firstEq : first = 92#u8 := firstVal.trans
-    (core.result.Result.Ok.inj (ok_injective ((lexerByteInBounds input start inside).symm.trans slashRead)))
-  simp only [firstEq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, afterSlash, bind_ok, uRead,
-    core.result.Result.Insts.CoreOpsTry.branch]
-  apply WP.spec_bind (Usize.add_spec (x := start) (y := 2#usize) (by scalar_tac))
-  intro hex hexVal
-  have sameHex : hex = quad := UScalar.eq_of_val_eq (by scalar_tac)
-  subst hex
-  apply WP.spec_bind (hex_quad_refines input quad [a, b, c, d] rest digits rfl)
-  intro result checked
-  rw [lowRead] at checked
-  cases result with
-  | Err _ => exact False.elim checked
-  | Ok value =>
-    have lowVal : value.val = low := checked
-    have lowTest : ¬ (value < 56320#u32 ∨ 57343#u32 < value) := by scalar_tac
-    simp only [bind_ok, Bool.or_eq_true, decide_eq_true_eq, lowTest, ↓reduceIte]
-    apply WP.spec_bind (U32.sub_spec (x := high) (y := 55296#u32) (by scalar_tac))
-    intro highOffset highVal
-    apply WP.spec_bind (U32.mul_spec (x := highOffset) (y := 1024#u32) (by scalar_tac))
-    intro shifted shiftVal
-    apply WP.spec_bind (U32.add_spec (x := 65536#u32) (y := shifted) (by scalar_tac))
-    intro plane planeVal
-    apply WP.spec_bind (U32.sub_spec (x := value) (y := 56320#u32) (by scalar_tac))
-    intro lowOffset offsetVal
-    apply WP.spec_bind (U32.add_spec (x := plane) (y := lowOffset) (by scalar_tac))
-    intro code codeVal
-    have exactScalar : code.val = scalar.toNat := by
-      have offsetHigh : highOffset.val = high.val - 55296 := highVal.1
-      have shift : shifted.val = highOffset.val * 1024 := shiftVal
-      have base : plane.val = 65536 + shifted.val := planeVal
-      have offsetLow : lowOffset.val = value.val - 56320 := offsetVal.1
-      have span := shift.trans (congrArg (· * 1024) offsetHigh)
-      have adjustedHigh := base.trans (congrArg (65536 + ·) span)
-      have adjustedLow := offsetLow.trans (congrArg (· - 56320) lowVal)
-      have combined : code.val = surrogateScalar high.val low :=
-        codeVal.trans (congrArg₂ Nat.add adjustedHigh adjustedLow)
-      exact combined.trans scalarValue.symm
-    have valid := (lexerScalarInteroperable code scalar exactScalar).mpr interoperable
-    simp only [valid, bind_ok]
-    apply WP.spec_bind (Usize.add_spec (x := start) (y := 6#usize) (by scalar_tac))
-    intro ending endingVal
-    exact (WP.spec_ok _).mpr ⟨ending, code, rfl, endingVal, exactScalar⟩
-
 /-- On two independently decoded UTF-16 surrogate units, the translated
 Unicode escape decoder returns the same scalar, spelling, and exact width. -/
 theorem unicode_escape_surrogate_refines (input : Slice U8) (start : Usize)
@@ -101,9 +24,7 @@ theorem unicode_escape_surrogate_refines (input : Slice U8) (start : Usize)
     (highRange : 55296 ≤ high ∧ high < 56320) (lowRange : 56320 ≤ low ∧ low ≤ 57343)
     (scalarValue : scalar.toNat = surrogateScalar high low)
     (interoperable : Rfc.InteroperableScalar scalar) :
-    WP.spec (lex.unicode_escape input start) (fun result =>
-      ∃ ending code, result = .Ok (ending, code, .Alternate) ∧
-        ending.val = start.val + 10 ∧ code.val = scalar.toNat) := by
+    WP.spec (lex.unicode_escape input start) (ScalarEvalSpec start 10 scalar .Alternate) := by
   let leading := [a, b, c, d].map Char.toNat
   let following := ['\\', 'u', e, f, g, h].map Char.toNat ++ rest
   have source : (input.val.drop start.val).map (·.val) = leading ++ following := wire
@@ -111,31 +32,30 @@ theorem unicode_escape_surrogate_refines (input : Slice U8) (start : Usize)
   simp only [List.length_map, List.length_drop, List.length_append, List.length_cons, List.length_nil] at size
   change input.length - start.val = _ at size
   have room : start.val + 10 ≤ input.length := by omega
-  have bound : input.length ≤ Usize.max := input.length_ineq
-  unfold lex.unicode_escape
-  apply WP.spec_bind (hex_quad_refines input start [a, b, c, d] following source rfl)
-  intro result checked
-  rw [highRead] at checked
-  cases result with
-  | Err _ => exact False.elim checked
-  | Ok unit =>
-    have unitVal : unit.val = high := checked
-    simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    apply WP.spec_bind (Usize.add_spec (x := start) (y := 4#usize) (by scalar_tac))
-    intro second secondVal
-    have marked : lex.is_surrogate unit = ok true := by
-      simp [lex.is_surrogate, UScalar.le_equiv, unitVal]
-      omega
-    simp only [marked, bind_ok, ↓reduceIte]
-    have endsHigh : second.val = start.val + 4 := secondVal
-    have remaining := congrArg (List.drop 4) source
-    rw [List.drop_left' (show leading.length = 4 from rfl)] at remaining
-    have endsLow : (input.val.drop second.val).map (·.val) = following := by
-      simpa only [← List.map_drop, List.drop_drop, ← endsHigh] using remaining
-    apply WP.spec_mono (surrogate_pair_agrees input second unit e f g h rest low scalar endsLow
-      (unitVal.symm ▸ highRange) lowRead lowRange (by rw [unitVal]; exact scalarValue) interoperable)
-    rintro result ⟨ending, code, evaluated, endVal, exactCode⟩
-    exact ⟨ending, code, evaluated, by omega, exactCode⟩
+  obtain ⟨surr⟩ :=
+    unicode_escape_surrogate_step input start a b c d following high source highRead
+      ⟨highRange.1, by omega⟩
+  rw [surr.step]
+  have remaining := congrArg (List.drop 4) source
+  rw [List.drop_left' (show leading.length = 4 from rfl)] at remaining
+  have endsLow : (input.val.drop surr.second.val).map (·.val) = following := by
+    simpa only [← List.map_drop, List.drop_drop, ← surr.second_val] using remaining
+  obtain ⟨slashStep⟩ := ascii_next (c := '\\') endsLow
+  have slashEq : slashStep.byte = 92#u8 := UScalar.eq_of_val_eq slashStep.value
+  obtain ⟨uStep⟩ := ascii_next (c := 'u') slashStep.rest
+  have uEq : uStep.byte = 117#u8 := UScalar.eq_of_val_eq uStep.value
+  have := slashStep.next_val; have := uStep.next_val; have := surr.second_val
+  apply WP.spec_mono (surrogate_pair_eval input surr.second slashStep.next uStep.next surr.unit e f g h rest low
+    scalar (by omega) (slashEq ▸ slashStep.read) slashStep.advance (uEq ▸ uStep.read)
+    (by omega) uStep.rest (surr.unit_val.symm ▸ highRange) lowRead lowRange
+    (by rw [surr.unit_val]; exact scalarValue) interoperable)
+  rintro result ⟨ok⟩
+  exact
+    ⟨{ ending := ok.ending
+       code := ok.code
+       result_eq := ok.result_eq
+       end_val := by have := ok.end_val; omega
+       code_val := ok.code_val }⟩
 
 /-- The translated scalar entry point selects the Unicode pair reader and
 returns the independently computed supplementary character. -/
@@ -151,17 +71,11 @@ theorem scalar_at_surrogate_refines
     (highRange : 55296 ≤ high ∧ high < 56320) (lowRange : 56320 ≤ low ∧ low ≤ 57343)
     (scalarValue : scalar.toNat = surrogateScalar high low)
     (interoperable : Rfc.InteroperableScalar scalar) :
-    WP.spec (lex.scalar_at input start) (fun result =>
-      ∃ ending code, result = .Ok (ending, code, .Alternate) ∧
-        ending.val = quad.val + 10 ∧ code.val = scalar.toNat) := by
-  have pair := unicode_escape_surrogate_refines input quad a b c d e f g h rest high low scalar
+    WP.spec (lex.scalar_at input start) (ScalarEvalSpec quad 10 scalar .Alternate) := by
+  rw [scalar_at_escape input start marker slash afterSlash,
+    escape_at_unicode input marker quad escaped afterMarker]
+  exact unicode_escape_surrogate_refines input quad a b c d e f g h rest high low scalar
     wire highRead lowRead highRange lowRange scalarValue interoperable
-  simp only [lex.scalar_at, slash, afterSlash, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-  split
-  · simp only [lex.escape_at, escaped, afterMarker, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    split <;> first | contradiction | exact pair
-  · contradiction
-  · contradiction
 
 private theorem surrogate_escape_decoded
     (highRead : interfaceCodeUnit [a, b, c, d] = some high)
@@ -203,11 +117,12 @@ theorem canonical_surrogate_refuses
     | none => rfl
     | some decoded =>
       obtain ⟨_, _⟩ := decoded
-      obtain ⟨_, lead, value, _, same, minimal⟩ := canonicalUnicodeEscape_recognized result
-      have code := congrArg Prod.fst (Option.some.inj ((codeUnit_suffix highRead).symm.trans same))
-      change high = value at code
+      obtain ⟨rec⟩ := canonicalUnicodeEscape_recognized result
+      have code := congrArg Prod.fst (Option.some.inj ((codeUnit_suffix highRead).symm.trans rec.code_unit))
+      change high = rec.value at code
+      have minimal := rec.canonical
       rw [← code] at minimal
-      have alternate : unicodeEscapeSpelling high lead = .Alternate :=
+      have alternate : unicodeEscapeSpelling high rec.lo = .Alternate :=
         ite_eq_right (by omega)
       rw [alternate] at minimal
       contradiction

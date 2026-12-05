@@ -39,9 +39,9 @@ theorem OpeningOrigin.scalar_meaning {input : Slice U8} {node : Node}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (origin : OpeningOrigin input limits mode node) (noObject : node.kind ≠ .Object)
     (noArray : node.kind ≠ .Array) : ∃ value, ScalarMeaning input node value := by
-  obtain ⟨depth, parsed, read, kindMatch, endMatch⟩ := origin.value
-  have valueEnd := value_end_read read
-  rw [kindMatch, endMatch noObject noArray] at valueEnd
+  obtain ⟨depth, parsed, vo⟩ := origin.value
+  have valueEnd := value_end_read vo.read
+  rw [vo.kind, vo.ending noObject noArray] at valueEnd
   cases kind : node.kind <;> try contradiction
   case Null => exact ⟨.null, .null kind⟩
   case False => exact ⟨.boolean false, .false kind⟩
@@ -56,10 +56,10 @@ theorem OpeningOrigin.scalar_meaning {input : Slice U8} {node : Node}
     · obtain ⟨digits, _, read⟩ := meaning
       exact ⟨_, .number kind read⟩
   case String =>
-    rw [kind, parse.value_end] at valueEnd
-    obtain ⟨spelling, body, _⟩ := (string_progress valueEnd).2.2
-    obtain ⟨first, chars, advances, names, _⟩ := body.name_budget
-    exact ⟨.string chars, .string kind advances names⟩
+    rw [kind, value_end_string_eq] at valueEnd
+    obtain ⟨spelling, ⟨body⟩, _⟩ := (string_progress valueEnd).2.2
+    obtain ⟨nb⟩ := body.name_budget
+    exact ⟨.string nb.chars, .string kind nb.advance nb.names⟩
 
 /-- Semantic tree over a finite returned index. The child and member
 relations determine sibling order, and each recursive child is occupied
@@ -137,22 +137,24 @@ theorem IndexedValue.exists_of_origins {capacity : Usize} {input : Slice U8} {in
           List.Forall₂ (IndexedValue input index) (children.map Prod.fst) (values.map Prod.snd) := by
         apply relate_named_list
         intro child present
-        obtain ⟨after, within, node, found, _⟩ := known.owned child present
-        have smaller : index.len.val - child.1.val < remaining := by omega
-        exact ih _ smaller child.1 within found rfl
+        obtain ⟨oi⟩ := (known.owned child present).info
+        have smaller : index.len.val - child.1.val < remaining := by
+          have := oi.after_owner; have := oi.occupied; omega
+        exact ih _ smaller child.1 oi.occupied oi.read rfl
       obtain ⟨values, names, decoded⟩ := existsMembers
       exact ⟨.object values, .object read object known.chain known.owned names decoded⟩
     by_cases array : node.kind = .Array
     · simp only [ContainerMembers, array] at shape
-      obtain ⟨_, children, chain, _, _, _, owned⟩ := shape
-      have existsItems : ∃ values, List.Forall₂ (IndexedValue input index) children values := by
+      obtain ⟨shape⟩ := shape
+      have existsItems : ∃ values, List.Forall₂ (IndexedValue input index) shape.slots values := by
         apply relate_list
         intro child present
-        obtain ⟨after, within, node, found, _⟩ := owned child present
-        have smaller : index.len.val - child.val < remaining := by omega
-        exact ih _ smaller child within found rfl
+        obtain ⟨oi⟩ := (shape.owned child present).info
+        have smaller : index.len.val - child.val < remaining := by
+          have := oi.after_owner; have := oi.occupied; omega
+        exact ih _ smaller child oi.occupied oi.read rfl
       obtain ⟨values, decoded⟩ := existsItems
-      exact ⟨.array values, .array read array chain owned decoded⟩
+      exact ⟨.array values, .array read array shape.chain shape.owned decoded⟩
     · obtain ⟨value, meaning⟩ := (origins slot node occupied read).1.scalar_meaning object array
       exact ⟨value, .scalar read meaning⟩
 
@@ -182,7 +184,8 @@ theorem IndexedValue.unique {capacity : Usize} {input : Slice U8} {index : parse
         congr 1
         apply related_list_unique decoded otherDecoded
         intro child member a b pa pb
-        have ⟨after, within, _⟩ := owned child member
+        have after := (owned child member).after_owner
+        have within := (owned child member).occupied
         exact ih _ (by omega) pa pb rfl
     | object read kind chain owned names decoded =>
       cases right with
@@ -201,7 +204,8 @@ theorem IndexedValue.unique {capacity : Usize} {input : Slice U8} {index : parse
         apply related_list_unique decoded otherDecoded
         intro child member a b pa pb
         obtain ⟨entry, listed, rfl⟩ := List.mem_map.mp member
-        have ⟨after, within, _⟩ := owned entry listed
+        have after := (owned entry listed).after_owner
+        have within := (owned entry listed).occupied
         exact ih _ (by omega) pa pb rfl
 
 /-- Each successful Rust decode determines exactly one semantic tree over
@@ -249,39 +253,23 @@ theorem decode_scalar_root {capacity : Usize} {input : Slice U8}
     ∃ document : fictionet_proto_json.Document capacity,
       decode_with capacity input limits mode = ok (.Ok document) ∧
       document.index.len.val = 1 ∧ IndexedValue input document.index 0#usize value := by
-  let initial : parse.Index capacity := ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩
-  obtain ⟨index, pushed, _, _, _⟩ := push_room initial node nodeRoom
-  have reservation : parse.Index.push initial node = ok (.Ok 0#usize, index) := pushed
-  obtain ⟨_, count, _, stored, _⟩ := push_reads reservation
-  have within : ¬ Slice.len input > limits.input_bytes_max := by
-    simpa only [UScalar.lt_equiv, Slice.len_val, not_lt] using inputRoom
+  obtain ⟨pRoom⟩ := push_room (emptyIndex capacity) node nodeRoom
+  have reservation : parse.Index.push (emptyIndex capacity) node = ok (.Ok 0#usize, pRoom.next) := pRoom.pushed
+  have pr := push_reads reservation
   obtain ⟨noObject, noArray⟩ := meaning.noncontainer
-  have parent := (value_empty_member_links parsed).2.2.2.2
-  let terminal : parse.Cursor := ⟨NO_NODE, node.span.end, 0#usize, .After⟩
+  have parent := (value_empty_member_links parsed).parent
+  let terminal : parse.Cursor := parse.Cursor.mk NO_NODE node.span.end 0#usize .After
   have enters : parse.enter 0#usize node 0#usize = ok terminal := by
-    cases kind : node.kind <;> simp_all [parse.enter, parse.enter_parts, terminal]
-  have loop : parse.decode_loop input limits.input_bytes_max limits.depth_max
-      limits.object_members_max limits.string_bytes_max mode index terminal = ok (.Ok index) := by
-    rw [parse.decode_loop]
-    simp [terminal, parse.finish, trailing, core.result.Result.Insts.CoreOpsTry.branch]
-  have completed : parse.decode capacity input limits mode = ok (.Ok index) := by
-    unfold parse.decode
-    simp only [within, ↓reduceIte, leading, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, parsed]
-    change (do
-      let (result, saved) ← parse.Index.push initial node
-      let branch ← core.result.Result.Insts.CoreOpsTry.branch result
-      match branch with
-      | .Continue _ => do
-        let cursor ← parse.enter 0#usize node 0#usize
-        parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-          limits.string_bytes_max mode saved cursor
-      | .Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (parse.Index capacity) (core.convert.FromSame fictionet_proto_json.Error) residual) =
-        ok (.Ok index)
-    rw [reservation, bind_ok]
-    simp [uncurry, enters, loop, core.result.Result.Insts.CoreOpsTry.branch]
-  refine ⟨⟨input, index, limits⟩, ?_, count, .scalar stored meaning⟩
-  simp [decode_with, completed, core.result.Result.Insts.CoreOpsTry.branch]
+    rw [enter_eq_enter_parts, enter_parts_scalar_eq noObject noArray, parent]
+  have fin : parse.finish input pRoom.next terminal.position mode = ok (.Ok pRoom.next) :=
+    (finish_ok_iff input pRoom.next pRoom.next terminal.position mode).mpr ⟨rfl, trailing⟩
+  have loopTrace : DecodeLoopTrace input limits mode pRoom.next terminal (.Ok pRoom.next) :=
+    .done rfl fin
+  have completed : parse.decode capacity input limits mode = ok (.Ok pRoom.next) :=
+    decode_eq_of_root_trace inputRoom leading parsed reservation enters loopTrace
+  refine ⟨Document.mk input pRoom.next limits, ?_, by simpa [emptyIndex] using pr.len_val,
+    .scalar pr.read_new meaning⟩
+  exact (decode_with_ok_iff capacity input limits mode (Document.mk input pRoom.next limits)).mpr
+    ⟨pRoom.next, completed, rfl⟩
 
 end JsonProtoSpec.Runtime

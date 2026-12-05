@@ -37,6 +37,15 @@ private theorem emitted_prefix (written : Usize) {output : Slice U8} (result : S
       omega
     rw [List.getElem?_eq_none taken, List.getElem?_eq_none (Nat.le_of_not_gt inside)]
 
+structure ScalarRoundtripResult {capacity : Usize} (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) (output : Slice U8) (payload : List U8)
+    (value : Value) (written : Usize) (result : Slice U8)
+    (recovered : fictionet_proto_json.Document capacity) : Prop where
+  emitted : DocumentEmission document output payload written result
+  decoded : decode_canonical capacity (documentEncodedPrefix result written) limits = ok (.Ok recovered)
+  count : recovered.index.len.val = 1
+  meaning : IndexedValue (documentEncodedPrefix result written) recovered.index 0#usize value
+
 private theorem encode_redecode_rendered {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {document : fictionet_proto_json.Document capacity}
@@ -52,22 +61,21 @@ private theorem encode_redecode_rendered {capacity : Usize} {input : Slice U8}
       ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
         payload.length ≤ output.length →
         ∃ (written : Usize) (result : Slice U8) (recovered : fictionet_proto_json.Document capacity),
-          document.encode output = ok (.Ok written, result) ∧ written.val = payload.length ∧
-          result.length = output.length ∧
-          (∀ offset, result.val[offset]? =
-            if offset < payload.length then payload[offset]? else output.val[offset]?) ∧
-          decode_canonical capacity (documentEncodedPrefix result written) limits = ok (.Ok recovered) ∧
-          recovered.index.len.val = 1 ∧
-          IndexedValue (documentEncodedPrefix result written) recovered.index 0#usize value := by
+          ScalarRoundtripResult limits document output payload value written result recovered := by
   obtain ⟨payload, rendered, emitted⟩ := encode_indexed_value decoded meaning
   refine ⟨payload, rendered, ?_⟩
   intro output limit room
-  obtain ⟨written, result, encodeOk, size, unchanged, bytes⟩ := emitted output limit room
-  have wireInputBytes := emitted_prefix written result payload size bytes
+  obtain ⟨written, result, em⟩ := emitted output limit room
+  have wireInputBytes := emitted_prefix written result payload em.size_eq em.bytes
   obtain ⟨recovered, decodeOk, count, recoveredMeaning⟩ :=
     redecode (documentEncodedPrefix result written) (by simpa [Slice.length, wireInputBytes] using limit)
       (by simpa [wireInputBytes] using rendered)
-  exact ⟨written, result, recovered, encodeOk, size, unchanged, bytes, decodeOk, count, recoveredMeaning⟩
+  exact ⟨written, result, recovered, {
+    emitted := em
+    decoded := decodeOk
+    count := count
+    meaning := recoveredMeaning
+  }⟩
 
 /-- A string row retains the translated scanner's interoperability and
 decoded UTF-8 length constraints. -/
@@ -78,17 +86,15 @@ theorem decoded_string_within {input : Slice U8} {node : Node}
     (∀ c ∈ chars, Rfc.InteroperableScalar c) ∧ stringBytes chars ≤ limits.string_bytes_max.val := by
   cases meaning with
   | string kind advance names =>
-    obtain ⟨depth, parsed, read, kindMatch, endMatch⟩ := origin.value
-    have ending := value_end_read read
-    rw [kindMatch, endMatch (by simp [kind]) (by simp [kind]), kind, parse.value_end] at ending
-    obtain ⟨_, _, _, quoted, _⟩ := string_progress ending
-    obtain ⟨actual, _, _, _, advances, body, room⟩ := quoted
-    have aligned := ok_injective (advance.symm.trans advances)
-    subst actual
-    obtain ⟨scalars, found, exactCodes, valid⟩ := body.name_scalars
-    have same := names.unique found
+    obtain ⟨depth, parsed, vo⟩ := origin.value
+    have ending := value_end_read vo.read
+    rw [vo.kind, vo.ending (by simp [kind]) (by simp [kind]), kind, value_end_string_eq] at ending
+    obtain ⟨_, ⟨quoted⟩, _⟩ := (string_progress ending).2.2
+    have aligned := ok_injective (advance.symm.trans quoted.advance)
+    obtain ⟨scalars, found, exactCodes, valid⟩ := quoted.body.name_scalars
+    have same := names.unique (aligned ▸ found)
     subst scalars
-    exact ⟨valid, (body.decoded_bytes exactCodes).le.trans room⟩
+    exact ⟨valid, (quoted.body.decoded_bytes exactCodes).le.trans quoted.fits⟩
 
 /-- Rendering a parsed number row gives a canonical number lexeme with
 the same exact decimal. -/
@@ -99,9 +105,9 @@ theorem decoded_number_readable {input : Slice U8} {node : Node}
     canonicalNumber (renderDecimal decimal) = some decimal := by
   cases meaning with
   | number kind exactSpan =>
-    obtain ⟨_, parsed, read, kindMatch, endMatch⟩ := origin.value
-    have ending := value_end_read read
-    rw [kindMatch, endMatch (by simp [kind]) (by simp [kind]), kind] at ending
+    obtain ⟨_, parsed, vo⟩ := origin.value
+    have ending := value_end_read vo.read
+    rw [vo.kind, vo.ending (by simp [kind]) (by simp [kind]), kind] at ending
     obtain ⟨number, scanned, exactEnd⟩ := number_value_scan ending
     rw [← exactEnd] at exactSpan
     have general := scan_general_number_span scanned
@@ -161,13 +167,7 @@ theorem encode_decode_scalar_roundtrip {capacity : Usize} {input : Slice U8}
       ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
         payload.length ≤ output.length →
         ∃ (written : Usize) (result : Slice U8) (recovered : fictionet_proto_json.Document capacity),
-          document.encode output = ok (.Ok written, result) ∧ written.val = payload.length ∧
-          result.length = output.length ∧
-          (∀ offset, result.val[offset]? =
-            if offset < payload.length then payload[offset]? else output.val[offset]?) ∧
-          decode_canonical capacity (documentEncodedPrefix result written) limits = ok (.Ok recovered) ∧
-          recovered.index.len.val = 1 ∧
-          IndexedValue (documentEncodedPrefix result written) recovered.index 0#usize value := by
+          ScalarRoundtripResult limits document output payload value written result recovered := by
   have ⟨occupied, bound⟩ := document_node_bound decoded
   have nodeRoom : 0 < capacity.val := by omega
   apply encode_redecode_rendered decoded (.scalar stored scalarMeaning)

@@ -2,6 +2,7 @@ module
 
 public import JsonProofs.Lemmas.Base64SimdBlocks
 public import JsonProofs.Lemmas.Base64SimdWordArithmetic
+public import JsonProofs.Record.Base64.Model
 import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
@@ -112,7 +113,8 @@ private theorem symbols_getD (sextets : Lanes 16) (i : Nat) (hi : i < 16)
     (valid : (sextets.getD i 0).toNat < 64) :
     ((symbols sextets).getD i 0).toNat = symbol (sextets.getD i 0).toNat := by
   rw [getD_lane sextets i hi] at valid
-  rw [getD_lane (symbols sextets) i hi, symbols_lane sextets i hi, getD_lane sextets i hi]
+  rw [getD_lane (symbols sextets) i hi, symbols_lane sextets i hi, getD_lane sextets i hi,
+    ← b64Symbol_eq]
   exact symbolLane_refines _ valid
 
 /-- Each four-symbol group of the block circuit encodes its own three input bytes. -/

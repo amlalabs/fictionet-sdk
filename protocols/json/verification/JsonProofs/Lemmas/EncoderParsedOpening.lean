@@ -69,55 +69,85 @@ inductive OpeningPrefix (input : Slice U8) (limits : fictionet_proto_json.Limits
 
 private def octets (bytes : List U8) : List UInt8 := bytes.map (fun byte => UInt8.ofNat byte.val)
 
+private structure QuotedPayload (input : Slice U8) (span : Span) where
+  chars : List Char
+  bytes : List U8
+  first : Usize
+  entered : span.start + 1#usize = ok first
+  decoded : NameScalars input first chars
+  emitted : Emits (encode.string input span) bytes
+  rendered : octets bytes = (renderString chars).flatMap String.utf8EncodeChar
+
 private theorem quoted_payload {input : Slice U8} {span : Span}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (read : parse.string input span.start limits mode = ok (.Ok span.end)) :
-    ∃ (chars : List Char) (bytes : List U8) (first : Usize),
-      span.start + 1#usize = ok first ∧ NameScalars input first chars ∧
-      Emits (encode.string input span) bytes ∧ octets bytes = (renderString chars).flatMap String.utf8EncodeChar := by
-  obtain ⟨_, _, _, quoted, _⟩ := string_progress read
-  obtain ⟨first, _, _, _, entered, body, _⟩ := quoted
-  obtain ⟨chars, bytes, decoded, emitted, rendered⟩ := emit_scanned_string_render entered body
-  exact ⟨chars, bytes, first, entered, decoded, emitted, rendered⟩
+    Nonempty (QuotedPayload input span) := by
+  obtain ⟨_, ⟨quoted⟩, _⟩ := (string_progress read).2.2
+  obtain ⟨chars, bytes, em⟩ := emit_scanned_string_render quoted.advance quoted.body
+  exact ⟨{
+    chars := chars
+    bytes := bytes
+    first := quoted.first
+    entered := quoted.advance
+    decoded := em.decoded
+    emitted := em.emits
+    rendered := em.rendered
+  }⟩
 
 private theorem prefix_name_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {start : Usize} {span : Span} (parsedPrefix : OpeningPrefix input limits mode start span) :
     span.start = span.end ∨ (span.end.val < start.val ∧
       parse.string input span.start limits mode = ok (.Ok span.end)) := by
   cases parsedPrefix with
-  | root => exact Or.inl (by rw [parse.NO_NAME])
+  | root => exact Or.inl (parse_NO_NAME_start.trans parse_NO_NAME_end.symm)
   | @child parent position span read =>
     by_cases object : parent.kind = .Object
     · obtain ⟨positionEq, nameRead, _, separated⟩ := child_prefix_read object read
       exact Or.inr ⟨separated, positionEq.symm ▸ nameRead⟩
-    · have nameless : span = parse.NO_NAME := by
-        cases kind : parent.kind <;> simp [kind, parse.child_prefix] at read object
-        all_goals exact read.2.symm
-      exact Or.inl (by rw [nameless, parse.NO_NAME])
+    · rw [child_prefix_non_object input parent position limits mode object] at read
+      have nameless : span = parse.NO_NAME :=
+        (congrArg Prod.snd (core.result.Result.Ok.inj (ok_injective read))).symm
+      exact Or.inl (by rw [nameless, parse_NO_NAME_start, parse_NO_NAME_end])
+
+private structure PrefixPayload (input : Slice U8) (start : Usize) (span : Span) where
+  label : Option (List Char)
+  bytes : List U8
+  present : label = none ↔ span.end = span.start
+  decoded : ∀ chars, label = some chars → ∃ first, span.start + 1#usize = ok first ∧ NameScalars input first chars
+  named : span.end ≠ span.start → span.start.val < start.val ∧ Emits (encode.string input span) bytes
+  rendered : octets (if span.end = span.start then [] else bytes ++ [58#u8]) =
+    (renderMemberPrefix label).flatMap String.utf8EncodeChar
 
 private theorem prefix_payload {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {start : Usize} {span : Span}
     (nameSource : span.start = span.end ∨ (span.end.val < start.val ∧
       parse.string input span.start limits mode = ok (.Ok span.end))) :
-    ∃ (label : Option (List Char)) (bytes : List U8),
-      (label = none ↔ span.end = span.start) ∧
-      (∀ chars, label = some chars → ∃ first, span.start + 1#usize = ok first ∧ NameScalars input first chars) ∧
-      (span.end ≠ span.start → span.start.val < start.val ∧ Emits (encode.string input span) bytes) ∧
-      octets (if span.end = span.start then [] else bytes ++ [58#u8]) =
-        (renderMemberPrefix label).flatMap String.utf8EncodeChar := by
+    Nonempty (PrefixPayload input start span) := by
   rcases nameSource with empty | ⟨before, nameRead⟩
-  · refine ⟨none, [], ?_, by simp, ?_, ?_⟩ <;> simp [empty, octets, renderMemberPrefix]
+  · exact ⟨{
+      label := none
+      bytes := []
+      present := by simp [empty]
+      decoded := by simp
+      named := by simp [empty]
+      rendered := by simp [empty, octets, renderMemberPrefix]
+    }⟩
   · have ⟨nonempty, _, _⟩ := string_progress nameRead
     have named : span.end ≠ span.start := fun same => by rw [same] at nonempty; omega
-    obtain ⟨chars, bytes, first, entered, decoded, emitted, rendered⟩ := quoted_payload nameRead
-    refine ⟨some chars, bytes, by simp [named], ?_, fun _ => ⟨by omega, emitted⟩, ?_⟩
-    · intro other equal
-      cases equal
-      exact ⟨first, entered, decoded⟩
-    · simp only [named, ite_false, renderMemberPrefix, List.flatMap_append, octets, List.map_append]
-      simp only [octets] at rendered
-      rw [rendered]
-      rfl
+    obtain ⟨qp⟩ := quoted_payload nameRead
+    refine ⟨{
+      label := some qp.chars
+      bytes := qp.bytes
+      present := by simp [named]
+      decoded := fun other equal => by cases equal; exact ⟨qp.first, qp.entered, qp.decoded⟩
+      named := fun _ => ⟨by omega, qp.emitted⟩
+      rendered := ?_
+    }⟩
+    simp only [named, ite_false, renderMemberPrefix, List.flatMap_append, octets, List.map_append]
+    have ren := qp.rendered
+    simp only [octets] at ren
+    rw [ren]
+    rfl
 
 private def valueOctets (input : Slice U8) (node : Node) (strings numbers : List U8) : List U8 :=
   match node.kind with
@@ -147,20 +177,25 @@ private theorem significand_unique {source : Slice U8} {point last cursor : Usiz
       subst otherOctet
       exact congrArg (octet :: ·) (ih otherTail)
 
+private structure NumberMeaningEmission (input : Slice U8) (start : Usize) (number : lex.Number)
+    (value : Decimal) (bytes : List U8) : Prop where
+  accepted : generalNumber (numberSpanChars input start.val number.end.val) = some value
+  emitted : Emits (lex.emit_number number input) bytes
+  rendered : octets bytes = (renderDecimal value).flatMap String.utf8EncodeChar
+
 private theorem emit_number_meaning {input : Slice U8} {start : Usize} {number : lex.Number}
     (scanned : lex.scan_number input start = ok (.Ok number)) :
-    ∃ (value : Decimal) (bytes : List U8),
-      generalNumber (numberSpanChars input start.val number.end.val) = some value ∧
-      Emits (lex.emit_number number input) bytes ∧
-      octets bytes = (renderDecimal value).flatMap String.utf8EncodeChar := by
+    ∃ (value : Decimal) (bytes : List U8), NumberMeaningEmission input start number value bytes := by
   have parsed := scan_general_number_span scanned
   have measured := scan_number_decimal scanned
   cases magnitude : number.magnitude <;> rw [magnitude] at parsed measured
-  · exact ⟨.zero, [48#u8], parsed, emit_zero number input magnitude, rfl⟩
+  · exact ⟨.zero, [48#u8], { accepted := parsed, emitted := emit_zero number input magnitude, rendered := rfl }⟩
   · obtain ⟨digits, run, parsed⟩ := parsed
-    obtain ⟨checked, trace, firstNotPoint, lastNotPoint, lower, upper, normalized, _⟩ := measured
-    have same := significand_unique trace run
-    subst checked
+    obtain ⟨measured⟩ := measured
+    have same := significand_unique measured.run run
+    have normalized := same ▸ measured.normalized
+    have lower := measured.lower
+    have upper := measured.upper
     cases digits with
     | nil => obtain ⟨head, missing, _⟩ := normalized.first; simp at missing
     | cons first rest =>
@@ -171,14 +206,15 @@ private theorem emit_number_meaning {input : Slice U8} {start : Usize} {number :
         exact ⟨positive, (normalized.decimal first (by simp)).2⟩
       have tailBounds : ∀ byte ∈ rest, 48 ≤ byte.val ∧ byte.val ≤ 57 :=
         fun byte inside => normalized.decimal byte (List.mem_cons_of_mem _ inside)
-      refine ⟨.nonzero (numberNegative number.sign) (decimalDigits (first :: rest))
+      exact ⟨.nonzero (numberNegative number.sign) (decimalDigits (first :: rest))
           (number.exponent.val - (rest.length : Int)),
-        nonzeroNumberBytes number.sign first rest number.exponent.val, ?_, ?_, ?_⟩
-      · simpa using parsed
-      · exact emit_nonzero_number number input magnitude firstNotPoint (Ne.symm lastNotPoint)
-          run (by omega) (by omega)
-      · exact nonzero_render number.sign first rest number.exponent.val firstBound tailBounds
-          (by omega) (by omega)
+        nonzeroNumberBytes number.sign first rest number.exponent.val, {
+          accepted := by simpa using parsed
+          emitted := emit_nonzero_number number input magnitude measured.firstNotPoint
+            (Ne.symm measured.lastNotPoint) run (by omega) (by omega)
+          rendered := nonzero_render number.sign first rest number.exponent.val firstBound tailBounds
+            (by omega) (by omega)
+        }⟩
 
 private structure LocalValueEmission (input : Slice U8) (node : Node) (value : ValueOpening)
     (strings numbers : List U8) : Prop where
@@ -202,80 +238,99 @@ private theorem value_payload {input : Slice U8} {limits : fictionet_proto_json.
   rw [← source.kind] at valueEnd
   rw [← storedStart] at valueEnd progress
   by_cases object : node.kind = .Object
-  · refine ⟨.object, [], [], ?_⟩
-    refine ⟨by simp [ValueOpening.kind, object], by simp [ValueOpening.scalar],
-      by simp [object], by simp [object], by simp [object], ?_⟩
-    simp [valueOctets, object, ValueOpening.render]
-    rfl
+  · exact ⟨.object, [], [], {
+      kind := by simp [ValueOpening.kind, object]
+      scalarMeaning := by simp [ValueOpening.scalar]
+      stringWriter := by simp [object]
+      numberWriter := by simp [object]
+      literalBounds := by simp [object]
+      rendered := by simp [valueOctets, object, ValueOpening.render]; rfl
+    }⟩
   by_cases array : node.kind = .Array
-  · refine ⟨.array, [], [], ?_⟩
-    refine ⟨by simp [ValueOpening.kind, array], by simp [ValueOpening.scalar],
-      by simp [array], by simp [array], by simp [array], ?_⟩
-    simp [valueOctets, array, ValueOpening.render]
-    rfl
+  · exact ⟨.array, [], [], {
+      kind := by simp [ValueOpening.kind, array]
+      scalarMeaning := by simp [ValueOpening.scalar]
+      stringWriter := by simp [array]
+      numberWriter := by simp [array]
+      literalBounds := by simp [array]
+      rendered := by simp [valueOctets, array, ValueOpening.render]; rfl
+    }⟩
   have ending := source.scalarEnd object array
   rw [← ending] at valueEnd progress bounded
   have span : node.span.start.val ≤ node.span.end.val ∧ node.span.end.val ≤ input.length := ⟨progress.le, bounded⟩
   cases kind : node.kind
   case Object | Array => contradiction
   case String =>
-    have string : parse.string input node.span.start limits mode = ok (.Ok node.span.end) := by
-      simpa [kind, parse.value_end] using valueEnd
-    obtain ⟨chars, bytes, _, advanced, decoded, emitted, rendered⟩ := quoted_payload string
-    refine ⟨.string chars, bytes, [], ⟨by simp [kind, ValueOpening.kind], ?_, fun _ => emitted,
-      by simp [kind], fun _ => span, by simpa [kind, valueOctets, ValueOpening.render] using rendered⟩⟩
-    intro scalar exactValue
-    simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
-    subst scalar
-    exact .string kind advanced decoded
+    rw [kind, value_end_string_eq] at valueEnd
+    obtain ⟨qp⟩ := quoted_payload valueEnd
+    exact ⟨.string qp.chars, qp.bytes, [], {
+      kind := by simp [kind, ValueOpening.kind]
+      scalarMeaning := fun scalar exactValue => by
+        simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+        subst scalar
+        exact .string kind qp.entered qp.decoded
+      stringWriter := fun _ => qp.emitted
+      numberWriter := by simp [kind]
+      literalBounds := fun _ => span
+      rendered := by simpa [kind, valueOctets, ValueOpening.render] using qp.rendered
+    }⟩
   case Number =>
     rw [kind] at valueEnd
     obtain ⟨number, scanned, numberEnd⟩ := number_value_scan valueEnd
-    obtain ⟨decimal, bytes, accepted, emitted, rendered⟩ := emit_number_meaning scanned
-    refine ⟨.number decimal, [], bytes, ⟨by simp [kind, ValueOpening.kind], ?_, by simp [kind],
-      fun _ => ⟨number, scanned, emitted⟩, fun _ => span,
-      by simpa [kind, valueOctets, ValueOpening.render, octets] using rendered⟩⟩
-    intro scalar exactValue
-    simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
-    subst scalar
-    exact .number kind (by simpa [numberEnd] using accepted)
-  all_goals
-    have expected : ∃ (value : ValueOpening) (wire : Slice U8), value.kind = node.kind ∧
-        (∀ scalar, value.scalar = some scalar → ScalarMeaning input node scalar) ∧
-        parse.literal input node.span.start wire = ok (.Ok node.span.end) ∧
-        octets wire.val = value.render.flatMap String.utf8EncodeChar := by
-      first
-      | refine ⟨.null, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-          [110#u8, 117#u8, 108#u8, 108#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
-        · intro scalar exactValue
-          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
-          subst scalar
-          exact .null kind
-        · simpa [parse.value_end, kind, lift] using valueEnd
-        · simp only [ValueOpening.render, renderValue]
-          rfl
-      | refine ⟨.boolean false, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 5#usize
-          [102#u8, 97#u8, 108#u8, 115#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
-        · intro scalar exactValue
-          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
-          subst scalar
-          exact .false kind
-        · simpa [parse.value_end, kind, lift] using valueEnd
-        · simp only [ValueOpening.render, renderValue]
-          rfl
-      | refine ⟨.boolean true, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-          [116#u8, 114#u8, 117#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
-        · intro scalar exactValue
-          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
-          subst scalar
-          exact .true kind
-        · simpa [parse.value_end, kind, lift] using valueEnd
-        · simp only [ValueOpening.render, renderValue]
-          rfl
-    obtain ⟨value, wire, matching, scalarMeaning, parsedLiteral, rendered⟩ := expected
-    have exactSpan := read_literal_span input wire node.span (by omega) parsedLiteral
-    exact ⟨value, [], [], ⟨matching, scalarMeaning, by simp [kind], by simp [kind], fun _ => span,
-      by simpa [valueOctets, kind, exactSpan] using rendered⟩⟩
+    obtain ⟨decimal, bytes, em⟩ := emit_number_meaning scanned
+    exact ⟨.number decimal, [], bytes, {
+      kind := by simp [kind, ValueOpening.kind]
+      scalarMeaning := fun scalar exactValue => by
+        simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+        subst scalar
+        exact .number kind (by simpa [numberEnd] using em.accepted)
+      stringWriter := by simp [kind]
+      numberWriter := fun _ => ⟨number, scanned, em.emitted⟩
+      literalBounds := fun _ => span
+      rendered := by simpa [kind, valueOctets, ValueOpening.render, octets] using em.rendered
+    }⟩
+  case Null =>
+    rw [kind, value_end_null_eq] at valueEnd
+    have exactSpan := read_literal_span input nullSlice node.span (by omega) valueEnd
+    exact ⟨.null, [], [], {
+      kind := by simp [kind, ValueOpening.kind]
+      scalarMeaning := fun scalar exactValue => by
+        simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+        subst scalar
+        exact .null kind
+      stringWriter := by simp [kind]
+      numberWriter := by simp [kind]
+      literalBounds := fun _ => span
+      rendered := by simp [valueOctets, kind, exactSpan, ValueOpening.render, renderValue]; rfl
+    }⟩
+  case False =>
+    rw [kind, value_end_false_eq] at valueEnd
+    have exactSpan := read_literal_span input falseSlice node.span (by omega) valueEnd
+    exact ⟨.boolean false, [], [], {
+      kind := by simp [kind, ValueOpening.kind]
+      scalarMeaning := fun scalar exactValue => by
+        simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+        subst scalar
+        exact .false kind
+      stringWriter := by simp [kind]
+      numberWriter := by simp [kind]
+      literalBounds := fun _ => span
+      rendered := by simp [valueOctets, kind, exactSpan, ValueOpening.render, renderValue]; rfl
+    }⟩
+  case True =>
+    rw [kind, value_end_true_eq] at valueEnd
+    have exactSpan := read_literal_span input trueSlice node.span (by omega) valueEnd
+    exact ⟨.boolean true, [], [], {
+      kind := by simp [kind, ValueOpening.kind]
+      scalarMeaning := fun scalar exactValue => by
+        simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+        subst scalar
+        exact .true kind
+      stringWriter := by simp [kind]
+      numberWriter := by simp [kind]
+      literalBounds := fun _ => span
+      rendered := by simp [valueOctets, kind, exactSpan, ValueOpening.render, renderValue]; rfl
+    }⟩
 
 /-- The bytes written on node entry agree with the independent rendering
 of the decoded name and the node's value prefix. -/
@@ -323,24 +378,31 @@ theorem open_value_source {input : Slice U8} {limits : fictionet_proto_json.Limi
     (nameSource : node.name.start = node.name.end ∨ (node.name.end.val < start.val ∧
       parse.string input node.name.start limits mode = ok (.Ok node.name.end))) :
     ∃ label value payload, NodeOpening input node label value payload := by
-  obtain ⟨label, namedBytes, present, decoded, named, namedRender⟩ := prefix_payload nameSource
+  obtain ⟨pp⟩ := prefix_payload nameSource
   obtain ⟨value, valueString, valueNumber, meaning⟩ := value_payload read source
   have storedStart : node.span.start = start := source.start.trans
     (congrArg (fun n => n.span.start) (value_progress read).1)
-  let strings := fun (span : Span) => if span.start = node.span.start then valueString else namedBytes
+  let strings := fun (span : Span) => if span.start = node.span.start then valueString else pp.bytes
   let numbers := fun (_ : Span) => valueNumber
   have distinct (nameExists : node.name.end ≠ node.name.start) : node.name.start ≠ node.span.start := by
-    have before := (named nameExists).1
+    have before := (pp.named nameExists).1
     intro same
     rw [same, storedStart] at before
     omega
   have emitted := open_emission input strings numbers node
-    (fun existsName => by simpa [strings, distinct existsName] using (named existsName).2)
+    (fun existsName => by simpa [strings, distinct existsName] using (pp.named existsName).2)
     (fun kind => by simpa [strings] using meaning.stringWriter kind)
     meaning.numberWriter meaning.literalBounds
-  refine ⟨label, value, _, ⟨meaning.kind, meaning.scalarMeaning, present, decoded, emitted, ?_⟩⟩
+  refine ⟨pp.label, value, _, {
+    kind := meaning.kind
+    scalarMeaning := meaning.scalarMeaning
+    nameless := pp.present
+    decodedName := pp.decoded
+    writes := emitted
+    rendered := ?_
+  }⟩
   have exactPayload : openingBytes input strings numbers node =
-      (if node.name.end = node.name.start then [] else namedBytes ++ [58#u8]) ++
+      (if node.name.end = node.name.start then [] else pp.bytes ++ [58#u8]) ++
         valueOctets input node valueString valueNumber := by
     unfold openingBytes
     by_cases nameless : node.name.end = node.name.start <;>
@@ -349,7 +411,7 @@ theorem open_value_source {input : Slice U8} {limits : fictionet_proto_json.Limi
   change octets (_ ++ _) = _
   rw [show ∀ (left right : List U8), octets (left ++ right) = octets left ++ octets right by
     intro left right; exact List.map_append]
-  rw [namedRender, meaning.rendered]
+  rw [pp.rendered, meaning.rendered]
 
 /-- The parser's child-prefix observation provides the optional name span. -/
 theorem open_parsed_value {input : Slice U8} {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -365,10 +427,10 @@ opening, including any object-member label. -/
 theorem open_value_origin {input : Slice U8} {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {node : Node} (origin : OpeningOrigin input limits mode node) :
     ∃ label value payload, NodeOpening input node label value payload := by
-  obtain ⟨depth, parsed, read, kind, ending⟩ := origin.value
+  obtain ⟨depth, parsed, vo⟩ := origin.value
   have start : parsed.span.start = node.span.start :=
-    congrArg (fun row => row.span.start) (value_progress read).1
-  exact open_value_source read ⟨kind.symm, start.symm, fun object array => (ending object array).symm⟩
+    congrArg (fun row => row.span.start) (value_progress vo.read).1
+  exact open_value_source vo.read ⟨vo.kind.symm, start.symm, fun object array => (vo.ending object array).symm⟩
     origin.nameSpan
 
 /-- The independently rendered name and value prefix for an occupied node,
@@ -380,21 +442,23 @@ structure OpeningDescription where
 
 /-- The finite traversal uses independently rendered openings at every
 occupied node, and the encoder writes the resulting payload when it fits. -/
-def DocumentOpeningEmission {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
-    (document : fictionet_proto_json.Document capacity) : Prop :=
-    ∃ (opening : Node → OpeningDescription) (payload : List U8) (opened : List Usize),
-      (∀ slot node, slot.val < document.index.len.val → readNode document.index slot = ok node →
-        NodeOpening input node (opening node).label (opening node).value (opening node).bytes) ∧
-      EncoderWalk document.index (fun node => (opening node).bytes) 0#usize .Open payload opened ∧
-      ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
-        payload.length ≤ output.length → DocumentEmits document output payload
+structure DocumentOpeningEmission {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (document : fictionet_proto_json.Document capacity) where
+  opening : Node → OpeningDescription
+  payload : List U8
+  opened : List Usize
+  node_openings : ∀ slot node, slot.val < document.index.len.val → readNode document.index slot = ok node →
+    NodeOpening input node (opening node).label (opening node).value (opening node).bytes
+  walk : EncoderWalk document.index (fun node => (opening node).bytes) 0#usize .Open payload opened
+  emits : ∀ output : Slice U8, payload.length ≤ limits.input_bytes_max.val →
+    payload.length ≤ output.length → DocumentEmits document output payload
 
 private theorem encode_document_with_origins {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document))
     (origins : IndexOrigins input document.index limits mode) :
-    DocumentOpeningEmission input limits document := by
+    Nonempty (DocumentOpeningEmission input limits document) := by
   classical
   let occupied := fun node => ∃ slot : Usize, slot.val < document.index.len.val ∧
     readNode document.index slot = ok node
@@ -412,7 +476,14 @@ private theorem encode_document_with_origins {capacity : Usize} {input : Slice U
     simpa only [opening, dite_eq_left present] using Classical.choose_spec (describe node present)
   obtain ⟨payload, opened, walk, emit⟩ := encode_decoded_document decoded (fun node => (opening node).bytes)
     (fun slot node used read => (checked slot node used read).writes)
-  exact ⟨opening, payload, opened, checked, walk, emit⟩
+  exact ⟨{
+    opening := opening
+    payload := payload
+    opened := opened
+    node_openings := checked
+    walk := walk
+    emits := emit
+  }⟩
 
 /-- Both decoding modes produce all the node origins needed to derive and
 emit the canonical opening payloads and structural punctuation. -/
@@ -420,7 +491,7 @@ theorem encode_decoded_document_openings {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
-    DocumentOpeningEmission input limits document :=
+    Nonempty (DocumentOpeningEmission input limits document) :=
   encode_document_with_origins decoded (document_opening_origins decoded)
 
 end JsonProtoSpec.Runtime

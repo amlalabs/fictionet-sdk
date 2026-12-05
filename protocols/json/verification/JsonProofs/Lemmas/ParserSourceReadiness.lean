@@ -52,14 +52,13 @@ theorem skip_interval_ready {input : Slice U8} {start : Usize} {mode : Spelling}
     rw [same] at stop
     exact (stop facts.2.2).elim
   | Ok next =>
-    obtain ⟨later, _, skipped, nextStop, _⟩ := facts
     refine ⟨next, computed, Nat.le_antisymm ?_ ?_⟩
     · apply Nat.le_of_not_gt
       intro past
-      exact stop (skipped ending forward past)
+      exact stop (facts.skipped ending forward past)
     · apply Nat.le_of_not_gt
       intro short
-      exact nextStop (spaces next.val later short)
+      exact facts.stopped (spaces next.val facts.le_end short)
 
 private theorem skip_byte_prefix_ready {input : Slice U8} {start : Usize} {mode : Spelling}
     {leading source : List U8} (wire : input.val.drop start.val = leading ++ source)

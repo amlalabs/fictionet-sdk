@@ -93,24 +93,43 @@ private theorem nonzero_render (sign : lex.Sign) (first : U8) (rest : List U8) (
     List.append_assoc]
   rfl
 
+structure ScannedDecimalEmission (source : Slice U8) (number : lex.Number)
+    (decimal : Decimal) (payload : List U8) : Prop where
+  interoperable : decimal.interoperable = true
+  emits : Emits (lex.emit_number number source) payload
+  rendered : payload.map (fun byte => UInt8.ofNat byte.val) =
+    (renderDecimal decimal).flatMap String.utf8EncodeChar
+
 /-- A successful translated number scan can be emitted in the independent
 serializer's exact decimal spelling while preserving the caller's output
 outside the returned payload. -/
 theorem emit_scanned_decimal {source : Slice U8} {start : Usize} {number : lex.Number}
     (scanned : lex.scan_number source start = ok (.Ok number)) :
-    ∃ decimal payload, decimal.interoperable = true ∧
-      Emits (lex.emit_number number source) payload ∧
-      payload.map (fun byte => UInt8.ofNat byte.val) =
-        (renderDecimal decimal).flatMap String.utf8EncodeChar := by
+    ∃ decimal payload, ScannedDecimalEmission source number decimal payload := by
   have meaning := scan_number_decimal scanned
   cases magnitude : number.magnitude
   · rw [magnitude] at meaning
-    exact ⟨.zero, [48#u8], meaning.2, emit_zero number source magnitude, rfl⟩
+    exact ⟨.zero, [48#u8], {
+      interoperable := meaning.2
+      emits := emit_zero number source magnitude
+      rendered := rfl
+    }⟩
   · rw [magnitude] at meaning
-    obtain ⟨digits, run, firstNotPoint, lastNotPoint, lower, upper, normalized, interoperable⟩ := meaning
-    cases digits with
-    | nil => obtain ⟨digit, missing, _⟩ := normalized.first; simp at missing
+    obtain ⟨meaning⟩ := meaning
+    have run := meaning.run
+    have firstNotPoint := meaning.firstNotPoint
+    have lastNotPoint := meaning.lastNotPoint
+    have lower := meaning.lower
+    have upper := meaning.upper
+    have normalized := meaning.normalized
+    have interoperable := meaning.interoperable
+    cases hDigits : meaning.digits with
+    | nil =>
+      rw [hDigits] at normalized
+      obtain ⟨digit, missing, _⟩ := normalized.first
+      simp at missing
     | cons first rest =>
+      rw [hDigits] at run normalized interoperable
       have firstBound : 48 < first.val ∧ first.val ≤ 57 := by
         obtain ⟨digit, same, positive⟩ := normalized.first
         simp at same
@@ -119,13 +138,14 @@ theorem emit_scanned_decimal {source : Slice U8} {start : Usize} {number : lex.N
       have tailBounds : ∀ byte ∈ rest, 48 ≤ byte.val ∧ byte.val ≤ 57 := by
         intro byte member
         exact normalized.decimal byte (List.mem_cons_of_mem _ member)
-      refine ⟨.nonzero (numberNegative number.sign) (decimalDigits (first :: rest))
+      exact ⟨.nonzero (numberNegative number.sign) (decimalDigits (first :: rest))
           (number.exponent.val - (rest.length : Int)),
-        nonzeroNumberBytes number.sign first rest number.exponent.val, ?_, ?_, ?_⟩
-      · simpa using interoperable
-      · exact emit_nonzero_number number source magnitude firstNotPoint (Ne.symm lastNotPoint)
-          run (by omega) (by omega)
-      · exact nonzero_render number.sign first rest number.exponent.val firstBound tailBounds
-          (by omega) (by omega)
+        nonzeroNumberBytes number.sign first rest number.exponent.val, {
+          interoperable := by simpa using interoperable
+          emits := emit_nonzero_number number source magnitude firstNotPoint (Ne.symm lastNotPoint)
+            run (by omega) (by omega)
+          rendered := nonzero_render number.sign first rest number.exponent.val firstBound tailBounds
+            (by omega) (by omega)
+        }⟩
 
 end JsonProtoSpec.Runtime

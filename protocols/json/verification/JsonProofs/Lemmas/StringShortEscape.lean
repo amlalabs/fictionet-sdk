@@ -63,15 +63,12 @@ private theorem short_escape_at
         | replace same : byte = 114#u8 := UScalar.eq_of_val_eq same
           let code := 13#u32
         subst byte
-        refine ⟨code, ?_, rfl⟩
-        · simp only [lex.escape_at, read, advance, bind_ok,
-            core.result.Result.Insts.CoreOpsTry.branch]
-          split <;> first | contradiction | rfl
+        exact ⟨code, escape_at_short input start ending _ code .Canonical read advance
+          (by simp [ShortEscapeByte, code]), rfl⟩
   · have byteIs : byte = 47#u8 := UScalar.eq_of_val_eq same
     subst byte
-    refine ⟨47#u32, ?_, rfl⟩
-    simp only [lex.escape_at, read, advance, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    split <;> first | contradiction | rfl
+    exact ⟨47#u32, escape_at_short input start ending 47#u8 47#u32 .Alternate read advance
+      (by simp [ShortEscapeByte]), rfl⟩
 
 /-- Both source characters are read at consecutive positions. The scanner
 returns the independent scalar and spelling for any short escape. -/
@@ -86,9 +83,8 @@ theorem scalar_at_short_escape
       code.val = scalar.toNat := by
   obtain ⟨code, evaluated, agrees⟩ := short_escape_at meaning read same finish
   refine ⟨code, ?_, agrees⟩
-  simp only [lex.scalar_at, slash, advance, evaluated, bind_ok,
-    core.result.Result.Insts.CoreOpsTry.branch]
-  split <;> first | contradiction | rfl
+  rw [scalar_at_escape input start second slash advance]
+  exact evaluated
 
 private theorem quoted_short_escape
     (meaning : ShortEscapeMeaning wire scalar spelling)
@@ -145,64 +141,96 @@ inductive AsciiStringBody : List Char → List Char → Spelling → Prop where
       (tail : AsciiStringBody wire chars spelling) :
       AsciiStringBody ('\\' :: raw :: wire) (scalar :: chars) (combineSpelling current spelling)
 
-private theorem ascii_next {c : Char}
+/-- Witness for stepping one ASCII character forward along a source slice. -/
+structure AsciiNext (input : Slice U8) (start : Usize) (c : Char) (tail : List Nat) where
+  byte : U8
+  next : Usize
+  read : lex.byte input start = ok (.Ok byte)
+  value : byte.val = c.toNat
+  advance : start + 1#usize = ok next
+  next_val : next.val = start.val + 1
+  rest : (input.val.drop next.val).map (·.val) = tail
+
+theorem ascii_next {c : Char}
     (wire : (input.val.drop start.val).map (·.val) = c.toNat :: tail) :
-    ∃ byte next, lex.byte input start = ok (.Ok byte) ∧ byte.val = c.toNat ∧
-      start + 1#usize = ok next ∧ next.val = start.val + 1 ∧
-      (input.val.drop next.val).map (·.val) = tail := by
+    Nonempty (AsciiNext input start c tail) := by
   obtain ⟨byte, read, value⟩ := ascii_byte wire
   obtain ⟨next, advance, position⟩ := ascii_one read
-  refine ⟨byte, next, read, value, advance, position, ?_⟩
-  have remainder := congrArg List.tail wire
-  simpa only [← List.map_tail, List.tail_drop, List.tail_cons, position] using remainder
+  exact
+    ⟨{ byte := byte
+       next := next
+       read := read
+       value := value
+       advance := advance
+       next_val := position
+       rest := by
+         have remainder := congrArg List.tail wire
+         simpa only [← List.map_tail, List.tail_drop, List.tail_cons, position] using remainder }⟩
 
-private theorem width_one (code : U32) (ascii : code.val ≤ 127) :
-    lex.utf8_width code = ok 1#usize := by
-  simp [lex.utf8_width, UScalar.le_equiv, ascii]
+private structure ShortEscapeTranslated (input : Slice U8) (start : Usize)
+    (wire chars : List Char) (spelling : Spelling) where
+  ending : Usize
+  codes : List U32
+  body : StringBody input start ending codes chars.length spelling
+  codes_eq : codes.map (·.val) = chars.map Char.toNat
+  end_val : ending.val = start.val + wire.length + 1
 
 private theorem AsciiStringBody.translated
     (body : AsciiStringBody wire chars spelling)
     (matchesWire : (input.val.drop start.val).map (·.val) =
       (wire ++ ['"']).map Char.toNat ++ rest) :
-    ∃ ending codes, StringBody input start ending codes chars.length spelling ∧
-      codes.map (·.val) = chars.map Char.toNat ∧ ending.val = start.val + wire.length + 1 := by
+    Nonempty (ShortEscapeTranslated input start wire chars spelling) := by
   induction body generalizing start with
   | empty =>
-    obtain ⟨byte, ending, read, value, advance, endVal, _⟩ := ascii_next (c := '"') matchesWire
-    have quote : byte = 34#u8 := UScalar.eq_of_val_eq value
-    exact ⟨ending, [], .close (quote ▸ read) advance, rfl, by simpa using endVal⟩
+    obtain ⟨step⟩ := ascii_next (c := '"') matchesWire
+    have quote : step.byte = 34#u8 := UScalar.eq_of_val_eq step.value
+    exact
+      ⟨{ ending := step.next
+         codes := []
+         body := .close (quote ▸ step.read) step.advance
+         codes_eq := rfl
+         end_val := by simpa using step.next_val }⟩
   | @literal c wire chars spelling plain _ ih =>
-    obtain ⟨byte, next, read, same, advance, nextVal, remainder⟩ :=
-      ascii_next (c := c) matchesWire
-    obtain ⟨ending, codes, body, agrees, endVal⟩ := ih remainder
-    let code := core.convert.num.FromU32U8.from byte
-    have codeVal : code.val = c.toNat := (core.convert.num.FromU32U8.from_val_eq byte).trans same
-    have unquoted : byte ≠ 34#u8 := by
+    obtain ⟨step⟩ := ascii_next (c := c) matchesWire
+    obtain ⟨tail⟩ := ih step.rest
+    let code := core.convert.num.FromU32U8.from step.byte
+    have codeVal : code.val = c.toNat := (core.convert.num.FromU32U8.from_val_eq step.byte).trans step.value
+    have unquoted : step.byte ≠ 34#u8 := by
       intro h
       apply plain.2.2.1
       apply Char.toNat_inj.mp
-      rw [← same, h]
+      rw [← step.value, h]
       rfl
-    have piece := StringBody.scalar read unquoted (ascii_scalar plain same read advance)
-      (width_one code (codeVal.symm ▸ plain.2.1)) body
+    have piece := StringBody.scalar step.read unquoted (ascii_scalar plain step.value step.read step.advance)
+      (lexer_utf8_width_ascii code (codeVal.symm ▸ plain.2.1)) tail.body
     have combined : combineSpelling .Canonical spelling = spelling := by cases spelling <;> rfl
     rw [combined] at piece
     have size : (1#usize).val + chars.length = (c :: chars).length := by simp; omega
     rw [size] at piece
-    exact ⟨ending, code :: codes, piece, by simp [codeVal, agrees], by simp; omega⟩
+    exact
+      ⟨{ ending := tail.ending
+         codes := code :: tail.codes
+         body := piece
+         codes_eq := by simp [codeVal, tail.codes_eq]
+         end_val := by have := step.next_val; have := tail.end_val; simp; omega }⟩
   | @escape raw scalar current wire chars spelling meaning _ ih =>
-    obtain ⟨slash, second, readSlash, slashValue, advance, secondVal, afterSlash⟩ :=
-      ascii_next (c := '\\') matchesWire
-    have slashEq : slash = 92#u8 := UScalar.eq_of_val_eq slashValue
-    subst slash
-    obtain ⟨byte, next, read, same, finish, nextVal, remainder⟩ := ascii_next (c := raw) afterSlash
-    obtain ⟨ending, codes, body, agrees, endVal⟩ := ih remainder
-    obtain ⟨code, eval, codeVal⟩ := scalar_at_short_escape meaning readSlash advance read same finish
+    obtain ⟨step1⟩ := ascii_next (c := '\\') matchesWire
+    have slashEq : step1.byte = 92#u8 := UScalar.eq_of_val_eq step1.value
+    have readSlash : lex.byte input start = ok (.Ok 92#u8) := slashEq ▸ step1.read
+    obtain ⟨step2⟩ := ascii_next (c := raw) step1.rest
+    obtain ⟨tail⟩ := ih step2.rest
+    obtain ⟨code, eval, codeVal⟩ :=
+      scalar_at_short_escape meaning readSlash step1.advance step2.read step2.value step2.advance
     have piece := StringBody.scalar readSlash (by decide) eval
-      (width_one code (codeVal.symm ▸ meaning.scalar_ascii)) body
+      (lexer_utf8_width_ascii code (codeVal.symm ▸ meaning.scalar_ascii)) tail.body
     have size : (1#usize).val + chars.length = (scalar :: chars).length := by simp; omega
     rw [size] at piece
-    exact ⟨ending, code :: codes, piece, by simp [codeVal, agrees], by simp; omega⟩
+    exact
+      ⟨{ ending := tail.ending
+         codes := code :: tail.codes
+         body := piece
+         codes_eq := by simp [codeVal, tail.codes_eq]
+         end_val := by have := step1.next_val; have := step2.next_val; have := tail.end_val; simp; omega }⟩
 
 private theorem AsciiStringBody.tokenized
     (body : AsciiStringBody wire chars spelling)
@@ -234,38 +262,61 @@ private theorem AsciiStringBody.tokenized
 /-- The translated parser and independent lexer agree for arbitrary
 mixtures of ASCII literals and short escapes, including the closing offset,
 the decoded characters and the decoded-byte limit. -/
+structure AsciiEscapedStringOk (canonical : Bool) (input : Slice U8) (start : Usize)
+    (limits : fictionet_proto_json.Limits) (wire chars : List Char) where
+  ending : Usize
+  parsed : parse.string input start limits (if canonical then .Canonical else .Alternate) =
+    ok (.Ok ending)
+  endVal : ending.val = start.val + wire.length + 2
+  first : Usize
+  advance : start + 1#usize = ok first
+  names : NameScalars input first chars
+  tokenized : (if canonical then canonicalTokens else generalTokens) ('"' :: wire ++ ['"']) =
+    some [.string chars]
+
 theorem parse_ascii_string_with_escapes (canonical : Bool)
     (body : AsciiStringBody wire chars spelling)
     (allowed : canonical = true → spelling = .Canonical)
     (matchesWire : (input.val.drop start.val).map (·.val) = ('"' :: wire ++ ['"']).map Char.toNat ++ rest)
     (room : chars.length ≤ limits.string_bytes_max.val) :
-    ∃ ending, parse.string input start limits (if canonical then .Canonical else .Alternate) =
-        ok (.Ok ending) ∧ ending.val = start.val + wire.length + 2 ∧
-      (∃ first, start + 1#usize = ok first ∧ NameScalars input first chars) ∧
-      (if canonical then canonicalTokens else generalTokens) ('"' :: wire ++ ['"']) =
-        some [.string chars] := by
-  obtain ⟨byte, first, read, value, advance, firstVal, bodyWire⟩ := ascii_next (c := '"') matchesWire
-  have quote : byte = 34#u8 := UScalar.eq_of_val_eq value
-  obtain ⟨ending, codes, translated, codeAgreement, endVal⟩ := body.translated bodyWire
-  have fits : QuotedBody input start ending limits.string_bytes_max spelling :=
-    ⟨first, codes, chars.length, quote ▸ read, advance, translated, room⟩
+    Nonempty (AsciiEscapedStringOk canonical input start limits wire chars) := by
+  obtain ⟨openStep⟩ := ascii_next (c := '"') matchesWire
+  have quote : openStep.byte = 34#u8 := UScalar.eq_of_val_eq openStep.value
+  obtain ⟨tr⟩ := body.translated openStep.rest
+  have fits : QuotedBody input start tr.ending limits.string_bytes_max spelling :=
+    { first := openStep.next
+      scalars := tr.codes
+      size := chars.length
+      opening := quote ▸ openStep.read
+      advance := openStep.advance
+      body := tr.body
+      fits := room }
   have tokenized : quoted canonical (wire.length + 1) (wire ++ ['"']) =
       some (chars, []) := body.tokenized allowed (by omega)
-  refine ⟨ending, ?_, by omega, ?_, ?_⟩
-  · cases canonical
-    · exact (parse_general_string_iff ..).mpr ⟨spelling, fits⟩
-    · exact (parse_canonical_string_iff ..).mpr (allowed rfl ▸ fits)
-  · obtain ⟨decoded, names, agreement, _⟩ := translated.name_scalars
-    have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
-      (agreement.trans codeAgreement)
-    exact ⟨first, advance, same ▸ names⟩
-  · cases canonical
-    · change lexWithFuel (·.dropWhile whitespace)
-        (readToken (fun suffix => quoted false suffix.length suffix) generalNumber) _ _ = _
-      simp [lexWithFuel, whitespace, readToken, tokenized]
-    · change lexWithFuel id
-        (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber) _ _ = _
-      simp [lexWithFuel, readToken, tokenized]
+  have := openStep.next_val
+  have := tr.end_val
+  obtain ⟨decoded, names, agreement, _⟩ := tr.body.name_scalars
+  have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
+    (agreement.trans tr.codes_eq)
+  exact ⟨{
+    ending := tr.ending
+    parsed := by
+      cases canonical
+      · exact (parse_general_string_iff ..).mpr ⟨spelling, ⟨fits⟩⟩
+      · exact (parse_canonical_string_iff ..).mpr ⟨allowed rfl ▸ fits⟩
+    endVal := by omega
+    first := openStep.next
+    advance := openStep.advance
+    names := same ▸ names
+    tokenized := by
+      cases canonical
+      · change lexWithFuel (·.dropWhile whitespace)
+          (readToken (fun suffix => quoted false suffix.length suffix) generalNumber) _ _ = _
+        simp [lexWithFuel, whitespace, readToken, tokenized]
+      · change lexWithFuel id
+          (readToken (fun suffix => quoted true suffix.length suffix) canonicalNumber) _ _ = _
+        simp [lexWithFuel, readToken, tokenized]
+  }⟩
 
 /-- Within the ASCII and short-escape grammar, mode and decoded byte budget
 exactly characterize translated parser success. -/
@@ -278,21 +329,20 @@ theorem parse_ascii_string_with_escapes_iff (canonical : Bool)
   constructor
   · rintro ⟨ending, parsed⟩
     have quoted : ∃ (actual : Spelling), (canonical = true → actual = .Canonical) ∧
-        QuotedBody input start ending limits.string_bytes_max actual := by
+        Nonempty (QuotedBody input start ending limits.string_bytes_max actual) := by
       cases canonical
       · obtain ⟨actual, quoted⟩ := (parse_general_string_iff ..).mp parsed
         exact ⟨actual, by simp, quoted⟩
       · exact ⟨.Canonical, fun _ => rfl, (parse_canonical_string_iff ..).mp parsed⟩
-    obtain ⟨actual, allowed, found, _, bytes, _, advanced, scanned, budget⟩ := quoted
-    obtain ⟨_, first, _, _, advance, _, bodyWire⟩ := ascii_next (c := '"') matchesWire
-    have sameStart := ok_injective (advance.symm.trans advanced)
-    subst found
-    obtain ⟨_, _, translated, _, _⟩ := body.translated bodyWire
-    obtain ⟨_, _, sameBytes, sameSpelling⟩ := translated.unique scanned
-    exact ⟨fun h => sameSpelling.trans (allowed h), sameBytes.symm ▸ budget⟩
+    obtain ⟨actual, allowed, ⟨q⟩⟩ := quoted
+    obtain ⟨openStep⟩ := ascii_next (c := '"') matchesWire
+    have sameStart := ok_injective (openStep.advance.symm.trans q.advance)
+    obtain ⟨tr⟩ := body.translated openStep.rest
+    obtain ⟨_, _, sameBytes, sameSpelling⟩ := tr.body.unique (sameStart ▸ q.body)
+    exact ⟨fun h => sameSpelling.trans (allowed h), sameBytes.symm ▸ q.fits⟩
   · rintro ⟨allowed, budget⟩
-    obtain ⟨ending, parsed, _, _, _⟩ :=
+    obtain ⟨parsed⟩ :=
       parse_ascii_string_with_escapes canonical body allowed matchesWire budget
-    exact ⟨ending, parsed⟩
+    exact ⟨parsed.ending, parsed.parsed⟩
 
 end JsonProtoSpec

@@ -10,7 +10,8 @@ namespace JsonProtoSpec
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-private def exampleLimits : fictionet_proto_json.Limits := ⟨32#usize, 0#usize, 0#usize, 0#usize⟩
+private def exampleLimits : fictionet_proto_json.Limits :=
+  fictionet_proto_json.Limits.mk 32#usize 0#usize 0#usize 0#usize
 
 private def exponentText : List Char := ['-', '1', '2', '.', '5', '0', 'E', '+', '0', '1']
 

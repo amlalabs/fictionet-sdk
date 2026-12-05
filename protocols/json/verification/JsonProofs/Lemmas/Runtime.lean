@@ -12,18 +12,12 @@ namespace JsonProtoSpec.Runtime
 open Aeneas Aeneas.Std Result
 open fictionet_proto_json
 
-private theorem exact_value {α : Type} {call : Result α} {value : α}
-    (spec : WP.spec call (· = value)) : call = ok value := by
-  obtain ⟨actual, result, equals⟩ := ok_value spec
-  exact equals ▸ result
-
 /-- An oversize input is refused before the decoder constructs an index. -/
 theorem decode_input_limit
     (capacity : Usize) (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (spelling : Spelling) (oversize : limits.input_bytes_max.val < input.val.length) :
-    parse.decode capacity input limits spelling = ok (.Err .InputLimit) := by
-  have h : limits.input_bytes_max < Slice.len input := by scalar_tac
-  simp [parse.decode, h]
+    parse.decode capacity input limits spelling = ok (.Err .InputLimit) :=
+  decode_input_limit_eq capacity input limits spelling oversize
 
 /-- The canonical entry point regards every successful result as a view of
 exactly the input supplied by its caller, with the original limits. -/
@@ -50,11 +44,12 @@ theorem finish_requires_end
     (skipped : parse.skip input position spelling = ok (.Ok last)) :
     parse.finish input index position spelling =
       ok (if last = Slice.len input then .Ok index else .Err .Syntax) := by
-  have branched := exact_value
-    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec
-      (E := fictionet_proto_json.Error) last)
-  simp [parse.finish, skipped, branched]
-  split <;> rfl
+  by_cases atEnd : last = Slice.len input
+  · subst atEnd
+    rw [ite_eq_left rfl]
+    exact (finish_ok_iff ..).mpr ⟨rfl, skipped⟩
+  · rw [ite_eq_right atEnd]
+    exact finish_trailing_err skipped atEnd
 
 /-- Either decoder refuses a member that compares equal to the last indexed
 name in its object. -/
@@ -64,11 +59,8 @@ theorem duplicate_at_last_member
     (object : parent.kind = .Object) (hasLast : parent.last ≠ NO_NODE)
     (lookup : Aeneas.Std.Array.index_usize index.nodes parent.last = ok previous)
     (equal : lex.compare_strings input previous.name.start memberName.start = ok (.Ok .Equal)) :
-    parse.child_predecessor input index parent memberName spelling = ok (.Err .DuplicateName) := by
-  have branched := exact_value
-    (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec
-      (E := fictionet_proto_json.Error) lex.NameOrder.Equal)
-  simp [parse.child_predecessor, object, hasLast, lookup, equal, branched]
+    parse.child_predecessor input index parent memberName spelling = ok (.Err .DuplicateName) :=
+  child_predecessor_object_eq input index parent previous memberName spelling object hasLast lookup equal
 
 /-- In canonical mode the translated predecessor check can append to a
 nonempty object exactly when the new decoded name follows the last name. -/
@@ -85,13 +77,12 @@ theorem canonical_predecessor_iff
       ok (.Ok parent.last)) ↔ NameBefore last candidate := by
   obtain ⟨_, ordered⟩ := translated_quoted_names previous.name.start memberName.start
     previousBody memberBody previousAdvance memberAdvance previousName newName
-  have compare := compareNames previousName newName
-  have known : lex.compare_strings input previous.name.start memberName.start =
-      ok (.Ok (scalarNameOrder last candidate)) := by
-    simp [lex.compare_strings, previousAdvance, memberAdvance, compare]
+  have known := compare_strings_eq previous.name.start memberName.start previousBody memberBody
+    previousAdvance memberAdvance previousName newName
   rw [← ordered, known]
-  cases order : scalarNameOrder last candidate <;>
-    simp [parse.child_predecessor, object, hasLast, lookup, known, order,
-      core.result.Result.Insts.CoreOpsTry.branch]
+  cases hOrd : scalarNameOrder last candidate <;> (
+    rw [hOrd] at known
+    rw [child_predecessor_object_eq input index parent previous memberName .Canonical object hasLast lookup known]
+    simp)
 
 end JsonProtoSpec.Runtime

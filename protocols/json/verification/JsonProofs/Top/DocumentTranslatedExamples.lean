@@ -21,13 +21,14 @@ private def unclosedArray : Slice U8 := Slice.from [91#u8] (by simp; scalar_tac)
 private def spacedNull : Slice U8 :=
   Slice.from [9#u8, 110#u8, 117#u8, 108#u8, 108#u8, 13#u8] (by simp; scalar_tac)
 
-private def limits : fictionet_proto_json.Limits := ⟨2#usize, 1#usize, 0#usize, 0#usize⟩
+private def limits : fictionet_proto_json.Limits :=
+  fictionet_proto_json.Limits.mk 2#usize 1#usize 0#usize 0#usize
 
-private def root : Node := {Node.EMPTY with kind := .Array, span := ⟨0#usize, 1#usize⟩}
+private def root : Node := {Node.EMPTY with kind := .Array, span := Span.mk 0#usize 1#usize}
 
-private def cursor : parse.Cursor := ⟨0#usize, 1#usize, 1#usize, .First⟩
+private def cursor : parse.Cursor := parse.Cursor.mk 0#usize 1#usize 1#usize .First
 
-private def initial : parse.Index 1#usize := ⟨Aeneas.Std.Array.repeat 1#usize Node.EMPTY, 0#usize⟩
+private def initial : parse.Index 1#usize := emptyIndex 1#usize
 
 private theorem skips_at_nonspace {input : Slice U8} {position : Usize}
     (nonspace : ¬ WhitespaceAt input position.val) :
@@ -35,7 +36,7 @@ private theorem skips_at_nonspace {input : Slice U8} {position : Usize}
   obtain ⟨outcome, skipped, evidence⟩ := ok_value (skip_spec input position .Canonical)
   cases outcome with
   | Err _ => exact (nonspace evidence.2.2).elim
-  | Ok ending => exact evidence.2.2.2.2 rfl ▸ skipped
+  | Ok ending => exact evidence.canonical_eq rfl ▸ skipped
 
 private theorem skip_oracle (input : Slice U8) (offset : Usize)
     (nonspace : (input.val[offset.val]?.map jsonWhitespace).getD false = false) :
@@ -55,47 +56,30 @@ private theorem add_oracle (left right value : Usize) (same : left.val + right.v
   exact UScalar.eq_of_val_eq (exactSum.trans same) ▸ added
 
 private theorem enters : parse.enter 0#usize root 0#usize = ok cursor := by
-  simp [parse.enter, parse.enter_parts, root, cursor, add_oracle 0#usize 1#usize 1#usize rfl]
+  rw [enter_eq_enter_parts]
+  exact enter_parts_array_eq (add_oracle 0#usize 1#usize 1#usize rfl)
 
 private theorem value_root (input : Slice U8) (first : input.val[0]? = some 91#u8) :
     parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok root) := by
   have head : parse.byte input 0#usize = ok 91#u8 := by simpa [first] using byte_oracle input 0#usize
-  rw [parse.value, parse.value_parts, head, bind_ok]
-  split
-  all_goals first
-    | contradiction
-    | simp [parse.value_end, limits, root, add_oracle 0#usize 1#usize 1#usize rfl,
-        core.result.Result.Insts.CoreOpsTry.branch]
-
-private theorem decoding (input : Slice U8) (index : parse.Index 1#usize)
-    (first : input.val[0]? = some 91#u8) (fits : ¬ Slice.len input > limits.input_bytes_max)
-    (pushed : parse.Index.push initial root = ok (.Ok 0#usize, index)) :
-    parse.decode 1#usize input limits .Canonical =
-      parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-        limits.string_bytes_max .Canonical index cursor := by
-  have skipStart := skip_oracle input 0#usize (by
-    simp only [show (0#usize).val = 0 from rfl, first, Option.map_some, Option.getD_some]
-    decide +kernel)
-  unfold parse.decode
-  simp only [fits, ↓reduceIte, skipStart, bind_ok, value_root input first,
-    core.result.Result.Insts.CoreOpsTry.branch]
-  rw [show parse.Index.push ⟨Aeneas.Std.Array.repeat 1#usize Node.EMPTY, 0#usize⟩ root =
-    ok (.Ok 0#usize, index) from pushed, bind_ok]
-  simp [enters]
+  have valEnd : parse.value_end input 0#usize .Array 0#usize limits .Canonical = ok (.Ok 1#usize) := by
+    rw [value_end_array_eq]
+    simp [limits, add_oracle 0#usize 1#usize 1#usize rfl]
+  exact value_eq_of_parts_ok (value_parts_of_end_ok head rfl valEnd)
 
 /-- The actual translated decoder closes an empty root container and returns
 the occupied root with its full source span. -/
 private theorem accepts_empty_array : ∃ document : fictionet_proto_json.Document 1#usize,
     decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
     document.index.len.val = 1 ∧
-    readNode document.index 0#usize = ok {root with span := ⟨0#usize, 2#usize⟩} := by
-  obtain ⟨index, pushed, _, size, _⟩ := push_room initial root (by decide +kernel)
-  change parse.Index.push initial root = ok (.Ok 0#usize, index) at pushed
-  obtain ⟨_, _, _, read, _⟩ := push_reads pushed
-  change Aeneas.Std.Array.index_usize index.nodes 0#usize = ok root at read
-  let closedRoot := {root with span := ⟨0#usize, 2#usize⟩}
-  let closedIndex := {index with nodes := Aeneas.Std.Array.set index.nodes 0#usize closedRoot}
-  let finalCursor : parse.Cursor := ⟨NO_NODE, 2#usize, 0#usize, .After⟩
+    readNode document.index 0#usize = ok {root with span := Span.mk 0#usize 2#usize} := by
+  obtain ⟨pRoom⟩ := push_room initial root (by decide +kernel)
+  have pushed : parse.Index.push initial root = ok (.Ok 0#usize, pRoom.next) := pRoom.pushed
+  have pr := push_reads pushed
+  have read : Aeneas.Std.Array.index_usize pRoom.next.nodes 0#usize = ok root := pr.read_new
+  let closedRoot := {root with span := Span.mk 0#usize 2#usize}
+  let closedIndex := {pRoom.next with nodes := Aeneas.Std.Array.set pRoom.next.nodes 0#usize closedRoot}
+  let finalCursor : parse.Cursor := parse.Cursor.mk NO_NODE 2#usize 0#usize .After
   have readable := lookup_set_same read closedRoot
   have noSpace := skip_oracle emptyArray 1#usize (by decide +kernel)
   have rightBracket : parse.byte emptyArray 1#usize = ok 93#u8 := byte_oracle emptyArray 1#usize
@@ -105,46 +89,42 @@ private theorem accepts_empty_array : ∃ document : fictionet_proto_json.Docume
       (Usize.sub_spec (x := 1#usize) (y := 1#usize) (by decide +kernel))
     have resultZero : result = 0#usize := UScalar.eq_of_val_eq (by scalar_tac)
     exact resultZero ▸ decreased
-  have step : parse.Index.step index emptyArray cursor limits .Canonical = ok (.Ok finalCursor, closedIndex) := by
-    unfold parse.Index.step
-    simp only [cursor, noSpace, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      read, root, rightBracket, ↓reduceIte]
-    unfold parse.Index.close
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, add_oracle 1#usize 1#usize 2#usize rfl,
-      mutable_lookup index.nodes 0#usize root read]
-    dsimp only [uncurry]
-    change (do
-      let stored ← Aeneas.Std.Array.index_usize closedIndex.nodes 0#usize
-      let depth ← 1#usize - 1#usize
-      ok (core.result.Result.Ok (⟨stored.parent, 2#usize, depth, .After⟩ : parse.Cursor), closedIndex)) =
-        ok (core.result.Result.Ok finalCursor, closedIndex)
-    rw [show Aeneas.Std.Array.index_usize closedIndex.nodes 0#usize = ok closedRoot from readable, bind_ok,
-      depthZero, bind_ok]
-    simp [finalCursor, closedRoot, root, Node.EMPTY]
-  have completed : parse.decode 1#usize emptyArray limits .Canonical = ok (.Ok closedIndex) := by
-    rw [decoding emptyArray index (by decide +kernel) (by decide +kernel) pushed, parse.decode_loop]
-    have notSentinel : cursor.parent ≠ NO_NODE := slot_not_sentinel_of_lt (bound := 1#usize) (by decide +kernel)
-    rw [ite_eq_right notSentinel, step, bind_ok]
-    dsimp only [uncurry]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    rw [parse.decode_loop]
-    have full : Slice.len emptyArray = 2#usize := by decide +kernel
-    simp [finalCursor, parse.finish, finalSkip, core.result.Result.Insts.CoreOpsTry.branch, full]
-  have one : closedIndex.len.val = 1 := by simpa [closedIndex, initial] using size
-  refine ⟨⟨emptyArray, closedIndex, limits⟩, ?_, one, readable⟩
-  simp [decode_canonical, decode_with, completed, core.result.Result.Insts.CoreOpsTry.branch]
+  have rootParent : root.parent = NO_NODE := Node_EMPTY_parent
+  have closedEval : parse.Index.close pRoom.next cursor 1#usize = ok (.Ok finalCursor, closedIndex) := by
+    have h := close_eq_of_ready (index := pRoom.next) (cursor := cursor) (position := 1#usize)
+      (endPos := 2#usize) (nextDepth := 0#usize) (parentNode := root)
+      (by intro h; cases h) (add_oracle 1#usize 1#usize 2#usize rfl) read depthZero
+    simpa [cursor, root, finalCursor, closedIndex, closedRoot, rootParent, Node_EMPTY_parent] using h
+  have step : parse.Index.step pRoom.next emptyArray cursor limits .Canonical = ok (.Ok finalCursor, closedIndex) := by
+    rw [step_close_eq noSpace read rightBracket (by decide)]
+    exact closedEval
+  have full : Slice.len emptyArray = 2#usize := by decide +kernel
+  have fin : parse.finish emptyArray closedIndex finalCursor.position .Canonical = ok (.Ok closedIndex) :=
+    (finish_ok_iff emptyArray closedIndex closedIndex finalCursor.position .Canonical).mpr
+      ⟨rfl, full ▸ finalSkip⟩
+  have notSentinel : cursor.parent ≠ NO_NODE := slot_not_sentinel_of_lt (bound := 1#usize) (by decide +kernel)
+  have loopTrace : DecodeLoopTrace emptyArray limits .Canonical pRoom.next cursor (.Ok closedIndex) :=
+    .step_ok notSentinel step (.done rfl fin)
+  have skipStart := skip_oracle emptyArray 0#usize (by decide +kernel)
+  have completed : parse.decode 1#usize emptyArray limits .Canonical = ok (.Ok closedIndex) :=
+    decode_eq_of_root_trace (by decide +kernel) skipStart (value_root emptyArray (by decide +kernel))
+      pushed enters loopTrace
+  have one : closedIndex.len.val = 1 := by simpa [closedIndex, initial, emptyIndex] using pRoom.len_val
+  refine ⟨Document.mk emptyArray closedIndex limits, ?_, one, readable⟩
+  rw [decode_canonical_eq_decode_with]
+  exact (decode_with_ok_iff 1#usize emptyArray limits .Canonical
+    (Document.mk emptyArray closedIndex limits)).mpr ⟨closedIndex, completed, rfl⟩
 
 example : ∃ document : fictionet_proto_json.Document 1#usize,
     decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
-    DocumentTokens emptyArray limits .Canonical document.index [.leftBracket, .rightBracket] := by
+    Nonempty (DocumentTokens emptyArray limits .Canonical document.index [.leftBracket, .rightBracket]) := by
   obtain ⟨document, decoded, _, _⟩ := accepts_empty_array
-  obtain ⟨text, tokens, _, utf8, lexed, _, trace⟩ := canonical_decode_wire_grammar decoded
+  obtain ⟨wg⟩ := canonical_decode_wire_grammar decoded
   have source : sourceSuffix emptyArray 0#usize = wireBytes "[]".toList := rfl
-  have sameText := Option.some.inj (utf8.symm.trans (source_utf8 source))
-  subst text
+  have sameText := Option.some.inj (wg.utf8.symm.trans (source_utf8 source))
   have independent : canonicalTokens (String.ofList "[]".toList).toList = some [.leftBracket, .rightBracket] := rfl
-  have sameTokens := Option.some.inj (lexed.symm.trans independent)
-  exact ⟨document, decoded, sameTokens ▸ trace⟩
+  have sameTokens := Option.some.inj ((sameText ▸ wg.lexed).symm.trans independent)
+  exact ⟨document, decoded, ⟨sameTokens ▸ wg.observed⟩⟩
 
 example : ∃ document : fictionet_proto_json.Document 1#usize,
     decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
@@ -152,15 +132,14 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
     IndexedValue emptyArray document.index 0#usize (.array []) := by
   obtain ⟨document, decoded, _, _⟩ := accepts_empty_array
   obtain ⟨value, accepted, indexed⟩ := canonical_decode_accepts decoded
-  have evidence := accepted
-  obtain ⟨_, text, tokens, utf8, lexed, grammar, _⟩ := evidence
+  obtain ⟨text, tokens, dw⟩ := accepted.decoded
   have source : sourceSuffix emptyArray 0#usize = wireBytes "[]".toList := rfl
-  have textEq := Option.some.inj (utf8.symm.trans (source_utf8 source))
+  have textEq := Option.some.inj (dw.utf8.symm.trans (source_utf8 source))
   subst text
   have independent : canonicalTokens (String.ofList "[]".toList).toList = some [.leftBracket, .rightBracket] := rfl
-  have sameTokens := Option.some.inj (lexed.symm.trans independent)
+  have sameTokens := Option.some.inj (dw.lexed.symm.trans independent)
   subst tokens
-  have sameValue := document_unique grammar
+  have sameValue := document_unique dw.document
     (⟨2, .array .emptyItems⟩ : JsonProtoSpec.Document [.leftBracket, .rightBracket] (.array []))
   subst value
   exact ⟨document, decoded, accepted, indexed⟩
@@ -168,13 +147,19 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
 /-- The complete general decoder accepts a scalar with independent leading
 and trailing whitespace, using the same one-node budget as canonical null. -/
 example : ∃ document : fictionet_proto_json.Document 1#usize,
-    fictionet_proto_json.decode 1#usize spacedNull ⟨6#usize, 0#usize, 0#usize, 0#usize⟩ = ok (.Ok document) ∧
+    fictionet_proto_json.decode 1#usize spacedNull (fictionet_proto_json.Limits.mk 6#usize 0#usize 0#usize 0#usize) = ok (.Ok document) ∧
     document.index.len.val = 1 ∧ IndexedValue spacedNull document.index 0#usize .null := by
-  let caps : fictionet_proto_json.Limits := ⟨6#usize, 0#usize, 0#usize, 0#usize⟩
+  let caps : fictionet_proto_json.Limits := fictionet_proto_json.Limits.mk 6#usize 0#usize 0#usize 0#usize
   have wire : sourceSuffix spacedNull 0#usize = wireBytes "\tnull\r".toList := rfl
-  have accepted : General (profileLimits caps 1#usize) (inputByteArray spacedNull) .null :=
-    ⟨by decide, String.ofList "\tnull\r".toList, [.null], source_utf8 wire,
-      rfl, ⟨1, .null⟩, 1, by decide, .null⟩
+  have accepted : General (profileLimits caps 1#usize) (inputByteArray spacedNull) .null := {
+    size_le := by decide
+    decoded := ⟨String.ofList "\tnull\r".toList, [.null], {
+      utf8 := source_utf8 wire
+      lexed := rfl
+      document := ⟨1, .null⟩
+    }⟩
+    within := ⟨1, by decide, .null⟩
+  }
   exact scalar_acceptance_complete accepted trivial
 
 /-- The same two-byte array is the exact payload of the translated encoder
@@ -186,8 +171,7 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
   obtain ⟨document, decoded, _, read⟩ := accepts_empty_array
   have meaning : IndexedValue emptyArray document.index 0#usize (.array []) := by
     refine .array read rfl ?_ (by simp) .nil
-    have first : ({root with span := ⟨0#usize, 2#usize⟩} : Node).first = NO_NODE := by
-      simp [root, Node.EMPTY]
+    have first : ({root with span := Span.mk 0#usize 2#usize} : Node).first = NO_NODE := Node_EMPTY_first
     rw [first]
     exact .empty
   obtain ⟨payload, exactBytes, emitted⟩ := encode_indexed_value decoded meaning
@@ -208,26 +192,32 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
 
 /-- The actual translated decoder refuses an unmatched root opener. -/
 example : decode_canonical 1#usize unclosedArray limits = ok (.Err .Syntax) := by
-  obtain ⟨index, pushed, _, _, _⟩ := push_room initial root (by decide +kernel)
-  change parse.Index.push initial root = ok (.Ok 0#usize, index) at pushed
-  obtain ⟨_, _, _, read, _⟩ := push_reads pushed
-  change Aeneas.Std.Array.index_usize index.nodes 0#usize = ok root at read
+  obtain ⟨pRoom⟩ := push_room initial root (by decide +kernel)
+  have pushed : parse.Index.push initial root = ok (.Ok 0#usize, pRoom.next) := pRoom.pushed
+  have pr := push_reads pushed
+  have read : Aeneas.Std.Array.index_usize pRoom.next.nodes 0#usize = ok root := pr.read_new
   have skipEnd := skip_oracle unclosedArray 1#usize (by decide +kernel)
   have atEnd : parse.byte unclosedArray 1#usize = ok 0#u8 := byte_oracle unclosedArray 1#usize
   have valueRefused : parse.value_parts unclosedArray 1#usize 1#usize limits .Canonical = ok (.Err .Syntax) := by
-    rw [parse.value_parts, atEnd, bind_ok]
+    rw [value_parts_at_byte atEnd]
     rfl
-  have refused : parse.Index.step index unclosedArray cursor limits .Canonical = ok (.Err .Syntax, index) := by
-    simp [parse.Index.step, cursor, skipEnd, read, root, atEnd, parse.Index.child,
-      parse.child_prefix, valueRefused, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  have parsed : parse.decode 1#usize unclosedArray limits .Canonical = ok (.Err .Syntax) := by
-    rw [decoding unclosedArray index (by decide +kernel) (by decide +kernel) pushed, parse.decode_loop]
-    have notSentinel : cursor.parent ≠ NO_NODE := slot_not_sentinel_of_lt (bound := 1#usize) (by decide +kernel)
-    rw [ite_eq_right notSentinel, refused, bind_ok]
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  simp [decode_canonical, decode_with, parsed, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  have prefOk : parse.child_prefix unclosedArray root 1#usize limits .Canonical = ok (.Ok (1#usize, parse.NO_NAME)) :=
+    child_prefix_non_object unclosedArray root 1#usize limits .Canonical (by intro h; cases h)
+  have childRefused : parse.Index.child pRoom.next unclosedArray cursor 1#usize limits .Canonical =
+      ok (.Err .Syntax, pRoom.next) :=
+    child_value_err_eq read prefOk valueRefused
+  have refused : parse.Index.step pRoom.next unclosedArray cursor limits .Canonical =
+      ok (.Err .Syntax, pRoom.next) := by
+    rw [step_child_eq skipEnd read atEnd (by decide) (Or.inl rfl)]
+    exact childRefused
+  have notSentinel : cursor.parent ≠ NO_NODE := slot_not_sentinel_of_lt (bound := 1#usize) (by decide +kernel)
+  have loopTrace : DecodeLoopTrace unclosedArray limits .Canonical pRoom.next cursor (.Err .Syntax) :=
+    .step_err notSentinel refused
+  have skipStart := skip_oracle unclosedArray 0#usize (by decide +kernel)
+  have parsed : parse.decode 1#usize unclosedArray limits .Canonical = ok (.Err .Syntax) :=
+    decode_eq_of_root_trace (by decide +kernel) skipStart (value_root unclosedArray (by decide +kernel))
+      pushed enters loopTrace
+  rw [decode_canonical_eq_decode_with]
+  exact (decode_with_err_iff 1#usize unclosedArray limits .Canonical .Syntax).mpr parsed
 
 end JsonProtoSpec.Runtime

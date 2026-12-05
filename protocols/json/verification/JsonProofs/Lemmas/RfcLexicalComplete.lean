@@ -222,11 +222,17 @@ private theorem generalNumber_complete {chars : List Char} {number : Decimal}
 
 /-! ## Strings -/
 
+private structure RfcQuotedCodeUnitHead (n n' : Nat) (input chars tail : List Char)
+    (u : Nat) (more : List StringAtom) (rest : List Char) : Prop where
+  fuel_eq : n = n' + 1
+  input_eq : input = '\\' :: 'u' :: chars
+  code : codeUnit chars = some (u, tail)
+  quoted : rfcQuoted n' tail = some (more, rest)
+
 private theorem rfcQuoted_codeUnit_head {n : Nat} {input : List Char} {u : Nat}
     {more : List StringAtom} {rest : List Char}
     (h : rfcQuoted n input = some (.codeUnit u :: more, rest)) :
-    ∃ n' chars tail, n = n' + 1 ∧ input = '\\' :: 'u' :: chars ∧
-      codeUnit chars = some (u, tail) ∧ rfcQuoted n' tail = some (more, rest) := by
+    ∃ n' chars tail, RfcQuotedCodeUnitHead n n' input chars tail u more rest := by
   unfold rfcQuoted at h
   split at h
   · contradiction
@@ -243,7 +249,7 @@ private theorem rfcQuoted_codeUnit_head {n : Nat} {input : List Char} {u : Nat}
         obtain ⟨suffix, r⟩ := q
         simp [hc, hr] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
-        exact ⟨n', chars, tail, rfl, rfl, hc, hr⟩
+        exact ⟨n', chars, tail, { fuel_eq := rfl, input_eq := rfl, code := hc, quoted := hr }⟩
   · next _ _ n' escape tail _ =>
     cases hr : rfcQuoted n' tail with
     | none =>
@@ -259,11 +265,6 @@ private theorem rfcQuoted_codeUnit_head {n : Nat} {input : List Char} {u : Nat}
     split at h
     · contradiction
     · cases hr : rfcQuoted n' tail <;> simp_all
-
-private theorem codeUnit_length {chars tail : List Char} {u : Nat}
-    (h : codeUnit chars = some (u, tail)) : tail.length + 4 = chars.length := by
-  obtain ⟨a, b, c, d, rfl⟩ := codeUnit_suffix h
-  simp
 
 /-- One `\\u` escape, alone or as the high half of a surrogate pair. -/
 private theorem unicode_step {rf f : Nat} {tail rest1 r value : List Char} {unit : Nat}
@@ -312,10 +313,14 @@ private theorem unicode_step {rf f : Nat} {tail rest1 r value : List Char} {unit
         | some s =>
           simp [Rfc.decodeAtoms, rfcBasic, high, lowRange, dm] at decoded
           subst value
-          obtain ⟨n'', chars2, tail2, rfl, rfl, hc2, hr2⟩ := rfcQuoted_codeUnit_head hr
+          obtain ⟨n'', chars2, tail2, step⟩ := rfcQuoted_codeUnit_head hr
+          have hc2 := step.code
           have tail2Length := codeUnit_length hc2
+          have rest1Eq := step.input_eq
+          have rfEq := step.fuel_eq
+          rw [rest1Eq] at hc tailLength
           simp only [List.length_cons] at tailLength
-          have tailRead := ih n'' (by omega) f tail2 more r s (by omega) hr2 dm
+          have tailRead := ih n'' (by omega) f tail2 more r s (by omega) step.quoted dm
           have esc : unicodeEscape tail =
               some (Char.ofNat (0x10000 + (unit - 0xd800) * 1024 + (low - 0xdc00)), tail2) := by
             unfold unicodeEscape

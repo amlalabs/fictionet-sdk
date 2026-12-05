@@ -10,35 +10,37 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 
 /-- A nonobject row uses an occupied sibling chain in allocation order.
 Array elements are appended in source order and scalar rows start empty. -/
-def ArrayChildren {capacity : Usize} (index : parse.Index capacity) (owner : Usize) (container : Node) : Prop :=
-  container.members.val < index.len.val ∧ ∃ slots,
-    SiblingChain index container.first slots ∧ container.last = lastSiblingSlot slots ∧
-    container.members.val = slots.length ∧ slots.Pairwise (fun left right => left.val < right.val) ∧
-    ∀ slot ∈ slots, OwnedChild index owner slot
+structure ArrayChildren {capacity : Usize} (index : parse.Index capacity)
+    (owner : Usize) (container : Node) where
+  count_lt : container.members.val < index.len.val
+  slots : List Usize
+  chain : SiblingChain index container.first slots
+  last : container.last = lastSiblingSlot slots
+  count : container.members.val = slots.length
+  ordered : slots.Pairwise (fun left right => left.val < right.val)
+  owned : ∀ slot ∈ slots, OwnedChild index owner slot
 
 theorem ArrayChildren.terminal {capacity : Usize} {index : parse.Index capacity} {owner : Usize}
     {node : Node} (array : ArrayChildren index owner node) :
     if node.last = NO_NODE then node.first = NO_NODE ∧ node.members.val = 0
     else OwnedChild index owner node.last ∧ ∃ child, readNode index node.last = ok child ∧ child.next = NO_NODE := by
-  obtain ⟨_, slots, chain, last, count, _, occupied⟩ := array
-  by_cases empty : slots = []
-  · subst slots
-    have sentinel : node.last = NO_NODE := last
+  by_cases empty : array.slots = []
+  · have sentinel : node.last = NO_NODE := by simpa [empty, lastSiblingSlot] using array.last
     rw [ite_eq_left sentinel]
-    exact ⟨chain.first_eq, count⟩
-  · have inChain : lastSiblingSlot slots ∈ slots := by
+    exact ⟨by simpa [empty, firstSiblingSlot] using array.chain.first_eq, by simpa [empty] using array.count⟩
+  · have inChain : lastSiblingSlot array.slots ∈ array.slots := by
       rw [lastSiblingSlot, List.getLast?_eq_some_getLast empty]
       exact List.getLast_mem empty
-    have atLast := occupied _ inChain
-    have present := slot_not_sentinel_of_lt atLast.2.1
-    rw [last, ite_eq_right present]
-    exact ⟨atLast, chain.last_read empty⟩
+    have atLast := array.owned _ inChain
+    have present := slot_not_sentinel_of_lt atLast.occupied
+    rw [array.last, ite_eq_right present]
+    exact ⟨atLast, array.chain.last_read empty⟩
 
 def ContainerMembers {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
     (membersMax : Nat) (slot : Usize) (node : Node) : Prop :=
   match node.kind with
   | .Object => ∃ members, ObjectMembers input index slot node members ∧ members.length ≤ membersMax
-  | _ => ArrayChildren index slot node
+  | _ => Nonempty (ArrayChildren index slot node)
 
 /-- The configured index bound and member invariants of every occupied
 container, including those already closed. -/
@@ -75,31 +77,44 @@ theorem SameOpening.trans {first middle last : Node}
     exact (right.first (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
       (left.first notObject notArray)
 
+/-- Properties preserved on an existing slot across a `MemberFrame` update. -/
+structure FrameNodeRead {capacity : Usize} (next : parse.Index capacity)
+    (edited slot : Usize) (node : Node) where
+  changed : Node
+  read : readNode next slot = ok changed
+  same_name : changed.name = node.name
+  same_parent : changed.parent = node.parent
+  same_next : node.parent ≠ edited ∨ node.parent = NO_NODE → changed.next = node.next
+  same_container : slot ≠ edited → SameContainer node changed
+  same_opening : SameOpening node changed
+
 /-- One container may gain a member. Existing slots retain their names
 and owners. A changed sibling pointer must belong to the edited container. -/
 structure MemberFrame {capacity : Usize} (index next : parse.Index capacity) (edited : Usize) : Prop where
   length : index.len.val ≤ next.len.val
   read : ∀ slot node, slot.val < index.len.val → readNode index slot = ok node →
-    ∃ changed, readNode next slot = ok changed ∧ changed.name = node.name ∧
-      changed.parent = node.parent ∧
-      (node.parent ≠ edited ∨ node.parent = NO_NODE → changed.next = node.next) ∧
-      (slot ≠ edited → SameContainer node changed) ∧ SameOpening node changed
+    Nonempty (FrameNodeRead next edited slot node)
 
 theorem MemberFrame.trans {capacity : Usize} {first middle last : parse.Index capacity}
     {edited : Usize} (left : MemberFrame first middle edited) (right : MemberFrame middle last edited) :
     MemberFrame first last edited := by
   refine ⟨left.length.trans right.length, ?_⟩
   intro slot node occupied read
-  obtain ⟨mid, midRead, midName, midParent, midNext, midMeta, midOpen⟩ := left.read slot node occupied read
-  obtain ⟨last, lastRead, lastName, lastParent, lastNext, lastMeta, lastOpen⟩ :=
-    right.read slot mid (occupied.trans_le left.length) midRead
-  refine ⟨last, lastRead, lastName.trans midName, lastParent.trans midParent, ?_, ?_, midOpen.trans lastOpen⟩
-  · intro different
-    exact (lastNext (midParent.symm ▸ different)).trans (midNext different)
-  · intro different
-    obtain ⟨kind, first, last, count⟩ := midMeta different
-    obtain ⟨kind', first', last', count'⟩ := lastMeta different
-    exact ⟨kind'.trans kind, first'.trans first, last'.trans last, count'.trans count⟩
+  obtain ⟨m⟩ := left.read slot node occupied read
+  obtain ⟨l⟩ := right.read slot m.changed (occupied.trans_le left.length) m.read
+  exact ⟨{
+    changed := l.changed
+    read := l.read
+    same_name := l.same_name.trans m.same_name
+    same_parent := l.same_parent.trans m.same_parent
+    same_next := fun different =>
+      (l.same_next (m.same_parent.symm ▸ different)).trans (m.same_next different)
+    same_container := fun different =>
+      let mc := m.same_container different
+      let lc := l.same_container different
+      ⟨lc.kind.trans mc.kind, lc.first.trans mc.first, lc.last.trans mc.last, lc.count.trans mc.count⟩
+    same_opening := m.same_opening.trans l.same_opening
+  }⟩
 
 /-- The cursor's open container ancestry, with one occupied slot per level. -/
 inductive ParentPath {capacity : Usize} (index : parse.Index capacity) : Usize → Nat → Prop where
@@ -114,8 +129,9 @@ theorem ParentPath.transport {capacity : Usize} {index next : parse.Index capaci
   induction path with
   | completed => exact .completed
   | opened occupied read container _ ih =>
-    obtain ⟨changed, read, _, sameParent, _, _, opening⟩ := frame.read _ _ occupied read
-    exact .opened (occupied.trans_le frame.length) read (opening.kind ▸ container) (sameParent ▸ ih)
+    obtain ⟨fr⟩ := frame.read _ _ occupied read
+    exact .opened (occupied.trans_le frame.length) fr.read
+      (fr.same_opening.kind ▸ container) (fr.same_parent ▸ ih)
 
 theorem ParentPath.occupied {capacity : Usize} {index : parse.Index capacity} {slot : Usize}
     (path : ParentPath index slot depth) (openContainer : slot ≠ NO_NODE) : slot.val < index.len.val := by
@@ -143,9 +159,15 @@ theorem ParentPath.exit {capacity : Usize} {index : parse.Index capacity} {slot 
 theorem OwnedChild.transport {capacity : Usize} {index next : parse.Index capacity}
     {owner slot edited : Usize} (owned : OwnedChild index owner slot) (frame : MemberFrame index next edited) :
     OwnedChild next owner slot := by
-  obtain ⟨afterOwner, occupied, node, found, parent⟩ := owned
-  obtain ⟨changed, read, _, sameParent, _, _⟩ := frame.read slot node occupied found
-  exact ⟨afterOwner, occupied.trans_le frame.length, changed, read, sameParent.trans parent⟩
+  obtain ⟨oi⟩ := owned.info
+  obtain ⟨fr⟩ := frame.read slot oi.node oi.occupied oi.read
+  exact OwnedChild.of_info {
+    after_owner := oi.after_owner
+    occupied := oi.occupied.trans_le frame.length
+    node := fr.changed
+    read := fr.read
+    parent := fr.same_parent.trans oi.parent
+  }
 
 private theorem object_transport {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {owner edited : Usize} {node updated : Node} {members : List (Usize × List Char)}
@@ -154,31 +176,38 @@ private theorem object_transport {capacity : Usize} {input : Slice U8} {index ne
     ObjectMembers input next owner updated members := by
   have chain := object.chain.transport (next := next) (by
     intro slot key present child childRead
-    obtain ⟨_, occupied, found, foundRead, ownerEq⟩ := object.owned (slot, key) present
-    have same := ok_injective (foundRead.symm.trans childRead)
-    subst found
-    obtain ⟨changed, read, sameName, _, sameTail, _⟩ := frame.read slot child occupied childRead
-    exact ⟨changed, read, sameName, sameTail (.inl (ownerEq.symm ▸ different))⟩)
-  exact ⟨metadata.first ▸ chain, metadata.last.trans object.last,
-    metadata.count ▸ object.count, object.ordered,
-    fun entry inside => (object.owned entry inside).transport frame⟩
+    obtain ⟨oi⟩ := (object.owned (slot, key) present).info
+    have same := ok_injective (oi.read.symm.trans childRead)
+    obtain ⟨fr⟩ := frame.read slot child oi.occupied childRead
+    exact ⟨fr.changed, fr.read, fr.same_name,
+      fr.same_next (.inl ((same ▸ oi.parent).symm ▸ different))⟩)
+  exact {
+    chain := metadata.first ▸ chain
+    last := metadata.last.trans object.last
+    count := metadata.count ▸ object.count
+    ordered := object.ordered
+    owned := fun entry inside => (object.owned entry inside).transport frame
+  }
 
-private theorem array_transport {capacity : Usize} {index next : parse.Index capacity}
+private def array_transport {capacity : Usize} {index next : parse.Index capacity}
     {owner edited : Usize} {node updated : Node}
     (array : ArrayChildren index owner node) (frame : MemberFrame index next edited)
     (different : owner ≠ edited) (metadata : SameContainer node updated) :
-    ArrayChildren next owner updated := by
-  obtain ⟨count, slots, chain, last, length, order, owned⟩ := array
-  refine ⟨metadata.count ▸ count.trans_le frame.length, slots, ?_, metadata.last.trans last,
-    metadata.count ▸ length, order, fun slot present => (owned slot present).transport frame⟩
-  rw [metadata.first]
-  apply chain.transport
-  intro slot present child childRead
-  obtain ⟨_, occupied, prior, priorRead, ownerEq⟩ := owned slot present
-  have same := ok_injective (priorRead.symm.trans childRead)
-  subst prior
-  obtain ⟨changed, found, _, _, sameTail, _⟩ := frame.read slot child occupied childRead
-  exact ⟨changed, found, sameTail (.inl (ownerEq.symm ▸ different))⟩
+    ArrayChildren next owner updated :=
+  { count_lt := metadata.count ▸ array.count_lt.trans_le frame.length
+    slots := array.slots
+    chain := by
+      rw [metadata.first]
+      apply array.chain.transport
+      intro slot present child childRead
+      obtain ⟨oi⟩ := (array.owned slot present).info
+      have same := ok_injective (oi.read.symm.trans childRead)
+      obtain ⟨fr⟩ := frame.read slot child oi.occupied childRead
+      exact ⟨fr.changed, fr.read, fr.same_next (.inl ((same ▸ oi.parent).symm ▸ different))⟩
+    last := metadata.last.trans array.last
+    count := metadata.count ▸ array.count
+    ordered := array.ordered
+    owned := fun slot present => (array.owned slot present).transport frame }
 
 theorem IndexMembers.after_frame {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {edited : Usize} (before : IndexMembers input index membersMax) (frame : MemberFrame index next edited)
@@ -195,22 +224,24 @@ theorem IndexMembers.after_frame {capacity : Usize} {input : Slice U8} {index ne
   · have earlier : slot.val < index.len.val := by omega
     have different : slot ≠ edited := fun same => changed (.inl same)
     obtain ⟨prior, found⟩ := node_room (index := index) (earlier.trans_le before.1)
-    obtain ⟨updated, updatedRead, _, sameParent, sameNext, metadata, _⟩ := frame.read slot prior earlier found
-    have same := ok_injective (updatedRead.symm.trans read)
-    subst updated
-    have facts := metadata different
+    obtain ⟨fr⟩ := frame.read slot prior earlier found
+    have same := ok_injective (fr.read.symm.trans read)
+    subst same
+    have facts := fr.same_container different
     have ⟨priorParent, priorRoot, priorMembers⟩ := before.2 slot prior earlier found
-    refine ⟨sameParent ▸ priorParent, ?_, ?_⟩
+    refine ⟨fr.same_parent ▸ priorParent, ?_, ?_⟩
     · intro root
-      have parent := sameParent.symm.trans root
-      exact (sameNext (.inr parent)).trans (priorRoot parent)
+      have parent := fr.same_parent.symm.trans root
+      exact (fr.same_next (.inr parent)).trans (priorRoot parent)
     · unfold ContainerMembers at priorMembers ⊢
       rw [facts.kind]
       cases kind : prior.kind <;> simp only [kind] at priorMembers ⊢
       case Object =>
         obtain ⟨members, object, within⟩ := priorMembers
         exact ⟨members, object_transport object frame different facts, within⟩
-      all_goals exact array_transport priorMembers frame different facts
+      all_goals
+        obtain ⟨priorMembers⟩ := priorMembers
+        exact ⟨array_transport priorMembers frame different facts⟩
 
 theorem empty_container_members {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     {slot : Usize} {node : Node} (occupied : slot.val < index.len.val)
@@ -221,7 +252,15 @@ theorem empty_container_members {capacity : Usize} {input : Slice U8} {index : p
   case Object => exact ⟨[], ObjectMembers.empty input index slot node first last count, Nat.zero_le _⟩
   all_goals
     have nonempty : 0 < index.len.val := by omega
-    exact ⟨by simpa [count] using nonempty, [], first ▸ .empty, last, count, .nil, by simp⟩
+    exact ⟨{
+      count_lt := by simpa [count] using nonempty
+      slots := []
+      chain := first ▸ .empty
+      last := last
+      count := count
+      ordered := .nil
+      owned := by simp
+    }⟩
 
 theorem IndexMembers.after_push {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {slot : Usize} {node : Node} (before : IndexMembers input index membersMax)
@@ -230,28 +269,36 @@ theorem IndexMembers.after_push {capacity : Usize} {input : Slice U8} {index nex
     (sibling : node.next = NO_NODE)
     (parent : node.parent = NO_NODE ∨ node.parent.val < index.len.val) :
     IndexMembers input next membersMax := by
-  obtain ⟨slotEq, more, bound, newRead, previousReads⟩ := push_reads pushed
-  have frame : MemberFrame index next NO_NODE := ⟨by omega, fun old original occupied read =>
-    ⟨original, previousReads old original occupied read, rfl, rfl, fun _ => rfl, fun _ => .refl _, .refl _⟩⟩
-  apply before.after_frame frame bound
+  have pr := push_reads pushed
+  have frame : MemberFrame index next NO_NODE :=
+    { length := by have := pr.len_val; omega
+      read := fun old original occupied read =>
+        ⟨{ changed := original
+           read := pr.read_old old original occupied read
+           same_name := rfl
+           same_parent := rfl
+           same_next := fun _ => rfl
+           same_container := fun _ => .refl _
+           same_opening := .refl _ }⟩ }
+  apply before.after_frame frame pr.len_le
   intro current found occupied read changed
   have currentEq : current = slot := by
     rcases changed with sentinel | fresh
     · exact ((slot_not_sentinel_of_lt occupied) sentinel).elim
     · apply UScalar.eq_of_val_eq
-      rw [slotEq]
+      rw [pr.slot_eq]
+      have := pr.len_val
       omega
   subst current
-  have same := ok_injective (newRead.symm.trans read)
+  have same := ok_injective (pr.read_new.symm.trans read)
   subst found
-  exact ⟨slotEq ▸ parent, fun _ => sibling, empty_container_members occupied first last count⟩
+  exact ⟨pr.slot_eq ▸ parent, fun _ => sibling, empty_container_members occupied first last count⟩
 
 theorem IndexMembers.empty (input : Slice U8) (capacity : Usize) (membersMax : Nat) :
-    IndexMembers input ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ membersMax := by
-  refine ⟨by simp, ?_⟩
+    IndexMembers input (emptyIndex capacity) membersMax := by
+  refine ⟨by simp [emptyIndex], ?_⟩
   intro slot node occupied
-  have outside : slot.val < 0 := occupied
-  omega
+  simp [emptyIndex] at occupied
 
 theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {owner added previous : Usize} {container updated member predecessor : Node}
@@ -281,23 +328,53 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
     · subst slot
       have same := ok_injective (read.symm.trans ownerRead)
       subst node
-      exact ⟨updated, parentRead, sameName, sameParent, fun _ => sameTail, fun bad => (bad rfl).elim, opening⟩
+      exact ⟨{
+        changed := updated
+        read := parentRead
+        same_name := sameName
+        same_parent := sameParent
+        same_next := fun _ => sameTail
+        same_container := fun bad => (bad rfl).elim
+        same_opening := opening
+      }⟩
     by_cases atAdded : slot = added
     · subst slot
       have same := ok_injective (read.symm.trans childRead)
       subst node
       obtain ⟨successor, child⟩ := inserted
-      exact ⟨_, child, rfl, rfl, fun different => (childOwner childParent different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
+      exact ⟨{
+        changed := { member with next := successor }
+        read := child
+        same_name := rfl
+        same_parent := rfl
+        same_next := fun different => (childOwner childParent different).elim
+        same_container := fun _ => ⟨rfl, rfl, rfl, rfl⟩
+        same_opening := ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+      }⟩
     have stays := others slot node atOwner atAdded read
     by_cases atPrevious : previous ≠ NO_NODE ∧ slot = previous
     · rw [ite_eq_left atPrevious] at stays
       have same := ok_injective (read.symm.trans (atPrevious.2 ▸ (predInfo atPrevious.1).1))
       subst node
-      exact ⟨_, stays, rfl, rfl, fun different => (childOwner (predInfo atPrevious.1).2 different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
+      exact ⟨{
+        changed := { predecessor with next := added }
+        read := stays
+        same_name := rfl
+        same_parent := rfl
+        same_next := fun different => (childOwner (predInfo atPrevious.1).2 different).elim
+        same_container := fun _ => ⟨rfl, rfl, rfl, rfl⟩
+        same_opening := ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+      }⟩
     · rw [ite_eq_right atPrevious] at stays
-      exact ⟨node, stays, rfl, rfl, fun _ => rfl, fun _ => .refl _, .refl _⟩
+      exact ⟨{
+        changed := node
+        read := stays
+        same_name := rfl
+        same_parent := rfl
+        same_next := fun _ => rfl
+        same_container := fun _ => .refl _
+        same_opening := .refl _
+      }⟩
   refine ⟨before.after_frame frame (length.symm ▸ before.1) ?_, frame⟩
   intro slot node occupied read changed
   rcases changed with same | outside
@@ -326,8 +403,8 @@ theorem IndexMembers.children {capacity : Usize} {input : Slice U8} {index : par
     obtain ⟨entry, member, rfl⟩ := List.mem_map.mp inside
     exact object.owned entry member
   all_goals
-    obtain ⟨_, children, chain, _, _, _, owned⟩ := controls
-    exact ⟨children, chain, owned⟩
+    obtain ⟨controls⟩ := controls
+    exact ⟨controls.slots, controls.chain, controls.owned⟩
 
 theorem IndexMembers.root_links {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     (known : IndexMembers input index membersMax) (present : 0 < index.len.val)

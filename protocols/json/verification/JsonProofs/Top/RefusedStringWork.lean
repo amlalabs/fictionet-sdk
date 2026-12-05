@@ -15,13 +15,14 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 
 /-- A translated string scanner result has a scalar trace that includes
 the terminal probe. -/
-def StringInvocation (input : Slice U8) (limit start : Usize) (visits : Nat) : Prop :=
-  ∃ result, lex.scan_string input start limit = ok result ∧ StringScanTrace input limit start result visits
+inductive StringInvocation (input : Slice U8) (limit start : Usize) (visits : Nat) : Prop where
+  | of (result : StringScanResult) (scanned : lex.scan_string input start limit = ok result)
+      (trace : StringScanTrace input limit start result visits)
 
 private theorem string_invocation (input : Slice U8) (limit start : Usize) :
     ∃ visits, StringInvocation input limit start visits ∧ visits ≤ limit.val + 2 := by
   obtain ⟨result, scanned, visits, trace⟩ := ok_value (scan_string_trace input limit start)
-  exact ⟨visits, ⟨result, scanned, trace⟩, trace.work.2⟩
+  exact ⟨visits, .of result scanned trace, trace.work.2⟩
 
 /-- Value dispatch invokes the scanner exactly on an opening quote. -/
 inductive ValueAttemptStringWork (input : Slice U8) (limits : fictionet_proto_json.Limits)
@@ -40,9 +41,7 @@ private theorem value_attempt_string_work {input : Slice U8} {limits : fictionet
     (parsed : parse.value input start depth limits mode = ok result) :
     ∃ visits, ValueAttemptStringWork input limits mode start depth result visits ∧
       visits ≤ limits.string_bytes_max.val + 2 := by
-  obtain ⟨_, stages⟩ := value_parts_returned parsed
-  unfold parse.value_parts at stages
-  obtain ⟨byte, dispatch, _⟩ := (bind_returns _ _ _).mp stages
+  obtain ⟨byte, dispatch⟩ := value_byte_read_of_eval parsed
   by_cases quote : byte = 34#u8
   · obtain ⟨visits, scanner, bounded⟩ := string_invocation input limits.string_bytes_max start
     exact ⟨visits, .quoted parsed (quote ▸ dispatch) scanner, bounded⟩
@@ -170,8 +169,7 @@ inductive InitialRefusalStringWork {capacity : Usize} (input : Slice U8)
       InitialRefusalStringWork (capacity := capacity) input limits mode error visits
   | push (skipped : parse.skip input 0#usize mode = ok (.Ok start))
       (work : ValueAttemptStringWork input limits mode start 0#usize (.Ok root) visits)
-      (attempt : parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root =
-        ok (.Err error, refused)) :
+      (attempt : parse.Index.push (emptyIndex capacity) root = ok (.Err error, refused)) :
       InitialRefusalStringWork (capacity := capacity) input limits mode error visits
 
 theorem initial_refusal_string_work {capacity : Usize} {input : Slice U8}
@@ -221,21 +219,22 @@ private theorem successful_step_string_work {capacity : Usize} {input : Slice U8
       visits + cursor.position.val ≤ following.position.val := by
   rcases step_has_child_or_preserves_count stepped with unchanged | ⟨position, skipped, added⟩
   · exact ⟨0, .noChild unchanged, by simpa using (step_position_progress within stepped).1.le⟩
-  obtain ⟨parent, start, span, node, _, _, _, parentRead, header, parsed, _, _, _, entered⟩ :=
-    child_stages added
-  obtain ⟨valueVisits, value, valueBound⟩ := value_string_work parsed
+  obtain ⟨st⟩ := child_stages added
+  obtain ⟨valueVisits, value, valueBound⟩ := value_string_work st.parsed
   obtain ⟨skipLower, skipUpper⟩ := skip_progress within skipped
-  have advance := enter_position entered
-  change following.position = node.span.end at advance
-  by_cases object : parent.kind = .Object
-  · obtain ⟨_, nameRead, _, beforeValue⟩ := child_prefix_read object header
+  have advance := enter_position st.entered
+  change following.position = st.node.span.end at advance
+  by_cases object : st.parent.kind = .Object
+  · obtain ⟨_, nameRead, _, beforeValue⟩ := child_prefix_read object st.prefix_read
     obtain ⟨nameVisits, scanner⟩ := parsed_string_work nameRead
     have nameBound := scanner.bound.1
-    refine ⟨nameVisits + valueVisits, .child skipped added parentRead (.named object header scanner) parsed value, ?_⟩
+    refine ⟨nameVisits + valueVisits, .child skipped added st.parent_read
+      (.named object st.prefix_read scanner) st.parsed value, ?_⟩
     rw [advance]
     omega
-  · have startLower := (child_prefix_progress skipUpper header).1
-    refine ⟨0 + valueVisits, .child skipped added parentRead (.unnamed object header) parsed value, ?_⟩
+  · have startLower := (child_prefix_progress skipUpper st.prefix_read).1
+    refine ⟨0 + valueVisits, .child skipped added st.parent_read
+      (.unnamed object st.prefix_read) st.parsed value, ?_⟩
     rw [advance]
     omega
 
@@ -263,21 +262,22 @@ private theorem successful_string_work_from {capacity : Usize} {input : Slice U8
     obtain ⟨tailVisits, tail, remaining, bounded⟩ := ih (step_position_progress within stepped).2
     exact ⟨headVisits + tailVisits, .continued running stepped current tail, by omega, bounded⟩
 
-def RefusedDocumentStringWork (capacity : Usize) (input : Slice U8)
-    (limits : fictionet_proto_json.Limits) (mode : Spelling) (error : fictionet_proto_json.Error)
-    (visits : Nat) : Prop :=
-  InitialRefusalStringWork (capacity := capacity) input limits mode error visits ∨
-    ∃ (start : Usize) (root : Node) (slot : Usize) (index ending : parse.Index capacity)
-      (first last : parse.Cursor) (rootVisits continued terminal : Nat),
-      (¬ Slice.len input > limits.input_bytes_max) ∧
-      parse.skip input 0#usize mode = ok (.Ok start) ∧
-      parse.value input start 0#usize limits mode = ok (.Ok root) ∧
-      parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root = ok (.Ok slot, index) ∧
-      parse.enter 0#usize root 0#usize = ok first ∧
-      ValueStringWork input limits mode start root rootVisits ∧
-      SuccessfulStringWorkFrom input limits mode index first ending last continued ∧
-      TerminalStringWork input limits mode ending last error terminal ∧
-      visits = rootVisits + continued + terminal
+inductive RefusedDocumentStringWork (capacity : Usize) (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (mode : Spelling) (error : fictionet_proto_json.Error) :
+    Nat → Prop where
+  | initial (work : InitialRefusalStringWork (capacity := capacity) input limits mode error visits) :
+      RefusedDocumentStringWork capacity input limits mode error visits
+  | loop (start : Usize) (root : Node) (slot : Usize) (index ending : parse.Index capacity)
+      (first last : parse.Cursor) (rootVisits continued terminal : Nat)
+      (fits : ¬ Slice.len input > limits.input_bytes_max)
+      (skipped : parse.skip input 0#usize mode = ok (.Ok start))
+      (parsed : parse.value input start 0#usize limits mode = ok (.Ok root))
+      (pushed : parse.Index.push (emptyIndex capacity) root = ok (.Ok slot, index))
+      (entered : parse.enter 0#usize root 0#usize = ok first)
+      (value : ValueStringWork input limits mode start root rootVisits)
+      (trace : SuccessfulStringWorkFrom input limits mode index first ending last continued)
+      (final : TerminalStringWork input limits mode ending last error terminal) :
+      RefusedDocumentStringWork capacity input limits mode error (rootVisits + continued + terminal)
 
 /-- A refused public decode charges scalar reference visits for the root,
 successful child steps, and the final refused child step. The successful
@@ -287,20 +287,19 @@ theorem document_refusal_string_work {capacity : Usize} {input : Slice U8}
     (decoded : decode_with capacity input limits mode = ok (.Err error)) :
     ∃ visits, RefusedDocumentStringWork capacity input limits mode error visits ∧
       visits ≤ input.length + 2 * (limits.string_bytes_max.val + 2) := by
-  rcases document_refusal_name_work_bound decoded with initial |
-    ⟨start, root, slot, index, first, ending, last, _, _, fits, skipped, parsed, pushed, entered, run, refusal, _⟩
-  · obtain ⟨visits, work, bounded⟩ := initial_refusal_string_work initial
-    exact ⟨visits, .inl work, by omega⟩
-  · obtain ⟨rootVisits, value, rootBound⟩ := value_string_work parsed
+  cases document_refusal_name_work_bound decoded with
+  | initial ref =>
+    obtain ⟨visits, work, bounded⟩ := initial_refusal_string_work ref
+    exact ⟨visits, .initial work, by omega⟩
+  | loop start root slot index first ending last _ _ fits skipped parsed pushed entered run refusal _ =>
+    obtain ⟨rootVisits, value, rootBound⟩ := value_string_work parsed
     have position := enter_position entered
     have within : first.position.val ≤ input.length := position.symm ▸ (value_progress parsed).2.2
     obtain ⟨continued, trace, traceBound, lastBound⟩ := successful_string_work_from run within
     obtain ⟨terminal, final, finalBound⟩ := terminal_refusal_string_work refusal
-    refine ⟨rootVisits + continued + terminal, .inr
-      ⟨start, root, slot, index, ending, first, last, rootVisits, continued, terminal,
-        fits, skipped, parsed, pushed, entered, value, trace, final, rfl⟩, ?_⟩
+    refine ⟨rootVisits + continued + terminal, .loop start root slot index ending first last
+      rootVisits continued terminal fits skipped parsed pushed entered value trace final, ?_⟩
     rw [position] at traceBound
     omega
-
 
 end JsonProtoSpec.Runtime

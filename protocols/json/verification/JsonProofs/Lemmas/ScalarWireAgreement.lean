@@ -51,21 +51,16 @@ theorem DocumentTokens.scalar_value {capacity : Usize} {input : Slice U8}
     (observed : DocumentTokens input limits mode final tokens)
     (grammar : JsonProtoSpec.Document tokens value) (scalar : IsScalarValue value) :
     IndexedValue input final 0#usize value := by
-  obtain ⟨start, root, slot, initial, cursor, finishing, token, tail, _, read, pushed, entered,
-    opened, trace, _, _, tokenEq⟩ := observed
-  subst tokens
-  have meaning := opened.agrees_scalar_document grammar scalar
+  have meaning := observed.opened.agrees_scalar_document (observed.tokens_eq ▸ grammar) scalar
   have ⟨noObject, noArray⟩ := meaning.noncontainer
-  have parent := (value_empty_member_links read).2.2.2.2
-  have exited : cursor.parent = NO_NODE := by
-    unfold parse.enter parse.enter_parts at entered
-    cases kind : root.kind <;> simp only [kind] at entered
-    case Object => exact (noObject kind).elim
-    case Array => exact (noArray kind).elim
-    all_goals exact (congrArg parse.Cursor.parent (ok_injective entered)).symm.trans parent
-  obtain ⟨slotEq, _, _, readRoot, _⟩ := push_reads pushed
-  change slot = 0#usize at slotEq
-  rw [← slotEq, trace.finished_index exited]
-  exact .scalar readRoot meaning
+  have parent := (value_empty_member_links observed.parsed).parent
+  have exited : observed.cursor.parent = NO_NODE := by
+    have entered := observed.entered
+    rw [enter_eq_enter_parts, enter_parts_scalar_eq noObject noArray] at entered
+    exact (congrArg parse.Cursor.parent (ok_injective entered)).symm.trans parent
+  have pr := push_reads observed.pushed
+  have slotEq : observed.slot = 0#usize := pr.slot_eq
+  have atRoot : IndexedValue input observed.index 0#usize value := slotEq ▸ .scalar pr.read_new meaning
+  exact (observed.observed.finished_index exited).symm ▸ atRoot
 
 end JsonProtoSpec.Runtime

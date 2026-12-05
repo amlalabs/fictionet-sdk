@@ -26,7 +26,8 @@ theorem ExponentResult.general_text {source : Slice U8} {start : Usize} {exp : l
   | some marker =>
     by_cases markerFound : marker = 101#u8 ∨ marker = 69#u8
     · simp only [ExponentResult, markerRead, markerFound, ↓reduceIte] at scanned
-      obtain ⟨nonempty, ending, _, _, _⟩ := scanned
+      have nonempty := scanned.nonempty
+      have ending := scanned.endEq
       let runStart := exponentDigitStart source (start.val + 1)
       let digits := exponentDigits source runStart
       change digits ≠ [] at nonempty
@@ -239,7 +240,13 @@ theorem general_zero_components {source : Slice U8} {integer : Usize} {mantissa 
     generalNumber ((if numberNegative sign then ['-'] else []) ++
       numberSpanChars source integer.val exp.end.val) = some .zero := by
   have progress := mantissaScan.progress
-  obtain ⟨fraction, wholeNonempty, fractionRead, point, ending, within, offsets⟩ := mantissaScan
+  let fraction := mantissaScan.fraction
+  have wholeNonempty := mantissaScan.integerNonempty
+  have fractionRead := mantissaScan.fractionRead
+  have point := mantissaScan.pointEq
+  have ending := mantissaScan.endEq
+  have within := mantissaScan.within
+  have offsets := mantissaScan.offsets
   rw [← point] at fractionRead ending offsets
   have onlyZero := scanned_zero_digits point ending within offsets zero
   let wholeChars := (integerDigits source integer.val).map (fun byte => Char.ofNat byte.val)
@@ -267,6 +274,7 @@ theorem general_zero_components {source : Slice U8} {integer : Usize} {mantissa 
     rw [span_concat source _ mantissa.end.val _ (by omega) endBound,
       general_mantissa_span point fractionRead ending]
     simp only [wholeChars, fractionChars, List.isEmpty_map]
+    rfl
   rw [lexeme]
   simpa only [List.append_assoc, drops, List.isEmpty_nil, ↓reduceIte,
     Decimal.interoperable_zero, Int.reduceLT, or_self] using parsed
@@ -276,89 +284,51 @@ general number parser on the exact consumed span. -/
 theorem scan_general_zero_span {source : Slice U8} {start : Usize} {number : lex.Number}
     (accepted : lex.scan_number source start = ok (.Ok number)) (zero : number.magnitude = .Zero) :
     generalNumber (numberSpanChars source start.val number.end.val) = some .zero := by
-  unfold lex.scan_number at accepted
-  by_cases inside : start.val < source.length
-  · rw [lexerByteInBounds source start inside] at accepted
-    simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch] at accepted
-    obtain ⟨sign, signRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨flag, flagRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨offset, offsetRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨integer, integerRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    have flagValue : flag = numberNegative sign := by
-      cases sign <;> exact (ok_injective flagRead).symm
-    have offsetValue : offset.val = if numberNegative sign then 1 else 0 := by
-      have offsetEq := ok_injective offsetRead
-      rw [← offsetEq, flagValue]
-      cases sign <;> rfl
-    have arithmetic := UScalar.add_equiv start offset
-    rw [integerRead] at arithmetic
-    have integerEq : integer.val = start.val + if numberNegative sign then 1 else 0 := by
-      rw [arithmetic.2.1, offsetValue]
+  cases scan_number_ok accepted with
+  | @zero sign integer mantissa exp next inside integerEq negativeRead mantissaRead exponentRead
+      sentinel _ numberEq =>
     have integerAfter : start.val ≤ integer.val := by omega
-    have negativeRead : numberNegative sign = true → source.val[start.val]? = some 45#u8 := by
-      intro negative
-      split at signRead
-      · rw [List.getElem?_eq_getElem inside]
-        rename_i _ _ read
-        rw [read]
-        rfl
-      · have state : sign = .Positive := (ok_injective signRead).symm
-        rw [state] at negative
-        contradiction
-    obtain ⟨whole, mantissaRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    cases whole with
-    | Err error =>
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-    | Ok mantissa =>
-      simp only [bind_ok] at accepted
-      have mantissaScan := scan_mantissa_spec source integer
-      rw [mantissaRead, WP.spec_ok] at mantissaScan
-      obtain ⟨option, exponentRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-      cases option with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-      | Ok exp =>
-        simp only [bind_ok] at accepted
-        have mantissaProgress := mantissaScan.progress
-        have exponentScan := scan_exponent_spec source mantissa.end mantissaProgress.2.2
-        rw [exponentRead, WP.spec_ok] at exponentScan
-        have expProgress := exponentScan.end_bound mantissaProgress.2.2
-        split at accepted
-        · rename_i sentinel
-          obtain ⟨_, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-          have endEq : number.end = exp.end := by
-            split at accepted <;>
-              exact (congrArg lex.Number.end (core.result.Result.Ok.inj (ok_injective accepted))).symm
-          rw [endEq]
-          have parsed := general_zero_components sign mantissaScan exponentScan sentinel
-          cases negative : numberNegative sign with
-          | false =>
-            have intStart : integer.val = start.val := by simp [negative] at integerEq; exact integerEq
-            simpa only [negative, Bool.false_eq_true, ↓reduceIte, List.nil_append, intStart] using parsed
-          | true =>
-            have text := chars_span_signed (negativeRead negative) (by omega : start.val < exp.end.val)
-            have intAfter : integer.val = start.val + 1 := by simp [negative] at integerEq; exact integerEq
-            have minus : Char.ofNat (45#u8).val = '-' := rfl
-            rw [minus, ← intAfter] at text
-            rw [text]
-            simpa only [negative, ↓reduceIte, List.singleton_append] using parsed
-        · rename_i nonzero
-          obtain ⟨digits, _, checked⟩ := finish_nonzero_interoperable (sign := sign) mantissaScan exponentScan nonzero
-          rw [accepted, WP.spec_ok] at checked
-          let expected := Decimal.nonzero (numberNegative sign) (decimalDigits digits)
-            (exactExponentValue source mantissa.end + numberAdjustment mantissa.point.val mantissa.first.val -
-              (digits.length - 1 : Nat))
-          change (if expected.interoperable then _ else _) at checked
-          by_cases interoperable : expected.interoperable = true
-          · simp only [interoperable, ↓reduceIte] at checked
-            obtain ⟨result, resultEq, _, _, _, _, _, _, magnitude, _⟩ := checked
-            cases core.result.Result.Ok.inj resultEq
-            rw [zero] at magnitude
-            contradiction
-          · simp only [interoperable, Bool.false_eq_true, ↓reduceIte] at checked
-            contradiction
-  · rw [lexerByteOutOfBounds source start (Nat.le_of_not_gt inside)] at accepted
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+    have mantissaScan := scan_mantissa_spec source integer
+    rw [mantissaRead, WP.spec_ok] at mantissaScan
+    have mantissaProgress := mantissaScan.progress
+    have exponentScan := scan_exponent_spec source mantissa.end mantissaProgress.2.2
+    rw [exponentRead, WP.spec_ok] at exponentScan
+    have expProgress := exponentScan.end_bound mantissaProgress.2.2
+    have endEq : number.end = exp.end := by rw [numberEq]
+    rw [endEq]
+    have parsed := general_zero_components sign mantissaScan exponentScan sentinel
+    cases negative : numberNegative sign with
+    | false =>
+      have intStart : integer.val = start.val := by simp [negative] at integerEq; exact integerEq
+      simpa only [negative, Bool.false_eq_true, ↓reduceIte, List.nil_append, intStart] using parsed
+    | true =>
+      have text := chars_span_signed (negativeRead negative) (by omega : start.val < exp.end.val)
+      have intAfter : integer.val = start.val + 1 := by simp [negative] at integerEq; exact integerEq
+      have minus : Char.ofNat (45#u8).val = '-' := rfl
+      rw [minus, ← intAfter] at text
+      rw [text]
+      simpa only [negative, ↓reduceIte, List.singleton_append] using parsed
+  | @nonzero sign integer mantissa exp inside integerEq negativeRead mantissaRead exponentRead
+      nonzero finished =>
+    have mantissaScan := scan_mantissa_spec source integer
+    rw [mantissaRead, WP.spec_ok] at mantissaScan
+    have mantissaProgress := mantissaScan.progress
+    have exponentScan := scan_exponent_spec source mantissa.end mantissaProgress.2.2
+    rw [exponentRead, WP.spec_ok] at exponentScan
+    obtain ⟨digits, _, checked⟩ := finish_nonzero_interoperable (sign := sign) mantissaScan exponentScan nonzero
+    rw [finished, WP.spec_ok] at checked
+    let expected := Decimal.nonzero (numberNegative sign) (decimalDigits digits)
+      (exactExponentValue source mantissa.end + numberAdjustment mantissa.point.val mantissa.first.val -
+        (digits.length - 1 : Nat))
+    change (if expected.interoperable then _ else _) at checked
+    by_cases interoperable : expected.interoperable = true
+    · simp only [interoperable, ↓reduceIte] at checked
+      obtain ⟨result, resultEq, ok⟩ := checked
+      cases core.result.Result.Ok.inj resultEq
+      have magnitude := ok.magnitudeEq
+      rw [zero] at magnitude
+      contradiction
+    · simp only [interoperable, Bool.false_eq_true, ↓reduceIte] at checked
+      contradiction
 
 end JsonProtoSpec

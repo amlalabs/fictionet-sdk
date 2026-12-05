@@ -4,6 +4,7 @@ import all JsonProtoSpec.Decision
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
 import all JsonProofs.Lemmas.InterfaceLexical
+import all JsonProofs.Lemmas.RfcRefinement
 
 namespace JsonProtoSpec.Rfc
 
@@ -13,9 +14,8 @@ private def wideAndUnpairedValue : RfcValue :=
   .object [([.scalar 'w', .scalar 'i', .scalar 'd', .scalar 'e'], .number (.nonzero false 1 400)),
     ([.scalar 't', .scalar 'e', .scalar 'x', .scalar 't'], .string [.codeUnit 0xdead])]
 
-example : JsonText wideAndUnpaired.toByteArray wideAndUnpairedValue := by
-  refine ⟨wideAndUnpaired, _, by decide +kernel, rfl, readDocument_iff.mp ?_⟩
-  rfl
+example : JsonText wideAndUnpaired.toByteArray wideAndUnpairedValue :=
+  jsonText_of wideAndUnpaired _ (by decide +kernel) rfl (readDocument_iff.mp rfl)
 
 example : generalTokens wideAndUnpaired.toList = none := by rfl
 

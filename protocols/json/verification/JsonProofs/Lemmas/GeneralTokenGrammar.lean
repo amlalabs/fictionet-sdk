@@ -55,11 +55,12 @@ theorem general_number_token_prefix {lexeme rest : List Char}
     rw [List.takeWhile_append_of_pos numberChars, number_run_stops boundary, List.append_nil]
   cases lexeme with
   | nil =>
-    obtain ⟨_, whole, digits, exp, _, shape, live, _⟩ := general_number_syntax read
-    have empty : whole = [] := by
+    obtain ⟨syn⟩ := general_number_syntax read
+    have empty : syn.whole = [] := by
+      have shape := syn.shape
       simp only [List.nil_eq, List.append_eq_nil_iff] at shape
       exact shape.1.1.2
-    exact (live empty).elim
+    exact (syn.whole_ne empty).elim
   | cons c tail =>
     have head := numberChars c (by simp)
     change generalToken (c :: (tail ++ rest)) = _

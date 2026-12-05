@@ -3,72 +3,12 @@ module
 public import JsonProofs.Lemmas.ScannedNames
 import all JsonProofs.Lemmas.Interface
 public import JsonProofs.Lemmas.IndexLink
-public import FictionetProtoJson.Groups.parse_insert_before_loop
 
 @[expose] public section
 
 namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
-
-/-- A finite chain of indexed children, pairing each node index with its
-decoded member name. The chain follows the translated `next` indices. -/
-inductive MemberChain {capacity : Usize} (input : Slice U8) (index : parse.Index capacity) :
-    Usize → List (Usize × List Char) → Prop where
-  | empty : MemberChain input index NO_NODE []
-  | child (present : current ≠ NO_NODE)
-      (lookup : Aeneas.Std.Array.index_usize index.nodes current = ok node)
-      (advance : node.name.start + 1#usize = ok start)
-      (decoded : NameScalars input start key)
-      (tail : MemberChain input index node.next members) :
-      MemberChain input index current ((current, key) :: members)
-
-/-- The predecessor is the last node whose name sorts before the candidate.
-An equal name encountered during the search is a duplicate error. -/
-def memberSearch (candidate : List Char) (previous : Usize) :
-    List (Usize × List Char) → core.result.Result Usize fictionet_proto_json.Error
-  | [] => .Ok previous
-  | (current, key) :: tail =>
-    match scalarNameOrder key candidate with
-    | .Before => memberSearch candidate current tail
-    | .Equal => .Err .DuplicateName
-    | .After => .Ok previous
-
-/-- Scalar comparison rounds charged along the same branches as the
-fallback member search, including its stopping comparison. -/
-def memberSearchRounds (candidate : List Char) : List (Usize × List Char) → Nat
-  | [] => 0
-  | (_, key) :: tail =>
-    nameComparisonRounds key candidate +
-      match scalarNameOrder key candidate with
-      | .Before => memberSearchRounds candidate tail
-      | .Equal | .After => 0
-
-theorem memberSearchRounds_bound (candidate : List Char) (members : List (Usize × List Char)) :
-    memberSearchRounds candidate members ≤ members.length * (candidate.length + 1) := by
-  induction members with
-  | nil => simp [memberSearchRounds]
-  | cons head tail ih =>
-    obtain ⟨_, key⟩ := head
-    have comparison := nameComparisonRounds_bound key candidate
-    simp only [memberSearchRounds, List.length_cons, Nat.succ_mul]
-    split <;> omega
-
-/-- The translated fallback search terminates on a finite member chain and
-uses the decoded scalar order at each comparison. -/
-theorem insert_before_loop_refines {capacity : Usize} {input : Slice U8}
-    {index : parse.Index capacity} (chain : MemberChain input index first members)
-    (previous nameStart bodyStart : Usize) (advance : nameStart + 1#usize = ok bodyStart)
-    (candidate : NameScalars input bodyStart key) :
-    parse.insert_before_loop input index nameStart previous first = ok (memberSearch key previous members) := by
-  induction chain generalizing previous with
-  | empty => rw [parse.insert_before_loop]; simp [memberSearch]
-  | child present lookup nextName decoded tail ih =>
-    have comparison := compareNames decoded candidate
-    rw [parse.insert_before_loop]
-    simp only [present, ↓reduceIte, lookup, bind_ok, lex.compare_strings, nextName, advance,
-      comparison, core.result.Result.Insts.CoreOpsTry.branch, memberSearch]
-    split <;> simp_all
 
 private theorem member_search_duplicate (candidate : List Char) (previous : Usize)
     (ordered : (members.map Prod.snd).Pairwise NameBefore)
@@ -94,24 +34,37 @@ theorem insert_before_rejects_duplicate {capacity : Usize} {input : Slice U8}
     (ordered : (members.map Prod.snd).Pairwise NameBefore)
     (duplicate : key ∈ members.map Prod.snd) :
     parse.insert_before input index first nameStart = ok (.Err .DuplicateName) := by
-  change parse.insert_before_loop input index nameStart NO_NODE first = _
-  rw [insert_before_loop_refines chain NO_NODE nameStart bodyStart advance candidate,
+  rw [insert_before_refines chain nameStart bodyStart advance candidate,
     member_search_duplicate key NO_NODE ordered duplicate]
+
+/-- Lookup witness for a member entry inside a finite `MemberChain`. -/
+structure MemberLookup {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
+    (slot : Usize) (key : List Char) where
+  present : slot ≠ NO_NODE
+  node : Node
+  bodyStart : Usize
+  read : Aeneas.Std.Array.index_usize index.nodes slot = ok node
+  advance : node.name.start + 1#usize = ok bodyStart
+  decoded : NameScalars input bodyStart key
 
 /-- A child reachable by following sibling links has the stored name used
 by the comparator, with an in-bounds index distinct from the sentinel. -/
 theorem MemberChain.lookup {capacity : Usize} {input : Slice U8}
     {index : parse.Index capacity} (chain : MemberChain input index first members)
     (member : (slot, key) ∈ members) :
-    slot ≠ NO_NODE ∧ ∃ node start,
-      Aeneas.Std.Array.index_usize index.nodes slot = ok node ∧
-      node.name.start + 1#usize = ok start ∧ NameScalars input start key := by
+    Nonempty (MemberLookup input index slot key) := by
   induction chain with
   | empty => simp at member
   | child present located advance decoded _ ih =>
     rcases List.mem_cons.mp member with equal | later
     · cases equal
-      exact ⟨present, _, _, located, advance, decoded⟩
+      exact
+        ⟨{ present := present
+           node := _
+           bodyStart := _
+           read := located
+           advance := advance
+           decoded := decoded }⟩
     · exact ih later
 
 /-- The data stored at an index fixes the whole finite chain and each name
@@ -182,8 +135,8 @@ theorem MemberChain.capacity_bound {capacity : Usize} {input : Slice U8}
     obtain ⟨⟨child, _⟩, contained, childEq⟩ := List.mem_map.mp childMember
     dsimp only at childEq
     subst word
-    have ⟨_, _, _, read, _, _⟩ := chain.lookup contained
-    have inside := (List.getElem?_eq_some_iff.mp (index_lookup_value read)).1
+    obtain ⟨found⟩ := chain.lookup contained
+    have inside := (List.getElem?_eq_some_iff.mp (index_lookup_value found.read)).1
     simpa [← equal] using inside
   have bounded := distinct.length_le_of_subset taken
   simpa [slots] using bounded
@@ -191,13 +144,13 @@ theorem MemberChain.capacity_bound {capacity : Usize} {input : Slice U8}
 /-- The translated fallback search follows the charged scalar comparisons.
 The count is bounded by the node capacity times the candidate's scalar
 length plus one round per node for its closing quote. -/
-theorem insert_before_loop_work_bound {capacity : Usize} {input : Slice U8}
+theorem insert_before_work_bound {capacity : Usize} {input : Slice U8}
     {index : parse.Index capacity} (chain : MemberChain input index first members)
-    (previous nameStart bodyStart : Usize) (advance : nameStart + 1#usize = ok bodyStart)
+    (nameStart bodyStart : Usize) (advance : nameStart + 1#usize = ok bodyStart)
     (candidate : NameScalars input bodyStart key) :
-    parse.insert_before_loop input index nameStart previous first = ok (memberSearch key previous members) ∧
+    parse.insert_before input index first nameStart = ok (memberSearch key NO_NODE members) ∧
       memberSearchRounds key members ≤ capacity.val * (key.length + 1) := by
-  exact ⟨insert_before_loop_refines chain previous nameStart bodyStart advance candidate,
+  exact ⟨insert_before_refines chain nameStart bodyStart advance candidate,
     (memberSearchRounds_bound key members).trans (Nat.mul_le_mul_right _ chain.capacity_bound)⟩
 
 /-- A candidate delivered by the bounded scanner makes the logical work
@@ -209,10 +162,10 @@ theorem insert_before_scan_work_bound {capacity : Usize} {input : Slice U8}
     ∃ candidate, parse.insert_before input index first nameStart =
       ok (memberSearch candidate NO_NODE members) ∧
       memberSearchRounds candidate members ≤ capacity.val * (limit.val + 1) := by
-  have quoted := (scan_string_iff input nameStart ending limit spelling).mp scanned
-  obtain ⟨bodyStart, key, advance, names, bounded⟩ := quoted.name_budget
-  obtain ⟨result, rounds⟩ := insert_before_loop_work_bound chain NO_NODE nameStart bodyStart advance names
-  exact ⟨key, result, rounds.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right bounded 1))⟩
+  obtain ⟨quoted⟩ := (scan_string_iff input nameStart ending limit spelling).mp scanned
+  obtain ⟨nb⟩ := quoted.name_budget
+  obtain ⟨result, rounds⟩ := insert_before_work_bound chain nameStart nb.first nb.advance nb.names
+  exact ⟨nb.chars, result, rounds.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right nb.bounded 1))⟩
 
 /-- The predecessor check refuses every duplicate in an already ordered
 object. In general mode it identifies the duplicate even when insertion
@@ -230,16 +183,16 @@ theorem child_predecessor_rejects_duplicate {capacity : Usize} {input : Slice U8
     parse.child_predecessor input index parent memberName mode =
       ok (.Err (if key = last then .DuplicateName else
         match mode with | .Canonical => .NonCanonical | .Alternate => .DuplicateName)) := by
-  obtain ⟨present, previous, previousBody, found, previousAdvance, previousName⟩ :=
-    chain.lookup (slot := parent.last) (key := last) (by simp)
-  have comparison : lex.compare_strings input previous.name.start memberName.start =
-      ok (.Ok (scalarNameOrder last key)) := by
-    simp [lex.compare_strings, previousAdvance, advance, compareNames previousName candidate]
+  obtain ⟨prev⟩ := chain.lookup (slot := parent.last) (key := last) (by simp)
+  have comparison := compare_strings_eq prev.node.name.start memberName.start prev.bodyStart bodyStart
+    prev.advance advance prev.decoded candidate
   by_cases same : key = last
   · subst key
     have equal := (scalarNameOrder_equal last last).mpr rfl
-    simp [parse.child_predecessor, present, object, found, comparison, equal,
-      core.result.Result.Insts.CoreOpsTry.branch]
+    rw [equal] at comparison
+    rw [child_predecessor_object_eq input index parent prev.node memberName mode object prev.present
+      prev.read comparison]
+    simp
   · have earlierMember : key ∈ earlier.map Prod.snd := by
       simpa [same] using duplicate
     have before : NameBefore key last := by
@@ -252,15 +205,15 @@ theorem child_predecessor_rejects_duplicate {capacity : Usize} {input : Slice U8
           ((scalarNameOrder_before last key).mp order)).elim
       · exact (same ((scalarNameOrder_equal last key).mp order).symm).elim
       · rfl
+    rw [after] at comparison
+    rw [child_predecessor_object_eq input index parent prev.node memberName mode object prev.present
+      prev.read comparison]
     cases mode with
-    | Canonical =>
-      simp [parse.child_predecessor, present, object, found, comparison, after, same,
-        core.result.Result.Insts.CoreOpsTry.branch]
+    | Canonical => simp [same]
     | Alternate =>
       have refused := insert_before_rejects_duplicate chain memberName.start bodyStart advance candidate
         ordered duplicate
-      simp [parse.child_predecessor, present, object, found, comparison, after, refused, same,
-        core.result.Result.Insts.CoreOpsTry.branch]
+      simp [same, refused]
 
 /-- Reserving the next free slot preserves the previously occupied member
 chain and all of its scalar-name witnesses. -/
@@ -270,16 +223,7 @@ theorem MemberChain.after_push {capacity : Usize} {input : Slice U8}
     (occupied : ∀ entry ∈ members, entry.1.val < index.len.val)
     (pushed : parse.Index.push index node = ok (.Ok slot, next)) :
     MemberChain input next first members := by
-  have room : index.len.val < capacity.val := by
-    by_contra! full
-    rw [push_full index node full] at pushed
-    have impossible : (core.result.Result.Err fictionet_proto_json.Error.ValueLimit :
-        core.result.Result Usize fictionet_proto_json.Error) = .Ok slot :=
-      congrArg Prod.fst (ok_injective pushed)
-    cases impossible
-  obtain ⟨expected, result, nodes, _, _⟩ := push_room index node room
-  have same : expected = next := congrArg Prod.snd (ok_injective (result.symm.trans pushed))
-  subst expected
+  have p := push_ok_of_eval pushed
   induction chain with
   | empty => exact .empty
   | @child current prior _ key members present located advance decoded tail ih =>
@@ -290,7 +234,7 @@ theorem MemberChain.after_push {capacity : Usize} {input : Slice U8}
       rw [equal] at inUse
       exact Nat.lt_irrefl _ inUse
     have stillLocated : Aeneas.Std.Array.index_usize next.nodes current = ok prior := by
-      rw [nodes]
+      rw [p.nodes_eq]
       exact lookup_set_other located distinct node
     exact .child present stillLocated advance decoded
       (ih (fun entry member => occupied entry (List.mem_cons_of_mem _ member)))
@@ -314,17 +258,19 @@ theorem child_cannot_add_duplicate {capacity : Usize} {input : Slice U8}
     ¬ ∃ following next,
       parse.Index.child index input cursor position limits mode = ok (.Ok following, next) := by
   rintro ⟨following, next, added⟩
-  obtain ⟨loadedParent, loadedStart, loadedName, _, _, _, _,
-    loaded, loadedPrefix, _, pushed, chosen, _, _⟩ := child_stages added
-  have sameParent : loadedParent = parent := ok_injective (loaded.symm.trans parentRead)
-  subst loadedParent
-  have samePrefix : (loadedStart, loadedName) = (start, memberName) :=
-    core.result.Result.Ok.inj (ok_injective (loadedPrefix.symm.trans prefixRead))
-  cases samePrefix
-  have present := chain.after_push occupied pushed
+  obtain ⟨st⟩ := child_ok_of_eval added
+  have sameParent : st.parent = parent := ok_injective (st.parent_read.symm.trans parentRead)
+  have prefRead' : parse.child_prefix input parent position limits mode = ok (.Ok (st.start, st.nameSpan)) :=
+    sameParent ▸ st.prefix_read
+  have samePrefix : (st.start, st.nameSpan) = (start, memberName) :=
+    core.result.Result.Ok.inj (ok_injective (prefRead'.symm.trans prefixRead))
+  obtain ⟨_, hSpan⟩ := Prod.mk.inj samePrefix
+  have present := chain.after_push occupied st.pushed
   have refused := child_predecessor_rejects_duplicate object present ordered advance candidate duplicate mode
+  have chosen : parse.child_predecessor input st.staged parent memberName mode = ok (.Ok st.previous) := by
+    rw [← sameParent, ← hSpan]
+    exact st.predecessor
   rw [refused] at chosen
-  have impossible := ok_injective chosen
-  cases impossible
+  cases ok_injective chosen
 
 end JsonProtoSpec.Runtime

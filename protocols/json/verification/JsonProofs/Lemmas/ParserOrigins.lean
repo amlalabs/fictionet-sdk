@@ -8,13 +8,18 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
+/-- A row's value opener backed by an actual read from the parser input. -/
+structure ValueOrigin (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (mode : Spelling) (node : Node) (depth : Usize) (parsed : Node) : Prop where
+  read : parse.value input node.span.start depth limits mode = ok (.Ok parsed)
+  kind : parsed.kind = node.kind
+  ending : node.kind ≠ .Object → node.kind ≠ .Array → parsed.span.end = node.span.end
+
 /-- A row's value opener and optional member name are backed by actual reads
 from the parser input. Scalar spans stay exact after the structural updates. -/
 structure OpeningOrigin (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (mode : Spelling) (node : Node) : Prop where
-  value : ∃ depth parsed, parse.value input node.span.start depth limits mode = ok (.Ok parsed) ∧
-    parsed.kind = node.kind ∧
-    (node.kind ≠ .Object → node.kind ≠ .Array → parsed.span.end = node.span.end)
+  value : ∃ depth parsed, ValueOrigin input limits mode node depth parsed
   nameSpan : node.name.start = node.name.end ∨
     (node.name.end.val < node.span.start.val ∧ parse.string input node.name.start limits mode = ok (.Ok node.name.end))
   childless : node.kind ≠ .Object → node.kind ≠ .Array → node.first = NO_NODE
@@ -41,11 +46,14 @@ theorem OpeningOrigin.transport {input : Slice U8} {limits : fictionet_proto_jso
     {prior next : Node} (origin : OpeningOrigin input limits mode prior) (opening : SameOpening prior next)
     (sameName : next.name = prior.name) : OpeningOrigin input limits mode next := by
   constructor
-  · obtain ⟨depth, parsed, read, kind, ending⟩ := origin.value
-    refine ⟨depth, parsed, opening.start.symm ▸ read, kind.trans opening.kind.symm, ?_⟩
-    intro notObject notArray
-    have scalar := ending (opening.kind ▸ notObject) (opening.kind ▸ notArray)
-    exact scalar.trans (opening.ending (opening.kind ▸ notObject) (opening.kind ▸ notArray)).symm
+  · obtain ⟨depth, parsed, vo⟩ := origin.value
+    exact ⟨depth, parsed, {
+      read := opening.start.symm ▸ vo.read
+      kind := vo.kind.trans opening.kind.symm
+      ending := fun notObject notArray => by
+        have scalar := vo.ending (opening.kind ▸ notObject) (opening.kind ▸ notArray)
+        exact scalar.trans (opening.ending (opening.kind ▸ notObject) (opening.kind ▸ notArray)).symm
+    }⟩
   · simpa only [sameName, opening.start] using origin.nameSpan
   · intro notObject notArray
     have oldNotObject := opening.kind ▸ notObject
@@ -62,25 +70,25 @@ theorem IndexOrigins.after_frame {capacity : Usize} {input : Slice U8} {index ne
   intro slot node occupied loaded
   by_cases older : slot.val < index.len.val
   · obtain ⟨before, found⟩ := node_room (index := index) (older.trans_le members.1)
-    obtain ⟨changed, read, sameName, sameParent, _, _, opening⟩ := frame.read slot before older found
-    have same := ok_injective (loaded.symm.trans read)
-    subst changed
+    obtain ⟨fr⟩ := frame.read slot before older found
+    have same := ok_injective (loaded.symm.trans fr.read)
+    subst same
     obtain ⟨origin, placement⟩ := prior slot before older found
-    refine ⟨origin.transport opening sameName, ⟨?_, ?_⟩⟩
+    refine ⟨origin.transport fr.same_opening fr.same_name, ⟨?_, ?_⟩⟩
     · intro root
-      exact sameName ▸ placement.root (sameParent.symm.trans root)
+      exact fr.same_name ▸ placement.root (fr.same_parent.symm.trans root)
     · intro parent foundParent
       have occupiedParent : before.parent.val < index.len.val := by
         rcases (members.2 slot before older found).1 with sentinel | earlier
-        · rw [sameParent, sentinel] at foundParent
+        · rw [fr.same_parent, sentinel] at foundParent
           exact (read_sentinel_impossible foundParent).elim
         · exact earlier.trans older
       obtain ⟨oldParent, oldRead⟩ := node_room (index := index) (occupiedParent.trans_le members.1)
-      obtain ⟨newParent, newRead, _, _, _, _, kept⟩ := frame.read before.parent oldParent occupiedParent oldRead
-      rw [sameParent] at foundParent
-      have same := ok_injective (newRead.symm.trans foundParent)
-      subst newParent
-      simpa only [sameName, kept.kind] using placement.child oldParent oldRead
+      obtain ⟨pfr⟩ := frame.read before.parent oldParent occupiedParent oldRead
+      rw [fr.same_parent] at foundParent
+      have same := ok_injective (pfr.read.symm.trans foundParent)
+      subst same
+      simpa only [fr.same_name, pfr.same_opening.kind] using placement.child oldParent oldRead
   · exact fresh slot node (by omega) occupied loaded
 
 private theorem read_value_origin {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits}
@@ -92,31 +100,34 @@ private theorem read_value_origin {input : Slice U8} {start depth : Usize} {limi
 
 theorem OpeningOrigin.root {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {node : Node} (read : parse.value input start depth limits mode = ok (.Ok node)) :
-    OpeningOrigin input limits mode node := by
-  refine ⟨⟨depth, node, read_value_origin read, rfl, fun _ _ => rfl⟩, .inl ?_, fun _ _ => ?_⟩
-  all_goals rw [(value_progress read).1]; simp [Node.EMPTY]
+    OpeningOrigin input limits mode node :=
+  { value := ⟨depth, node, { read := read_value_origin read, kind := rfl, ending := fun _ _ => rfl }⟩
+    nameSpan := .inl (by
+      rw [(value_progress read).1]
+      exact Node_EMPTY_name_start.trans Node_EMPTY_name_end.symm)
+    childless := fun _ _ => by
+      rw [(value_progress read).1]
+      exact Node_EMPTY_first }
 
 theorem OpeningOrigin.child {input : Slice U8} {start position depth : Usize} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {node parent : Node} {nameSpan : Span} {owner : Usize}
     (read : parse.value input start depth limits mode = ok (.Ok node))
     (prefixRead : parse.child_prefix input parent position limits mode = ok (.Ok (start, nameSpan))) :
-    OpeningOrigin input limits mode {node with «name» := nameSpan, parent := owner} := by
-  refine ⟨⟨depth, node, read_value_origin read, rfl, fun _ _ => rfl⟩, ?_, fun _ _ => ?_⟩
-  case refine_2 =>
-    rw [(value_progress read).1]
-    simp [Node.EMPTY]
-  by_cases object : parent.kind = .Object
-  · obtain ⟨starts, quoted, _, separated⟩ := child_prefix_read object prefixRead
-    have valueStart := congrArg (fun row : Node => row.span.start) (value_progress read).1
-    change node.span.start = start at valueStart
-    exact .inr ⟨valueStart.symm ▸ separated, starts ▸ quoted⟩
-  · have noName : nameSpan = parse.NO_NAME := by
-      cases kind : parent.kind <;> try contradiction
-      all_goals
-        have same : position = start ∧ parse.NO_NAME = nameSpan := by
-          simpa [parse.child_prefix, kind] using prefixRead
-        exact same.2.symm
-    exact .inl (by simp [noName, parse.NO_NAME])
+    OpeningOrigin input limits mode {node with «name» := nameSpan, parent := owner} :=
+  { value := ⟨depth, node, { read := read_value_origin read, kind := rfl, ending := fun _ _ => rfl }⟩
+    nameSpan := by
+      by_cases object : parent.kind = .Object
+      · obtain ⟨starts, quoted, _, separated⟩ := child_prefix_read object prefixRead
+        have valueStart := congrArg (fun row : Node => row.span.start) (value_progress read).1
+        change node.span.start = start at valueStart
+        exact .inr ⟨valueStart.symm ▸ separated, starts ▸ quoted⟩
+      · rw [child_prefix_non_object input parent position limits mode object] at prefixRead
+        have noName : nameSpan = parse.NO_NAME :=
+          (congrArg Prod.snd (core.result.Result.Ok.inj (ok_injective prefixRead))).symm
+        exact .inl (by rw [noName, parse_NO_NAME_start, parse_NO_NAME_end])
+    childless := fun _ _ => by
+      rw [(value_progress read).1]
+      exact Node_EMPTY_first }
 
 theorem child_prefix_has_name {input : Slice U8} {position start : Usize} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {parent : Node} {span : Span}
@@ -126,22 +137,19 @@ theorem child_prefix_has_name {input : Slice U8} {position start : Usize} {limit
   · have ⟨whereAt, quoted, _⟩ := child_prefix_name object prefixRead
     have different : span.start.val < span.end.val := by rw [whereAt]; exact (string_progress quoted).1
     exact iff_of_true (fun equal => by rw [equal] at different; omega) object
-  · have noName : span = parse.NO_NAME := by
-      cases kind : parent.kind <;> try contradiction
-      all_goals
-        have same : position = start ∧ parse.NO_NAME = span := by
-          simpa [parse.child_prefix, kind] using prefixRead
-        exact same.2.symm
-    exact iff_of_false (by simp [noName, parse.NO_NAME]) object
+  · rw [child_prefix_non_object input parent position limits mode object] at prefixRead
+    have noName : span = parse.NO_NAME :=
+      (congrArg Prod.snd (core.result.Result.Ok.inj (ok_injective prefixRead))).symm
+    exact iff_of_false (by rw [noName, parse_NO_NAME_start, parse_NO_NAME_end]; exact not_not.mpr rfl) object
 
 theorem IndexOrigins.root_push {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     {start slot : Usize} {root : Node} {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (read : parse.value input start 0#usize limits mode = ok (.Ok root))
-    (pushed : parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root = ok (.Ok slot, index)) :
+    (pushed : parse.Index.push (emptyIndex capacity) root = ok (.Ok slot, index)) :
     IndexOrigins input index limits mode := by
-  obtain ⟨slotEq, length, _, found, _⟩ := push_reads pushed
-  change index.len.val = 1 at length
-  change slot = 0#usize at slotEq
+  have pr := push_reads pushed
+  have length : index.len.val = 1 := by simpa [emptyIndex] using pr.len_val
+  have slotEq : slot = 0#usize := pr.slot_eq
   intro row node occupied loaded
   have atRoot : row = slot := by
     apply UScalar.eq_of_val_eq
@@ -149,12 +157,16 @@ theorem IndexOrigins.root_push {capacity : Usize} {input : Slice U8} {index : pa
     change row.val = 0
     omega
   subst row
-  have same := ok_injective (found.symm.trans loaded)
+  have same := ok_injective (pr.read_new.symm.trans loaded)
   subst node
   have origin := OpeningOrigin.root read
   have fields := (value_progress read).1
-  have nameless : root.name.start = root.name.end := by rw [fields]; simp [Node.EMPTY]
-  have parent : root.parent = NO_NODE := by rw [fields]; simp [Node.EMPTY]
+  have nameless : root.name.start = root.name.end := by
+    rw [fields]
+    exact Node_EMPTY_name_start.trans Node_EMPTY_name_end.symm
+  have parent : root.parent = NO_NODE := by
+    rw [fields]
+    exact Node_EMPTY_parent
   refine ⟨origin, ⟨fun _ => nameless, ?_⟩⟩
   intro parentRow foundParent
   rw [parent] at foundParent

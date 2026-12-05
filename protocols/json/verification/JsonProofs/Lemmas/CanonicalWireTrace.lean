@@ -28,7 +28,7 @@ private theorem skip_canonical_position {input : Slice U8} {position afterSpace 
     (skipped : parse.skip input position .Canonical = ok (.Ok afterSpace)) : afterSpace = position := by
   have spec := skip_spec input position .Canonical
   rw [skipped, WP.spec_ok] at spec
-  exact spec.2.2.2.2 rfl
+  exact spec.canonical_eq rfl
 
 private theorem source_byte_split {input : Slice U8} {position following : Usize} {byte : U8}
     (read : parse.byte input position = ok byte) (nonzero : byte ≠ 0#u8)
@@ -40,14 +40,28 @@ private theorem source_byte_split {input : Slice U8} {position following : Usize
   simp only [Option.getD_some] at spec
   rw [sourceSuffix, sourceSuffix, List.drop_eq_getElem_cons inside, List.map_cons, advanced, spec]
 
+private structure CanonicalQuotedWord (input : Slice U8) (start ending : Usize) where
+  word : List Char
+  value : List Char
+  first : Usize
+  canonical : CanonicalWord (.string value) word
+  advance : start + 1#usize = ok first
+  names : NameScalars input first value
+  source : sourceSuffix input start = wireBytes word ++ sourceSuffix input ending
+
 private theorem quoted_word {input : Slice U8} {limits : fictionet_proto_json.Limits} {start ending : Usize}
     (parsed : parse.string input start limits .Canonical = ok (.Ok ending)) :
-    ∃ word value first, CanonicalWord (.string value) word ∧
-      start + 1#usize = ok first ∧ NameScalars input first value ∧
-      sourceSuffix input start = wireBytes word ++ sourceSuffix input ending := by
-  obtain ⟨body, value, first, advance, decoded, _, source, _, read⟩ :=
-    parse_string_source_tokens (canonical := true) parsed
-  exact ⟨_, value, first, .string read, advance, decoded, source⟩
+    Nonempty (CanonicalQuotedWord input start ending) := by
+  obtain ⟨src⟩ := parse_string_source_tokens (canonical := true) parsed
+  exact ⟨{
+    word := '"' :: src.wire ++ ['"']
+    value := src.chars
+    first := src.first
+    canonical := .string src.tokenized
+    advance := src.advance
+    names := src.names
+    source := src.utf8_prefix
+  }⟩
 
 private theorem value_literal_source {input literal : Slice U8} {start ending : Usize}
     (within : start.val ≤ input.length) (read : parse.literal input start literal = ok (.Ok ending)) :
@@ -55,7 +69,7 @@ private theorem value_literal_source {input literal : Slice U8} {start ending : 
   have checked := literal_spec input literal start within
   rw [read, WP.spec_ok] at checked
   have parts := (List.take_append_drop (literal.val.length) (input.val.drop start.val)).symm
-  have exact := read_literal_span input literal ⟨start, ending⟩ within read
+  have exact := read_literal_span input literal (Span.mk start ending) within read
   simp only [spanBytes] at exact
   have endValue : ending.val = start.val + literal.val.length := checked.1
   have length : ending.val - start.val = literal.val.length := by omega
@@ -67,6 +81,20 @@ private def ContainerKind.openByte : ContainerKind → U8
   | .array => 91#u8
   | .object => 123#u8
 
+private theorem byteValueKind_container_eq {byte : U8} {container : ContainerKind}
+    (dispatch : byteValueKind byte = some container.parserKind) :
+    byte = container.openByte := by
+  unfold byteValueKind at dispatch
+  split at dispatch
+  · cases container <;> first | rfl | cases dispatch
+  · cases container <;> first | rfl | cases dispatch
+  · cases container <;> cases dispatch
+  · cases container <;> cases dispatch
+  · cases container <;> cases dispatch
+  · cases container <;> cases dispatch
+  · cases container <;> cases dispatch
+  · split at dispatch <;> (cases container <;> cases dispatch)
+
 private theorem value_container_source {input : Slice U8} {start depth : Usize} {node : Node}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {container : ContainerKind}
     (accepted : parse.value input start depth limits mode = ok (.Ok node))
@@ -74,39 +102,27 @@ private theorem value_container_source {input : Slice U8} {start depth : Usize} 
     parse.byte input start = ok container.openByte ∧ node.span.end.val = start.val + 1 := by
   have ending := value_end_read accepted
   have advance : start + 1#usize = ok node.span.end := by
-    cases container
-    all_goals
+    cases container with
+    | array =>
       simp only [ContainerKind.parserKind] at kind
-      simp only [parse.value_end, kind] at ending
+      rw [kind, value_end_array_eq] at ending
       split at ending
       · simp at ending
-      · obtain ⟨last, advance, returned⟩ := (bind_returns _ _ _).mp ending
-        exact (core.result.Result.Ok.inj (ok_injective returned)) ▸ advance
+      · obtain ⟨last, adv, returned⟩ := (bind_returns _ _ _).mp ending
+        exact (core.result.Result.Ok.inj (ok_injective returned)) ▸ adv
+    | object =>
+      simp only [ContainerKind.parserKind] at kind
+      rw [kind, value_end_object_eq] at ending
+      split at ending
+      · simp at ending
+      · obtain ⟨last, adv, returned⟩ := (bind_returns _ _ _).mp ending
+        exact (core.result.Result.Ok.inj (ok_injective returned)) ▸ adv
   refine ⟨?_, advance_value advance⟩
-  unfold parse.value at accepted
-  obtain ⟨parts, read, returned⟩ := (bind_returns _ _ _).mp accepted
-  cases parts with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at returned
-  | Ok parts =>
-    obtain ⟨parsedKind, span⟩ := parts
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
-    have same := core.result.Result.Ok.inj (ok_injective returned)
-    subst node
-    change parsedKind = container.parserKind at kind
-    unfold parse.value_parts at read
-    obtain ⟨byte, opened, read⟩ := (bind_returns _ _ _).mp read
-    split at read
-    case' h_8 =>
-      split at read
-      case' isTrue => split at read
-    all_goals try (solve | simp at read)
-    all_goals
-      obtain ⟨sameKind, _, _⟩ := value_parts_row read
-      rw [kind] at sameKind
-      cases container <;> simp only [ContainerKind.parserKind, reduceCtorEq] at sameKind
-      all_goals exact opened
+  obtain ⟨parsedKind, span, partsRead, rfl⟩ := (value_ok_iff ..).mp accepted
+  dsimp only at kind
+  obtain ⟨vp⟩ := value_parts_ok_of_eval partsRead
+  have byteEq := byteValueKind_container_eq (vp.dispatch.trans (congrArg some kind))
+  exact byteEq ▸ vp.read
 
 private theorem prefix_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {parent : Node} {position start : Usize} {nameSpan : Span} {header : List Token}
@@ -115,25 +131,23 @@ private theorem prefix_source {input : Slice U8} {limits : fictionet_proto_json.
       sourceSuffix input position = wireBytes words.flatten ++ sourceSuffix input start := by
   cases named with
   | array kind parsed =>
-    have same : position = start := (by simpa [parse.child_prefix, kind] using parsed :
-      position = start ∧ parse.NO_NAME = nameSpan).1
+    rw [child_prefix_non_object input parent position limits .Canonical (by simp [kind])] at parsed
+    have same : position = start :=
+      congrArg Prod.fst (core.result.Result.Ok.inj (ok_injective parsed))
     exact ⟨[], .nil, by simp [same, wireBytes]⟩
   | object kind parsed keyStart key =>
-    obtain ⟨spanStart, stringRead, _, separator, after, beforeColon, colon, advance, afterColon⟩ :=
-      child_prefix_stages kind parsed
-    obtain ⟨word, value, first, wordProof, advanced, valueRead, source⟩ := quoted_word stringRead
-    have sameFirst := ok_injective (advanced.symm.trans (spanStart ▸ keyStart))
-    subst first
-    have sameValue := valueRead.unique key
-    subst value
-    have separatorEq := skip_canonical_position beforeColon
-    have afterEq := skip_canonical_position afterColon
-    subst separator
-    subst after
-    refine ⟨[word, [':']], .cons wordProof (.cons .colon .nil), ?_⟩
-    rw [source, source_byte_split colon (by decide) advance]
+    obtain ⟨st⟩ := child_prefix_stages kind parsed
+    obtain ⟨qw⟩ := quoted_word st.quoted
+    have sameFirst := ok_injective (qw.advance.symm.trans (st.span_start ▸ keyStart))
+    have sameValue := qw.names.unique (sameFirst ▸ key)
+    have separatorEq := skip_canonical_position st.beforeColon
+    have afterEq := skip_canonical_position st.afterName
+    refine ⟨[qw.word, [':']], .cons (sameValue ▸ qw.canonical) (.cons .colon .nil), ?_⟩
+    have colonStep : sourceSuffix input nameSpan.end = wireBytes [':'] ++ sourceSuffix input start := by
+      rw [← separatorEq, source_byte_split st.colon (by decide) st.afterColon_val, ← afterEq]
+      rfl
+    rw [qw.source, colonStep]
     simp [wireBytes, List.flatMap_append]
-    rfl
 
 private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {start depth : Usize} {node : Node} {token : Token}
@@ -152,13 +166,11 @@ private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json
   | string semantics =>
     cases semantics with
     | string kind advance names =>
-      rw [kind, parse.value_end] at valueEnd
-      obtain ⟨word, result, first, valid, moved, found, source⟩ := quoted_word valueEnd
-      have same := ok_injective (moved.symm.trans (startEq ▸ advance))
-      subst first
-      have same := found.unique names
-      subst result
-      exact ⟨word, valid, source⟩
+      rw [kind, value_end_string_eq] at valueEnd
+      obtain ⟨qw⟩ := quoted_word valueEnd
+      have same := ok_injective (qw.advance.symm.trans (startEq ▸ advance))
+      have sameVal := qw.names.unique (same ▸ names)
+      exact ⟨qw.word, sameVal ▸ qw.canonical, qw.source⟩
   | number semantics =>
     cases semantics with
     | number kind meaning =>
@@ -174,15 +186,15 @@ private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json
   | null semantics =>
     cases semantics with
     | null kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_null_eq] at valueEnd
       exact ⟨_, .null, value_literal_source within valueEnd⟩
   | boolean semantics =>
     cases semantics with
     | false kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_false_eq] at valueEnd
       exact ⟨_, .false, value_literal_source within valueEnd⟩
     | true kind =>
-      simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
+      rw [kind, value_end_true_eq] at valueEnd
       exact ⟨_, .true, value_literal_source within valueEnd⟩
 
 private theorem words_append {rel : Token → List Char → Prop} {tokens tail : List Token}
@@ -239,19 +251,16 @@ theorem DocumentTokens.canonical_words {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {final : parse.Index capacity} {tokens : List Token}
     (document : DocumentTokens input limits .Canonical final tokens) :
     ∃ words, List.Forall₂ CanonicalWord tokens words ∧ sourceSuffix input 0#usize = wireBytes words.flatten := by
-  obtain ⟨start, root, _, index, cursor, ending, token, tail, skipped, parsed, _, entered,
-    opened, trace, _, finished, same⟩ := document
-  have atStart := skip_canonical_position skipped
-  subst start
-  subst tokens
-  obtain ⟨word, exactWord, first⟩ := opening_source parsed opened
-  obtain ⟨rest, exactRest, later⟩ := trace.canonical_words
-  have endPosition := skip_canonical_position finished
-  have noMore : sourceSuffix input ending.position = [] := by
+  have atStart := skip_canonical_position document.initial
+  obtain ⟨word, exactWord, first⟩ := opening_source (atStart ▸ document.parsed) document.opened
+  obtain ⟨rest, exactRest, later⟩ := document.observed.canonical_words
+  have endPosition := skip_canonical_position document.trailing
+  have noMore : sourceSuffix input document.finalCursor.position = [] := by
     rw [← endPosition]
     simp [sourceSuffix]
-  have enteredAt := enter_position entered
+  have enteredAt := enter_position document.entered
   rw [← enteredAt, later, noMore] at first
+  rw [document.tokens_eq]
   exact ⟨word :: rest, .cons exactWord exactRest, by simpa [wireBytes, List.flatMap_append] using first⟩
 
 /-- The parser's source bytes converted to the independent grammar's byte array. -/
@@ -265,47 +274,80 @@ theorem source_utf8 {input : Slice U8} {chars : List Char}
   rw [dite_eq_left ByteArray.isValidUTF8_utf8Encode]
   congr 1
 
+/-- Independent UTF-8, canonical lexer, grammar and trace witness for a canonical decode. -/
+structure CanonicalWireGrammar {capacity : Usize} (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) (document : fictionet_proto_json.Document capacity) where
+  text : String
+  tokens : List Token
+  value : Value
+  utf8 : String.fromUTF8? (inputByteArray input) = some text
+  lexed : canonicalTokens text.toList = some tokens
+  grammar : JsonProtoSpec.Document tokens value
+  observed : DocumentTokens input limits .Canonical document.index tokens
+
 /-- Canonical success implies the original input is UTF-8 and the independent
 canonical lexer and structural grammar accept its complete source-order tokens. -/
 theorem canonical_decode_wire_grammar {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
-    ∃ text tokens value, String.fromUTF8? (inputByteArray input) = some text ∧
-      canonicalTokens text.toList = some tokens ∧ JsonProtoSpec.Document tokens value ∧
-      DocumentTokens input limits .Canonical document.index tokens := by
+    Nonempty (CanonicalWireGrammar input limits document) := by
   have successful : decode_with capacity input limits .Canonical = ok (.Ok document) := decoded
-  obtain ⟨tokens, value, observed, grammar⟩ := document_token_grammar successful
+  obtain ⟨tokens, value, ⟨observed⟩, grammar⟩ := document_token_grammar successful
   obtain ⟨words, valid, source⟩ := observed.canonical_words
-  refine ⟨String.ofList words.flatten, tokens, value, source_utf8 source, ?_, grammar, observed⟩
-  simpa only [String.toList_ofList] using canonical_tokens_of_words valid grammar
+  exact ⟨{
+    text := String.ofList words.flatten
+    tokens := tokens
+    value := value
+    utf8 := source_utf8 source
+    lexed := by simpa only [String.toList_ofList] using canonical_tokens_of_words valid grammar
+    grammar := grammar
+    observed := observed
+  }⟩
+
+/-- Canonical wire derivation and uniqueness witness for a decoded document. -/
+structure CanonicalWireUnambiguous (input : Slice U8) where
+  value : Value
+  text : String
+  tokens : List Token
+  utf8 : String.fromUTF8? (inputByteArray input) = some text
+  lexed : canonicalTokens text.toList = some tokens
+  grammar : JsonProtoSpec.Document tokens value
+  unique : ∀ otherText otherTokens other, String.fromUTF8? (inputByteArray input) = some otherText →
+    canonicalTokens otherText.toList = some otherTokens → JsonProtoSpec.Document otherTokens other → other = value
 
 /-- On any bounded input accepted by the canonical decoder, all independent
 canonical wire derivations yield the same source-order JSON value. -/
 theorem canonical_decode_wire_unambiguous {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
-    ∃ value, (∃ text tokens, String.fromUTF8? (inputByteArray input) = some text ∧
-      canonicalTokens text.toList = some tokens ∧ JsonProtoSpec.Document tokens value) ∧
-      ∀ text tokens other, String.fromUTF8? (inputByteArray input) = some text →
-        canonicalTokens text.toList = some tokens → JsonProtoSpec.Document tokens other → other = value := by
-  obtain ⟨text, tokens, value, utf8, lexed, grammar, _⟩ := canonical_decode_wire_grammar decoded
-  refine ⟨value, ⟨text, tokens, utf8, lexed, grammar⟩, ?_⟩
+    Nonempty (CanonicalWireUnambiguous input) := by
+  obtain ⟨wg⟩ := canonical_decode_wire_grammar decoded
+  refine ⟨{
+    value := wg.value
+    text := wg.text
+    tokens := wg.tokens
+    utf8 := wg.utf8
+    lexed := wg.lexed
+    grammar := wg.grammar
+    unique := ?_
+  }⟩
   intro otherText otherTokens other otherUtf8 otherLexed otherGrammar
-  have sameText := Option.some.inj (utf8.symm.trans otherUtf8)
+  have sameText := Option.some.inj (wg.utf8.symm.trans otherUtf8)
   subst otherText
-  have sameTokens := Option.some.inj (lexed.symm.trans otherLexed)
+  have sameTokens := Option.some.inj (wg.lexed.symm.trans otherLexed)
   subst otherTokens
-  exact document_unique otherGrammar grammar
+  exact document_unique otherGrammar wg.grammar
 
 /-- Canonical success refines RFC 8259 JSON text on the original bytes. -/
 theorem canonical_decode_rfc_text {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
     ∃ rfc, Rfc.JsonText (inputByteArray input) rfc := by
-  obtain ⟨text, tokens, _, utf8, lexed, ⟨work, grammar⟩, _⟩ := canonical_decode_wire_grammar decoded
-  obtain ⟨wireTokens, rfcLexed, aligned⟩ := canonicalTokens_refines_rfc lexed
-  obtain ⟨rfc, remaining, read, _, empty⟩ := reads_refines_rfc grammar aligned
-  cases empty
-  exact ⟨rfc, text, wireTokens, utf8, rfcLexed, work, read⟩
+  obtain ⟨wg⟩ := canonical_decode_wire_grammar decoded
+  obtain ⟨work, grammar⟩ := wg.grammar
+  obtain ⟨wireTokens, rfcLexed, aligned⟩ := canonicalTokens_refines_rfc wg.lexed
+  obtain ⟨rfc, remaining, h⟩ := reads_refines_rfc grammar aligned
+  cases h.aligned
+  exact ⟨rfc, jsonText_of wg.text wireTokens wg.utf8 rfcLexed ⟨work, h.read⟩⟩
 
 end JsonProtoSpec.Runtime

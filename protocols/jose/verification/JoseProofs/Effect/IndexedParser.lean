@@ -554,13 +554,10 @@ private structure OpeningValueOut (input : Slice U8) (limits : fictionet_proto_j
 private theorem openingValue_of {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {node : Node} (h : OpeningOrigin input limits mode node) :
     Nonempty (OpeningValueOut input limits mode node) := by
-  have hv := h.value
-  clear h
-  casesm* ∃ _, _
-  casesm* _ ∧ _
+  obtain ⟨depth, parsed, origin⟩ := h.value
   exact ⟨{
-    depth := _, parsed := _, valueRead := by assumption, kindMatch := by assumption,
-    endMatch := by assumption }⟩
+    depth := depth, parsed := parsed, valueRead := origin.read, kindMatch := origin.kind,
+    endMatch := origin.ending }⟩
 
 private structure OwnedChildOut {capacity : Usize} (index : parse.Index capacity)
     (owner slot : Usize) where

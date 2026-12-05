@@ -164,114 +164,170 @@ def MeaningPhrase : (phrase : Phrase) → Meaning phrase →
   | .items | .afterItem => RfcItems
   | .members | .afterMember => RfcMembers
 
-private theorem decoded_terminal {rfc : RfcToken} {token : Token}
-    (h : decodeRfcToken rfc = some token) :
-    (rfc = .null → token = .null) ∧ (∀ b, rfc = .boolean b → token = .boolean b) ∧
-    (∀ n, rfc = .number n → token = .number n) ∧
-    (∀ atoms, rfc = .string atoms → ∃ s, Rfc.decodeAtoms atoms = some s ∧ token = .string s) ∧
-    (rfc = .leftBracket → token = .leftBracket) ∧ (rfc = .rightBracket → token = .rightBracket) ∧
-    (rfc = .leftBrace → token = .leftBrace) ∧ (rfc = .rightBrace → token = .rightBrace) ∧
-    (rfc = .comma → token = .comma) ∧ (rfc = .colon → token = .colon) := by
-  cases rfc <;> simp_all [decodeRfcToken]
-  · obtain ⟨s, hs, rfl⟩ := h
-    exact ⟨s, hs, rfl⟩
+private theorem decoded_null (h : decodeRfcToken .null = some token) : token = .null := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_boolean (h : decodeRfcToken (.boolean b) = some token) :
+    token = .boolean b := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_number (h : decodeRfcToken (.number n) = some token) :
+    token = .number n := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_string (h : decodeRfcToken (.string atoms) = some token) :
+    ∃ s, Rfc.decodeAtoms atoms = some s ∧ token = .string s := by
+  simp [decodeRfcToken] at h
+  obtain ⟨s, hs, rfl⟩ := h
+  exact ⟨s, hs, rfl⟩
+
+private theorem decoded_leftBracket (h : decodeRfcToken .leftBracket = some token) :
+    token = .leftBracket := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_rightBracket (h : decodeRfcToken .rightBracket = some token) :
+    token = .rightBracket := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_leftBrace (h : decodeRfcToken .leftBrace = some token) :
+    token = .leftBrace := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_rightBrace (h : decodeRfcToken .rightBrace = some token) :
+    token = .rightBrace := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_comma (h : decodeRfcToken .comma = some token) :
+    token = .comma := by
+  simpa [decodeRfcToken] using h.symm
+
+private theorem decoded_colon (h : decodeRfcToken .colon = some token) :
+    token = .colon := by
+  simpa [decodeRfcToken] using h.symm
+
+structure ReadsComplete (phrase : Phrase) (tokens : List Token)
+    (rfcValue : MeaningOf (List StringAtom) Decimal phrase) (rfcRest : List RfcToken)
+    (work : Nat) (value : Meaning phrase) (rest : List Token) : Prop where
+  read : Reads phrase tokens value rest work
+  meaning : MeaningPhrase phrase value rfcValue
+  aligned : RfcTokens rfcRest rest
 
 /-- The structural grammar reads the decoded tokens to the decoded value. -/
 theorem reads_complete (read : ReadsOf phrase wire rfcValue rfcRest work)
     (aligned : RfcTokens wire tokens) :
-    ∃ value rest, Reads phrase tokens value rest work ∧
-      MeaningPhrase phrase value rfcValue ∧ RfcTokens rfcRest rest := by
+    ∃ value rest, ReadsComplete phrase tokens rfcValue rfcRest work value rest := by
   induction read generalizing tokens with
   | null =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).1 rfl
-      exact ⟨_, _, .null, RfcMeaning.null, tail⟩
+      cases decoded_null terminal
+      exact ⟨_, _, { read := .null, meaning := RfcMeaning.null, aligned := tail }⟩
   | boolean =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.1 _ rfl
-      exact ⟨_, _, .boolean, RfcMeaning.boolean, tail⟩
+      cases decoded_boolean terminal
+      exact ⟨_, _, { read := .boolean, meaning := RfcMeaning.boolean, aligned := tail }⟩
   | number =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.1 _ rfl
-      exact ⟨_, _, .number, RfcMeaning.number, tail⟩
+      cases decoded_number terminal
+      exact ⟨_, _, { read := .number, meaning := RfcMeaning.number, aligned := tail }⟩
   | string =>
     cases aligned with
     | cons terminal tail =>
-      obtain ⟨s, decoded, rfl⟩ := (decoded_terminal terminal).2.2.2.1 _ rfl
-      exact ⟨_, _, .string, RfcMeaning.string decoded, tail⟩
+      obtain ⟨s, decoded, rfl⟩ := decoded_string terminal
+      exact ⟨_, _, { read := .string, meaning := RfcMeaning.string decoded, aligned := tail }⟩
   | array _ ih =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.1 rfl
-      obtain ⟨items, remainder, read, meaning, alignedRest⟩ := ih tail
-      exact ⟨_, _, .array read, RfcMeaning.array meaning, alignedRest⟩
+      cases decoded_leftBracket terminal
+      obtain ⟨items, remainder, h⟩ := ih tail
+      exact ⟨_, _, { read := .array h.read, meaning := RfcMeaning.array h.meaning, aligned := h.aligned }⟩
   | object _ ih =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.2.2.1 rfl
-      obtain ⟨members, remainder, read, meaning, alignedRest⟩ := ih tail
-      exact ⟨_, _, .object read, RfcMeaning.object meaning, alignedRest⟩
+      cases decoded_leftBrace terminal
+      obtain ⟨members, remainder, h⟩ := ih tail
+      exact ⟨_, _, { read := .object h.read, meaning := RfcMeaning.object h.meaning, aligned := h.aligned }⟩
   | emptyItems =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.2.1 rfl
-      exact ⟨_, _, .emptyItems, RfcItems.nil, tail⟩
+      cases decoded_rightBracket terminal
+      exact ⟨_, _, { read := .emptyItems, meaning := RfcItems.nil, aligned := tail }⟩
   | firstItem _ _ ihHead ihTail =>
-    obtain ⟨item, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-    obtain ⟨items, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-    exact ⟨_, _, .firstItem readHead readTail, RfcItems.cons head tail, alignedRest⟩
+    obtain ⟨item, suffix, hHead⟩ := ihHead aligned
+    obtain ⟨items, remainder, hTail⟩ := ihTail hHead.aligned
+    exact ⟨_, _, {
+      read := .firstItem hHead.read hTail.read
+      meaning := RfcItems.cons hHead.meaning hTail.meaning
+      aligned := hTail.aligned
+    }⟩
   | closeItems =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.2.1 rfl
-      exact ⟨_, _, .closeItems, RfcItems.nil, tail⟩
+      cases decoded_rightBracket terminal
+      exact ⟨_, _, { read := .closeItems, meaning := RfcItems.nil, aligned := tail }⟩
   | moreItems _ _ ihHead ihTail =>
     cases aligned with
     | cons terminal aligned =>
-      cases (decoded_terminal terminal).2.2.2.2.2.2.2.2.1 rfl
-      obtain ⟨item, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-      obtain ⟨items, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-      exact ⟨_, _, .moreItems readHead readTail, RfcItems.cons head tail, alignedRest⟩
+      cases decoded_comma terminal
+      obtain ⟨item, suffix, hHead⟩ := ihHead aligned
+      obtain ⟨items, remainder, hTail⟩ := ihTail hHead.aligned
+      exact ⟨_, _, {
+        read := .moreItems hHead.read hTail.read
+        meaning := RfcItems.cons hHead.meaning hTail.meaning
+        aligned := hTail.aligned
+      }⟩
   | emptyMembers =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.2.2.2.1 rfl
-      exact ⟨_, _, .emptyMembers, RfcMembers.nil, tail⟩
+      cases decoded_rightBrace terminal
+      exact ⟨_, _, { read := .emptyMembers, meaning := RfcMembers.nil, aligned := tail }⟩
   | firstMember _ _ ihHead ihTail =>
     cases aligned with
     | cons nameTerm aligned =>
-      obtain ⟨s, decodedName, rfl⟩ := (decoded_terminal nameTerm).2.2.2.1 _ rfl
+      obtain ⟨s, decodedName, rfl⟩ := decoded_string nameTerm
       cases aligned with
       | cons colon aligned =>
-        cases (decoded_terminal colon).2.2.2.2.2.2.2.2.2 rfl
-        obtain ⟨value, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-        obtain ⟨members, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-        exact ⟨_, _, .firstMember readHead readTail,
-          RfcMembers.cons decodedName head tail, alignedRest⟩
+        cases decoded_colon colon
+        obtain ⟨value, suffix, hHead⟩ := ihHead aligned
+        obtain ⟨members, remainder, hTail⟩ := ihTail hHead.aligned
+        exact ⟨_, _, {
+          read := .firstMember hHead.read hTail.read
+          meaning := RfcMembers.cons decodedName hHead.meaning hTail.meaning
+          aligned := hTail.aligned
+        }⟩
   | closeMembers =>
     cases aligned with
     | cons terminal tail =>
-      cases (decoded_terminal terminal).2.2.2.2.2.2.2.1 rfl
-      exact ⟨_, _, .closeMembers, RfcMembers.nil, tail⟩
+      cases decoded_rightBrace terminal
+      exact ⟨_, _, { read := .closeMembers, meaning := RfcMembers.nil, aligned := tail }⟩
   | moreMembers _ _ ihHead ihTail =>
     cases aligned with
     | cons comma aligned =>
-      cases (decoded_terminal comma).2.2.2.2.2.2.2.2.1 rfl
+      cases decoded_comma comma
       cases aligned with
       | cons nameTerm aligned =>
-        obtain ⟨s, decodedName, rfl⟩ := (decoded_terminal nameTerm).2.2.2.1 _ rfl
+        obtain ⟨s, decodedName, rfl⟩ := decoded_string nameTerm
         cases aligned with
         | cons colon aligned =>
-          cases (decoded_terminal colon).2.2.2.2.2.2.2.2.2 rfl
-          obtain ⟨value, suffix, readHead, head, alignedSuffix⟩ := ihHead aligned
-          obtain ⟨members, remainder, readTail, tail, alignedRest⟩ := ihTail alignedSuffix
-          exact ⟨_, _, .moreMembers readHead readTail,
-            RfcMembers.cons decodedName head tail, alignedRest⟩
+          cases decoded_colon colon
+          obtain ⟨value, suffix, hHead⟩ := ihHead aligned
+          obtain ⟨members, remainder, hTail⟩ := ihTail hHead.aligned
+          exact ⟨_, _, {
+            read := .moreMembers hHead.read hTail.read
+            meaning := RfcMembers.cons decodedName hHead.meaning hTail.meaning
+            aligned := hTail.aligned
+          }⟩
 
 /-! ## The profile's budgets -/
+
+structure FitsMembersOk (limits : Limits) (depth : Nat) (members : List (List Char × Value))
+    (input rest : List Token) (names : List (List Char)) (count : Nat) : Prop where
+  fits : FitsMembers limits false depth members count
+  count_le : count + rest.length ≤ input.length
+  length_le : members.length + rest.length ≤ input.length
+  names_eq : members.map Prod.fst = names
 
 /-- What the profile's budgets need of each nonterminal: the decoded value
 fits at nesting `depth`, with no more value nodes, and for objects no more
@@ -293,9 +349,7 @@ def FitsMotive (limits : Limits) (bound : Nat) (number : Decimal → Prop)
       ∀ rfcs names depth, RfcMembers members rfcs → Rfc.IJsonMembers rfcs names →
         (∀ member ∈ rfcs, string member.1 ∧ Rfc.Every number string member.2) →
         depth + Rfc.depthMembers rfcs ≤ limits.depthMax → input.length ≤ bound →
-        ∃ count, FitsMembers limits false depth members count ∧
-          count + rest.length ≤ input.length ∧ members.length + rest.length ≤ input.length ∧
-          members.map Prod.fst = names
+        ∃ count, FitsMembersOk limits depth members input rest names count
 
 theorem reads_fit {limits : Limits} {bound : Nat} {number : Decimal → Prop}
     {string : List StringAtom → Prop}
@@ -340,9 +394,12 @@ theorem reads_fit {limits : Limits} {bound : Nat} {number : Decimal → Prop}
       | object conforming distinct =>
         simp only [Rfc.depth] at deep
         simp only [List.length_cons] at room
-        obtain ⟨count, fits, used, length, names⟩ :=
+        obtain ⟨count, h⟩ :=
           ih _ _ (depth + 1) entries conforming (every_object every) (by omega) (by omega)
-        exact ⟨count + 1, .object (by omega) (by omega) (names ▸ distinct) (fun h => by cases h) fits,
+        have used := h.count_le
+        have length := h.length_le
+        exact ⟨count + 1,
+          .object (by omega) (by omega) (h.names_eq ▸ distinct) (fun h => by cases h) h.fits,
           by simp; omega⟩
   | emptyItems =>
     intro rfcs depth meaning _ _ _ _
@@ -383,7 +440,7 @@ theorem reads_fit {limits : Limits} {bound : Nat} {number : Decimal → Prop}
     intro rfcs names depth meaning ijson _ _ _
     cases meaning
     cases ijson
-    exact ⟨0, .nil, by simp, by simp, rfl⟩
+    exact ⟨0, { fits := .nil, count_le := by simp, length_le := by simp, names_eq := rfl }⟩
   | firstMember _ _ ihHead ihTail =>
     intro rfcs names depth meaning ijson every deep room
     cases meaning with
@@ -398,17 +455,21 @@ theorem reads_fit {limits : Limits} {bound : Nat} {number : Decimal → Prop}
         simp only [List.length_cons] at room ⊢
         obtain ⟨headCount, headFits, headUsed⟩ :=
           ihHead _ depth .element head headConforms every.1.2 (by omega) (by omega)
-        obtain ⟨tailCount, tailFits, tailUsed, tailLength, tailNames⟩ :=
+        obtain ⟨tailCount, tailOk⟩ :=
           ihTail _ _ depth tail tailConforms every.2 (by omega) (by omega)
-        exact ⟨headCount + tailCount,
-          .cons (strings _ _ every.1.1 decoded) headFits tailFits, by omega,
-          by omega,
-          by simp [tailNames]⟩
+        have tailUsed := tailOk.count_le
+        have tailLength := tailOk.length_le
+        exact ⟨headCount + tailCount, {
+          fits := .cons (strings _ _ every.1.1 decoded) headFits tailOk.fits
+          count_le := by simp only [List.length_cons]; omega
+          length_le := by simp only [List.length_cons]; omega
+          names_eq := by simp [tailOk.names_eq]
+        }⟩
   | closeMembers =>
     intro rfcs names depth meaning ijson _ _ _
     cases meaning
     cases ijson
-    exact ⟨0, .nil, by simp, by simp, rfl⟩
+    exact ⟨0, { fits := .nil, count_le := by simp, length_le := by simp, names_eq := rfl }⟩
   | moreMembers _ _ ihHead ihTail =>
     intro rfcs names depth meaning ijson every deep room
     cases meaning with
@@ -423,11 +484,15 @@ theorem reads_fit {limits : Limits} {bound : Nat} {number : Decimal → Prop}
         simp only [List.length_cons] at room ⊢
         obtain ⟨headCount, headFits, headUsed⟩ :=
           ihHead _ depth .element head headConforms every.1.2 (by omega) (by omega)
-        obtain ⟨tailCount, tailFits, tailUsed, tailLength, tailNames⟩ :=
+        obtain ⟨tailCount, tailOk⟩ :=
           ihTail _ _ depth tail tailConforms every.2 (by omega) (by omega)
-        exact ⟨headCount + tailCount,
-          .cons (strings _ _ every.1.1 decoded) headFits tailFits, by omega,
-          by omega,
-          by simp [tailNames]⟩
+        have tailUsed := tailOk.count_le
+        have tailLength := tailOk.length_le
+        exact ⟨headCount + tailCount, {
+          fits := .cons (strings _ _ every.1.1 decoded) headFits tailOk.fits
+          count_le := by simp only [List.length_cons]; omega
+          length_le := by simp only [List.length_cons]; omega
+          names_eq := by simp [tailOk.names_eq]
+        }⟩
 
 end JsonProtoSpec

@@ -32,11 +32,12 @@ theorem encoder_forest_of_siblings {capacity : Usize} {index : parse.Index capac
     induction chain with
     | empty => exact ⟨[], [], .empty _, by simp⟩
     | @child slot node slots present lookup tail nextInChain =>
-      obtain ⟨later, occupied, stored, found, parentEq⟩ := owned slot (by simp)
-      have sameNode := Result.ok_injective (found.symm.trans lookup)
-      subst stored
-      obtain ⟨children, chain, assigned⟩ := childrenOf slot node occupied lookup
-      have decreases : index.len.val - slot.val < index.len.val - owner.val := by omega
+      obtain ⟨oi⟩ := (owned slot (by simp)).info
+      have sameNode := Result.ok_injective (oi.read.symm.trans lookup)
+      have parentEq : node.parent = owner := (congrArg Node.parent sameNode.symm).trans oi.parent
+      obtain ⟨children, chain, assigned⟩ := childrenOf slot node oi.occupied lookup
+      have decreases : index.len.val - slot.val < index.len.val - owner.val := by
+        have := oi.after_owner; have := oi.occupied; omega
       obtain ⟨inner, openedInner, subtrees, innerOccupied⟩ :=
         ih _ decreases slot node.first children chain assigned rfl
       obtain ⟨outer, openedOuter, siblings, outerOccupied⟩ := nextInChain
@@ -44,7 +45,7 @@ theorem encoder_forest_of_siblings {capacity : Usize} {index : parse.Index capac
       refine ⟨_, _, .cons present lookup parentEq subtrees siblings, ?_⟩
       intro opened inside
       rcases List.mem_cons.mp inside with rfl | elsewhere
-      · exact occupied
+      · exact oi.occupied
       · rcases List.mem_append.mp elsewhere with descendant | sibling
         · exact innerOccupied opened descendant
         · exact outerOccupied opened sibling

@@ -10,11 +10,6 @@ namespace JsonProtoSpec
 
 open Aeneas Aeneas.Std Result fictionet_proto_json JsonProtoSpec.Runtime
 
-/-- Convert the translated number sign to the decimal interface's sign. -/
-def numberNegative : lex.Sign → Bool
-  | .Positive => false
-  | .Negative => true
-
 private theorem decimal_run_read (source : Slice U8) (start index : Nat)
     (inside : index < (exponentDigits source start).length) :
     source.val[start + index]? = (exponentDigits source start)[index]? := by
@@ -145,18 +140,32 @@ private theorem SignificandDigits.last_read {source : Slice U8} {point last curs
         have same : octet = byte := Option.some.inj ending
         simpa only [location, same] using read
 
+/-- Normalized significant digits and range-check bounds for a nonzero mantissa. -/
+structure NormalizedSignificand (source : Slice U8) (integer : Usize) (mantissa : lex.Mantissa) where
+  digits : List U8
+  run : SignificandDigits source mantissa.point mantissa.last mantissa.first digits
+  normalized : NormalizedOctets digits
+  integerBound : integer.val < Usize.max
+  lastBound : mantissa.last.val < Usize.max
+  shiftLow : -(source.length : Int) ≤ numberAdjustment mantissa.point.val mantissa.first.val
+  shiftHigh : numberAdjustment mantissa.point.val mantissa.first.val ≤ source.length
+  firstNotPoint : mantissa.first ≠ mantissa.point
+  lastNotPoint : mantissa.last ≠ mantissa.point
+
 /-- A successful nonzero mantissa scan supplies normalized significant
 digits and discharges the bounds needed by the translated range check. -/
 theorem MantissaScanResult.normalized_significand {source : Slice U8} {integer : Usize}
     {mantissa : lex.Mantissa} (scanned : MantissaScanResult source integer (.Ok mantissa))
     (nonzero : mantissa.first ≠ core.num.Usize.MAX) :
-    ∃ digits, SignificandDigits source mantissa.point mantissa.last mantissa.first digits ∧
-      NormalizedOctets digits ∧ integer.val < Usize.max ∧ mantissa.last.val < Usize.max ∧
-      -(source.length : Int) ≤ numberAdjustment mantissa.point.val mantissa.first.val ∧
-      numberAdjustment mantissa.point.val mantissa.first.val ≤ source.length ∧
-      mantissa.first ≠ mantissa.point ∧ mantissa.last ≠ mantissa.point := by
+    Nonempty (NormalizedSignificand source integer mantissa) := by
   obtain ⟨digits, run⟩ := scanned.significant_digits nonzero
-  obtain ⟨fraction, integerNonempty, fractionRead, point, ending, bounded, offsets⟩ := scanned
+  let fraction := scanned.fraction
+  have integerNonempty := scanned.integerNonempty
+  have fractionRead := scanned.fractionRead
+  have point := scanned.pointEq
+  have ending := scanned.endEq
+  have bounded := scanned.within
+  have offsets := scanned.offsets
   let whole := integerDigits source integer.val
   let left := nonzeroPositions integer.val whole
   let right := nonzeroPositions (mantissa.point.val + 1) fraction
@@ -199,8 +208,8 @@ theorem MantissaScanResult.normalized_significand {source : Slice U8} {integer :
       omega
     · have within := nonzeroPositions_mem high
       have nonempty : fraction.isEmpty = false := by
-        cases fraction with
-        | nil => simp [right, nonzeroPositions] at high
+        cases hf : fraction with
+        | nil => simp [right, hf, nonzeroPositions] at high
         | cons => rfl
       simp only [nonempty, Bool.false_eq_true, ↓reduceIte] at ending
       omega
@@ -250,8 +259,8 @@ theorem MantissaScanResult.normalized_significand {source : Slice U8} {integer :
         omega
       have within : index - (mantissa.point.val + 1) < fraction.length := by
         have notEmptyBool : fraction.isEmpty = false := by
-          cases fraction with
-          | nil => exact (notEmpty rfl).elim
+          cases hf : fraction with
+          | nil => exact (notEmpty hf).elim
           | cons => rfl
         simp only [notEmptyBool, Bool.false_eq_true, ↓reduceIte] at ending
         omega
@@ -293,11 +302,37 @@ theorem MantissaScanResult.normalized_significand {source : Slice U8} {integer :
   have sourceBound := source.length_ineq
   change source.length ≤ Usize.max at sourceBound
   have pointBound : mantissa.point.val ≤ source.length := by
-    cases fraction <;> simp at ending <;> omega
+    cases hf : fraction <;> simp [hf] at ending <;> omega
   have firstNotPoint : mantissa.first ≠ mantissa.point :=
     fun same => firstBounds.2.2 (congrArg UScalar.val same)
-  refine ⟨digits, run, ⟨decimal, first, last⟩, by omega, by omega, ?_, ?_, firstNotPoint, Ne.symm pointNotLast⟩ <;>
-    unfold numberAdjustment <;> dsimp only <;> split <;> omega
+  exact ⟨{
+    digits := digits
+    run := run
+    normalized := ⟨decimal, first, last⟩
+    integerBound := by omega
+    lastBound := by omega
+    shiftLow := by unfold numberAdjustment; dsimp only; split <;> omega
+    shiftHigh := by unfold numberAdjustment; dsimp only; split <;> omega
+    firstNotPoint := firstNotPoint
+    lastNotPoint := Ne.symm pointNotLast
+  }⟩
+
+/-- Outcome of an accepted `lex.finish_nonzero` call with exact interoperable exponent. -/
+structure InteroperableNonzeroOk (source : Slice U8) (mantissa : lex.Mantissa)
+    (exp : lex.Exp) (sign : lex.Sign) (digits : List U8) (number : lex.Number) : Prop where
+  exponentEq : number.exponent.val = exactExponentValue source mantissa.end +
+    numberAdjustment mantissa.point.val mantissa.first.val
+  endEq : number.end = exp.end
+  firstEq : number.first = mantissa.first
+  lastEq : number.last = mantissa.last
+  pointEq : number.point = mantissa.point
+  signEq : number.sign = sign
+  magnitudeEq : number.magnitude = .Nonzero
+  firstNotPoint : number.first ≠ number.point
+  lastNotPoint : number.last ≠ number.point
+  lower : -324 ≤ number.exponent.val
+  upper : number.exponent.val ≤ 308
+  normalized : NormalizedOctets digits
 
 /-- Once the mantissa and exponent scanners recognize a nonzero lexeme,
 the translated finish step accepts precisely when its exact decimal is
@@ -313,55 +348,79 @@ theorem finish_nonzero_interoperable {source : Slice U8} {integer : Usize} {mant
       let exactDecimal := Decimal.nonzero (numberNegative sign) (decimalDigits digits) (adjusted - (digits.length - 1 : Nat))
       WP.spec (lex.finish_nonzero source integer mantissa exp sign) (fun result =>
         if exactDecimal.interoperable then
-          ∃ number, result = .Ok number ∧ number.exponent.val = adjusted ∧
-            number.end = exp.end ∧ number.first = mantissa.first ∧ number.last = mantissa.last ∧
-            number.point = mantissa.point ∧ number.sign = sign ∧ number.magnitude = .Nonzero ∧
-            number.first ≠ number.point ∧ number.last ≠ number.point ∧
-            -324 ≤ number.exponent.val ∧ number.exponent.val ≤ 308 ∧ NormalizedOctets digits
+          ∃ number, result = .Ok number ∧ InteroperableNonzeroOk source mantissa exp sign digits number
         else result = .Err .NumberRange) := by
-  obtain ⟨digits, run, normalized, integerBound, lastBound, shiftLow, shiftHigh, firstNotPoint, lastNotPoint⟩ :=
-    mantissaScan.normalized_significand nonzero
+  obtain ⟨norm⟩ := mantissaScan.normalized_significand nonzero
+  let digits := norm.digits
+  have run := norm.run
+  have normalized := norm.normalized
   obtain ⟨exponentLow, exponentHigh⟩ := exponentScan.arithmetic_bound
   let shift := numberAdjustment mantissa.point.val mantissa.first.val
   let capped := exp.value.val + shift
   let exactValue := exactExponentValue source mantissa.end + shift
-  have value := exponentScan.exact_adjustment shift shiftLow shiftHigh
-  change capped = exactValue ∨ (308 < capped ∧ 308 < exactValue) ∨
-    (capped < -324 ∧ exactValue < -324) at value
+  have value := exponentScan.exact_adjustment shift norm.shiftLow norm.shiftHigh
   refine ⟨digits, run, ?_⟩
   dsimp only
   rw [← binary64RangeOctets_interoperable normalized]
-  apply WP.spec_mono (finish_nonzero_spec (exp := exp) (sign := sign) run integerBound lastBound
+  apply WP.spec_mono (finish_nonzero_spec (exp := exp) (sign := sign) run norm.integerBound norm.lastBound
     exponentLow exponentHigh)
   intro result checked
   change (if binary64RangeOctets digits capped then _ else _) at checked
   change if binary64RangeOctets digits exactValue then _ else _
-  rcases value with same | ⟨highCapped, highExact⟩ | ⟨lowCapped, lowExact⟩
-  · rw [same] at checked
+  cases value with
+  | equal same =>
+    simp only [capped, same] at checked
+    change (if binary64RangeOctets digits exactValue = true then _ else _) at checked
     cases range : binary64RangeOctets digits exactValue with
     | false => simpa only [range, Bool.false_eq_true, ↓reduceIte] using checked
     | true =>
       simp only [range, ↓reduceIte] at checked ⊢
-      obtain ⟨number, resultEq, exponentEq, endEq, firstEq, lastEq, pointEq, signEq, magnitudeEq, _⟩ := checked
+      obtain ⟨number, resultEq, ok⟩ := checked
       have bounds : -324 ≤ exactValue ∧ exactValue ≤ 308 := by
         by_cases outside : exactValue < -324 ∨ 308 < exactValue
         · simp only [binary64RangeOctets, outside, ↓reduceIte] at range
           contradiction
         · omega
-      refine ⟨number, resultEq, exponentEq.trans same, endEq, firstEq, lastEq, pointEq, signEq, magnitudeEq,
-        ?_, ?_, ?_, ?_, normalized⟩
-      · simpa only [firstEq, pointEq] using firstNotPoint
-      · simpa only [lastEq, pointEq] using lastNotPoint
-      · rw [exponentEq.trans same]
-        exact bounds.1
-      · rw [exponentEq.trans same]
-        exact bounds.2
-  · have cappedRange : binary64RangeOctets digits capped = false := by simp [binary64RangeOctets, highCapped]
-    have exactRange : binary64RangeOctets digits exactValue = false := by simp [binary64RangeOctets, highExact]
+      refine ⟨number, resultEq, ?_⟩
+      exact {
+        exponentEq := ok.exponentEq.trans same
+        endEq := ok.endEq
+        firstEq := ok.firstEq
+        lastEq := ok.lastEq
+        pointEq := ok.pointEq
+        signEq := ok.signEq
+        magnitudeEq := ok.magnitudeEq
+        firstNotPoint := by simpa only [ok.firstEq, ok.pointEq] using norm.firstNotPoint
+        lastNotPoint := by simpa only [ok.lastEq, ok.pointEq] using norm.lastNotPoint
+        lower := by rw [ok.exponentEq.trans same]; exact bounds.1
+        upper := by rw [ok.exponentEq.trans same]; exact bounds.2
+        normalized := normalized
+      }
+  | aboveMax highCapped highExact =>
+    have cappedRange : binary64RangeOctets digits capped = false := by
+      unfold binary64RangeOctets; rw [ite_eq_left (Or.inr highCapped)]
+    have exactRange : binary64RangeOctets digits exactValue = false := by
+      unfold binary64RangeOctets; rw [ite_eq_left (Or.inr highExact)]
     simpa only [cappedRange, exactRange, Bool.false_eq_true, ↓reduceIte] using checked
-  · have cappedRange : binary64RangeOctets digits capped = false := by simp [binary64RangeOctets, lowCapped]
-    have exactRange : binary64RangeOctets digits exactValue = false := by simp [binary64RangeOctets, lowExact]
+  | belowMin lowCapped lowExact =>
+    have cappedRange : binary64RangeOctets digits capped = false := by
+      unfold binary64RangeOctets; rw [ite_eq_left (Or.inl lowCapped)]
+    have exactRange : binary64RangeOctets digits exactValue = false := by
+      unfold binary64RangeOctets; rw [ite_eq_left (Or.inl lowExact)]
     simpa only [cappedRange, exactRange, Bool.false_eq_true, ↓reduceIte] using checked
+
+/-- Interoperable decimal summary for a nonzero `lex.Number` scanned from `source`. -/
+structure NonzeroDecimalOk (source : Slice U8) (number : lex.Number) where
+  digits : List U8
+  run : SignificandDigits source number.point number.last number.first digits
+  firstNotPoint : number.first ≠ number.point
+  lastNotPoint : number.last ≠ number.point
+  lower : -324 ≤ number.exponent.val
+  upper : number.exponent.val ≤ 308
+  normalized : NormalizedOctets digits
+  interoperable :
+    (Decimal.nonzero (numberNegative number.sign) (decimalDigits digits)
+      (number.exponent.val - (digits.length - 1 : Nat))).interoperable = true
 
 /-- A successful translated number scan yields either exact zero or an
 interoperable decimal built from the significant source bytes. -/
@@ -369,61 +428,38 @@ theorem scan_number_decimal {source : Slice U8} {start : Usize} {number : lex.Nu
     (accepted : lex.scan_number source start = ok (.Ok number)) :
     match number.magnitude with
     | .Zero => number.exponent.val = 0 ∧ (Decimal.zero).interoperable = true
-    | .Nonzero => ∃ digits, SignificandDigits source number.point number.last number.first digits ∧
-        number.first ≠ number.point ∧ number.last ≠ number.point ∧
-        -324 ≤ number.exponent.val ∧ number.exponent.val ≤ 308 ∧ NormalizedOctets digits ∧
-        (Decimal.nonzero (numberNegative number.sign) (decimalDigits digits)
-          (number.exponent.val - (digits.length - 1 : Nat))).interoperable = true := by
-  unfold lex.scan_number at accepted
-  by_cases inside : start.val < source.length
-  · rw [lexerByteInBounds source start inside] at accepted
-    simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch] at accepted
-    obtain ⟨sign, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨_, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨_, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨integer, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-    obtain ⟨whole, mantissaRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-    cases whole with
-    | Err error =>
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-    | Ok mantissa =>
-      simp only [bind_ok] at accepted
-      have mantissaScan := scan_mantissa_spec source integer
-      rw [mantissaRead, WP.spec_ok] at mantissaScan
-      obtain ⟨option, exponentRead, accepted⟩ := (bind_returns _ _ _).mp accepted
-      cases option with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-      | Ok exp =>
-        simp only [bind_ok] at accepted
-        have exponentScan := scan_exponent_spec source mantissa.end mantissaScan.progress.2.2
-        rw [exponentRead, WP.spec_ok] at exponentScan
-        split at accepted
-        · obtain ⟨_, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-          split at accepted <;>
-            cases core.result.Result.Ok.inj (ok_injective accepted) <;>
-            exact ⟨rfl, Decimal.interoperable_zero⟩
-        · rename_i nonzero
-          obtain ⟨digits, run, finished⟩ := finish_nonzero_interoperable mantissaScan exponentScan
-            (sign := sign) nonzero
-          rw [accepted, WP.spec_ok] at finished
-          let expected := Decimal.nonzero (numberNegative sign)
-            (decimalDigits digits) (exactExponentValue source mantissa.end +
-              numberAdjustment mantissa.point.val mantissa.first.val - (digits.length - 1 : Nat))
-          change (if expected.interoperable then _ else _) at finished
-          by_cases inRange : expected.interoperable = true
-          · simp only [inRange, ↓reduceIte] at finished
-            obtain ⟨actual, result, exponent, _, first, last, point, actualSign, magnitude,
-              firstNotPoint, lastNotPoint, lower, upper, normalized⟩ := finished
-            cases core.result.Result.Ok.inj result
-            rw [magnitude]
-            refine ⟨digits, ?_, firstNotPoint, lastNotPoint, lower, upper, normalized, ?_⟩
-            · simpa only [first, last, point] using run
-            · simpa only [expected, actualSign, exponent] using inRange
-          · simp only [inRange, Bool.false_eq_true, ↓reduceIte] at finished
-            contradiction
-  · rw [lexerByteOutOfBounds source start (Nat.le_of_not_gt inside)] at accepted
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+    | .Nonzero => Nonempty (NonzeroDecimalOk source number) := by
+  cases scan_number_ok accepted with
+  | zero _ _ _ _ _ _ _ numberEq =>
+    rw [numberEq]
+    exact ⟨rfl, Decimal.interoperable_zero⟩
+  | @nonzero sign integer mantissa exp _ _ _ mantissaRead exponentRead nonzero finished =>
+    have mantissaScan := scan_mantissa_spec source integer
+    rw [mantissaRead, WP.spec_ok] at mantissaScan
+    have exponentScan := scan_exponent_spec source mantissa.end mantissaScan.progress.2.2
+    rw [exponentRead, WP.spec_ok] at exponentScan
+    obtain ⟨digits, run, spec⟩ := finish_nonzero_interoperable mantissaScan exponentScan nonzero
+    rw [finished, WP.spec_ok] at spec
+    let expected := Decimal.nonzero (numberNegative sign)
+      (decimalDigits digits) (exactExponentValue source mantissa.end +
+        numberAdjustment mantissa.point.val mantissa.first.val - (digits.length - 1 : Nat))
+    change (if expected.interoperable then _ else _) at spec
+    by_cases inRange : expected.interoperable = true
+    · simp only [inRange, ↓reduceIte] at spec
+      obtain ⟨actual, result, ok⟩ := spec
+      cases core.result.Result.Ok.inj result
+      rw [ok.magnitudeEq]
+      exact ⟨{
+        digits := digits
+        run := by simpa only [ok.firstEq, ok.lastEq, ok.pointEq] using run
+        firstNotPoint := ok.firstNotPoint
+        lastNotPoint := ok.lastNotPoint
+        lower := ok.lower
+        upper := ok.upper
+        normalized := ok.normalized
+        interoperable := by simpa only [expected, ok.signEq, ok.exponentEq] using inRange
+      }⟩
+    · simp only [inRange, Bool.false_eq_true, ↓reduceIte] at spec
+      contradiction
 
 end JsonProtoSpec

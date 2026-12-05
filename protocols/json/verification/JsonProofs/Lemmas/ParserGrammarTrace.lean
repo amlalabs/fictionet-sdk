@@ -15,6 +15,11 @@ def ContainerKind.closeByte : ContainerKind → U8
   | .array => 93#u8
   | .object => 125#u8
 
+private theorem closeDelimiter_eq_closeByte {parent : Node} {container : ContainerKind}
+    (kind : parent.kind = container.parserKind) :
+    closeDelimiter parent.kind = container.closeByte := by
+  cases container <;> simp [ContainerKind.parserKind, ContainerKind.closeByte, closeDelimiter, kind]
+
 inductive OpeningToken (input : Slice U8) (node : Node) : Token → Prop where
   | container {container : ContainerKind} (kind : node.kind = container.parserKind) :
       OpeningToken input node container.opener
@@ -78,10 +83,10 @@ private theorem prefix_tokens {input : Slice U8} {parent : Node} {position start
   | array => exact ⟨[], .array isContainer read, .array⟩
   | object =>
     obtain ⟨whereAt, quoted, _⟩ := child_prefix_name isContainer read
-    obtain ⟨_, _, _, body, _⟩ := string_progress quoted
-    obtain ⟨first, label, advance, decoded, _⟩ := body.name_budget
-    have advance : nameSpan.start + 1#usize = ok first := whereAt.symm ▸ advance
-    exact ⟨_, .object isContainer read advance decoded, .object label⟩
+    obtain ⟨_, ⟨body⟩, _⟩ := (string_progress quoted).2.2
+    obtain ⟨nb⟩ := body.name_budget
+    have advance : nameSpan.start + 1#usize = ok nb.first := whereAt.symm ▸ nb.advance
+    exact ⟨_, .object isContainer read advance nb.names, .object nb.chars⟩
 
 /-- The tokens associated with one structural step, with source reads for
 the delimiters, names and value openings. Positions are those of the actual
@@ -135,31 +140,34 @@ private theorem ParentKinds.transport {capacity : Usize} {index next : parse.Ind
   induction path with
   | completed => exact .completed
   | opened occupied read kind _ ih =>
-    obtain ⟨_, changed, _, parent, _, _, same⟩ := frame.read _ _ occupied read
-    exact .opened (occupied.trans_le frame.length) changed (same.kind.trans kind) (parent ▸ ih)
+    obtain ⟨fr⟩ := frame.read _ _ occupied read
+    exact .opened (occupied.trans_le frame.length) fr.read (fr.same_opening.kind.trans kind) (fr.same_parent ▸ ih)
+
+private inductive EnterGrammarOutcome {capacity : Usize} (index : parse.Index capacity)
+    (cursor : parse.Cursor) (ancestors : List ContainerKind) (token : Token) : Prop where
+  | scalar (path : ParentKinds index cursor.parent ancestors) (phase : cursor.phase = .After)
+      (read : ∀ tail, ∃ value, Reads .value (token :: tail) value tail 1)
+  | container (kind : ContainerKind) (path : ParentKinds index cursor.parent (kind :: ancestors))
+      (phase : cursor.phase = .First) (opener : token = kind.opener)
 
 private theorem enter_parser_grammar {capacity : Usize} {index : parse.Index capacity} {slot depth : Usize}
     {parsed row : Node} {cursor : parse.Cursor}
     (entered : parse.enter slot parsed depth = ok cursor) (occupied : slot.val < index.len.val)
     (read : readNode index slot = ok row) (kind : row.kind = parsed.kind) (owner : row.parent = parsed.parent)
     (outer : ParentKinds index parsed.parent ancestors) (opened : OpeningToken input parsed token) :
-    (ParentKinds index cursor.parent ancestors ∧ cursor.phase = .After ∧
-      ∀ tail, ∃ value, Reads .value (token :: tail) value tail 1) ∨
-    (∃ container, ParentKinds index cursor.parent (container :: ancestors) ∧ cursor.phase = .First ∧
-      token = container.opener) := by
-  unfold parse.enter parse.enter_parts at entered
-  cases parsedKind : parsed.kind <;> simp only [parsedKind] at entered
-  case Object | Array =>
-    obtain ⟨_, _, cursorEq⟩ := (bind_returns _ _ _).mp entered
-    rw [← ok_injective cursorEq]
-    first
-    | exact .inr ⟨.object, .opened occupied read (kind.trans parsedKind) (owner ▸ outer), rfl,
-        opened.container_kind (container := .object) parsedKind⟩
-    | exact .inr ⟨.array, .opened occupied read (kind.trans parsedKind) (owner ▸ outer), rfl,
-        opened.container_kind (container := .array) parsedKind⟩
-  all_goals
-    rw [← ok_injective entered]
-    exact .inl ⟨outer, rfl, fun _ => opened.scalar_read (by simp [parsedKind]) (by simp [parsedKind])⟩
+    EnterGrammarOutcome index cursor ancestors token := by
+  rw [enter_eq_enter_parts] at entered
+  cases enter_parts_ok_of_eval entered with
+  | container isContainer _ _ _ cursorEq =>
+    rw [cursorEq]
+    rcases isContainer with parsedKind | parsedKind
+    · exact .container .object (.opened occupied read (kind.trans parsedKind) (owner ▸ outer)) rfl
+        (opened.container_kind (container := .object) parsedKind)
+    · exact .container .array (.opened occupied read (kind.trans parsedKind) (owner ▸ outer)) rfl
+        (opened.container_kind (container := .array) parsedKind)
+  | scalar notObj notArr cursorEq =>
+    rw [cursorEq]
+    exact .scalar outer rfl (fun _ => opened.scalar_read notObj notArr)
 
 private theorem ParserSteps.tokens_complete {capacity : Usize} {input : Slice U8}
     {index ending : parse.Index capacity} {cursor finalCursor : parse.Cursor}
@@ -184,158 +192,154 @@ private theorem ParserSteps.tokens_complete {capacity : Usize} {input : Slice U8
       have occupied : cursor.parent.val < index.len.val := currentEq ▸ used
       have loaded : readNode index cursor.parent = ok node := currentEq ▸ found
       have path := ParentKinds.opened occupied loaded kind outer
-      have action := stepped
-      unfold parse.Index.step at action
-      obtain ⟨skipped, spaces, action⟩ := (bind_returns _ _ _).mp action
-      cases skipped with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at action
-      | Ok position =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at action
-        have loadedArray : Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok node := loaded
-        rw [loadedArray, bind_ok] at action
-        obtain ⟨delimiter, dispatched, action⟩ := (bind_returns _ _ _).mp action
-        have delimiterEq : delimiter = container.closeByte := by
-          cases container <;>
-            simp only [ContainerKind.parserKind] at kind <;>
-            rw [kind] at dispatched <;>
-            exact (ok_injective dispatched).symm
-        obtain ⟨byte, read, action⟩ := (bind_returns _ _ _).mp action
-        split at action
-        · rename_i closes
-          have read := (closes.trans delimiterEq) ▸ read
-          obtain ⟨maintained, validNext, _, frame, phase, owner, resume⟩ :=
-            close_refines before valid running loaded action
-          obtain ⟨tokens, observed, grammar⟩ := ih maintained validNext (owner ▸ outer.transport frame) finished
+      cases step_ok_of_eval stepped with
+      | close position parent token spaces parentRead byteRead isClose closed =>
+        have sameParent := ok_injective (loaded.symm.trans parentRead)
+        subst sameParent
+        have read := (isClose.trans (closeDelimiter_eq_closeByte kind)) ▸ byteRead
+        have cr := close_refines before valid running loaded closed
+        obtain ⟨tokens, observed, grammar⟩ :=
+          ih cr.members cr.cursor_valid (cr.parent_eq ▸ outer.transport cr.frame) finished
+        rw [cr.phase_eq] at grammar
+        exact ⟨container.closer :: tokens, .continued running stepped
+          (.close spaces loaded kind read (close_progress closed).2 cr.frame cr.not_next
+            cr.parent_eq cr.phase_eq cr.members)
+          observed, grammar.close cr.not_next⟩
+      | child position _ _ spaces _ _ _ phaseOk added =>
+        have phase : cursor.phase ≠ .After := by
+          rcases phaseOk with hp | hp <;> simp [hp]
+        obtain ⟨cr⟩ := child_refines before occupied valid added
+        have parentEq := ok_injective (loaded.symm.trans cr.parent_read)
+        have kind' : cr.parent.kind = container.parserKind := parentEq ▸ kind
+        obtain ⟨header, names, named⟩ := prefix_tokens kind' cr.prefix_read
+        obtain ⟨token, opened⟩ := opening_token cr.value_read
+        have advanced := enter_position
+          (node := {cr.parsed with «name» := cr.memberName, parent := cursor.parent}) cr.entered
+        have observed := StepTokens.child spaces loaded (parentEq ▸ names) cr.value_read opened
+          advanced phase cr.members cr.frame cr.entered cr.slot_occupied cr.row_read cr.row_parent
+          cr.same_opening cr.insertion cr.slot_eq cr.row_first
+        have sameOpening : OpeningToken input {cr.parsed with «name» := cr.memberName, parent := cursor.parent} token := by
+          cases opened with
+          | container kind => exact .container kind
+          | null meaning => cases meaning; exact .null (.null ‹_›)
+          | boolean meaning => cases meaning <;> first | exact .boolean (.true ‹_›) | exact .boolean (.false ‹_›)
+          | number meaning => cases meaning; exact .number (.number ‹_› ‹_›)
+          | string meaning => cases meaning; exact .string (.string ‹_› ‹_› ‹_›)
+        cases enter_parser_grammar cr.entered cr.slot_occupied cr.row_read cr.same_opening.kind
+          cr.row_parent (path.transport cr.frame) sameOpening with
+        | scalar newPath resume scalar =>
+          obtain ⟨tokens, emitted, grammar⟩ := ih cr.members cr.cursor_valid newPath finished
           rw [resume] at grammar
-          exact ⟨container.closer :: tokens, .continued running stepped
-            (.close spaces loaded kind read (close_progress action).2 frame phase owner resume maintained)
-            observed, grammar.close phase⟩
-        · have childCase (phase : cursor.phase ≠ .After)
-              (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
-              ∃ tokens, TokensFrom input limits mode index cursor ending finalCursor tokens ∧
-                GrammarTail cursor.phase (container :: ancestors) tokens := by
-            obtain ⟨maintained, validNext, _, frame, parent, start, nameSpan, parsed, slot, row, parentRead,
-              readPrefix, readValue, entered, used, stored, owner, opening, insertion, fresh, empty⟩ :=
-                child_refines before occupied valid added
-            have parentEq := ok_injective (loaded.symm.trans parentRead)
-            subst parent
-            obtain ⟨header, names, named⟩ := prefix_tokens kind readPrefix
-            obtain ⟨token, opened⟩ := opening_token readValue
-            have advanced := enter_position (node := {parsed with «name» := nameSpan, parent := cursor.parent}) entered
-            have observed := StepTokens.child spaces loaded names readValue opened advanced phase maintained frame
-              entered used stored owner opening insertion fresh empty
-            have sameOpening : OpeningToken input {parsed with «name» := nameSpan, parent := cursor.parent} token := by
-              cases opened with
-              | container kind => exact .container kind
-              | null meaning => cases meaning; exact .null (.null ‹_›)
-              | boolean meaning => cases meaning <;> first | exact .boolean (.true ‹_›) | exact .boolean (.false ‹_›)
-              | number meaning => cases meaning; exact .number (.number ‹_› ‹_›)
-              | string meaning => cases meaning; exact .string (.string ‹_› ‹_› ‹_›)
-            rcases enter_parser_grammar entered used stored opening.kind owner (path.transport frame) sameOpening with
-              ⟨newPath, resume, scalar⟩ | ⟨child, newPath, resume, opener⟩
-            · obtain ⟨tokens, emitted, grammar⟩ := ih maintained validNext newPath finished
-              rw [resume] at grammar
-              obtain ⟨_, read⟩ := scalar tokens
-              exact ⟨header ++ (token :: tokens), by
-                simpa [List.append_assoc] using TokensFrom.continued running stepped observed emitted,
-                grammar.child phase named read⟩
-            · obtain ⟨tokens, emitted, grammar⟩ := ih maintained validNext newPath finished
-              rw [resume] at grammar
-              obtain ⟨rest, complete, remaining⟩ := grammar
-              obtain ⟨_, _, read⟩ := complete.open_value
-              rw [← opener] at read
-              exact ⟨header ++ (token :: tokens), by
-                simpa [List.append_assoc] using TokensFrom.continued running stepped observed emitted,
-                remaining.child phase named read⟩
-          cases phase : cursor.phase <;> rw [phase] at action
-          · simpa only [phase] using childCase (by simp [phase]) action
-          · simpa only [phase] using childCase (by simp [phase]) action
-          · dsimp only at action
-            by_cases comma : byte = 44#u8
-            · subst byte
-              simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at action
-              obtain ⟨offset, advance, returned⟩ := (bind_returns _ _ _).mp action
-              have sameIndex : index = next := congrArg Prod.snd (ok_injective returned)
-              have sameCursor := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective returned))
-              subst next
-              subst following
-              obtain ⟨tokens, emitted, grammar⟩ := ih before valid path finished
-              exact ⟨.comma :: tokens, .continued running stepped
-                (.comma spaces read (advance_value advance) rfl rfl phase rfl) emitted,
-                grammar.comma⟩
-            · rw [ite_eq_left (bne_iff_ne.mpr comma)] at action
-              cases congrArg Prod.fst (ok_injective action)
+          obtain ⟨_, read⟩ := scalar tokens
+          exact ⟨header ++ (token :: tokens), by
+            simpa [List.append_assoc] using TokensFrom.continued running stepped observed emitted,
+            grammar.child phase named read⟩
+        | container child newPath resume opener =>
+          obtain ⟨tokens, emitted, grammar⟩ := ih cr.members cr.cursor_valid newPath finished
+          rw [resume] at grammar
+          obtain ⟨rest, complete, remaining⟩ := grammar
+          obtain ⟨_, _, read⟩ := complete.open_value
+          rw [← opener] at read
+          exact ⟨header ++ (token :: tokens), by
+            simpa [List.append_assoc] using TokensFrom.continued running stepped observed emitted,
+            remaining.child phase named read⟩
+      | comma position nextPos _ spaces _ byteRead _ isAfter _ advVal followingEq unchanged =>
+        subst unchanged
+        subst followingEq
+        obtain ⟨tokens, emitted, grammar⟩ := ih before valid path finished
+        exact ⟨.comma :: tokens, .continued running stepped
+          (.comma spaces byteRead advVal rfl rfl isAfter rfl) emitted,
+          by simpa [isAfter] using grammar.comma⟩
 
 private theorem finish_skip {capacity : Usize} {index final : parse.Index capacity}
     {input : Slice U8} {position : Usize} {mode : Spelling}
     (finished : parse.finish input index position mode = ok (.Ok final)) :
-    parse.skip input position mode = ok (.Ok (Slice.len input)) := by
-  unfold parse.finish at finished
-  obtain ⟨skipped, read, returned⟩ := (bind_returns _ _ _).mp finished
-  cases skipped with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at returned
-  | Ok ending =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
-    split at returned
-    · rename_i same
-      exact same ▸ read
-    · cases ok_injective returned
+    parse.skip input position mode = ok (.Ok (Slice.len input)) :=
+  ((finish_ok_iff input index final position mode).mp finished).2
 
 /-- A source-order token observation for a complete translated document.
 The root starts after the initial skip and the final skip reaches the exact
 end of the input. Intermediate token groups record their source positions. -/
-def DocumentTokens {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
-    (mode : Spelling) (final : parse.Index capacity) (tokens : List Token) : Prop :=
-  ∃ (start : Usize) (node : Node) (slot : Usize) (index : parse.Index capacity)
-      (cursor finalCursor : parse.Cursor) (token : Token) (rest : List Token),
-    parse.skip input 0#usize mode = ok (.Ok start) ∧
-    parse.value input start 0#usize limits mode = ok (.Ok node) ∧
-    parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ node = ok (.Ok slot, index) ∧
-    parse.enter 0#usize node 0#usize = ok cursor ∧ OpeningToken input node token ∧
-    TokensFrom input limits mode index cursor final finalCursor rest ∧ finalCursor.parent = NO_NODE ∧
-    parse.skip input finalCursor.position mode = ok (.Ok (Slice.len input)) ∧ tokens = token :: rest
+structure DocumentTokens {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
+    (mode : Spelling) (final : parse.Index capacity) (tokens : List Token) where
+  start : Usize
+  node : Node
+  slot : Usize
+  index : parse.Index capacity
+  cursor : parse.Cursor
+  finalCursor : parse.Cursor
+  token : Token
+  rest : List Token
+  initial : parse.skip input 0#usize mode = ok (.Ok start)
+  parsed : parse.value input start 0#usize limits mode = ok (.Ok node)
+  pushed : parse.Index.push (emptyIndex capacity) node = ok (.Ok slot, index)
+  entered : parse.enter 0#usize node 0#usize = ok cursor
+  opened : OpeningToken input node token
+  observed : TokensFrom input limits mode index cursor final finalCursor rest
+  completed : finalCursor.parent = NO_NODE
+  trailing : parse.skip input finalCursor.position mode = ok (.Ok (Slice.len input))
+  tokens_eq : tokens = token :: rest
 
 /-- Every successful translated decode yields a complete derivation in the
 independent JSON token grammar for the tokens observed in that execution. -/
 theorem document_token_grammar {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
-    ∃ tokens value, DocumentTokens input limits mode document.index tokens ∧ JsonProtoSpec.Document tokens value := by
-  obtain ⟨start, root, slot, index, cursor, initial, parsed, pushed, entered, loop⟩ :=
-    decode_initial_stages (document_parse_result decoded).2.2
-  obtain ⟨before, valid, within⟩ := initialized_parser parsed pushed entered
-  obtain ⟨_, ending, finalCursor, trace, finished⟩ :=
-    decode_loop_trace input limits mode index cursor (.Ok document.index) within loop
-  rcases finished with ⟨completed, final⟩ | ⟨_, _, _, _, refused⟩
-  · obtain ⟨slotEq, room, _, stored, _⟩ := push_reads pushed
-    change slot = 0#usize at slotEq
-    subst slot
-    have rootParent : root.parent = NO_NODE := (value_empty_member_links parsed).2.2.2.2
-    obtain ⟨token, opened⟩ := opening_token parsed
-    have used : (0#usize).val < index.len.val := by scalar_tac
-    have record (rest : List Token) (observed : TokensFrom input limits mode index cursor ending finalCursor rest) :
+    ∃ tokens value, Nonempty (DocumentTokens input limits mode document.index tokens) ∧ JsonProtoSpec.Document tokens value := by
+  obtain ⟨rootSt⟩ := decode_initial_stages (document_parse_result decoded).2.2
+  obtain ⟨before, valid, _⟩ := initialized_parser rootSt.parsed rootSt.pushed rootSt.entered
+  obtain ⟨tr⟩ := decode_loop_trace input limits mode rootSt.index rootSt.cursor
+    (.Ok document.index) rootSt.trace
+  cases tr.stop with
+  | finished completed final =>
+    have pr := push_reads rootSt.pushed
+    have slotEq : rootSt.slot = 0#usize := pr.slot_eq
+    have pushed0 : parse.Index.push (emptyIndex capacity) rootSt.root = ok (.Ok 0#usize, rootSt.index) :=
+      slotEq ▸ rootSt.pushed
+    have rootParent : rootSt.root.parent = NO_NODE := (value_empty_member_links rootSt.parsed).parent
+    obtain ⟨token, opened⟩ := opening_token rootSt.parsed
+    have room : rootSt.index.len.val = 1 := by simpa [emptyIndex] using pr.len_val
+    have used : (0#usize).val < rootSt.index.len.val := by change 0 < rootSt.index.len.val; omega
+    have stored : readNode rootSt.index 0#usize = ok rootSt.root := slotEq ▸ pr.read_new
+    have record (rest : List Token) (observed : TokensFrom input limits mode rootSt.index rootSt.cursor tr.ending tr.finalCursor rest) :
         DocumentTokens input limits mode document.index (token :: rest) :=
-      ⟨start, root, 0#usize, index, cursor, finalCursor, token, rest, initial, parsed, pushed, entered,
-        opened, finish_preserves_index final ▸ observed, completed, finish_skip final, rfl⟩
-    rcases enter_parser_grammar entered used stored rfl rfl
+      { start := rootSt.start
+        node := rootSt.root
+        slot := 0#usize
+        index := rootSt.index
+        cursor := rootSt.cursor
+        finalCursor := tr.finalCursor
+        token := token
+        rest := rest
+        initial := rootSt.skipped
+        parsed := rootSt.parsed
+        pushed := pushed0
+        entered := rootSt.entered
+        opened := opened
+        observed := Eq.mp (congrArg
+          (fun idx => TokensFrom input limits mode rootSt.index rootSt.cursor idx tr.finalCursor rest)
+          (finish_preserves_index final).symm) observed
+        completed := completed
+        trailing := finish_skip final
+        tokens_eq := rfl }
+    cases enter_parser_grammar rootSt.entered used stored rfl rfl
       (rootParent.symm ▸ ParentKinds.completed) opened with
-      ⟨path, _, scalar⟩ | ⟨kind, path, phase, opener⟩
-    · obtain ⟨tokens, observed, grammar⟩ := trace.tokens_complete before valid path completed
+    | scalar path _ scalar =>
+      obtain ⟨tokens, observed, grammar⟩ := tr.steps.tokens_complete before valid path completed
       change tokens = [] at grammar
       subst tokens
       obtain ⟨value, read⟩ := scalar []
-      exact ⟨[token], value, record [] observed, 1, read⟩
-    · obtain ⟨tokens, observed, grammar⟩ := trace.tokens_complete before valid path completed
+      have doc : JsonProtoSpec.Document [token] value := ⟨1, read⟩
+      exact ⟨[token], value, ⟨record [] observed⟩, doc⟩
+    | container kind path phase opener =>
+      obtain ⟨tokens, observed, grammar⟩ := tr.steps.tokens_complete before valid path completed
       rw [phase] at grammar
       obtain ⟨rest, body, trailing⟩ := grammar
       change rest = [] at trailing
       subst rest
       obtain ⟨value, work, read⟩ := body.open_value
-      exact ⟨token :: tokens, value, record tokens observed, work, opener.symm ▸ read⟩
-  · cases refused
+      have doc : JsonProtoSpec.Document (token :: tokens) value := ⟨work, opener.symm ▸ read⟩
+      exact ⟨token :: tokens, value, ⟨record tokens observed⟩, doc⟩
+  | refused _ _ _ _ eqErr => cases eqErr
 
 end JsonProtoSpec.Runtime

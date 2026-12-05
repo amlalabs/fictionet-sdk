@@ -75,31 +75,32 @@ private theorem scientific_exponent_ready (source : Slice U8) (start : Usize)
     (noLower : tail.head? ≠ some 101#u8) (noUpper : tail.head? ≠ some 69#u8)
     (lower : -324 ≤ adjusted) (upper : adjusted ≤ 308) :
     WP.spec (lex.scan_exponent source start) (fun result =>
-      ∃ exponent, result = .Ok exponent ∧ exponent.end.val = start.val + text.length ∧
-        exponent.value.val = adjusted ∧ exponent.spelling = .Canonical) := by
+      ∃ exponent, result = .Ok exponent ∧ WrittenExponentReady start text.length adjusted exponent) := by
   cases wellFormed with
   | omitted =>
     have head : source.val[start.val]? = tail.head? := by
       rw [← List.head?_drop, wire]
       rfl
     rw [scan_omitted_exponent_ready source start within (by rwa [head]) (by rwa [head]), WP.spec_ok]
-    exact ⟨_, rfl, by simp, rfl, rfl⟩
+    exact ⟨_, rfl, { end_eq := by simp, value_eq := rfl, canonical := rfl }⟩
   | @positive digit digits nonzero firstBounds decimal =>
     obtain ⟨leading, octets, exactValue⟩ := written_exponent_digits digit digits nonzero firstBounds decimal
     have ready := scan_written_exponent_ready source start false (charOctets (digit :: digits)) tail
       within wire (by simp [charOctets]) leading octets stopped _ (by simpa using exactValue.symm) lower upper
     apply WP.spec_mono ready
-    rintro result ⟨exp, read, ending, value, state⟩
+    rintro result ⟨exp, read, we⟩
+    have ending := we.end_eq
     simp [charOctets] at ending
-    exact ⟨exp, read, by simp; omega, value, state⟩
+    exact ⟨exp, read, { end_eq := by simp; omega, value_eq := we.value_eq, canonical := we.canonical }⟩
   | @negative digit digits nonzero firstBounds decimal =>
     obtain ⟨leading, octets, exactValue⟩ := written_exponent_digits digit digits nonzero firstBounds decimal
     have ready := scan_written_exponent_ready source start true (charOctets (digit :: digits)) tail
       within wire (by simp [charOctets]) leading octets stopped _ (by simp [exactValue]) lower upper
     apply WP.spec_mono ready
-    rintro result ⟨exp, read, ending, value, state⟩
+    rintro result ⟨exp, read, we⟩
+    have ending := we.end_eq
     simp [charOctets] at ending
-    exact ⟨exp, read, by simp; omega, value, state⟩
+    exact ⟨exp, read, { end_eq := by simp; omega, value_eq := we.value_eq, canonical := we.canonical }⟩
 
 private theorem canonical_mantissa_run (scanned : MantissaScanResult source integer (.Ok mantissa))
     (first : U8) (fraction tail : List U8)
@@ -144,14 +145,18 @@ private theorem canonical_mantissa_run (scanned : MantissaScanResult source inte
       rw [mapInj firstEq, List.map_injective_iff.mpr mapInj tailEq]
   rwa [sameByte, sameFraction] at run
 
+private structure SignSourceOk (source : Slice U8) (start : Usize) (negative : Bool)
+    (digit : U8) (rest : List U8) (byte : U8) (integer : Usize) : Prop where
+  leading : lex.byte source start = ok (.Ok byte)
+  has_sign : byte = 45#u8 ↔ negative = true
+  advance : start + core.convert.num.FromUsizeBool.from negative = ok integer
+  integer_val : integer.val = start.val + (if negative then 1 else 0)
+  unsigned : source.val.drop integer.val = digit :: rest
+
 private theorem scan_sign_source (source : Slice U8) (start : Usize) (negative : Bool)
     (digit : U8) (rest : List U8) (digitBounds : 48 ≤ digit.val ∧ digit.val ≤ 57)
     (wire : source.val.drop start.val = (if negative then [45#u8] else []) ++ digit :: rest) :
-    ∃ byte integer,
-      lex.byte source start = ok (.Ok byte) ∧ (byte = 45#u8 ↔ negative = true) ∧
-      start + core.convert.num.FromUsizeBool.from negative = ok integer ∧
-      integer.val = start.val + (if negative then 1 else 0) ∧
-      source.val.drop integer.val = digit :: rest := by
+    ∃ byte integer, SignSourceOk source start negative digit rest byte integer := by
   have stop : digit ≠ 45#u8 := by
     intro same
     rw [same] at digitBounds
@@ -163,17 +168,27 @@ private theorem scan_sign_source (source : Slice U8) (start : Usize) (negative :
     obtain ⟨integer, advance, exactVal⟩ := Runtime.ok_value add
     have same : integer = start := UScalar.eq_of_val_eq (by simpa using exactVal)
     subst integer
-    exact ⟨digit, start, by rw [lexerByteInBounds source start inside, first],
-      by simp [stop], advance, by simp, wire⟩
+    exact ⟨digit, start, {
+      leading := by rw [lexerByteInBounds source start inside, first]
+      has_sign := by simp [stop]
+      advance := advance
+      integer_val := by simp
+      unsigned := wire
+    }⟩
   · have signed : source.val.drop start.val = 45#u8 :: digit :: rest := wire
     obtain ⟨inside, first⟩ := List.getElem?_eq_some_iff.mp (source_drop_head signed)
     have bound := source.length_ineq
     obtain ⟨integer, advance, exactVal⟩ :=
       Runtime.ok_value (Usize.add_spec (x := start) (y := 1#usize) (by scalar_tac))
-    refine ⟨45#u8, integer, by rw [lexerByteInBounds source start inside, first], by simp,
-      advance, exactVal, ?_⟩
-    simpa only [exactVal, show (1#usize).val = 1 from rfl, ← List.drop_drop, List.drop_succ_cons,
-      List.drop_zero] using congrArg (List.drop 1) signed
+    exact ⟨45#u8, integer, {
+      leading := by rw [lexerByteInBounds source start inside, first]
+      has_sign := by simp
+      advance := advance
+      integer_val := exactVal
+      unsigned := by
+        simpa only [exactVal, show (1#usize).val = 1 from rfl, ← List.drop_drop, List.drop_succ_cons,
+          List.drop_zero] using congrArg (List.drop 1) signed
+    }⟩
 
 private theorem scan_number_signed (start integer : Usize) (byte : U8) (negative : Bool)
     (first : lex.byte source start = ok (.Ok byte)) (signRead : byte = 45#u8 ↔ negative = true)
@@ -189,44 +204,22 @@ private theorem scan_number_signed (start integer : Usize) (byte : U8) (negative
         | .Ok exp =>
           if mantissa.first = core.num.Usize.MAX then
             let ending ← start + 1#usize
-            ok (.Ok ⟨exp.end, integer, integer, mantissa.point, 0#i16,
-              (if negative then .Negative else .Positive), .Zero,
-              if exp.end = ending then .Canonical else .Alternate⟩)
-          else lex.finish_nonzero source integer mantissa exp (if negative then .Negative else .Positive)) := by
-  unfold lex.scan_number
-  simp only [first, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-  split
-  all_goals
-    first
-    | have mode := signRead.mp rfl
-      simp only [bind_ok, lift, mode, ↓reduceIte] at advance ⊢
-      rw [advance, bind_ok]
-    | have mode : negative = false := by
-        cases negative
-        · rfl
-        · exact (‹byte = 45#u8 → False› (signRead.mpr rfl)).elim
-      simp only [bind_ok, lift, mode, Bool.false_eq_true, ↓reduceIte] at advance ⊢
-      rw [advance, bind_ok]
-  all_goals
-    congr 1
-    funext result
-    cases result with
-    | Err _ =>
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | Ok _ =>
-      simp only [bind_ok]
-      congr 1
-      funext result
-      cases result with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-      | Ok _ =>
-        simp only [bind_ok]
-        split
-        · congr 1
-          funext ending
-          split <;> rfl
-        · rfl
+            ok (.Ok (lex.Number.mk exp.end integer integer mantissa.point 0#i16
+              (if negative then .Negative else .Positive) .Zero
+              (if exp.end = ending then .Canonical else .Alternate)))
+          else lex.finish_nonzero source integer mantissa exp (if negative then .Negative else .Positive)) :=
+  scan_number_at_byte source start integer byte negative first signRead advance
+
+structure ScientificNumberReady (source : Slice U8) (start : Usize) (negative : Bool)
+    (first : U8) (fraction : List U8) (text : List Char) (adjusted : Int)
+    (number : lex.Number) : Prop where
+  canonical : number.spelling = .Canonical
+  nonzero : number.magnitude = .Nonzero
+  sign_eq : numberNegative number.sign = negative
+  exponent_eq : number.exponent.val = adjusted
+  run : SignificandDigits source number.point number.last number.first (first :: fraction)
+  end_eq : number.end.val = start.val + (if negative then 1 else 0) + 1 +
+    (if fraction.isEmpty then 0 else fraction.length + 1) + text.length
 
 /-- A normalized nonzero canonical lexeme followed by a number delimiter
 is accepted by the translated scanner with the same coefficient, exponent,
@@ -243,17 +236,14 @@ theorem scan_scientific_number_ready (source : Slice U8) (start : Usize)
     (noPoint : tail.head? ≠ some 46#u8)
     (noLower : tail.head? ≠ some 101#u8) (noUpper : tail.head? ≠ some 69#u8) :
     WP.spec (lex.scan_number source start) (fun result =>
-      ∃ number, result = .Ok number ∧ number.spelling = .Canonical ∧ number.magnitude = .Nonzero ∧
-        numberNegative number.sign = negative ∧ number.exponent.val = adjusted ∧
-        SignificandDigits source number.point number.last number.first (first :: fraction) ∧
-        number.end.val = start.val + (if negative then 1 else 0) + 1 +
-          (if fraction.isEmpty then 0 else fraction.length + 1) + text.length) := by
+      ∃ number, result = .Ok number ∧
+        ScientificNumberReady source start negative first fraction text adjusted number) := by
   have rangeOctets : binary64RangeOctets (first :: fraction) adjusted = true := by
     rw [binary64RangeOctets_interoperable normalized negative adjusted]
     simpa using range
   have bounds := rangeOctets_bounds rangeOctets
   have firstBounds := normalized.decimal first (by simp)
-  obtain ⟨byte, integer, leading, hasSign, advanced, integerVal, unsigned⟩ :=
+  obtain ⟨byte, integer, ss⟩ :=
     scan_sign_source source start negative first _ firstBounds wire
   have decimal (byte : U8) (member : byte ∈ fraction) : decimalOctet byte = true := by
     simpa [decimalOctet] using normalized.decimal byte (List.mem_cons_of_mem _ member)
@@ -282,11 +272,12 @@ theorem scan_scientific_number_ready (source : Slice U8) (start : Usize)
     all_goals
       change some 101#u8 ≠ some 46#u8
       decide
-  rw [scan_number_signed start integer byte negative leading hasSign advanced]
+  rw [scan_number_signed start integer byte negative ss.leading ss.has_sign ss.advance]
   apply WP.spec_bind (scan_canonical_mantissa_ready source integer first fraction (charOctets text ++ tail)
-    unsigned (by simpa [decimalOctet] using firstBounds) firstNonzero decimal lastNonzero exponentStops exponentNotPoint)
-  rintro result ⟨mantissa, rfl, scanned, mantissaFirst, pointVal, lastVal, endVal⟩
+    ss.unsigned (by simpa [decimalOctet] using firstBounds) firstNonzero decimal lastNonzero exponentStops exponentNotPoint)
+  rintro result ⟨mantissa, rfl, mr⟩
   simp only
+  have endVal := mr.end_eq
   have mantissaLength : mantissa.end.val = integer.val +
       (first :: (if fraction.isEmpty then [] else 46#u8 :: fraction)).length := by
     cases fraction with
@@ -295,35 +286,44 @@ theorem scan_scientific_number_ready (source : Slice U8) (start : Usize)
       simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.length_cons] at endVal ⊢
       omega
   have sourceExponent : source.val.drop mantissa.end.val = charOctets text ++ tail := by
-    rw [mantissaLength, ← List.drop_drop, unsigned]
+    rw [mantissaLength, ← List.drop_drop, ss.unsigned]
     exact List.drop_left
-  have within := scanned.progress.2.2
+  have within := mr.scanned.progress.2.2
   apply WP.spec_bind (scientific_exponent_ready source mantissa.end wellFormed tail within sourceExponent
     stopped noLower noUpper bounds.1 bounds.2)
-  rintro result ⟨exponent, rfl, exponentEnd, exponentVal, canonical⟩
+  rintro result ⟨exponent, rfl, er⟩
   have sourceBound := source.length_ineq
   change source.length ≤ Usize.max at sourceBound
-  have progress := scanned.progress.1
+  have progress := mr.scanned.progress.1
   have integerBound : integer.val < Usize.max := by omega
   have nonzero : mantissa.first ≠ core.num.Usize.MAX := by
-    rw [mantissaFirst]
+    rw [mr.first_eq]
     intro same
     rw [same] at integerBound
     simp [core.num.Usize.MAX] at integerBound
-  have run := canonical_mantissa_run scanned first fraction _ unsigned mantissaFirst pointVal lastVal endVal
+  have run := canonical_mantissa_run mr.scanned first fraction _ ss.unsigned mr.first_eq mr.point_eq mr.last_eq mr.end_eq
   have adjustedValue : exponent.value.val + numberAdjustment mantissa.point.val mantissa.first.val = adjusted := by
-    rw [exponentVal, mantissaFirst, pointVal, numberAdjustment]
+    rw [er.value_eq, mr.first_eq, mr.point_eq, numberAdjustment]
     simp
   simp only [nonzero, ↓reduceIte]
   have finished := finish_nonzero_spec (sign := if negative then .Negative else .Positive)
-    run integerBound (by omega) (by rw [exponentVal]; norm_num; omega) (by rw [exponentVal]; norm_num; omega)
+    run integerBound (by have := mr.last_eq; omega)
+    (by rw [er.value_eq]; norm_num; omega) (by rw [er.value_eq]; norm_num; omega)
   dsimp only at finished
   rw [adjustedValue, rangeOctets] at finished
   apply WP.spec_mono finished
-  rintro result ⟨number, decoded, scientific, finish, firstAt, lastAt, pointAt, signAt, magnitude, spelling⟩
+  rintro result ⟨number, decoded, okNum⟩
   have selected : number.spelling = .Canonical := by
-    simpa only [canonical, mantissaFirst, pointVal, lastVal, exponentVal, true_and, ↓reduceIte] using spelling
-  exact ⟨number, decoded, selected, magnitude, by rw [signAt]; cases negative <;> rfl, scientific,
-    by rwa [pointAt, lastAt, firstAt], by rw [finish, exponentEnd, endVal, integerVal]⟩
+    have spelling := okNum.spellingEq
+    rw [adjustedValue] at spelling
+    simpa only [er.canonical, mr.first_eq, mr.point_eq, mr.last_eq, er.value_eq, true_and, ↓reduceIte] using spelling
+  exact ⟨number, decoded, {
+    canonical := selected
+    nonzero := okNum.magnitudeEq
+    sign_eq := by rw [okNum.signEq]; cases negative <;> rfl
+    exponent_eq := okNum.exponentEq.trans adjustedValue
+    run := by rwa [okNum.pointEq, okNum.lastEq, okNum.firstEq]
+    end_eq := by rw [okNum.endEq, er.end_eq, mr.end_eq, ss.integer_val]
+  }⟩
 
 end JsonProtoSpec

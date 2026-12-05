@@ -54,14 +54,14 @@ def RawScalarEmission (input : Slice U8) : Prop :=
 
 theorem raw_scalar_emission (input : Slice U8) : RawScalarEmission input := by
   intro start next scalar spelling lead successful read notEscape
-  obtain ⟨lower, notQuote, notSlash, _, advance, ⟨rest, wire⟩, noEscape⟩ :=
-    scalar_at_raw_source successful read notEscape
-  simp only [escapedBytes_of_literal _ lower notQuote notSlash]
-  refine ⟨advance, ?_⟩
+  have raw := scalar_at_raw_source successful read notEscape
+  obtain ⟨rest, wire⟩ := raw.wire
+  simp only [escapedBytes_of_literal _ raw.lower raw.not_quote raw.not_slash]
+  refine ⟨raw.advance, ?_⟩
   intro i inside
   have found := congrArg (fun bytes : List U8 => bytes[i]?) wire
   simp only [List.getElem?_drop, List.getElem?_append_left inside, List.getElem?_eq_getElem inside] at found
-  exact ⟨found, noEscape _ (List.getElem_mem inside)⟩
+  exact ⟨found, raw.no_escape _ (List.getElem_mem inside)⟩
 
 private theorem lexer_output_byte {input : Slice U8} {position : Usize} {byte : U8}
     (read : lex.byte input position = ok (.Ok byte)) :
@@ -101,14 +101,15 @@ theorem string_body_emission {input : Slice U8} {start ending : Usize}
     obtain ⟨endQuote, subtracted, tailWithin, rest⟩ := ih
     have checked := scalar_at_progress input position
     rw [read, WP.spec_ok] at checked
-    obtain ⟨decodedWidth, _, positive, consumed⟩ := checked.2.2
+    obtain ⟨checked⟩ := checked
+    have positive := checked.width_pos
+    have consumed := checked.consumed
     have before : position.val < endQuote.val := by omega
     refine ⟨endQuote, subtracted, Nat.le_of_lt before, ?_⟩
     simp only [List.flatMap_cons, List.append_assoc]
     by_cases escaped : lead = 92#u8
     · subst lead
-      have decoded : lex.decode_scalar input position = ok (.Ok (next, scalar)) := by
-        simp [lex.decode_scalar, read, core.result.Result.Insts.CoreOpsTry.branch]
+      have decoded := decode_scalar_of_scalar_at read
       exact .escaped before (lexer_output_byte head).2 decoded rest
     · have ⟨advanced, sourceBytes⟩ := raw_scalar_emission input _ _ _ _ _ read head escaped
       exact StringEmissionBody.prepend_raw advanced tailWithin sourceBytes rest
@@ -123,21 +124,27 @@ theorem emit_scanned_string {input : Slice U8} {span : Span} {start : Usize}
   obtain ⟨_, ending, _, derived⟩ := string_body_emission body
   exact canonical_string_emission input span opening ending derived
 
+structure ScannedStringEmission (input : Slice U8) (span : Span) (start : Usize)
+    (chars : List Char) (payload : List U8) : Prop where
+  decoded : NameScalars input start chars
+  emits : Emits (encode.string input span) payload
+  rendered : payload.map (fun byte => UInt8.ofNat byte.val) =
+    (renderString chars).flatMap String.utf8EncodeChar
+
 /-- The translated output agrees with independent string rendering for the
 same sequence of decoded Unicode scalars. -/
 theorem emit_scanned_string_render {input : Slice U8} {span : Span} {start : Usize}
     {scalars : List U32} {bytes : Nat} {spelling : Spelling}
     (opening : span.start + 1#usize = ok start)
     (body : StringBody input start span.end scalars bytes spelling) :
-    ∃ chars payload, NameScalars input start chars ∧
-      Emits (encode.string input span) payload ∧
-      payload.map (fun byte => UInt8.ofNat byte.val) =
-        (renderString chars).flatMap String.utf8EncodeChar := by
+    ∃ chars payload, ScannedStringEmission input span start chars payload := by
   obtain ⟨chars, decoded, equal, _⟩ := body.name_scalars
   have octets := congrArg (List.flatMap escapedBytes) equal
   simp only [List.flatMap_map] at octets
-  refine ⟨chars, _, decoded, emit_scanned_string opening body, ?_⟩
-  rw [← octets]
-  exact escapedBytes_agrees chars
+  exact ⟨chars, _, {
+    decoded := decoded
+    emits := emit_scanned_string opening body
+    rendered := by rw [← octets]; exact escapedBytes_agrees chars
+  }⟩
 
 end JsonProtoSpec.Runtime
