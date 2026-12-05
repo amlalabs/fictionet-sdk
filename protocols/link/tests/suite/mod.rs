@@ -1,2 +1,2 @@
-mod difftest_rfc;
-mod difftest_smoltcp;
+mod against_smoltcp;
+mod linux_selftest_scenarios;
