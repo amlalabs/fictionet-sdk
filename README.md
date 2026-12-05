@@ -12,7 +12,7 @@ Rust network stack, protocol crates, and Lean 4 specifications and proofs.
 | `layers/` | Four fused-stack network layers: link (`fictionet-layer-link`), IP (`fictionet-layer-ip`), UDP (`fictionet-layer-udp`), and TCP (`fictionet-layer-tcp`), each with its Lean RFC reading and proofs. | [`layers/README.md`](layers/README.md) |
 | `engines/` | Eight protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP, and SSH. | [`engines/README.md`](engines/README.md) |
 | `stack/` | Aeneas-translatable fused TCP/IP/UDP/link stack core (`fictionet-stack`), with benchmarks, tests, and stack-level proofs. | [`stack/README.md`](stack/README.md) |
-| `net/` | smoltcp-shaped facade (`fictionet-net`: `Interface`, `SocketSet`, TCP and UDP sockets, `Device`, `poll`) over `stack/`, with integration tests, benchmarks, and verification. | — |
+| `net/` | smoltcp-shaped facade (`fictionet-net`: `Interface`, `SocketSet`, TCP and UDP sockets, `Device`, `poll`) over `stack/`, with integration tests, benchmarks, and verification. | [`net/README.md`](net/README.md) |
 | `wire/` | Simulated network between hosts (`fictionet-network`): ports, links with delay and queue limits, longest-prefix routes, and refinement proofs. | [`wire/README.md`](wire/README.md) |
 | `fictionet/` | Umbrella crate (`fictionet`) re-exporting core, codec, crypto, SIMD, packet pool, protocol modules, and `net` behind one name. | — |
 | `rfc/` | Formal Lean 4 RFC specifications (39 libraries of the Lean package) and unmodified vendored RFC and Internet-Draft texts in `rfc/texts/`. | [`rfc/README.md`](rfc/README.md) |
