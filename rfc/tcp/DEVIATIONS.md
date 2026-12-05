@@ -124,6 +124,19 @@ Kinds:
 - **Kind:** Reads (ruling 2026-11-29, spec commit 9a7eb03486).
 - **Goes away:** no.
 
+## CUBIC updates its Reno-friendly estimate on advancing ACKs
+
+- **Does** In congestion avoidance, CUBIC updates its Reno-friendly
+  estimate, `W_est`, using the number of newly acknowledged octets. When
+  the estimate is larger than the CUBIC curve, the congestion window can
+  grow to that estimate.
+- **RFC 9438 section 4.3** Describes updating the Reno-friendly estimate
+  from each advancing ACK and using it as the window in that region.
+- **Kind** Reads.
+- **Why** A cumulative ACK contributes all the octets it acknowledges,
+  including when the peer sends fewer ACKs.
+- **Goes away** No.
+
 ## Initial window counts toward MAX.SND.WND on a passive open
 
 - **Does:** a listener accepting a SYN records the SYN's window in
