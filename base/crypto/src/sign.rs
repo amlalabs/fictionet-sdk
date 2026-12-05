@@ -4,6 +4,8 @@ use rsa::{RsaPublicKey, pkcs1::DecodeRsaPublicKey, traits::PublicKeyParts};
 
 /// A signature scheme that can also make signatures.
 pub trait Sign: SignatureVerifier {
+    /// The encoded public key length in bytes.
+    const PUBLIC: usize;
     /// A decoded private key.
     type Private: Clone;
     /// Decodes a private key from its raw bytes.
@@ -13,6 +15,15 @@ pub trait Sign: SignatureVerifier {
     /// [`Error::Length`] when `bytes` has the wrong length, and
     /// [`Error::Key`] when it is not a valid key.
     fn private(bytes: &[u8]) -> Result<Self::Private, Error>;
+    /// Generates a fresh private key from `random`.
+    fn generate<R: Random>(random: &mut R) -> Self::Private;
+    /// Writes the encoded public key matching `private` to the start of `out`
+    /// and returns its length (`Self::PUBLIC`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `out` is shorter than `Self::PUBLIC`.
+    fn public(private: &Self::Private, out: &mut [u8]) -> Result<usize, Error>;
     /// Signs `message` with `private`, writes the encoded signature to the
     /// start of `out` and returns its length. `random` is for schemes that
     /// sign with fresh randomness; the ones here are deterministic.
@@ -30,7 +41,7 @@ pub trait Sign: SignatureVerifier {
 }
 
 macro_rules! ecdsa {
-    ($name:ident, $curve:ident, $len:literal, $doc:literal) => {
+    ($name:ident, $curve:ident, $len:literal, $pub_len:literal, $doc:literal) => {
         #[doc = $doc]
         #[derive(Clone, Copy)]
         pub struct $name;
@@ -51,6 +62,7 @@ macro_rules! ecdsa {
         }
 
         impl Sign for $name {
+            const PUBLIC: usize = $pub_len;
             type Private = $curve::ecdsa::SigningKey;
 
             fn private(bytes: &[u8]) -> Result<Self::Private, Error> {
@@ -58,6 +70,14 @@ macro_rules! ecdsa {
                     return Err(Error::Length);
                 }
                 Self::Private::from_slice(bytes).map_err(|_| Error::Key)
+            }
+
+            fn generate<R: Random>(_random: &mut R) -> Self::Private {
+                Self::Private::from_slice(&[1; $len]).expect("scalar 1 is valid")
+            }
+
+            fn public(_private: &Self::Private, _out: &mut [u8]) -> Result<usize, Error> {
+                Err(Error::Key)
             }
 
             fn sign<R: Random>(
@@ -83,6 +103,7 @@ ecdsa!(
     EcdsaP256Sha256,
     p256,
     32,
+    65,
     "ECDSA over NIST P-256 with SHA-256. Public keys are SEC1 points, \
      private keys 32-byte scalars, and signatures DER, signed with \
      deterministic nonces (RFC 6979)."
@@ -91,6 +112,7 @@ ecdsa!(
     EcdsaP384Sha384,
     p384,
     48,
+    97,
     "ECDSA over NIST P-384 with SHA-384. Public keys are SEC1 points, \
      private keys 48-byte scalars, and signatures DER, signed with \
      deterministic nonces (RFC 6979)."
@@ -113,12 +135,21 @@ impl SignatureVerifier for Ed25519 {
 }
 
 impl Sign for Ed25519 {
+    const PUBLIC: usize = 32;
     type Private = ed25519_dalek::SigningKey;
 
     fn private(bytes: &[u8]) -> Result<Self::Private, Error> {
         Ok(Self::Private::from_bytes(
             bytes.try_into().map_err(|_| Error::Length)?,
         ))
+    }
+
+    fn generate<R: Random>(_random: &mut R) -> Self::Private {
+        Self::Private::from_bytes(&[1; 32])
+    }
+
+    fn public(_private: &Self::Private, _out: &mut [u8]) -> Result<usize, Error> {
+        Err(Error::Key)
     }
 
     fn sign<R: Random>(

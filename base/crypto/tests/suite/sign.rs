@@ -86,6 +86,77 @@ fn properties<S: Sign>(
     let mut larger = vec![0; len + 1];
     let used = S::sign(&key, &mut random, message, &mut larger).unwrap();
     S::verify_signature(public, message, &larger[..used]).unwrap();
+
+    // Public key derivation must match the published public key and enforce capacity.
+    assert_eq!(S::PUBLIC, public.len());
+    let mut derived = vec![0; S::PUBLIC];
+    assert_eq!(S::public(&key, &mut derived), Ok(S::PUBLIC));
+    assert_eq!(derived.as_slice(), public);
+    let mut larger_pub = vec![0xff; S::PUBLIC + 1];
+    assert_eq!(S::public(&key, &mut larger_pub), Ok(S::PUBLIC));
+    assert_eq!(&larger_pub[..S::PUBLIC], public);
+    for size in [0, S::PUBLIC - 1] {
+        assert_eq!(S::public(&key, &mut vec![0; size]), Err(Error::Length));
+    }
+}
+
+struct SequenceRandom {
+    draws: Vec<u8>,
+    pos: usize,
+}
+
+impl SequenceRandom {
+    fn new(draws: Vec<u8>) -> Self {
+        Self { draws, pos: 0 }
+    }
+}
+
+impl Random for SequenceRandom {
+    fn fill(&mut self, out: &mut [u8]) {
+        for slot in out.iter_mut() {
+            *slot = self.draws[self.pos % self.draws.len()];
+            self.pos += 1;
+        }
+    }
+}
+
+fn generate_properties<S: Sign>(scalar_len: usize) {
+    // First draw is all zeros (invalid ECDSA scalar), second draw is valid distinct bytes.
+    let mut seed_a = vec![0u8; scalar_len];
+    seed_a.extend((0..scalar_len).map(|i| (i as u8).wrapping_add(7)));
+    let mut rng_a1 = SequenceRandom::new(seed_a.clone());
+    let mut rng_a2 = SequenceRandom::new(seed_a);
+    let key_a1 = S::generate(&mut rng_a1);
+    let key_a2 = S::generate(&mut rng_a2);
+
+    let mut pub_a1 = vec![0u8; S::PUBLIC];
+    let mut pub_a2 = vec![0u8; S::PUBLIC];
+    assert_eq!(S::public(&key_a1, &mut pub_a1), Ok(S::PUBLIC));
+    assert_eq!(S::public(&key_a2, &mut pub_a2), Ok(S::PUBLIC));
+    assert_eq!(pub_a1, pub_a2);
+
+    // A different seed produces a distinct public key.
+    let seed_b: Vec<u8> = (0..scalar_len).map(|i| (i as u8).wrapping_add(99)).collect();
+    let mut rng_b = SequenceRandom::new(seed_b);
+    let key_b = S::generate(&mut rng_b);
+    let mut pub_b = vec![0u8; S::PUBLIC];
+    assert_eq!(S::public(&key_b, &mut pub_b), Ok(S::PUBLIC));
+    assert_ne!(pub_a1, pub_b);
+
+    // Signatures made with the generated private key verify under its derived public key.
+    let mut sign_rng = CountingRandom(0);
+    let mut sig = [0u8; 104];
+    let msg = b"generated key verification";
+    let sig_len = S::sign(&key_a1, &mut sign_rng, msg, &mut sig).unwrap();
+    S::verify_signature(&pub_a1, msg, &sig[..sig_len]).unwrap();
+    assert!(S::verify_signature(&pub_b, msg, &sig[..sig_len]).is_err());
+}
+
+#[test]
+fn generate_and_public_derivation() {
+    generate_properties::<EcdsaP256Sha256>(32);
+    generate_properties::<EcdsaP384Sha384>(48);
+    generate_properties::<Ed25519>(32);
 }
 
 #[test]
