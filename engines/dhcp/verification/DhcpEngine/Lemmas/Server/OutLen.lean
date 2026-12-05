@@ -1,6 +1,8 @@
 import DhcpEngine.Lemmas.Server.Encode.Ok
 import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Dhcp.Limits
+import DhcpEngine.Effect.Dhcp.Overload
 
 /-! # A reply buffer keeps its length
 
@@ -52,8 +54,8 @@ theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
     | Ok tc =>
       obtain ⟨hval, htcv⟩ := validate_options_of_ok fixed options values tc htc
       simp only [Library.result_branch_ok, bind_ok] at h
-      have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-      have hmin240 : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+      have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpEffect.max_message_val
+      have hmin240 : dhcp.MIN_MESSAGE.val = 240 := DhcpEffect.min_message_val
       have hlim_not_gt : ¬ (Slice.len out1 > dhcp.MAX_MESSAGE) := by
         change ¬ (dhcp.MAX_MESSAGE.val < out1.val.length); omega
       simp only [hlim_not_gt, ↓reduceIte, bind_ok] at h
@@ -88,7 +90,8 @@ theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
       · rename_i hdir
         have hdir' : opt_cap.val < tc.val := DhcpEncodeTotal.nle hdir
         rw [hov] at h
-        simp only [dhcp.Overload.file, dhcp.Overload.sname, Bool.false_eq_true, ↓reduceIte,
+        simp only [DhcpEffect.overload_file_eq, DhcpEffect.overload_sname_eq, DhcpEffect.usesFile,
+          DhcpEffect.usesSname, Bool.false_eq_true, ↓reduceIte,
           bind_ok] at h
         obtain ⟨need, hneed, hneedv⟩ := Library.ok_of_spec (Usize.sub_spec (x := tc)
           (y := opt_cap) (by omega))

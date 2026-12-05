@@ -116,7 +116,7 @@ theorem collect_frame {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {s
   have rowOf : ∀ {p : Usize × Array (Option (Offer B)) OFFERS},
       DhcpEffect.CollectRow c m server acc p → p.1 = k ∧
         p.2.val = c.offers.val.set c.offer_count.val
-          (some ({ message := m, server := server, acceptable := acc } : Offer B)) := by
+          (some (DhcpBuild.offer m server acc)) := by
     intro p row
     cases row with
     | full hf => exact absurd hlt hf

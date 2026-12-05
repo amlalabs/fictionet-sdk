@@ -438,7 +438,7 @@ theorem facts_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OU
   rw [withScratch_twice] at h3 hx3 h4 hx4 h5 hx5
   rw [withScratch_twice] at h4 hx4 h5 hx5
   rw [withScratch_twice] at h5 hx5
-  refine ⟨{ server_id := o, lease_time := o1, renewal := o2, rebinding := o3, mask := o4 }, s5,
+  refine ⟨DhcpBuild.facts o o1 o2 o3 o4, s5,
     (DhcpEffect.facts_effect asRef cl inst c m _).mpr (.run h1 h2 h3 h4 h5), ⟨hx5, ?facts⟩⟩
   case facts =>
     exact {

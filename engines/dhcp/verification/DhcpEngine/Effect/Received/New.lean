@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Received
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Build
 
 /-! # `Received::new`, the one place proofs read it
 
@@ -26,7 +27,7 @@ inductive ReceivedNewRun (p : B) : Option (Received B) → Prop
       ReceivedNewRun p none
   | built {sl : Slice U8} {rd : dhcp.Message} (bytes : asRef.as_ref p = ok sl)
       (decode : dhcp.decode sl = ok (.Ok rd)) (direction : dhcp.Message.direction_ok rd = ok true) :
-      ReceivedNewRun p (some { payload := p, reading := rd })
+      ReceivedNewRun p (some (DhcpBuild.received p rd))
 
 /-- The effect lemma of `Received::new`. -/
 theorem received_new_effect (p : B) (r : Option (Received B)) :

@@ -20,7 +20,7 @@ variable {B : Type _} (cl : core.clone.Clone B)
 /-- A run of `Offer::clone`. -/
 inductive OfferCloneRun (o : Offer B) : Offer B → Prop
   | run {r : Received B} (message : Received.Insts.CoreCloneClone.clone cl o.message = ok r) :
-      OfferCloneRun o { message := r, server := o.server, acceptable := o.acceptable }
+      OfferCloneRun o { o with message := r }
 
 /-- The effect lemma of `Offer::clone`. -/
 theorem offer_clone_effect (o o' : Offer B) :

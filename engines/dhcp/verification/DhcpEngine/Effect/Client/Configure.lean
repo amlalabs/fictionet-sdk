@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_mask
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Build
 
 /-! # `Client::configure`, the one place proofs read it
 
@@ -56,8 +57,7 @@ inductive ConfigureRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (add
       (broadcast : ConfigureBroadcast asRef cl inst c₂ m address b (c₃, bc))
       (copy : Received.Insts.CoreCloneClone.clone cl m = ok r) :
       ConfigureRun c m address
-        (({ address := address, source := some r, vendor := vendor, covered := covered,
-            broadcast := bc } : Configuration B), c₃)
+        (DhcpBuild.configuration address (some r) vendor covered bc, c₃)
 
 /-- The effect lemma of `Client::configure`. -/
 theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (address : U32)

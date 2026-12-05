@@ -63,7 +63,7 @@ theorem built_facts {m : Received B} (h : Built asRef m) :
   have hp0 := hp
   obtain ⟨sl, rd0, hsl, -, hb, hm⟩ : ∃ sl rd0, asRef.as_ref p = ok sl ∧
       dhcp.decode sl = ok (.Ok rd0) ∧ dhcp.Message.direction_ok rd0 = ok true ∧
-      m = { payload := p, reading := rd0 } := by
+      m = DhcpBuild.received p rd0 := by
     generalize hom : some m = om at hp
     cases (DhcpEffect.received_new_effect asRef p om).mp hp with
     | undecoded _ _ => cases hom

@@ -21,7 +21,7 @@ variable {B : Type _} (cl : core.clone.Clone B)
 inductive ReceivedCloneRun (m : Received B) : Received B → Prop
   | run {t : B} {rd : dhcp.Message} (payload : cl.clone m.payload = ok t)
       (reading : dhcp.Message.Insts.CoreCloneClone.clone m.reading = ok rd) :
-      ReceivedCloneRun m { payload := t, reading := rd }
+      ReceivedCloneRun m { m with payload := t, reading := rd }
 
 /-- The effect lemma of `Received::clone`. -/
 theorem received_clone_effect (m m' : Received B) :

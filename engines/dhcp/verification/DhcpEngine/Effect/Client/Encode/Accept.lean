@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Effect.Client.Encode.Parts
+import DhcpEngine.Effect.Dhcp.Limits
 
 /-! # What `Client::new` checks of a configuration
 
@@ -26,13 +27,13 @@ theorem octs_le (n : Nat) : octs n ≤ 66022 := by
   · omega
   · split <;> omega
 
-theorem max_message_val : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
+theorem max_message_val : dhcp.MAX_MESSAGE.val = 65507 := DhcpEffect.max_message_val
 
 /-- The longest send `Client::new` allows (`MAX_SEND`): a 576-octet IPv4 datagram
 less its 20-octet IP header and 8-octet UDP header (RFC 791 section 3.1). -/
 theorem max_send_val : MAX_SEND.val = 548 := by simp [MAX_SEND]
 
-theorem min_message_val : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+theorem min_message_val : dhcp.MIN_MESSAGE.val = 240 := DhcpEffect.min_message_val
 
 /-- `option_octets`. -/
 theorem option_octets_spec (n : Usize) :
@@ -417,5 +418,24 @@ theorem accepted_of_checks (cfg : ClientConfig) (out : Usize) (values : Slice U8
   · intro hsp
     rw [hsp] at hidm
     exact hidm
+
+/-- `spans_inside` with no client identifier octets, acceptable servers,
+request list, vendor class, default rows or vendor classes: it passes when
+the required offer parameters lie in the arena. -/
+theorem spans_inside_bare (cfg : ClientConfig) (values : Slice U8) (defaults : Slice Parameter)
+    (vendors : Slice server.config.Span) (hid : cfg.client_id = .Absent)
+    (hsrv : cfg.acceptable_servers = none) (hprl : cfg.prl = none) (hvc : cfg.vendor_class = none)
+    (hreq : inside values cfg.required_offer_parameters = ok true)
+    (hd : Slice.len defaults = 0#usize) (hv : Slice.len vendors = 0#usize) :
+    spans_inside cfg values defaults vendors = ok true := by
+  unfold spans_inside spans_inside_loop0 spans_inside_loop1
+  simp only [hid, hsrv, hprl, hvc, maybe_inside, hreq, bind_ok, hd, hv]
+  simp
+
+/-- `values_sound` with no request list and no vendor class passes. -/
+theorem values_sound_bare (cfg : ClientConfig) (values : Slice U8) (hprl : cfg.prl = none)
+    (hvc : cfg.vendor_class = none) : values_sound cfg values = ok true := by
+  unfold values_sound
+  simp [hprl, hvc]
 
 end DhcpClientEncode

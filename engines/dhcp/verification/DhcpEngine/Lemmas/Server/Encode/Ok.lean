@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.Encode
 import DhcpEngine.Lemmas.Server.Picks
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Dhcp.Limits
 
 /-! # When `reply::encode` succeeds
 
@@ -31,8 +32,8 @@ theorem encode_message_ok (fx : dhcp.Fixed) (sn fl : Slice U8) (opts : Slice dhc
     rw [hwf, bind_ok₂, Library.result_branch_ok, bind_ok]
     obtain ⟨tc, hvo, htcv⟩ := DhcpEncode.validate_options_complete fx opts vals hval
     rw [hvo, bind_ok, Library.result_branch_ok, bind_ok]
-    have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
-    have hmin240 : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
+    have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpEffect.max_message_val
+    have hmin240 : dhcp.MIN_MESSAGE.val = 240 := DhcpEffect.min_message_val
     have hlim_not_gt : ¬ (Slice.len out1 > dhcp.MAX_MESSAGE) := by
       change ¬ (dhcp.MAX_MESSAGE.val < out1.val.length); omega
     have hnot_noroom : ((Slice.len out1 <= dhcp.MIN_MESSAGE) || (0#usize > Slice.len out1)) = false := by

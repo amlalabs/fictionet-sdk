@@ -28,7 +28,7 @@ inductive PopRun {T : Type _} {N : Usize} (q : queue.Queue T N) :
       (len : ¬ q.len = 0#usize) (head : ¬ q.head ≥ N)
       (slot : Array.index_mut_usize q.slots q.head = ok (o, back))
       (next : q.head + 1#usize = ok i) (less : q.len - 1#usize = ok i₂) :
-      PopRun q (o, { slots := back none, head := wrapped N i, len := i₂ })
+      PopRun q (o, { q with slots := back none, head := wrapped N i, len := i₂ })
 
 /-- The effect lemma of `Queue::pop`. -/
 theorem pop_effect {T : Type _} {N : Usize} (q : queue.Queue T N)

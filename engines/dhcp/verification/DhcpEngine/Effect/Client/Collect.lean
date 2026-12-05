@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_collect
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Build
 
 /-! # `Client::collect`, the one place proofs read it
 
@@ -28,7 +29,7 @@ inductive CollectRow (c : Client B M V D W S OFFERS OUT) (m : Received B) (serve
       (room : c.offer_count < OFFERS)
       (slot : Array.index_mut_usize c.offers c.offer_count = ok (o, back))
       (write : Array.update (back o) c.offer_count
-        (some ({ message := m, server := server, acceptable := acc } : Offer B)) = ok a)
+        (some (DhcpBuild.offer m server acc)) = ok a)
       (count : c.offer_count + 1#usize = ok k) :
       CollectRow c m server acc (k, a)
   | full (full : ¬ c.offer_count < OFFERS) : CollectRow c m server acc (c.offer_count, c.offers)

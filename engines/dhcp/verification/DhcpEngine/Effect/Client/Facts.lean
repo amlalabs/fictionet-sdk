@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_received_mask
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Build
 
 /-! # `Client::facts`, the one place proofs read it
 
@@ -31,7 +32,7 @@ inductive FactsRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
       (rebinding : Client.duration_option asRef cl inst c₃ m 59#u8 = ok (o3, c₄))
       (mask : Client.received_mask asRef cl inst c₄ m = ok (o4, c₅)) :
       FactsRun c m
-        ({ server_id := o, lease_time := o1, renewal := o2, rebinding := o3, mask := o4 }, c₅)
+        (DhcpBuild.facts o o1 o2 o3 o4, c₅)
 
 /-- The effect lemma of `Client::facts`. -/
 theorem facts_effect (c : Client B M V D W S OFFERS OUT) (m : Received B)

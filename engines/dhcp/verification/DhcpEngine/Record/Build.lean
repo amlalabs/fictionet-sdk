@@ -106,6 +106,15 @@ def times (server : U32) (t1 : Option U64 := none) (t2 : Option U64 := none)
     (mask : Option U32 := none) : Facts :=
   { server_id, lease_time, renewal, rebinding, mask }
 
+/-- A received message: its octets and their reading. -/
+@[simp] def received {B : Type _} (payload : B) (reading : dhcp.Message) : Received B :=
+  { payload, reading }
+
+/-- An offer kept from `message`, from `server`. -/
+@[simp] def offer {B : Type _} (message : Received B) (server : U32) (acceptable : Bool := true) :
+    Offer B :=
+  { message, server, acceptable }
+
 /-- A client layout of `scratch_bytes` scratch octets. -/
 def layout (scratch_bytes : Usize) : Layout :=
   { scratch_bytes }

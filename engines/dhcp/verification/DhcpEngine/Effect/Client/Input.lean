@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Effect.Client.Rebooting
 import DhcpEngine.Effect.Client.Nak
 import DhcpEngine.Effect.Received.Clone
+import DhcpEngine.Effect.Client.ClientInput
+import DhcpEngine.Effect.Client.Answer
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -19,9 +21,8 @@ theorem input_wrong_xid_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (message : Received B) (hne : message.reading.header.xid ≠ self.xid) :
-    Client.input asRef cl inst EInst self entropy message = ok self := by
-  unfold Client.input
-  simp [hne]
+    Client.input asRef cl inst EInst self entropy message = ok self :=
+  (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr (.otherXid hne)
 
 /-- `Client.input` in `Bound`, `Informed`, `Init`, `InitReboot`, or `Stopped`
 leaves protocol state unchanged (only `index` and `scratch` may update) and
@@ -48,24 +49,24 @@ theorem input_discard_phase_spec {OFFERS OUT : Usize}
   have hstep : Dhcp.ClientStep s (.recv rd.msg false self.now.val) s [] := by
     apply Dhcp.ClientStep.discard
     rcases hp with h | h | h | h | h <;> rw [h] at hsp <;> simp [phaseOf] at hsp <;> simp [hsp]
-  unfold Client.input
   by_cases hxid : message.reading.header.xid = self.xid
-  · simp only [bne_iff_ne, ne_eq, hxid, not_true_eq_false, ↓reduceIte, hasRef, bind_ok]
-    obtain ⟨-, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl message.reading hdec
+  · obtain ⟨-, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl message.reading hdec
     obtain ⟨idx', hbuild, -⟩ := DhcpIndex.build_spec self.index sl message.reading.overload h240 hmax
-    rw [hbuild, bind_ok]
     obtain ⟨vals, -, hvals, -⟩ := hvlaw self.arenas.values
     obtain ⟨-, b, scratch', ⟨-, hid, -, -⟩⟩ :=
       identified_spec asRef cl inst { self with index := idx' } message sl hasRef hdec self.index
         hbuild hlaw hscr vals hvals
-    rw [hid, bind_ok]
+    refine ⟨idx', scratch', ?_, hstep⟩
     cases b with
-    | false => exact ⟨idx', scratch', rfl, hstep⟩
+    | false =>
+      exact (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr
+        (.unnamed hxid sl hasRef idx' hbuild _ hid)
     | true =>
-      rcases hp with h | h | h | h | h <;>
-        exact ⟨idx', scratch', by simp [h], hstep⟩
-  · simp only [bne_iff_ne, ne_eq, hxid, not_false_eq_true, ↓reduceIte]
-    exact ⟨self.index, self.arenas.scratch, rfl, hstep⟩
+      exact (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr
+        (.named hxid sl hasRef idx' hbuild _ hid
+          (.idle (by rcases hp with h | h | h | h | h <;> simp [h])))
+  · exact ⟨self.index, self.arenas.scratch,
+      (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr (.otherXid hxid), hstep⟩
 
 /-- `Client.input` on a matching `DHCPNAK` in `Requesting`, `Rebooting`, `Renewing`, or `Rebinding`
 transitions to `Init`, clears `lease`/`chosen`/`remembered`/`offers`, sets `reboot_rejected`
@@ -124,16 +125,13 @@ theorem input_nak_spec {OFFERS OUT : Usize}
                          else []) ++ s.noReuse }
   have hstep : Dhcp.ClientStep s (.recv rd.msg false self.now.val) s' [] :=
     Dhcp.ClientStep.nak s rd.msg false self.now.val hsp4 hsm hnakType
-  have hnak : Client.answer asRef cl inst EInst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } entropy message =
-      Client.nak asRef cl inst EInst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } entropy := by
-    unfold Client.answer
-    rw [hkind]
-  have hbranch : Client.input asRef cl inst EInst self entropy message =
-      Client.nak asRef cl inst EInst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } entropy := by
-    unfold Client.input
-    have hne : (message.reading.header.xid != self.xid) = false := by simp [hxid]
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, hasRef, bind_ok, uncurry, hbuild, hid, hbtrue]
-    rcases hp with h | h | h | h <;> (simp only [h]; simpa [h] using hnak)
+  have hbranch : ∀ c', Client.nak asRef cl inst EInst
+      { self with index := idx', arenas := { self.arenas with scratch := scratch' } } entropy = ok c' →
+      Client.input asRef cl inst EInst self entropy message = ok c' := fun c' hn =>
+    (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr
+      (.named hxid sl hasRef idx' hbuild _ (by rw [hbtrue] at hid; exact hid)
+        (.answered (by rcases hp with h | h | h | h <;> simp [h])
+          ((DhcpEffect.answer_effect asRef cl inst EInst _ _ _ _).mpr (.nak hkind hn))))
   have hreb : Client.rebooting asRef cl inst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } =
       ok (match self.phase with | Phase.Rebooting => true | _ => false) := by
     rw [DhcpEffect.rebooting_eq]
@@ -163,9 +161,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       state' := s'
       decode_ok := hrd
       result := by
-        rw [hbranch]
-        exact (DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.quiet hreb hls
-          (by rw [DhcpEffect.nakCleared_none (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hres))
+        exact hbranch _ ((DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.quiet hreb hls
+          (by rw [DhcpEffect.nakCleared_none (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hres)))
       refines := {
         phase := rfl
         htype := hsht
@@ -208,9 +205,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       state' := s'
       decode_ok := hrd
       result := by
-        rw [hbranch]
-        exact (DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.stopped hreb hls
-          (by rw [DhcpEffect.nakCleared_some (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hnot) hres)
+        exact hbranch _ ((DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.stopped hreb hls
+          (by rw [DhcpEffect.nakCleared_some (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hnot) hres))
       refines := {
         phase := rfl
         htype := hsht

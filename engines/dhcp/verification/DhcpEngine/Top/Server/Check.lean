@@ -45,6 +45,7 @@ import DhcpEngine.Effect.Server.Table.ParamsVendor
 import DhcpEngine.Effect.Server.Table.FirstOfClient
 import DhcpEngine.Effect.Server.Table.SoleHolder
 import DhcpEngine.Effect.Server.Table.DeclinedSound
+import DhcpEngine.Effect.Values.DurLe
 
 /-! # Concrete witnesses for the server's acceptance test
 
@@ -232,7 +233,7 @@ theorem settings_ok : server.config.settings_sound cfg = ok true := by
   exact {
     defaultLease := by simp +decide [lease_sound_eq, leaseOk, cfg]
     maximumLease := by simp +decide [lease_sound_eq, leaseOk, cfg]
-    leaseOrder := by simp +decide [dur_le, cfg]
+    leaseOrder := by simp +decide [DhcpEffect.dur_le_eq, DhcpEffect.durLe, cfg]
     offerHold := by simp [cfg]
     clientIdMax := by simp [cfg]
     keepalive := by simp [cfg, DhcpBuild.hostContext]

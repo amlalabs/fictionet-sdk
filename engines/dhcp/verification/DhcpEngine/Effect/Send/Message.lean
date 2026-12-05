@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Elapsed
 import DhcpEngine.Effect.Send.Defs
 
 open Aeneas Aeneas.Std Result
@@ -22,48 +23,8 @@ theorem elapsed_spec
         if self.started_at.val ≤ self.now.val ∧
             (self.now.val - self.started_at.val) / 1000 ≤ 65535 then
           (self.now.val - self.started_at.val) / 1000
-        else 0 := by
-  unfold Client.elapsed
-  by_cases hge : self.now ≥ self.started_at
-  · have hge_nat : self.started_at.val ≤ self.now.val := by
-      simpa [ge_iff_le, UScalar.le_equiv] using hge
-    obtain ⟨since, hsince_eq, hsince_val, -⟩ :=
-      ok_of_spec (U64.sub_spec (x := self.now) (y := self.started_at) hge_nat)
-    obtain ⟨seconds, hsec_eq, hsec_val⟩ :=
-      ok_of_spec (U64.div_spec (x := since) (y := 1000#u64) (by decide))
-    have h1000 : (1000#u64).val = 1000 := rfl
-    have h65535 : (65535#u64).val = 65535 := rfl
-    have hu16 : 2 ^ UScalarTy.U16.numBits = 65536 := rfl
-    have hsec_nat : seconds.val = (self.now.val - self.started_at.val) / 1000 := by
-      rw [hsec_val, hsince_val, h1000]
-    simp only [hge, ↓reduceIte, hsince_eq, bind_ok, hsec_eq]
-    by_cases hle65 : seconds ≤ 65535#u64
-    · have hle65_nat : seconds.val ≤ 65535 := by
-        have := (UScalar.le_equiv _ _).1 hle65
-        omega
-      have hcast_val : (UScalar.cast .U16 seconds).val = seconds.val := by
-        rw [UScalar.cast_val_eq]
-        exact Nat.mod_eq_of_lt (by omega)
-      refine ⟨UScalar.cast .U16 seconds, by simp [hle65], ?_, ?_⟩
-      · right; rw [hcast_val, hsec_nat]
-      · have hcond : self.started_at.val ≤ self.now.val ∧
-            (self.now.val - self.started_at.val) / 1000 ≤ 65535 := by omega
-        simp [hcond, hcast_val, hsec_nat]
-    · have hgt65_nat : ¬ ((self.now.val - self.started_at.val) / 1000 ≤ 65535) := by
-        have := (UScalar.le_equiv seconds 65535#u64).not.1 hle65
-        omega
-      refine ⟨0#u16, by simp [hle65], Or.inl rfl, ?_⟩
-      simp [hgt65_nat]
-  · have hlt_nat : ¬ (self.started_at.val ≤ self.now.val) := by
-      simpa [ge_iff_le, UScalar.le_equiv] using hge
-    obtain ⟨z, hz_eq, hz_val⟩ :=
-      ok_of_spec (U64.div_spec (x := 0#u64) (y := 1000#u64) (by decide))
-    have hz0 : z = 0#u64 := UScalar.eq_of_val_eq (by simpa using hz_val)
-    subst hz0
-    have hle0 : (0#u64 : U64) ≤ 65535#u64 := by decide
-    simp only [hge, ↓reduceIte, bind_ok, hz_eq, hle0]
-    refine ⟨UScalar.cast .U16 0#u64, rfl, Or.inl rfl, ?_⟩
-    simp [hlt_nat]
+        else 0 :=
+  DhcpEffect.elapsed_ok coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
 
 /-- `Client.elapsed` depends only on `now` and `started_at`. -/
 private theorem elapsed_irrel
@@ -73,9 +34,8 @@ private theorem elapsed_irrel
     (self self' : Client B M V D W S OFFERS OUT)
     (hnow : self'.now = self.now) (hstart : self'.started_at = self.started_at) :
     Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self' =
-      Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self := by
-  unfold Client.elapsed
-  rw [hnow, hstart]
+      Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self :=
+  DhcpEffect.elapsed_congr coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self self' hnow hstart
 
 /-! ## Outgoing message builder (`Client.message`) -/
 

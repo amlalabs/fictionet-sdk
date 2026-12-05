@@ -5,6 +5,7 @@ import DhcpEngine.Lemmas.Server.AckR
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Grant.Reply
 import DhcpEngine.Effect.Server.Request.RequestAddress
+import DhcpEngine.Effect.Values.DurLe
 
 set_option linter.unusedSimpArgs false
 
@@ -31,7 +32,8 @@ theorem authority_total (c : server.config.Config) (a : U32) :
 
 theorem policy_duration_total (c : server.config.Config) (w : Option Duration) :
     ∃ d, server.receive.policy_duration c w = ok d := by
-  unfold server.receive.policy_duration server.receive.zero_seconds dur_le
+  unfold server.receive.policy_duration server.receive.zero_seconds
+  simp only [DhcpEffect.dur_le_eq]
   ok_tac
 
 theorem extendable_total (laws : Laws inst) (config : server.config.Config)

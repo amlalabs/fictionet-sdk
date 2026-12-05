@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Values.Decode
+import DhcpEngine.Effect.Values.DurationOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -176,7 +177,8 @@ theorem usable_spec (a : U32) (mask : Option U32) :
 theorem duration_of_spec (word : U32) :
     ∃ d, duration_of word = ok d ∧
       specDuration d = Dhcp.Duration.ofWord (UInt32.ofNat word.val) := by
-  unfold duration_of Dhcp.Duration.ofWord
+  rw [DhcpEffect.duration_of_eq]
+  unfold DhcpEffect.durationOf Dhcp.Duration.ofWord
   have hiff : (word = 4294967295#u32) ↔ UInt32.ofNat word.val = 0xFFFFFFFF := by
     simp only [u32_eq_iff, UInt32.ext_iff, u32_ofNat_toNat]; rfl
   by_cases h : word = 4294967295#u32

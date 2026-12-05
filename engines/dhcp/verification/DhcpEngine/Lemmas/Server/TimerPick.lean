@@ -5,6 +5,7 @@ import DhcpEngine.Effect.Server.Select.WordOf
 import DhcpEngine.Effect.Server.Select.Timer
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Effect.Values.ValidLoops
+import DhcpEngine.Effect.Values.DurationOf
 
 section
 
@@ -279,7 +280,8 @@ theorem wordBytes_w32 (l : List U8) (hl : l.length = 4) :
 /-- `duration_of`: the duration a word means, written back as that word. -/
 theorem dur_of_spec (w : U32) :
     ∃ d, duration_of w = ok d ∧ durBytes d = DhcpHostDefaults.wordBytes (ip w) ∧ Wire d := by
-  unfold duration_of
+  rw [DhcpEffect.duration_of_eq]
+  unfold DhcpEffect.durationOf
   by_cases h : w = 4294967295#u32
   · subst h
     exact ⟨.Infinity, rfl, by decide, trivial⟩

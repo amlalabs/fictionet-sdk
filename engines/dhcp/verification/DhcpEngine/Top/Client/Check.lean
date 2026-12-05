@@ -1,6 +1,12 @@
 import DhcpEngine.Effect.Client.Layout
 import DhcpEngine.Effect.Client.New
 import DhcpEngine.Effect.Client.Sound
+import DhcpEngine.Effect.Client.CatalogRows
+import DhcpEngine.Effect.Client.FallbackSound
+import DhcpEngine.Effect.Client.FirstMask
+import DhcpEngine.Effect.Client.HostContextStandard
+import DhcpEngine.Effect.Client.NewClosure
+import DhcpEngine.Effect.Client.Encode.Accept
 import DhcpEngine.Top.Client.Rfc
 import DhcpEngine.Top.Check
 
@@ -35,69 +41,8 @@ theorem sound_ok : sound sampleConfig 8#usize = ok true := by
 theorem okOf {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-theorem codes_add_ok (r : Codes) (code : U8) : ∃ r', Codes.add r code = ok r' := by
-  have h : Codes.add r code ⦃ fun _ => True ⦄ := by
-    unfold Codes.add
-    step*
-  obtain ⟨v, hv, -⟩ := okOf h
-  exact ⟨v, hv⟩
-
-theorem client_default_ok (h : HostContext) (code : U8) : ∃ o, client_default h code = ok o := by
-  unfold client_default host_requirement
-  split <;> (try split) <;> (try split) <;> simp
-
 theorem empty_len : Slice.len (emptySlice Parameter) = 0#usize :=
   UScalar.eq_of_val_eq (by simp [emptySlice])
-
-theorem fallback_row_empty (code : U8) : fallback_row (emptySlice Parameter) code = ok 0#usize := by
-  unfold fallback_row
-  rw [empty_len]
-  unfold fallback_row_loop
-  simp
-
-theorem catalog_len : (Slice.len (Array.to_slice CATALOG)).val = 8 := by simp
-
-theorem catalog_loop_ok (h : HostContext) :
-    ∀ k (rows : Codes) (i : Usize), 8 - i.val = k →
-      ∃ r, catalog_rows_loop (emptySlice Parameter) h rows i = ok r := by
-  intro k
-  induction k with
-  | zero =>
-    intro rows i hk
-    unfold catalog_rows_loop
-    have hs : lift (Array.to_slice CATALOG) = ok (Array.to_slice CATALOG) := rfl
-    have hc : ¬ (i < Slice.len (Array.to_slice CATALOG)) := by
-      have := catalog_len; scalar_tac
-    rw [hs, bind_ok]
-    simp only [hc, ↓reduceIte]
-    exact ⟨rows, rfl⟩
-  | succ k ih =>
-    intro rows i hk
-    unfold catalog_rows_loop
-    have hs : lift (Array.to_slice CATALOG) = ok (Array.to_slice CATALOG) := rfl
-    have hc : i < Slice.len (Array.to_slice CATALOG) := by
-      have := catalog_len; scalar_tac
-    rw [hs, bind_ok]
-    simp only [hc, ↓reduceIte]
-    have hidx : Array.index_usize CATALOG i ⦃ fun _ => True ⦄ := by
-      step*
-    obtain ⟨code, hcode, -⟩ := okOf hidx
-    rw [hcode, bind_ok, fallback_row_empty, bind_ok, empty_len]
-    obtain ⟨o, ho⟩ := client_default_ok h code
-    have hge : (0#usize : Usize) >= 0#usize := by scalar_tac
-    simp only [hge, ↓reduceIte, ho, bind_ok]
-    have hi1 : (i + 1#usize : Result Usize) ⦃ fun j => j.val = i.val + 1 ⦄ := by
-      step*
-    obtain ⟨j, hj, hjv⟩ := okOf hi1
-    have hk' : 8 - j.val = k := by have := catalog_len; scalar_tac
-    cases o with
-    | none =>
-      simp only [bind_ok, hj]
-      exact ih rows j hk'
-    | some _ =>
-      obtain ⟨rows1, hr1⟩ := codes_add_ok rows code
-      simp only [hr1, bind_ok, hj]
-      exact ih rows1 j hk'
 
 theorem len_empty (T : Type) : Slice.len (emptySlice T) = 0#usize :=
   UScalar.eq_of_val_eq (by simp [emptySlice])
@@ -108,37 +53,22 @@ theorem zz_sub : (0#usize - 0#usize : Result Usize) = ok 0#usize := by
   have hj0 : j = 0#usize := UScalar.eq_of_val_eq (by simp [hjv])
   rw [hj, hj0]
 
-theorem fallback_ok : fallback_sound sampleConfig (emptySlice Parameter) = ok true := by
-  unfold fallback_sound configuration_codes configuration_codes_loop
-  have hs : lift (Array.to_slice CATALOG) = ok (Array.to_slice CATALOG) := rfl
-  have hsub : (core.num.Usize.MAX - Slice.len (Array.to_slice CATALOG) : Result Usize)
-      ⦃ fun _ => True ⦄ := by
-    have := catalog_len
-    step*
-  obtain ⟨j, hj, -⟩ := okOf hsub
-  simp only [hs, bind_ok, hj, len_empty]
-  have hj8 : (0#usize : Usize) ≤ j := by scalar_tac
-  simp [sampleConfig, HostContext.STANDARD, hj8]
+theorem fallback_ok : fallback_sound sampleConfig (emptySlice Parameter) = ok true :=
+  DhcpEffect.fallback_sound_of_empty sampleConfig _ DhcpEffect.standard_keepalive_ge (len_empty Parameter)
 
 theorem inside_empty : inside (emptySlice U8) emptySpan = ok true := by
-  unfold inside
-  simp only [len_empty, emptySpan, DhcpBuild.span, zz_sub, bind_ok]
-  simp
+  rw [DhcpEngineClient.inside_spec]
+  simp [emptySpan, emptySlice]
 
 theorem spans_ok : spans_inside sampleConfig (emptySlice U8) (emptySlice Parameter)
-    (emptySlice server.config.Span) = ok true := by
-  unfold spans_inside spans_inside_loop0 spans_inside_loop1
-  simp only [sampleConfig, DhcpBuild.clientConfig, maybe_inside, inside_empty, bind_ok, len_empty]
-  simp
+    (emptySlice server.config.Span) = ok true :=
+  DhcpClientEncode.spans_inside_bare _ _ _ _ rfl rfl rfl rfl inside_empty (len_empty _) (len_empty _)
 
-theorem values_ok : values_sound sampleConfig (emptySlice U8) = ok true := by
-  unfold values_sound
-  simp [sampleConfig]
+theorem values_ok : values_sound sampleConfig (emptySlice U8) = ok true :=
+  DhcpClientEncode.values_sound_bare _ _ rfl rfl
 
-theorem first_mask_empty : first_mask (emptySlice Parameter) = ok none := by
-  unfold first_mask
-  rw [fallback_row_empty, bind_ok, len_empty]
-  simp
+theorem first_mask_empty : first_mask (emptySlice Parameter) = ok none :=
+  DhcpEffect.first_mask_of_empty _ (len_empty _)
 
 /-- A scratch arena of `dhcp::MAX_MESSAGE` octets (`layout`). -/
 def bigScratch : Slice U8 :=
@@ -167,12 +97,13 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
     (Slice U8) 4#usize 8#usize,
     Client.new 4#usize 8#usize sliceAsRef sliceClone sampleMemory sampleConfig bigArenas =
       ok (some c0) := by
-  obtain ⟨r, hr⟩ := catalog_loop_ok HostContext.STANDARD 8 Codes.NONE 0#usize rfl
+  obtain ⟨r, hr⟩ := DhcpEffect.catalog_rows_loop_ok (emptySlice Parameter) (len_empty _)
+    HostContext.STANDARD 8 Codes.NONE 0#usize rfl
   obtain ⟨a, ha, -⟩ := okOf (core.array.from_fn.spec 4#usize
     (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer 4#usize 8#usize sliceAsRef
       sliceClone sampleMemory) () (fun _ _ => True) (fun _ _ => True) trivial
     (fun _ _ _ _ => by
-      simp [Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer.call_mut]))
+      simp [DhcpEffect.new_closure_call_mut]))
   obtain ⟨q, hq, -⟩ := QueueProofs.new_spec (Output (Slice U8)) 8#usize
   have hmax := DhcpClientEncode.max_message_val
   have hlt : ¬ (Slice.len bigScratch < dhcp.MAX_MESSAGE) := by
@@ -183,7 +114,7 @@ theorem new_ok : ∃ c0 : Client (Slice U8) Unit (Slice U8) (Slice Parameter) (S
   obtain ⟨i3, hi⟩ : ∃ i3, dhcp.Index.new = ok i3 := ⟨_, rfl⟩
   exact ⟨_, (DhcpEffect.new_effect sliceAsRef sliceClone sampleMemory sampleConfig bigArenas
     _).mpr (.made (by decide) sound_ok rfl fallback_ok rfl rfl spans_ok values_ok layout_ok rfl
-      hlt hrows (fallback_row_empty 28#u8) first_mask_empty ha hq hi)⟩
+      hlt hrows (DhcpEffect.fallback_row_of_empty _ (len_empty _) 28#u8) first_mask_empty ha hq hi)⟩
 
 /-- Clones of `sliceClone` hold the same octets. -/
 theorem clone_law : ∀ b b', core.clone.Clone.clone sliceClone b = ok b' →

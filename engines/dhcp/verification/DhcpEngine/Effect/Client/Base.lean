@@ -10,6 +10,8 @@ import DhcpRfc
 import DhcpIndex
 import Queue
 import StorageLaws
+import DhcpEngine.Effect.Client.Push
+import DhcpEngine.Effect.Client.AckFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -171,10 +173,9 @@ theorem push_spec {OFFERS OUT : Usize}
     (hroom : xs.length < OUT.val) :
     ∃ q', Client.push asRef cl inst self item = ok { self with outputs := q' } ∧
       QueueProofs.Holds q' (xs ++ [item]) := by
-  unfold Client.push
   obtain ⟨r, q', hp, hres⟩ := QueueProofs.push_spec self.outputs xs hq item
   rcases hres with ⟨-, -, hq'⟩ | ⟨hfull, -⟩
-  · exact ⟨q', by rw [hp, bind_ok]; rfl, hq'⟩
+  · exact ⟨q', (DhcpEffect.push_effect asRef cl inst self item _).mpr ⟨r, q', hp, rfl⟩, hq'⟩
   · omega
 
 theorem notice_spec {OFFERS OUT : Usize}
@@ -748,7 +749,8 @@ theorem ack_for_spec {OFFERS OUT : Usize}
     (hrem : s.remembered.map (·.addr) = self.remembered.map (fun l => ofU32 l.configuration.address))
     (hlease : s.lease.map (·.addr) = self.lease.map (fun l => ofU32 l.configuration.address)) :
     Client.ack_for asRef cl inst self yiaddr = ok (decide (s.requested = some (ofU32 yiaddr))) := by
-  unfold Client.ack_for Dhcp.ClientState.requested
+  rw [DhcpEffect.ack_for_eq]
+  unfold DhcpEffect.ackForOf Dhcp.ClientState.requested
   rw [hphase]
   cases hp : self.phase with
   | Stopped => exact absurd hp hnotStop
