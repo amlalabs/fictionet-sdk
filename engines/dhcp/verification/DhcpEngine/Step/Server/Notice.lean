@@ -4,6 +4,7 @@ import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Lemmas.Server.CommitR
 import DhcpEngine.Effect.Server.Notice.Release
+import DhcpEngine.Effect.Server.Notice.Decline
 
 /-! # DHCPDECLINE and DHCPRELEASE against the RFC
 
@@ -351,18 +352,20 @@ theorem decline_contract (inst : server.Memory M B O D J) :
   have ht : m.msgType = some .decline := by rw [req.type, hkind]; rfl
   have hsrv := req.serverId
   have hreq := req.requested
-  unfold server.notice.Server.decline at h
-  rw [named_spec inst hinv r, bind_ok] at h
   cases hsid : r.server_id with
   | Absent =>
-    simp only [hsid, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+    have hn : server.notice.Server.named inst s r = ok false := by
+      rw [named_spec inst hinv r, hsid]
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.unnamed hn))))
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
       (Or.inl fun sid h => by simp [hsrv.2] at h))
   | Invalid =>
-    simp only [hsid, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+    have hn : server.notice.Server.named inst s r = ok false := by
+      rw [named_spec inst hinv r, hsid]
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.unnamed hn))))
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
       (Or.inl fun sid h => by simp [hsrv.2] at h))
@@ -373,39 +376,43 @@ theorem decline_contract (inst : server.Memory M B O D J) :
     swap
     · have hd : decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid) = false :=
         decide_eq_false hself
-      simp only [hsid, hd, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      have hn : server.notice.Server.named inst s r = ok false := by
+        simp only [named_spec inst hinv r, hsid, hd]
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.unnamed hn))))
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
         (Or.inl fun sid' h => by rw [hms] at h; cases h; exact hself))
     have hd : decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid) = true :=
       decide_eq_true hself
-    simp only [hsid, hd, ↓reduceIte] at h
-    rw [valid_spec, bind_ok] at h
+    have hn : server.notice.Server.named inst s r = ok true := by
+      simp only [named_spec inst hinv r, hsid, hd]
     cases hra : r.requested with
     | Absent =>
-      simp only [hra, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      have hv : server.request.Address.valid r.requested = ok none := by rw [valid_spec, hra]
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.no_address hn hv))))
       rw [hra] at hreq
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
         (Or.inr fun ⟨a, ha, _⟩ => by simp [hreq.2] at ha))
     | Invalid =>
-      simp only [hra, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      have hv : server.request.Address.valid r.requested = ok none := by rw [valid_spec, hra]
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.no_address hn hv))))
       rw [hra] at hreq
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (decline_step_same _ _ _ _ _ m hop ht
         (Or.inr fun ⟨a, ha, _⟩ => by simp [hreq.2] at ha))
     | Valid a =>
       rw [hra] at hreq
       have hmr : m.requestedIp = some (ip a) := hreq.2
-      simp only [hra] at h
+      have hv : server.request.Address.valid r.requested = ok (some a) := by
+        rw [valid_spec, hra]
       obtain ⟨ob, hob, hobs⟩ := DhcpServerOwns.owns_spec laws hinv req hkf iface a
-      rw [hob, bind_ok] at h
       cases ob
       case false =>
         -- the address is not the client's: silent
-        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
+          ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.not_owned hn hv hob))))
         exact answers_same hinv (fun h => by cases h) (by simp [replyOf])
           (decline_step_same _ _ _ _ _ m hop ht (Or.inr fun ⟨a', ha, hh⟩ => by
             obtain rfl : a' = ip a := Option.some.inj (ha.symm.trans hmr)
@@ -413,17 +420,15 @@ theorem decline_contract (inst : server.Memory M B O D J) :
       have hheld : ∃ a', m.requestedIp = some a' ∧
           (dbOf inst s).holds (nowOf s) ((specCfg config).key m (ip iface)) a' :=
         ⟨ip a, hmr, hobs.mp rfl⟩
-      simp only [↓reduceIte] at h
       obtain ⟨sd, backd, hsdref, ⟨hsdmut, hviewd, hbackd⟩⟩ :=
         lawful_view laws.declined s.arenas.declined
       have hdlen : s.declined_len.val ≤ sd.val.length := by
         have := hinv.dlen; rwa [hviewd] at this
       have hdecl : declinedOf inst s = sd.val.take s.declined_len.val := by
         simp only [declinedOf, hviewd]
-      obtain ⟨room, hrs, hrfalse, hrtrue⟩ :=
+      obtain ⟨room, hroomr, hrfalse, hrtrue⟩ :=
         DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
       rw [hinv.cfg] at hrfalse hrtrue
-      rw [hrs, bind_ok] at h
       have harena : s.declined_outside_max.val + poolCount config.pools.val = sd.val.length := by
         have := hinv.outsideMax; rwa [hviewd] at this
       have hout : (sd.val.take s.declined_len.val).countP
@@ -433,8 +438,9 @@ theorem decline_contract (inst : server.Memory M B O D J) :
       case false =>
         -- no row for an unmarked address outside every pool: refused,
         -- nothing changes
-        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
+          ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.no_room hn hv hob hroomr))))
         obtain ⟨hoa, hnone, hcnt⟩ := hrfalse rfl
         refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inr ⟨hop, ht, ⟨ip sid, hms, hself⟩, ⟨ip a, hmr,
           hoa, ⟨?_, ?_⟩⟩⟩⟩, fun hn => absurd rfl hn⟩, DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
@@ -444,11 +450,9 @@ theorem decline_contract (inst : server.Memory M B O D J) :
         · rw [hviewd]
           omega
       have hroom' := hrtrue rfl
-      simp only [↓reduceIte] at h
       obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req hkf iface
       obtain ⟨ns, hns, hnsv⟩ := now_s_spec inst s
       obtain ⟨o1, s1, hmark, ⟨hs1len, hcase⟩⟩ := mark_declined_spec sd s.declined_len a ns hdlen
-      simp only [hrow, hns, hsdmut, hmark, bind_ok, uncurry_apply_pair] at h
       cases o1 with
       | none =>
         -- the table always has a row for it
@@ -491,8 +495,9 @@ theorem decline_contract (inst : server.Memory M B O D J) :
           · rw [marked_declinedAt hm y, ← hnsv]; simp
         cases row with
         | none =>
-          simp only [Result.ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
+            ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.no_row hn hv hob hroomr hrow hns hsdmut hmark))))
           obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
             { s.arenas with declined := backd s1 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
@@ -521,12 +526,14 @@ theorem decline_contract (inst : server.Memory M B O D J) :
           set back := bv.back
           have hjs : j.val < sb.val.length := by rw [hrows] at hj; simp at hj; omega
           have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
-          simp only [row_eq (sb := sb) (j := j) (hj := hjs), hsb, bind_ok] at h
+          have hread := row_eq (sb := sb) { s with declined_len := n, arenas :=
+            { s.arenas with declined := backd s1 } } hsb j hjs
           by_cases ha : sb.val[j.val].address = a
           swap
           · -- the client's binding is of another address: it stays
-            simp only [ha, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
+              ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.other hn hv hob hroomr hrow hns hsdmut hmark hread ha))))
             obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
               { s.arenas with declined := backd s1 } } rfl rfl
             obtain ⟨hun, hat⟩ := hdb _ hd'
@@ -550,11 +557,10 @@ theorem decline_contract (inst : server.Memory M B O D J) :
             · rename_i hc; exact absurd hc hne
             · exact hdbj
           -- the client's binding is of the declined address: it is released
-          simp only [ha, ↓reduceIte] at h
           obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
-          simp only [hmut, hidx, bind_ok, uncurry_apply_pair] at h
-          simp only [Result.ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans
+            ((DhcpServerDecline.decline_effect inst s r iface _ _).mpr
+              (.released hn hv hob hroomr hrow hns hsdmut hmark hread ha hmut hidx))))
           subst hd; subst hib
           obtain ⟨hr, hvlen, hK, hother⟩ := release_row (s' := { s with
               declined_len := n

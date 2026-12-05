@@ -9,6 +9,7 @@ import DhcpEngine.Lemmas.Server.Total.Available
 import DhcpEngine.Effect.Server.Request.AddressValid
 import DhcpEngine.Effect.Server.Notice.Inform
 import DhcpEngine.Effect.Server.Notice.Release
+import DhcpEngine.Effect.Server.Notice.Decline
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 
@@ -49,63 +50,51 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
     (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.decline inst s r iface = ok x := by
-  unfold server.notice.Server.decline
   obtain ⟨nb, hnb⟩ : ∃ b, server.notice.Server.named inst s r = ok b :=
     ⟨_, named_spec inst hinv r⟩
-  rw [hnb, bind_ok]
   cases nb
-  swap
-  · simp only [↓reduceIte]
-    obtain ⟨o, ho⟩ : ∃ o, server.request.Address.valid r.requested = ok o :=
-      ⟨_, DhcpServerReq.valid_eq _⟩
-    rw [ho, bind_ok]
-    cases o with
-    | none => exact ⟨_, rfl⟩
-    | some a =>
-      simp only
-      obtain ⟨ob, hob, -⟩ := DhcpServerOwns.owns_spec laws hinv hreq hkf iface a
-      rw [hob, bind_ok]
-      cases ob
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl⟩
-      simp only [↓reduceIte]
-      obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
-      obtain ⟨ns, hns, -⟩ := now_s_spec inst s
-      obtain ⟨sd, backd, hsdref, ⟨hsdmut, hviewd, -⟩⟩ := lawful_view laws.declined s.arenas.declined
-      have hdlen : s.declined_len.val ≤ sd.val.length := by
-        have := hinv.dlen; rwa [hviewd] at this
-      obtain ⟨room, hroom, -, -⟩ := DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
-      rw [hroom, bind_ok]
-      cases room
-      · exact ⟨_, rfl⟩
-      simp only [↓reduceIte]
-      obtain ⟨o1, s1, hmark, -⟩ := mark_declined_spec sd s.declined_len a ns hdlen
-      rw [hrow, bind_ok, hns, bind_ok, hsdmut, DhcpServerDraft.bind_ok₂, hmark,
-        DhcpServerDraft.bind_ok₂]
-      cases o1 with
-      | none => exact ⟨_, rfl⟩
-      | some n =>
-        simp only
-        cases row with
-        | none => exact ⟨_, rfl⟩
-        | some j =>
-          simp only
-          obtain ⟨bv⟩ := bindings_view laws hinv
-          have hsb := bv.as_ref
-          have hmut := bv.as_mut
-          have hview := bv.view
-          set sb := bv.slice
-          have hjs : j.val < sb.val.length := by
-            have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
-          rw [row_eq (sb := sb) { s with declined_len := n, arenas :=
-            { s.arenas with declined := backd s1 } } hsb j hjs, bind_ok]
-          split
-          · rw [hmut, DhcpServerDraft.bind_ok₂]
-            obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
-            rw [hidx, DhcpServerDraft.bind_ok₂]
-            exact ⟨_, rfl⟩
-          · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.unnamed hnb)⟩
+  obtain ⟨o, ho⟩ : ∃ o, server.request.Address.valid r.requested = ok o :=
+    ⟨_, DhcpServerReq.valid_eq _⟩
+  cases o with
+  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.no_address hnb ho)⟩
+  | some a =>
+  obtain ⟨ob, hob, -⟩ := DhcpServerOwns.owns_spec laws hinv hreq hkf iface a
+  cases ob
+  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2 (.not_owned hnb ho hob)⟩
+  obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
+  obtain ⟨ns, hns, -⟩ := now_s_spec inst s
+  obtain ⟨sd, backd, hsdref, ⟨hsdmut, hviewd, -⟩⟩ := lawful_view laws.declined s.arenas.declined
+  have hdlen : s.declined_len.val ≤ sd.val.length := by
+    have := hinv.dlen; rwa [hviewd] at this
+  obtain ⟨room, hroom, -, -⟩ := DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
+  cases room
+  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+      (.no_room hnb ho hob hroom)⟩
+  obtain ⟨o1, s1, hmark, -⟩ := mark_declined_spec sd s.declined_len a ns hdlen
+  cases o1 with
+  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+      (.full hnb ho hob hroom hrow hns hsdmut hmark)⟩
+  | some n =>
+  cases row with
+  | none => exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+      (.no_row hnb ho hob hroom hrow hns hsdmut hmark)⟩
+  | some j =>
+  obtain ⟨bv⟩ := bindings_view laws hinv
+  have hsb := bv.as_ref
+  have hmut := bv.as_mut
+  have hview := bv.view
+  set sb := bv.slice
+  have hjs : j.val < sb.val.length := by
+    have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
+  have hread := row_eq (sb := sb) { s with declined_len := n, arenas :=
+    { s.arenas with declined := backd s1 } } hsb j hjs
+  by_cases ha : sb.val[j.val].address = a
+  · obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
+    exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+      (.released hnb ho hob hroom hrow hns hsdmut hmark hread ha hmut hidx)⟩
+  · exact ⟨_, (DhcpServerDecline.decline_effect inst s r iface _ _).2
+      (.other hnb ho hob hroom hrow hns hsdmut hmark hread ha)⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
