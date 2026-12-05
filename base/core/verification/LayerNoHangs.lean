@@ -19,15 +19,22 @@ them.
 * `Silent m now s n s'`: `n` moves at `now` in a row that sent nothing, each
   a silent `Step`, or a `Rest` after which the wake has already come (the
   layer asks to be polled again at once; `U64.max` is never).
-* `NoHangs m P ticks`, on the states `P` holds of:
+* `NoHangs m P ticks`, on the states `P` holds of, at every time `now`
+  before `U64.max / 2` (the clock bound `MeetsRfc.progress` uses):
   * `silent`: no more than `ticks` silent moves in a row at one time. So
     within `ticks` ticks of any input the layer sends, or rests with its
     wake after `now`.
-  * `ends`: every move at one time lowers a measure, so the moves at one
-    time end.
+  * `ends`: every move at one time lowers a measure of that time, so the
+    moves at one time end.
   * `wakes`: a layer that was due, sent nothing and rests with a later wake
-    has no wake left or a lower rank, and no silent move raises the rank.
-    So only finitely many wakes in a row do nothing.
+    has no wake left or a lower rank, and no silent move of a due layer
+    raises the rank. So only finitely many wakes in a row do nothing.
+
+The measure of `ends` depends on the time, and the rank of `wakes` is kept
+only by the moves of a due layer: a layer may hold an output back until
+the time moves on (UDP marks a socket the layer below deferred, and a new
+time clears the mark), so a poll at a later time may start the work
+again.
 
 A top theorem states it of the whole stack on every state its calls reach:
 `∀ s, Reach m api backUp s₀ sized s → P s`. -/
@@ -77,26 +84,31 @@ inductive Silent (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) : S → N
       Silent m now s₁ n s' → Silent m now s (n + 1) s'
 
 /-- **No hangs.** On the states `P` holds of, the layer `m`, polled with no
-input, sends or is quiet within `ticks` ticks, ends its work at each time,
-and does not wake for nothing for ever. -/
+input at a time before `U64.max / 2`, sends or is quiet within `ticks`
+moves, ends its work at each time, and does not wake for nothing for ever. -/
 structure NoHangs (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (ticks : Nat) :
     Prop where
   /-- The moves keep `P`. -/
   keepsStep : ∀ {now : U64} {s s' : S} {sent : Bool}, P s → Step m now s sent s' → P s'
   keepsRest : ∀ {now : U64} {s s' : S}, P s → Rest m now s s' → P s'
   /-- No more than `ticks` moves in a row at one time send nothing. -/
-  silent : ∀ {now : U64} {s s' : S}, P s → ¬ Silent m now s (ticks + 1) s'
-  /-- Every move at one time lowers a measure. -/
-  ends : ∃ work : S → Nat,
-    (∀ {now : U64} {s s' : S} {sent : Bool}, P s → Step m now s sent s' → work s' < work s) ∧
-    ∀ {now : U64} {s s' : S} {w : U64}, P s → Rest m now s s' →
-      m.LayerInst.wake s' = ok w → w.val ≤ now.val → w.val ≠ U64.max → work s' < work s
+  silent : ∀ {now : U64} {s s' : S}, now.val < U64.max / 2 → P s →
+    ¬ Silent m now s (ticks + 1) s'
+  /-- Every move at one time lowers a measure of that time. -/
+  ends : ∃ work : U64 → S → Nat,
+    (∀ {now : U64} {s s' : S} {sent : Bool}, now.val < U64.max / 2 → P s →
+      Step m now s sent s' → work now s' < work now s) ∧
+    ∀ {now : U64} {s s' : S} {w : U64}, now.val < U64.max / 2 → P s → Rest m now s s' →
+      m.LayerInst.wake s' = ok w → w.val ≤ now.val → w.val ≠ U64.max → work now s' < work now s
   /-- A layer that was due at `now`, sent nothing and rests with a later
-  wake has no wake left or a lower rank; no silent move raises the rank. -/
+  wake has no wake left or a lower rank; no silent move of a due layer
+  raises the rank. -/
   wakes : ∃ rank : S → Nat,
-    (∀ {now : U64} {s s' : S}, P s → Step m now s false s' → rank s' ≤ rank s) ∧
-    (∀ {now : U64} {s s' : S}, P s → Rest m now s s' → rank s' ≤ rank s) ∧
-    ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, P s →
+    (∀ {now : U64} {s s' : S} {w : U64}, now.val < U64.max / 2 → P s →
+      m.LayerInst.wake s = ok w → w.val ≤ now.val → Step m now s false s' → rank s' ≤ rank s) ∧
+    (∀ {now : U64} {s s' : S} {w : U64}, now.val < U64.max / 2 → P s →
+      m.LayerInst.wake s = ok w → w.val ≤ now.val → Rest m now s s' → rank s' ≤ rank s) ∧
+    ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, now.val < U64.max / 2 → P s →
       m.LayerInst.wake s = ok w → w.val ≤ now.val →
       Silent m now s n s₁ → Rest m now s₁ s' →
       m.LayerInst.wake s' = ok w' → now.val < w'.val →
@@ -112,15 +124,16 @@ variable {S Bl Ab Rq Rd Rf Ur N : Type}
 
 /-- The layer that does nothing and asks to be polled at `wake`, a time that
 comes, hangs: polled at `wake` it rests and asks for `wake` again. -/
-theorem nothing_hangs (wake : U64) (finite : wake.val ≠ U64.max) (P : S → Prop) (ticks : Nat)
+theorem nothing_hangs (wake : U64) (early : wake.val < U64.max / 2) (P : S → Prop) (ticks : Nat)
     (s : S) (p : P s) : ¬ NoHangs (nothing S Bl Ab Rf Ur Rq Rd N wake) P ticks := by
+  have finite : wake.val ≠ U64.max := by omega
   intro h
   have spin : ∀ n, Silent (nothing S Bl Ab Rf Ur Rq Rd N wake) wake s n s := by
     intro n
     induction n with
     | zero => exact .nil s
     | succ n ih => exact .rest ⟨s, rfl, rfl⟩ rfl (Nat.le_refl _) finite ih
-  exact h.silent p (spin (ticks + 1))
+  exact h.silent early p (spin (ticks + 1))
 
 /-- A layer that answers the same output again each time it is told the
 output cannot go yet hangs: `deferred` after `deferred`, nothing sent. -/
@@ -132,7 +145,7 @@ theorem defer_loop_hangs (req : Rd) (P : S → Prop) (ticks : Nat) (s : S) (p : 
     induction n with
     | zero => exact .nil s
     | succ n ih => exact .step (.deferred (hd := _) rfl rfl) ih
-  exact h.silent p (spin (ticks + 1))
+  exact h.silent (by simp [U64.max, U64.numBits]) p (spin (ticks + 1))
 
 /-- The layer that does nothing and never asks to be polled meets the form
 with no tick at all. -/
@@ -153,21 +166,21 @@ theorem nothing_quiet (wake : U64) (never : wake.val = U64.max) :
     simp only [nothing, ok.injEq] at e
     subst e
     exact never
-  refine ⟨fun _ st => (noStep st).elim, fun _ _ => trivial, ?_, ⟨fun _ => 0, ?_, ?_⟩,
+  refine ⟨fun _ st => (noStep st).elim, fun _ _ => trivial, ?_, ⟨fun _ _ => 0, ?_, ?_⟩,
     ⟨fun _ => 0, ?_, ?_, ?_⟩⟩
-  · intro now s s' _ run
+  · intro now s s' _ _ run
     cases run with
     | step st _ => exact noStep st
     | rest _ ew _ ne _ => exact ne (wakeIs ew)
-  · intro now s s' sent _ st
+  · intro now s s' sent _ _ st
     exact (noStep st).elim
-  · intro now s s' w _ _ ew _ ne
+  · intro now s s' w _ _ _ ew _ ne
     exact (ne (wakeIs ew)).elim
-  · intro now s s' _ st
+  · intro now s s' _ _ _ _ _ st
     exact (noStep st).elim
-  · intro now s s' _ _
+  · intro now s s' _ _ _ _ _ _
     exact Nat.le_refl _
-  · intro now s s₁ s' n w w' _ _ _ _ _ ew' _
+  · intro now s s₁ s' n w w' _ _ _ _ _ _ ew' _
     exact Or.inl (wakeIs ew')
 
 end Examples
