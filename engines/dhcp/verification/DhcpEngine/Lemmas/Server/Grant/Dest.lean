@@ -1,5 +1,7 @@
 import DhcpEngine.Lemmas.Server.Reply.Msg
 import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Effect.Server.Select.ConfigParam
+import DhcpEngine.Effect.Server.Select.DraftFind
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.Address
 import DhcpEncodeComplete
@@ -22,28 +24,6 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerDraft DhcpServerEncode
 
 namespace DhcpServerRecorded
-
-/-- `select::config_param` is the spec's `isConfigParam`. -/
-theorem config_param_spec (code : U8) :
-    server.select.config_param code = ok (Dhcp.isConfigParam (oct code)) := by
-  unfold server.select.config_param
-  rw [DhcpEngineValues.configuration_code_spec, bind_ok]
-  by_cases h58 : code = 58#u8
-  · subst h58; rfl
-  by_cases h59 : code = 59#u8
-  · subst h59; rfl
-  have h58' : ((⟨code.bv⟩ : UInt8) != 58) = true := by
-    simp only [bne_iff_ne, ne_eq]
-    exact fun h => h58 (DhcpServerReplyMsg.oct_inj (y := 58#u8) h)
-  have h59' : ((⟨code.bv⟩ : UInt8) != 59) = true := by
-    simp only [bne_iff_ne, ne_eq]
-    exact fun h => h59 (DhcpServerReplyMsg.oct_inj (y := 59#u8) h)
-  rw [h58', h59', Bool.and_true, Bool.and_true]
-  change (if Dhcp.isConfigParam (oct code) = true then ok true
-    else ok (decide (code = 58#u8) || decide (code = 59#u8))) = _
-  cases Dhcp.isConfigParam (oct code)
-  · simp [h58, h59]
-  · rfl
 
 /-- The options of a draft that a binding records. -/
 def cfgItems (l : List (U8 × List U8)) : List (U8 × List U8) :=
@@ -326,48 +306,13 @@ namespace DhcpServerGrantDest
 
 /-! ## The subnet mask -/
 
-theorem find_loop_spec (d : server.select.Draft) (hd : DraftOk d) (code : U8) :
-    ∀ n (i : Usize), d.count.val - i.val = n → i.val ≤ d.count.val →
-      server.select.Draft.find_loop d code i =
-        ok ((((d.entries.val.take d.count.val).drop i.val).find? (fun e => e.code == code)).map
-          (fun e => (e.start, e.len))) := by
-  have hel : d.entries.val.length = 160 := by simp
-  have hc := hd.count
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hle
-    rw [server.select.Draft.find_loop]
-    have : ¬ (i < d.count) := by change ¬ (i.val < d.count.val); omega
-    simp only [this, ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by simp; omega)]
-    rfl
-  | succ n ih =>
-    intro i hn hle
-    have hi : i.val < d.count.val := by omega
-    have hil : i.val < (d.entries.val.take d.count.val).length := by simp; omega
-    rw [server.select.Draft.find_loop]
-    have hlt : i < d.count := hi
-    simp only [hlt, ↓reduceIte, DhcpEncode.array_idx d.entries i (by simp; omega), bind_ok]
-    rw [List.drop_eq_getElem_cons hil, List.find?_cons]
-    have hget : (d.entries.val.take d.count.val)[i.val] = d.entries.val[i.val] := by simp
-    rw [hget]
-    by_cases hce : d.entries.val[i.val].code = code
-    · simp [hce]
-    · have hf : (d.entries.val[i.val].code == code) = false := by simpa using hce
-      simp only [hce, ↓reduceIte, hf]
-      obtain ⟨i1, hi1, hi1v⟩ := DhcpServerReplyCfg.succ_ok i 160 (by omega) (by
-        have := DhcpEncode.usize_max_ge_2_32; omega)
-      rw [hi1, bind_ok, ih i1 (by omega) (by omega), hi1v]
-
 /-- `draft_mask`: the mask the draft holds, when it is four octets. -/
 theorem draft_mask_spec (d : server.select.Draft) (hd : DraftOk d) :
     ∃ o, server.receive.draft_mask d = ok o ∧
       (optsOf (itemsOf d) 1 = none → o = none) ∧
       (∀ v, optsOf (itemsOf d) 1 = some v → v.length = 4 → o.map ip = some (Dhcp.word32 v 0)) := by
-  unfold server.receive.draft_mask server.select.Draft.find
-  rw [find_loop_spec d hd 1#u8 _ 0#usize rfl (by simp), bind_ok]
-  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
+  unfold server.receive.draft_mask
+  rw [DhcpServerSelect.find_eq d hd.count 1#u8, bind_ok]
   have hopts : optsOf (itemsOf d) 1 =
       ((d.entries.val.take d.count.val).find? (fun e => e.code == 1#u8)).map
         (fun e => octs (d.values.val.slice e.start.val (e.start.val + e.len.val))) := by

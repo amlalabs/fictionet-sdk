@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Effect.Server.Select.DefaultPick
 
 /-! # Host Requirements defaults and the client's subnet
 
@@ -199,29 +200,26 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hnet : (specCfg c).subnetOf net = ip (c.pools.val[p.val]'hp).network) (code : U8) :
     ∃ pk, server.select.default_pick c p code = ok pk ∧ DefaultShape pk ∧
       ∀ prm, (pickBytes c prm pk).map octs = (specCfg c).hostReq net (oct code) := by
-  unfold server.select.default_pick Dhcp.ServerConfig.hostReq
-  rw [codes_has_spec, bind_ok]
+  unfold Dhcp.ServerConfig.hostReq
   have hrec : (specCfg c).recognizesHostParameter (oct code) = codesHas c.recognized (oct code) := rfl
   rw [hrec, hnet, subnetMask_eq c hc p hp]
-  cases codesHas c.recognized (oct code)
-  · exact ⟨_, rfl, trivial, fun _ => rfl⟩
+  cases hcr : codesHas c.recognized (oct code)
+  · exact ⟨_, DhcpServerSelect.default_pick_unrecognized c p code (by rw [codes_has_spec, hcr]),
+      trivial, fun _ => rfl⟩
   simp only [↓reduceIte]
   by_cases h28 : code = 28#u8
   · subst h28
-    simp only [↓reduceIte, DhcpEncode.slice_idx _ _ hp, bind_ok, lift]
     obtain ⟨a, ha, hav⟩ := address_octets_spec
       ((c.pools.val[p.val]'hp).network ||| ~~~ (c.pools.val[p.val]'hp).mask)
-    rw [ha, bind_ok]
-    refine ⟨_, rfl, by simp [DefaultShape], fun prm => ?_⟩
+    refine ⟨_, DhcpServerSelect.default_pick_broadcast c p a (by rw [codes_has_spec, hcr]) hp ha,
+      by simp [DefaultShape], fun prm => ?_⟩
     have hal : a.val.length = 4 := by simp
     simp only [pickBytes, Option.map_some, DhcpHostDefaults.subnetDefault,
       show (oct 28#u8).toNat = 28 from rfl, beq_self_eq_true, ↓reduceIte,
       DhcpHostDefaults.Value.bytes, DhcpHostDefaults.broadcastAddress]
     rw [← ip_or_not, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le (by omega)]
-  · have h28' : ¬ (code = 28#u8) := h28
-    simp only [h28', ↓reduceIte]
-    obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
-    rw [hl, bind_ok₂]
+  · obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
+    rw [DhcpServerSelect.default_pick_host c p code len a (by rw [codes_has_spec, hcr]) h28 hl]
     have hne : ((oct code).toNat == 28) = false := by
       have : (oct code).toNat ≠ 28 := fun h => h28 (UScalar.eq_of_val_eq (by
         change code.val = 28 at h; rw [h]; rfl))

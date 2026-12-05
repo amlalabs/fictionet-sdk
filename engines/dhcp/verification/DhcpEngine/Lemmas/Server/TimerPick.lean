@@ -1,5 +1,8 @@
 import DhcpEngine.Lemmas.Server.Times
 import DhcpEngine.Lemmas.Server.Choice
+import DhcpEngine.Effect.Server.Select.PickWord
+import DhcpEngine.Effect.Server.Select.WordOf
+import DhcpEngine.Effect.Server.Select.Timer
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Effect.Values.ValidLoops
 
@@ -292,7 +295,6 @@ theorem word_of_spec (s : Slice U8) :
     (s.val.length = 4 → ∃ w, server.select.word_of s = ok (some w) ∧
       ∃ d, duration_of w = ok d ∧ durBytes d = octs s.val ∧ Wire d) ∧
     (s.val.length ≠ 4 → server.select.word_of s = ok none) := by
-  unfold server.select.word_of
   have hlen : (Slice.len s = 4#usize) ↔ s.val.length = 4 := by
     constructor
     · intro he
@@ -302,55 +304,12 @@ theorem word_of_spec (s : Slice U8) :
       apply UScalar.eq_of_val_eq
       simpa using he
   refine ⟨fun h4 => ?_, fun h4 => ?_⟩
-  · simp only [hlen.2 h4, ↓reduceIte]
-    obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec s 0#usize (by simp; omega)
-    rw [hw, bind_ok]
+  · obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec s 0#usize (by simp; omega)
     obtain ⟨d, hd, hdb, hdw⟩ := dur_of_spec w
-    refine ⟨w, rfl, d, ⟨hd, ?_, hdw⟩⟩
+    refine ⟨w, DhcpServerSelect.word_of_four s w h4 hw, d, ⟨hd, ?_, hdw⟩⟩
     rw [hdb, ip, hwv]
     exact wordBytes_w32 s.val h4
-  · have : ¬ (Slice.len s = 4#usize) := fun he => h4 (hlen.1 he)
-    simp only [this, ↓reduceIte]
-
-/-- `pick_word` reads the octets a pick holds. -/
-theorem pick_word_eq (ctx : server.select.Context) (pk : server.select.Pick)
-    (hok : PickOk ctx.config pk) (v : List U8) (hv : pickBytes ctx.config ctx.binding pk = some v) :
-    ∃ s : Slice U8, s.val = v ∧ server.select.pick_word ctx pk = server.select.word_of s := by
-  cases pk with
-  | Nothing => simp [pickBytes] at hv
-  | Configured sp =>
-    obtain ⟨s, hs, hsv⟩ := octets_spec ctx.config.values sp hok
-    refine ⟨s, ?_, ?_⟩
-    · simp only [pickBytes, Option.some.injEq] at hv
-      rw [hsv, ← hv]
-    · simp only [server.select.pick_word]
-      rw [hs, bind_ok]
-  | Stored st ln =>
-    have hok' : st.val + ln.val ≤ 308 := hok
-    obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (Usize.add_spec (x := st) (y := ln) (by
-      have := DhcpEncode.usize_max_ge_2_32; omega))
-    obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
-      (Array.index_SliceIndexRangeUsizeSlice.step ctx.binding.octets { start := st, «end» := i }
-        (by change st.val ≤ i.val; omega) (by change i.val ≤ (308#usize).val; simp; omega))
-    refine ⟨s, ?_, ?_⟩
-    · rw [hsv.1]
-      simp only [pickBytes, Option.some.injEq] at hv
-      rw [← hv, List.slice, hiv]
-      simp
-    · simp only [server.select.pick_word]
-      rw [hi, bind_ok, hs, bind_ok]
-  | Default ln b =>
-    have hok' : ln.val ≤ 4 := hok
-    obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := ln } b.to_slice
-        (by change ln.val ≤ b.to_slice.val.length; simp; omega))
-    refine ⟨s, ?_, ?_⟩
-    · rw [hsv.1]
-      simp only [pickBytes, Option.some.injEq] at hv
-      rw [← hv]
-      simp [List.slice, Array.to_slice]
-    · simp only [server.select.pick_word, Array.index_SliceIndexRangeToUsizeSlice]
-      rw [hs, bind_ok]
+  · exact DhcpServerSelect.word_of_other s h4
 
 theorem tOk_none (w : Option Dhcp.Bytes) (q : Bool) (computed : Option Duration) (v : List U8)
     (hw : w = some (octs v)) (hl : v.length ≠ 4) (a : server.select.Timer)
@@ -393,19 +352,14 @@ theorem picked {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8)
   rw [hv, Option.map_some] at hw
   obtain ⟨s, hsv, hs⟩ := pick_word_eq ctx pk hok v hv
   obtain ⟨h4, hn4⟩ := word_of_spec s
-  unfold server.select.timer
-  rw [h.requests code, bind_ok, hpk, bind_ok]
-  cases pk
-  · exact absurd rfl hn
-  all_goals
-    rw [hs]
-    by_cases hl : s.val.length = 4
-    · obtain ⟨x, hx, d, ⟨hd, hdb, hdw⟩⟩ := h4 hl
-      rw [hx, bind_ok]
-      simp only [hd, bind_ok]
-      exact ⟨_, rfl, tOk_some w _ computed d (by rw [← hw, hdb, hsv]) hdw _ rfl rfl rfl⟩
-    · rw [hn4 hl, bind_ok]
-      exact ⟨_, rfl, tOk_none w _ computed v hw.symm (by rw [← hsv]; exact hl) _ rfl rfl rfl⟩
+  by_cases hl : s.val.length = 4
+  · obtain ⟨x, hx, d, ⟨hd, hdb, hdw⟩⟩ := h4 hl
+    obtain ⟨a, ha, hav, has, har⟩ := DhcpServerSelect.timer_some ctx code computed _ pk x d
+      (h.requests code) hpk hn (hs.trans hx) hd
+    exact ⟨a, ha, tOk_some w _ computed d (by rw [← hw, hdb, hsv]) hdw a hav has har⟩
+  · obtain ⟨a, ha, hav, has, har⟩ := DhcpServerSelect.timer_none ctx code computed _ pk
+      (h.requests code) hpk hn (hs.trans (hn4 hl))
+    exact ⟨a, ha, tOk_none w _ computed v hw.symm (by rw [← hsv]; exact hl) a hav has har⟩
 
 /-- `select::timer`: the candidate of timer option `code`. -/
 theorem timer_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8)
@@ -417,18 +371,17 @@ theorem timer_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8
   swap
   · exact picked h code computed pk hpk hok _ hpb hn
   subst hn
-  unfold server.select.timer
-  rw [h.requests code, bind_ok, hpk, bind_ok]
   have hw : wantOf ctx.config binding net m (oct code) = none := by rw [← hpb]; rfl
-  cases hq : m.requests (oct code)
-  · refine ⟨_, rfl, {
-      requested := rfl, wire := hc, sel := (fun h => by cases h),
-      unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
-    intro v hv; rw [hw] at hv; cases hv
-  · refine ⟨_, rfl, {
-      requested := rfl, wire := wireOpt_none, sel := (fun h => by cases h),
-      unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
-    intro v hv; rw [hw] at hv; cases hv
+  obtain ⟨a, ha, hav, has, har⟩ := DhcpServerSelect.timer_nothing ctx code computed _
+    (h.requests code) hpk
+  refine ⟨a, ha, {
+    requested := har, wire := ?_, sel := (fun h => by rw [has] at h; cases h),
+    unsel := (fun _ => by simp [hw, hav]), sel_of := ?_ }⟩
+  · rw [hav]
+    cases m.requests (oct code)
+    · exact hc
+    · exact wireOpt_none
+  · intro v hv; rw [hw] at hv; cases hv
 
 end DhcpServerTimerPick
 
