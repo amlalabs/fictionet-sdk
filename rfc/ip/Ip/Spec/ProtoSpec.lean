@@ -1513,6 +1513,22 @@ def Ipv4IdentificationUnique (lifetime : Nat) (sent : List (Nat × Ipv4Datagram)
     ¬ Ipv4Atomic d1 → ¬ Ipv4Atomic d2 → t1 ≤ t2 → t2 < t1 + lifetime →
     ¬ SameIpv4Datagram d1 d2
 
+/-- The wrapping counter profile permits identification reuse after a full
+counter cycle in the same bucket. Only non-atomic datagrams draw from it. -/
+def Ipv4IdentificationByBucket (bucket : BitVec 32 → BitVec 32 → Nat → Nat)
+    (sent : List (Nat × Ipv4Datagram)) : Prop :=
+  ∀ (i j t1 t2 : Nat) (d1 d2 : Ipv4Datagram), i < j →
+    sent[i]? = some (t1, d1) → sent[j]? = some (t2, d2) →
+    ¬ Ipv4Atomic d1 → ¬ Ipv4Atomic d2 →
+    d1.header.identification = d2.header.identification →
+    let firstBucket := bucket d1.header.src d1.header.dst d1.header.protocol.toNat
+    bucket d2.header.src d2.header.dst d2.header.protocol.toNat = firstBucket →
+    let between := (sent.drop (i + 1)).take (j - (i + 1))
+    65535 ≤ (between.filter fun entry =>
+      let h := entry.2.header
+      !(h.df && !h.mf && h.fragmentOffset.toNat == 0) &&
+        bucket h.src h.dst h.protocol.toNat == firstBucket).length
+
 /- RFC text (verbatim):
 RFC 1122 3.2.2:
   An ICMP error message MUST NOT be sent as the result of

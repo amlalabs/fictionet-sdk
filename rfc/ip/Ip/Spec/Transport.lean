@@ -180,6 +180,31 @@ def Accepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
     (timestamps : Bool := true) : Prop :=
   WellFormed4 p ∧ Whole4 p ∧ Addressed4 cfg p link ∧ Clean4 p timestamps
 
+/-- The host can reject its own IPv4 sources on non-loopback interfaces
+and discard datagrams carrying either source-route option. -/
+structure Ipv4IngressProfile where
+  rejectOwnSource : Bool := false
+  rejectSourceRoute : Bool := false
+
+def Addressed4InProfile (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (profile : Ipv4IngressProfile) : Prop :=
+  Addressed4 cfg p link ∧ validSource4InProfile cfg (source4 p) profile.rejectOwnSource = true
+
+def Clean4InProfile (p : List UInt8) (timestamps : Bool) (profile : Ipv4IngressProfile) : Prop :=
+  Clean4 p timestamps ∧ (profile.rejectSourceRoute = true → (options4 p).any sourceRoute = false)
+
+def Accepted4InProfile (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (profile : Ipv4IngressProfile) (timestamps : Bool := true) : Prop :=
+  WellFormed4 p ∧ Whole4 p ∧ Addressed4InProfile cfg p link profile ∧ Clean4InProfile p timestamps profile
+
+theorem Accepted4InProfile_unrestricted (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (timestamps : Bool) :
+    Accepted4InProfile cfg p link {} timestamps ↔ Accepted4 cfg p link timestamps := by
+  unfold Accepted4InProfile Accepted4 Addressed4InProfile Clean4InProfile
+  simp only [validSource4InProfile_unrestricted, Bool.false_eq_true, false_implies, and_true]
+  exact ⟨fun ⟨wellFormed, whole, ⟨addressed, _⟩, clean⟩ => ⟨wellFormed, whole, addressed, clean⟩,
+    fun ⟨wellFormed, whole, addressed, clean⟩ => ⟨wellFormed, whole, ⟨addressed, addressed.2.1⟩, clean⟩⟩
+
 /-- A framed option's octets as received: the type octet, then for a
 type-length-value option the length octet and the data (RFC 791 3.1: "Case 2:
 An option-type octet, an option-length octet, and the actual option-data
@@ -302,6 +327,12 @@ def AcceptedAcquiring4 (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)
   WellFormed4 p ∧ Clean4 p timestamps ∧
     ∃ d, ipv4Meaning p false timestamps = some d ∧
       Ipv4AcquiringTakes addresses acquiring (decide (link = .unicast)) d
+
+/-- A source route is discarded even while a binding acquires its address. -/
+def AcceptedAcquiring4InProfile (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)
+    (link : LinkCast) (profile : Ipv4IngressProfile) (timestamps : Bool := true) : Prop :=
+  AcceptedAcquiring4 cfg acquiring p link timestamps ∧
+    (profile.rejectSourceRoute = true → (options4 p).any sourceRoute = false)
 
 /-- The host delivers an acquisition datagram only to UDP. It has no local
 specific destination yet and cannot receive an ICMP error in reply. -/

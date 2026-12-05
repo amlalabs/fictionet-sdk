@@ -664,6 +664,14 @@ learns its address. -/
 def validSource4 (cfg : HostConfig) (a : List UInt8) : Bool :=
   !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a && !classE4 a
 
+/-- Source validation for an interface that rejects its own assigned IPv4 sources. -/
+def validSource4InProfile (cfg : HostConfig) (a : List UInt8) (rejectOwnSource : Bool) : Bool :=
+  validSource4 cfg a && !(rejectOwnSource && cfg.local4 a)
+
+theorem validSource4InProfile_unrestricted (cfg : HostConfig) (a : List UInt8) :
+    validSource4InProfile cfg a false = validSource4 cfg a := by
+  simp [validSource4InProfile]
+
 /- RFC text (verbatim):
 RFC 1122 3.2.2:
   *    a non-initial fragment, or
