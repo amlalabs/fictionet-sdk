@@ -1196,7 +1196,7 @@ theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.Rows
       have : (TcpProtoSpec.Flags.ofNat 4).rst = true := by decide
       simp [this])
     exact hd.1 (by simp [row]))
-  (pin := 8995100306096994985)
+  (pin := 14491428916133519457)
 
 /-! ## SYN-SENT arrival (`TcpLayerSynSent`) -/
 
