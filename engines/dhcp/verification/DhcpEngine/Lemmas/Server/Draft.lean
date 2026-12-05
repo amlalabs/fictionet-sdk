@@ -9,6 +9,7 @@ import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Select.EntriesMax
 import DhcpEngine.Effect.Server.Select.DraftNew
 import DhcpEngine.Effect.Server.Select.DraftPush
+import DhcpEngine.Effect.Server.Request.OctetsValue
 
 /-! # A reply's draft (`engines/dhcp/src/server/select.rs`, `reply.rs`)
 
@@ -69,18 +70,8 @@ theorem address_octets_spec (a : U32) :
 /-- `Octets::value`: the value's octets in the joined-value arena. -/
 theorem value_spec (o : server.request.Octets) (j : Slice U8)
     (h : o.start.val + o.length.val ≤ j.val.length) :
-    ∃ s, server.request.Octets.value o j = ok s ∧ s.val = DhcpServerStep.valueOf j.val o := by
-  unfold server.request.Octets.value
-  obtain ⟨e, he, hev⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := o.start) (y := o.length) (by have := j.property; scalar_tac))
-  rw [he, bind_ok]
-  have hev' : e.val = o.start.val + o.length.val := by simpa using hev
-  obtain ⟨r, hr, hrv⟩ := DhcpValues.range_index j o.start e (by omega) (by omega)
-  refine ⟨r, hr, ?_⟩
-  rw [hrv]
-  simp only [List.slice, DhcpServerStep.valueOf, hev']
-  congr 1
-  omega
+    ∃ s, server.request.Octets.value o j = ok s ∧ s.val = DhcpServerStep.valueOf j.val o :=
+  DhcpServerReq.value_eq o j h
 
 theorem valueOf_length (o : server.request.Octets) (j : List U8)
     (h : o.start.val + o.length.val ≤ j.length) :

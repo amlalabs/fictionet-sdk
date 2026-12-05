@@ -3,6 +3,17 @@ import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.Address
 import DhcpDecodeExact
+import DhcpEngine.Effect.Server.Request.OctetsValue
+import DhcpEngine.Effect.Server.Request.Gather
+import DhcpEngine.Effect.Server.Request.ClientIdStart
+import DhcpEngine.Effect.Server.Request.Address
+import DhcpEngine.Effect.Server.Request.Duration
+import DhcpEngine.Effect.Server.Request.Scalars
+import DhcpEngine.Effect.Server.Request.Lists
+import DhcpEngine.Effect.Server.Request.Chaddr
+import DhcpEngine.Effect.Server.Request.Read
+import DhcpEngine.Effect.Server.Request.Key
+import DhcpEngine.Effect.Server.Request.Requests
 
 /-! # The server reads a request as the RFC spec does
 
@@ -125,19 +136,7 @@ theorem prefix_index {N : Usize} (a : Array U8 N) (n : Usize) (hn : n.val ≤ N.
     core.slice.index.SliceIndexRangeToUsizeSlice.index, hle, ↓reduceIte]
   exact ⟨_, rfl, by simp [List.slice, Array.to_slice]⟩
 
-/-- An array's octets as a slice. -/
-theorem to_slice_length {N : Usize} (a : Array U8 N) : (Array.to_slice a).val.length = N.val := by
-  simp [Array.to_slice, a.property]
-
 /-! ## The joined-value arena -/
-
-theorem region_val : server.request.REGION_BYTES.val = 65507 := by
-  unfold server.request.REGION_BYTES
-  rfl
-
-theorem client_id_val : server.request.CLIENT_ID_START.val = 131014 := by
-  unfold server.request.CLIENT_ID_START
-  rfl
 
 /-- Writing at `a` keeps the octets before `i ≤ a`. -/
 theorem take_setSlice_le (l sub : List U8) (a i : Nat) (hi : i ≤ a)
@@ -161,18 +160,8 @@ theorem octetsOf_take (l : List U8) (x : server.request.Octets) (i : Nat)
 /-- `Octets::value`: the value's octets in the arena. -/
 theorem value_spec (o : server.request.Octets) (j : Slice U8)
     (h : o.start.val + o.length.val ≤ j.val.length) :
-    ∃ s, server.request.Octets.value o j = ok s ∧ s.val = valueOf j.val o := by
-  unfold server.request.Octets.value
-  obtain ⟨e, he, hev⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := o.start) (y := o.length) (by have := j.property; scalar_tac))
-  rw [he, bind_ok]
-  have hev' : e.val = o.start.val + o.length.val := by simpa using hev
-  obtain ⟨r, hr, hrv⟩ := DhcpValues.range_index j o.start e (by omega) (by omega)
-  refine ⟨r, hr, ?_⟩
-  rw [hrv]
-  simp only [List.slice, valueOf, hev']
-  congr 1
-  omega
+    ∃ s, server.request.Octets.value o j = ok s ∧ s.val = valueOf j.val o :=
+  DhcpServerReq.value_eq o j h
 
 /-- Result of `gather`: the option span, updated arena, length and prefix
 preservation, bounds, and spec option equality. -/
@@ -198,8 +187,8 @@ theorem gather_spec (payload : Slice U8) (m : dhcp.Message) (code : U8) (arena :
   obtain ⟨-, -, -, ⟨-, hmax⟩⟩ := DhcpRfc.accepted payload m hd
   obtain ⟨e, he, hev⟩ := Library.ok_of_spec
     (Usize.add_spec (x := start) (y := server.request.REGION_BYTES) (by
-      have := arena.property; rw [region_val]; scalar_tac))
-  have hev' : e.val = start.val + 65507 := by rw [hev, region_val]
+      have := arena.property; rw [DhcpServerReq.REGION_BYTES_val]; scalar_tac))
+  have hev' : e.val = start.val + 65507 := by rw [hev, DhcpServerReq.REGION_BYTES_val]
   obtain ⟨reg, back, hreg, ⟨hregv, hback⟩⟩ :=
     DhcpValues.range_index_mut arena start e (by omega) (by omega)
   have hregl : reg.val.length = 65507 := by
@@ -222,26 +211,27 @@ theorem gather_spec (payload : Slice U8) (m : dhcp.Message) (code : U8) (arena :
     exact ⟨{
       octets := server.request.Octets.ABSENT
       arena' := back out'
-      result := by unfold server.request.gather; simp only [he, bind_ok, hreg, uncurry, ho]
+      result := DhcpServerReq.gather_eq payload m.overload code arena start e he hreg ho
       arena_len := hbl
       prefix_kept := hbt
-      span_le := by simp [server.request.Octets.ABSENT]
-      absent_len := fun _ => by simp [server.request.Octets.ABSENT]
-      opt_eq := by rw [hopts, hv]; simp [octetsOf, server.request.Octets.ABSENT]
+      span_le := by simp [DhcpServerReq.ABSENT_eq]
+      absent_len := fun _ => by simp [DhcpServerReq.ABSENT_eq]
+      opt_eq := by rw [hopts, hv]; simp [octetsOf, DhcpServerReq.ABSENT_eq]
     }⟩
   | Held n =>
     obtain ⟨hn, hval⟩ := hv
     -- the span the code records
-    obtain ⟨oc, hres, hoc⟩ : ∃ oc : server.request.Octets,
-        server.request.gather payload m.overload code arena start = ok (some oc, back out') ∧
-          (oc.start = start ∧ oc.length = n ∧ oc.present = true) := by
-      unfold server.request.gather; simp only [he, bind_ok, hreg, uncurry, ho]
-      exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
-    obtain ⟨hos, hol, hop⟩ := hoc
+    obtain ⟨oc, hoc⟩ : ∃ oc : server.request.Octets,
+        oc = { present := true, start := start, length := n } := ⟨_, rfl⟩
+    have hos : oc.start = start := by rw [hoc]
+    have hol : oc.length = n := by rw [hoc]
+    have hop : oc.present = true := by rw [hoc]
     exact ⟨{
       octets := oc
       arena' := back out'
-      result := hres
+      result := by
+        rw [hoc]
+        exact DhcpServerReq.gather_eq payload m.overload code arena start e he hreg ho
       arena_len := hbl
       prefix_kept := hbt
       span_le := by rw [hos, hol]; omega
@@ -301,11 +291,10 @@ theorem address_spec (o : server.request.Octets) (j : Slice U8) (msg : Dhcp.Mess
     (hk : Dhcp.kindOf c = some .addr) (hv : msg.opts c = octetsOf j.val o)
     (hin : o.start.val + o.length.val ≤ j.val.length) :
     ∃ a, server.request.address o j = ok a ∧ AddrRel a (msg.opts c) (msg.addrOpt c) := by
-  unfold server.request.address
   cases hp : o.present with
   | false =>
     have hn : msg.opts c = none := by rw [hv]; simp [octetsOf, hp]
-    refine ⟨_, rfl, ?_⟩
+    refine ⟨_, DhcpServerReq.address_absent o j hp, ?_⟩
     simp only [AddrRel]
     refine ⟨hn, ?_⟩
     unfold Dhcp.Message.addrOpt Dhcp.Message.value
@@ -315,17 +304,14 @@ theorem address_spec (o : server.request.Octets) (j : Slice U8) (msg : Dhcp.Mess
       rw [hv]; simp [octetsOf, hp]
     have hlen : (octs (valueOf j.val o)).length = o.length.val := by
       simp [octs, valueOf]; omega
-    simp only [↓reduceIte]
     rw [addr_value msg c hk _ hv', hlen, hv']
     by_cases h4 : o.length = 4#usize
     · have h4' : o.length.val = 4 := by rw [h4]; rfl
       obtain ⟨w, hw, hwv⟩ := word_spec o j h4' hin
-      rw [ite_eq_left_of_eq_true _ _ (eq_true h4), hw, bind_ok]
-      refine ⟨_, rfl, ?_⟩
+      refine ⟨_, DhcpServerReq.address_valid o j w hp h4 hw, ?_⟩
       simp only [AddrRel, Option.isSome_some, h4', ↓reduceIte, hwv, and_self]
     · have h4' : o.length.val ≠ 4 := fun e => h4 (UScalar.eq_of_val_eq e)
-      rw [ite_eq_right_of_eq_false _ _ (eq_false h4)]
-      refine ⟨_, rfl, ?_⟩
+      refine ⟨_, DhcpServerReq.address_invalid o j hp h4, ?_⟩
       simp only [AddrRel, Option.isSome_some, h4', ↓reduceIte, and_self]
 
 /-- A translated duration as the spec's. -/
@@ -337,11 +323,10 @@ theorem durOf_eq (d : Duration) : durOf d = DhcpEngineValues.specDuration d := b
 theorem duration_spec (o : server.request.Octets) (j : Slice U8) (msg : Dhcp.Message)
     (hv : msg.opts 51 = octetsOf j.val o) (hin : o.start.val + o.length.val ≤ j.val.length) :
     ∃ d, server.request.duration o j = ok d ∧ msg.durationOpt 51 = d.map durOf := by
-  unfold server.request.duration
   cases hp : o.present with
   | false =>
     have hn : msg.opts 51 = none := by rw [hv]; simp [octetsOf, hp]
-    refine ⟨_, rfl, ?_⟩
+    refine ⟨_, DhcpServerReq.duration_absent o j hp, ?_⟩
     unfold Dhcp.Message.durationOpt Dhcp.Message.value
     rw [hn]
     rfl
@@ -350,20 +335,17 @@ theorem duration_spec (o : server.request.Octets) (j : Slice U8) (msg : Dhcp.Mes
       rw [hv]; simp [octetsOf, hp]
     have hlen : (octs (valueOf j.val o)).length = o.length.val := by
       simp [octs, valueOf]; omega
-    simp only [↓reduceIte]
     rw [duration_value msg _ hv', hlen]
     by_cases h4 : o.length = 4#usize
     · have h4' : o.length.val = 4 := by rw [h4]; rfl
       obtain ⟨w, hw, hwv⟩ := word_spec o j h4' hin
       obtain ⟨d, hd, hdv⟩ := DhcpEngineValues.duration_of_spec w
-      rw [ite_eq_left_of_eq_true _ _ (eq_true h4), hw, bind_ok, hd, bind_ok]
-      refine ⟨_, rfl, ?_⟩
+      refine ⟨_, DhcpServerReq.duration_valid o j w d hp h4 hw hd, ?_⟩
       simp only [h4', ↓reduceIte, Option.map_some, durOf_eq, hdv]
       rw [← hwv]
       rfl
     · have h4' : o.length.val ≠ 4 := fun e => h4 (UScalar.eq_of_val_eq e)
-      rw [ite_eq_right_of_eq_false _ _ (eq_false h4)]
-      exact ⟨_, rfl, by simp [h4']⟩
+      exact ⟨_, DhcpServerReq.duration_invalid o j hp h4, by simp [h4']⟩
 
 /-! ## The options the server reads -/
 
@@ -397,17 +379,18 @@ theorem scalars_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
   have hs3 := g3.span_le
   obtain ⟨d, hd3, hdv⟩ := duration_spec g3.octets g3.arena' _ g3.opt_eq (by simp at hs3; omega)
   -- the scalars the code records
-  obtain ⟨sc, hres, hsc⟩ : ∃ sc : server.request.Scalars,
-      server.request.scalars payload m.overload arena = ok (some sc, g3.arena') ∧
-        (sc.server_id = s1 ∧ sc.requested = s2 ∧ sc.lease = d) := by
-    unfold server.request.scalars
-    simp only [g1.result, bind_ok, uncurry, hs1', g2.result, hs2', g3.result, hd3]
-    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
-  obtain ⟨hsi, hsr, hsl⟩ := hsc
+  obtain ⟨sc, hsc⟩ : ∃ sc : server.request.Scalars,
+      sc = { server_id := s1, requested := s2, lease := d } := ⟨_, rfl⟩
+  have hsi : sc.server_id = s1 := by rw [hsc]
+  have hsr : sc.requested = s2 := by rw [hsc]
+  have hsl : sc.lease = d := by rw [hsc]
   exact ⟨{
     scalars := sc
     arena' := g3.arena'
-    result := hres
+    result := by
+      rw [hsc]
+      exact DhcpServerReq.scalars_some payload m.overload arena g1.result hs1' g2.result hs2'
+        g3.result hd3
     arena_len := by omega
     server_id := by rw [hsi]; exact hr1
     requested := by rw [hsr]; exact hr2
@@ -440,17 +423,17 @@ theorem lists_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
   have hl1 := g1.arena_len
   have hs1 := g1.span_le
   obtain ⟨g2⟩ := gather_spec payload m 60#u8 g1.arena' server.request.REGION_BYTES hd
-    (by rw [region_val]; omega)
+    (by rw [DhcpServerReq.REGION_BYTES_val]; omega)
   have hl2 := g2.arena_len
   have ht2 := g2.prefix_kept
   have hs2 := g2.span_le
   obtain ⟨g3⟩ := gather_spec payload m 61#u8 g2.arena' server.request.CLIENT_ID_START hd
-    (by rw [client_id_val]; omega)
+    (by rw [DhcpServerReq.CLIENT_ID_START_val]; omega)
   have hl3 := g3.arena_len
   have ht3 := g3.prefix_kept
   have hs3 := g3.span_le
-  rw [region_val] at ht2 hs2
-  rw [client_id_val] at ht3 hs3
+  rw [DhcpServerReq.REGION_BYTES_val] at ht2 hs2
+  rw [DhcpServerReq.CLIENT_ID_START_val] at ht3 hs3
   simp only [show (0#usize : Usize).val = 0 from rfl] at hs1
   have hp1 : octetsOf g3.arena'.val g1.octets = octetsOf g1.arena'.val g1.octets := by
     rw [← octetsOf_take g3.arena'.val g1.octets 65507 (by omega), ht3 65507 (by omega),
@@ -459,17 +442,17 @@ theorem lists_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
     rw [← octetsOf_take g3.arena'.val g2.octets 131014 (by omega), ht3 131014 (by omega),
       octetsOf_take g2.arena'.val g2.octets 131014 (by omega)]
   -- the lists the code records
-  obtain ⟨ls, hres, hls⟩ : ∃ ls : server.request.Lists,
-      server.request.lists payload m.overload arena = ok (some ls, g3.arena') ∧
-        (ls.prl = g1.octets ∧ ls.class = g2.octets ∧ ls.client_id = g3.octets) := by
-    unfold server.request.lists
-    simp only [g1.result, bind_ok, uncurry, g2.result, g3.result]
-    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
-  obtain ⟨hlp, hlc, hli⟩ := hls
+  obtain ⟨ls, hls⟩ : ∃ ls : server.request.Lists,
+      ls = { prl := g1.octets, «class» := g2.octets, client_id := g3.octets } := ⟨_, rfl⟩
+  have hlp : ls.prl = g1.octets := by rw [hls]
+  have hlc : ls.class = g2.octets := by rw [hls]
+  have hli : ls.client_id = g3.octets := by rw [hls]
   exact ⟨{
     lists := ls
     arena' := g3.arena'
-    result := hres
+    result := by
+      rw [hls]
+      exact DhcpServerReq.lists_some payload m.overload arena g1.result g2.result g3.result
     arena_len := by omega
     prl_opt := by rw [hlp]; exact g1.opt_eq.trans hp1.symm
     class_opt := by rw [hlc]; exact g2.opt_eq.trans hp2.symm
@@ -486,17 +469,14 @@ theorem lists_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
 theorem chaddr_spec (payload : Slice U8) (hl : 44 ≤ payload.val.length) :
     ∃ a, server.request.chaddr payload = ok a ∧
       octs a.val = Dhcp.slice (octs payload.val) 28 16 := by
-  unfold server.request.chaddr
   obtain ⟨s, hs, hsv⟩ := DhcpValues.chaddr_spec payload hl
   have hsl : s.val.length = 16 := by
     have := congrArg List.length hsv
     simp [Dhcp.slice] at this
     omega
-  simp only [lift, Array.to_slice_mut, bind_ok, uncurry, hs,
-    DhcpEncode.copy_from_slice_ok (Array.to_slice (Array.repeat 16#usize 0#u8)) s
-      (by rw [to_slice_length, hsl]; rfl)]
-  refine ⟨_, rfl, ?_⟩
-  rw [Array.from_slice_val _ _ (by rw [hsl]; rfl)]
+  obtain ⟨a, ha, hav⟩ := DhcpServerReq.chaddr_eq payload s hs hsl
+  refine ⟨a, ha, ?_⟩
+  rw [hav]
   exact hsv
 
 /-! ## The request -/
@@ -535,20 +515,19 @@ theorem read_spec (payload arena : Slice U8) (o : Option server.request.Request)
     | none => (∃ e, Dhcp.decode (octs payload.val) = .error e) ∨
         ∃ rd, Dhcp.decode (octs payload.val) = .ok rd ∧
           Dhcp.Deviation.opMismatch ∈ rd.deviations := by
-  unfold server.request.Request.read at h
   obtain ⟨dr, hdr, hdv⟩ := DhcpDecode.decode_spec payload
-  rw [hdr, bind_ok] at h
   cases dr with
   | Err e =>
+    rw [DhcpServerReq.read_refused payload arena hdr] at h
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨rfl, Or.inl ⟨_, by rw [octs_eq]; exact hdv⟩⟩
   | Ok m =>
   obtain ⟨rd0, okq, hrd0, ⟨hdir, hiff⟩⟩ := DhcpRfc.direction_rfc payload m hdr
-  simp only [hdir, bind_ok] at h
   cases okq with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    rw [DhcpServerReq.read_wrong_way payload arena hdr hdir] at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     refine ⟨rfl, Or.inr ⟨rd0, by rw [octs_eq]; exact hrd0, ?_⟩⟩
     by_contra hn
@@ -556,13 +535,13 @@ theorem read_spec (payload arena : Slice U8) (o : Option server.request.Request)
   | true =>
   obtain ⟨rs⟩ := scalars_spec payload m arena hdr hroom
   have hl1 := rs.arena_len
-  simp only [↓reduceIte, rs.result, bind_ok, uncurry] at h
   obtain ⟨rl⟩ := lists_spec payload m rs.arena' hdr (by omega)
   have hl2 := rl.arena_len
   obtain ⟨rm⟩ := msg_spec payload m hdr
   have hl := rm.len_ge
   obtain ⟨a, ha, hav⟩ := chaddr_spec payload (by omega)
-  simp only [rl.result, bind_ok, uncurry, ha, ok.injEq, Prod.mk.injEq] at h
+  rw [DhcpServerReq.read_some payload arena hdr hdir rs.result rl.result ha] at h
+  simp only [ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   refine ⟨by omega, ?_⟩
   have hrd' : rd0 = rm.reading := by
@@ -601,10 +580,8 @@ client identifier when the request has one, else 'htype' and the first
 theorem key_spec (r : server.request.Request) (m : Dhcp.Message) (j : Slice U8)
     (hr : ReqOf r m j.val) (hcl : r.client_id.length.val ≤ 255) :
     ∃ k, server.request.Request.key r j = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255 := by
-  unfold server.request.Request.key
   cases hp : r.client_id.present with
   | true =>
-    simp only [↓reduceIte]
     obtain ⟨s, back, hs, ⟨hsl, hback⟩⟩ :=
       prefix_mut server.Key.EMPTY.octets r.client_id.length (by simpa using hcl)
     obtain ⟨s1, hs1, hs1v⟩ := value_spec r.client_id j hr.clientIdIn
@@ -613,13 +590,12 @@ theorem key_spec (r : server.request.Request) (m : Dhcp.Message) (j : Slice U8)
       have := hr.clientIdIn
       simp [valueOf]
       omega
-    simp only [hs, hs1, DhcpEncode.copy_from_slice_ok s s1 (hsl.trans hs1l.symm), bind_ok,
-      uncurry]
+    rw [DhcpServerReq.key_client_id r j hp hs hs1
+      (DhcpEncode.copy_from_slice_ok s s1 (hsl.trans hs1l.symm))]
     refine ⟨_, rfl, ?_, hcl⟩
     simp only [keyOf, Dhcp.Message.key, hr.clientId, octetsOf, hp, ↓reduceIte, hback s1 hs1l,
       hs1v]
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
     have hcast : (UScalar.cast .Usize r.header.hlen : Usize).val = r.header.hlen.val := by
       rw [UScalar.cast_val_eq]
       apply Nat.mod_eq_of_lt
@@ -636,8 +612,8 @@ theorem key_spec (r : server.request.Request) (m : Dhcp.Message) (j : Slice U8)
       have := hr.hlenLe
       simp
       omega
-    simp only [hs, hs1, DhcpEncode.copy_from_slice_ok s s1 (hsl.trans hs1l.symm), bind_ok,
-      uncurry]
+    rw [DhcpServerReq.key_hardware r j hp hs hs1
+      (DhcpEncode.copy_from_slice_ok s s1 (hsl.trans hs1l.symm))]
     refine ⟨_, rfl, ?_, by rw [hcast]; have := hr.hlenLe; omega⟩
     have hn : m.opts 61 = none := by rw [hr.clientId]; simp [octetsOf, hp]
     have hk2 : octs ((back s1).val.take (UScalar.cast .Usize r.header.hlen : Usize).val) =
@@ -647,62 +623,13 @@ theorem key_spec (r : server.request.Request) (m : Dhcp.Message) (j : Slice U8)
     simp only [keyOf, Dhcp.Message.key, hn, Dhcp.Message.hwAddr, hr.htype, hr.chaddr, hr.hlen,
       hk2]
 
-/-- An octet as the spec's is the octet. -/
-theorem oct_inj {a b : U8} : oct a = oct b ↔ a = b := by
-  constructor
-  · intro h
-    have e := congrArg UInt8.toNat h
-    exact UScalar.eq_of_val_eq e
-  · rintro rfl
-    rfl
-
-/-- The loop of `requests`: whether the list from `i` holds `code`. -/
-theorem requests_loop_spec (code : U8) (list : Slice U8) :
-    ∀ k (i : Usize), list.val.length - i.val = k → i.val ≤ list.val.length →
-      server.request.Request.requests_loop code list i =
-        ok (((list.val.drop i.val).map oct).contains (oct code)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hk hi
-    have hi' : i.val = list.val.length := by omega
-    rw [server.request.Request.requests_loop]
-    have hc : ¬ i < Slice.len list := by scalar_tac
-    simp [hc, hi']
-  | succ k ih =>
-    intro i hk hi
-    have hlt : i.val < list.val.length := by omega
-    rw [server.request.Request.requests_loop]
-    have hc : i < Slice.len list := by scalar_tac
-    simp only [hc, ↓reduceIte, DhcpArea.idx list i hlt, bind_ok]
-    split
-    · next he =>
-      rw [List.drop_eq_getElem_cons hlt]
-      simp [he]
-    · next he =>
-      obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have hi3v' : i3.val = i.val + 1 := by simpa using hi3v
-      rw [hi3, bind_ok, ih i3 (by omega) (by omega), hi3v']
-      have key : oct code ∈ (list.val.drop (i.val + 1)).map oct ↔
-          oct code ∈ (list.val.drop i.val).map oct := by
-        rw [List.drop_eq_getElem_cons hlt, List.map_cons, List.mem_cons]
-        constructor
-        · exact Or.inr
-        · rintro (h | h)
-          · exact absurd (oct_inj.mp h).symm he
-          · exact h
-      congr 1
-      exact Bool.eq_iff_iff.mpr (by simpa using key)
-
 /-- `Request::requests`: whether the parameter request list holds `code`
 (RFC 2132 section 9.8, `Message.requests`). -/
 theorem requests_spec (r : server.request.Request) (m : Dhcp.Message) (j : Slice U8)
     (hr : ReqOf r m j.val) (c : U8) :
     server.request.Request.requests r j c = ok (m.requests (oct c)) := by
-  unfold server.request.Request.requests
   obtain ⟨s, hs, hsv⟩ := value_spec r.prl j hr.prlIn
-  rw [hs, bind_ok, requests_loop_spec c s _ 0#usize rfl (by simp)]
+  rw [DhcpServerReq.requests_eq r j c hs]
   unfold Dhcp.Message.requests Dhcp.Message.prl
   rw [hr.prl, hsv]
   unfold octetsOf

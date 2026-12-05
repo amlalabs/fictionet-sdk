@@ -31,26 +31,21 @@ variable {M B O D J : Type}
 of at least `JOINED_BYTES` octets. -/
 theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.length) :
     ∃ x, server.request.Request.read payload arena = ok x := by
-  unfold server.request.Request.read
   obtain ⟨dr, hdr, -⟩ := DhcpDecode.decode_spec payload
-  rw [hdr, bind_ok]
   cases dr with
-  | Err e => exact ⟨_, rfl⟩
+  | Err e => exact ⟨_, DhcpServerReq.read_refused payload arena hdr⟩
   | Ok m =>
   obtain ⟨rd0, okq, -, ⟨hdir, -⟩⟩ := DhcpRfc.direction_rfc payload m hdr
-  simp only [hdir, bind_ok]
   cases okq with
-  | false => exact ⟨_, rfl⟩
+  | false => exact ⟨_, DhcpServerReq.read_wrong_way payload arena hdr hdir⟩
   | true =>
   obtain ⟨rs⟩ := DhcpServerRead.scalars_spec payload m arena hdr hroom
   have hl1 := rs.arena_len
-  simp only [↓reduceIte, rs.result, bind_ok, uncurry]
   obtain ⟨rl⟩ := DhcpServerRead.lists_spec payload m rs.arena' hdr (by omega)
   obtain ⟨rm⟩ := DhcpServerRead.msg_spec payload m hdr
   have hl := rm.len_ge
   obtain ⟨a, ha, -⟩ := DhcpServerRead.chaddr_spec payload (by omega)
-  simp only [rl.result, bind_ok, uncurry, ha]
-  exact ⟨_, rfl⟩
+  exact ⟨_, DhcpServerReq.read_some payload arena hdr hdir rs.result rl.result ha⟩
 
 /-- `receive` returns from every invariant state. -/
 theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)

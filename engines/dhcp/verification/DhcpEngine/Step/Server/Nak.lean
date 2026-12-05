@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Server.Reply.Octets
-import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Reply.Destination
 import DhcpEngine.Effect.Server.Reply.BROADCAST
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)

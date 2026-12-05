@@ -5,7 +5,7 @@ import DhcpEngine.Effect.Server.Select.DraftFind
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.Address
 import DhcpEncodeComplete
-import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Reply.Destination
 import DhcpEngine.Effect.Server.Top.ParamsMax
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Top.ParamBytesMax
@@ -420,42 +420,8 @@ theorem to_hardware_spec (own : U32) (r : server.request.Request) (y : U32)
     ∃ d, server.reply.to_hardware own r y = ok d ∧
       ∃ a, DestIs d own y 68#u16 (.Hardware r.header.hlen a) ∧
         a.val.take r.header.hlen.val = r.chaddr.val.take r.header.hlen.val := by
-  unfold server.reply.to_hardware
-  simp only [lift, bind_ok]
-  have hc : (UScalar.cast .Usize r.header.hlen : Usize).val = r.header.hlen.val := by
-    rw [UScalar.cast_val_eq]
-    have := DhcpEncode.usize_max_ge_2_32
-    apply Nat.mod_eq_of_lt
-    have := r.header.hlen.hBounds
-    simp only [UScalarTy.numBits] at this ⊢
-    have h2 : 2 ^ 8 ≤ 2 ^ System.Platform.numBits := Nat.pow_le_pow_right (by omega) (by
-      rcases System.Platform.numBits_eq with h | h <;> omega)
-    omega
-  obtain ⟨⟨s, back⟩, hs, hsv⟩ := Library.ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 16#usize 0#u8)
-      { «end» := UScalar.cast .Usize r.header.hlen } (by change _ ≤ (16#usize).val; rw [hc]; simp; omega))
-  obtain ⟨hsval, hslen, hback⟩ := hsv
-  dsimp only at hsval hslen
-  rw [hs, DhcpServerDraft.bind_ok₂]
-  simp only [Array.index_SliceIndexRangeToUsizeSlice]
-  obtain ⟨s1, hs1, hs1v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-      { «end» := UScalar.cast .Usize r.header.hlen } r.chaddr.to_slice
-      (by change _ ≤ r.chaddr.to_slice.val.length; rw [hc]; simp; omega))
-  rw [hs1, bind_ok]
-  have hs1val : s1.val = r.chaddr.val.take r.header.hlen.val := by
-    rw [hs1v.1]; dsimp only; rw [hc]; simp [List.slice, Array.to_slice]
-  have hcopy : core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1 = ok s1 :=
-    DhcpEncode.copy_from_slice_ok s s1 (by
-      rw [hsval, hs1val, hc]; simp [List.slice])
-  rw [hcopy, bind_ok]
-  refine ⟨_, rfl, ?_⟩
-  refine ⟨back s1, { source := rfl, destination := rfl, port := rfl, link := rfl }, ?_⟩
-  have hb := hback s1
-  have hl1 : s1.val.length = r.header.hlen.val := by rw [hs1val]; simp; omega
-  rw [hb, DhcpEncode.setSlice_eq_append _ _ _ (by rw [hl1]; simp; omega), List.take_zero,
-    List.nil_append, List.take_append_of_le_length (by rw [hl1]), hs1val, List.take_take,
-    Nat.min_self]
+  obtain ⟨a, ha, hav⟩ := to_hardware_eq own r y hl
+  exact ⟨_, ha, a, { source := rfl, destination := rfl, port := rfl, link := rfl }, hav⟩
 
 /-- `reply::destination` of a DHCPOFFER or DHCPACK meets `ReplyDestOk`. -/
 theorem destination_spec (c : server.config.Config) (r : server.request.Request)
@@ -491,75 +457,74 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
   have hbl : (destOf bd).linkBroadcast = true := by simp only [destOf, hbi.link]
   have hbp : (destOf bd).dstPort = Dhcp.clientPort := by
     simp only [destOf, hbi.port]; rfl
-  unfold server.reply.destination
-  rcases hans with rfl | rfl <;>
-  · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-    by_cases h1 : r.header.giaddr != 0#u32
-    · simp only [h1, ↓reduceIte]
-      refine ⟨_, rfl, rfl, hdest _ ?_⟩
-      have : m.giaddr ≠ 0 := hg.2 (by simpa using h1)
-      simp only [this, ne_eq, not_false_eq_true, ↓reduceIte]
-      refine ⟨by simp [destOf, hreq.giaddr], rfl, rfl⟩
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      have hg0 : ¬ (m.giaddr ≠ 0) := fun h => h1 (by simpa using hg.1 h)
-      by_cases h2 : r.header.ciaddr != 0#u32
-      · simp only [h2, ↓reduceIte, server.reply.to_client]
-        refine ⟨_, rfl, rfl, hdest _ ?_⟩
-        have : m.ciaddr ≠ 0 := hci.2 (by simpa using h2)
-        simp only [hg0, this, ne_eq, not_false_eq_true, ↓reduceIte]
-        refine ⟨by simp [destOf, hreq.ciaddr], rfl, rfl⟩
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]
-        have hc0 : ¬ (m.ciaddr ≠ 0) := fun h => h2 (by simpa using hci.1 h)
-        simp only [server.request.Request.broadcast, bind_ok]
-        by_cases h3 : r.header.flags >= 32768#u16
-        · simp only [h3, decide_true, ↓reduceIte, hb0]
-          refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
-          have : m.broadcast = true := by
-            rw [hreq.broadcast]; simpa using (UScalar.le_equiv _ _).1 h3
-          simp only [hg0, hc0, this, ↓reduceIte]
-          exact ⟨hbc, hbl, hbp⟩
-        · simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
-          have hbr : ¬ (m.broadcast = true) := by
-            rw [hreq.broadcast]
-            simpa using fun h => h3 ((UScalar.le_equiv _ _).2 h)
-          by_cases h6 : r.header.hlen != 6#u8
-          · -- 'hlen' other than 6: no hardware address to unicast to
-            simp only [h6, ↓reduceIte, hb0]
-            refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
-            simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
-            right
-            have hne : r.header.hlen.val ≠ 6 := fun h => by
-              have : r.header.hlen = 6#u8 := UScalar.eq_of_val_eq h
-              simp [this] at h6
-            have hwl : m.hwAddr.length = r.header.hlen.val := by
-              have hl := r.chaddr.property
-              have hle := hreq.hlenLe
-              simp [Dhcp.Message.hwAddr, hreq.chaddr, hreq.hlen, octs, oct]
-              omega
-            refine ⟨?_, by rw [hbc]; decide, hbl, hbp⟩
-            simp only [specCfg]
-            cases c.unicast <;> simp [hwl, hne]
-          simp only [h6, Bool.false_eq_true, ↓reduceIte]
-          cases hu : c.unicast with
-          | Possible =>
-            obtain ⟨hwd, ha, hhw⟩ := to_hardware_spec own r y hreq.hlenLe
-            obtain ⟨a, hdi, hav⟩ := hhw
-            simp only [ha]
-            refine ⟨_, rfl, hdi.source, hdest _ ?_⟩
-            simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
-            left
-            refine ⟨by simp [destOf, hdi.destination, hy], by simp [destOf, hdi.link], ?_,
-              by simp only [destOf, hdi.port]; rfl⟩
-            simp only [destOf, hdi.link, Dhcp.Message.hwAddr, hreq.chaddr, hreq.hlen, octs,
-              Option.some.injEq]
-            rw [← List.map_take, hav]
-            rfl
-          | Impossible =>
-            simp only [hb0]
-            refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
-            simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
-            right
-            refine ⟨by simp [specCfg, hu], by rw [hbc]; decide, hbl, hbp⟩
+  have hni : answer ≠ .Inform := by rcases hans with rfl | rfl <;> simp
+  by_cases h1 : r.header.giaddr = 0#u32
+  swap
+  · rw [destination_relay c r answer y own hni h1]
+    refine ⟨_, rfl, rfl, hdest _ ?_⟩
+    have : m.giaddr ≠ 0 := hg.2 h1
+    simp only [this, ne_eq, not_false_eq_true, ↓reduceIte]
+    refine ⟨by simp [destOf, hreq.giaddr], rfl, rfl⟩
+  have hg0 : ¬ (m.giaddr ≠ 0) := fun h => hg.1 h h1
+  by_cases h2 : r.header.ciaddr = 0#u32
+  swap
+  · rw [destination_ciaddr c r answer y own hans h1 h2, to_client_eq]
+    refine ⟨_, rfl, rfl, hdest _ ?_⟩
+    have : m.ciaddr ≠ 0 := hci.2 h2
+    simp only [hg0, this, ne_eq, not_false_eq_true, ↓reduceIte]
+    refine ⟨by simp [destOf, hreq.ciaddr], rfl, rfl⟩
+  have hc0 : ¬ (m.ciaddr ≠ 0) := fun h => hci.1 h h2
+  by_cases h3 : r.header.flags >= 32768#u16
+  · rw [destination_flag c r answer y own hans h1 h2
+      (by rw [DhcpServerReply.broadcast_eq]; simp [h3]), hb0]
+    refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
+    have : m.broadcast = true := by
+      rw [hreq.broadcast]; simpa using (UScalar.le_equiv _ _).1 h3
+    simp only [hg0, hc0, this, ↓reduceIte]
+    exact ⟨hbc, hbl, hbp⟩
+  have hb : server.request.Request.broadcast r = ok false := by
+    rw [DhcpServerReply.broadcast_eq]; simp [h3]
+  have hbr : ¬ (m.broadcast = true) := by
+    rw [hreq.broadcast]
+    simpa using fun h => h3 ((UScalar.le_equiv _ _).2 h)
+  by_cases h6 : r.header.hlen = 6#u8
+  swap
+  · -- 'hlen' other than 6: no hardware address to unicast to
+    rw [destination_hlen c r answer y own hans h1 h2 hb h6, hb0]
+    refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
+    simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
+    right
+    have hne : r.header.hlen.val ≠ 6 := fun h => by
+      have : r.header.hlen = 6#u8 := UScalar.eq_of_val_eq h
+      exact h6 this
+    have hwl : m.hwAddr.length = r.header.hlen.val := by
+      have hl := r.chaddr.property
+      have hle := hreq.hlenLe
+      simp [Dhcp.Message.hwAddr, hreq.chaddr, hreq.hlen, octs, oct]
+      omega
+    refine ⟨?_, by rw [hbc]; decide, hbl, hbp⟩
+    simp only [specCfg]
+    cases c.unicast <;> simp [hwl, hne]
+  cases hu : c.unicast with
+  | Possible =>
+    obtain ⟨hwd, ha, hhw⟩ := to_hardware_spec own r y hreq.hlenLe
+    obtain ⟨a, hdi, hav⟩ := hhw
+    rw [destination_unicast c r answer y own hans h1 h2 hb h6 hu, ha]
+    refine ⟨_, rfl, hdi.source, hdest _ ?_⟩
+    simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
+    left
+    refine ⟨by simp [destOf, hdi.destination, hy], by simp [destOf, hdi.link], ?_,
+      by simp only [destOf, hdi.port]; rfl⟩
+    simp only [destOf, hdi.link, Dhcp.Message.hwAddr, hreq.chaddr, hreq.hlen, octs,
+      Option.some.injEq]
+    rw [← List.map_take, hav]
+    rfl
+  | Impossible =>
+    rw [destination_no_unicast c r answer y own hans h1 h2 hb h6 hu, hb0]
+    refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
+    simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
+    right
+    refine ⟨by simp [specCfg, hu], by rw [hbc]; decide, hbl, hbp⟩
 
 end DhcpServerGrantDest
 

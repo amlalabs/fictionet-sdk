@@ -205,14 +205,40 @@ theorem encode_total (c : server.config.Config) (r : server.request.Request) (j 
 theorem destination_total (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y own : U32) (hl : r.header.hlen.val ≤ 16) :
     ∃ dst, server.reply.destination c r answer y own = ok dst := by
-  unfold server.reply.destination server.reply.to_client server.reply.broadcast
-    server.request.Request.broadcast
-  obtain ⟨d, ha, -⟩ := DhcpServerGrantDest.to_hardware_spec own r y hl
-  cases answer <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true] <;>
-    (try split_ifs) <;>
-    first
-    | exact ⟨_, rfl⟩
-    | (split <;> first | exact ⟨_, ha⟩ | exact ⟨_, rfl⟩)
+  open DhcpServerRoute in
+  have key : ∀ a : server.reply.Answer, (a = .Offer ∨ a = .Ack) →
+      ∃ dst, server.reply.destination c r a y own = ok dst := by
+    intro a hans
+    have hni : a ≠ .Inform := by rcases hans with rfl | rfl <;> simp
+    by_cases h1 : r.header.giaddr = 0#u32
+    swap
+    · exact ⟨_, destination_relay c r a y own hni h1⟩
+    by_cases h2 : r.header.ciaddr = 0#u32
+    swap
+    · exact ⟨_, (destination_ciaddr c r a y own hans h1 h2).trans (to_client_eq _ _)⟩
+    have hbe := DhcpServerReply.broadcast_eq r
+    cases hd : decide (r.header.flags ≥ 32768#u16)
+    · rw [hd] at hbe
+      by_cases h6 : r.header.hlen = 6#u8
+      swap
+      · exact ⟨_, (destination_hlen c r a y own hans h1 h2 hbe h6).trans (broadcast_eq _)⟩
+      cases hu : c.unicast with
+      | Possible =>
+        obtain ⟨d, ha, -⟩ := to_hardware_eq own r y hl
+        exact ⟨_, (destination_unicast c r a y own hans h1 h2 hbe h6 hu).trans ha⟩
+      | Impossible =>
+        exact ⟨_, (destination_no_unicast c r a y own hans h1 h2 hbe h6 hu).trans (broadcast_eq _)⟩
+    · rw [hd] at hbe
+      exact ⟨_, (destination_flag c r a y own hans h1 h2 hbe).trans (broadcast_eq _)⟩
+  cases answer with
+  | Offer => exact key _ (Or.inl rfl)
+  | Ack => exact key _ (Or.inr rfl)
+  | Inform =>
+    exact ⟨_, (DhcpServerRoute.destination_inform c r y own).trans (DhcpServerRoute.to_client_eq _ _)⟩
+  | Nak =>
+    by_cases hg : r.header.giaddr = 0#u32
+    · exact ⟨_, (DhcpServerRoute.destination_nak c r y own hg).trans (DhcpServerRoute.broadcast_eq _)⟩
+    · exact ⟨_, DhcpServerRoute.destination_relay c r .Nak y own (by simp) hg⟩
 
 /-! ## Replies -/
 

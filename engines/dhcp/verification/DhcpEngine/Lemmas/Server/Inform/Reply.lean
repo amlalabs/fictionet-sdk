@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.Inform.Facts
 import DhcpEngine.Lemmas.Server.Reply.Octets
-import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Reply.Destination
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # `parameters_only`: the DHCPACK to a DHCPINFORM (RFC 2131 sections 3.4, 4.3.5)
