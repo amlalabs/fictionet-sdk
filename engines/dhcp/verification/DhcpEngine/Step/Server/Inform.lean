@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.ShouldR
+import DhcpEngine.Effect.Server.Notice.Inform
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Effect.Server.Config.OnPool
@@ -139,50 +140,24 @@ theorem inform_cases (inst : server.Memory M B O D J)
       o = match res with
         | none => .Silent
         | some (len, dest) => .Reply len dest) := by
-  unfold server.notice.Server.inform at h
-  by_cases hz : r.header.ciaddr = 0#u32
-  · left
-    simp only [hz, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    exact ⟨hz, h.1.symm⟩
-  right
-  simp only [hz, ↓reduceIte] at h
-  obtain ⟨po, hpo, hspec⟩ := pool_of_spec s.config.pools r.header.ciaddr
-  rw [hpo, bind_ok] at h
-  cases po with
-  | none =>
-    left
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact ⟨hz, hspec, h.1.symm⟩
-  | some p =>
-    right
-    obtain ⟨hp, hpa⟩ := hspec
-    simp only at h
-    by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
-    · left
-      simp only [hlong, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-      exact ⟨hz, hlong, h.1.symm⟩
-    right
-    simp only [hlong, ↓reduceIte] at h
-    have hle : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
-      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+  cases (DhcpServerInform.inform_effect inst s r out o out').1 h with
+  | unaddressed hz => exact Or.inl ⟨hz, rfl⟩
+  | no_pool hz hp =>
+    obtain ⟨po, hpo, hspec⟩ := pool_of_spec s.config.pools r.header.ciaddr
+    obtain rfl : po = none := DhcpServerEffect.ok_inj (hpo.symm.trans hp)
+    exact Or.inr (Or.inl ⟨hz, hspec, rfl⟩)
+  | long hz p hp hlong => exact Or.inr (Or.inr (Or.inl ⟨hz, hlong, rfl⟩))
+  | answered hz p hp hle j hj k hk res out1 hq =>
+    obtain ⟨po, hpo, hspec⟩ := pool_of_spec s.config.pools r.header.ciaddr
+    obtain rfl : po = some p := DhcpServerEffect.ok_inj (hpo.symm.trans hp)
+    obtain ⟨hpl, hpa⟩ := hspec
+    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hle
       omega
-    obtain ⟨j, hj, h⟩ := DhcpEncode.bind_eq_ok h
-    obtain ⟨k, hk, h⟩ := DhcpEncode.bind_eq_ok h
-    obtain ⟨v, hq, h⟩ := DhcpEncode.bind_eq_ok h
-    obtain ⟨res, out1⟩ := v
-    refine ⟨hz, hle, p, ⟨j, k, res, ⟨hp, hpa, hj, ⟨hk, ?_⟩⟩⟩⟩
+    refine Or.inr (Or.inr (Or.inr ⟨hz, hid, p, j, k, res, hpl, hpa, hj, hk, hq, ?_⟩))
     cases res with
-    | none =>
-      change ok (server.Outcome.Silent, out1) = ok (o, out') at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨hq, rfl⟩
-    | some ld =>
-      obtain ⟨len, dest⟩ := ld
-      change ok (server.Outcome.Reply len dest, out1) = ok (o, out') at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨hq, rfl⟩
+    | none => rfl
+    | some ld => obtain ⟨len, dest⟩ := ld; rfl
 
 /-! ## No reply meets every rule -/
 

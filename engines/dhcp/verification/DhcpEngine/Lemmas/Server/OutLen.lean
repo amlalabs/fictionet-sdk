@@ -111,76 +111,22 @@ without. -/
 theorem encode_len (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
     (hd : DraftOk d) (hout : 548 ≤ out.val.length)
-    (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
+    (_hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) (o : Option Usize) (d' : server.select.Draft) (out' : Slice U8)
     (h : server.reply.encode c r j answer fx d out = ok (o, d', out')) :
     out'.val.length = out.val.length := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
-  have hcnt := hd.count
-  have hroom := hd.room
-  have hel := entries_length d
+  obtain ⟨ps, s1, e', v', w, w2, enc, -, -, -, -, -, hv't, hwt, henc, -, -, hset⟩ :=
+    (encode_effect c r j answer fx d out hd hout _ _ _).1 h
   have hvl := values_length d
-  unfold server.reply.encode at h
-  obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
-  rw [hps, bind_ok] at h
-  obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
-      (by change d.count.val ≤ (160#usize).val; simp; omega))
-  obtain ⟨-, -, hback⟩ := hs1v
-  rw [hs1, bind_ok₂] at h
-  obtain ⟨s2, hs2, -⟩ := DhcpEncodeTotal.order_reply_options_total ps s1
-  rw [hs2, bind_ok] at h
-  have hbackv : (back s2).val = d.entries.val.setSlice! 0 s2.val := hback s2
-  simp only [Array.index_SliceIndexRangeToUsizeSlice] at h
-  obtain ⟨e', he', -⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.count }
-      (back s2).to_slice (by
-        change d.count.val ≤ (back s2).to_slice.val.length
-        simp [Array.to_slice, hbackv]; omega))
-  rw [he', bind_ok] at h
-  obtain ⟨v', hv', hv'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.used }
-      d.values.to_slice (by change d.used.val ≤ d.values.to_slice.val.length; simp; omega))
-  rw [hv', bind_ok] at h
-  have hv'l : v'.val.length ≤ 548 := by
-    rw [hv'v.1]; simp [Array.to_slice, List.slice]
-  simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] at h
-  obtain ⟨⟨w, back1⟩, hw, hwv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-      { «end» := server.budget.REPLY_BYTES_MAX } out
-      (by change server.budget.REPLY_BYTES_MAX.val ≤ out.val.length; omega))
-  obtain ⟨hwval, -, hback1⟩ := hwv
-  rw [hw, bind_ok₂] at h
-  have hwl : w.val.length = 548 := by
-    rw [hwval]; simp [List.slice, hR]; omega
-  have key : ∀ w2 : Slice U8, w2.val.length = 548 → out'.val = (back1 w2).val →
-      out'.val.length = out.val.length := by
-    intro w2 h548 hout'
-    have hset : out'.val = out.val.setSlice! 0 w2.val := by rw [hout']; exact hback1 w2
-    have happ : out'.val = w2.val ++ out.val.drop 548 := by
-      rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
-      simp [h548]
-    rw [happ, List.length_append, h548, List.length_drop]
-    omega
-  cases answer <;>
-  · simp only [snameOf, fileOf, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h
-    obtain ⟨⟨w1, e1⟩, hin, h⟩ := DhcpEncode.bind_eq_ok h
-    obtain ⟨⟨e2, w2⟩, henc, hin⟩ := DhcpEncode.bind_eq_ok hin
-    change ok (w2, e2) = ok (w1, e1) at hin
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hin
-    obtain ⟨rfl, rfl⟩ := hin
-    have hl2 := encode_message_len _ _ _ e' v' w hov (by omega) (by omega) e2 w2 henc
-    cases e2 with
-    | Ok n' =>
-      change ok (some n', _, back1 w2) = ok (o, d', out') at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, -, hout'⟩ := h
-      exact key w2 (by rw [hl2, hwl]) (by rw [hout'])
-    | Err _ =>
-      change ok (none, _, back1 w2) = ok (o, d', out') at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, -, hout'⟩ := h
-      exact key w2 (by rw [hl2, hwl]) (by rw [hout'])
+  have hv'l : v'.val.length ≤ 548 := by rw [hv't, List.length_take]; omega
+  have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
+  have hl2 := encode_message_len _ _ _ e' v' w hov (by omega) (by omega) enc w2 henc
+  have h548 : w2.val.length = 548 := by rw [hl2, hwl]
+  have happ : out'.val = w2.val ++ out.val.drop 548 := by
+    rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
+    simp [h548]
+  rw [happ, List.length_append, h548, List.length_drop]
+  omega
 
 /-- `grant` keeps the length of the reply buffer, with a reply or without. -/
 theorem grant_len {ctx m out}

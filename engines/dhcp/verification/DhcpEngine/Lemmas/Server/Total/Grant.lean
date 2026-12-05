@@ -149,56 +149,17 @@ theorem encode_total (c : server.config.Config) (r : server.request.Request) (j 
     (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) :
     ∃ x, server.reply.encode c r j answer fx d out = ok x := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
-  have hcnt := hd.count
-  have hroom := hd.room
-  have hel := entries_length d
-  have hvl := values_length d
-  unfold server.reply.encode
   obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
-  rw [hps, bind_ok]
-  obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
-      (by change d.count.val ≤ (160#usize).val; simp; omega))
-  obtain ⟨-, -, hback⟩ := hs1v
-  rw [hs1, bind_ok₂]
+  obtain ⟨s1, v', w, hs1t, hv't, hwt⟩ := run_slices d out hd hout
   obtain ⟨s2, hs2, -⟩ := DhcpEncodeTotal.order_reply_options_total ps s1
-  rw [hs2, bind_ok]
-  have hbackv : (back s2).val = d.entries.val.setSlice! 0 s2.val := hback s2
-  simp only [Array.index_SliceIndexRangeToUsizeSlice]
-  obtain ⟨e', he', -⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.count }
-      (back s2).to_slice (by
-        change d.count.val ≤ (back s2).to_slice.val.length
-        simp [Array.to_slice, hbackv]; omega))
-  rw [he', bind_ok]
-  obtain ⟨v', hv', hv'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.used }
-      d.values.to_slice (by change d.used.val ≤ d.values.to_slice.val.length; simp; omega))
-  rw [hv', bind_ok]
-  have hv'l : v'.val.length ≤ 548 := by
-    rw [hv'v.1]; simp [Array.to_slice, List.slice]
-  simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst]
-  obtain ⟨⟨w, back1⟩, hw, hwv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-      { «end» := server.budget.REPLY_BYTES_MAX } out
-      (by change server.budget.REPLY_BYTES_MAX.val ≤ out.val.length; omega))
-  obtain ⟨hwval, -, -⟩ := hwv
-  rw [hw, bind_ok₂]
-  have hwl : w.val.length = 548 := by
-    rw [hwval]; simp [List.slice, hR]; omega
-  cases answer <;>
-  · simp only [lift, bind_ok, ↓reduceIte, Bool.false_eq_true]
-    first
-    | (obtain ⟨⟨res, w2⟩, henc⟩ := DhcpEncodeTotal.encode_message_total fx
-          (Array.to_slice (Std.Array.empty U8)) (Array.to_slice (Std.Array.empty U8)) e' v' w hov
-          (by omega) (by omega)
-       rw [henc, bind_ok₂, bind_ok₂]
-       cases res <;> exact ⟨_, rfl⟩)
-    | (obtain ⟨⟨res, w2⟩, henc⟩ := DhcpEncodeTotal.encode_message_total fx c.server_name
-          c.boot_file e' v' w hov (by omega) (by omega)
-       rw [henc, bind_ok₂, bind_ok₂]
-       cases res <;> exact ⟨_, rfl⟩)
+  have hvl := values_length d
+  have hv'l : v'.val.length ≤ 548 := by rw [hv't, List.length_take]; omega
+  have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
+  obtain ⟨⟨res, w2⟩, henc⟩ := DhcpEncodeTotal.encode_message_total fx (snameOf c answer)
+    (fileOf c answer) s2 v' w hov (by omega) (by omega)
+  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hd hout ps s1 s2 v' w w2 res
+    hps hs1t hs2 hv't hwt henc
+  exact ⟨_, he⟩
 
 /-! ## `destination` -/
 

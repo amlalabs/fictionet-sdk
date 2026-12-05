@@ -7,6 +7,7 @@ import DhcpEngine.Effect.Server.Reply.Ciaddr
 import DhcpEngine.Effect.Server.Reply.Siaddr
 import DhcpEngine.Effect.Server.Reply.Fixed
 import DhcpEngine.Effect.Server.Request.Broadcast
+import DhcpEngine.Effect.Server.Reply.Encode
 
 /-! # A reply's encoding (`engines/dhcp/src/server/reply.rs`)
 
@@ -24,7 +25,7 @@ size limit is the 576 octets of a request with no option 57.
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft
+open DhcpServerView DhcpServerDraft DhcpServerEffect
 
 namespace DhcpServerEncode
 
@@ -44,16 +45,6 @@ describe (`DhcpEncode.targetMessage` with the options read as pairs). -/
 def replyMsg (fx : dhcp.Fixed) (sname file : Slice U8) (l : List (U8 × List U8)) :
     Dhcp.Message :=
   { DhcpEncode.targetMessage fx sname file noEntries noOctets with opts := optsOf l }
-
-/-- 'sname' of a reply: empty in a DHCPNAK (RFC 2131 Table 3). -/
-def snameOf (c : server.config.Config) : server.reply.Answer → Slice U8
-  | .Nak => Array.to_slice (Aeneas.Std.Array.empty U8)
-  | _ => c.server_name
-
-/-- 'file' of a reply: empty in a DHCPNAK (RFC 2131 Table 3). -/
-def fileOf (c : server.config.Config) : server.reply.Answer → Slice U8
-  | .Nak => Array.to_slice (Aeneas.Std.Array.empty U8)
-  | _ => c.boot_file
 
 /-- The parameter request list as the spec reads it (`Message.prl`). -/
 def prlOf (r : server.request.Request) (j : List U8) : Option Dhcp.Bytes :=
@@ -208,105 +199,36 @@ draft's message, within 548 octets, and meets the byte and order MUSTs. -/
 theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
     (n : Usize) (d' : server.select.Draft) (out' : Slice U8)
-    (hd : DraftOk d) (hnd : ((itemsOf d).map Prod.fst).Nodup)
+    (hd : DraftOk d) (_hnd : ((itemsOf d).map Prod.fst).Nodup)
     (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None)
     (h : server.reply.encode c r j answer fx d out = ok (some n, d', out')) :
     EncodeSpec c r j answer fx d out n out' := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
-  have hcnt := hd.count
-  have hroom := hd.room
-  have hel := entries_length d
-  have hvl := values_length d
-  unfold server.reply.encode at h
-  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl j hprl
-  rw [hps, bind_ok] at h
-  obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
-      (by change d.count.val ≤ (160#usize).val; simp; omega))
-  obtain ⟨hs1val, -, hback⟩ := hs1v
-  rw [hs1, bind_ok₂] at h
-  have hs1t : s1.val = d.entries.val.take d.count.val := by rw [hs1val]; simp [List.slice]
-  have hnd1 : (s1.val.map (·.code)).Nodup := by
-    rw [hs1t]
-    have : (itemsOf d).map Prod.fst = (d.entries.val.take d.count.val).map (·.code) := by
-      simp [itemsOf, List.map_map]; rfl
-    rw [← this]; exact hnd
-  obtain ⟨s2, hs2, hperm, ⟨-, -⟩⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
-  rw [hs2, bind_ok] at h
-  have hs2l : s2.val.length = d.count.val := by
-    rw [hperm.length_eq, hs1t]; simp; omega
-  have hbackv : (back s2).val = d.entries.val.setSlice! 0 s2.val := hback s2
-  simp only [Array.index_SliceIndexRangeToUsizeSlice] at h
-  obtain ⟨e', he', he'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.count }
-      (back s2).to_slice (by
-        change d.count.val ≤ (back s2).to_slice.val.length
-        simp [Array.to_slice, hbackv]; omega))
-  rw [he', bind_ok] at h
-  have he'eq : e' = s2 := by
-    apply (Slice.eq_iff _ _).mpr
-    have hts : (back s2).to_slice.val = (back s2).val := by simp [Array.to_slice]
-    rw [he'v.1, hts, hbackv]
-    simp only [List.slice, List.drop_zero, Nat.sub_zero]
-    rw [DhcpEncode.setSlice_eq_append _ _ _ (by simp; omega)]
-    simp [hs2l]
-  obtain ⟨v', hv', hv'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.used }
-      d.values.to_slice (by change d.used.val ≤ d.values.to_slice.val.length; simp; omega))
-  rw [hv', bind_ok] at h
-  have hv't : v'.val = d.values.val.take d.used.val := by
-    rw [hv'v.1]; simp [Array.to_slice, List.slice]
-  simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] at h
-  obtain ⟨⟨w, back1⟩, hw, hwv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-      { «end» := server.budget.REPLY_BYTES_MAX } out
-      (by change server.budget.REPLY_BYTES_MAX.val ≤ out.val.length; omega))
-  obtain ⟨hwval, -, hback1⟩ := hwv
-  rw [hw, bind_ok₂] at h
-  have hwl : w.val.length = 548 := by
-    rw [hwval]; simp [List.slice, hR]; omega
-  have hord : dhcp.order_reply_options ps s1 = ok e' := by rw [he'eq]; exact hs2
-  have key : ∀ sn fl w2, dhcp.encode_message fx sn fl e' v' w = ok (.Ok n, w2) →
-      out' = back1 w2 →
-      sn = snameOf c answer → fl = fileOf c answer →
-      EncodeSpec c r j answer fx d out n out' := by
-    intro sn fl w2 henc hout' hsn hfl
-    subst hsn hfl
-    obtain ⟨hl2, -⟩ := DhcpEncode.encode_message_sound fx _ _ e' v' w w2 n henc
-    have h548 : w2.val.length = 548 := by rw [hl2, hwl]
-    have hset : out'.val = out.val.setSlice! 0 w2.val := by rw [hout']; exact hback1 w2
-    have happ : out'.val = w2.val ++ out.val.drop 548 := by
-      rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
-      simp [h548]
-    obtain ⟨hf1, hf2, hf3, hf4⟩ := encode_facts r j.val fx _ _ d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n
-      hov henc
-      (by rw [happ, List.take_append_of_le_length (by
-            obtain ⟨-, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx _ _ e' v' w w2 n henc
-            rw [h548]; rw [hwl] at hlim; omega)])
-      (by rw [happ]; simp)
-    exact {
-      len_le_548 := hf1
-      len_le_out := hf2
-      conforms := hf3
-      bytes_order := hf4
-      out_len := by rw [happ, List.length_append, h548, List.length_drop]; omega
-    }
-  cases answer <;>
-  · simp only [lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h ⊢
-    obtain ⟨⟨w1, e1⟩, hin, h⟩ := DhcpEncode.bind_eq_ok h
-    obtain ⟨⟨e2, w2⟩, henc, hin⟩ := DhcpEncode.bind_eq_ok hin
-    change ok (w2, e2) = ok (w1, e1) at hin
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hin
-    obtain ⟨rfl, rfl⟩ := hin
-    cases e2 with
-    | Ok n' =>
-      change ok (some n', _, back1 w2) = ok (some n, d', out') at h
-      simp only [Result.ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
-      obtain ⟨rfl, -, hout'⟩ := h
-      exact key _ _ w2 henc hout'.symm rfl rfl
-    | Err _ =>
-      change ok (none, _, back1 w2) = ok (some n, d', out') at h
-      simp at h
+  obtain ⟨ps, s1, e', v', w, w2, enc, -, hps, hs1t, hord, -, hv't, hwt, henc, hans, -,
+    hset⟩ := (encode_effect c r j answer fx d out hd hout _ _ _).1 h
+  obtain ⟨ps', hps', hpsv⟩ := value_spec r.prl j hprl
+  obtain rfl : ps = ps' := ok_inj (hps.symm.trans hps')
+  have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
+  cases enc with
+  | Err _ => simp [encodedLen] at hans
+  | Ok n' =>
+  simp only [encodedLen, Option.some.injEq] at hans
+  subst hans
+  obtain ⟨hl2, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx _ _ e' v' w w2 n henc
+  have h548 : w2.val.length = 548 := by rw [hl2, hwl]
+  have happ : out'.val = w2.val ++ out.val.drop 548 := by
+    rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
+    simp [h548]
+  obtain ⟨hf1, hf2, hf3, hf4⟩ := encode_facts r j.val fx _ _ d hd ps hpsv s1 e' hs1t hord v' hv't
+    w w2 out' hwl n hov henc
+    (by rw [happ, List.take_append_of_le_length (by rw [h548]; rw [hwl] at hlim; omega)])
+    (by rw [happ]; simp)
+  exact {
+    len_le_548 := hf1
+    len_le_out := hf2
+    conforms := hf3
+    bytes_order := hf4
+    out_len := by rw [happ, List.length_append, h548, List.length_drop]; omega
+  }
 
 end DhcpServerEncode

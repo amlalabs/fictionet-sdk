@@ -221,67 +221,22 @@ theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : S
       DhcpEncode.FixedInputsOk fx (snameOf c answer) (fileOf c answer) w)
     (hok : ItemsOk fx (itemsOf d)) :
     ∃ n d' out', server.reply.encode c r j answer fx d out = ok (some n, d', out') := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
-  have hcnt := hd.count
-  have hroom := hd.room
-  have hel := entries_length d
-  have hvl := values_length d
-  unfold server.reply.encode
-  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl j hprl
-  rw [hps, bind_ok]
-  obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
-      (by change d.count.val ≤ (160#usize).val; simp; omega))
-  obtain ⟨hs1val, -, hback⟩ := hs1v
-  rw [hs1, bind_ok₂]
-  have hs1t : s1.val = d.entries.val.take d.count.val := by rw [hs1val]; simp [List.slice]
+  obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
+  obtain ⟨s1, v', w, hs1t, hv't, hwt⟩ := run_slices d out hd hout
   have hnd1 : (s1.val.map (·.code)).Nodup := by
     rw [hs1t]
     have : (itemsOf d).map Prod.fst = (d.entries.val.take d.count.val).map (·.code) := by
       simp [itemsOf, List.map_map]; rfl
     rw [← this]; exact hnd
-  obtain ⟨s2, hs2, hperm, ⟨-, -⟩⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
-  rw [hs2, bind_ok]
-  have hs2l : s2.val.length = d.count.val := by
-    rw [hperm.length_eq, hs1t]; simp; omega
-  have hbackv : (back s2).val = d.entries.val.setSlice! 0 s2.val := hback s2
-  simp only [Array.index_SliceIndexRangeToUsizeSlice]
-  obtain ⟨e', he', he'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.count }
-      (back s2).to_slice (by
-        change d.count.val ≤ (back s2).to_slice.val.length
-        simp [Array.to_slice, hbackv]; omega))
-  rw [he', bind_ok]
-  have he'eq : e' = s2 := by
-    apply (Slice.eq_iff _ _).mpr
-    have hts : (back s2).to_slice.val = (back s2).val := by simp [Array.to_slice]
-    rw [he'v.1, hts, hbackv]
-    simp only [List.slice, List.drop_zero, Nat.sub_zero]
-    rw [DhcpEncode.setSlice_eq_append _ _ _ (by simp; omega)]
-    simp [hs2l]
-  obtain ⟨v', hv', hv'v⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := d.used }
-      d.values.to_slice (by change d.used.val ≤ d.values.to_slice.val.length; simp; omega))
-  rw [hv', bind_ok]
-  have hv't : v'.val = d.values.val.take d.used.val := by
-    rw [hv'v.1]; simp [Array.to_slice, List.slice]
-  simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst]
-  obtain ⟨⟨w, back1⟩, hw, hwv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-      { «end» := server.budget.REPLY_BYTES_MAX } out
-      (by change server.budget.REPLY_BYTES_MAX.val ≤ out.val.length; omega))
-  obtain ⟨hwval, -, hback1⟩ := hwv
-  rw [hw, bind_ok₂]
-  have hwl : w.val.length = 548 := by
-    rw [hwval]; simp [List.slice, hR]; omega
-  have hp' : e'.val.Perm (d.entries.val.take d.count.val) := by
-    rw [he'eq, ← hs1t]; exact hperm
-  obtain ⟨hval, hcost⟩ := optionsValid_of_items fx hov d hd hnd hok e' hp' v' hv't
-  obtain ⟨n, w2, henc⟩ := encode_message_ok fx (snameOf c answer) (fileOf c answer) e' v' w hwl
+  obtain ⟨s2, hs2, hperm, -⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
+  have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
+  have hp' : s2.val.Perm (d.entries.val.take d.count.val) := by
+    rw [← hs1t]; exact hperm
+  obtain ⟨hval, hcost⟩ := optionsValid_of_items fx hov d hd hnd hok s2 hp' v' hv't
+  obtain ⟨n, w2, henc⟩ := encode_message_ok fx (snameOf c answer) (fileOf c answer) s2 v' w hwl
     (hfix w hwl) hval hcost
-  cases answer <;>
-  · simp only [snameOf, fileOf, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at henc ⊢
-    rw [henc, bind_ok₂, bind_ok₂]
-    exact ⟨n, _, _, rfl⟩
+  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hd hout ps s1 s2 v' w w2 (.Ok n)
+    hps hs1t hs2 hv't hwt henc
+  exact ⟨n, d', out', he⟩
 
 end DhcpServerEncodeOk

@@ -7,6 +7,7 @@ import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Lemmas.Server.Total.Offer
 import DhcpEngine.Lemmas.Server.Total.Available
 import DhcpEngine.Effect.Server.Request.AddressValid
+import DhcpEngine.Effect.Server.Notice.Inform
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 
@@ -161,36 +162,30 @@ theorem inform_total (config : server.config.Config) (s : server.Server M B O D 
   have hroom := hpre.out_len
   have hkf := hpre.key_facts
   have hrf := hpre.reqs_facts
-  unfold server.notice.Server.inform
-  split
-  · exact ⟨_, rfl⟩
-  · obtain ⟨po, hpo, hpov⟩ := pool_of_spec s.config.pools r.header.ciaddr
-    rw [hpo, bind_ok]
-    cases po with
-    | none => exact ⟨_, rfl⟩
-    | some p =>
-      simp only
-      split
-      · exact ⟨_, rfl⟩
-      rename_i hlong
-      have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
-        have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
-        omega
-      have hidle : r.client_id.length.val ≤ 255 :=
-        le_trans hid (hinv.cfg ▸ (DhcpServerSound.sound_settings _ hinv.sound).clientIdMax)
-      obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
-      have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
-      obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv hidle
-      have hreqs := hrf jsl hjv
-      have hp : p.val < s.config.pools.val.length := by
-        obtain ⟨hp, -⟩ := hpov; exact hp
-      have hprem : Prem s.config p k r jsl m out :=
-        { sound := by rw [hinv.cfg]; exact hinv.sound, pool := hp, req := hjv ▸ hreq,
-          key := hkm, keyLen := hkl, requests := hreqs, room := hroom }
-      obtain ⟨⟨o1, out1⟩, hpar⟩ := parameters_only_total hprem
-      rw [hjsl, bind_ok, hk, bind_ok, hpar, DhcpServerDraft.bind_ok₂]
-      cases o1 with
-      | none => exact ⟨_, rfl⟩
-      | some p1 => exact ⟨_, rfl⟩
+  by_cases hz : r.header.ciaddr = 0#u32
+  · exact ⟨_, (DhcpServerInform.inform_effect inst s r out _ _).2 (.unaddressed hz)⟩
+  obtain ⟨po, hpo, hpov⟩ := pool_of_spec s.config.pools r.header.ciaddr
+  cases po with
+  | none => exact ⟨_, (DhcpServerInform.inform_effect inst s r out _ _).2 (.no_pool hz hpo)⟩
+  | some p =>
+    by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
+    · exact ⟨_, (DhcpServerInform.inform_effect inst s r out _ _).2 (.long hz p hpo hlong)⟩
+    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+      omega
+    have hidle : r.client_id.length.val ≤ 255 :=
+      le_trans hid (hinv.cfg ▸ (DhcpServerSound.sound_settings _ hinv.sound).clientIdMax)
+    obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
+    have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+    obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv hidle
+    have hreqs := hrf jsl hjv
+    have hp : p.val < s.config.pools.val.length := by
+      obtain ⟨hp, -⟩ := hpov; exact hp
+    have hprem : Prem s.config p k r jsl m out :=
+      { sound := by rw [hinv.cfg]; exact hinv.sound, pool := hp, req := hjv ▸ hreq,
+        key := hkm, keyLen := hkl, requests := hreqs, room := hroom }
+    obtain ⟨⟨o1, out1⟩, hpar⟩ := parameters_only_total hprem
+    exact ⟨_, (DhcpServerInform.inform_effect inst s r out _ _).2
+      (.answered hz p hpo hlong jsl hjsl k hk o1 out1 hpar)⟩
 
 end DhcpServerTotalNotice
