@@ -756,6 +756,8 @@ fn stop(counter: Option<&Counter>) {
     }
 }
 
+mod support;
+
 macro_rules! program {
     ($name:ident, $net:ident) => {
         mod $name {
@@ -765,6 +767,7 @@ macro_rules! program {
             };
             use fictionet_bench_support::Counter;
 
+            use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketHandle, SocketSet};
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::tcp;
@@ -828,7 +831,7 @@ macro_rules! program {
             }
 
             fn iface(device: &mut Dev, last: u8) -> Interface {
-                let config = Config::new(HardwareAddress::Ip);
+                let config = Config::fixed(HardwareAddress::Ip);
                 let mut iface = Interface::new(config, device, Instant::from_millis(0));
                 iface.update_ip_addrs(|addrs| {
                     addrs

@@ -23,10 +23,10 @@
 //!   ([`Config::isn_key`], RFC 6528), TCP's ephemeral ports
 //!   ([`Config::ports`], RFC 6056), Neighbor Discovery's random times
 //!   ([`Config::nd`], RFC 4861), the `DHCPv4` client ([`Config::dhcp`]) and
-//!   DNS ([`Config::dns`]). [`Config::new`] draws each one separately from
-//!   the operating system's randomness; [`Config::with_sources`] takes them
-//!   from the caller, who draws each from the platform's randomness and
-//!   derives none from another. A source moves into its one user, so what
+//!   DNS ([`Config::dns`]). The stack reads nothing from the machine, its
+//!   randomness included: [`Config::new`] takes every source from the
+//!   caller, who draws each from the platform's randomness and derives none
+//!   from another. A source moves into its one user, so what
 //!   one user sends on the wire (DHCP transaction ids, ephemeral ports)
 //!   tells an observer nothing about another's secret, such as the ISN
 //!   key.
@@ -74,6 +74,9 @@ use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
+/// The entropy sources [`Config::new`] takes, one per consumer of
+/// randomness.
+pub use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
     PollResult, Route, RouteList, RouteTableFull, Routes, SocketHandle, SocketStorage,

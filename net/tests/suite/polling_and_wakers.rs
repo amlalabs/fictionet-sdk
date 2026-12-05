@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{
-    Config, Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
+    Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::{tcp, udp};
@@ -89,12 +89,12 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
     let mac_a = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     let mac_b = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_a)),
+        super::config_of(HardwareAddress::Ethernet(mac_a), 1),
         &mut da,
         Instant::ZERO,
     );
     let mut b = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_b)),
+        super::config_of(HardwareAddress::Ethernet(mac_b), 2),
         &mut db,
         Instant::ZERO,
     );
@@ -205,13 +205,13 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
     let peer_mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x33]);
 
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(initial_mac)),
+        super::config_of(HardwareAddress::Ethernet(initial_mac), 3),
         &mut da,
         Instant::ZERO,
     );
     a.set_hardware_addr(HardwareAddress::Ethernet(updated_mac));
     let mut b = Interface::new(
-        Config::new(HardwareAddress::Ethernet(peer_mac)),
+        super::config_of(HardwareAddress::Ethernet(peer_mac), 4),
         &mut db,
         Instant::ZERO,
     );
@@ -269,8 +269,16 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
 #[test]
 fn udp_socket_receives_icmp_port_unreachable() {
     let (mut da, mut db) = pair_pipes(Medium::Ip);
-    let mut a = Interface::new(Config::new(HardwareAddress::Ip), &mut da, Instant::ZERO);
-    let mut b = Interface::new(Config::new(HardwareAddress::Ip), &mut db, Instant::ZERO);
+    let mut a = Interface::new(
+        super::config_of(HardwareAddress::Ip, 5),
+        &mut da,
+        Instant::ZERO,
+    );
+    let mut b = Interface::new(
+        super::config_of(HardwareAddress::Ip, 6),
+        &mut db,
+        Instant::ZERO,
+    );
     a.update_ip_addrs(|addrs| {
         addrs
             .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
@@ -336,8 +344,16 @@ fn async_wakers_wake_on_user_timeout_close_and_udp_icmp() {
     }
 
     let (mut da, mut db) = pair_pipes(Medium::Ip);
-    let mut a = Interface::new(Config::new(HardwareAddress::Ip), &mut da, Instant::ZERO);
-    let mut b = Interface::new(Config::new(HardwareAddress::Ip), &mut db, Instant::ZERO);
+    let mut a = Interface::new(
+        super::config_of(HardwareAddress::Ip, 7),
+        &mut da,
+        Instant::ZERO,
+    );
+    let mut b = Interface::new(
+        super::config_of(HardwareAddress::Ip, 8),
+        &mut db,
+        Instant::ZERO,
+    );
     a.update_ip_addrs(|addrs| {
         addrs
             .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))

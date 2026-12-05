@@ -18,7 +18,7 @@ use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, RecordRow, Server,
     ZoneRow, layout,
 };
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MAX, Polled};
 use fictionet_net::socket::{tcp, udp};
@@ -184,7 +184,7 @@ struct World {
 
 fn iface(device: &mut Pipe, last: u8) -> Interface {
     let mut iface = Interface::new(
-        Config::new(HardwareAddress::Ip),
+        super::config_of(HardwareAddress::Ip, 1),
         device,
         Instant::from_millis(0),
     );

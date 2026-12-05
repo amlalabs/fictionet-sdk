@@ -1,6 +1,6 @@
 //! TCP endpoint validation against configured interface address ranges.
 
-use fictionet_net::iface::{Config, Interface};
+use fictionet_net::iface::Interface;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -13,7 +13,7 @@ fn active_open(
 ) -> Result<(), tcp::ConnectError> {
     let mut device = Loopback::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::new(HardwareAddress::Ip),
+        super::config_of(HardwareAddress::Ip, 1),
         &mut device,
         Instant::from_millis(0),
     );

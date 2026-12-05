@@ -17,7 +17,7 @@ use fictionet_engine_http1::{
     RequestContext, ResponseContext, StreamCommand, StreamEvent, Version,
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::byte_stream::{MakeBuffer, SocketStream};
 use fictionet_net::socket::tcp;
@@ -76,7 +76,11 @@ impl Device for Pipe {
 
 fn make_iface(device: &mut Pipe, last: u8) -> Interface {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut iface = Interface::new(Config::new(hardware), device, Instant::from_millis(0));
+    let mut iface = Interface::new(
+        super::config_of(hardware, u64::from(last)),
+        device,
+        Instant::from_millis(0),
+    );
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
             .unwrap()

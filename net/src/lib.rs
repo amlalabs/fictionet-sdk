@@ -14,7 +14,7 @@
 //! Two interfaces connected in memory, with a TCP server on one and a
 //! client on the other. You own every buffer, the clock and the random
 //! values: `poll` takes the current time, and
-//! [`iface::Config::with_sources`] takes five secret random values, one
+//! [`iface::Config::new`] takes five secret random values, one
 //! for each use. Read each from your system's secure random source; the
 //! fixed values here only keep the example short.
 //!
@@ -23,8 +23,9 @@
 //! use std::collections::VecDeque;
 //! use std::rc::Rc;
 //!
-//! use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
-//! use fictionet_net::iface::{Config, Interface, SocketSet};
+//! use fictionet_net::iface::{
+//!     Config, DhcpSource, DnsSource, Interface, IsnKey, NdSource, PortSource, SocketSet,
+//! };
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 //! use fictionet_net::socket::tcp;
 //! use fictionet_net::time::Instant;
@@ -65,7 +66,7 @@
 //!
 //! fn interface(device: &mut Link, host: u8) -> Interface {
 //!     let secret = |use_: u8| [host ^ use_; 32]; // Use real randomness.
-//!     let config = Config::with_sources(
+//!     let config = Config::new(
 //!         HardwareAddress::Ip,
 //!         IsnKey::new(secret(1)),
 //!         PortSource::new(secret(2)),

@@ -1,5 +1,8 @@
 //! Diagnostic: instructions per phase of one call.
 #![allow(warnings, clippy::all, clippy::pedantic, clippy::nursery)]
+
+mod support;
+
 macro_rules! program {
     ($name:ident, $net:ident) => {
         mod $name {
@@ -7,6 +10,7 @@ macro_rules! program {
             use std::collections::VecDeque;
             use std::rc::Rc;
 
+            use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketHandle, SocketSet};
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::{tcp, udp};
@@ -107,7 +111,7 @@ macro_rules! program {
                     }
                     _ => HardwareAddress::Ip,
                 };
-                let config = Config::new(hardware);
+                let config = Config::fixed(hardware);
                 let mut iface = Interface::new(config, device, Instant::from_millis(0));
                 iface.update_ip_addrs(|addrs| {
                     addrs

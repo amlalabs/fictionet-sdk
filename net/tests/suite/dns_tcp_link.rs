@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{
     DnsQuery, GetQueryResultError, QueryHandle, Socket as DnsSocket, TCP_SENDS_MIN,
@@ -73,7 +73,7 @@ const SERVER: IpAddress = IpAddress::v4(10, 0, 0, 2);
 
 fn iface(device: &mut Pipe, last: u8) -> Interface {
     let mut iface = Interface::new(
-        Config::new(HardwareAddress::Ip),
+        super::config_of(HardwareAddress::Ip, 1),
         device,
         Instant::from_millis(0),
     );

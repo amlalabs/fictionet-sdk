@@ -30,6 +30,8 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 
+mod support;
+
 fn main() {
     fictionet_bench_support::main();
 }
@@ -41,6 +43,7 @@ macro_rules! program {
             use std::collections::VecDeque;
             use std::rc::Rc;
 
+            use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketHandle, SocketSet};
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::{tcp, udp};
@@ -141,7 +144,7 @@ macro_rules! program {
                     }
                     _ => HardwareAddress::Ip,
                 };
-                let config = Config::new(hardware);
+                let config = Config::fixed(hardware);
                 let mut iface = Interface::new(config, device, Instant::from_millis(0));
                 iface.update_ip_addrs(|addrs| {
                     addrs

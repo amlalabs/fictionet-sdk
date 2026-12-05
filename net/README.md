@@ -30,7 +30,7 @@ generator by itself. You give it each of these:
   frames, as in smoltcp.
 - **Time.** You pass the current time to `poll`. `poll_at` and
   `poll_delay` tell you when to call it next.
-- **Random values.** `Config::with_sources` takes five secret 32-byte
+- **Random values.** `Config::new` takes five secret 32-byte
   values: one each for TCP sequence numbers, TCP port choice, IPv6 neighbor
   discovery, DHCP and DNS. Read each one separately from your system's
   secure random source. Don't reuse them across machines.

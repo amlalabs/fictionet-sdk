@@ -6,6 +6,8 @@
 //! discovery in place of ARP.
 #![allow(warnings, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 macro_rules! program {
     ($name:ident, $net:ident, $v6:expr, $addr:expr) => {
         pub mod $name {
@@ -13,6 +15,7 @@ macro_rules! program {
             use std::collections::VecDeque;
             use std::rc::Rc;
 
+            use super::support::Fixed;
             use $net::iface::{Config, Interface, SocketHandle, SocketSet};
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::{tcp, udp};
@@ -83,7 +86,7 @@ macro_rules! program {
                 };
                 let mk = |d: &mut Pipe, last: u8| {
                     let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-                    let mut i = Interface::new(Config::new(hw), d, Instant::from_millis(0));
+                    let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
                     i.update_ip_addrs(|a| {
                         a.push(IpCidr::new(addr(last), if $v6 { 64 } else { 24 }))
                             .unwrap()

@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, PollResult, SocketSet};
+use fictionet_net::iface::{Interface, PollResult, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
@@ -88,7 +88,7 @@ fn poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac)),
+        super::config_of(HardwareAddress::Ethernet(mac), 1),
         &mut da,
         Instant::ZERO,
     );
@@ -134,7 +134,7 @@ fn arp_reply_unblocks_deferred_syn() {
     let mac_a = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mac_b = EthernetAddress([0x02, 0, 0, 0, 0, 0x0b]);
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_a)),
+        super::config_of(HardwareAddress::Ethernet(mac_a), 2),
         &mut da,
         Instant::ZERO,
     );
@@ -144,7 +144,7 @@ fn arp_reply_unblocks_deferred_syn() {
             .unwrap();
     });
     let mut b = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_b)),
+        super::config_of(HardwareAddress::Ethernet(mac_b), 3),
         &mut db,
         Instant::ZERO,
     );
@@ -201,7 +201,7 @@ fn udp_poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac)),
+        super::config_of(HardwareAddress::Ethernet(mac), 4),
         &mut da,
         Instant::ZERO,
     );
@@ -248,7 +248,7 @@ fn arp_reply_unblocks_deferred_udp() {
     let mac_a = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mac_b = EthernetAddress([0x02, 0, 0, 0, 0, 0x0b]);
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_a)),
+        super::config_of(HardwareAddress::Ethernet(mac_a), 5),
         &mut da,
         Instant::ZERO,
     );
@@ -258,7 +258,7 @@ fn arp_reply_unblocks_deferred_udp() {
             .unwrap();
     });
     let mut b = Interface::new(
-        Config::new(HardwareAddress::Ethernet(mac_b)),
+        super::config_of(HardwareAddress::Ethernet(mac_b), 6),
         &mut db,
         Instant::ZERO,
     );
@@ -356,7 +356,7 @@ fn arp_reply_to_a() -> Vec<u8> {
 
 fn host_a(da: &mut Pipe) -> Interface {
     let mut a = Interface::new(
-        Config::new(HardwareAddress::Ethernet(EthernetAddress(MAC_A))),
+        super::config_of(HardwareAddress::Ethernet(EthernetAddress(MAC_A)), 7),
         da,
         Instant::ZERO,
     );

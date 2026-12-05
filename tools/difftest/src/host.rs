@@ -93,8 +93,8 @@ impl Host {
             tx: Vec::new(),
             mtu: config.mtu,
         };
-        let mut iface_config = Config::new(HardwareAddress::Ethernet(EthernetAddress(config.mac)));
-        seed_sources(&mut iface_config, config.seed);
+        let iface_config =
+            config_of(HardwareAddress::Ethernet(EthernetAddress(config.mac)), config.seed);
         let mut iface = Interface::new(iface_config, &mut device, Instant::from_micros(now_us));
         iface.update_ip_addrs(|addrs| {
             for (ip, prefix) in &config.addresses {

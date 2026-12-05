@@ -72,14 +72,6 @@ impl Instant {
         }
     }
 
-    /// The system clock now, counted from the Unix epoch, as smoltcp's
-    /// `Instant::now` counts it.
-    #[cfg(feature = "std")]
-    #[must_use]
-    pub fn now() -> Self {
-        Self::from(std::time::SystemTime::now())
-    }
-
     /// The fractional milliseconds part.
     #[inline]
     #[must_use]

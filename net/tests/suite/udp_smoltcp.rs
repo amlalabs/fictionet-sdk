@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::udp::{
     BindError, PacketBuffer, PacketMetadata, RecvError, SendError, Socket, UdpMetadata,
@@ -112,7 +112,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut iface = Interface::new(
-            Config::new(HardwareAddress::Ip),
+            super::config_of(HardwareAddress::Ip, 1),
             &mut wire,
             Instant::from_millis(0),
         );

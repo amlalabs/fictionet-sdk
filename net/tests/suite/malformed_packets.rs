@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, SocketSet};
+use fictionet_net::iface::{Interface, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -148,7 +148,7 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         tx: tx.clone(),
     };
     let mut iface = Interface::new(
-        Config::new(HardwareAddress::Ip),
+        super::config_of(HardwareAddress::Ip, 1),
         &mut device,
         Instant::from_millis(0),
     );
@@ -376,7 +376,11 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             Medium::Ip => HardwareAddress::Ip,
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
         };
-        let mut iface = Interface::new(Config::new(hw), &mut device, Instant::from_millis(0));
+        let mut iface = Interface::new(
+            super::config_of(hw, 2),
+            &mut device,
+            Instant::from_millis(0),
+        );
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24)).unwrap();
             a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64))

@@ -92,18 +92,21 @@ pub mod ours {
 
     /// This branch's stack takes one source per consumer of randomness:
     /// each is seeded from `seed` and its place.
-    fn seed_sources(config: &mut Config, seed: u64) {
+    fn config_of(hardware: HardwareAddress, seed: u64) -> Config {
         use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
             bytes
         };
-        config.isn_key = IsnKey::new(of(1));
-        config.ports = PortSource::new(of(2));
-        config.nd = NdSource::new(of(3));
-        config.dhcp = DhcpSource::new(of(4));
-        config.dns = DnsSource::new(of(5));
+        Config::new(
+            hardware,
+            IsnKey::new(of(1)),
+            PortSource::new(of(2)),
+            NdSource::new(of(3)),
+            DhcpSource::new(of(4)),
+            DnsSource::new(of(5)),
+        )
     }
 
     const NAME: &str = "fictionet";
@@ -123,8 +126,10 @@ pub mod smol {
     }
 
     /// smoltcp takes one seed.
-    const fn seed_sources(config: &mut Config, seed: u64) {
+    fn config_of(hardware: HardwareAddress, seed: u64) -> Config {
+        let mut config = Config::new(hardware);
         config.random_seed = seed;
+        config
     }
 
     const NAME: &str = "smoltcp";

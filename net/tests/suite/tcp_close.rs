@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -67,7 +67,11 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut iface = Interface::new(Config::new(hardware), device, Instant::from_millis(0));
+    let mut iface = Interface::new(
+        super::config_of(hardware, u64::from(last)),
+        device,
+        Instant::from_millis(0),
+    );
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
             .unwrap()

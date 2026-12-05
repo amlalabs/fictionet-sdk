@@ -45,7 +45,7 @@ pub fn config_of(
         bytes[..8].copy_from_slice(&seed.to_le_bytes());
         bytes
     };
-    fictionet_net::iface::Config::with_sources(
+    fictionet_net::iface::Config::new(
         hardware,
         IsnKey::new(of(1)),
         PortSource::new(of(2)),

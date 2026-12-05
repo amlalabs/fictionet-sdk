@@ -242,7 +242,7 @@ fn first_syn(cfg: Config) -> (u16, u32) {
 /// Interface settings whose port source is `ports` and whose ISN key is
 /// `isn_key`, every other source fixed.
 fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
-    Config::with_sources(
+    Config::new(
         HardwareAddress::Ethernet(CLIENT_MAC),
         fictionet_core::IsnKey::new(isn_key),
         fictionet_core::PortSource::new(ports),

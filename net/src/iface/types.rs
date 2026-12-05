@@ -52,37 +52,32 @@ pub struct Config {
 }
 
 impl Config {
-    /// Settings with `hardware_addr` and every source drawn separately from
-    /// the operating system's randomness: one call to the operating
-    /// system's random source for each, 32 octets each (`getrandom(2)` on
-    /// Linux; the `getrandom` crate names the call on other systems). No
-    /// source is derived from another, and no two hosts share one by
-    /// default (RFC 6528 section 3; RFC 5452 section 9.2: "Use an
-    /// unpredictable source port", "Use an unpredictable query ID").
-    /// Without `std` there is no such source: use [`Config::with_sources`].
-    ///
-    /// # Panics
-    ///
-    /// Panics if the operating system gives no random octets: no source is
-    /// made without them.
-    #[cfg(feature = "std")]
-    #[must_use]
-    pub fn new(hardware_addr: HardwareAddress) -> Self {
-        Self::with_sources(
-            hardware_addr,
-            IsnKey::new(os_seed()),
-            PortSource::new(os_seed()),
-            NdSource::new(os_seed()),
-            DhcpSource::new(os_seed()),
-            DnsSource::new(os_seed()),
-        )
-    }
-
     /// Settings with `hardware_addr` and the entropy sources given. The
     /// caller draws each one separately from its platform's randomness
     /// (32 secret random octets each); none may be derived from another.
+    /// The stack reads no randomness of its own: the caller gives it all.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fictionet_net::iface::{Config, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    /// use fictionet_net::wire::HardwareAddress;
+    ///
+    /// // Each source is 32 secret octets the caller draws from its
+    /// // platform's randomness, separately for each. Fixed here, so the
+    /// // example repeats.
+    /// let config = Config::new(
+    ///     HardwareAddress::Ip,
+    ///     IsnKey::new([1; 32]),
+    ///     PortSource::new([2; 32]),
+    ///     NdSource::new([3; 32]),
+    ///     DhcpSource::new([4; 32]),
+    ///     DnsSource::new([5; 32]),
+    /// );
+    /// assert_eq!(config.hardware_addr, HardwareAddress::Ip);
+    /// ```
     #[must_use]
-    pub const fn with_sources(
+    pub const fn new(
         hardware_addr: HardwareAddress,
         isn_key: IsnKey,
         ports: PortSource,
@@ -117,7 +112,7 @@ impl Config {
             }
             bytes
         }
-        Self::with_sources(
+        Self::new(
             hardware_addr,
             IsnKey::new(of(seed, 1)),
             PortSource::new(of(seed, 2)),
@@ -126,16 +121,6 @@ impl Config {
             DnsSource::new(of(seed, 5)),
         )
     }
-}
-
-/// 32 octets drawn from the operating system's random source, in a call of
-/// their own.
-#[cfg(feature = "std")]
-#[allow(clippy::expect_used)]
-fn os_seed() -> [u8; 32] {
-    let mut seed = [0; 32];
-    getrandom::fill(&mut seed).expect("the operating system gives random octets");
-    seed
 }
 
 /// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.

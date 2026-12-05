@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Wake, Waker};
 
-use fictionet_net::iface::{Config, Interface, PollResult, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, PollResult, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{
     DnsQuery, GetQueryResultError, QueryFailureReason, Socket as DnsSocket, StartQueryError,
@@ -1345,9 +1345,9 @@ fn run_v4(host: &mut Host, from: i64, to: i64) -> Vec<(i64, Vec<u8>)> {
     out
 }
 
-/// The first query's ID and source port of a host built with
-/// `Config::new`.
-fn first_query_of_a_default_host() -> (u16, u16) {
+/// The first query's ID and source port of a host whose sources are
+/// seeded from `seed`.
+fn first_query_of(seed: u64) -> (u16, u16) {
     let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let mut wire = LoopWire {
@@ -1355,7 +1355,7 @@ fn first_query_of_a_default_host() -> (u16, u16) {
         tx: outbound.clone(),
     };
     let mut iface = Interface::new(
-        Config::new(HardwareAddress::Ip),
+        super::config_of(HardwareAddress::Ip, seed),
         &mut wire,
         Instant::from_millis(0),
     );
@@ -1377,14 +1377,11 @@ fn first_query_of_a_default_host() -> (u16, u16) {
     (u16::from_be_bytes([p[0], p[1]]), port)
 }
 
-/// RFC 5452 section 9.2: hosts built with the default settings do not
-/// share a query ID and source port: each takes its seed from the
-/// operating system.
+/// RFC 5452 section 9.2: the query ID and source port come from the
+/// host's DNS source, so hosts given different sources do not share them.
 #[test]
-fn hosts_with_default_settings_send_different_query_ids_and_ports() {
-    let first = first_query_of_a_default_host();
-    let second = first_query_of_a_default_host();
-    assert_ne!(first, second);
+fn hosts_with_different_sources_send_different_query_ids_and_ports() {
+    assert_ne!(first_query_of(1), first_query_of(2));
 }
 
 /// A query started a minute after the stack's last poll has its whole
