@@ -1,6 +1,8 @@
 import DhcpEngine.Lemmas.Server.Pools
 import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Table.IsClient
+import DhcpEngine.Effect.Server.Table.BindingFor
+import DhcpEngine.Effect.Server.Table.DeclinedRow
 
 /-! # The server's tables as the spec's database
 
@@ -66,71 +68,16 @@ theorem binding_for_spec (rows : Slice server.Binding) (len p : Usize) (key : se
     (hkeys : ∀ b ∈ rows.val.take len.val, b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     ∃ o, server.table.binding_for rows len p key = ok o ∧
       FirstFrom rows.val len.val 0 (fun b => b.pool = p ∧ keyOf b.key = keyOf key) o := by
-  have hloop : ∀ n (i : Usize), len.val - i.val = n → ∃ o,
-      server.table.binding_for_loop rows len p key i = ok o ∧
-      FirstFrom rows.val len.val i.val (fun b => b.pool = p ∧ keyOf b.key = keyOf key) o := by
-    intro n
-    induction n with
-    | zero =>
-      intro i hn
-      refine ⟨none, ?_, FirstFrom.stop (by omega)⟩
-      rw [server.table.binding_for_loop]
-      have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-      simp [hnlt]
-    | succ n ih =>
-      intro i hn
-      have hil : i.val < len.val := by omega
-      have hi : i.val < rows.val.length := by omega
-      have hbk : rows.val[i.val].key.length.val ≤ 255 :=
-        hkeys _ (by rw [List.mem_iff_getElem]; exact ⟨i.val, by simp; omega, by simp⟩)
-      rw [server.table.binding_for_loop]
-      have hlt : i < len := (UScalar.lt_equiv _ _).2 hil
-      simp only [hlt, ↓reduceIte, index_ok rows i hi, bind_ok,
-        is_client_spec _ p key hbk hk]
-      by_cases hP : rows.val[i.val].pool = p ∧ keyOf rows.val[i.val].key = keyOf key
-      · simp only [hP, and_self, decide_true, ↓reduceIte]
-        exact ⟨some i, rfl, FirstFrom.here hil hi hP⟩
-      · simp only [hP, decide_false, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨i2, hi2, hi2v⟩ := usize_succ i (by scalar_tac)
-        rw [hi2, bind_ok]
-        obtain ⟨o, ho, hf⟩ := ih i2 (by omega)
-        refine ⟨o, ho, FirstFrom.next (fun _ => hP) ?_⟩
-        rwa [hi2v] at hf
-  exact hloop _ 0#usize rfl
+  obtain ⟨o, ho, hf⟩ := DhcpServerEffect.binding_for_first rows len p key hlen hkeys hk
+  exact ⟨o, ho, firstFrom_of_firstAt (fun _ => rfl) hlen hf⟩
 
 /-- `declined_row` is the first of the first `len` rows of `address`. -/
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (address : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ o, server.table.declined_row rows len address = ok o ∧
       FirstFrom rows.val len.val 0 (fun d => d.address = address) o := by
-  have hloop : ∀ n (i : Usize), len.val - i.val = n → ∃ o,
-      server.table.declined_row_loop rows len address i = ok o ∧
-      FirstFrom rows.val len.val i.val (fun d => d.address = address) o := by
-    intro n
-    induction n with
-    | zero =>
-      intro i hn
-      refine ⟨none, ?_, FirstFrom.stop (by omega)⟩
-      rw [server.table.declined_row_loop]
-      have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-      simp [hnlt]
-    | succ n ih =>
-      intro i hn
-      have hil : i.val < len.val := by omega
-      have hi : i.val < rows.val.length := by omega
-      rw [server.table.declined_row_loop]
-      have hlt : i < len := (UScalar.lt_equiv _ _).2 hil
-      simp only [hlt, ↓reduceIte, index_ok rows i hi, bind_ok]
-      by_cases hP : rows.val[i.val].address = address
-      · simp only [hP, ↓reduceIte]
-        exact ⟨some i, rfl, FirstFrom.here hil hi hP⟩
-      · simp only [hP, ↓reduceIte]
-        obtain ⟨i2, hi2, hi2v⟩ := usize_succ i (by scalar_tac)
-        rw [hi2, bind_ok]
-        obtain ⟨o, ho, hf⟩ := ih i2 (by omega)
-        refine ⟨o, ho, FirstFrom.next (fun _ => hP) ?_⟩
-        rwa [hi2v] at hf
-  exact hloop _ 0#usize rfl
+  obtain ⟨o, ho, hf⟩ := DhcpServerEffect.declined_row_ok rows len address hlen
+  exact ⟨o, ho, firstFrom_of_firstAt (fun _ => rfl) hlen hf⟩
 
 /-! ## The database from the tables -/
 

@@ -25,6 +25,10 @@ import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Request.JoinedBytes
 import DhcpEngine.Effect.Server.Budget.ControlBytes
+import DhcpEngine.Effect.Server.Table.BindingsSound
+import DhcpEngine.Effect.Server.Table.FirstOfClient
+import DhcpEngine.Effect.Server.Table.SoleHolder
+import DhcpEngine.Effect.Server.Table.DeclinedSound
 
 /-! # Concrete witnesses for the server's acceptance test
 
@@ -406,27 +410,22 @@ theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
   simp +decide only [cfg, pools0_idx, row0, key0, KEY_BYTES_MAX_eq, bind_ok,
     ↓reduceIte, on_pool_eq, pool0, stored_ok]
 
-theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true := by
-  unfold server.table.sole_holder
-  rw [rows0_idx, bind_ok]
-  rw [server.table.sole_holder_loop]
-  simp +decide only [↓reduceIte]
-  obtain ⟨b, hb⟩ : ∃ b, server.table.active row0 1#u64 = ok b := ⟨_, rfl⟩
-  rw [hb, bind_ok]
-  cases b <;> rfl
+theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true :=
+  (DhcpServerEffect.sole_holder_true rows0 0#usize 1#u64 (by simp [rows0_val])).2
+    (fun _ j hj => by simp at hj)
 
 theorem bindings_ok : server.table.bindings_sound cfg rows0 1#usize 1#u64 = ok true := by
-  unfold server.table.bindings_sound
-  simp +decide only [↓reduceIte]
-  rw [server.table.bindings_sound_loop]
-  simp +decide only [rows0_idx, bind_ok, ↓reduceIte]
-  rw [binding_ok]
-  simp +decide only [bind_ok, ↓reduceIte, server.table.first_of_client, server.table.binding_for,
-    rows0_idx]
-  rw [server.table.binding_for_loop]
-  simp +decide only [bind_ok, ↓reduceIte, usize_add 0#usize 1#usize 1#usize rfl, sole_ok]
-  rw [server.table.bindings_sound_loop]
-  simp +decide only [↓reduceIte]
+  refine (DhcpServerEffect.bindings_sound_true cfg rows0 1#usize 1#u64).2
+    ⟨by simp [rows0_val], fun k hk => ?_⟩
+  have hk0 : k = 0#usize := UScalar.eq_of_val_eq (by simp at hk ⊢; omega)
+  subst hk0
+  have hidx : rows0.val[(0#usize).val]'(by simp [rows0_val]) = row0 := by simp [rows0_val]
+  refine ⟨?_, ?_, sole_ok⟩
+  · rw [hidx]
+    exact binding_ok
+  · rw [DhcpServerEffect.first_of_client_true rows0 0#usize (by simp [rows0_val]),
+      DhcpServerEffect.binding_for_effect rows0 0#usize _ _ (by simp)]
+    exact .none fun j hj => by simp at hj
 
 theorem joined0_len : Slice.len joined0 = 196521#usize :=
   UScalar.eq_of_val_eq (by unfold joined0; rw [Slice.len_val, Slice.length, Slice.from_val, List.length_replicate]; rfl)
@@ -459,10 +458,8 @@ theorem outside_ok : server.table.outside_rows decl0 0#usize pools0 = ok 0#usize
   apply UScalar.eq_of_val_eq
   simpa using hrv
 
-theorem declined_ok : server.table.declined_sound decl0 0#usize 1#u64 = ok true := by
-  unfold server.table.declined_sound
-  rw [server.table.declined_sound_loop, decl0_len]
-  simp +decide
+theorem declined_ok : server.table.declined_sound decl0 0#usize 1#u64 = ok true :=
+  (DhcpServerEffect.declined_sound_true decl0 0#usize 1#u64).2 ⟨by simp, fun k hk => by simp at hk⟩
 
 /-- `Server::new` accepts the configuration, the arenas and the restored
 binding at one second. -/

@@ -1,4 +1,5 @@
 import DhcpEngine.Inv.Server
+import DhcpEngine.Effect.Server.Lib
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Config.OwnAddress
 import DhcpEngine.Effect.Server.Config.PoolOf
@@ -132,6 +133,25 @@ theorem FirstFrom.next {α : Type} {l : List α} {n i : Nat} {P : α → Prop} {
     by_cases he : j = i
     · subst he; exact hnp hj
     · exact h5 j hj (by omega) hjp
+
+/-- A first-row search of the first `n` rows, as `FirstFrom`. -/
+theorem firstFrom_of_firstAt {α : Type} {l : List α} {n : Nat} {P : α → Prop} [DecidablePred P]
+    {p : α → Bool} (hp : ∀ x, p x = decide (P x)) {o : Option Usize} (hn : n ≤ l.length)
+    (h : DhcpServerEffect.FirstAt (l.take n) p 0 o) : FirstFrom l n 0 P o := by
+  cases o with
+  | none =>
+    intro j hj _ hjn
+    have := h.take_none hn j hjn (Nat.zero_le _)
+    rw [hp] at this
+    simpa using this
+  | some k =>
+    obtain ⟨hk, -, hit, miss⟩ := h.take_some hn
+    refine ⟨Nat.zero_le _, hk, by omega, ?_, fun j hj _ hjk => ?_⟩
+    · rw [hp] at hit
+      simpa using hit
+    · have := miss j hjk (Nat.zero_le _)
+      rw [hp] at this
+      simpa using this
 
 /-- `find?` after `set`: the new element is found at `j` when `j` is the
 first index whose element meets `p`, else `find?` is as before. -/

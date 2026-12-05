@@ -1,6 +1,8 @@
 import DhcpEngine.Lemmas.Server.PoolsD
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.Active
+import DhcpEngine.Effect.Server.Table.BindingFor
+import DhcpEngine.Effect.Server.Table.DeclinedRow
 
 /-! # The server's tables as the spec's database
 
@@ -149,51 +151,6 @@ theorem scoped_clientB {c : server.config.Config} (hs : server.config.sound c = 
     simp [clientB, this, h.2]
   · exact clientB_scoped
 
-theorem binding_for_loop_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
-    (key : server.Key) (hlen : len.val ≤ rows.val.length)
-    (hrows : ∀ b ∈ rows.val.take len.val, b.key.length.val ≤ 255)
-    (hk : key.length.val ≤ 255) :
-    ∀ n (i : Usize), len.val - i.val = n → i.val ≤ len.val →
-      ∃ r, server.table.binding_for_loop rows len p key i = ok r ∧
-        (r.bind fun j => rows.val[j.val]?) =
-          ((rows.val.take len.val).drop i.val).find? (clientB p key) ∧
-        ∀ j, r = some j → j.val < len.val := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hi
-    refine ⟨none, ?_, ?_, by simp⟩
-    · rw [server.table.binding_for_loop]
-      have : ¬ (i < len) := by show ¬ (i.val < len.val); omega
-      simp only [this, ↓reduceIte]
-    · rw [List.drop_eq_nil_of_le (by simp; omega)]
-      rfl
-  | succ n ih =>
-    intro i hn hi
-    have hlt : i.val < len.val := by omega
-    have hilt : i < len := hlt
-    have hrl : i.val < rows.val.length := by omega
-    have htl : i.val < (rows.val.take len.val).length := by simp; omega
-    obtain ⟨b, hb, hbv⟩ := Library.ok_of_spec (Slice.index_usize_spec rows i hrl)
-    have hdrop : (rows.val.take len.val).drop i.val =
-        rows.val[i.val] :: (rows.val.take len.val).drop (i.val + 1) := by
-      rw [List.drop_eq_getElem_cons htl, List.getElem_take]
-    have hbk : b.key.length.val ≤ 255 := by
-      rw [hbv]
-      exact hrows _ (getElem_mem_take _ _ _ hlt hrl)
-    rw [server.table.binding_for_loop]
-    simp only [hilt, ↓reduceIte, hb, bind_ok, is_client_spec b p key hbk hk]
-    cases hc : clientB p key b with
-    | true =>
-      refine ⟨some i, by simp, ?_, fun j hj => by cases hj; exact hlt⟩
-      rw [hdrop, ← hbv, List.find?_cons_of_pos hc]
-      simp [hbv, hrl]
-    | false =>
-      obtain ⟨i2, hi2, hi2v⟩ := add_one i len hlt
-      obtain ⟨r, hr, hrv, hrl'⟩ := ih i2 (by omega) (by omega)
-      refine ⟨r, by simp [hi2, hr], ?_, hrl'⟩
-      rw [hdrop, ← hbv, List.find?_cons_of_neg (by simp [hc]), hrv, hi2v]
-
 /-- `binding_for` finds the first binding row of `key` on pool row `p`. -/
 theorem binding_for_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
     (key : server.Key) (hlen : len.val ≤ rows.val.length)
@@ -202,56 +159,37 @@ theorem binding_for_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
     ∃ r, server.table.binding_for rows len p key = ok r ∧
       (r.bind fun j => rows.val[j.val]?) = (rows.val.take len.val).find? (clientB p key) ∧
       ∀ j, r = some j → j.val < len.val := by
-  obtain ⟨r, hr, hrv, hrl⟩ := binding_for_loop_spec rows len p key hlen hrows hk _ 0#usize rfl
-    (by simp)
-  exact ⟨r, hr, by simpa using hrv, hrl⟩
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.binding_for_first rows len p key hlen hrows hk
+  have hc : clientB p key = DhcpServerEffect.isClientOf p key := by
+    funext b
+    unfold clientB DhcpServerEffect.isClientOf
+    rw [Bool.decide_and]
+  refine ⟨r, hr, ?_, fun j hj => ?_⟩
+  · rw [hc, ← hf.find]
+    cases r with
+    | none => rfl
+    | some k =>
+      have hkl := hf.lt
+      rw [List.length_take] at hkl
+      simp [List.getElem?_take, show k.val < len.val by omega]
+  · subst hj
+    have hkl := hf.lt
+    rw [List.length_take] at hkl
+    omega
 
 /-! ## The declined rows and other clients' leases -/
-
-theorem declined_row_loop_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
-    (hlen : len.val ≤ rows.val.length) :
-    ∀ n (i : Usize), len.val - i.val = n → i.val ≤ len.val →
-      ∃ r, server.table.declined_row_loop rows len a i = ok r ∧
-        (r = none → ∀ d ∈ (rows.val.take len.val).drop i.val, d.address ≠ a) := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hi
-    refine ⟨none, ?_, fun _ d hd => ?_⟩
-    · rw [server.table.declined_row_loop]
-      have : ¬ (i < len) := by show ¬ (i.val < len.val); omega
-      simp only [this, ↓reduceIte]
-    · rw [List.drop_eq_nil_of_le (by simp; omega)] at hd
-      simp at hd
-  | succ n ih =>
-    intro i hn hi
-    have hlt : i.val < len.val := by omega
-    have hilt : i < len := hlt
-    have hrl : i.val < rows.val.length := by omega
-    have htl : i.val < (rows.val.take len.val).length := by simp; omega
-    obtain ⟨d, hd, hdv⟩ := Library.ok_of_spec (Slice.index_usize_spec rows i hrl)
-    have hdrop : (rows.val.take len.val).drop i.val =
-        rows.val[i.val] :: (rows.val.take len.val).drop (i.val + 1) := by
-      rw [List.drop_eq_getElem_cons htl, List.getElem_take]
-    rw [server.table.declined_row_loop]
-    simp only [hilt, ↓reduceIte, hd, bind_ok]
-    by_cases ha : d.address = a
-    · exact ⟨some i, by simp [ha], by simp⟩
-    · obtain ⟨i2, hi2, hi2v⟩ := add_one i len hlt
-      obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
-      refine ⟨r, by simp [ha, hi2, hr], fun hn d' hd' => ?_⟩
-      rw [hdrop, ← hdv, List.mem_cons] at hd'
-      rcases hd' with rfl | hd'
-      · exact ha
-      · exact hrv hn d' (by rw [hi2v]; exact hd')
 
 /-- `declined_row` finds no row: no declined row holds `a`. -/
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ r, server.table.declined_row rows len a = ok r ∧
       (r = none → ∀ d ∈ rows.val.take len.val, d.address ≠ a) := by
-  obtain ⟨r, hr, hrv⟩ := declined_row_loop_spec rows len a hlen _ 0#usize rfl (by simp)
-  exact ⟨r, hr, by simpa using hrv⟩
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.declined_row_ok rows len a hlen
+  refine ⟨r, hr, fun hn d hd => ?_⟩
+  subst hn
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hd
+  cases hf with
+  | none miss => simpa [DhcpServerEffect.declinedAt] using miss j hj (Nat.zero_le _)
 
 /-- Whether row `b` is a live lease of `a` to a client other than `key` on
 pool row `p`. -/

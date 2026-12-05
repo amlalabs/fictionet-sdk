@@ -1,6 +1,8 @@
 import DhcpEngine.Lemmas.Server.Step
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.Active
+import DhcpEngine.Effect.Server.Table.BindingFor
+import DhcpEngine.Effect.Server.Table.DeclinedRow
 
 /-! # The server's tables as the spec's database
 
@@ -95,6 +97,32 @@ theorem search_loop {α : Type _} (p : α → Bool) (l : List α) (len : Usize)
           · exact hfound.first k y (by omega) hk' hy hpy
   intro i hi
   exact key _ i rfl hi
+
+/-- A first-row search of the first `len` rows, as `Found`. -/
+theorem found_of_firstAt {α : Type} {p : α → Bool} {l : List α} {len : Nat} {r : Option Usize}
+    (hn : len ≤ l.length) (h : DhcpServerEffect.FirstAt (l.take len) p 0 r) :
+    Found p l len 0 r := by
+  constructor
+  · intro j hj
+    subst hj
+    obtain ⟨hk, -, hit, -⟩ := h.take_some hn
+    exact ⟨Nat.zero_le _, hk, _, List.getElem?_eq_getElem (by omega), hit⟩
+  · intro k x _ hk hx hpx
+    rw [List.getElem?_eq_some_iff] at hx
+    obtain ⟨_, rfl⟩ := hx
+    cases r with
+    | none =>
+      have := h.take_none hn k hk (Nat.zero_le _)
+      rw [this] at hpx
+      cases hpx
+    | some j =>
+      refine ⟨j, rfl, ?_⟩
+      obtain ⟨hj, -, -, miss⟩ := h.take_some hn
+      rcases Nat.lt_or_ge k j.val with hlt | hge
+      · have := miss k hlt (Nat.zero_le _)
+        rw [this] at hpx
+        cases hpx
+      · exact hge
 
 /-- A scan for whether any row meets `p`. -/
 theorem any_loop {α : Type _} (p : α → Bool) (l : List α) (len : Usize)
@@ -352,23 +380,12 @@ theorem binding_for_spec (pools : List server.config.Pool) (hd : Distinct pools)
     (hp : pool.val < pools.length) (hk : key.length.val ≤ 255) :
     ∃ r, server.table.binding_for rows len pool key = ok r ∧
       Found (fun b => keyAt pools b == scopedOf pools pool key) rows.val len.val 0 r := by
-  unfold server.table.binding_for
-  apply search_loop (f := server.table.binding_for_loop rows len pool key)
-  · intro i hi
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    cases hx : rows.val[i.val]? with
-    | none =>
-      rw [List.getElem?_eq_none_iff] at hx
-      omega
-    | some x =>
-      refine ⟨x, rfl, ?_⟩
-      have hm := hrows x (mem_take_of _ _ _ _ hi hx)
-      rw [server.table.binding_for_loop, ite_eq_left hlt]
-      simp only [index_of rows i x hx, bind_ok, is_client_spec pools hd x pool key hm.1 hp hm.2 hk]
-  · intro i hi
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    rw [server.table.binding_for_loop, ite_eq_right hnlt]
-  · exact Nat.zero_le _
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.binding_for_first rows len pool key hlen
+    (fun b hb => (hrows b hb).2) hk
+  refine ⟨r, hr, found_of_firstAt hlen (hf.congr fun x hx => ?_)⟩
+  have hm := hrows x hx
+  exact DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq x pool key hm.2 hk).symm.trans
+    (is_client_spec pools hd x pool key hm.1 hp hm.2 hk))
 
 /-! ## Live leases -/
 
@@ -458,25 +475,9 @@ theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ r, server.table.declined_row rows len a = ok r ∧
       Found (fun d => d.address == a) rows.val len.val 0 r := by
-  unfold server.table.declined_row
-  apply search_loop (f := server.table.declined_row_loop rows len a)
-  · intro i hi
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    cases hx : rows.val[i.val]? with
-    | none =>
-      rw [List.getElem?_eq_none_iff] at hx
-      omega
-    | some x =>
-      refine ⟨x, rfl, ?_⟩
-      rw [server.table.declined_row_loop, ite_eq_left hlt]
-      simp only [index_of rows i x hx, bind_ok]
-      by_cases ha : x.address = a
-      · simp [ha]
-      · simp [ha]
-  · intro i hi
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    rw [server.table.declined_row_loop, ite_eq_right hnlt]
-  · exact Nat.zero_le _
+  obtain ⟨r, hr, hf⟩ := DhcpServerEffect.declined_row_ok rows len a hlen
+  refine ⟨r, hr, found_of_firstAt hlen (hf.congr fun d _ => ?_)⟩
+  exact Bool.eq_iff_iff.2 (by simp [DhcpServerEffect.declinedAt])
 
 theorem inactive_row_spec (rows : Slice server.Binding) (len : Usize) (t : U64)
     (hlen : len.val ≤ rows.val.length) :

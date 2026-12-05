@@ -1,5 +1,9 @@
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Effect.Server.Table.IsClient
+import DhcpEngine.Effect.Server.Table.BindingsSound
+import DhcpEngine.Effect.Server.Table.FirstOfClient
+import DhcpEngine.Effect.Server.Table.DeclinedSound
+import DhcpEngine.Effect.Server.Table.DeclinedRow
 import DhcpEngine.Lemmas.Server.Run
 import DhcpEngine.Lemmas.Server.Grant.Dest
 import DhcpEngine.Lemmas.Server.Vendor
@@ -39,39 +43,6 @@ theorem is_client_eq (b : server.Binding) (pool : Usize) (key : server.Key)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     server.table.is_client b pool key = ok (decide (b.pool = pool ∧ keyOf b.key = keyOf key)) :=
   DhcpServerEffect.is_client_eq b pool key hb hk
-
-/-- When `binding_for` finds no row from `i` on, none of them is the client's. -/
-theorem binding_for_loop_none (rows : Slice server.Binding) (len pool : Usize) (key : server.Key)
-    (hlen : len.val ≤ rows.val.length) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      server.table.binding_for_loop rows len pool key i = ok none →
-      ∀ k (hk : k < len.val), i.val ≤ k →
-        server.table.is_client (rows.val[k]'(by omega)) pool key = ok false := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < len.val := by omega
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    rw [server.table.binding_for_loop] at h
-    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    cases b with
-    | true => simp at h
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [hi1, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i1 (by omega) h k hk (by omega)
-      · subst heq
-        exact hb
 
 /-! ## Restored binding rows -/
 
@@ -237,56 +208,6 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
       expiry := hexp.1
       vendor := fun hsev => hven hsev ⟨hcount, hentries⟩ }
 
-/-- What `bindings_sound` passed: every row from `i` on is one the server
-writes, and no row before it is of the same client. -/
-theorem bindings_sound_loop_ok (config : server.config.Config) (rows : Slice server.Binding)
-    (len : Usize) (now : U64) (hlen : len.val ≤ rows.val.length) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      server.table.bindings_sound_loop config.pools config.values config.explicit
-        config.clients config.classes config.subnets config.recognized config.host
-        config.default_lease config.maximum_lease config.lease_requests config.offer_hold_ms
-        config.decline_probation_s config.unicast config.boot_server config.server_name
-        config.boot_file config.client_id_bytes_max config.vendor_items rows len now i = ok true →
-      ∀ k : Usize, (hk : k.val < len.val) → i.val ≤ k.val →
-        server.table.binding_sound config (rows.val[k.val]'(by omega)) now = ok true ∧
-          server.table.first_of_client rows k = ok true := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < len.val := by omega
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    rw [server.table.bindings_sound_loop] at h
-    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      cases b1 with
-      | false => simp at h
-      | true =>
-        simp only [↓reduceIte] at h
-        obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-        cases b3 with
-        | false => simp at h
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
-            (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-          have h1 : (1#usize).val = 1 := rfl
-          rw [hi4, bind_ok] at h
-          rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-          · exact ih i4 (by omega) h k hk (by omega)
-          · have hki : k = i := UScalar.eq_of_val_eq heq.symm
-            subst hki
-            exact ⟨hb, hb1⟩
-
 theorem usize_exists (k : Nat) (len : Usize) (h : k < len.val) : ∃ u : Usize, u.val = k :=
   ⟨UScalar.ofNatCore k (by have := len.hmax; omega), UScalar.ofNatCore_val_eq _⟩
 
@@ -296,23 +217,16 @@ theorem first_of_client_ok (rows : Slice server.Binding) (k : Usize)
     (hk : k.val < rows.val.length) (h : server.table.first_of_client rows k = ok true) :
     ∀ j (hj : j < k.val), server.table.is_client (rows.val[j]'(by omega))
       (rows.val[k.val]'hk).pool (rows.val[k.val]'hk).key = ok false := by
-  unfold server.table.first_of_client at h
-  rw [index_ok rows k hk, bind_ok] at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv h
-  cases o with
-  | some _ => simp at h
-  | none =>
-    intro j hj
-    exact binding_for_loop_none rows k _ _ (by omega) _ 0#usize rfl ho j hj (by simp)
+  have ho := (DhcpServerEffect.first_of_client_true rows k hk).1 h
+  rw [DhcpServerEffect.binding_for_effect rows k _ _ (by omega)] at ho
+  cases ho with
+  | none miss => exact fun j hj => miss j hj (by omega) (Nat.zero_le _)
 
 theorem bindings_sound_len (config : server.config.Config) (rows : Slice server.Binding)
     (len : Usize) (now : U64) (h : server.table.bindings_sound config rows len now = ok true) :
     len.val ≤ rows.val.length := by
-  unfold server.table.bindings_sound at h
-  dsimp only at h
-  split_ifs at h with hgt
-  · simp at h
-  · have := val_le_of_not_lt hgt; simpa [Slice.len] using this
+  obtain ⟨hl, -⟩ := (DhcpServerEffect.bindings_sound_true config rows len now).1 h
+  exact hl
 
 /-- `bindings_sound`: the restored rows are rows the server writes, and no
 two are of the same client. -/
@@ -322,147 +236,39 @@ theorem bindings_sound_ok (config : server.config.Config) (rows : Slice server.B
     ∀ k (hk : k < len.val), RowOk config now.val (rows.val[k]'(by omega)) ∧
       ∀ j (hj : j < k), server.table.is_client (rows.val[j]'(by omega))
         (rows.val[k]'(by omega)).pool (rows.val[k]'(by omega)).key = ok false := by
-  unfold server.table.bindings_sound at h
-  dsimp only at h
-  split_ifs at h with hgt
-  · simp at h
+  obtain ⟨_, hall⟩ := (DhcpServerEffect.bindings_sound_true config rows len now).1 h
   intro k hk
   obtain ⟨u, rfl⟩ := usize_exists k len hk
-  obtain ⟨hbs, hfirst⟩ :=
-    bindings_sound_loop_ok config rows len now hlen _ 0#usize rfl h u hk (by simp)
-  exact ⟨binding_sound_ok config _ now hbs, first_of_client_ok rows u (by omega) hfirst⟩
+  have row := hall u hk
+  exact ⟨binding_sound_ok config _ now row.sound, first_of_client_ok rows u (by omega) row.first⟩
 
 /-! ## Restored declined rows -/
 
-theorem declined_row_loop_none (rows : Slice server.Declined) (len : Usize) (addr : U32)
-    (hlen : len.val ≤ rows.val.length) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      server.table.declined_row_loop rows len addr i = ok none →
-      ∀ k (hk : k < len.val), i.val ≤ k → (rows.val[k]'(by omega)).address ≠ addr := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < len.val := by omega
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    rw [server.table.declined_row_loop] at h
-    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
-    split_ifs at h with heq
-    · simp at h
-    · obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [hi1, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | hik'
-      · exact ih i1 (by omega) h k hk (by omega)
-      · subst hik'
-        exact heq
-
-theorem declined_sound_loop_ok (rows : Slice server.Declined) (len : Usize) (now : U64)
-    (hlen : len.val ≤ rows.val.length) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      server.table.declined_sound_loop rows len now i = ok true →
-      ∀ k : Usize, (hk : k.val < len.val) → i.val ≤ k.val →
-        server.table.declined_row_loop rows k (rows.val[k.val]'(by omega)).address 0#usize =
-          ok none := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < len.val := by omega
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    rw [server.table.declined_sound_loop] at h
-    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
-    split_ifs at h with hgt
-    · simp at h
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    cases o with
-    | some _ => simp at h
-    | none =>
-      dsimp only at h
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [hi1, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | hik'
-      · exact ih i1 (by omega) h k hk (by omega)
-      · have hki : k = i := UScalar.eq_of_val_eq hik'.symm
-        subst hki
-        exact ho
-
 theorem declined_sound_len (rows : Slice server.Declined) (len : Usize) (now : U64)
     (h : server.table.declined_sound rows len now = ok true) : len.val ≤ rows.val.length := by
-  unfold server.table.declined_sound at h
-  dsimp only at h
-  split_ifs at h with hgt
-  · simp at h
-  · have := val_le_of_not_lt hgt; simpa [Slice.len] using this
-
-theorem declined_sound_loop_times (rows : Slice server.Declined) (len : Usize) (now : U64)
-    (hlen : len.val ≤ rows.val.length) :
-    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
-      server.table.declined_sound_loop rows len now i = ok true →
-      ∀ k (hk : k < len.val), i.val ≤ k → (rows.val[k]'(by omega)).at_s.val ≤ now.val := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < len.val := by omega
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    rw [server.table.declined_sound_loop] at h
-    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
-    split_ifs at h with hgt
-    · simp at h
-    obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    cases o with
-    | some _ => simp at h
-    | none =>
-      dsimp only at h
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [hi1, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | hik'
-      · exact ih i1 (by omega) h k hk (by omega)
-      · subst hik'
-        exact val_le_of_not_lt hgt
+  obtain ⟨hl, -⟩ := (DhcpServerEffect.declined_sound_true rows len now).1 h
+  exact hl
 
 /-- `declined_sound`: no restored declined row is marked after the clock. -/
 theorem declined_sound_times (rows : Slice server.Declined) (len : Usize) (now : U64)
     (h : server.table.declined_sound rows len now = ok true) (hlen : len.val ≤ rows.val.length) :
     ∀ k (hk : k < len.val), (rows.val[k]'(by omega)).at_s.val ≤ now.val := by
-  unfold server.table.declined_sound at h
-  dsimp only at h
-  split_ifs at h with hgt
-  · simp at h
+  obtain ⟨_, hall⟩ := (DhcpServerEffect.declined_sound_true rows len now).1 h
   intro k hk
-  exact declined_sound_loop_times rows len now hlen _ 0#usize rfl h k hk (by simp)
+  obtain ⟨u, rfl⟩ := usize_exists k len hk
+  exact val_le_of_not_lt (hall u hk).marked
 
 /-- `declined_sound`: no two restored declined rows of one address. -/
 theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U64)
     (h : server.table.declined_sound rows len now = ok true) (hlen : len.val ≤ rows.val.length) :
     ∀ j k (hj : j < k) (hk : k < len.val),
       (rows.val[j]'(by omega)).address ≠ (rows.val[k]'(by omega)).address := by
-  unfold server.table.declined_sound at h
-  dsimp only at h
-  split_ifs at h with hgt
-  · simp at h
+  obtain ⟨_, hall⟩ := (DhcpServerEffect.declined_sound_true rows len now).1 h
   intro j k hj hk
   obtain ⟨u, rfl⟩ := usize_exists k len hk
-  have ho := declined_sound_loop_ok rows len now hlen _ 0#usize rfl h u hk (by simp)
-  exact declined_row_loop_none rows u _ (by omega) _ 0#usize rfl ho j hj (by simp)
+  have ho := (DhcpServerEffect.declined_row_effect rows u _ (by omega) none).1 (hall u hk).alone
+  have := ho.take_none (by omega) j hj (Nat.zero_le _)
+  simpa [DhcpServerEffect.declinedAt] using this
 
 /-! ## The constructor -/
 

@@ -22,6 +22,10 @@ theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
+theorem ok_inj {α : Type _} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
+  rw [ok.injEq] at h
+  exact h
+
 theorem bind_ok_iff {α β : Type _} {x : Result α} {f : α → Result β} {v : β} :
     Aeneas.Std.bind x f = ok v ↔ ∃ a, x = ok a ∧ f a = ok v := by
   constructor
@@ -307,5 +311,215 @@ theorem find_iff {α : Type} {rows : List α} {p : α → Bool} {i : Nat} {m : R
     exact hf
   · intro hr
     rw [hf.unique hr]
+
+/-- Two tests that agree on every row find the same first row. -/
+theorem FirstAt.congr {α : Type} {rows : List α} {p q : α → Bool} {i : Nat} {r : Option Usize}
+    (hpq : ∀ x ∈ rows, p x = q x) (h : FirstAt rows p i r) : FirstAt rows q i r := by
+  cases h with
+  | none miss =>
+    exact .none fun j hj hij => by rw [← hpq _ (List.getElem_mem hj)]; exact miss j hj hij
+  | some lo hk hit miss =>
+    refine .some lo hk (by rw [← hpq _ (List.getElem_mem hk)]; exact hit) fun j hj hij hjk => ?_
+    rw [← hpq _ (List.getElem_mem hj)]
+    exact miss j hj hij hjk
+
+/-! ## The first of the first `n` rows -/
+
+/-- A scan of the first `n` rows of `rows` (`n` at most their number) from
+`i`, answering the first row `p` passes. -/
+theorem find_loop_below {α : Type} (rows : List α) (n : Nat) (hn : n ≤ rows.length)
+    (hmax : rows.length ≤ Usize.max) (p : α → Bool) (L : Usize → Result (Option Usize))
+    (step : ∀ (i z : Usize) (hi : i.val < n), i + 1#usize = ok z →
+      L i = if p (rows[i.val]'(by omega)) then ok (some i) else L z)
+    (stop : ∀ i : Usize, n ≤ i.val → L i = ok none) (i : Usize) :
+    ∃ r, L i = ok r ∧ FirstAt (rows.take n) p i.val r :=
+  find_loop (rows.take n) (by rw [List.length_take]; omega) p L
+    (fun i z hi hz => by
+      rw [List.length_take] at hi
+      rw [step i z (by omega) hz]
+      simp only [List.getElem_take])
+    (fun i hi => stop i (by rw [List.length_take] at hi; omega)) i
+
+/-- A first-row search of the first `n` rows finding none, read on the rows. -/
+theorem FirstAt.take_none {α : Type} {rows : List α} {n : Nat} {p : α → Bool} {i : Nat}
+    (h : FirstAt (rows.take n) p i Option.none) (hn : n ≤ rows.length) :
+    ∀ j (hj : j < n), i ≤ j → p (rows[j]'(by omega)) = false := by
+  cases h with
+  | none miss =>
+    intro j hj hij
+    have := miss j (by rw [List.length_take]; omega) hij
+    simpa only [List.getElem_take] using this
+
+/-- A first-row search of the first `n` rows finding row `k`, read on the rows. -/
+theorem FirstAt.take_some {α : Type} {rows : List α} {n : Nat} {p : α → Bool} {i : Nat}
+    {k : Usize} (h : FirstAt (rows.take n) p i (Option.some k)) (hn : n ≤ rows.length) :
+    ∃ hk : k.val < n, i ≤ k.val ∧ p (rows[k.val]'(by omega)) = true ∧
+      ∀ j (hj : j < k.val), i ≤ j → p (rows[j]'(by omega)) = false := by
+  cases h with
+  | some lo hk hit miss =>
+    rw [List.length_take] at hk
+    refine ⟨by omega, lo, by simpa only [List.getElem_take] using hit, fun j hj hij => ?_⟩
+    have := miss j (by rw [List.length_take]; omega) hij hj
+    simpa only [List.getElem_take] using this
+
+/-! ## The first row whose check answers `true` -/
+
+/-- The first of the first `n` rows of `rows` from `i` whose check `c`
+answers `true`, every row before it answering `false`; `none` when every
+such row answers `false`. -/
+inductive FirstOk {α : Type} (rows : List α) (n : Nat) (c : α → Result Bool) (i : Nat) :
+    Option Usize → Prop
+  | none (miss : ∀ j, j < n → ∀ hr : j < rows.length, i ≤ j → c rows[j] = ok false) :
+      FirstOk rows n c i none
+  | some {k : Usize} (lo : i ≤ k.val) (hk : k.val < n) (hr : k.val < rows.length)
+      (hit : c rows[k.val] = ok true)
+      (miss : ∀ j, j < n → ∀ hr : j < rows.length, i ≤ j → j < k.val → c rows[j] = ok false) :
+      FirstOk rows n c i (some k)
+
+/-- A scan of the first `n` rows from `i` that answers the first row whose
+check answers `true`: it answers `r` exactly when `r` is that row. -/
+theorem find_ok_loop {α : Type} (rows : List α) (n : Nat) (hn : n ≤ rows.length)
+    (hmax : rows.length ≤ Usize.max) (c : α → Result Bool) (L : Usize → Result (Option Usize))
+    (step : ∀ (i z : Usize) (hi : i.val < n), i + 1#usize = ok z →
+      L i = Aeneas.Std.bind (c (rows[i.val]'(by omega))) (fun b => if b then ok (some i) else L z))
+    (stop : ∀ i : Usize, n ≤ i.val → L i = ok none) (i : Usize) (r : Option Usize) :
+    L i = ok r ↔ FirstOk rows n c i.val r := by
+  suffices key : ∀ k (i : Usize), n - i.val = k →
+      ∀ r, (L i = ok r ↔ FirstOk rows n c i.val r) from key _ i rfl r
+  intro k
+  induction k with
+  | zero =>
+    intro i hk r
+    rw [stop i (by omega)]
+    constructor
+    · intro h
+      rw [ok.injEq] at h
+      subst h
+      exact .none fun j hj _ hij => by omega
+    · intro h
+      cases h with
+      | none _ => rfl
+      | some lo hk' _ _ _ => omega
+  | succ k ih =>
+    intro i hk r
+    have hi : i.val < n := by omega
+    obtain ⟨z, hz, hzv⟩ := next i (by omega)
+    rw [step i z hi hz, bind_ok_iff]
+    constructor
+    · rintro ⟨b, hb, h⟩
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte] at h
+        rw [ih z (by omega), hzv] at h
+        cases h with
+        | none miss =>
+          refine .none fun j hj hr hij => ?_
+          by_cases he : j = i.val
+          · subst he
+            exact hb
+          · exact miss j hj hr (by omega)
+        | some lo hk' hr hit miss =>
+          refine .some (by omega) hk' hr hit fun j hj hr' hij hjk => ?_
+          by_cases he : j = i.val
+          · subst he
+            exact hb
+          · exact miss j hj hr' (by omega) hjk
+      · simp only [↓reduceIte, ok.injEq] at h
+        subst h
+        exact .some (Nat.le_refl _) hi (by omega) hb fun j _ _ hij hjk => by omega
+    · intro h
+      cases h with
+      | none miss =>
+        refine ⟨false, miss i.val hi (by omega) (Nat.le_refl _), ?_⟩
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [ih z (by omega), hzv]
+        exact .none fun j hj hr hij => miss j hj hr (by omega)
+      | @some k lo hk' hr hit miss =>
+        by_cases he : k.val = i.val
+        · have hki : k = i := UScalar.eq_of_val_eq he
+          subst hki
+          exact ⟨true, hit, by simp⟩
+        · refine ⟨false, miss i.val hi (by omega) (Nat.le_refl _) (by omega), ?_⟩
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [ih z (by omega), hzv]
+          exact .some (by omega) hk' hr hit fun j hj hr' hij hjk => miss j hj hr' (by omega) hjk
+
+/-- On rows whose check answers `p`, the first row whose check answers
+`true` is the first row `p` passes. -/
+theorem FirstOk.firstAt {α : Type} {rows : List α} {n : Nat} {c : α → Result Bool}
+    {p : α → Bool} {i : Nat} {r : Option Usize} (hn : n ≤ rows.length)
+    (hc : ∀ j (hj : j < n), c (rows[j]'(by omega)) = ok (p (rows[j]'(by omega))))
+    (h : FirstOk rows n c i r) : FirstAt (rows.take n) p i r := by
+  cases h with
+  | none miss =>
+    refine .none fun j hj hij => ?_
+    rw [List.length_take] at hj
+    have h1 := miss j (by omega) (by omega) hij
+    rw [hc j (by omega)] at h1
+    simpa only [List.getElem_take] using ok_inj h1
+  | some lo hk hr hit miss =>
+    refine .some lo (by rw [List.length_take]; omega) ?_ fun j hj hij hjk => ?_
+    · rw [hc _ hk] at hit
+      simpa only [List.getElem_take] using ok_inj hit
+    · rw [List.length_take] at hj
+      have h1 := miss j (by omega) (by omega) hij hjk
+      rw [hc j (by omega)] at h1
+      simpa only [List.getElem_take] using ok_inj h1
+
+/-- On rows whose check answers `p`, the first row `p` passes is the first
+row whose check answers `true`. -/
+theorem FirstAt.firstOk {α : Type} {rows : List α} {n : Nat} {c : α → Result Bool}
+    {p : α → Bool} {i : Nat} {r : Option Usize} (hn : n ≤ rows.length)
+    (hc : ∀ j (hj : j < n), c (rows[j]'(by omega)) = ok (p (rows[j]'(by omega))))
+    (h : FirstAt (rows.take n) p i r) : FirstOk rows n c i r := by
+  cases h with
+  | none miss =>
+    refine .none fun j hj hr hij => ?_
+    have h1 := miss j (by rw [List.length_take]; omega) hij
+    rw [hc j hj]
+    simp only [List.getElem_take] at h1
+    rw [h1]
+  | some lo hk hit miss =>
+    rw [List.length_take] at hk
+    refine .some lo (by omega) (by omega) ?_ fun j hj hr hij hjk => ?_
+    · rw [hc _ (by omega)]
+      simp only [List.getElem_take] at hit
+      rw [hit]
+    · have h1 := miss j (by rw [List.length_take]; omega) hij hjk
+      rw [hc j hj]
+      simp only [List.getElem_take] at h1
+      rw [h1]
+
+/-- Every row has a first row from it that `p` passes, or none. -/
+theorem FirstAt.exists {α : Type} (rows : List α) (hn : rows.length ≤ Usize.max) (p : α → Bool)
+    (i : Usize) : ∃ r, FirstAt rows p i.val r := by
+  suffices key : ∀ k (i : Usize), rows.length - i.val = k → ∃ r, FirstAt rows p i.val r from
+    key _ i rfl
+  intro k
+  induction k with
+  | zero =>
+    intro i hk
+    exact ⟨Option.none, .none fun j hj hij => by omega⟩
+  | succ k ih =>
+    intro i hk
+    have hi : i.val < rows.length := by omega
+    obtain ⟨z, -, hzv⟩ := next i (by omega)
+    cases hp : p rows[i.val]
+    · obtain ⟨r, hf⟩ := ih z (by omega)
+      rw [hzv] at hf
+      refine ⟨r, ?_⟩
+      cases hf with
+      | none miss =>
+        refine .none fun j hj hij => ?_
+        by_cases he : j = i.val
+        · subst he
+          exact hp
+        · exact miss j hj (by omega)
+      | some lo hk hit miss =>
+        refine .some (by omega) hk hit fun j hj hij hjk => ?_
+        by_cases he : j = i.val
+        · subst he
+          exact hp
+        · exact miss j hj (by omega) hjk
+    · exact ⟨Option.some i, .some (Nat.le_refl _) hi hp fun j hj hij hjk => by omega⟩
 
 end DhcpServerEffect
