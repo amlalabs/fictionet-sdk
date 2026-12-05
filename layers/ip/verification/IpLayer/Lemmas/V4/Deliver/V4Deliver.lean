@@ -444,57 +444,57 @@ theorem v4_deliver_spec
               refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
+          · obtain ⟨settled⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-            have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
-            have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
-            have hinv0 := hsettlePost.inv
+            have hsettle := settled.run; have hft := settled.fitted
+            have hnnil := settled.none_dropped; have hncons := settled.now_eq
+            have hinv0 := settled.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
-                (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
-                 else echoK { s.host with icmp := i', now := n' }) := by
+                (if settled.ring.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
+                 else echoK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
               simp only [hk8, ↓reduceIte, bind_ok, hc0_u, decide_true, Bool.true_and, hicmp_pos, hsettle]
-            have hn_ge : s.host.now.val ≤ n'.val := by
-              by_cases hd : ds = []
+            have hn_ge : s.host.now.val ≤ settled.clock.val := by
+              by_cases hd : settled.drops = []
               · rw [hnnil hd]
               · rw [hncons hd]; exact Nat.le_max_right _ _
-            have hn_le : n'.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-              by_cases hd : ds = []
+            have hn_le : settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
+              by_cases hd : settled.drops = []
               · rw [hnnil hd]; exact Nat.le_max_right _ _
               · rw [hncons hd]
             have hq0 := hft.stateEq
-            by_cases hpos1 : i'.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := i', now := n' }, {
+            by_cases hpos1 : settled.ring.len > 0#usize
+            · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock }, {
                 run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
                 not_refused := trivial,
-                settle := ⟨ds, q0, {
+                settle := ⟨settled.drops, settled.state, {
                   runs := hft.runs,
                   q0_eq := hq0,
                   now_ticked := hncons,
-                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
                   outcome := Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩ }⟩ }⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
-              have h2 : 0 < i'.len.val := hpos1
+              have h2 : 0 < settled.ring.len.val := hpos1
               simp only [List.length_nil] at h1; omega
-            · have hlen0 : i'.len.val = 0 := by
-                have : ¬ (0 < i'.len.val) := hpos1
+            · have hlen0 : settled.ring.len.val = 0 := by
+                have : ¬ (0 < settled.ring.len.val) := hpos1
                 omega
               obtain ⟨h', act, owe, hk, hans, hinv', hnow', hlim'⟩ :=
-                hecho_from { s.host with icmp := i', now := n' } q0 hinv0 hlen0 hft.count hn_ge hn_le
+                hecho_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hlen0 hft.count hn_ge hn_le
               refine ⟨.Done, h', {
                 run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
                 not_refused := trivial,
-                settle := ⟨ds, q0, {
+                settle := ⟨settled.drops, settled.state, {
                   runs := hft.runs,
                   q0_eq := hq0,
                   now_ticked := fun _ => hnow',
-                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
                   outcome := Or.inl ?_ }⟩ }⟩
-              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q0 with owed := q0.owed ++ owe },
-                ⟨hp1v, hacc, hri_none, q0.paths, q0.owed, hans, rerouted_refl _ _ _, by rw [hnolearn]⟩,
+              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { settled.state with owed := settled.state.owed ++ owe },
+                ⟨hp1v, hacc, hri_none, settled.state.paths, settled.state.owed, hans, rerouted_refl _ _ _, by rw [hnolearn]⟩,
                 rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', by rw [hq0], by rw [hq0]⟩
           · have hicmp0 : s.host.icmp.len.val = 0 := by scalar_tac
             obtain ⟨h', act, owe, hk, hans, hinv', hnow', hlim'⟩ :=
@@ -622,54 +622,54 @@ theorem v4_deliver_spec
             refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
             simp only [hred_run, bind_ok]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
+          · obtain ⟨settled⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-            have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
-            have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
-            have hinv0 := hsettlePost.inv
+            have hsettle := settled.run; have hft := settled.fitted
+            have hnnil := settled.none_dropped; have hncons := settled.now_eq
+            have hinv0 := settled.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
-                (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
-                 else redirK { s.host with icmp := i', now := n' }) := by
+                (if settled.ring.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
+                 else redirK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hkind_op, bind_ok, hcode_op, bind_ok]
               simp only [hk8, ↓reduceIte]
               simp only [hk5, ↓reduceIte, hicmp_pos, hsettle, bind_ok]
-            have hn_ge : s.host.now.val ≤ n'.val := by
-              by_cases hd : ds = []
+            have hn_ge : s.host.now.val ≤ settled.clock.val := by
+              by_cases hd : settled.drops = []
               · rw [hnnil hd]
               · rw [hncons hd]; exact Nat.le_max_right _ _
-            have hn_le : n'.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-              by_cases hd : ds = []
+            have hn_le : settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
+              by_cases hd : settled.drops = []
               · rw [hnnil hd]; exact Nat.le_max_right _ _
               · rw [hncons hd]
             have hq0 := hft.stateEq
-            by_cases hpos1 : i'.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := i', now := n' }, {
+            by_cases hpos1 : settled.ring.len > 0#usize
+            · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock }, {
                 run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
                 not_refused := trivial,
-                settle := ⟨ds, q0, {
+                settle := ⟨settled.drops, settled.state, {
                   runs := hft.runs,
                   q0_eq := hq0,
                   now_ticked := hncons,
-                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
                   outcome := Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩ }⟩ }⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
-              have h2 : 0 < i'.len.val := hpos1
+              have h2 : 0 < settled.ring.len.val := hpos1
               simp only [List.length_nil] at h1; omega
             · obtain ⟨h', act, st', owed', hk, hans, hrer, hinv', hnow', hlim'⟩ :=
-                hredir_from { s.host with icmp := i', now := n' } q0 hinv0 hn_ge hn_le
+                hredir_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hn_ge hn_le
               refine ⟨.Done, h', {
                 run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
                 not_refused := trivial,
-                settle := ⟨ds, q0, {
+                settle := ⟨settled.drops, settled.state, {
                   runs := hft.runs,
                   q0_eq := hq0,
                   now_ticked := fun _ => hnow',
-                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
                   outcome := Or.inl ?_ }⟩ }⟩
-              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], { q0 with paths := st', owed := owed' },
+              refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], { settled.state with paths := st', owed := owed' },
                 ⟨hp1v, hacc, hri_none, st', owed', hans, hrer, by simp [hnolearn]⟩,
                 rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', by rw [hq0], by rw [hq0]⟩
           · obtain ⟨h', act, st', owed', hk, hans, hrer, hinv', hnow', hlim'⟩ :=

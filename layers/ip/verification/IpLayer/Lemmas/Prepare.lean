@@ -160,13 +160,13 @@ theorem prepare_settle_part
     (hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q) :
     ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (ds : List StackBoundary.Frame), PrepareSettlePost mem c e4 e6 g4 g6 s q now h0 h1 q1 ds := by
   by_cases hz : (h0.icmp.len != 0#usize) = true
-  · obtain ⟨i', n', q1, ds, hsettlePost⟩ :=
+  · obtain ⟨settled⟩ :=
       IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 { s with host := h0 } q now
         (max (min now.val (U64.max - 1)) h0.now.val) hinv0
-    have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
-    have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
-    have hinv1 := hsettlePost.inv
-    exact ⟨{ h0 with icmp := i', now := n' }, q1, ds,
+    have hsettle := settled.run; have hft := settled.fitted
+    have hnnil := settled.none_dropped; have hncons := settled.now_eq
+    have hinv1 := settled.inv
+    exact ⟨{ h0 with icmp := settled.ring, now := settled.clock }, settled.state, settled.drops,
         { run := by simp only [hz, ↓reduceIte]; exact hsettle, inv := hinv1, runs := hft.runs,
           state_eq := hft.stateEq, rest := hft.rest, want_wake_eq := rfl,
           icmp_count_eq := hft.count, icmp_len := hft.len, now_kept := hnnil, now_eq := hncons,

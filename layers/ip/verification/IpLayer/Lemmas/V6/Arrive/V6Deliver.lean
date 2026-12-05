@@ -290,61 +290,62 @@ theorem v6_deliver_spec
                 fun _ _ heq => by rw [heq] at ha_out; exact False.elim ha_out⟩
           | Held | Refused _ => intro ha_out _; exact False.elim ha_out
         by_cases hfull : s.host.icmp.len >= s.host.icmp.count
-        · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
+        · obtain ⟨settled⟩ :=
             IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-          have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
-          have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
-          have hinv0 := hsettlePost.inv
+          have hsettle := settled.run; have hft := settled.fitted
+          have hnnil := settled.none_dropped; have hncons := settled.now_eq
+          have hinv0 := settled.inv
           have hdel_settle : v6.deliver mem s.host now h link false p =
-              (if i'.len >= i'.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
+              (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
                else do
-                 let (now1, host2) ← Host.tick mem { s.host with icmp := i', now := n' } now
+                 let (now1, host2) ← Host.tick mem { s.host with icmp := settled.ring, now := settled.clock } now
                  v6.icmp mem host2 now1 false p) := by
             unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull, hsettle]
-          have hcnt_eq : i'.count = s.host.icmp.count := hft.count
-          by_cases hfull1 : i'.len >= i'.count
+          have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
+          by_cases hfull1 : settled.ring.len >= settled.ring.count
           · -- Nothing was dropped: the queue is still full, and its head fits.
             have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.2.2.1
-            have hds : ds = [] := by
+            have hds : settled.drops = [] := by
               have h1 := hft.len
-              have h2 : i'.count.val ≤ i'.len.val := hfull1
+              have h2 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
               rw [hcnt_eq] at h2
-              cases ds with
+              cases dropped : settled.drops with
               | nil => rfl
-              | cons _ _ => simp only [List.length_cons] at h1; omega
-            have hi' : i' = s.host.icmp := hft.same hds
-            have hn' : n' = s.host.now := hnnil hds
-            subst hi' hn'
+              | cons _ _ => simp only [dropped, List.length_cons] at h1; omega
+            have hi' : settled.ring = s.host.icmp := hft.same hds
+            have hn' : settled.clock = s.host.now := hnnil hds
             refine ⟨.Done, s.host,
-              { deliver_ok := by rw [hdel_settle]; simp only [hfull1, ↓reduceIte]
+              { deliver_ok := by rw [hdel_settle, ite_eq_left hfull1, hi', hn']
                 not_held := trivial
                 outcome := Or.inl ⟨rfl, rfl, ?_, at_.val, hacc⟩ }⟩
             rw [← hft.rest]; intro hnil
             have h1 := hinv0.owed.2.2.2.2.2.1
-            rw [hnil] at h1
+            rw [hnil, hi'] at h1
             have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
             simp only [List.length_nil] at h1
             have := hinv.owed.1
             omega
-          · have hroom1 : i'.len.val < i'.count.val := by
-              have : ¬ (i'.count.val ≤ i'.len.val) := fun hc => hfull1 hc; omega
-            have hn_ge : s.host.now.val ≤ n'.val := by
-              by_cases hd : ds = []
+          · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
+              have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
+            have hn_ge : s.host.now.val ≤ settled.clock.val := by
+              by_cases hd : settled.drops = []
               · rw [hnnil hd]
               · rw [hncons hd]; exact Nat.le_max_right _ _
-            have hn_le : n'.val ≤ t := by
-              rw [ht]
-              by_cases hd : ds = []
-              · rw [hnnil hd]; exact Nat.le_max_right _ _
-              · rw [hncons hd]
+            have hn_le : settled.clock.val ≤ t := by
+              calc
+                settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
+                  by_cases hd : settled.drops = []
+                  · rw [hnnil hd]; exact Nat.le_max_right _ _
+                  · exact (hncons hd).le
+                _ = t := ht.symm
             have hq0 := hft.stateEq
             obtain ⟨a, h', hk, ha_ok, ev, q', hstep, hbel, habv, hdwn, htm, hnow', hup, hinv', hqr', hqs', hlim'⟩ :=
-              hicmp_from { s.host with icmp := i', now := n' } q0 hinv0 hroom1 hn_ge hn_le rfl
+              hicmp_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hroom1 hn_ge hn_le rfl
             refine ⟨a, h',
               { deliver_ok := by rw [hdel_settle]; simp only [hfull1, ↓reduceIte]; exact hk
                 not_held := ha_ok
-                outcome := Or.inr ⟨ds, q0, hft.runs, hq0, fun _ => hnow',
-                  ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]),
+                outcome := Or.inr ⟨settled.drops, settled.state, hft.runs, hq0, fun _ => hnow',
+                  ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]),
                     fun hd => (hncons hd).trans ht.symm⟩, ev, q', hstep, hbel, habv, hdwn,
                   Or.inr ⟨htm, hnow'⟩, hup, hinv', by rw [hqr', hq0], by rw [hqs', hq0], hlim'⟩ }⟩
         · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by

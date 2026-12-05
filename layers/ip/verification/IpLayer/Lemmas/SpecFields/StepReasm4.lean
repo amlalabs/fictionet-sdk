@@ -200,36 +200,102 @@ theorem StepCompleteReasmIcmp4Facts.step {cfg : HostConfig} {ch : Choices} {q : 
       x_full_eq, x_link_group, x_icmp_protocol, x_accepted, x_recv_icmp, x_paths, x_owed',
       x_answer, x_rerouted, x_state_eq⟩
 
+/-- A reassembled ICMP packet cannot be processed while its reply queue is full. -/
+structure Reasm4IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (length : Nat) (zero : Zero) where
+  body : List UInt8
+  code : Nat
+  queue_full : q.ring ≤ q.owed.length
+  fits : zero.header.length + length ≤ limit4 cfg
+  reassembles : Reassembles r.fragments length body
+  ecn : ReassemblyEcn r.fragments code
+  icmp_protocol : FictionetSpec.Ip.v4Protocol (reassembledEcn4 zero.header length code ++ body) = 1
+
+/-- A finished reassembly is too large or cannot be processed as ICMP. -/
+structure Reasm4FinishedDrop (cfg : HostConfig) (q : State) (r : Reassembly) where
+  length : Nat
+  zero : Zero
+  finished : Finished r length zero
+  reason : limit4 cfg < zero.header.length + length ∨ Nonempty (Reasm4IcmpQueueFull cfg q r length zero)
+
+/-- A fragment extends beyond the already recorded last octet. -/
+structure Reasm4BeyondLast (r : Reassembly) where
+  fragment : Fragment
+  last : Nat
+  fragment_mem : fragment ∈ r.fragments
+  recorded_last : r.last = some last
+  beyond_last : last < fragment.finish
+
+/-- A fragment extends beyond a fragment marked as the last one. -/
+structure Reasm4PastLastFragment (r : Reassembly) where
+  last : Fragment
+  extra : Fragment
+  last_mem : last ∈ r.fragments
+  last_flag : last.more = false
+  extra_mem : extra ∈ r.fragments
+  beyond_last : last.finish < extra.finish
+
+/-- The reason an IPv4 reassembly was dropped. -/
+inductive Reasm4DropReason (cfg : HostConfig) (q : State) (r : Reassembly) where
+  | finished (facts : Reasm4FinishedDrop cfg q r)
+  | conflictingEcn (no_code : ¬ ∃ code, ReassemblyEcn r.fragments code)
+  | beyondLast (facts : Reasm4BeyondLast r)
+  | pastLastFragment (facts : Reasm4PastLastFragment r)
+
 /-- The facts of a `dropReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), by name. -/
-structure StepDropReasm4Facts (cfg : HostConfig) (q : State) (k : Key) (q' : State)
-    (r : Reassembly) : Prop where
-  mem : (k, r) ∈ q.reasm
+structure StepDropReasm4Facts (cfg : HostConfig) (q : State) (k : Key) (q' : State) where
+  reassembly : Reassembly
+  mem : (k, reassembly) ∈ q.reasm
   key_v4 : (∃ s d pr i, k = .v4 s d pr i)
-  reason : ((∃ n z, Finished r n z ∧
-               (limit4 cfg < z.header.length + n ∨
-                (q.ring ≤ q.owed.length ∧ z.header.length + n ≤ limit4 cfg ∧
-                 ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-                   FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
-            (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
-            (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
-            (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish))
+  reason : Reasm4DropReason cfg q reassembly
   state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
 
 /-- `Step` on `.dropReasm4`, read by name. -/
 theorem step_drop_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {k : Key} {q' : State}
     (hview : Step cfg ch q (.dropReasm4 k) q') :
-    ∃ (r : Reassembly), StepDropReasm4Facts cfg q k q' r := by
-  obtain ⟨x_r, x_mem, x_key_v4, x_reason, x_state_eq⟩ := hview
-  exact ⟨x_r, x_mem, x_key_v4, x_reason, x_state_eq⟩
+    Nonempty (StepDropReasm4Facts cfg q k q') := by
+  obtain ⟨r, mem, key_v4, reason, state_eq⟩ := hview
+  have reasons : Nonempty (Reasm4DropReason cfg q r) := by
+    rcases reason with finished | conflictingEcn | beyondLast | pastLastFragment
+    · obtain ⟨length, zero, complete, why⟩ := finished
+      refine ⟨.finished { length := length, zero := zero, finished := complete, reason := ?_ }⟩
+      rcases why with exceeds | ⟨full, fits, body, code, reassembles, ecn, protocol⟩
+      · exact Or.inl exceeds
+      · exact Or.inr ⟨{
+          body := body, code := code, queue_full := full, fits := fits
+          reassembles := reassembles, ecn := ecn, icmp_protocol := protocol }⟩
+    · exact ⟨.conflictingEcn conflictingEcn⟩
+    · obtain ⟨fragment, fragment_mem, last, recorded_last, exceeds⟩ := beyondLast
+      exact ⟨.beyondLast {
+        fragment := fragment, last := last, fragment_mem := fragment_mem
+        recorded_last := recorded_last, beyond_last := exceeds }⟩
+    · obtain ⟨last, last_mem, last_flag, extra, extra_mem, exceeds⟩ := pastLastFragment
+      exact ⟨.pastLastFragment {
+        last := last, extra := extra, last_mem := last_mem
+        last_flag := last_flag, extra_mem := extra_mem, beyond_last := exceeds }⟩
+  obtain ⟨reason⟩ := reasons
+  exact ⟨{ reassembly := r, mem := mem, key_v4 := key_v4, reason := reason, state_eq := state_eq }⟩
 
 /-- `Step` on `.dropReasm4`, from its named facts. -/
 theorem StepDropReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
-    {q' : State} {r : Reassembly}
-    (hview : StepDropReasm4Facts cfg q k q' r) :
+    {q' : State} (hview : StepDropReasm4Facts cfg q k q') :
     Step cfg ch q (.dropReasm4 k) q' := by
-  obtain ⟨x_mem, x_key_v4, x_reason, x_state_eq⟩ := hview
-  exact ⟨r, x_mem, x_key_v4, x_reason, x_state_eq⟩
+  refine ⟨hview.reassembly, hview.mem, hview.key_v4, ?_, hview.state_eq⟩
+  cases hview.reason with
+  | finished facts =>
+    refine Or.inl ⟨facts.length, facts.zero, facts.finished, ?_⟩
+    rcases facts.reason with too_big | queue_full
+    · exact Or.inl too_big
+    · obtain ⟨full⟩ := queue_full
+      exact Or.inr ⟨full.queue_full, full.fits, full.body, full.code, full.reassembles,
+        full.ecn, full.icmp_protocol⟩
+  | conflictingEcn no_code => exact Or.inr (Or.inl no_code)
+  | beyondLast facts =>
+    exact Or.inr (Or.inr (Or.inl
+      ⟨facts.fragment, facts.fragment_mem, facts.last, facts.recorded_last, facts.beyond_last⟩))
+  | pastLastFragment facts =>
+    exact Or.inr (Or.inr (Or.inr
+      ⟨facts.last, facts.last_mem, facts.last_flag, facts.extra, facts.extra_mem, facts.beyond_last⟩))
 
 /-- The facts of an `expireReasm4` step (RFC 1122 3.3.2, RFC 792), by name. -/
 structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : Key)
