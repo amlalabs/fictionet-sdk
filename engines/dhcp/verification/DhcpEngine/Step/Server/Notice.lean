@@ -3,6 +3,7 @@ import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Lemmas.Server.CommitR
+import DhcpEngine.Effect.Server.Notice.Release
 
 /-! # DHCPDECLINE and DHCPRELEASE against the RFC
 
@@ -150,18 +151,23 @@ theorem release_contract (inst : server.Memory M B O D J) :
   have hop : m.op = .bootRequest := (msg_kind req).mpr (by rw [hkind]; rfl)
   have ht : m.msgType = some .release := by rw [req.type, hkind]; rfl
   have hsrv := req.serverId
-  unfold server.notice.Server.release at h
-  rw [named_spec inst hinv r, bind_ok] at h
+  have hnamed := named_spec inst hinv r
+  have hrun := (DhcpServerRelease.release_effect inst s r iface o s').1 h
+  have unnamed : server.notice.Server.named inst s r = ok false → server.Outcome.Silent = o ∧ s = s' := by
+    intro hn
+    cases hrun with
+    | unnamed _ => exact ⟨rfl, rfl⟩
+    | no_row hn' _ => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
+    | other hn' _ _ _ _ _ => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
+    | released hn' _ _ _ _ _ _ _ _ _ _ _ _ _ => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
   cases hsid : r.server_id with
   | Absent =>
-    simp only [hsid, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨rfl, rfl⟩ := unnamed (by simp only [hnamed, hsid])
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (release_step_same _ _ _ _ _ m hop ht
       (Or.inl fun sid h => by simp [hsrv.2] at h))
   | Invalid =>
-    simp only [hsid, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨rfl, rfl⟩ := unnamed (by simp only [hnamed, hsid])
     rw [hsid] at hsrv
     exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (release_step_same _ _ _ _ _ m hop ht
       (Or.inl fun sid h => by simp [hsrv.2] at h))
@@ -172,20 +178,22 @@ theorem release_contract (inst : server.Memory M B O D J) :
     swap
     · have hd : decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid) = false :=
         decide_eq_false hself
-      simp only [hsid, hd, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨rfl, rfl⟩ := unnamed (by rw [hnamed, hsid]; exact congrArg ok hd)
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (release_step_same _ _ _ _ _ m hop ht
         (Or.inl fun sid' h => by rw [hms] at h; cases h; exact hself))
     have hd : decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid) = true :=
       decide_eq_true hself
-    simp only [hsid, hd, ↓reduceIte] at h
+    have hn : server.notice.Server.named inst s r = ok true := by
+      rw [hnamed, hsid]; exact congrArg ok hd
     obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req hkf iface
-    rw [hrow, bind_ok] at h
     cases row with
     | none =>
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨rfl, rfl⟩ : server.Outcome.Silent = o ∧ s = s' := by
+        cases hrun with
+        | unnamed hn' => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
+        | no_row _ _ => exact ⟨rfl, rfl⟩
+        | other _ _ hrow' _ _ _ => cases DhcpServerEffect.ok_inj (hrow.symm.trans hrow')
+        | released _ _ hrow' _ _ _ _ _ _ _ _ _ _ _ => cases DhcpServerEffect.ok_inj (hrow.symm.trans hrow')
       exact answers_same hinv (fun h => by cases h) (by simp [replyOf]) (release_step_same _ _ _ _ _ m hop ht
         (Or.inr fun b hb => by rw [hrs] at hb; cases hb))
     | some j =>
@@ -201,26 +209,41 @@ theorem release_contract (inst : server.Memory M B O D J) :
       set back := bv.back
       have hjs : j.val < sb.val.length := by rw [hrows] at hj; simp at hj; omega
       have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
-      dsimp only at h
-      rw [row_eq s hsb j hjs, bind_ok] at h
+      have hrd := row_eq s hsb j hjs
       by_cases ha : sb.val[j.val].address = r.header.ciaddr
       swap
-      · have hne : (sb.val[j.val].address != r.header.ciaddr) = true := by simpa using ha
-        simp only [hne, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
+      · obtain ⟨rfl, rfl⟩ : server.Outcome.Silent = o ∧ s = s' := by
+          cases hrun with
+          | unnamed hn' => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
+          | no_row _ hrow' => cases DhcpServerEffect.ok_inj (hrow.symm.trans hrow')
+          | other _ _ _ _ _ _ => exact ⟨rfl, rfl⟩
+          | released _ j' hrow' lease hl hsame _ _ _ _ _ _ _ _ =>
+            obtain rfl : j = j' := Option.some.inj (DhcpServerEffect.ok_inj (hrow.symm.trans hrow'))
+            obtain rfl : sb.val[j.val] = lease := DhcpServerEffect.ok_inj (hrd.symm.trans hl)
+            exact absurd hsame ha
         refine answers_same hinv (fun h => by cases h) (by simp [replyOf]) (release_step_same _ _ _ _ _ m hop ht
           (Or.inr fun b hb => ?_))
         rw [hdb] at hb
         cases hb
         rw [req.ciaddr, hget]
         exact fun he => ha (ip_inj.mp he)
-      have hne : (sb.val[j.val].address != r.header.ciaddr) = false := by simpa using ha
-      simp only [hne, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
-      simp only [hmut, hidx, bind_ok, uncurry_apply_pair] at h
-      obtain ⟨s1, hf, h⟩ := bind_eq_ok h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨s1, hf, rfl, rfl⟩ : ∃ s1, server.acknowledge.Server.forget_offer inst
+          { s with arenas := { s.arenas with bindings := back (ib { d with state := .Released }) } }
+          sb.val[j.val].key = ok s1 ∧ server.Outcome.Released r.header.ciaddr = o ∧ s1 = s' := by
+        cases hrun with
+        | unnamed hn' => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
+        | no_row _ hrow' => cases DhcpServerEffect.ok_inj (hrow.symm.trans hrow')
+        | other _ j' hrow' lease hl hdiff =>
+          obtain rfl : j = j' := Option.some.inj (DhcpServerEffect.ok_inj (hrow.symm.trans hrow'))
+          obtain rfl : sb.val[j.val] = lease := DhcpServerEffect.ok_inj (hrd.symm.trans hl)
+          exact absurd ha hdiff
+        | released _ j' hrow' lease hl _ sb' back' hmut' b put hidx' s1 hf =>
+          obtain rfl : j = j' := Option.some.inj (DhcpServerEffect.ok_inj (hrow.symm.trans hrow'))
+          obtain rfl : sb.val[j.val] = lease := DhcpServerEffect.ok_inj (hrd.symm.trans hl)
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (hmut.symm.trans hmut'))
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (hidx.symm.trans hidx'))
+          exact ⟨_, hf, rfl, rfl⟩
       subst hd; subst hib
       obtain ⟨hr, hvlen, hK, hother⟩ := release_row (s' := { s with arenas :=
         { s.arenas with bindings := back (sb.set j { sb.val[j.val] with state := .Released }) } })
