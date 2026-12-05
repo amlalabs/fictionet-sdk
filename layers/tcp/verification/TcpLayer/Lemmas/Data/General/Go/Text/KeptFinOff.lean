@@ -250,8 +250,9 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have hpost := hpost0
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost
   obtain ⟨-, -, -, -, -, -, -, htake0⟩ := hpost
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost, finFree] at htake0
-  obtain ⟨-, -, -, -, -, -, -, hruns0, -⟩ := htake0
+  dsimp only [finFree] at htake0
+  have hruns0 := htake0.runs
+  dsimp only at hruns0
   have hlen0 : c0.early.len.val ≤ (lwE.view c0.early.rows).length := hruns0.len_le
   rw [hstages0] at hrun0
   -- The FIN-free run is its text step's row.

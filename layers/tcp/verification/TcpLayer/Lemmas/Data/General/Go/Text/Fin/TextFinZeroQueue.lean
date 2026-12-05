@@ -96,8 +96,10 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, -, -, hruns', -⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  have hruns' := htake.runs
+  dsimp only at hn_ge hruns'
   -- The FIN-free run holds nothing: its window is empty.
   have hb1_nil : boardSeqs (boardOf (lwE.view c0.early.rows) c0.early.len) = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
@@ -188,8 +190,9 @@ theorem text_fin_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, -⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  dsimp only at hn_ge
   have viaFree : ∀ ao : Bool, c' = { c0 with incarnation.ack_owed := ao } →
       RcvSyncAt lwE c' a (p ++ [.received x]) ∧
       RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
@@ -248,8 +251,9 @@ theorem fin_zero_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq0, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, -⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  dsimp only at hn_ge
   have fin0 : c0.recv.fin = false := by rw [heq0]; exact hfin0
   rcases hcases with ⟨X, -, -, hXlt, -, -, -, -, -, -, hXbytes, -, -⟩ | ⟨-, -, hc1B⟩ |
     ⟨-, -, ao, -, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩

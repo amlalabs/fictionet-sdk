@@ -95,14 +95,29 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       rcases hboard2 q hq with h0 | ⟨-, -, below⟩
       · exact absurd h0 hn
       · exact below kept.1
-    refine ⟨by rw [hc2eq], hwf2, hcap2, hst2,
-      by rw [hc2_nxt], by rw [hc2_nxt]; exact hnext_le_edge,
-      by rw [hc2_nxt, hlen2]; simp, by rw [hc2_nxt]; exact hinv2, hcapE2,
-      by rw [heq2]; exact hdef2, fun _ => by rw [hc2eq],
-      by rw [hc2eq], by rw [hc2eq], by rw [hc2eq], by rw [hc2eq], Or.inr (by rw [hc2eq]),
-      fun q h1 h2 => by rw [hc2_nxt] at h2; omega,
-      by rw [hc2_nxt]; rintro (h0 | ⟨h1, _⟩); exact hnot_at_next h0; omega,
-      ?_, ?_, fun k hk => by rw [hc2_nxt] at hk; omega, ?_⟩
+    refine {
+      shape := by rw [hc2eq],
+      ring := hwf2,
+      storage := hcap2,
+      start := hst2,
+      next_lower := by rw [hc2_nxt],
+      next_upper := by rw [hc2_nxt]; exact hnext_le_edge,
+      length := by rw [hc2_nxt, hlen2]; simp,
+      runs := by rw [hc2_nxt]; exact hinv2,
+      run_storage := hcapE2,
+      deferred := by rw [heq2]; exact hdef2,
+      ack_owed := fun _ => by rw [hc2eq],
+      retransmit := by rw [hc2eq],
+      time_wait := by rw [hc2eq],
+      persist := by rw [hc2eq],
+      idle := by rw [hc2eq],
+      wake := Or.inr (by rw [hc2eq]),
+      covered := fun q h1 h2 => by rw [hc2_nxt] at h2; omega,
+      first_gap := by rw [hc2_nxt]; rintro (h0 | ⟨h1, _⟩); exact hnot_at_next h0; omega,
+      retained := ?_,
+      old_bytes := ?_,
+      new_bytes := fun k hk => by rw [hc2_nxt] at hk; omega,
+      queued_bytes := ?_ }
     · intro q hq
       rcases hboard2 q hq with h0 | ⟨hp1, hp2, -⟩
       · exact Or.inl h0
@@ -131,14 +146,30 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       refine ⟨decide (skip = seg.text), { c with incarnation.ack_owed := true }, rfl, ?_, id,
         fun _ => ⟨rfl, fun _ => rfl, rfl, Or.inl rfl, fun q hq hn => absurd hq hn,
           fun held hm _ _ p h1 h2 => ⟨held, hm, h1, h2⟩⟩, Or.inl rfl⟩
-      refine ⟨rfl, hwf_rx, rfl, rfl,
-        Nat.le_refl _, hnext_le_edge, by simp, hinv_early, rfl, rfl, fun _ => rfl,
-        rfl, rfl, rfl, rfl, Or.inr rfl,
-        fun q h1 h2 => by change q < c.recv.next.val at h2; omega,
-        by rintro (h0 | ⟨_, h2⟩); exact hnot_at_next h0; omega,
-        fun q hq => Or.inl hq, fun _ _ => rfl, fun _ hk => by
+      refine {
+        shape := rfl,
+        ring := hwf_rx,
+        storage := rfl,
+        start := rfl,
+        next_lower := Nat.le_refl _,
+        next_upper := hnext_le_edge,
+        length := by simp,
+        runs := hinv_early,
+        run_storage := rfl,
+        deferred := rfl,
+        ack_owed := fun _ => rfl,
+        retransmit := rfl,
+        time_wait := rfl,
+        persist := rfl,
+        idle := rfl,
+        wake := Or.inr rfl,
+        covered := fun q h1 h2 => by change q < c.recv.next.val at h2; omega,
+        first_gap := by rintro (h0 | ⟨_, h2⟩); exact hnot_at_next h0; omega,
+        retained := fun q hq => Or.inl hq,
+        old_bytes := fun _ _ => rfl,
+        new_bytes := fun _ hk => by
           change _ < c.recv.next.val - c.recv.next.val at hk; omega,
-        fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)]⟩
+        queued_bytes := fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)] }
     · have hsk_lt : skip.val < seg.text.val := by have : ¬ seg.text.val ≤ skip.val := hsk; omega
       have hnk' : ¬ TcpLayerArrive.KeptFin c := hnk.resolve_right (by omega)
       have offPost : ∀ c' : conn.Conn B E, KeptOffNextPost lwE c c' seg :=
@@ -198,22 +229,36 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
         refine ⟨decide (taken = off), c3, rfl, ?_, fun _ => (noKeptFin_of_marker_frame hnk'
           (by rw [hc3_nxt]; omega) (by rw [hc3eq]) (Or.inl (by rw [hc3eq])) hedge_lt).1, offPost c3,
           Or.inl (by rw [hc3eq])⟩
-        refine ⟨by rw [hc3eq], by rw [hc3_buf]; exact hr1_wf,
-          by rw [hc3_buf]; exact hr1_cap, by rw [hc3_buf]; exact hr1_st,
-          by rw [hc3_nxt]; omega,
-          by rw [hc3_nxt]; omega,
-          by rw [hc3_buf, hc3_nxt]; omega,
-          by rw [hc3_early, hc3_nxt]
-             have he : c.early = { c.early with len := 0#usize } := by cases hr : c.early; simp [hr] at hz; simp [hz]
-             rw [he]; exact runsInv_clear lwE c.early i7.val c.recv.edge.val,
-          by rw [hc3_early], by rw [hc3eq], fun ha => hack3 ha,
-          hrt3, htw3, hper3, hidle3, hwake3,
-          fun q h1 h2 => by rw [hc3_nxt] at h2; right; omega,
-          by rw [hc3_nxt]; change ¬ (inBoard b0 i7.val ∨ _); rw [hb0_nil]; rintro (hn | ⟨_, h2⟩); exact inBoard_nil _ hn; omega,
-          fun q hq => by rw [hc3_early] at hq; exact Or.inl hq,
-          fun k hk => by rw [hc3_buf]; exact hr1_old k hk,
-          fun k hk => ?_,
-          fun q hq => by rw [hc3_early] at hq; change inBoard b0 q at hq; rw [hb0_nil] at hq; exact False.elim (inBoard_nil _ hq)⟩
+        refine {
+          shape := by rw [hc3eq],
+          ring := by rw [hc3_buf]; exact hr1_wf,
+          storage := by rw [hc3_buf]; exact hr1_cap,
+          start := by rw [hc3_buf]; exact hr1_st,
+          next_lower := by rw [hc3_nxt]; omega,
+          next_upper := by rw [hc3_nxt]; omega,
+          length := by rw [hc3_buf, hc3_nxt]; omega,
+          runs := by
+            rw [hc3_early, hc3_nxt]
+            have he : c.early = { c.early with len := 0#usize } := by
+              cases hr : c.early
+              simp [hr] at hz
+              simp [hz]
+            rw [he]
+            exact runsInv_clear lwE c.early i7.val c.recv.edge.val,
+          run_storage := by rw [hc3_early],
+          deferred := by rw [hc3eq],
+          ack_owed := fun ha => hack3 ha,
+          retransmit := hrt3,
+          time_wait := htw3,
+          persist := hper3,
+          idle := hidle3,
+          wake := hwake3,
+          covered := fun q h1 h2 => by rw [hc3_nxt] at h2; right; omega,
+          first_gap := by rw [hc3_nxt]; change ¬ (inBoard b0 i7.val ∨ _); rw [hb0_nil]; rintro (hn | ⟨_, h2⟩); exact inBoard_nil _ hn; omega,
+          retained := fun q hq => by rw [hc3_early] at hq; exact Or.inl hq,
+          old_bytes := fun k hk => by rw [hc3_buf]; exact hr1_old k hk,
+          new_bytes := fun k hk => ?_,
+          queued_bytes := fun q hq => by rw [hc3_early] at hq; change inBoard b0 q at hq; rw [hb0_nil] at hq; exact False.elim (inBoard_nil _ hq) }
         rw [hc3_nxt] at hk
         rw [hc3_buf]
         dsimp only
@@ -394,8 +439,29 @@ theorem arrive_text_open_bytes_marker {B E : Type}
           (¬ TcpLayerArrive.KeptFin c → ¬ TcpLayerArrive.KeptFin c') ∧ KeptOffNextPost lwE c c' seg ∧
           MarkerKept c c' := by
       intro c2 hpost2 noKeptOutput off2 mark2
-      obtain ⟨hc2eq, hwf2, hcap2, hst2, hge2, hle2, hlen2, hinv2, hcapE2, hdef2, hack2,
-        hrt2, htw2, hper2, hidle2, hwake2, hcov2, hstop2, hb1_2, hold2, hnew2, hearly2⟩ := hpost2
+      have hc2eq := hpost2.shape
+      have hwf2 := hpost2.ring
+      have hcap2 := hpost2.storage
+      have hst2 := hpost2.start
+      have hge2 := hpost2.next_lower
+      have hle2 := hpost2.next_upper
+      have hlen2 := hpost2.length
+      have hinv2 := hpost2.runs
+      have hcapE2 := hpost2.run_storage
+      have hdef2 := hpost2.deferred
+      have hack2 := hpost2.ack_owed
+      have hrt2 := hpost2.retransmit
+      have htw2 := hpost2.time_wait
+      have hper2 := hpost2.persist
+      have hidle2 := hpost2.idle
+      have hwake2 := hpost2.wake
+      have hcov2 := hpost2.covered
+      have hstop2 := hpost2.first_gap
+      have hb1_2 := hpost2.retained
+      have hold2 := hpost2.old_bytes
+      have hnew2 := hpost2.new_bytes
+      have hearly2 := hpost2.queued_bytes
+      dsimp only at hc2eq hwf2 hcap2 hst2 hge2 hle2 hlen2 hinv2 hcapE2 hdef2 hack2 hrt2 htw2 hper2 hidle2 hwake2 hcov2 hstop2 hb1_2 hold2 hnew2 hearly2
       have hnot_lim : ¬ (c2.recv.next >= seq.LIMIT) := fun h => by
         have : seq.LIMIT.val ≤ c2.recv.next.val := h; rw [hc1_edge] at hle2; omega
       simp only [hnot_lim, ↓reduceIte]
@@ -475,14 +541,29 @@ theorem arrive_text_open_bytes_marker {B E : Type}
         have hc1_nv : c1.recv.next.val = c.recv.next.val := by rw [hc1_next]
         have hc1_ev : c1.recv.edge.val = c.recv.edge.val := by rw [hc1_edge]
         have hpost_c1 : TakeTextBytesPost lwB lwE c1 c1 seg bytes pos_u.val := by
-          refine ⟨rfl, by rw [hc1_buf]; exact hwf_rx, rfl, rfl, Nat.le_refl _,
-            by rw [hc1_next, hc1_edge]; exact hnext_le_edge, by simp,
-            by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early, rfl, rfl, fun h => h,
-            rfl, rfl, rfl, rfl, Or.inr rfl,
-            fun _ h1 h2 => by omega,
-            by rw [hc1_early, hc1_next]; rintro (h0 | ⟨h1, h2⟩); exact hnot_at_next h0; omega,
-            fun _ hq => Or.inl hq, fun _ _ => rfl, fun _ hk => by omega,
-            fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)]⟩
+          refine {
+            shape := rfl,
+            ring := by rw [hc1_buf]; exact hwf_rx,
+            storage := rfl,
+            start := rfl,
+            next_lower := Nat.le_refl _,
+            next_upper := by rw [hc1_next, hc1_edge]; exact hnext_le_edge,
+            length := by simp,
+            runs := by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early,
+            run_storage := rfl,
+            deferred := rfl,
+            ack_owed := fun h => h,
+            retransmit := rfl,
+            time_wait := rfl,
+            persist := rfl,
+            idle := rfl,
+            wake := Or.inr rfl,
+            covered := fun _ h1 h2 => by omega,
+            first_gap := by rw [hc1_early, hc1_next]; rintro (h0 | ⟨h1, h2⟩); exact hnot_at_next h0; omega,
+            retained := fun _ hq => Or.inl hq,
+            old_bytes := fun _ _ => rfl,
+            new_bytes := fun _ hk => by omega,
+            queued_bytes := fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)] }
         exact hfinish c1 hpost_c1 id (fun kept => absurd kept (fun k => by
           change c1.recv.next.val ≤ c1.recv_cold.early_fin.val ∧
             c1.recv_cold.early_fin.val < c1.recv.edge.val at k
@@ -490,14 +571,29 @@ theorem arrive_text_open_bytes_marker {B E : Type}
     · have htxt0 : seg.text.val = 0 := by have : ¬ 0 < seg.text.val := htxt; omega
       simp only [htxt, decide_false, Bool.false_eq_true, ↓reduceIte]
       have hpost_c1 : TakeTextBytesPost lwB lwE c1 c1 seg bytes pos_u.val := by
-        refine ⟨rfl, by rw [hc1_buf]; exact hwf_rx, rfl, rfl, Nat.le_refl _,
-          by rw [hc1_next, hc1_edge]; exact hnext_le_edge, by simp,
-          by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early, rfl, rfl, fun h => h,
-          rfl, rfl, rfl, rfl, Or.inr rfl,
-          fun _ h1 h2 => by omega,
-          by rw [hc1_early, hc1_next]; rintro (h0 | ⟨h1, h2⟩); exact hnot_at_next h0; omega,
-          fun _ hq => Or.inl hq, fun _ _ => rfl, fun _ hk => by omega,
-          fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)]⟩
+        refine {
+          shape := rfl,
+          ring := by rw [hc1_buf]; exact hwf_rx,
+          storage := rfl,
+          start := rfl,
+          next_lower := Nat.le_refl _,
+          next_upper := by rw [hc1_next, hc1_edge]; exact hnext_le_edge,
+          length := by simp,
+          runs := by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early,
+          run_storage := rfl,
+          deferred := rfl,
+          ack_owed := fun h => h,
+          retransmit := rfl,
+          time_wait := rfl,
+          persist := rfl,
+          idle := rfl,
+          wake := Or.inr rfl,
+          covered := fun _ h1 h2 => by omega,
+          first_gap := by rw [hc1_early, hc1_next]; rintro (h0 | ⟨h1, h2⟩); exact hnot_at_next h0; omega,
+          retained := fun _ hq => Or.inl hq,
+          old_bytes := fun _ _ => rfl,
+          new_bytes := fun _ hk => by omega,
+          queued_bytes := fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)] }
       by_cases hp : pos_u = c1.recv.next
       · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
         have hrec_id2 : { c1 with incarnation.ack_owed := c1.ack_owed } = c1 := rfl

@@ -283,8 +283,7 @@ theorem go_slice_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hrep6 : c6.reports = c5.reports := hnot (by rw [hu0]; rfl)
   have hdef6 : (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    dsimp only [TakeTextBytesPost] at htake
-    exact htake.2.2.2.2.2.2.2.2.2.1
+    exact htake.deferred
   have hst6 : c6.state = .Established := by rw [heq]; exact (h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest
   have hgen6 : c6.generation = c5.generation := by rw [heq]
   have hends6 : c6.ends = c5.ends := by rw [heq]

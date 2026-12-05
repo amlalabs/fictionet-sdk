@@ -108,9 +108,14 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, hn_le, -, hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
-    -, -, -⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hruns' := htake.runs
+  have hcov := htake.covered
+  have hstop := htake.first_gap
+  have hb1sub := htake.retained
+  dsimp only at hn_ge hn_le hruns' hcov hstop hb1sub
   have hedge0 : c0.recv.edge = c.recv.edge := by rw [heq]
   have hfin0' : c0.recv.fin = c.recv.fin := by rw [heq]
   set b0 := boardOf (lwE.view c.early.rows) c.early.len with hb0
@@ -352,8 +357,9 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  dsimp only at hn_ge
   -- The FIN not offered: the row is the FIN-free run's up to its ACK bit.
   have hnoOff : (lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv.next.val ∨
       c.recv.edge.val ≤ lifted c.recv.next.val sg.seq.val + sg.text.val) →

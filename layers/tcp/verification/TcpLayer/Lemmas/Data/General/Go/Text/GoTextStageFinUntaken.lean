@@ -161,9 +161,17 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear⟩
     dsimp only [ArriveTextOpenPost] at hpost
     obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
-    dsimp only [TakeTextBytesPost] at htake
-    obtain ⟨-, -, -, -, hge, hcap, -, -, -, deferred, ackMono, rt, tw, per, idle, wake, hq, -⟩ :=
-      htake
+    have hge := htake.next_lower
+    have hcap := htake.next_upper
+    have deferred := htake.deferred
+    have ackMono := htake.ack_owed
+    have rt := htake.retransmit
+    have tw := htake.time_wait
+    have per := htake.persist
+    have idle := htake.idle
+    have wake := htake.wake
+    have hq := htake.covered
+    dsimp only at hge hcap deferred ackMono rt tw per idle wake hq
     have e6 : c6.recv.edge = c.recv.edge := by rw [heq]; dsimp only; rw [h5recv]
     rw [h5recv] at hge hcap hq
     rw [stageRuns] at hq
@@ -283,8 +291,13 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear⟩
     dsimp only [ArriveTextOpenPost] at hpost
     obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
-    dsimp only [TakeTextBytesPost] at htake
-    obtain ⟨-, -, -, -, -, -, -, -, -, deferred, ackMono, rt, tw, per, idle, wake, -⟩ := htake
+    have deferred := htake.deferred
+    have ackMono := htake.ack_owed
+    have rt := htake.retransmit
+    have tw := htake.time_wait
+    have per := htake.persist
+    have idle := htake.idle
+    have wake := htake.wake
     have e6 : c6.recv.edge = c.recv.edge := by rw [heq]; dsimp only; rw [h5recv]
     have backed6 : (TcpLayerTopInv.keptPeerFin c6).isSome = true →
         ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len,

@@ -84,16 +84,12 @@ theorem ringByteAt_of_write_spec {B : Type}
     simp only [hpos1, ↓reduceIte, hget_eq]
 
 /-- Postcondition of `arrive.Conn.take_text` (no-FIN segment) on an open pre-FIN row. -/
-def TakeTextBytesPost {B E : Type}
+structure TakeTextBytesPost {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : Nat) : Prop :=
-  let lo_acc := max pos c.recv.next.val
-  let hi_acc := min (pos + seg.text.val) c.recv.edge.val
-  let b0 := boardOf (lwE.view c.early.rows) c.early.len
-  let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
-  c' = { c with
+    (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : Nat) : Prop where
+  shape : c' = { c with
     incarnation.ack_owed := c'.ack_owed
     changed := c'.changed
     incarnation.cold_mask := c'.cold_mask
@@ -107,39 +103,49 @@ def TakeTextBytesPost {B E : Type}
       next := c'.recv.next
       unacknowledged := c'.recv.unacknowledged }
     recv_buffer := c'.recv_buffer
-    early := c'.early } ∧
-  RingWf lwB c'.recv_buffer ∧
-  (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-  c'.recv_buffer.start = c.recv_buffer.start ∧
-  c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.next.val ≤ c.recv.edge.val ∧
-  c'.recv_buffer.len.val = c.recv_buffer.len.val + (c'.recv.next.val - c.recv.next.val) ∧
-  RunsInv lwE c'.early c'.recv.next.val c.recv.edge.val ∧
-  (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
-  (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-  (c.ack_owed = true → c'.ack_owed = true) ∧
-  c'.timers.retransmit = c.timers.retransmit ∧
-  c'.timers.time_wait = c.timers.time_wait ∧
-  c'.timers.persist = c.timers.persist ∧
-  c'.timers.idle = c.timers.idle ∧
-  (c'.timers.wake.val =
+    early := c'.early }
+  ring : RingWf lwB c'.recv_buffer
+  storage : (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length
+  start : c'.recv_buffer.start = c.recv_buffer.start
+  next_lower : c.recv.next.val ≤ c'.recv.next.val
+  next_upper : c'.recv.next.val ≤ c.recv.edge.val
+  length : c'.recv_buffer.len.val = c.recv_buffer.len.val + (c'.recv.next.val - c.recv.next.val)
+  runs : RunsInv lwE c'.early c'.recv.next.val c.recv.edge.val
+  run_storage : (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length
+  deferred : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  ack_owed : (c.ack_owed = true → c'.ack_owed = true)
+  retransmit : c'.timers.retransmit = c.timers.retransmit
+  time_wait : c'.timers.time_wait = c.timers.time_wait
+  persist : c'.timers.persist = c.timers.persist
+  idle : c'.timers.idle = c.timers.idle
+  wake : (c'.timers.wake.val =
     min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
-   c'.timers = c.timers) ∧
-  (∀ q, c.recv.next.val ≤ q → q < c'.recv.next.val → inBoard b0 q ∨ (lo_acc ≤ q ∧ q < hi_acc)) ∧
-  (¬ (inBoard b0 c'.recv.next.val ∨ (lo_acc ≤ c'.recv.next.val ∧ c'.recv.next.val < hi_acc))) ∧
-  (∀ q, inBoard b1 q → inBoard b0 q ∨ (lo_acc ≤ q ∧ q < hi_acc)) ∧
-  (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
-  (∀ k, k < c'.recv.next.val - c.recv.next.val →
+   c'.timers = c.timers)
+  covered : ∀ q, c.recv.next.val ≤ q → q < c'.recv.next.val →
+    inBoard (boardOf (lwE.view c.early.rows) c.early.len) q ∨
+      (max pos c.recv.next.val ≤ q ∧ q < min (pos + seg.text.val) c.recv.edge.val)
+  first_gap : ¬ (inBoard (boardOf (lwE.view c.early.rows) c.early.len) c'.recv.next.val ∨
+    (max pos c.recv.next.val ≤ c'.recv.next.val ∧
+      c'.recv.next.val < min (pos + seg.text.val) c.recv.edge.val))
+  retained : ∀ q, inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) q →
+    inBoard (boardOf (lwE.view c.early.rows) c.early.len) q ∨
+      (max pos c.recv.next.val ≤ q ∧ q < min (pos + seg.text.val) c.recv.edge.val)
+  old_bytes : ∀ k, k < c.recv_buffer.len.val →
+    ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k
+  new_bytes : ∀ k, k < c'.recv.next.val - c.recv.next.val →
     let q := c.recv.next.val + k
     ringByteAt lwB c'.recv_buffer (c.recv_buffer.len.val + k) =
-      if inBoard b0 q then ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)
-      else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - pos)) 0#u8).val) ∧
-  (∀ q, inBoard b1 q →
+      if inBoard (boardOf (lwE.view c.early.rows) c.early.len) q then
+        ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)
+      else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - pos)) 0#u8).val
+  queued_bytes : ∀ q, inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) q →
     let k1 := c'.recv_buffer.len.val + (q - c'.recv.next.val)
     let k0 := c.recv_buffer.len.val + (q - c.recv.next.val)
     ringByteAt lwB c'.recv_buffer k1 =
-      if inBoard b0 q then ringByteAt lwB c.recv_buffer k0
-      else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - pos)) 0#u8).val)
+      if inBoard (boardOf (lwE.view c.early.rows) c.early.len) q then
+        ringByteAt lwB c.recv_buffer k0
+      else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - pos)) 0#u8).val
 
 /-- The FIN marker a step leaves: the one it had, or none (`FAR`). -/
 def MarkerKept {B E : Type} (c c' : conn.Conn B E) : Prop :=
@@ -311,24 +317,33 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
       (by rw [hc3_nxt]; exact (show c.recv.next.val ≤ i7.val by rw [hi7_eq]; exact hhi_ge).trans hge_j)
       (by rw [hc3_c]) (Or.inl (by rw [hc3eq, hc_jeq, hc_ext, hc_ueq])) hedge_lt
   refine ⟨c3, hdo, ?_, outputNoKept⟩
-  refine ⟨
-    (by have hs1 : c3.recv_cold.sack_recent = c.recv_cold.sack_recent := by rw [hc3_c]
-        have hs2 : c3.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by rw [hc3_c]
-        rw [hs1, hs2]; exact hc3_c),
-    by rw [hc3_buf]; exact hwf_j,
-    by rw [hc3_buf, hst_j, hcext_buf]; exact hr1_cap,
-    by rw [hc3_buf, hstart_j, hcext_buf, hr1_start, hst_u],
-    by rw [hc3_nxt]; clear hdo hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq; omega,
-    by rw [hc3_nxt]; exact hle_j, hc3_len,
-    by rw [hc3_early, hc3_nxt]; exact hinv_j,
-    by rw [hc3_early, hcapE_j, hcext_early],
-    by rw [hc3_cm]; exact hdef_j_c, fun _ => hack3 (by rw [hc_jeq]),
-    by rw [hrt3, hc_jeq, hcext_tm],
-    by rw [htw3, hc_jeq, hcext_tm],
-    by rw [hper3, hc_jeq, hcext_tm],
-    by rw [hidle3, hc_jeq, hcext_tm],
-    by rcases hwake3 with hw | hw; exact Or.inl hw; right; rw [hw, hc_jeq, hcext_tm],
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    shape := by
+      have hs1 : c3.recv_cold.sack_recent = c.recv_cold.sack_recent := by rw [hc3_c]
+      have hs2 : c3.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by rw [hc3_c]
+      rw [hs1, hs2]
+      exact hc3_c,
+    ring := by rw [hc3_buf]; exact hwf_j,
+    storage := by rw [hc3_buf, hst_j, hcext_buf]; exact hr1_cap,
+    start := by rw [hc3_buf, hstart_j, hcext_buf, hr1_start, hst_u],
+    next_lower := by rw [hc3_nxt]; clear hdo hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq; omega,
+    next_upper := by rw [hc3_nxt]; exact hle_j,
+    length := hc3_len,
+    runs := by rw [hc3_early, hc3_nxt]; exact hinv_j,
+    run_storage := by rw [hc3_early, hcapE_j, hcext_early],
+    deferred := by rw [hc3_cm]; exact hdef_j_c,
+    ack_owed := fun _ => hack3 (by rw [hc_jeq]),
+    retransmit := by rw [hrt3, hc_jeq, hcext_tm],
+    time_wait := by rw [htw3, hc_jeq, hcext_tm],
+    persist := by rw [hper3, hc_jeq, hcext_tm],
+    idle := by rw [hidle3, hc_jeq, hcext_tm],
+    wake := by rcases hwake3 with hw | hw; exact Or.inl hw; right; rw [hw, hc_jeq, hcext_tm],
+    covered := ?_,
+    first_gap := ?_,
+    retained := ?_,
+    old_bytes := ?_,
+    new_bytes := ?_,
+    queued_bytes := ?_ }
   all_goals clear hdo hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq hrt3 htw3 hper3 hidle3 hwake3 hack3 hdef_j hdef_j_c hjeq' hcext_cm hcext_tm
   · intro q hq1 hq2; rw [hc3_nxt] at hq2
     by_cases hlt : q < i7.val

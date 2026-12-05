@@ -70,9 +70,12 @@ theorem text_open_zero_window {B E : Type}
     RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) := by
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, hcons1, hcons2, hsig, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, hn_ge, hn_le, hlen', hruns', -, -, -, -, -, -, -, -, -, -, -,
-    hold, -, -⟩ := htake
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hlen' := htake.length
+  have hruns' := htake.runs
+  have hold := htake.old_bytes
+  dsimp only at hn_ge hn_le hlen' hruns' hold
   have hedge6 : c6.recv.edge = c.recv.edge := by rw [heq]
   have hfin6 : c6.recv.fin = c.recv.fin := by rw [heq]
   have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]

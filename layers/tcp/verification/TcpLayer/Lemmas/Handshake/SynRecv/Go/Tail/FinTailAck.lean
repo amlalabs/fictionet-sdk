@@ -271,8 +271,8 @@ theorem fin_tail_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hp := hpost0
   dsimp only [ArriveTextOpenPost] at hp
   obtain ⟨heq0, -, -, -, -, -, -, take⟩ := hp
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take
-  obtain ⟨-, -, hlen0, -⟩ := take
+  have hlen0 := take.storage
+  dsimp only at hlen0
   have hs0 : c0.state = c.state := by rw [heq0]
   have hf0 : c0.recv.fin = c.recv.fin := by rw [heq0]
   refine ⟨keep, ?_⟩
@@ -359,8 +359,10 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   dsimp only [ArriveTextOpenPost] at hp
   have heq0 := hp.1
   have take0 := hp.2.2.2.2.2.2.2
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take0
-  obtain ⟨-, -, -, -, hn0, hle0, hlen0, -⟩ := take0
+  have hn0 := take0.next_lower
+  have hle0 := take0.next_upper
+  have hlen0 := take0.length
+  dsimp only at hn0 hle0 hlen0
   have room0 : c.recv.edge.val - c0.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c0.recv_buffer.len.val := by omega
   have hs0 : c0.state = c.state := by rw [heq0]

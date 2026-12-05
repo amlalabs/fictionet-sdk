@@ -642,9 +642,12 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       have hpost0 := hpost
       dsimp only [ArriveTextOpenPost] at hpost
       obtain ⟨heq, -, hcons1, hcons2, hsig, -, -, htake⟩ := hpost
-      dsimp only [TakeTextBytesPost] at htake
-      obtain ⟨-, -, -, -, -, -, hlen', hruns', -, -, -, -, -, -, -, -, -, -, hb1sub, hold, -,
-        hb1bytes⟩ := htake
+      have hlen' := htake.length
+      have hruns' := htake.runs
+      have hb1sub := htake.retained
+      have hold := htake.old_bytes
+      have hb1bytes := htake.queued_bytes
+      dsimp only at hlen' hruns' hb1sub hold hb1bytes
       have edge6 : c6.recv.edge = c5.recv.edge := by rw [heq]
       have fin6 : c6.recv.fin = c5.recv.fin := by rw [heq]
       have len6 : c6.recv_buffer.len = c5.recv_buffer.len := by

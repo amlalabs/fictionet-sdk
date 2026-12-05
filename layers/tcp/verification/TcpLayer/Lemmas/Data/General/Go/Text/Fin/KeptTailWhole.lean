@@ -251,9 +251,18 @@ theorem text_fin_held (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hpost := hpost0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, hcons1, hcons2, hsig, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, hn_ge, hn_le, hlen', hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
-    hold, hnew, hb1bytes⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hlen' := htake.length
+  have hruns' := htake.runs
+  have hcov := htake.covered
+  have hstop := htake.first_gap
+  have hb1sub := htake.retained
+  have hold := htake.old_bytes
+  have hnew := htake.new_bytes
+  have hb1bytes := htake.queued_bytes
+  dsimp only at hn_ge hn_le hlen' hruns' hcov hstop hb1sub hold hnew hb1bytes
   have hedge0 : c0.recv.edge = c.recv.edge := by rw [heq]
   have hfin0' : c0.recv.fin = c.recv.fin := by rw [heq]
   have hirs0 : c0.recv.irs = c.recv.irs := by rw [heq]

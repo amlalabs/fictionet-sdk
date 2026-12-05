@@ -715,9 +715,7 @@ theorem finTakeKeep_of_post (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     FinTakeKeep c c0 := by
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at h
   obtain ⟨-, -, -, -, -, hn1, hn2, take⟩ := h
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rt, t_tw, t_per, t_idle, t_wake, -⟩ := take
-  exact ⟨t_rt, t_tw, t_per, t_idle, t_wake,
+  exact ⟨take.retransmit, take.time_wait, take.persist, take.idle, take.wake,
     reports_close_of_notify (r0 := c0.reports) (r := c.reports) hn1 hn2⟩
 
 /-- The text stage keeps an owed ACK owed: `arrive_text` never clears
@@ -728,9 +726,7 @@ theorem post_ack_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     c.ack_owed = true → c0.ack_owed = true := by
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at h
   obtain ⟨-, -, -, -, -, -, -, take⟩ := h
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at take
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hack, -⟩ := take
-  exact hack
+  exact take.ack_owed
 
 end conn
 

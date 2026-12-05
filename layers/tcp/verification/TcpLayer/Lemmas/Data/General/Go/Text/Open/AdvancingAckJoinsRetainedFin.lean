@@ -111,9 +111,17 @@ theorem text_open_accept {B E : Type}
   have hpost0 := hpost
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, hcons1, hcons2, hsig, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, hn_ge, hn_le, hlen', hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
-    hold, hnew, hb1bytes⟩ := htake
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hlen' := htake.length
+  have hruns' := htake.runs
+  have hcov := htake.covered
+  have hstop := htake.first_gap
+  have hb1sub := htake.retained
+  have hold := htake.old_bytes
+  have hnew := htake.new_bytes
+  have hb1bytes := htake.queued_bytes
+  dsimp only at hn_ge hn_le hlen' hruns' hcov hstop hb1sub hold hnew hb1bytes
   -- Fields `arrive_text` keeps.
   have hedge6 : c6.recv.edge = c.recv.edge := by rw [heq]
   have hfin6 : c6.recv.fin = c.recv.fin := by rw [heq]

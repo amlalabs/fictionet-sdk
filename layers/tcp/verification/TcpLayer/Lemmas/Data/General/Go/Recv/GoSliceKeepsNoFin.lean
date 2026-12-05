@@ -106,9 +106,13 @@ theorem receive_kept_fin_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hpost := post0
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
-  obtain ⟨-, -, -, -, -, -, hlen', hruns', -, -, -, -, -, -, -, -, -, -, hb1sub, hold, -,
-    hb1bytes⟩ := htake
+  dsimp only [TcpLayerTopCloseArriveFinTake.finFree] at htake
+  have hlen' := htake.length
+  have hruns' := htake.runs
+  have hb1sub := htake.retained
+  have hold := htake.old_bytes
+  have hb1bytes := htake.queued_bytes
+  dsimp only at hlen' hruns' hb1sub hold hb1bytes
   have edge0 : c0.recv.edge = c.recv.edge := by rw [heq]
   have fin0 : c0.recv.fin = c.recv.fin := by rw [heq]
   have irs0 : c0.recv.irs = c.recv.irs := by rw [heq]

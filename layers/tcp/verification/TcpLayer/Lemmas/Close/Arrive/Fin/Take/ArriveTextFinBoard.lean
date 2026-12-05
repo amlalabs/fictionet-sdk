@@ -375,10 +375,19 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hpost := hpost0
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost
   obtain ⟨heq0, -, -, -, -, -, -, htake0⟩ := hpost
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost, finFree] at htake0
+  dsimp only [finFree] at htake0
   rw [← hposv] at htake0
-  obtain ⟨-, ring0, cap0, start0, hn_ge0, hn_le0, len0, hruns0, _, _, _, _, _, _, _, _,
-    coverage0, _, _, oldBytes0, newBytes0, _⟩ := htake0
+  have ring0 := htake0.ring
+  have cap0 := htake0.storage
+  have start0 := htake0.start
+  have hn_ge0 := htake0.next_lower
+  have hn_le0 := htake0.next_upper
+  have len0 := htake0.length
+  have hruns0 := htake0.runs
+  have coverage0 := htake0.covered
+  have oldBytes0 := htake0.old_bytes
+  have newBytes0 := htake0.new_bytes
+  dsimp only at ring0 cap0 start0 hn_ge0 hn_le0 len0 hruns0 coverage0 oldBytes0 newBytes0
   have bytes0 : TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes iR iM eR eM lwB lwE
       c sg bytes pos.val c0.recv.next.val c0.recv_buffer :=
     ⟨hn_ge0, coverage0, ring0, cap0, start0, len0, oldBytes0, newBytes0⟩

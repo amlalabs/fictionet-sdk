@@ -608,8 +608,8 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
   have defbit : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     have takepost := hpost.2.2.2.2.2.2.2
-    dsimp only [TakeTextBytesPost] at takepost
-    have postmask := takepost.2.2.2.2.2.2.2.2.2.1
+    have postmask := takepost.deferred
+    dsimp only at postmask
     rw [hfinal]
     exact postmask.trans hk.2.2.2.2.2.2.2.2.2.1
   have hmem : inc ∈ cs (slotRecordId at_ c) := by

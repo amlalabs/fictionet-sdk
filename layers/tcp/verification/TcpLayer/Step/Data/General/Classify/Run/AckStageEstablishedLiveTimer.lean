@@ -189,8 +189,8 @@ theorem text_open_post_retransmit
     textOutput.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ textOutput.now.val + max 1000 textOutput.rtt.rto.val := by
   obtain ⟨shape, _, _, _, _, _, _, taken⟩ := text.2
-  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at taken
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timer, _⟩ := taken
+  have timer := taken.retransmit
+  dsimp only at timer
   have clock : textOutput.now = textInput.now := by rw [shape]
   have rtt : textOutput.rtt = textInput.rtt := by rw [shape]
   rw [timer, clock, rtt]

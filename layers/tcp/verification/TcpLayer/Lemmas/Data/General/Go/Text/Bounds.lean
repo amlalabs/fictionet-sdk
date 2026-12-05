@@ -71,9 +71,18 @@ theorem text_open_bounds {B E : Type}
     (c.ack_owed = true → c6.ack_owed = true) := by
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, hwf', hstor, -, hn_ge, hn_le, hlen', hruns', hrows, hcold, hack, -, -, -, -, -,
-    -, hstop, hb1sub, -, -, -⟩ := htake
+  have hwf' := htake.ring
+  have hstor := htake.storage
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hlen' := htake.length
+  have hruns' := htake.runs
+  have hrows := htake.run_storage
+  have hcold := htake.deferred
+  have hack := htake.ack_owed
+  have hstop := htake.first_gap
+  have hb1sub := htake.retained
+  dsimp only at hwf' hstor hn_ge hn_le hlen' hruns' hrows hcold hack hstop hb1sub
   have hedge6 : c6.recv.edge = c.recv.edge := by rw [heq]
   have hroom6 : c6.recv.edge.val - c6.recv.next.val ≤
       (lwB.view c6.recv_buffer.storage).length - c6.recv_buffer.len.val := by

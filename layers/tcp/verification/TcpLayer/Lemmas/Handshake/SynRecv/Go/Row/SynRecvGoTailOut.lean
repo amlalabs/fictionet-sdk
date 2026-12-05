@@ -355,8 +355,11 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
     have post' := post
     dsimp only [ArriveTextOpenPost] at post'
     obtain ⟨shape6, -, -, -, -, -, -, take⟩ := post'
-    dsimp only [TakeTextBytesPost] at take
-    obtain ⟨-, -, hlen6, -, hn6, hle6, hblen6, -⟩ := take
+    have hlen6 := take.storage
+    have hn6 := take.next_lower
+    have hle6 := take.next_upper
+    have hblen6 := take.length
+    dsimp only at hlen6 hn6 hle6 hblen6
     have room6 : c5.recv.edge.val - c6.recv.next.val ≤
         ((bufLaw laws).view c5.recv_buffer.storage).length - c6.recv_buffer.len.val := by
       have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤

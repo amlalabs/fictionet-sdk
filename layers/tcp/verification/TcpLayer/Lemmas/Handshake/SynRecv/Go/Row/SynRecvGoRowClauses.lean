@@ -486,8 +486,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     have post' := post
     dsimp only [ArriveTextOpenPost] at post'
     obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'
-    dsimp only [TakeTextBytesPost] at take
-    obtain ⟨-, -, hlen6, -⟩ := take
+    have hlen6 := take.storage
+    dsimp only at hlen6
     -- What the processed row keeps.
     have k' : c'.state = c2.state ∧ c'.reset = c2.reset ∧ c'.send = c2.send ∧
         c'.retrans = c2.retrans ∧ c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧

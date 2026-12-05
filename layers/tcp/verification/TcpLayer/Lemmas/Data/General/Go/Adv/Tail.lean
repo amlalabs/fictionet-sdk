@@ -322,8 +322,11 @@ theorem go_tail_keep {B E : Type}
       obtain rfl := TcpLayerArrive.ok_inj run
       dsimp only [ArriveTextOpenPost] at post
       obtain ⟨shape, -, -, -, -, -, -, take⟩ := post
-      dsimp only [TakeTextBytesPost] at take
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
+      have rt := take.retransmit
+      have tw := take.time_wait
+      have per := take.persist
+      have idle := take.idle
+      have wake := take.wake
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
@@ -374,8 +377,11 @@ theorem go_tail_keep {B E : Type}
       obtain rfl := TcpLayerArrive.ok_inj run
       dsimp only [ArriveTextOpenPost] at post
       obtain ⟨shape, -, -, -, -, -, -, take⟩ := post
-      dsimp only [TakeTextBytesPost] at take
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
+      have rt := take.retransmit
+      have tw := take.time_wait
+      have per := take.persist
+      have idle := take.idle
+      have wake := take.wake
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,

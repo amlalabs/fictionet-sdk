@@ -101,9 +101,13 @@ theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   rw [hk0] at hq
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
-  dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, hn_ge, hn_le, -, hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
-    -, -, -⟩ := htake
+  have hn_ge := htake.next_lower
+  have hn_le := htake.next_upper
+  have hruns' := htake.runs
+  have hcov := htake.covered
+  have hstop := htake.first_gap
+  have hb1sub := htake.retained
+  dsimp only at hn_ge hn_le hruns' hcov hstop hb1sub
   -- The segment's place and length in the log's terms.
   have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
   have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
