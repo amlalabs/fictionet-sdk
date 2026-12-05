@@ -11,8 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 namespace UdpLayerAcceptance
 
 /-- An empty receive/send queue with `net`'s real benchmark sizes:
-8 `Meta` entries and an 8192-octet payload buffer (`net/benches/phases.rs:185-189`,
-`net/benches/against.rs:214-218`). -/
+8 `Meta` entries and an 8192-octet payload buffer (`tools/bench/net/benches/phases.rs:185-189`,
+`tools/bench/net/benches/against.rs:214-218`). -/
 def netQueue8192 : Queue (Slice Meta) (Slice U8) :=
   ⟨Slice.from (List.replicate 8 Meta.EMPTY) (by rw [List.length_replicate]; scalar_tac),
    Slice.from (List.replicate 8192 0#u8) (by rw [List.length_replicate]; scalar_tac),

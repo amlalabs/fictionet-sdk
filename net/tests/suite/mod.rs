@@ -19,7 +19,6 @@ mod dns_tcp_link;
 #[cfg(feature = "socket-dhcpv4")]
 mod entropy;
 #[cfg(feature = "socket-tcp-cubic")]
-mod goodput_recovery;
 mod http1_byte_stream;
 mod link_mss;
 mod malformed_packets;

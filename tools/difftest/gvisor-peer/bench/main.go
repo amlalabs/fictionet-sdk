@@ -1,5 +1,5 @@
-// Command bench runs the rows of net/benches/workloads.rs and
-// net/benches/against.rs on gVisor's netstack, for counters taken around
+// Command bench runs the rows of tools/bench/net/benches/workloads.rs and
+// tools/bench/net/benches/against.rs on gVisor's netstack, for counters taken around
 // the whole process (perf stat), the way the Rust benches' FICTIONET_LOOP
 // mode is measured:
 //

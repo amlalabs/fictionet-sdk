@@ -23,6 +23,7 @@ members = [
     "wire",
     "fictionet",
     "tools/bench/checksum",
+    "tools/bench/net",
     "tools/bench/support",
     "tools/difftest",
     "tools/difftest/guest",

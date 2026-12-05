@@ -6,7 +6,7 @@
 #![allow(missing_docs)]
 
 #[allow(dead_code)]
-#[path = "../../benches/goodput.rs"]
+#[path = "../benches/goodput.rs"]
 mod goodput;
 
 #[test]

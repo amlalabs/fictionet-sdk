@@ -49,7 +49,7 @@ pub const USAGE: &str = "cargo xtask verify\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
         cargo test --workspace; the same two with every feature of every crate on (but\n\
-        fictionet-net/bench-lwip and fictionet-difftest/lwip, lwip-noassert and freertos, which\n\
+        fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert and freertos, which\n\
         build peers from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask rfc-quotes;\n\
@@ -294,7 +294,7 @@ fn git(root: &Path, arguments: &[&str]) -> String {
 /// repository (lwIP and FreeRTOS-Plus-TCP for the difftest and a bench),
 /// which `cargo xtask difftest` and the benches fetch themselves.
 const EXTERNAL_FEATURES: [&str; 4] = [
-    "fictionet-net/bench-lwip",
+    "fictionet-net-bench/bench-lwip",
     "fictionet-difftest/lwip",
     "fictionet-difftest/lwip-noassert",
     "fictionet-difftest/freertos",

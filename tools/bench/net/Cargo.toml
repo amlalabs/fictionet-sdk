@@ -1,0 +1,57 @@
+# The benchmarks of `fictionet-net` against smoltcp 0.14 and, with the
+# feature `bench-lwip`, lwIP. A benchmark only: nothing here is shipped or
+# published, so the features that build the other stacks stay off
+# `fictionet-net`.
+[package]
+name = "fictionet-net-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Benchmarks of fictionet-net against smoltcp and lwIP."
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# For the goodput bench only: builds smoltcp with its Reno and CUBIC
+# controllers, so the bench can run them beside ours. It also changes
+# smoltcp's default controller (to CUBIC) in every bench of the same build,
+# so never turn it on for `against`, `phases`, `frames` or `workloads`.
+bench-smoltcp-cc = ["smoltcp/socket-tcp-reno", "smoltcp/socket-tcp-cubic"]
+# For the against bench only: adds lwIP 2.1.3 rows (`LWIP_SRC` names its
+# release directory). Off by default.
+bench-lwip = ["dep:cc"]
+
+[dependencies]
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../support" }
+fictionet-layer-tcp = { path = "../../../layers/tcp", default-features = false }
+fictionet-net = { path = "../../../net" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
+
+[[bench]]
+name = "against"
+harness = false
+
+[[bench]]
+name = "phases"
+harness = false
+
+[[bench]]
+name = "frames"
+harness = false
+
+[[bench]]
+name = "workloads"
+harness = false
+
+[[bench]]
+name = "goodput"
+harness = false

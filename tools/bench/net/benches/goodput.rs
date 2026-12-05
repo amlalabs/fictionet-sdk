@@ -52,7 +52,7 @@
 //! queue push and pop inside `poll`), and nothing of the emulator or the
 //! byte check.
 //!
-//! Run: `cargo bench -p fictionet-net --features bench-smoltcp-cc --bench
+//! Run: `cargo bench -p fictionet-net-bench --features bench-smoltcp-cc --bench
 //! goodput`, optionally followed by `--` and words that select scenarios
 //! by name. Under `cargo test --benches` it runs a short transfer per row.
 
