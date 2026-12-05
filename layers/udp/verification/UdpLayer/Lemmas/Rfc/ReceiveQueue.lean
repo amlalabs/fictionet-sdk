@@ -1,0 +1,308 @@
+import UdpLayer.Lemmas.Rfc.Octets
+
+/-! # The receive queue
+
+`Lawful` is a storage instance that reads back what it was given. `place_spec`,
+`put_spec`, `wrap_slot_spec` and `push_parts_spec` state `Queue::place`,
+`put`, `wrap_slot` and `push_parts` over it. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp
+
+set_option autoImplicit false
+
+namespace UdpLayerRfc
+
+/-- `as_ref` and `as_mut` give the same slice, and what is written back
+through `as_mut` with that length is what `as_ref` then gives. -/
+def Lawful {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.AsMut X (Slice T)) :
+    Prop :=
+  ∀ x, ∃ s back, r.as_ref x = ok s ∧ m.as_mut x = ok (s, back) ∧
+    ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
+
+theorem slice_len_val {T : Type} (s : Slice T) : (Slice.len s).val = s.length := by
+  simp [Slice.len, Slice.length]
+
+theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (len : Usize)
+    (met : Slice Meta) (pay : Slice U8)
+    (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
+    (hl : q.len.val ≤ met.length)
+    (hs : q.len.val ≠ 0 → q.start.val < met.length ∧
+      ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
+    (ht : q.tail.val ≤ pay.length) (hover : pay.length + len.val ≤ Usize.max) :
+    ∃ o, Queue.place refM mutM refP mutP q len = ok o ∧
+      match o with
+      | none => q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val
+      | some at' => at'.val + len.val ≤ pay.length ∧ q.len.val < met.length ∧
+          (q.len.val = 0 → UdpRing.Placed pay.length q.tail.val len.val 0 false at'.val) ∧
+          ∀ m, q.len.val ≠ 0 → met.val[q.start.val]? = some m →
+            UdpRing.Placed pay.length q.tail.val len.val m.offset.val true at'.val := by
+  unfold Queue.place
+  simp only [hp, hm, bind_ok]
+  have hpl := slice_len_val pay
+  have hml := slice_len_val met
+  have z0 : (0#usize).val = 0 := rfl
+  by_cases h1 : q.len = Slice.len met
+  · refine ⟨none, by simp [h1], ?_⟩
+    have := congrArg UScalar.val h1
+    rw [hml] at this
+    by_cases h0 : q.len.val = 0
+    · exact Or.inr (Or.inl (by omega))
+    · exact Or.inl h0
+  · have hlt : q.len.val < met.length := by
+      have : q.len.val ≠ (Slice.len met).val := fun e => h1 (UScalar.eq_of_val_eq e)
+      omega
+    simp only [h1, ↓reduceIte]
+    by_cases h0 : q.len = 0#usize
+    · simp only [h0, ↓reduceIte]
+      by_cases h2 : len ≤ Slice.len pay
+      · have hle : len.val ≤ (Slice.len pay).val := h2
+        refine ⟨some 0#usize, by simp [h2], ?_, ?_, fun _ => Or.inl ⟨rfl, rfl, by omega⟩,
+          fun _ hm => (hm (by simp)).elim⟩
+        · rw [z0]; omega
+        · rw [h0] at hlt; exact hlt
+      · refine ⟨none, by simp [h2], Or.inr (Or.inr ?_)⟩
+        have : ¬ len.val ≤ (Slice.len pay).val := h2
+        omega
+    · have h0' : q.len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
+      obtain ⟨hst, hoff⟩ := hs h0'
+      obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
+      have hmoff : m.offset.val ≤ pay.length := hoff m (by
+        rw [hmeq]; simp [List.getElem?_eq_getElem hst])
+      have hhead : ∀ m', met.val[q.start.val]? = some m' → m' = m := by
+        intro m' hm'
+        rw [List.getElem?_eq_getElem hst, Option.some.injEq] at hm'
+        rw [hmeq]; exact hm'.symm
+      simp only [h0, ↓reduceIte, hmv, bind_ok]
+      have hlen : len.val ≤ Usize.max := by scalar_tac
+      by_cases h3 : q.tail ≥ m.offset
+      · simp only [h3, ↓reduceIte]
+        obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
+        rw [hi, bind_ok]
+        have h3' : m.offset.val ≤ q.tail.val := h3
+        by_cases h4 : i ≤ Slice.len pay
+        · have : i.val ≤ (Slice.len pay).val := h4
+          refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
+            fun m' _ hm' => ?_⟩
+          rw [hhead m' hm']
+          exact Or.inr (Or.inl ⟨rfl, h3', by omega, rfl⟩)
+        · simp only [h4, ↓reduceIte]
+          have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
+          by_cases h5 : len < m.offset
+          · have : len.val < m.offset.val := h5
+            refine ⟨some 0#usize, by simp [h5], by rw [z0]; omega, hlt, fun h => absurd h h0',
+              fun m' _ hm' => ?_⟩
+            rw [hhead m' hm']
+            exact Or.inr (Or.inr (Or.inl ⟨rfl, h3', by omega, this, rfl⟩))
+          · exact ⟨none, by simp [h5], Or.inl h0'⟩
+      · simp only [h3, ↓reduceIte]
+        obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
+        rw [hi, bind_ok]
+        have h3' : ¬ m.offset.val ≤ q.tail.val := h3
+        by_cases h4 : i < m.offset
+        · have : i.val < m.offset.val := h4
+          refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
+            fun m' _ hm' => ?_⟩
+          rw [hhead m' hm']
+          exact Or.inr (Or.inr (Or.inr ⟨rfl, by omega, by omega, rfl⟩))
+        · exact ⟨none, by simp [h4], Or.inl h0'⟩
+
+theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
+    {m : core.convert.AsMut X (Slice T)} (h : Lawful r m) {x : X} {s : Slice T}
+    (hr : r.as_ref x = ok s) :
+    ∃ back, m.as_mut x = ok (s, back) ∧
+      ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hb⟩ := h x
+  rw [hr, Result.ok.injEq] at hr0
+  subst hr0
+  exact ⟨back, hm0, hb⟩
+
+theorem setSlice_eq {α : Type} (s a : List α) (i : Nat) (h : i + a.length ≤ s.length) :
+    s.setSlice! i a = s.take i ++ a ++ s.drop (i + a.length) := by
+  unfold List.setSlice!
+  have : min a.length (s.length - i) = a.length := by omega
+  simp only [this, List.take_of_length_le (le_refl _)]
+
+theorem setSlice_nil {α : Type} (s : List α) (i : Nat) : s.setSlice! i [] = s := by
+  unfold List.setSlice!
+  simp only [List.length_nil, Nat.zero_le, Nat.min_eq_left, List.take_nil, List.append_nil,
+    Nat.add_zero]
+  exact List.take_append_drop i s
+
+theorem setSlice_append {α : Type} (s a b : List α) (i : Nat)
+    (h : i + a.length + b.length ≤ s.length) :
+    (s.setSlice! i a).setSlice! (i + a.length) b = s.setSlice! i (a ++ b) := by
+  have h1 : i + a.length ≤ s.length := by omega
+  have hl : (s.setSlice! i a).length = s.length := List.length_setSlice! _ _ _
+  rw [setSlice_eq s a i h1, setSlice_eq _ b _ (by rw [← setSlice_eq s a i h1, hl]; omega),
+    setSlice_eq s (a ++ b) i (by simp; omega)]
+  have ht : (s.take i ++ a).length = i + a.length := by simp; omega
+  have hdl : (s.take i ++ a ++ s.drop (i + a.length)).drop (i + a.length) = s.drop (i + a.length) :=
+    List.drop_left' ht
+  rw [List.take_left' ht]
+  have hd2 : (s.take i ++ a ++ s.drop (i + a.length)).drop (i + a.length + b.length) =
+      s.drop (i + a.length + b.length) := by
+    rw [show i + a.length + b.length = (i + a.length) + b.length from rfl, ← List.drop_drop, hdl,
+      List.drop_drop]
+  rw [hd2]
+  simp only [List.append_assoc, List.length_append, Nat.add_assoc]
+
+theorem put_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hP : Lawful refP mutP)
+    (q : Queue M P) (at' : Usize) (part : Slice U8) (pay : Slice U8)
+    (hp : refP.as_ref q.payload = ok pay) (hfit : at'.val + part.length ≤ pay.length) :
+    ∃ next q', Queue.put refM mutM refP mutP q at' part = ok (next, q') ∧
+      next.val = at'.val + part.length ∧ q'.meta = q.meta ∧ q'.start = q.start ∧
+      q'.len = q.len ∧ q'.tail = q.tail ∧
+      ∃ pay', refP.as_ref q'.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val part.val := by
+  unfold Queue.put
+  by_cases h0 : part.length = 0
+  · refine ⟨at', q, ?_, by omega, rfl, rfl, rfl, rfl, pay, hp, ?_⟩
+    · simp [core.slice.Slice.is_empty, h0]
+    · have : part.val = [] := List.eq_nil_of_length_eq_zero h0
+      rw [this, setSlice_nil]
+  · obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP hp
+    obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len part)
+      (by rw [slice_len_val]; have := pay.property; scalar_tac))
+    rw [slice_len_val] at hev
+    obtain ⟨⟨s1, imb⟩, hs1, hs1v, hs1l, himb⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+        ({ start := at', «end» := e } : core.ops.range.Range Usize) pay
+        (by show at'.val ≤ e.val; omega) (by show e.val ≤ pay.length; omega))
+    obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
+      core.marker.CopyU8 s1 part (by rw [hs1l]; simp only; omega))
+    rw [hs2e] at hs2
+    refine ⟨e, { q with payload := backP (imb part) }, ?_, hev, rfl, rfl, rfl, rfl, imb part, ?_, ?_⟩
+    · simp [core.slice.Slice.is_empty, h0, he, hmutP, hs1, hs2]
+    · exact hbP _ (by
+        show (imb part).val.length = pay.val.length
+        rw [himb]; simp)
+    · rw [himb, Slice.setSlice!_val]
+
+/-- `wrap_slot` wraps any index into `0..entries`. -/
+theorem wrap_slot_spec (at' entries : Usize) (hne : 0 < entries.val) :
+    ∃ slot, wrap_slot at' entries = ok slot ∧ slot.val = at'.val % entries.val := by
+  unfold wrap_slot
+  by_cases h : at' < entries
+  · refine ⟨at', by simp [h], ?_⟩
+    have hv : at'.val < entries.val := h
+    exact (Nat.mod_eq_of_lt hv).symm
+  · have hge : entries.val ≤ at'.val := by
+      have : ¬ at'.val < entries.val := h
+      omega
+    obtain ⟨w, hw, hwv⟩ := ok_of_spec (Usize.sub_spec (x := at') (y := entries) (by omega))
+    by_cases h2 : w < entries
+    · refine ⟨w, by simp only [h, ↓reduceIte, hw, bind_ok, h2], ?_⟩
+      have hwlt : w.val < entries.val := h2
+      have hsub : at'.val = entries.val + w.val := by omega
+      rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt hwlt]
+    · obtain ⟨r, hr, hrv⟩ := ok_of_spec (Usize.rem_spec (x := at') (y := entries) (by omega))
+      exact ⟨r, by simp only [h, ↓reduceIte, hw, bind_ok, h2, hr], hrv⟩
+
+/-- `push_parts` appends the entry `m` whose run is `first` then `second`
+where `place` finds room for both, or changes nothing. -/
+theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+    (q : Queue M P) (m : Meta) (first second : Slice U8) (met : Slice Meta) (pay : Slice U8)
+    (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
+    (hl : q.len.val ≤ met.length)
+    (hs : q.len.val ≠ 0 → q.start.val < met.length ∧
+      ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
+    (ht : q.tail.val ≤ pay.length) (hover : pay.length + pay.length ≤ Usize.max)
+    (hdouble : met.length + met.length ≤ Usize.max) :
+    ∃ b q', Queue.push_parts refM mutM refP mutP q m first second = ok (b, q') ∧
+      (b = false → q' = q ∧ (q.len.val ≠ 0 ∨ met.length = 0 ∨
+        pay.length < first.length + second.length)) ∧
+      (b = true → ∃ at' len : Usize, len.val = first.length + second.length ∧
+        at'.val + len.val ≤ pay.length ∧ q.len.val < met.length ∧
+        (q.len.val = 0 → UdpRing.Placed pay.length q.tail.val len.val 0 false at'.val) ∧
+        (∀ m, q.len.val ≠ 0 → met.val[q.start.val]? = some m →
+          UdpRing.Placed pay.length q.tail.val len.val m.offset.val true at'.val) ∧
+        refM.as_ref q'.meta = ok (met.set
+          ⟨BitVec.ofNat _ ((q.start.val + q.len.val) % met.length)⟩
+          { m with offset := at', len := len }) ∧
+        (∃ pay', refP.as_ref q'.payload = ok pay' ∧
+          pay'.val = pay.val.setSlice! at'.val (first.val ++ second.val)) ∧
+        q'.start = q.start ∧ q'.len.val = q.len.val + 1 ∧ q'.tail.val = at'.val + len.val) := by
+  have hpl := slice_len_val pay
+  have hfl := slice_len_val first
+  have hsl := slice_len_val second
+  by_cases ha : Slice.len first > Slice.len pay
+  · refine ⟨false, q, by unfold Queue.push_parts total; simp only [hp, bind_ok, ha, ↓reduceIte],
+      fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩, fun h => by simp at h⟩
+    have : (Slice.len first).val > (Slice.len pay).val := ha
+    omega
+  obtain ⟨c, hc, hcv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len pay) (y := Slice.len first)
+    (by have : ¬ (Slice.len first).val > (Slice.len pay).val := ha; omega))
+  by_cases hb : Slice.len second > c
+  · refine ⟨false, q, by unfold Queue.push_parts total; simp only [hp, bind_ok, ha, ↓reduceIte,
+        hc, hb], fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩, fun h => by simp at h⟩
+    have : (Slice.len second).val > c.val := hb
+    have : ¬ (Slice.len first).val > (Slice.len pay).val := ha
+    omega
+  have hbn : ¬ (Slice.len second).val > c.val := hb
+  have han : ¬ (Slice.len first).val > (Slice.len pay).val := ha
+  obtain ⟨len, hlen, hlenv⟩ := ok_of_spec (Usize.add_spec (x := Slice.len first)
+    (y := Slice.len second) (by scalar_tac))
+  have htot : total (Slice.len pay) (Slice.len first) (Slice.len second) = ok (some len) := by
+    unfold total; simp only [ha, ↓reduceIte, hc, bind_ok, hb, hlen]
+  have hlenf : len.val = first.length + second.length := by rw [hlenv, hfl, hsl]
+  obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q len met pay hm hp hl hs ht
+    (by have := hcv; have := hlenv; omega)
+  rcases o with _ | at'
+  · refine ⟨false, q, by unfold Queue.push_parts; simp only [hp, bind_ok, htot, ho],
+      fun _ => ⟨rfl, by rw [← hlenf]; exact hom⟩, fun h => by simp at h⟩
+  obtain ⟨hat, hqlt, hpl0, hpl1⟩ := hom
+  obtain ⟨n1, q1, hput1, hn1, hq1m, hq1s, hq1l, hq1t, pay1, hp1, hp1v⟩ :=
+    put_spec refM mutM refP mutP hP q at' first pay hp (by omega)
+  have hp1l : pay1.length = pay.length := by
+    simp only [Slice.length]; rw [hp1v]; simp
+  obtain ⟨n2, q2, hput2, hn2, hq2m, hq2s, hq2l, hq2t, pay2, hp2, hp2v⟩ :=
+    put_spec refM mutM refP mutP hP q1 n1 second pay1 hp1 (by omega)
+  have hm2 : refM.as_ref q2.meta = ok met := by rw [hq2m, hq1m]; exact hm
+  obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM hm2
+  have hmlen : met.length ≠ 0 := by omega
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.add_spec (x := q2.start) (y := q2.len) (by
+    rw [hq2s, hq1s, hq2l, hq1l]
+    by_cases h0 : q.len.val = 0
+    · rw [h0]; scalar_tac
+    · have := (hs h0).1; scalar_tac))
+  obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i3 (Slice.len met)
+    (by rw [slice_len_val]; omega)
+  have hslotlt : slot.val < met.length := by
+    rw [hslotv, slice_len_val]; exact Nat.mod_lt _ (by omega)
+  obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec (Slice.update_spec met slot
+    { m with offset := at', len := len } hslotlt)
+  obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := q2.len) (y := 1#usize)
+    (by rw [hq2l, hq1l]; scalar_tac))
+  have heq : Queue.push_parts refM mutM refP mutP q m first second =
+      ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) := by
+    unfold Queue.push_parts
+    simp [hp, htot, ho, hput1, hput2, hm2, hi3, hslot, hmutM, hs5, hi5]
+  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, hqlt, hpl0, hpl1,
+    ?_, ?_, ?_, ?_, ?_⟩⟩
+  · show refM.as_ref (backM s5) = _
+    rw [hbM s5 (by rw [hs5v]; simp [Slice.length])]
+    rw [hs5v]
+    congr 2
+    apply UScalar.eq_of_val_eq
+    rw [hslotv, hi3v, slice_len_val, hq2s, hq1s, hq2l, hq1l]
+    simp only [UScalar.val, BitVec.toNat_ofNat]
+    have hlt : (q.start.val + q.len.val) % met.length < 2 ^ UScalarTy.Usize.numBits := by
+      have := met.property
+      have := Nat.mod_lt (q.start.val + q.len.val) (show 0 < met.length by omega)
+      have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
+      simp only [Slice.length] at *
+      omega
+    exact (Nat.mod_eq_of_lt hlt).symm
+  · refine ⟨pay2, hp2, ?_⟩
+    rw [hp2v, hp1v, hn1]
+    exact setSlice_append _ _ _ _ (by simp only [Slice.length] at hat hlenf ⊢; omega)
+  · show q2.start = q.start; rw [hq2s, hq1s]
+  · show i5.val = _; rw [hi5v, hq2l, hq1l]; rfl
+  · show n2.val = _; rw [hn2, hn1, hlenf]; simp only [Slice.length]; omega
+
+end UdpLayerRfc

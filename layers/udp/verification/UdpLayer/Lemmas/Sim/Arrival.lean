@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Errored
+import UdpLayer.Lemmas.Rfc.IpRecord
+import UdpLayer.Lemmas.Rfc.Notation
 
 /-! # Datagram arrivals
 

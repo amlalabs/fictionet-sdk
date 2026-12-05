@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.Sources
 
 /-! # Constructor (`Udp::new`): its loops
 

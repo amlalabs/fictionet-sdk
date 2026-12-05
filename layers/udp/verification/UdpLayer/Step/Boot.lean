@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Small
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.Sendable
 
 /-! # The bootstrap permission
 

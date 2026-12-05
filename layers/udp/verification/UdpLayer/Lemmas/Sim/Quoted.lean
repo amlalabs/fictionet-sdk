@@ -1,4 +1,6 @@
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Lemmas.Rfc.Find
+import UdpLayer.Lemmas.Rfc.IpRecord
 
 /-! # ICMP error reports: the quoted addresses and the sender
 

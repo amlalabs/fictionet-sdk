@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Sim.Deferred
+import UdpLayer.Lemmas.Rfc.SendQueue
 
 /-! # Deferring and unblocking keep `Sim`
 

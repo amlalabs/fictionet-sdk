@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Sim.Arrival
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Lemmas.Rfc.Options
+import UdpLayer.Lemmas.Rfc.OtherAddr
 
 /-! # `take` while acquiring an address keeps `Sim`
 

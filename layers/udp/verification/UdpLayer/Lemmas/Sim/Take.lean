@@ -1,5 +1,8 @@
 import UdpLayer.Lemmas.Sim.Arrival
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Lemmas.Rfc.Options
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.Sources
 
 /-! # `take` keeps `Sim`
 

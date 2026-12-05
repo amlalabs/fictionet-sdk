@@ -1,4 +1,7 @@
 import UdpLayer.Lemmas.Sim.New
+import UdpLayer.Lemmas.Rfc.Notation
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.Sources
 
 /-! # `Udp::new` starts in `Sim`
 

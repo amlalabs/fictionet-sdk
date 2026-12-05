@@ -1,6 +1,8 @@
 import RfcAcceptance
-import UdpLayer.Top.Rfc
 import UdpLayer.Top.CallForm
+import UdpLayer.Lemmas.Rfc.IpRecord
+import UdpLayer.Top.Rfc.Send
+import UdpLayer.Top.Rfc.Take
 /-! # RFC acceptance: the UDP layer
 
 The top theorems of `layers/udp`, each checked against the UDP spec

@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Sim.Rel
+import UdpLayer.Lemmas.Rfc.OtherAddr
 
 /-! # Emit and unsent: the send handed to IP
 

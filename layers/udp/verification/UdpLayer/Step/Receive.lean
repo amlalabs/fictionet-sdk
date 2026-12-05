@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Sim.Small
+import UdpLayer.Lemmas.Rfc.SendQueue
 
 /-! # Receive keeps `Sim`
 

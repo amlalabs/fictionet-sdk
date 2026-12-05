@@ -1,5 +1,8 @@
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Sim.Quoted
+import UdpLayer.Lemmas.Rfc.IpRecord
+import UdpLayer.Lemmas.Rfc.Options
+import UdpLayer.Lemmas.Rfc.SendQueue
 
 /-! # An ICMP error report keeps `Sim`
 

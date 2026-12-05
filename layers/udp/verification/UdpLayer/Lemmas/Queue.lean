@@ -1,4 +1,4 @@
-import UdpLayer.Top.Rfc
+import UdpLayer.Lemmas.Rfc.OtherAddr
 
 /-! # A translated queue as a list of entries
 

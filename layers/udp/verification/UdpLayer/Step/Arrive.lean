@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Report
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Sim.Take
 import UdpLayer.Lemmas.Sim.TakeAcquiring
+import UdpLayer.Lemmas.Rfc.ReceiveQueue
 
 /-! # `arrive` keeps `Sim`
 

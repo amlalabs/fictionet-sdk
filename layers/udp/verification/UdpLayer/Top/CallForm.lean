@@ -14,6 +14,8 @@ import UdpLayer.Step.Recoverable
 import UdpLayer.Step.Send
 import UdpLayer.Step.Unsent
 import UdpLayer.Step.Wake
+import UdpLayer.Lemmas.Rfc.Notation
+import UdpLayer.Lemmas.Rfc.SendQueue
 
 /-! # The UDP layer in the call form
 

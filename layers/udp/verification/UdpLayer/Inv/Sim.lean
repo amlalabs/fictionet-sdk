@@ -3,6 +3,7 @@ import RfcFormUdpReading
 import StorageLaws
 import LayerRfc
 import UdpLayer.Lemmas.Queue
+import UdpLayer.Lemmas.Rfc.OtherAddr
 
 /-! # The UDP layer's state read as `rfc/udp`'s host
 

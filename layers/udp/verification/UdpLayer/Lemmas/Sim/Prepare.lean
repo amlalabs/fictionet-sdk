@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Sim.Small
+import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Lemmas.Rfc.Sources
 
 /-! # Shared facts of the sending steps
 

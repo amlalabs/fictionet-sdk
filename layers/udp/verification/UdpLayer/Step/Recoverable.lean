@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Sim.Emit
+import UdpLayer.Lemmas.Rfc.SendQueue
 
 /-! # The layer recovers
 

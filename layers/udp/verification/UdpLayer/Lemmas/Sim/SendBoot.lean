@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
+import UdpLayer.Lemmas.Rfc.OtherAddr
 
 /-! # A send under the bootstrap permission
 
