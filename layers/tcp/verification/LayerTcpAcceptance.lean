@@ -53,6 +53,8 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Step.Tier1.HostOpenCollisionRfc
+import TcpLayer.Step.Dispatch.FindForLowestListenerRfc
+import StorageLaws
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
@@ -2923,19 +2925,180 @@ theorem soft_icmp_error_wit :
     cases h.1)
   (pin := 4967999025052155399)
 
+/-! ## Several passive OPENs on one port (#307) -/
+
+section SeveralListeners
+
+set_option linter.unusedSimpArgs false
+
+/-- A row in LISTEN on port 80, any local address. -/
+def listenRow80 : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { row with
+    incarnation :=
+      { row.incarnation with
+        state := .Listen,
+        ends := { row.incarnation.ends with local_port := 80#u16 } } }
+
+/-- A row in CLOSED, owing nothing. -/
+def closedSliceRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { row with incarnation := { row.incarnation with state := .Closed } }
+
+/-- Two places of rows, each written back where it was read. -/
+def pairRows : fictionet_core.layer.Rows
+    (Option (conn.Conn (Slice U8) (Slice assemble.Run)) ×
+      Option (conn.Conn (Slice U8) (Slice assemble.Run)))
+    (conn.Conn (Slice U8) (Slice assemble.Run)) where
+  count := fun _ => ok 2#usize
+  row := fun t i => ok (if i.val = 0 then t.1 else if i.val = 1 then t.2 else none)
+  row_mut := fun t i => ok (if i.val = 0 then (t.1, fun o => (o, t.2))
+    else if i.val = 1 then (t.2, fun o => (t.1, o)) else (none, fun _ => t))
+
+theorem pairRows_lawful : Machines.Storage.RowsLawful pairRows := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro t i
+    by_cases h0 : i.val = 0
+    · exact ⟨t.1, fun o => (o, t.2), by simp [pairRows, h0], by simp [pairRows, h0]⟩
+    · by_cases h1 : i.val = 1
+      · exact ⟨t.2, fun o => (t.1, o), by simp [pairRows, h0, h1], by simp [pairRows, h0, h1]⟩
+      · exact ⟨none, fun _ => t, by simp [pairRows, h0, h1], by simp [pairRows, h0, h1]⟩
+  · intro t i x back h y
+    refine ⟨rfl, fun j => ?_⟩
+    simp only [pairRows] at h
+    by_cases h0 : i.val = 0
+    · simp only [h0, ↓reduceIte] at h
+      obtain rfl := (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).2
+      by_cases hj : j = i
+      · subst hj; simp [pairRows, h0]
+      · have hj0 : j.val ≠ 0 := fun e => hj (UScalar.eq_of_val_eq (by omega))
+        simp [pairRows, hj, hj0]
+    · by_cases h1 : i.val = 1
+      · simp only [h0, h1, ↓reduceIte] at h
+        obtain rfl := (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).2
+        by_cases hj : j = i
+        · subst hj; simp [pairRows, h0, h1]
+        · have hj1 : j.val ≠ 1 := fun e => hj (UScalar.eq_of_val_eq (by omega))
+          simp [pairRows, hj, hj1]
+      · simp only [h0, h1, ↓reduceIte] at h
+        cases (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).1
+  · intro t n i hn hle
+    simp only [pairRows, Result.ok.injEq] at hn
+    subst hn
+    have h0 : i.val ≠ 0 := by simp at hle; omega
+    have h1 : i.val ≠ 1 := by simp at hle; omega
+    simp [pairRows, h0, h1]
+  · intro t i back h
+    simp only [pairRows] at h
+    by_cases h0 : i.val = 0
+    · simp only [h0, ↓reduceIte] at h
+      obtain ⟨e, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
+      exact Prod.ext e.symm rfl
+    · by_cases h1 : i.val = 1
+      · simp only [h0, h1, ↓reduceIte] at h
+        obtain ⟨e, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
+        exact Prod.ext rfl e.symm
+      · simp only [h0, h1, ↓reduceIte] at h
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
+        rfl
+
+def pairMem : memory.Memory Unit (Slice U8) (Slice assemble.Run)
+    (Option (conn.Conn (Slice U8) (Slice assemble.Run)) ×
+      Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed) where
+  coreconvertAsRefSelf_BufferSliceU8Inst := asRef
+  coreconvertAsMutSelf_BufferSliceU8Inst := asMut
+  coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
+  coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
+  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := pairRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun t _ x => ok (.Err x, t)
+  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun t _ => ok (none, t)
+  coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
+  coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+
+/-- A host with a CLOSED row at 0 and a row listening on port 80 at 1. -/
+def pairHost : Tcp Unit (Slice U8) (Slice assemble.Run)
+    (Option (conn.Conn (Slice U8) (Slice assemble.Run)) ×
+      Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed) :=
+  { testHost with rows := (some closedSliceRow, some listenRow80) }
+
+theorem pair_reusable : Tcp.row_reusable pairMem pairHost 0#usize = ok true := by
+  have notMax : (0#u64 : U64) ≠ core.num.U64.MAX := fun h => by
+    have := congrArg UScalar.val h
+    simp [core.num.U64.MAX, U64.max_eq, U64.rMax] at this
+  simp [Tcp.row_reusable, pairMem, pairRows, pairHost, closedSliceRow, row, defReports, testHost,
+    notMax, asRefOwed]
+
+theorem pair_ring : ∀ places,
+    pairMem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref pairHost.owed = ok places →
+      pairHost.owed_start.val < places.length ∧ places.length ≤ Usize.max / 2 := by
+  intro places hp
+  simp only [pairMem, asRefOwed, pairHost, testHost, Result.ok.injEq] at hp
+  subst hp
+  exact ⟨by simp [pairHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩
+
 #rfc_acceptance TcpLayerTier1.host_open_collision_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any,
     .V4 (core.num.U32.to_be_bytes 1#u32), .V4 (core.num.U32.to_be_bytes 3758096385#u32), groupEnds,
     by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to], 0#u64, row,
     by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
-  (mutant Tcp.host_open_passive := fun _ s _ _ _ => ok (.Refused .PortInUse, s))
-  (refutes := fun claim =>
-    (claim testMem testHost 1#usize testHost_count 0#usize 80#u16 .Any
+  (mutant Tcp.host_open_passive := fun mem s at_ port b => do
+    let o ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows 1#usize
+    match o with
+    | some r =>
+      match r.incarnation.state with
+      | .Listen => ok (.Refused .InsufficientResources, s)
+      | _ => Tcp.host_open_passive mem s at_ port b
+    | none => Tcp.host_open_passive mem s at_ port b)
+  (refutes := fun claim => by
+    obtain ⟨g, s', h, -⟩ := (claim pairMem pairHost 2#usize rfl 0#usize 80#u16 .Any
       (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
-      (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 row
-      (by simp [testMem, sliceRows, testHost, sl1])).1 _ _ rfl rfl)
-  (pin := 13919708335642156460)
+      (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 closedSliceRow
+      (by simp [pairMem, pairRows, pairHost])).1
+      (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
+      (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
+      pairRows_lawful
+      (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
+      rfl pair_reusable pair_ring
+    simp [pairMem, pairRows, pairHost, listenRow80] at h)
+  (pin := 5062245151355154577)
+
+/-- Two rows listening on port 80, any local address. -/
+def twoListeners : Tcp Unit (Slice U8) (Slice assemble.Run)
+    (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) :=
+  { testHost with rows := Slice.from [some listenRow80, some listenRow80] (by simp; scalar_tac) }
+
+theorem twoListeners_count :
+    testMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count twoListeners.rows =
+      ok 2#usize := by
+  simp only [testMem, sliceRows, twoListeners, ok.injEq]
+  apply UScalar.eq_of_val_eq
+  simp
+
+/-- A segment from 0.0.0.3 port 1 to 0.0.0.2 port 80. -/
+def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
+
+#rfc_acceptance TcpLayerDispatch.find_for_lowest_listener_rfc
+  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
+    twoListeners, [some listenRow80, some listenRow80], toPort80, 1#u16, 80#u16, _, rfl,
+    plainRstArr, 2#usize, twoListeners_count, rfl,
+    fun _ _ => by simp [testMem, sliceRows, twoListeners],
+    0#usize, listenRow80, rfl, rfl,
+    by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80, row,
+      toPort80, ends_of]; decide,
+    fun _ _ hj => absurd hj (Nat.not_lt_zero _), trivial⟩)
+  (mutant Tcp.find_for := fun _ _ _ _ _ => ok (some 1#usize))
+  (refutes := fun claim => by
+    have h := claim (mem := testMem) twoListeners [some listenRow80, some listenRow80] toPort80
+      1#u16 80#u16 _ rfl plainRstArr 2#usize twoListeners_count rfl
+      (fun _ _ => by simp [testMem, sliceRows, twoListeners]) 0#usize listenRow80 rfl rfl
+      (by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80, row,
+        toPort80, ends_of]; decide)
+      (fun _ _ hj => absurd hj (Nat.not_lt_zero _))
+    have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
+    have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
+    simp at v)
+  (pin := 14050951463151406245)
+
+end SeveralListeners
 
 def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

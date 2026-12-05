@@ -10,7 +10,8 @@ import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Tier1.HostOpenPassiveNoPortInUse
+import StorageLaws
+import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 
 open Aeneas Aeneas.Std Result
@@ -178,8 +179,12 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
 
 /-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42) and RFC 793 §2.7 ("several pending
 passive OPENs (recorded in TCBs) with the same local socket"):
-- a passive OPEN (`Tcp.host_open_passive`) never refuses with `PortInUse`:
-  rows that listen on the same port and an overlapping address do not stop it;
+- a passive OPEN (`Tcp.host_open_passive`) on a row in CLOSED that the host
+  may reuse (`Tcp.row_reusable`), over lawful storage and a well-formed owed
+  ring, is accepted: it answers a name, with the next generation, whatever
+  the other rows hold, rows that listen on the same port and an overlapping
+  address included (#307: several passive OPENs on one port; which of them a
+  segment goes to is `TcpLayerDispatch.find_for_lowest_listener_rfc`);
 - an active OPEN (`Tcp.host_open_active`) on an existing row refuses with
   `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
@@ -192,8 +197,20 @@ theorem host_open_collision_rfc
     (hnet : network_of la ra = ok (some ends.network)) (now : U64)
     (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows atIdx = ok (some rowAt)) :
-    (∀ answer s', Tcp.host_open_passive mem s atIdx port tbound = ok (answer, s') →
-      answer ≠ .Refused .PortInUse) ∧
+    (Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst →
+      Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst →
+      Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst →
+      Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+        mem.coreconvertAsMutSelf_OwedSliceOwedInst →
+      rowAt.incarnation.state = .Closed →
+      Tcp.row_reusable mem s atIdx = ok true →
+      (∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
+        s.owed_start.val < places.length ∧ places.length ≤ Usize.max / 2) →
+      ∃ g s', Tcp.host_open_passive mem s atIdx port tbound =
+          ok (.Named { row := atIdx, generation := g }, s') ∧
+        g.val = s.generation.val + 1) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
@@ -206,8 +223,9 @@ theorem host_open_collision_rfc
       (TcpProtoSpec.CallError.connectionAlreadyExists =
         TcpProtoSpec.CallError.connectionAlreadyExists)) := by
   refine ⟨?_, ?_⟩
-  · intro answer s' hopen
-    exact host_open_passive_not_port_in_use mem s atIdx port tbound hopen
+  · intro hBuf hRuns hRows hOwed closed reusable ring
+    exact host_open_passive_named mem hBuf hRuns hRows hOwed s atIdx port tbound rowAt hat closed
+      reusable ring
   · intro hrows hex
     have hcc : Tcp.connect_conflicts mem s atIdx ends = ok true := by
       unfold Tcp.connect_conflicts

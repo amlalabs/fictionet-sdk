@@ -38,8 +38,9 @@ Formally proves Tier-1 Gaps 1–6 of `layers/tcp` directly against `TcpProtoSpec
    `close` close reports, `note_urgent`, `send_written_urgent` + `outgoing` URG
    framing, and `icmp_error` soft-error reporting.
 5. `host_open_collision_rfc` (RFC 9293 §3.9.1.1 MUST-41/42, RFC 793 §2.7,
-   `HostOpenOk`): passive OPEN port/binding conflict checks (allowing `LISTEN`
-   beside `SYN-SENT`/`SYN-RECEIVED`) and active OPEN 4-tuple collision checks.
+   `HostOpenOk`): a passive OPEN on a CLOSED reusable row is accepted
+   whatever other rows listen on its port (#307), and active OPEN 4-tuple
+   collision checks.
 6. `challenge_ack_and_tw_reopen_rfc` (RFC 5961 §7, RFC 6191 §2, RFC 9293
    §3.6.1 MAY-2, `ChallengeOk`, `ReopenOk`, `ReopenIsnOk`): per-second
    challenge-ACK throttling, TIME-WAIT SYN reuse predicate, `SynReceived` RST

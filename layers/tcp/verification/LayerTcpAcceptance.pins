@@ -1399,6 +1399,88 @@ spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.listen 14733790568022718365
 spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.rec 1254222764526486784
 spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.tcb 2991816035974813870
 
+theorem TcpLayerDispatch.find_for_lowest_listener_rfc
+statement 217275021
+spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
+spec StackBoundary StackBoundary.Arrival 4774754915297068959
+spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
+spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
+spec TcpProtoSpec TcpProtoSpec.ClosedOk 14864900142840957653
+spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
+spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
+spec TcpProtoSpec TcpProtoSpec.RstFormOk 14343695052808934018
+spec TcpWireSpec TcpProtoSpec.SackBlock 7892360259594806305
+spec TcpWireSpec TcpProtoSpec.Segment 10202761128940263526
+spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
+spec TcpProtoSpec TcpProtoSpec.discardsBroadcast 8183282722712341339
+spec TcpProtoSpec TcpProtoSpec.discardsSyn 8801332708832093820
+spec AddressesRoutes AddressesRoutes.Address.v4 2337991478043725754
+spec AddressesRoutes AddressesRoutes.Address.v6 15448362095052382133
+spec StackBoundary StackBoundary.Arrival.broadcastDestination 9978235230863314230
+spec StackBoundary StackBoundary.Arrival.mk 12283644859871294903
+spec StackBoundary StackBoundary.Arrival.segment 13446183342327960472
+spec StackBoundary StackBoundary.Arrival.sourceUnspecified 12639250460995212160
+spec StackBoundary StackBoundary.Arrival.sourceValid 6617676229980066449
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc._sparseCasesOn_10 8877107759989008090
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc._sparseCasesOn_3 12388409124256319609
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc.match_1 10863771222097001621
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc.match_10 9989716028614157139
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc.match_3 14616108815404409790
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc.match_6 652231552134237688
+own TcpLayer.Step.Dispatch.FindForLowestListenerRfc TcpLayerDispatch.find_for_lowest_listener_rfc.match_8 90070117415341559
+spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
+spec TcpWireSpec TcpProtoSpec.Flags.fin 13245258916353839509
+spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
+spec TcpWireSpec TcpProtoSpec.Flags.psh 2129797289696792216
+spec TcpWireSpec TcpProtoSpec.Flags.rst 7080962324328982832
+spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
+spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
+spec TcpWireSpec TcpProtoSpec.Header.ack 14883078340927077792
+spec TcpWireSpec TcpProtoSpec.Header.dstPort 10258853434378894675
+spec TcpWireSpec TcpProtoSpec.Header.flags 2809621881414376198
+spec TcpWireSpec TcpProtoSpec.Header.mk 14945876721817724467
+spec TcpWireSpec TcpProtoSpec.Header.seq 863634307536314934
+spec TcpWireSpec TcpProtoSpec.Header.srcPort 10012416990219553484
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits 6634703791934726279
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Dispatch 6923582285825323497
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Pair 5939072726649150926
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Records 1550281471912920954
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Socket 9784049579995602529
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went 4807256694430261102
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.discardsIngress 4852944066781691405
+spec TcpWireSpec TcpProtoSpec.SackBlock.mk 1172349101111927103
+spec TcpWireSpec TcpProtoSpec.Segment.data 11575522657668478942
+spec TcpWireSpec TcpProtoSpec.Segment.header 6442021123064528980
+spec TcpWireSpec TcpProtoSpec.Segment.mk 15512019817200413136
+spec TcpWireSpec TcpProtoSpec.Segment.segLen 4690911473468445590
+spec TcpWireSpec TcpProtoSpec.TcpOption.mss 15778745371580216225
+spec TcpWireSpec TcpProtoSpec.TcpOption.sack 8067895081946769153
+spec TcpWireSpec TcpProtoSpec.TcpOption.sackPermitted 5771031056648645783
+spec TcpWireSpec TcpProtoSpec.TcpOption.timestamps 7057550271499245898
+spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
+spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits.address 2813239905918365156
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits.mk 10920567773640064975
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits.port 15477314214446292684
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits.remote 8102485609313518221
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Awaits.takes 1238030180551840531
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Dispatch.match_1 5930751783085401251
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Pair.localSocket 2145033341694018187
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Pair.mk 16950065201748822278
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Pair.remoteSocket 5566251733501843163
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Records.listening 5735867025733131249
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Records.mk 774578486602085042
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Records.tcbs 15775529979935290410
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Socket.address 4494038844380570433
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Socket.mk 15006774192111153225
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Socket.port 8685445676043174364
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.casesOn 17917284379621668228
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.closed 13336801324657825560
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.ignored 8229964443797192998
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.listen 14733790568022718365
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.rec 1254222764526486784
+spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.tcb 2991816035974813870
+
 theorem TcpLayerDispatch.listen_rfc
 statement 1510115180
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
@@ -2826,8 +2908,10 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
-statement 3464389778
+statement 1054910929
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
+framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionClosing 3520202762442818418
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionDoesNotExist 3520202762442818418
