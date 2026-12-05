@@ -43,7 +43,9 @@ pub const USAGE: &str = "cargo xtask land\n\
         every one of those stacked commits at the same time; moves both branches to the last\n\
         commit of the longest run of passes from the first; and fails the first request whose\n\
         verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
-        after it wait for the next round. Requests whose waiting pid has exited are dropped.";
+        after it wait for the next round. A request for the same worktree and HEAD as an\n\
+        earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
+        waiting pid has exited are dropped.";
 
 /// The branches a landing moves.
 const CANDIDATE: &str = "refs/heads/rel/main-candidate";
@@ -132,8 +134,39 @@ fn serve(root: &Path, file: &Path) -> io::Result<()> {
         batch.len(),
         names.join(", ")
     ))?;
+    let mut twins = twins(&mut batch);
     land(root, &mut batch, Some(&queue.join("logs")), verifies);
-    for request in &mut batch {
+    for (twin, first) in &mut twins {
+        twin.outcome.clone_from(&batch[*first].outcome);
+    }
+    write_answers(
+        batch
+            .iter_mut()
+            .chain(twins.iter_mut().map(|(twin, _)| twin)),
+    )
+}
+
+/// Takes out of `batch` each request for the worktree and HEAD of an earlier
+/// one, with the index of that one, whose answer it gets.
+fn twins(batch: &mut Vec<Request>) -> Vec<(Request, usize)> {
+    let mut twins = Vec::new();
+    let mut index = 0;
+    while index < batch.len() {
+        let request = &batch[index];
+        if let Some(first) = batch[..index].iter().position(|earlier| {
+            earlier.worktree == request.worktree && earlier.head == request.head
+        }) {
+            twins.push((batch.remove(index), first));
+        } else {
+            index += 1;
+        }
+    }
+    twins
+}
+
+/// Writes the answer of each request that has one, for its waiter.
+fn write_answers<'a>(requests: impl Iterator<Item = &'a mut Request>) -> io::Result<()> {
+    for request in requests {
         let (Some(file), Some(outcome)) = (&request.file, request.outcome.take()) else {
             continue;
         };
