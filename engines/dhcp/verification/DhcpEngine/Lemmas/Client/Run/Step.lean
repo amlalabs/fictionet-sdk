@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Receive
 import DhcpEngine.Effect.Client.Tick
 import DhcpEngine.Effect.Client.PumpLoop
 import DhcpEngine.Effect.Client.Apply
@@ -222,28 +223,10 @@ theorem receive_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (m : R
     (back = none ∧ Client.within asRef cl inst c = ok true ∧ Client.room asRef cl inst c = ok true ∧
       ∃ c₁, Client.input asRef cl inst EInst c entropy m = ok c₁ ∧
         Client.pump asRef cl inst EInst c₁ entropy = ok c') := by
-  unfold Client.receive at h
-  obtain ⟨w, hw, h⟩ := bind_eq_ok _ _ _ h
-  cases w with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact Or.inl ⟨rfl, rfl⟩
-  | true =>
-    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-    obtain ⟨r, hr, h⟩ := bind_eq_ok _ _ _ h
-    cases r with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact Or.inl ⟨rfl, rfl⟩
-    | true =>
-      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-      obtain ⟨c₁, hi, h⟩ := bind_eq_ok _ _ _ h
-      obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨rfl, hw, hr, ⟨c₁, hi, hp⟩⟩
+  cases (DhcpEffect.receive_effect asRef cl inst EInst c entropy m (back, c')).mp h with
+  | outside hw => exact Or.inl ⟨rfl, rfl⟩
+  | full hw hr => exact Or.inl ⟨rfl, rfl⟩
+  | taken hw hr hi hp => exact Or.inr ⟨rfl, hw, hr, ⟨_, hi, hp⟩⟩
 
 /-- `Client.probe`: refused or busy with the client unchanged, a result not
 for the address under check taken with the client unchanged, or the checks
