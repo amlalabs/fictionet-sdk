@@ -23,8 +23,9 @@ The rules (the generated libraries do not load the plugin):
 - `conjunction`: a Prop definition, a theorem statement, or a hypothesis of
   either, with more than 4 top-level `∧` conjuncts;
 - `limit`: `set_option` of `maxHeartbeats`, `maxRecDepth`,
-  `maxSynthPendingDepth`, `debug.skipKernelTC` or any `synthInstance.*`
-  option (as a command, with `in`, in a term or in a tactic block),
+  `maxSynthPendingDepth`, `debug.skipKernelTC`, any `synthInstance.*`
+  option or any of this lint's own options (`fragile.*`: a file must not
+  switch the lint) (as a command, with `in`, in a term or in a tactic block),
   `unlock_limits`, or a tactic configuration setting `maxSteps`. Unlike the
   other rules it is always on (`FragileLint.lean`);
 - `step-import` and `length` are module checks (`FragileLint.Module`).

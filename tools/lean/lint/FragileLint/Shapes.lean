@@ -44,13 +44,15 @@ inductive Shape where
 
 /-- The options that raise Lean's resource limits or skip a check:
 `maxHeartbeats`, `maxRecDepth`, `maxSynthPendingDepth`,
-`debug.skipKernelTC` and every `synthInstance.*` option. -/
+`debug.skipKernelTC`, every `synthInstance.*` option, and every option of
+this lint (`fragile.*`, `weak.fragile.*`): a file must not switch it. -/
 def limitOptions : List Name :=
   [`maxHeartbeats, `maxRecDepth, `maxSynthPendingDepth, `debug.skipKernelTC]
 
 /-- Whether `set_option opt` raises a limit or skips a check. -/
 def raisesLimit (opt : Name) : Bool :=
-  limitOptions.contains opt || (`synthInstance).isPrefixOf opt
+  limitOptions.contains opt || (`synthInstance).isPrefixOf opt ||
+    (`fragile).isPrefixOf opt || (`weak.fragile).isPrefixOf opt
 
 /-- The configuration fields that raise a tactic's step limit (`simp`,
 `dsimp`, `simp_all`, `grind` and the rest), written as a configuration item

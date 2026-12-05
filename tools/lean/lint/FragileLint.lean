@@ -18,7 +18,9 @@ libraries' modules:
   after packages switched the lint on: chained reads and builds, `rfl`
   unfolding) only where `fragile.strict` is set too (the lint's own tests).
 
-The plugin reads no option a file could use to turn the `limit` rule off.
+The plugin reads no option a file could use to turn the `limit` rule off,
+and a file that sets one of the lint's options (`fragile.*`) breaks that rule:
+the switches belong to the library's `leanOptions`.
 
 The site inventory (`cargo xtask lint sites`) runs the same walk with
 `-Dweak.fragile.sites=<folder>`. Then nothing is reported: every site,

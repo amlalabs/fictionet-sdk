@@ -38,3 +38,10 @@ theorem eight : True := (set_option maxRecDepth 4096 in trivial)
 
 unlock_limits
 -- error: raised limit: unlock_limits in hand-written Lean; make the proof smaller instead of raising the limit
+
+set_option fragile.enabled false in
+theorem nine : True := trivial
+-- error: raised limit: fragile.enabled in hand-written Lean; make the proof smaller instead of raising the limit
+
+set_option fragile.strict false
+-- error: raised limit: fragile.strict in hand-written Lean; make the proof smaller instead of raising the limit
