@@ -21,6 +21,7 @@ open Aeneas Aeneas.Std Result
 open Library
 open fictionet_proto_huffman
 open Fictionet.Spec.Huffman Fictionet.Spec.Huffman.Facts
+open HuffmanProofs.Effect
 
 namespace HuffmanRefines
 
@@ -113,23 +114,23 @@ theorem takeN_drain : ∀ (k : Nat) (d : huffman.Decode) (acc : List UInt8), Str
   induction k with
   | zero =>
     intro d acc hd
-    obtain ⟨r, d', hn, -, -, -, h⟩ := next_spec d hd.1
+    obtain ⟨r, d', hn, hstep⟩ := decode_next_effect d
     obtain ⟨r2, d2, hn2, hs2⟩ := next_streaming d hd
     rw [hn, ok.injEq, Prod.mk.injEq] at hn2
     obtain ⟨hr2, hd2⟩ := hn2
     rw [← hd2] at hs2
-    rcases h with ⟨-, hr, -, -, -⟩ | ⟨-, -, hr, -, -⟩ | ⟨-, -, hr, hdd⟩
-    · rw [hr] at hn
+    rcases hstep with hemit | herr | hnone
+    · rw [hemit.resEq] at hn
       refine ⟨?_, ?_⟩
       · simp only [takeN, htake_ok, takeOk_sym hn, hn, drain, Result.match.ok]
       · simp only [drain, hn, Result.match.ok, Except.ok.injEq, Prod.mk.injEq]
         rintro _ _ ⟨-, rfl⟩
         exact hs2
-    · rw [hr] at hn
+    · rw [herr.resEq] at hn
       refine ⟨?_, ?_⟩
       · simp only [takeN, htake_ok, takeOk_err hn, hn, drain, Result.match.ok]
       · simp only [drain, hn, Result.match.ok, reduceCtorEq, false_implies, implies_true]
-    · rw [hr, hdd] at hn
+    · rw [hnone.resEq, hnone.stateUnchanged] at hn
       refine ⟨?_, ?_⟩
       · simp only [takeN, htake_ok, takeOk_none hn, hn, drain, Result.match.ok]
       · simp only [drain, hn, Result.match.ok, Except.ok.injEq, Prod.mk.injEq]
@@ -137,25 +138,25 @@ theorem takeN_drain : ∀ (k : Nat) (d : huffman.Decode) (acc : List UInt8), Str
         exact hd
   | succ k ih =>
     intro d acc hd
-    obtain ⟨r, d', hn, -, -, -, h⟩ := next_spec d hd.1
+    obtain ⟨r, d', hn, hstep⟩ := decode_next_effect d
     obtain ⟨r2, d2, hn2, hs2⟩ := next_streaming d hd
     rw [hn, ok.injEq, Prod.mk.injEq] at hn2
     obtain ⟨hr2, hd2⟩ := hn2
     rw [← hd2] at hs2
-    rcases h with ⟨-, hr, -, -, -⟩ | ⟨-, -, hr, -, -⟩ | ⟨-, -, hr, hdd⟩
-    · rw [hr] at hn
+    rcases hstep with hemit | herr | hnone
+    · rw [hemit.resEq] at hn
       obtain ⟨h1, h2⟩ := ih d' (acc ++ [oct d.first]) hs2
       have hd1 : drain (k + 1 + 1) d acc = drain (k + 1) d' (acc ++ [oct d.first]) := by
         rw [drain, hn, Result.match.ok]
       refine ⟨?_, by rw [hd1]; exact h2⟩
       rw [hd1, ← h1]
       simp only [takeN, htake_ok, takeOk_sym hn, bind_ok]
-    · rw [hr] at hn
+    · rw [herr.resEq] at hn
       refine ⟨?_, ?_⟩
       · simp only [takeN, htake_ok, takeOk_err hn, hn, bind_ok, drain, Result.match.ok,
           takeN_error take htake_err]
       · simp only [drain, hn, Result.match.ok, reduceCtorEq, false_implies, implies_true]
-    · rw [hr, hdd] at hn
+    · rw [hnone.resEq, hnone.stateUnchanged] at hn
       refine ⟨?_, ?_⟩
       · simp only [takeN, htake_ok, takeOk_none hn, hn, bind_ok, drain, Result.match.ok,
           takeN_none take htake_ok k d acc hn]
@@ -212,7 +213,6 @@ theorem run_decodeWith (data : List UInt8) : run data = ok (decodeWith data) := 
   | ok p =>
     obtain ⟨out, d⟩ := p
     obtain ⟨r, d', he, -⟩ := end_streaming d (by
-      -- `feed` from a streaming decoder ends at a streaming decoder.
       have key : ∀ (bs out : List UInt8) (d : huffman.Decode), Streaming d →
           ∀ out' d', feed bs d out = .ok (out', d') → Streaming d' := by
         intro bs

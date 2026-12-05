@@ -64,7 +64,7 @@ the data and anything after it decode to. -/
 theorem ready_prefix {data out : List UInt8} {d : huffman.Decode} (hd : Ready data out d)
     (rest s : List UInt8) (hs : HuffmanDecodesTo (data ++ rest) s) : out <+: s := by
   rcases feed_spec rest data out d hd with ⟨o, e, hf, hr⟩ | ⟨_, o, r, m, hb⟩
-  · have := holds_decodes hr.2.2.2.2 hs
+  · have := holds_decodes hr.holds hs
     rw [← this.1]
     exact feed_prefix rest d e out o hf
   · exact absurd hs (eos_not_decodes r m hb)
@@ -226,14 +226,14 @@ theorem put_huffman_loop_spec (block : Slice U8) (start e : Usize) (he : e.val �
       by_cases hp : Padded dec.state.val
       · simp only [hp, ↓reduceIte]
         refine ⟨_, _, rfl, rfl, ⟨_, ha⟩, syms, ?_, ha⟩
-        exact (huffmanDecode_iff _ _).mpr (holds_accept hd.2.2.2.2 hp)
+        exact (huffmanDecode_iff _ _).mpr (holds_accept hd.holds hp)
       · simp only [hp, ↓reduceIte]
         refine ⟨_, _, rfl, rfl, ⟨_, ha⟩, ?_⟩
         show huffmanDecode _ = none
         cases hdec : huffmanDecode (coded block start.val e.val) with
         | none => rfl
         | some s =>
-          exact absurd (holds_decodes hd.2.2.2.2 ((huffmanDecode_iff _ _).mp hdec)).2 hp
+          exact absurd (holds_decodes hd.holds ((huffmanDecode_iff _ _).mp hdec)).2 hp
   termination_by k => k
   decreasing_by omega
 

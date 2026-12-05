@@ -695,6 +695,7 @@ input_file protoHttpsigAcceptancePins where
   srcDir := "protocols/huffman/verification"
   roots := #[`HuffmanProofs]
   globs := #[.submodules `HuffmanProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHuffmanAcceptancePins where

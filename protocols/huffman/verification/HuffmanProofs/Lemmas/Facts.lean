@@ -599,8 +599,9 @@ theorem holds_decodes {data out t : List Byte} {s : Nat} (h : Holds data out s)
 /-- An unpadded state from 75 on at the end: the padding is longer than
 seven bits. -/
 theorem holds_reject_long {data out : List Byte} {s : Nat} (h : Holds data out s)
-    (hl : 75 ≤ s) : HuffmanErrorApplies data .paddingTooLong :=
-  ⟨_, _, h.2, pre_incomplete s h.1, (pre_long s h.1).1 hl⟩
+    (hl : 75 ≤ s) : HuffmanErrorApplies data .paddingTooLong := by
+  exists out.map octetSym, pre s
+  exact ⟨h.2, pre_incomplete s h.1, (pre_long s h.1).1 hl⟩
 
 /-- An unpadded state below 75 at the end: the padding is at most seven bits
 and not the most significant bits of EOS. -/
@@ -610,7 +611,8 @@ theorem holds_reject_short {data out : List Byte} {s : Nat} (h : Holds data out 
   have hshort : (pre s).length ≤ 7 := by
     have := (not_congr (pre_long s h.1)).1 (by omega)
     omega
-  exact ⟨_, _, h.2, pre_incomplete s h.1, fun hp => hnv ⟨hshort, hp⟩⟩
+  exists out.map octetSym, pre s
+  exact ⟨h.2, pre_incomplete s h.1, fun hp => hnv ⟨hshort, hp⟩⟩
 
 /-- EOS among the bits: the EOS error applies to the data and to anything
 after it, and the data decodes to nothing. -/

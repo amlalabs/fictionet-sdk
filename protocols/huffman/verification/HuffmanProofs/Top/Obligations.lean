@@ -43,8 +43,6 @@ noncomputable def encodedLenWith (s : List UInt8) : Nat :=
     | _ => 0
   else 0
 
-
-
 theorem finished_target (before : Bits) (hb8 : before.length % 8 = 0) (s : List UInt8)
     (e : huffman.Encode) (he : EncState before s e.rest e.pending.val e.bits.val)
     (hr : e.rest.length = 0) (hn : e.bits.val = 0) : before = target s := by
@@ -61,47 +59,46 @@ theorem encode_obligation (s : List UInt8) (hs : s.length ≤ Usize.max / 4) :
     HuffmanEncodes s (encodeWith s) := by
   have h4 : 4 * s.length ≤ Usize.max := by omega
   have h1 : s.length ≤ Usize.max := by omega
-  let e0 : huffman.Encode := ⟨plainSlice s h1, 0#u64, 0#u32⟩
+  let e0 : huffman.Encode := huffman.Encode.mk (plainSlice s h1) 0#u64 0#u32
   have hplain : plainOf e0.rest = s := plainOf_plainSlice s h1
   have hc0 : Coded [] s e0.rest e0.pending.val e0.bits.val := by
     rw [← hplain]; exact new_coded _
-  obtain ⟨w, done, e', out', hem, hl, hw, hstate, hdone, hfill⟩ :=
-    emit_spec [] rfl s e0 (room (4 * s.length) h4)
+  obtain ⟨em⟩ :=
+    emit_outcome [] rfl s e0 (room (4 * s.length) h4)
       (Or.inl ⟨hc0, show (0#u32).val < 32 by decide⟩)
   have hroom : (room (4 * s.length) h4).length = 4 * s.length := by simp [room]
-  have hd : done = true := by
+  have hd : em.done = true := by
     by_contra hf
-    have hf' : done = false := by simpa using hf
-    have hwfull := hfill hf'
+    have hf' : em.done = false := by simpa using hf
+    have hwfull := em.fullWhenNotDone hf'
     rw [hroom] at hwfull
-    have hnot := (not_congr hdone).1 (by simp [hf'])
-    rcases hstate with ⟨hc, _⟩ | ⟨he, hn, _⟩
+    have hnot := (not_congr em.doneIff).1 (by simp [hf'])
+    rcases em.state with ⟨hc, _⟩ | ⟨he, hn, _⟩
     · have hl1 := congrArg List.length hc
       simp only [List.nil_append, List.length_append, outBits, length_octetsBits,
         List.length_map, List.length_take, length_bitsOf] at hl1
-      have hlen : out'.val.length = 4 * s.length := hl.trans hroom
+      have hlen : em.out'.val.length = 4 * s.length := em.outLen.trans hroom
       have hmax := huffBits_length_le s
       have hz : s.length = 0 := by omega
-      have hn : e'.bits.val = 0 := by
-        omega
-      have hrbits : huffBits (plainOf e'.rest) = [] := by
+      have hn : em.enc.bits.val = 0 := by omega
+      have hrbits : huffBits (plainOf em.enc.rest) = [] := by
         apply List.eq_nil_of_length_eq_zero
         omega
-      have hr0 : e'.rest.length = 0 := by
+      have hr0 : em.enc.rest.length = 0 := by
         have hrnil := huffBits_eq_nil _ hrbits
         have hrl := congrArg List.length hrnil
         simpa only [plainOf, List.length_map, List.length_nil] using hrl
       exact hnot ⟨hr0, hn⟩
     · exact hnot ⟨he, hn⟩
-  have hout : outBits (out'.val.take w.val) = target s := by
-    have ha : (outBits (out'.val.take w.val)).length % 8 = 0 := by
+  have hout : outBits (em.out'.val.take em.w.val) = target s := by
+    have ha : (outBits (em.out'.val.take em.w.val)).length % 8 = 0 := by
       simp [outBits, length_octetsBits]
-    obtain ⟨he, hn⟩ := hdone.1 hd
-    exact finished_target _ ha s e' (by simpa only [List.nil_append] using hstate) he hn
-  have henc : encodeWith s = (out'.val.take w.val).map oct := by
+    obtain ⟨he, hn⟩ := em.doneIff.1 hd
+    exact finished_target _ ha s em.enc (by simpa only [List.nil_append] using em.state) he hn
+  have henc : encodeWith s = (em.out'.val.take em.w.val).map oct := by
     unfold encodeWith
     simp only [h4, ↓reduceDIte, encode_new_spec, Result.match.ok]
-    rw [show (⟨plainSlice s (by omega), 0#u64, 0#u32⟩ : huffman.Encode) = e0 from rfl, hem, hd]
+    rw [show huffman.Encode.mk (plainSlice s (by omega)) 0#u64 0#u32 = e0 from rfl, em.call, hd]
     simp
   rw [henc]
   exact hout

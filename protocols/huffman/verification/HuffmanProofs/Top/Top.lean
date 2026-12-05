@@ -53,9 +53,9 @@ theorem decode_into_rfc (coded room : Slice U8) :
         s.length ≤ room.val.length →
         ∃ n, r.1 = .Ok n ∧ n.val = s.length ∧
           (r.2.val.take n.val).map (fun b => UInt8.ofNat b.val) = s := by
-  obtain ⟨r, hr, hcase⟩ := decode_into_decodeWith coded room
+  obtain ⟨r, hr, hcase⟩ := decode_into_outcome coded room
   refine ⟨r, hr, ?_, ?_⟩
-  · rcases hcase with hroom | ⟨n, w, h1, hn, h2, hd⟩ | ⟨e, h1, hd⟩
+  · rcases hcase with hroom | ⟨⟨okw⟩⟩ | ⟨e, h1, hd⟩
     · rw [hroom]
       intro s hs
       by_contra hle
@@ -64,14 +64,14 @@ theorem decode_into_rfc (coded room : Slice U8) :
       rw [hr, ok.injEq] at hr'
       subst hr'
       exact hne hroom
-    · rw [h1]
-      have hw : (r.2.val.take n.val) = w := by
-        rw [h2, hn]; simp
+    · rw [okw.resEq]
+      have hw : (r.2.val.take okw.n.val) = okw.written := by
+        rw [okw.roomEq, okw.lenEq]; simp
       refine ⟨?_, ?_⟩
-      · change HuffmanDecodesTo (octsOf coded.val) (octsOf (r.2.val.take n.val))
+      · change HuffmanDecodesTo (octsOf coded.val) (octsOf (r.2.val.take okw.n.val))
         rw [hw]
-        exact (decode_obligation _ _).mp hd
-      · rw [h2, hn]; simp
+        exact (decode_obligation _ _).mp okw.decodeEq
+      · rw [okw.roomEq, okw.lenEq]; simp
     · rw [h1]
       have := errorOf_applies _ e hd
       cases e <;> exact this
@@ -81,15 +81,15 @@ theorem decode_into_rfc (coded room : Slice U8) :
     obtain ⟨r', hr', hne⟩ := decode_into_room coded room s ((decode_obligation _ s).mpr hs) hle
     rw [hr, ok.injEq] at hr'
     subst hr'
-    rcases hcase with hroom | ⟨n, w, h1, hn, h2, hd⟩ | ⟨e, h1, hd⟩
+    rcases hcase with hroom | ⟨⟨okw⟩⟩ | ⟨e, _, hd⟩
     · exact absurd hroom hne
     · have hd' := (decode_obligation _ s).mpr hs
-      change decodeWith (octsOf coded.val) = .ok (octsOf w) at hd
+      have hd : decodeWith (octsOf coded.val) = .ok (octsOf okw.written) := okw.decodeEq
       rw [hd'] at hd
       simp only [Except.ok.injEq] at hd
-      have hlen : w.length = s.length := by rw [hd]; simp [octsOf]
-      refine ⟨n, h1, by rw [hn, hlen], ?_⟩
-      rw [h2, hn, hd]
+      have hlen : okw.written.length = s.length := by rw [hd]; simp [octsOf]
+      refine ⟨okw.n, okw.resEq, by rw [okw.lenEq, hlen], ?_⟩
+      rw [okw.roomEq, okw.lenEq, hd]
       simp
     · have hd' := (decode_obligation _ s).mpr hs
       rw [hd'] at hd
@@ -107,58 +107,79 @@ theorem decoded_len_rfc (coded : Slice U8) (hroom : 2 * coded.val.length ≤ Usi
           HuffmanErrorApplies (coded.val.map fun b => UInt8.ofNat b.val) .paddingTooLong
       | .Err .PaddingNotEos =>
           HuffmanErrorApplies (coded.val.map fun b => UInt8.ofNat b.val) .paddingNotEos := by
-  obtain ⟨r, hr, hcase⟩ := decoded_len_decodeWith coded hroom
+  obtain ⟨r, hr, hcase⟩ := decoded_len_outcome coded hroom
   refine ⟨r, hr, ?_⟩
-  rcases hcase with ⟨n, out, rfl, hn, hd⟩ | ⟨e, rfl, hd⟩
-  · exact ⟨out, (decode_obligation _ out).mp hd, hn⟩
-  · have := errorOf_applies _ e hd
+  cases hcase with
+  | ok n out hres hn hd =>
+    subst hres
+    exact ⟨out, (decode_obligation _ out).mp hd, hn⟩
+  | err e hres hd =>
+    subst hres
+    have := errorOf_applies _ e hd
     cases e <;> exact this
+
+/-- Outcome of emitting `Encode::new plain` into four octets per input octet. -/
+structure EmitTargetOutcome (plain out : Slice U8) where
+  enc0 : huffman.Encode
+  w : Usize
+  enc : huffman.Encode
+  out' : Slice U8
+  newCall : huffman.Encode.new plain = ok enc0
+  emitCall : huffman.Encode.Insts.Fictionet_codecEmitEmit.emit enc0 out = ok ((w, true), enc, out')
+  targetEq : outBits (out'.val.take w.val) = target (plainOf plain)
 
 /-- The emitter, from `Encode::new`'s state, with four octets of room per
 plain octet: it finishes, and its octets are the Section 5.2 bits. -/
-theorem emit_target (plain out : Slice U8) (hroom : 4 * plain.val.length ≤ out.val.length) :
-    ∃ w e' out', huffman.Encode.Insts.Fictionet_codecEmitEmit.emit ⟨plain, 0#u64, 0#u32⟩ out =
-        ok ((w, true), e', out') ∧ outBits (out'.val.take w.val) = target (plainOf plain) := by
-  let e0 : huffman.Encode := ⟨plain, 0#u64, 0#u32⟩
+theorem emit_target_outcome (plain out : Slice U8) (hroom : 4 * plain.val.length ≤ out.val.length) :
+    Nonempty (EmitTargetOutcome plain out) := by
+  let e0 : huffman.Encode := huffman.Encode.mk plain 0#u64 0#u32
   have hc0 : Coded [] (plainOf plain) e0.rest e0.pending.val e0.bits.val := new_coded _
-  obtain ⟨w, done, e', out', hem, hl, hw, hstate, hdone, hfill⟩ :=
-    emit_spec [] rfl (plainOf plain) e0 out (Or.inl ⟨hc0, show (0#u32).val < 32 by decide⟩)
+  obtain ⟨em⟩ :=
+    emit_outcome [] rfl (plainOf plain) e0 out (Or.inl ⟨hc0, show (0#u32).val < 32 by decide⟩)
   have hpl : (plainOf plain).length = plain.val.length := by simp [plainOf]
-  have hd : done = true := by
+  have hd : em.done = true := by
     by_contra hf
-    have hf' : done = false := by simpa using hf
-    have hwfull := hfill hf'
-    have hnot := (not_congr hdone).1 (by simp [hf'])
-    rcases hstate with ⟨hc, _⟩ | ⟨he, hn, _⟩
+    have hf' : em.done = false := by simpa using hf
+    have hwfull := em.fullWhenNotDone hf'
+    have hnot := (not_congr em.doneIff).1 (by simp [hf'])
+    rcases em.state with ⟨hc, _⟩ | ⟨he, hn, _⟩
     · have hl1 := congrArg List.length hc
       simp only [List.nil_append, List.length_append, outBits, length_octetsBits,
         List.length_map, List.length_take, length_bitsOf] at hl1
-      have hlen : out'.val.length = out.val.length := hl
-      have hwv : w.val = out.val.length := hwfull
+      have hlen : em.out'.val.length = out.val.length := em.outLen
+      have hwv : em.w.val = out.val.length := hwfull
       have hmax := huffBits_length_le (plainOf plain)
       have hz : plain.val.length = 0 := by
         rw [hpl] at hmax
-        have : min w.val out'.val.length = w.val := by omega
+        have : min em.w.val em.out'.val.length = em.w.val := by omega
         omega
-      have hn : e'.bits.val = 0 := by
-        have : min w.val out'.val.length = w.val := by omega
+      have hn : em.enc.bits.val = 0 := by
+        have : min em.w.val em.out'.val.length = em.w.val := by omega
         omega
-      have hrbits : huffBits (plainOf e'.rest) = [] := by
+      have hrbits : huffBits (plainOf em.enc.rest) = [] := by
         apply List.eq_nil_of_length_eq_zero
-        have : min w.val out'.val.length = w.val := by omega
+        have : min em.w.val em.out'.val.length = em.w.val := by omega
         omega
-      have hr0 : e'.rest.length = 0 := by
+      have hr0 : em.enc.rest.length = 0 := by
         have hrnil := huffBits_eq_nil _ hrbits
         have hrl := congrArg List.length hrnil
         simpa only [plainOf, List.length_map, List.length_nil] using hrl
       exact hnot ⟨hr0, hn⟩
     · exact hnot ⟨he, hn⟩
-  subst hd
-  refine ⟨w, e', out', hem, ?_⟩
-  have ha : (outBits (out'.val.take w.val)).length % 8 = 0 := by
-    simp [outBits, length_octetsBits]
-  obtain ⟨he, hn⟩ := hdone.1 rfl
-  exact finished_target _ ha (plainOf plain) e' (by simpa only [List.nil_append] using hstate) he hn
+  have htarget : outBits (em.out'.val.take em.w.val) = target (plainOf plain) := by
+    have ha : (outBits (em.out'.val.take em.w.val)).length % 8 = 0 := by
+      simp [outBits, length_octetsBits]
+    obtain ⟨he, hn⟩ := em.doneIff.1 hd
+    exact finished_target _ ha (plainOf plain) em.enc (by simpa only [List.nil_append] using em.state) he hn
+  exact ⟨{
+    enc0 := e0
+    w := em.w
+    enc := em.enc
+    out' := em.out'
+    newCall := encode_new_spec plain
+    emitCall := by simpa only [hd] using em.call
+    targetEq := htarget
+  }⟩
 
 /-- RFC 7541 Section 5.2 and Appendix B, encoding. `Encode::new` emitted
 into four octets of room per plain octet finishes, and writes the one
@@ -169,8 +190,10 @@ theorem encode_rfc (plain out : Slice U8) (hroom : 4 * plain.val.length ≤ out.
     ∃ w e' out', huffman.Encode.Insts.Fictionet_codecEmitEmit.emit e out = ok ((w, true), e', out') ∧
       HuffmanEncodes (plain.val.map fun b => UInt8.ofNat b.val)
         ((out'.val.take w.val).map fun b => UInt8.ofNat b.val) := by
-  obtain ⟨w, e', out', hem, ht⟩ := emit_target plain out hroom
-  exact ⟨_, encode_new_spec plain, w, e', out', hem, ht⟩
+  obtain ⟨em⟩ := emit_target_outcome plain out hroom
+  refine ⟨em.enc0, em.newCall, ?_⟩
+  exists em.w, em.enc, em.out'
+  exact ⟨em.emitCall, em.targetEq⟩
 
 /-- `encoded_len` is the length of that encoding. -/
 theorem encoded_len_rfc (plain : Slice U8) (hs : plain.val.length ≤ Usize.max / 4) :
@@ -180,14 +203,13 @@ theorem encoded_len_rfc (plain : Slice U8) (hs : plain.val.length ≤ Usize.max 
   refine ⟨n, hn, ?_⟩
   have h4 : 4 * plain.val.length ≤ Usize.max := by omega
   let room : Slice U8 := Slice.from (List.replicate (4 * plain.val.length) 0#u8) (by simpa using h4)
-  obtain ⟨e, he, w, e', out', hem, henc⟩ := encode_rfc plain room (by simp [room])
-  refine ⟨_, henc, ?_⟩
-  have hb : octetsBits ((out'.val.take w.val).map oct) = target (plainOf plain) := henc
+  obtain ⟨em⟩ := emit_target_outcome plain room (by simp [room])
+  refine ⟨(em.out'.val.take em.w.val).map oct, em.targetEq, ?_⟩
+  have hb : octetsBits ((em.out'.val.take em.w.val).map oct) = target (plainOf plain) := em.targetEq
   have hl := congrArg List.length hb
   rw [length_octetsBits, target_length] at hl
   have hlp : lengthPlain plain = plainOf plain := rfl
   rw [hnv, hlp]
-  change _ = ((out'.val.take w.val).map oct).length
   omega
 
 theorem map_oct_inj : ∀ {a b : List U8}, a.map oct = b.map oct → a = b
@@ -212,11 +234,13 @@ theorem roundtrip_rfc (plain out room : Slice U8) (hroom : 4 * plain.val.length 
       ∀ coded : Slice U8, coded.val = out'.val.take w.val →
         ∃ n room', huffman.decode_into coded room = ok (.Ok n, room') ∧
           room'.val.take n.val = plain.val := by
-  obtain ⟨e, he, w, e', out', hem, henc⟩ := encode_rfc plain out hroom
-  refine ⟨e, he, w, e', out', hem, henc, fun coded hc => ?_⟩
+  obtain ⟨em⟩ := emit_target_outcome plain out hroom
+  refine ⟨em.enc0, em.newCall, ?_⟩
+  exists em.w, em.enc, em.out'
+  refine ⟨em.emitCall, em.targetEq, fun coded hc => ?_⟩
   have hdec : HuffmanDecodesTo (coded.val.map fun b => UInt8.ofNat b.val)
       (plain.val.map fun b => UInt8.ofNat b.val) := by
-    rw [hc]; exact (huffmanDecodesTo_iff_encodes _ _).mpr henc
+    rw [hc]; exact (huffmanDecodesTo_iff_encodes _ _).mpr em.targetEq
   obtain ⟨r, hr, -, hall⟩ := decode_into_rfc coded room
   obtain ⟨n, h1, -, h3⟩ := hall _ hdec (by simpa using hfit)
   refine ⟨n, r.2, ?_, map_oct_inj h3⟩

@@ -4,6 +4,7 @@ public import HuffmanProofs.Lemmas.Driver
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_huffman
+open HuffmanProofs.Effect
 
 @[expose] public section
 
@@ -20,7 +21,7 @@ theorem body_clone (e : huffman.Body) :
 
 theorem decode_default :
     ∃ d, huffman.Decode.Insts.CoreDefaultDefault.default = ok d ∧ Streaming d := by
-  unfold huffman.Decode.Insts.CoreDefaultDefault.default
+  rw [decode_default_effect]
   exact new_streaming
 
 theorem error_clone (e : huffman.Error) :
@@ -28,8 +29,8 @@ theorem error_clone (e : huffman.Error) :
 
 theorem error_eq (a b : huffman.Error) :
     ∃ r, huffman.Error.Insts.CoreCmpPartialEqError.eq a b = ok r ∧
-      (r = true ↔ a = b) := by
-  cases a <;> cases b <;> exact ⟨_, rfl, by simp [huffman.Error.read_discriminant]⟩
+      (r = true ↔ a = b) :=
+  error_eq_effect a b
 
 #print axioms decode_default
 #print axioms error_eq

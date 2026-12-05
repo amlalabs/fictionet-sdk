@@ -2,7 +2,6 @@ module
 
 public import HuffmanProofs.Lemmas.Decode
 public import Driver
-import all FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
 
 /-! The translated streaming entry point takes exactly the prefix described
 by the byte decoder, over every ordered source and every input string. -/
@@ -11,6 +10,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_huffman
 open CodecInputProofs
 open Fictionet.Spec.Huffman.Facts
+open HuffmanProofs.Effect
 
 @[expose] public section
 
@@ -18,8 +18,7 @@ namespace HuffmanRefines
 
 abbrev decoder := huffman.Decode.Insts.Fictionet_codecParseBytewise
 
-def full (d : huffman.Decode) : Bool :=
-  decide (d.count.val ≠ 0) || d.error || d.failed || d.ended
+def full (d : huffman.Decode) : Bool := decodeFull d
 
 noncomputable def advance : huffman.Decode → U8 → huffman.Decode := byteMeaning decoder
 
@@ -31,7 +30,7 @@ def Streaming (d : huffman.Decode) : Prop :=
 
 theorem ready_streaming {data out : List UInt8} {d : huffman.Decode}
     (h : Ready data out d) : Streaming d :=
-  ⟨by have := h.1; omega, fun _ => ⟨h.2.1, data, out, h.2.2.2.2⟩⟩
+  ⟨by have := h.countZero; omega, fun _ => ⟨h.noError, data, out, h.holds⟩⟩
 
 theorem new_streaming : ∃ d, huffman.Decode.new = ok d ∧ Streaming d := by
   obtain ⟨d, hn, hr⟩ := new_spec
@@ -44,17 +43,14 @@ theorem reset_streaming (d : huffman.Decode) :
 
 theorem open_ready {d : huffman.Decode} (hd : Streaming d) (h : full d = false) :
     ∃ data out, Ready data out d := by
-  simp only [full, Bool.or_eq_false_iff, decide_eq_false_iff_not, ne_eq,
+  simp only [full, decodeFull, Bool.or_eq_false_iff, decide_eq_false_iff_not, ne_eq,
     Classical.not_not] at h
   obtain ⟨_, data, out, hh⟩ := hd.2 h.1.2
-  exact ⟨data, out, h.1.1.1, h.1.1.2, h.1.2, h.2, hh⟩
+  exact ⟨data, out, Ready.ofFields h.1.1.1 h.1.1.2 h.1.2 h.2 hh⟩
 
 theorem byte_full (d : huffman.Decode) (b : U8) (h : full d = true) :
-    decoder.byte d b = ok d := by
-  change huffman.Decode.Insts.Fictionet_codecParseBytewise.byte d b = ok d
-  rw [huffman.Decode.Insts.Fictionet_codecParseBytewise.byte, full_spec]
-  change (do let f ← ok (full d); if f then ok d else _) = ok d
-  simp [h]
+    decoder.byte d b = ok d :=
+  decode_byte_full_effect d b h
 
 theorem byte_streaming (d : huffman.Decode) (hd : Streaming d) (b : U8) :
     ∃ d', decoder.byte d b = ok d' ∧ Streaming d' := by
@@ -62,9 +58,9 @@ theorem byte_streaming (d : huffman.Decode) (hd : Streaming d) (b : U8) :
   · exact ⟨d, byte_full d b hf, hd⟩
   · have hf : full d = false := by simpa using hf
     obtain ⟨data, out, hr⟩ := open_ready hd hf
-    obtain ⟨d', hb, hend, hc, hresult⟩ := byte_spec data out d b hr
-    refine ⟨d', hb, hc, fun hopen => ?_⟩
-    rcases hresult with ⟨he, hfailed, hbits⟩ | ⟨_, hfailed, _⟩
+    obtain ⟨d', hb, hres⟩ := byte_spec data out d b hr
+    refine ⟨d', hb, hres.2.1, fun hopen => ?_⟩
+    rcases hres.2.2 with ⟨he, hfailed, hbits⟩ | ⟨_, hfailed, _⟩
     · exact ⟨he, data ++ [oct b], out ++ pend d', hbits⟩
     · simp [hfailed] at hopen
 
@@ -74,30 +70,29 @@ theorem next_streaming (d : huffman.Decode) (hd : Streaming d) :
     ∃ r d', huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (r, d') ∧
       Streaming d' := by
   have hbound := hd.1
-  obtain ⟨r, d', hn, hs, hf, _, h⟩ := next_spec d hbound
+  obtain ⟨r, d', hn, hstep⟩ := decode_next_effect d
   refine ⟨r, d', hn, ?_⟩
-  rcases h with ⟨_, _, hc, _, he⟩ | ⟨_, _, _, hc, he⟩ | ⟨_, _, _, rfl⟩
-  · refine ⟨by omega, fun hopen => ?_⟩
-    obtain ⟨he0, data, out, hh⟩ := hd.2 (hf ▸ hopen)
-    exact ⟨he.trans he0, data, out, hs.symm ▸ hh⟩
-  · refine ⟨by omega, fun hopen => ?_⟩
-    obtain ⟨_, data, out, hh⟩ := hd.2 (hf ▸ hopen)
-    exact ⟨he, data, out, hs.symm ▸ hh⟩
-  · exact hd
+  rcases hstep with hemit | herr | hnone
+  · refine ⟨by have := hemit.countStep; omega, fun hopen => ?_⟩
+    obtain ⟨he0, data, out, hh⟩ := hd.2 (hemit.failedEq ▸ hopen)
+    exact ⟨hemit.errorEq.trans he0, data, out, hemit.stateEq.symm ▸ hh⟩
+  · refine ⟨by have := herr.countAfter; omega, fun hopen => ?_⟩
+    obtain ⟨_, data, out, hh⟩ := hd.2 (herr.failedEq ▸ hopen)
+    exact ⟨herr.errorAfter, data, out, herr.stateEq.symm ▸ hh⟩
+  · rw [hnone.stateUnchanged]
+    exact hd
 
 /-- Finishing is total even before pending symbols are drained, after EOS,
 or after an earlier finish. A refused finish leaves the same bounded state;
 an accepted one keeps the symbols not yet taken. -/
 theorem end_streaming (d : huffman.Decode) (hd : Streaming d) :
     ∃ r d', huffman.Decode.end d = ok (r, d') ∧ Streaming d' := by
-  unfold huffman.Decode.end
-  by_cases hf : d.failed = true
-  · exact ⟨.Err .Code, d, by simp [hf], hd⟩
-  · have hf : d.failed = false := by simpa using hf
-    simp only [hf, Bool.false_eq_true, ↓reduceIte, padding_state_spec, bind_ok]
-    by_cases hp : Padded d.state.val
-    · exact ⟨.Ok (), { d with ended := true }, by simp [hp, hf], hd⟩
-    · exact ⟨.Err (padErr d.state.val), d, by simp [hp], hd⟩
+  obtain ⟨r, d', hcall, hstep⟩ := decode_end_effect d
+  refine ⟨r, d', hcall, ?_⟩
+  cases hstep with
+  | failed _ _ hd' => rw [hd']; exact hd
+  | ok _ _ _ hd' => rw [hd']; exact hd
+  | padErr _ _ _ hd' => rw [hd']; exact hd
 
 theorem decoder_lawful : LawfulOn decoder full advance Streaming where
   full_eq d _ := full_spec d
@@ -121,9 +116,13 @@ theorem step_spec {I : Type} (src : fictionet_codec.machine.Source I U8)
     ∃ tick d' i', huffman.Decode.Insts.Fictionet_codecMachineSMU8.step src d now i =
         ok (tick, d', i') ∧ valid i' ∧ Streaming d' ∧
       CodecInputProofs.feed full advance d (held i) = (d', held i') := by
-  obtain ⟨tick, d', i', hp, hv, hf⟩ :=
+  obtain ⟨tick, d', i', hstep⟩ :=
     pull_refines_on decoder src full advance held valid Streaming decoder_lawful hI d hd now i hi
-  refine ⟨tick, d', i', hp, hv, ?_, hf⟩
+  have hp := hstep.1
+  have hv := hstep.2.1
+  have hf := hstep.2.2
+  exists tick, d', i'
+  refine ⟨hp, hv, ?_, hf⟩
   have hs := feed_inv full advance Streaming decoder_lawful.byte_inv d (held i) hd
   simpa only [hf] using hs
 
