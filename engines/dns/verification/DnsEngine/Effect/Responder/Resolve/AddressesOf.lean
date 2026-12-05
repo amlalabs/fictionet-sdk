@@ -1,0 +1,247 @@
+import FictionetEngineDns
+import DnsEngine.Effect.Responder.Resolve.Basic
+
+/-! # `Server::addresses_of`, the one place proofs read it
+
+The A records (and with `six`, the AAAA records) held for the name at `t` in
+the stage, in class `cls`: each zone row in order that is one of them, and
+whose RRset is not in the answer (`rrset_in_reply`) nor its record in the
+additional section (`record_in_reply`), is `add`ed to the glue (`glue`) or
+to the other additional records; `Full` stops the walk.
+
+`Walk` is the walk over the zone rows; `At` is what one row is. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns
+
+namespace DnsEffect.Responder.Resolve
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+
+/-- Whether zone row `row` is an A record, or with `six` an AAAA record, of
+class `cls`. -/
+def wantedB (row : responder.RecordRow) (six : Bool) (cls : Std.U16) : Bool :=
+  ((row.kind = responder.store.A) || (six && (row.kind = responder.store.AAAA))) && (row.class = cls)
+
+/-- The section `addresses_of` adds to. -/
+def partOf (glue : Bool) : responder.resolve.Part := if glue then .Glue else .Extra
+
+variable {M Z R B O S X : Type}
+
+namespace AddressesOf
+
+/-- Zone row `i` is `row`, and whether it is an address record for the name
+at `t`. -/
+inductive At (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (t : Usize)
+    (six : Bool) (cls : Std.U16) (i : Usize) : responder.RecordRow → Bool → Prop
+  | unwanted {row : responder.RecordRow} (lt : i.val < s.records_len.val)
+      (read : responder.store.Server.record MI s i = ok row) (notWanted : wantedB row six cls = false) :
+      At MI s t six cls i row false
+  | wanted {row : responder.RecordRow} {o st : Slice U8} {b : Bool} (lt : i.val < s.records_len.val)
+      (read : responder.store.Server.record MI s i = ok row) (wanted : wantedB row six cls = true)
+      (octets : responder.store.Server.octets MI s = ok o)
+      (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
+      (owner : zones.same_name o row.owner st t = ok b) :
+      At MI s t six cls i row b
+
+/-- The walk over the zone rows from `i`. -/
+inductive Walk (MI : responder.Memory M Z R B O S X) (t : Usize) (six : Bool) (cls : Std.U16)
+    (part : responder.resolve.Part) :
+    responder.Server M Z R B O S X → responder.write.Reply → Usize →
+      core.result.Result Unit responder.resolve.Full → responder.Server M Z R B O S X →
+      responder.write.Reply → Prop
+  | done {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {i : Usize}
+      (past : s.records_len.val ≤ i.val) : Walk MI t six cls part s reply i (.Ok ()) s reply
+  | pass {s s' : responder.Server M Z R B O S X} {reply reply' : responder.write.Reply}
+      {i i1 : Usize} {row : responder.RecordRow} {res : core.result.Result Unit responder.resolve.Full}
+      (at_ : At MI s t six cls i row false) (step : i1.val = i.val + 1)
+      (rest : Walk MI t six cls part s reply i1 res s' reply') :
+      Walk MI t six cls part s reply i res s' reply'
+  | present {s s' : responder.Server M Z R B O S X} {reply reply' : responder.write.Reply}
+      {i i1 : Usize} {row : responder.RecordRow} {b1 b2 : Bool}
+      {res : core.result.Result Unit responder.resolve.Full}
+      (at_ : At MI s t six cls i row true)
+      (rrset : responder.resolve.Server.rrset_in_reply MI s reply row = ok b1)
+      (record : responder.resolve.Server.record_in_reply MI s reply row = ok b2)
+      (inReply : b1 = true ∨ b2 = true) (step : i1.val = i.val + 1)
+      (rest : Walk MI t six cls part s reply i1 res s' reply') :
+      Walk MI t six cls part s reply i res s' reply'
+  | added {s s1 s' : responder.Server M Z R B O S X} {reply reply1 reply' : responder.write.Reply}
+      {i i1 d : Usize} {row : responder.RecordRow}
+      {res : core.result.Result Unit responder.resolve.Full}
+      (at_ : At MI s t six cls i row true)
+      (rrset : responder.resolve.Server.rrset_in_reply MI s reply row = ok false)
+      (record : responder.resolve.Server.record_in_reply MI s reply row = ok false)
+      (add : responder.resolve.Server.add MI s reply part i .Own = ok (.Ok d, s1, reply1))
+      (step : i1.val = i.val + 1) (rest : Walk MI t six cls part s1 reply1 i1 res s' reply') :
+      Walk MI t six cls part s reply i res s' reply'
+  | full {s s1 : responder.Server M Z R B O S X} {reply reply1 : responder.write.Reply}
+      {i : Usize} {row : responder.RecordRow}
+      (at_ : At MI s t six cls i row true)
+      (rrset : responder.resolve.Server.rrset_in_reply MI s reply row = ok false)
+      (record : responder.resolve.Server.record_in_reply MI s reply row = ok false)
+      (add : responder.resolve.Server.add MI s reply part i .Own = ok (.Err (), s1, reply1)) :
+      Walk MI t six cls part s reply i (.Err ()) s1 reply1
+
+variable {MI : responder.Memory M Z R B O S X}
+
+private theorem wanted_eq (row : responder.RecordRow) (six : Bool) (cls : Std.U16) :
+    (((row.kind = responder.store.A) || (six && (row.kind = responder.store.AAAA))) &&
+      (row.class = cls)) = wantedB row six cls := rfl
+
+theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {t : Usize}
+    {six : Bool} {cls : Std.U16} {part : responder.resolve.Part} {i : Usize}
+    {res : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {reply' : responder.write.Reply} (walk : Walk MI t six cls part s reply i res s' reply') :
+    responder.resolve.Server.addresses_of_loop MI s reply t six cls part i = ok (res, s', reply') := by
+  induction walk with
+  | @done s reply i past =>
+    unfold responder.resolve.Server.addresses_of_loop
+    have : ¬ i < s.records_len := by scalar_tac
+    simp only [this, ↓reduceIte]
+  | @pass s s' reply reply' i i1 row res at_ step rest ih =>
+    unfold responder.resolve.Server.addresses_of_loop
+    cases at_ with
+    | unwanted lt read notWanted =>
+      have : i < s.records_len := by scalar_tac
+      simp only [this, ↓reduceIte, read, bind_ok]
+      rw [wanted_eq, notWanted]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
+    | wanted lt read wanted octets view owner =>
+      have : i < s.records_len := by scalar_tac
+      simp only [this, ↓reduceIte, read, bind_ok]
+      rw [wanted_eq, wanted]
+      simp only [↓reduceIte, octets, view, owner, bind_ok, Bool.false_eq_true]
+      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
+  | @present s s' reply reply' i i1 row b1 b2 res at_ rrset record inReply step rest ih =>
+    unfold responder.resolve.Server.addresses_of_loop
+    cases at_ with
+    | wanted lt read wanted octets view owner =>
+      have : i < s.records_len := by scalar_tac
+      simp only [this, ↓reduceIte, read, bind_ok]
+      rw [wanted_eq, wanted]
+      simp only [↓reduceIte, octets, view, owner, bind_ok, rrset, record]
+      have hc : (decide (¬ b1 = true) && decide (¬ b2 = true)) = false := by
+        rcases inReply with h | h <;> simp [h]
+      simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
+  | @added s s1 s' reply reply1 reply' i i1 d row res at_ rrset record add step rest ih =>
+    unfold responder.resolve.Server.addresses_of_loop
+    cases at_ with
+    | wanted lt read wanted octets view owner =>
+      have : i < s.records_len := by scalar_tac
+      simp only [this, ↓reduceIte, read, bind_ok]
+      rw [wanted_eq, wanted]
+      simp only [↓reduceIte, octets, view, owner, bind_ok, rrset, record, Bool.not_false,
+        decide_true, Bool.and_self, add, uncurry_apply_pair, branch_ok,
+        Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
+      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
+  | @full s s1 reply reply1 i row at_ rrset record add =>
+    unfold responder.resolve.Server.addresses_of_loop
+    cases at_ with
+    | wanted lt read wanted octets view owner =>
+      have : i < s.records_len := by scalar_tac
+      simp only [this, ↓reduceIte, read, bind_ok]
+      rw [wanted_eq, wanted]
+      simp only [↓reduceIte, octets, view, owner, bind_ok, rrset, record, Bool.not_false,
+        decide_true, Bool.and_self, add, uncurry_apply_pair, branch_err, residual_err,
+        Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
+
+theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {t : Usize}
+    {six : Bool} {cls : Std.U16} {part : responder.resolve.Part} {i : Usize}
+    {res : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {reply' : responder.write.Reply}
+    (h : responder.resolve.Server.addresses_of_loop MI s reply t six cls part i = ok (res, s', reply')) :
+    Walk MI t six cls part s reply i res s' reply' := by
+  unfold responder.resolve.Server.addresses_of_loop at h
+  split at h
+  · rename_i lt
+    have lt' : i.val < s.records_len.val := by scalar_tac
+    obtain ⟨row, read, h⟩ := bind_inv h
+    rw [wanted_eq] at h
+    cases hw : wantedB row six cls
+    · simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨i1, hi1, h⟩ := bind_inv h
+      have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
+      exact .pass (.unwanted lt' read hw) step (to_walk h)
+    · simp only [hw, ↓reduceIte] at h
+      obtain ⟨o, octets, h⟩ := bind_inv h
+      obtain ⟨st, view, h⟩ := bind_inv h
+      obtain ⟨bo, owner, h⟩ := bind_inv h
+      cases bo
+      · simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨i1, hi1, h⟩ := bind_inv h
+        have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
+        exact .pass (.wanted lt' read hw octets view owner) step (to_walk h)
+      · simp only [↓reduceIte] at h
+        have at_ : At MI s t six cls i row true := .wanted lt' read hw octets view owner
+        obtain ⟨b1, rrset, h⟩ := bind_inv h
+        obtain ⟨b2, record, h⟩ := bind_inv h
+        by_cases inReply : b1 = true ∨ b2 = true
+        · have hc : (decide (¬ b1 = true) && decide (¬ b2 = true)) = false := by
+            rcases inReply with h' | h' <;> simp [h']
+          simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨i1, hi1, h⟩ := bind_inv h
+          have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
+          exact .present at_ rrset record inReply step (to_walk h)
+        · have e1 : b1 = false := by cases b1 <;> simp_all
+          have e2 : b2 = false := by cases b2 <;> simp_all
+          subst e1 e2
+          simp only [Bool.not_false, decide_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true,
+            not_false_eq_true] at h
+          obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+          simp only [uncurry_apply_pair] at h
+          cases ra with
+          | Ok d =>
+            simp only [branch_ok, bind_ok] at h
+            obtain ⟨i1, hi1, h⟩ := bind_inv h
+            have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
+            exact .added at_ rrset record add step (to_walk h)
+          | Err u =>
+            cases u
+            simp only [branch_err, bind_ok, residual_err] at h
+            obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+            exact .full at_ rrset record add
+  · rename_i ge
+    obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+    exact .done (by scalar_tac)
+termination_by Usize.max + 1 - i.val
+decreasing_by all_goals (have := add_val hi1; have := i1.hBounds; simp at this; scalar_tac)
+
+private theorem part_ok (glue : Bool) :
+    (if glue then ok responder.resolve.Part.Glue else ok responder.resolve.Part.Extra :
+      Result responder.resolve.Part) = ok (partOf glue) := by
+  unfold partOf; split <;> rfl
+
+theorem of_walk_eq {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {t : Usize}
+    {six : Bool} {cls : Std.U16} {glue : Bool} {res : core.result.Result Unit responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
+    (walk : Walk MI t six cls (partOf glue) s reply 0#usize res s' reply') :
+    responder.resolve.Server.addresses_of MI s reply t six cls glue = ok (res, s', reply') := by
+  unfold responder.resolve.Server.addresses_of
+  rw [part_ok, bind_ok]
+  exact of_walk walk
+
+theorem to_walk_eq {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {t : Usize}
+    {six : Bool} {cls : Std.U16} {glue : Bool} {res : core.result.Result Unit responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
+    (h : responder.resolve.Server.addresses_of MI s reply t six cls glue = ok (res, s', reply')) :
+    Walk MI t six cls (partOf glue) s reply 0#usize res s' reply' := by
+  unfold responder.resolve.Server.addresses_of at h
+  rw [part_ok, bind_ok] at h
+  exact to_walk h
+
+end AddressesOf
+
+/-- The effect lemma of `addresses_of`: the walk over the zone rows from the
+first, adding to `partOf glue`. -/
+theorem addresses_of_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (reply : responder.write.Reply) (t : Usize) (six : Bool) (cls : Std.U16) (glue : Bool)
+    (res : core.result.Result Unit responder.resolve.Full) (s' : responder.Server M Z R B O S X)
+    (reply' : responder.write.Reply) :
+    responder.resolve.Server.addresses_of MI s reply t six cls glue = ok (res, s', reply') ↔
+      AddressesOf.Walk MI t six cls (partOf glue) s reply 0#usize res s' reply' :=
+  ⟨AddressesOf.to_walk_eq, AddressesOf.of_walk_eq⟩
+
+end DnsEffect.Responder.Resolve
