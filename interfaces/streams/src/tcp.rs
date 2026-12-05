@@ -34,7 +34,8 @@ pub enum TcpError {
     InvalidRemote,
     /// "error: insufficient resources" (sections 3.10.1, 3.10.2, 3.10.3).
     InsufficientResources,
-    /// Passive OPEN conflicted with an existing listener (section 3.9.1.1, MUST-42).
+    /// A local port already in use. The TCP layer never answers it: several
+    /// passive OPENs may listen on one local port (RFC 793 section 2.7).
     PortInUse,
 }
 

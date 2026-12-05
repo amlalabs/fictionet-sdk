@@ -47,8 +47,11 @@ pub enum CallError {
     /// insufficient space to remember this buffer, simply return "error:
     /// insufficient resources"").
     InsufficientResources,
-    /// A passive OPEN conflicted with an existing non-SYN connection record
-    /// on the same local port (RFC 9293 section 3.9.1.1, MUST-42).
+    /// A local port already in use. No call of this layer answers it:
+    /// several passive OPENs may listen on one local port and address
+    /// (RFC 793 section 2.7, "several pending passive OPENs (recorded in
+    /// TCBs) with the same local socket"), and each segment for the port
+    /// goes to the lowest row that listens and takes it.
     PortInUse,
 }
 

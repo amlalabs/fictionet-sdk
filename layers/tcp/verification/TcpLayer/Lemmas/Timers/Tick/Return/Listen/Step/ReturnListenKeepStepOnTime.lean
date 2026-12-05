@@ -320,7 +320,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have hre := TcpLayerTopHandshakeSynRecvEndNextListenSlot.incReopens_end_next inc
     (endInc inc (retEntries t fresh) t) (listenAfter inc) pre hre0 (hm.syn_recv_not_resumed hst)
     rfl (by simp [listenAfter]) (fun _ _ h0 => absurd h0 hnreop)
-  -- no other record listens on an overlapping bound
+  -- the step adds no connection record
   have htcb : ∀ q, q ∈ (stateOf (pre ++ [endInc inc (retEntries t fresh) t, listenAfter inc])
       (TcpLayerTopRecoverable.total pre + inc.own.length + (retEntries t fresh).length + 1)
       (awaitsAt nm (toHostLog l))).tcbs →

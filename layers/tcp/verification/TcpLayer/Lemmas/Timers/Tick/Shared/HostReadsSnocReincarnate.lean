@@ -156,8 +156,8 @@ theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {
 
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
 (`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`): `c_new` returns to
-LISTEN (`hunblocked`: no other record listens on an overlapping bound of what the record
-awaits) or restores TIME-WAIT (`.resumed`); it does not close (`hnew_fresh`). -/
+LISTEN, whatever other records listen on (#307), or restores TIME-WAIT (`.resumed`); it does
+not close (`hnew_fresh`). -/
 theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -454,7 +454,7 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       rcases h21 with h | ⟨-, h⟩
       · exact Or.inl h
       · exact absurd h hnew_fresh
-  -- what the record listens on after the step: nothing another record listens on
+  -- the record starts in LISTEN after the step when `nextStart` says so
   refine hostReads_snoc_reincarnate_close hR hnm hcs .toListenTimeout ht hpair_new hown_new
     hnot_end_new hfol ?_ trivial htcb hok' hok_new hre'
   intro hns
