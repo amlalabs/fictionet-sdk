@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Server.Drop
-import DhcpEngine.Effect.Server.Key
+import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Table.SameKey
 import DhcpEngine.Lemmas.Server.TableR
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Lemmas.Server.OutLen
@@ -7,7 +8,7 @@ import DhcpEngine.Lemmas.Server.OutLen
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD DhcpServerTableD
-  DhcpServerKey DhcpServerTotalGrant
+  DhcpServerTotalGrant
 
 namespace DhcpServerTotalRequest
 

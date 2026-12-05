@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Server.Step
+import DhcpEngine.Effect.Server.Table.IsClient
+import DhcpEngine.Effect.Server.Table.Active
 
 /-! # The server's tables as the spec's database
 
@@ -273,68 +275,9 @@ theorem octs_inj (a b : List U8) : octs a = octs b ↔ a = b := by
 
 /-! ## Keys -/
 
-theorem same_octets_loop_spec (a b : Slice U8) (heq : a.val.length = b.val.length) :
-    ∀ i : Usize, i.val ≤ a.val.length →
-      server.table.same_octets_loop a b i = ok (decide (a.val.drop i.val = b.val.drop i.val)) := by
-  have key : ∀ n (i : Usize), a.val.length - i.val = n → i.val ≤ a.val.length →
-      server.table.same_octets_loop a b i = ok (decide (a.val.drop i.val = b.val.drop i.val)) := by
-    intro n
-    induction n with
-    | zero =>
-      intro i hn hi
-      rw [server.table.same_octets_loop]
-      have hnlt : ¬ (i < Slice.len a) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h
-        rw [len_eq] at this
-        omega
-      have h1 : a.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      have h2 : b.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [hnlt, h1, h2]
-    | succ n ih =>
-      intro i hn hi
-      rw [server.table.same_octets_loop]
-      have hlt : i < Slice.len a := (UScalar.lt_equiv _ _).2 (by rw [len_eq]; omega)
-      have hia : i.val < a.val.length := by omega
-      have hib : i.val < b.val.length := by omega
-      rw [ite_eq_left hlt]
-      simp only [index_of a i a.val[i.val] (List.getElem?_eq_getElem hia),
-        index_of b i b.val[i.val] (List.getElem?_eq_getElem hib), bind_ok]
-      have hcons : (a.val.drop i.val = b.val.drop i.val) ↔
-          (a.val[i.val] = b.val[i.val] ∧ a.val.drop (i.val + 1) = b.val.drop (i.val + 1)) := by
-        rw [List.drop_eq_getElem_cons hia, List.drop_eq_getElem_cons hib, List.cons.injEq]
-      by_cases he : a.val[i.val] = b.val[i.val]
-      · obtain ⟨i1, hi1, hv⟩ := succ_of i (Slice.len a) hlt
-        have hne : (a.val[i.val] != b.val[i.val]) = false := by simp [he]
-        rw [hne]
-        simp only [Bool.false_eq_true, ↓reduceIte, hi1, bind_ok]
-        rw [ih i1 (by omega) (by omega), hv]
-        simp [hcons, he]
-      · have hne : (a.val[i.val] != b.val[i.val]) = true := by simp [he]
-        rw [hne]
-        simp [hcons, he]
-  intro i hi
-  exact key _ i rfl hi
-
 theorem same_octets_spec (a b : Slice U8) :
-    server.table.same_octets a b = ok (decide (a.val = b.val)) := by
-  unfold server.table.same_octets; dsimp only
-  by_cases hl : a.val.length = b.val.length
-  · have hne : (Slice.len a != Slice.len b) = false := by
-      simp only [bne_eq_false_iff_eq]
-      exact (UScalar.eq_equiv _ _).2 (by rw [len_eq, len_eq]; exact hl)
-    rw [hne]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [same_octets_loop_spec a b hl 0#usize (Nat.zero_le _)]
-    rfl
-  · have hne : (Slice.len a != Slice.len b) = true := by
-      simp only [bne_iff_ne, ne_eq]
-      intro h
-      apply hl
-      have := (UScalar.eq_equiv _ _).1 h
-      rwa [len_eq, len_eq] at this
-    rw [hne]
-    have : a.val ≠ b.val := fun h => hl (by rw [h])
-    simp [this]
+    server.table.same_octets a b = ok (decide (a.val = b.val)) :=
+  DhcpServerEffect.same_octets_eq a b
 
 theorem key_prefix (k : server.Key) (h : k.length.val ≤ 255) :
     ∃ s : Slice U8, core.array.Array.index (core.ops.index.IndexSlice
@@ -352,82 +295,8 @@ theorem take_len_eq (a b : List U8) (na nb : Nat) (ha : na ≤ a.length) (hb : n
   omega
 
 theorem same_key_spec (a b : server.Key) (ha : a.length.val ≤ 255) (hb : b.length.val ≤ 255) :
-    server.table.same_key a b = ok (decide (keyOf a = keyOf b)) := by
-  have hal : a.length.val ≤ a.octets.val.length := by rw [a.octets.property]; exact ha
-  have hbl : b.length.val ≤ b.octets.val.length := by rw [b.octets.property]; exact hb
-  obtain ⟨sa, hsa, hva⟩ := key_prefix a ha
-  obtain ⟨sb, hsb, hvb⟩ := key_prefix b hb
-  have hoct : (a.length != b.length) = false → (keyOf a = keyOf b ↔
-      (a.kind = b.kind ∧ (a.kind = .Hardware → a.htype = b.htype) ∧ sa.val = sb.val)) := by
-    intro _
-    rw [hva, hvb]
-    unfold keyOf
-    cases hka : a.kind <;> cases hkb : b.kind <;>
-      simp [octs_inj, oct_inj]
-  unfold server.table.same_key
-  cases hka : a.kind <;> cases hkb : b.kind <;>
-    simp only [server.table.same_kind, bind_ok, Bool.false_eq_true, ↓reduceIte, Bool.true_and,
-      Bool.false_and]
-  · -- client identifiers
-    by_cases hl : a.length = b.length
-    · have hne : (a.length != b.length) = false := by simp [hl]
-      rw [hne]
-      simp only [Bool.false_eq_true, ↓reduceIte, hsa, hsb, bind_ok, same_octets_spec]
-      have := hoct hne
-      rw [hka, hkb] at this
-      simp [this]
-    · have hne : (a.length != b.length) = true := by simp [hl]
-      rw [hne]
-      simp only [↓reduceIte]
-      have : keyOf a ≠ keyOf b := by
-        intro h
-        unfold keyOf at h
-        rw [hka, hkb] at h
-        simp only [Dhcp.ClientKey.clientId.injEq, octs_inj] at h
-        exact hl ((UScalar.eq_equiv _ _).2 (take_len_eq _ _ _ _ hal hbl h))
-      simp [this]
-  · have : keyOf a ≠ keyOf b := by
-      unfold keyOf
-      rw [hka, hkb]
-      simp
-    simp [this]
-  · have : keyOf a ≠ keyOf b := by
-      unfold keyOf
-      rw [hka, hkb]
-      simp
-    simp [this]
-  · -- hardware keys
-    by_cases ht : a.htype = b.htype
-    · have hte : (a.htype != b.htype) = false := by simp [ht]
-      rw [hte]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases hl : a.length = b.length
-      · have hne : (a.length != b.length) = false := by simp [hl]
-        rw [hne]
-        simp only [Bool.false_eq_true, ↓reduceIte, hsa, hsb, bind_ok, same_octets_spec]
-        have := hoct hne
-        rw [hka, hkb] at this
-        simp [this, ht]
-      · have hne : (a.length != b.length) = true := by simp [hl]
-        rw [hne]
-        simp only [↓reduceIte]
-        have : keyOf a ≠ keyOf b := by
-          intro h
-          unfold keyOf at h
-          rw [hka, hkb] at h
-          simp only [Dhcp.ClientKey.hw.injEq, octs_inj] at h
-          exact hl ((UScalar.eq_equiv _ _).2 (take_len_eq _ _ _ _ hal hbl h.2))
-        simp [this]
-    · have hte : (a.htype != b.htype) = true := by simp [ht]
-      rw [hte]
-      simp only [↓reduceIte]
-      have : keyOf a ≠ keyOf b := by
-        intro h
-        unfold keyOf at h
-        rw [hka, hkb] at h
-        simp only [Dhcp.ClientKey.hw.injEq, oct_inj] at h
-        exact ht h.1
-      simp [this]
+    server.table.same_key a b = ok (decide (keyOf a = keyOf b)) :=
+  DhcpServerEffect.same_key_eq a b ha hb
 
 theorem mem_take_of {α : Type _} (l : List α) (n i : Nat) (x : α) (hi : i < n)
     (h : l[i]? = some x) : x ∈ l.take n := by
@@ -463,21 +332,11 @@ theorem is_client_spec (pools : List server.config.Pool) (hd : Distinct pools)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     server.table.is_client b pool key =
       ok (scopedOf pools b.pool b.key == scopedOf pools pool key) := by
-  unfold server.table.is_client
+  rw [DhcpServerEffect.is_client_eq b pool key hb hk]
   have hiff := scoped_eq pools hd b.pool pool b.key key hbp hp
-  by_cases hpp : b.pool = pool
-  · have hne : (b.pool != pool) = false := by simp [hpp]
-    rw [hne, same_key_spec b.key key hb hk]
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq]
-    apply Bool.eq_iff_iff.2
-    rw [decide_eq_true_eq, beq_iff_eq, hiff]
-    exact ⟨fun h => ⟨hpp, h⟩, fun h => h.2⟩
-  · have hne : (b.pool != pool) = true := by simp [hpp]
-    rw [hne]
-    simp only [↓reduceIte, ok.injEq]
-    apply Bool.eq_iff_iff.2
-    rw [beq_iff_eq, hiff]
-    simp [hpp]
+  congr 1
+  apply Bool.eq_iff_iff.2
+  rw [decide_eq_true_eq, beq_iff_eq, hiff]
 
 /-- The scoped key of row `b`. -/
 abbrev keyAt (pools : List server.config.Pool) (b : server.Binding) : Dhcp.ClientKey :=
@@ -524,7 +383,9 @@ def live (b : server.Binding) (now : Nat) : Bool :=
 
 theorem active_spec (b : server.Binding) (t : U64) :
     server.table.active b t = ok (live b t.val) := by
-  cases hst : b.state <;> cases hex : b.expires_s <;> simp [server.table.active, live, hst, hex]
+  rw [DhcpServerEffect.active_eq]
+  cases hst : b.state <;> cases hex : b.expires_s <;>
+    simp [DhcpServerEffect.activeAt, live, hst, hex]
 
 theorem live_iff (b : server.Binding) (now : Nat) :
     (!(bindingOf b).released && Dhcp.ltT (some now) (bindingOf b).expiry) = live b now := by

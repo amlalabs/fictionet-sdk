@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Pools
 import DhcpEngine.Inv.Server.Frame
+import DhcpEngine.Effect.Server.Table.IsClient
 
 /-! # The server's tables as the spec's database
 
@@ -31,52 +32,8 @@ theorem key_octets_length (k : server.Key) (h : k.length.val ≤ 255) :
   omega
 
 theorem same_octets_spec (a b : Slice U8) :
-    server.table.same_octets a b = ok (decide (a.val = b.val)) := by
-  have hloop : ∀ (heq : a.val.length = b.val.length) k (i : Usize), a.val.length - i.val = k →
-      i.val ≤ a.val.length →
-      server.table.same_octets_loop a b i = ok (decide (a.val.drop i.val = b.val.drop i.val)) := by
-    intro heq k
-    induction k with
-    | zero =>
-      intro i hk hi
-      rw [server.table.same_octets_loop]
-      have hnlt : ¬ (i < Slice.len a) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h; rw [len_val] at this; omega
-      have h1 : a.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      have h2 : b.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [hnlt, h1, h2]
-    | succ k ih =>
-      intro i hk hi
-      have hia : i.val < a.val.length := by omega
-      have hib : i.val < b.val.length := by omega
-      rw [server.table.same_octets_loop]
-      have hlt : i < Slice.len a := (UScalar.lt_equiv _ _).2 (by rw [len_val]; exact hia)
-      simp only [hlt, ↓reduceIte, index_ok a i hia, index_ok b i hib, bind_ok]
-      rw [List.drop_eq_getElem_cons hia, List.drop_eq_getElem_cons hib]
-      split
-      · rename_i hb
-        have hx : a.val[i.val] ≠ b.val[i.val] := bne_iff_ne.mp hb
-        exact congrArg ok (decide_eq_false (fun h => hx (List.cons.inj h).1)).symm
-      · rename_i hb
-        have hx : a.val[i.val] = b.val[i.val] :=
-          Decidable.byContradiction fun h => hb (bne_iff_ne.mpr h)
-        obtain ⟨i2, hi2, hi2v⟩ := usize_succ i (by scalar_tac)
-        rw [hi2, bind_ok, ih i2 (by omega) (by omega), hi2v]
-        exact congrArg ok (decide_eq_decide.mpr
-          ⟨fun h => List.cons_eq_cons.mpr ⟨hx, h⟩, fun h => (List.cons.inj h).2⟩)
-  unfold server.table.same_octets
-  by_cases hlen : a.val.length = b.val.length
-  · have hl : Slice.len a = Slice.len b := UScalar.eq_of_val_eq (by rw [len_val, len_val, hlen])
-    simp only [hl, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rw [hloop hlen _ 0#usize rfl (Nat.zero_le _)]
-    simp
-  · have hl : (Slice.len a != Slice.len b) = true := by
-      simp only [bne_iff_ne, ne_eq]
-      intro he; apply hlen
-      have := congrArg UScalar.val he
-      rwa [len_val, len_val] at this
-    have hne : a.val ≠ b.val := fun h => hlen (congrArg List.length h)
-    simp [hl, hne]
+    server.table.same_octets a b = ok (decide (a.val = b.val)) :=
+  DhcpServerEffect.same_octets_eq a b
 
 theorem key_prefix (k : server.Key) (h : k.length.val ≤ 255) :
     ∃ s, core.array.Array.index (core.ops.index.IndexSlice
@@ -92,64 +49,13 @@ theorem key_prefix (k : server.Key) (h : k.length.val ≤ 255) :
 
 /-- `same_key` is equality of the spec's client identities. -/
 theorem same_key_spec (a b : server.Key) (ha : a.length.val ≤ 255) (hb : b.length.val ≤ 255) :
-    server.table.same_key a b = ok (decide (keyOf a = keyOf b)) := by
-  obtain ⟨sa, hsa, hsav⟩ := key_prefix a ha
-  obtain ⟨sb, hsb, hsbv⟩ := key_prefix b hb
-  have hla := key_octets_length a ha
-  have hlb := key_octets_length b hb
-  -- the octets agree exactly when the prefixes are equal, which forces equal lengths
-  have hoct : (a.length = b.length ∧ sa.val = sb.val) ↔
-      octs (a.octets.val.take a.length.val) = octs (b.octets.val.take b.length.val) := by
-    rw [octs_inj, ← hsav, ← hsbv]
-    constructor
-    · exact fun h => h.2
-    · intro h
-      refine ⟨UScalar.eq_of_val_eq ?_, h⟩
-      rw [← hla, ← hlb, ← hsav, ← hsbv, h]
-  unfold server.table.same_key keyOf
-  cases hka : a.kind <;> cases hkb : b.kind <;>
-    simp only [server.table.same_kind, bind_ok, ↓reduceIte, Bool.false_eq_true,
-      reduceCtorEq, decide_false, Bool.true_and, Bool.false_and]
-  · -- client identifiers
-    by_cases hl : a.length = b.length
-    · have hbne : (a.length != b.length) = false := by simp [hl]
-      rw [hbne]
-      simp only [Bool.false_eq_true, ↓reduceIte, hsa, hsb, bind_ok, same_octets_spec]
-      simp only [Dhcp.ClientKey.clientId.injEq]
-      exact congrArg ok (decide_eq_decide.mpr ⟨fun h => hoct.mp ⟨hl, h⟩, fun h => (hoct.mpr h).2⟩)
-    · rw [bne_iff_ne.mpr hl]
-      simp only [↓reduceIte]
-      simp only [Dhcp.ClientKey.clientId.injEq]
-      exact congrArg ok (decide_eq_false (fun h => hl (hoct.mpr h).1)).symm
-  · -- hardware addresses
-    by_cases ht : a.htype = b.htype
-    · have hbt : (a.htype != b.htype) = false := by simp [ht]
-      rw [hbt]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases hl : a.length = b.length
-      · have hbne : (a.length != b.length) = false := by simp [hl]
-        rw [hbne]
-        simp only [Bool.false_eq_true, ↓reduceIte, hsa, hsb, bind_ok, same_octets_spec]
-        simp only [Dhcp.ClientKey.hw.injEq]
-        exact congrArg ok (decide_eq_decide.mpr
-          ⟨fun h => ⟨by rw [ht], hoct.mp ⟨hl, h⟩⟩, fun h => (hoct.mpr h.2).2⟩)
-      · rw [bne_iff_ne.mpr hl]
-        simp only [↓reduceIte]
-        simp only [Dhcp.ClientKey.hw.injEq]
-        exact congrArg ok (decide_eq_false (fun h => hl (hoct.mpr h.2).1)).symm
-    · rw [bne_iff_ne.mpr ht]
-      simp only [↓reduceIte]
-      simp only [Dhcp.ClientKey.hw.injEq]
-      exact congrArg ok (decide_eq_false (fun h => ht (oct_inj.mp h.1))).symm
+    server.table.same_key a b = ok (decide (keyOf a = keyOf b)) :=
+  DhcpServerEffect.same_key_eq a b ha hb
 
 theorem is_client_spec (b : server.Binding) (p : Usize) (key : server.Key)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    server.table.is_client b p key = ok (decide (b.pool = p ∧ keyOf b.key = keyOf key)) := by
-  unfold server.table.is_client
-  by_cases hp : b.pool = p
-  · simp [hp, same_key_spec b.key key hb hk]
-  · have hbp : (b.pool != p) = true := by simpa using hp
-    simp [hbp, hp]
+    server.table.is_client b p key = ok (decide (b.pool = p ∧ keyOf b.key = keyOf key)) :=
+  DhcpServerEffect.is_client_eq b p key hb hk
 
 /-! ## `binding_for` and `declined_row` -/
 

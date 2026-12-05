@@ -1,4 +1,5 @@
-import DhcpEngine.Effect.Server.Key
+import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Lemmas.Server.Run
 import DhcpEngine.Lemmas.Server.Grant.Dest
 import DhcpEngine.Lemmas.Server.Vendor
@@ -24,7 +25,7 @@ sound configuration's pools do not overlap (`sound_networkOf_inj`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
-open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerSound DhcpServerKey
+open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerSound
 
 namespace DhcpServerRestore
 
@@ -36,13 +37,8 @@ variable {M B O D J : Type}
 same identity. -/
 theorem is_client_eq (b : server.Binding) (pool : Usize) (key : server.Key)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    server.table.is_client b pool key = ok (decide (b.pool = pool ∧ keyOf b.key = keyOf key)) := by
-  unfold server.table.is_client
-  by_cases hp : b.pool = pool
-  · subst hp
-    simp [same_key_eq _ _ hb hk]
-  · have hne : (b.pool != pool) = true := by simpa using hp
-    simp only [hne, ↓reduceIte, hp, false_and, decide_false]
+    server.table.is_client b pool key = ok (decide (b.pool = pool ∧ keyOf b.key = keyOf key)) :=
+  DhcpServerEffect.is_client_eq b pool key hb hk
 
 /-- When `binding_for` finds no row from `i` on, none of them is the client's. -/
 theorem binding_for_loop_none (rows : Slice server.Binding) (len pool : Usize) (key : server.Key)
