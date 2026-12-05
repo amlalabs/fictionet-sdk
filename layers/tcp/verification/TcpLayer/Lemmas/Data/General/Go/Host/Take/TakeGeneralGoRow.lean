@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 
 open Aeneas Aeneas.Std Result
 
@@ -187,8 +188,6 @@ theorem take_general_write_open_row
   rw [hrow2] at hrow_r; obtain rfl := ok_inj hrow_r
   obtain ⟨hcnt3, hread3⟩ := laws.rows.2.1 rows2 at_ c back2 hmut_r c'
   have nativeState : c.incarnation.state = .Established := hest
-  have hcst : ({ c with incarnation.state := conn.State.Established } : conn.Conn Bf Rn) = c := by
-    rw [← nativeState]
   have notSynSent : c.incarnation.state ≠ .SynSent := by
     rw [nativeState]
     exact conn.State.noConfusion
@@ -200,34 +199,14 @@ theorem take_general_write_open_row
       ok false := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
     simp only [nativeState, Bool.and_false]
-  obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c' 0#u64 0#u64 arrive.RST
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
-  have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {b : β}
-      (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → f a = ok b) : Std.bind m f = ok b := by
-    obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
-  unfold Tcp.take_general
-  rw [hsc, bind_ok]
-  simp only [uncurry_apply_pair, hdec, hsg, hign, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  refine hbind_cont (P := fun x : Option (U32 × U32) × Bool × U32 => x.1 = sg.stamps) ?_ ?_
-  · cases hst : sg.stamps with
-    | none => exact ⟨_, rfl, rfl⟩
-    | some p =>
-      rcases p with ⟨v, e⟩
-      exact ⟨_, rfl, rfl⟩
-  rintro ⟨ost, ts_pres, ts_ecr⟩ host; dsimp only at host; subst host
-  have hseg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
-  simp only [uncurry_apply_pair, hfind1, bind_ok, htick, Bool.false_eq_true, ↓reduceIte,
-    (owedLaw laws).as_ref, hseg_eta]
-  split
-  all_goals
-    simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
-      uncurry_apply_pair, nativeState, hcst, hrw]
-    cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-      simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair]
+  rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r hrw
+    (fun h => by rw [nativeState] at h; cases h.1)]
+  cases hp : c'.reports.pending
+  · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
+  · rw [ite_eq_left rfl, Bool.or_true]
 
 #print axioms take_general_write_open_row
 

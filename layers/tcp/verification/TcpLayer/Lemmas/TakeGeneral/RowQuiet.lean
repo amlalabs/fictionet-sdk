@@ -1,0 +1,71 @@
+import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+
+/-! # A `take_general` run whose row answers no reply
+
+`resetFields_exists`: every row has the reset marks `ResetFields` names (the
+run reads them whether or not it owes a reset).
+
+`row_quiet`: a run that finds the row at `at_`, whose tick leaves it there,
+and whose arrival answers no reply without taking the row from SYN-RECEIVED
+to LISTEN: the row is written back, and the host owes reports when the row
+does. Built from `TcpLayerTakeGeneral.of_run`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpLayerTakeGeneralRowQuiet
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- Every row has reset marks: none for a row `CLOSED` or `LISTEN`, else its
+TOS, hop limit and TSval. -/
+theorem resetFields_exists (row : conn.Conn Bf Rn) :
+    ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem row tos hop tsVal := by
+  by_cases quiet : row.incarnation.state = .Closed ∨ row.incarnation.state = .Listen
+  · exact ⟨_, _, _, .quiet quiet⟩
+  · obtain ⟨tos, readTos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row 0#u64 0#u64 arrive.RST
+    exact ⟨_, _, _, .live (fun h => quiet (.inl h)) (fun h => quiet (.inr h)) readTos
+      (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ row)⟩
+
+/-- A run that finds the row at `at_`, whose tick leaves it there, and whose
+arrival answers no reply without taking the row from SYN-RECEIVED to LISTEN:
+the row is written back and the host owes reports when the row does. -/
+theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
+    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {owed : Slice Owed}
+    (clock : Tcp.step_clock mem s now = ok (eff, s1))
+    (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
+    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (keep : syn_ignored sg.flags syns network = ok false)
+    (find : Tcp.find_for mem s1 network decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
+    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
+    (room : s2.owed_len = Slice.len owed →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row, back))
+    (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
+      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, row'))
+    (notRelisten : ¬ (row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen)) :
+    Tcp.take_general mem s network bytes syns ce now =
+      ok (.Row at_, if row'.reports.pending then
+          { s2 with rows := back (some row'), reports_owed := true }
+        else { s2 with rows := back (some row') }) := by
+  obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
+  exact TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.row find tick
+    (.taken view room (.live slot arrived fields (.stay notRelisten) (.none rfl)))))
+
+end TcpLayerTakeGeneralRowQuiet

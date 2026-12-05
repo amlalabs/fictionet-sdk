@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Take
@@ -284,17 +285,10 @@ theorem take_general_reopen_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) hreop_ok
-  have htx_tos : conn.Conn.tx_tos
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c' 0#u64 0#u64 arrive.RST = ok (c'.settings.tos &&& 252#u8) :=
-    tx_tos_rst_spec _ _ _ _ c'
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hrep_eq : c'.reports.pending = row.reports.pending := by
     simp only [hrf.reports]; exact congrArg conn.Reports.pending htp02.reports
   have hstate1 : row1.incarnation.state = .TimeWait := htp1.state
-  have hrow_state : ({ row1 with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row1 := by
-    rw [← hstate1]
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false := by
     have hcl : IsClosingState row1.state ∨ IsOpenDataState row1.state :=
       Or.inl (by change IsClosingState row1.incarnation.state; rw [hstate1]; trivial)
@@ -318,40 +312,21 @@ theorem take_general_reopen_spec
         cases stamps : (row1.settings.offer_timestamps && seg.stamps.isSome) <;>
           simp [stamps] at roomLive ⊢ <;> omega
     simp [allowance]
-  have postState : c'.incarnation.state = .SynReceived := hrf.state
-  have stableSettings : ({ c' with settings := c'.settings } : conn.Conn Bf Rn) = c' := by
-    cases c'; rfl
-  obtain ⟨present, echo, hstamps⟩ : ∃ present echo,
-      (match seg.stamps with
-       | none => (ok (none, false, 0#u32) : Result (Option (U32 × U32) × Bool × U32))
-       | some p => let (v, _) := p; ok (seg.stamps, true, v)) =
-        ok (seg.stamps, present, echo) := by
-    cases hst : seg.stamps with
-    | none => exact ⟨false, 0#u32, rfl⟩
-    | some p => exact ⟨true, p.1, rfl⟩
-  have hseg_stamps : ({ seg with stamps := seg.stamps } : arrive.Seg) = seg := rfl
   refine ⟨row2, c', back1 (some c'), htp02, hreop_ok, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
-  unfold Tcp.take_general
-  rw [hsc1, bind_ok]; simp only [uncurry_apply_pair]
-  rw [hdec, bind_ok]; dsimp only
-  rw [hseg, bind_ok, hign, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-  refine (congrArg (fun timestamps => Std.bind timestamps _) hstamps).trans ?_
-  rw [bind_ok]
-  simp only [uncurry_apply_pair, hseg_stamps, hfind1, htick, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [(owedLaw laws).as_ref, bind_ok]
-  by_cases hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed) <;>
-    simp only [s1, hfull] at hwo_false listener ⊢ <;>
-    simp only [hfull, ↓reduceIte, hwo_false, Bool.false_and, Bool.false_eq_true,
-      bind_ok, uncurry_apply_pair, hrm1, hstate1, hrow_state, harr_rw, postState, htx_tos, reset_tsval_spec, listener, stableSettings] <;>
-    by_cases hreported : c'.reports.pending = true
-  all_goals
-    first
-    | have hs_ro : s.reports_owed = true := hrep_sound (hrep_eq ▸ hreported)
-      simp only [hreported, hs_ro, ↓reduceIte, bind_ok, s1]
-    | simp only [hreported, Bool.false_eq_true, ↓reduceIte, bind_ok, s1]
+  rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc1 hdec hseg hign hfind1 htick
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, listener⟩) hrm1 harr_rw
+    (fun h => by rw [hstate1] at h; cases h.1)]
+  cases hreported : c'.reports.pending
+  · rw [ite_eq_right Bool.false_ne_true]
+  · rw [ite_eq_left rfl]
+    have hs_ro : s.reports_owed = true := hrep_sound (hrep_eq.symm.trans hreported)
+    have keep : ({ s with clock := now1, rows := back1 (some c'), reports_owed := true } :
+        Tcp M Bf Rn Rw Ow) = { s with clock := now1, rows := back1 (some c') } := by
+      rw [← hs_ro]
+    exact congrArg (fun t => (ok (Arrived.Row i, t) : Result (Arrived × Tcp M Bf Rn Rw Ow))) keep
 
 private theorem take_general_time_wait_writeback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -386,39 +361,17 @@ private theorem take_general_time_wait_writeback
         let after ← Tcp.owe_with_ts mem written ends reply (final.settings.tos &&& 252#u8)
           final.settings.hop_limit seg.stamps.isSome (negotiatedResetTimestampValue final) ((seg.stamps.map (·.1)).getD 0#u32)
         ok (.Row slot, after)) := by
-  have initialFrame : ({ row with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row := by
-    rw [← initial]
-  have finalFrame : ({ final with settings := final.settings } : conn.Conn Bf Rn) = final := by
-    cases final; rfl
-  have resetTos := tx_tos_rst_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst final
-  unfold Tcp.take_general
-  rw [clock, bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [read, bind_ok]
-  dsimp only
-  rw [segment, bind_ok, admitted, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  cases stamps : seg.stamps
-  case' some pair => cases pair
-  all_goals
-    have frame (o : Option (U32 × U32)) (read : seg.stamps = o) :
-        ({ seg with stamps := o } : arrive.Seg) = seg := by rw [← read]
-    simp only [bind_ok, uncurry_apply_pair, frame _ stamps, found, tick,
-      Bool.false_eq_true, ↓reduceIte]
-    rw [(owedLaw laws).as_ref, bind_ok]
-    by_cases full : step.owed_len = Slice.len ((owedLaw laws).view step.owed) <;>
-      first
-      | have legacy := (queue full).1
-        have opening := (queue full).2
-        simp only [full, ↓reduceIte, legacy, opening, bind_ok, Bool.false_eq_true]
-      | simp only [full, ↓reduceIte]
-    all_goals
-      simp only [bind_ok, mutate, uncurry_apply_pair, initial, initialFrame, arrived,
-        restored, Bool.false_eq_true, ↓reduceIte, resetTos, reset_tsval_spec, finalFrame]
-      cases reply <;> cases reports : final.reports.pending <;>
-        simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
+  have fields : TcpLayerTakeGeneral.ResetFields mem final (final.settings.tos &&& 252#u8)
+      final.settings.hop_limit (negotiatedResetTimestampValue final) :=
+    .live (by rw [restored]; exact conn.State.noConfusion) (by rw [restored]; exact conn.State.noConfusion)
+      (tx_tos_rst_spec _ _ _ _ final) (reset_tsval_spec _ _ _ _ final)
+  rw [TcpLayerTakeGeneral.take_general_row_eq mem s s step net bytes syns ce now now decoded seg slot
+    _ row final back reply _ _ _ clock read segment admitted found tick ((owedLaw laws).as_ref step.owed)
+    queue mutate arrived fields (fun h => by rw [initial] at h; exact conn.State.noConfusion h.1)]
+  have echo : TcpLayerTakeGeneral.stampEcr seg = (seg.stamps.map (·.1)).getD 0#u32 := by
+    unfold TcpLayerTakeGeneral.stampEcr; cases seg.stamps <;> rfl
+  cases reply <;> cases reports : final.reports.pending <;>
+    simp [TcpLayerTakeGeneral.written, endRead, bind_ok, reports, echo]
 
 theorem take_general_reopen_retained
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

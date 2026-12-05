@@ -356,12 +356,9 @@ theorem take_with_ce_no_match_eq
     have advance : Tcp.step_clock mem s now = ok (effective, clocked) := by
       rw [TcpLayerStepClock.step_clock_ite]
       by_cases later : TcpLayerStepClock.clockAt now > s.clock <;> simp [effective, clocked, later]
-    have same : Tcp.step_clock mem clocked effective = ok (effective, clocked) :=
-      TcpLayerStepClock.step_clock_at_clock mem rfl
     have restart : Tcp.take_general mem s net bytes syns false now =
         Tcp.take_general mem clocked net bytes syns false effective := by
-      unfold Tcp.take_general
-      simp only [advance, same, bind_ok, uncurry_apply_pair]
+      rw [TcpLayerTakeGeneral.take_general_step mem s]; rfl
     change Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now
     rw [restart]
     unfold Tcp.take

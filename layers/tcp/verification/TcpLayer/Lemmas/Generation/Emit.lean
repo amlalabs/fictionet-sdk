@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # Writing a chosen segment keeps the host's generation
@@ -21,9 +22,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem step_clock_generation {s s' : Tcp M Bf Rn Rw Ow} {now n : U64}
     (h : Tcp.step_clock mem s now = ok (n, s')) : s'.generation = s.generation := by
-  unfold Tcp.step_clock at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> (obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)) <;> rfl
+  obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
+  rfl
 
 theorem take_owed_generation {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
     (h : Tcp.take_owed mem s = ok (o, s')) : s'.generation = s.generation := by

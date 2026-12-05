@@ -727,4 +727,100 @@ theorem take_general_after_tick_no_match_eq
   · simp [hRst]
   · simp [hSpace]
 
+/-- The host after the row's arrival is written back and its report flag raised. -/
+def written (s2 : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (row' : conn.Conn Bf Rn) :
+    Tcp M Bf Rn Rw Ow :=
+  if row'.reports.pending then { s2 with rows := back (some row'), reports_owed := true }
+  else { s2 with rows := back (some row') }
+
+set_option hygiene false in
+/-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/
+local macro "row_eq_tail" : tactic => `(tactic| (
+    simp only [slot, bind_ok, uncurry_apply_pair, match_syn, row_eta, arrived, match_quiet]
+    rw [marks, bind_ok]
+    simp only [uncurry_apply_pair, match_listen, bind_ok, flag, Bool.false_eq_true, ↓reduceIte,
+      match_reply]
+    cases pending : row'.reports.pending <;> cases reply <;>
+      simp only [written, pending, replyNone, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
+        Option.isSome_none, Option.isSome_some] <;>
+      rfl))
+
+/-- A take whose found row stays after its tick and takes the segment (no
+reset refused, no listener settled): the whole result, failures included, is
+the row written back, its report flag raised, then its reply owed. -/
+theorem take_general_row_eq
+    (s s1 s2 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (at_ : Usize)
+    (owed : Slice Owed) (row row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (reply : arrive.Reply) (tos : U8) (hop : Option U8) (tsVal : U32)
+    (clock : Tcp.step_clock mem s now = ok (eff, s1))
+    (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
+    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (keep : syn_ignored sg.flags syns network = ok false)
+    (find : Tcp.find_for mem s1 network decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
+    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
+    (room : s2.owed_len = Slice.len owed →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+      ok (some row, back))
+    (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
+      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (reply, row'))
+    (fields : ResetFields mem row' tos hop tsVal)
+    (notRelisten : ¬ (row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen)) :
+    Tcp.take_general mem s network bytes syns ce now =
+      (match reply with
+      | .None =>
+        ok (.Row at_, written s2 back row')
+      | _ => do
+        let ends : conn.Ends ← ends_of network decoded.fields.source_port
+          decoded.fields.destination_port
+        let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s2 back row')
+          ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
+        ok (.Row at_, h5)) := by
+  have flag : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state) = false := by
+    cases h : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state)
+    · rfl
+    · exact absurd ((relisten_iff _ _).1 h) notRelisten
+  have marks : (if quietFlag row'.incarnation.state = true then
+        (ok (row'.settings, 0#u8, none, 0#u32) : Result (conn.Settings × U8 × Option U8 × U32))
+      else (do
+        let i2 : U8 ← conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row' 0#u64 0#u64 arrive.RST
+        let i3 : U32 ← conn.Conn.reset_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row'
+        ok (row'.settings, i2, row'.settings.hop_limit, i3) :
+          Result (conn.Settings × U8 × Option U8 × U32))) =
+      ok (row'.settings, tos, hop, tsVal) := by
+    cases fields with
+    | quiet state => simp only [(quietFlag_iff _).2 state, ↓reduceIte]
+    | live closed listen readTos readTsVal =>
+      have quiet : quietFlag row'.incarnation.state = false := by
+        cases q : quietFlag row'.incarnation.state
+        · rfl
+        · rcases (quietFlag_iff _).1 q with h | h
+          · exact absurd h closed
+          · exact absurd h listen
+      simp only [quiet, Bool.false_eq_true, ↓reduceIte, readTos, readTsVal, bind_ok]
+  unfold Tcp.take_general
+  simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+  obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
+  cases sst
+  case' some p => obtain ⟨v, e⟩ := p
+  all_goals
+    simp only [bind_ok, uncurry_apply_pair, find, tick, view, Bool.false_eq_true, ↓reduceIte]
+    by_cases full : s2.owed_len = Slice.len owed
+    · obtain ⟨noRow, noSyn⟩ := room full
+      simp only [eq_true full, ↓reduceIte, noRow, noSyn, bind_ok, Bool.false_eq_true]
+      row_eq_tail
+    · simp only [eq_false full, ↓reduceIte]
+      row_eq_tail
+
 end TcpLayerTakeGeneral

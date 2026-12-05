@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -680,46 +681,15 @@ theorem take_general_tw_no_reopen_spec
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i notSynSent,
       state1, cannotOpen]
     simp
-  have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
-      ok (if c'.reports.pending = true then true else s.reports_owed) := by
-    cases c'.reports.pending <;> rfl
   refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
-  unfold Tcp.take_general
-  rw [hsc1, bind_ok]
-  cases hsp : seg.stamps with
-  | none =>
-    have hso : ({ seg with stamps := none } : arrive.Seg) = seg := by rw [← hsp]
-    simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick]
-    split
-    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, state1, hrow1_tw]
-      rw [harr_rw]
-      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, state1, hrow1_tw]
-      rw [harr_rw]
-      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
-  | some p =>
-    rcases p with ⟨v, e⟩
-    have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
-    simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick]
-    split
-    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, state1, hrow1_tw]
-      rw [harr_rw]
-      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, state1, hrow1_tw]
-      rw [harr_rw]
-      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+  rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc1 hdec hseg hign hfind1 htick
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, hlisten_false⟩) hrm1 harr_rw
+    (fun h => by rw [state1] at h; cases h.1)]
+  cases hp : c'.reports.pending
+  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
+  · rw [ite_eq_left rfl, ite_eq_left rfl]
 
 end TcpLayerTopCloseArriveTwClassify
