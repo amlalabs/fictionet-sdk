@@ -665,6 +665,10 @@ def PathUpdated (st : HostPaths) (e : PathEntry) (st' : HostPaths) : Prop :=
   st'.pathOf e.key = some e ∧ (∀ k, k ≠ e.key → st'.pathOf k = st.pathOf k) ∧
     st'.routes = st.routes ∧ st'.failed = st.failed ∧ st'.positive = st.positive
 
+/-- The RFC waiting interval starts when a report lowers the estimate. -/
+def pmtuDecreaseTime (before after now : Nat) (previous : Option Nat) : Option Nat :=
+  if after < before then some now else previous
+
 /- RFC text (verbatim):
 RFC 1191 3:
   When a host receives a Datagram Too Big message, it MUST reduce its
