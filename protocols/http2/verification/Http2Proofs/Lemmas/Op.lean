@@ -55,8 +55,18 @@ theorem firstNonzero_none : ∀ (zs : List U8), firstNonzero zs = none → ∀ x
       · simpa using hz
       · exact firstNonzero_none zs h x hx
 
+/-- Decomposition of a list at its first nonzero octet. -/
+structure NonzeroSplit (zs : List U8) (j : Nat) where
+  pre : List U8
+  b : U8
+  post : List U8
+  eq : zs = pre ++ b :: post
+  lenEq : pre.length = j
+  preZero : ∀ x ∈ pre, x.val = 0
+  bNe : b.val ≠ 0
+
 theorem firstNonzero_some : ∀ (zs : List U8) (j : Nat), firstNonzero zs = some j →
-    ∃ pre b post, zs = pre ++ b :: post ∧ pre.length = j ∧ (∀ x ∈ pre, x.val = 0) ∧ b.val ≠ 0
+    Nonempty (NonzeroSplit zs j)
   | [], j, h => by simp [firstNonzero] at h
   | z :: zs, j, h => by
     simp only [firstNonzero] at h
@@ -64,21 +74,25 @@ theorem firstNonzero_some : ∀ (zs : List U8) (j : Nat), firstNonzero zs = some
     · rename_i hz
       simp only [Option.some.injEq] at h
       subst h
-      exact ⟨[], z, zs, rfl, rfl, by simp, hz⟩
+      exact ⟨{ pre := [], b := z, post := zs, eq := rfl, lenEq := rfl, preZero := by simp, bNe := hz }⟩
     · rename_i hz
       obtain ⟨j', hj', rfl⟩ := Option.map_eq_some_iff.mp h
-      obtain ⟨pre, b, post, rfl, hl, hzero, hb⟩ := firstNonzero_some zs j' hj'
-      refine ⟨z :: pre, b, post, rfl, by simp [hl], ?_, hb⟩
+      obtain ⟨sp⟩ := firstNonzero_some zs j' hj'
+      refine ⟨{ pre := z :: sp.pre, b := sp.b, post := sp.post,
+                eq := congrArg (z :: ·) sp.eq,
+                lenEq := by simp [sp.lenEq],
+                preZero := ?_, bNe := sp.bNe }⟩
       intro x hx
       simp only [List.mem_cons] at hx
       rcases hx with rfl | hx
       · simpa using hz
-      · exact hzero x hx
+      · exact sp.preZero x hx
 
 theorem firstNonzero_lt : ∀ (zs : List U8) (j : Nat), firstNonzero zs = some j → j < zs.length := by
   intro zs j h
-  obtain ⟨pre, b, post, rfl, hl, -, -⟩ := firstNonzero_some zs j h
-  simp; omega
+  obtain ⟨sp⟩ := firstNonzero_some zs j h
+  have hlen := sp.lenEq
+  rw [sp.eq]; simp; omega
 
 theorem frameOf_with (c : Cfg) (st : http2.State) (r l p : Nat) :
     frameOf { c with state := st, read := r, left := l, pad := p } = frameOf c := rfl
@@ -101,15 +115,19 @@ theorem feed_padding (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none) (hp
     refine ⟨hfull, ?_, rfl⟩
     simp [tailC, hs, frameOf]
   | some j =>
-    obtain ⟨pre, b, post, rfl, hlen, hz, hb⟩ := firstNonzero_some _ j hf
-    have h := feed_pad_bad c hs ho pre b (post ++ rest) hz hb (by simp at hl; omega)
-      (by simp at hr; omega)
+    obtain ⟨sp⟩ := firstNonzero_some zs j hf
+    have hlen := sp.lenEq
+    have hzeq := sp.eq
+    rw [hzeq] at hl hr ⊢
+    have h := feed_pad_bad c hs ho sp.pre sp.b (sp.post ++ rest) sp.preZero sp.bNe
+      (by simp at hl; omega) (by simp at hr; omega)
     simp only [List.append_assoc, List.cons_append] at h ⊢
     refine ⟨?_, by simp; omega⟩
-    rw [h]
-    subst hlen
-    rw [List.drop_append]
-    simp
+    have hdrop : ∀ n, sp.pre.length = n →
+        (sp.pre ++ sp.b :: sp.post ++ rest).drop (n + 1) = sp.post ++ rest := by
+      rintro _ rfl
+      simp [List.drop_append]
+    rw [h, hdrop j hlen]
 
 theorem firstFault_len : ∀ (xs : List U8) (i j : Nat) (e : http2.Error),
     firstFault xs i = some (j, e) → 6 * (j - i + 1) ≤ xs.length
@@ -297,15 +315,25 @@ theorem advanceC_body (c : Cfg) (hs : c.state = .Fields) (h : c.fieldsRead = c.w
   simp only [advanceC, hs, h, ↓reduceIte]
   rfl
 
+/-- Facts guaranteed when `fieldsN` accepts a frame header. -/
+structure FieldsNOk (mx len kind flags stream w : Nat) : Prop where
+  fixedEq : w = fixedN kind flags
+  lenLe : len ≤ mx
+  paddedMin : paddedN kind flags = true → 1 ≤ len
+  unpaddedMin : paddedN kind flags = false → w ≤ len
+  lengthOk : lengthOkN kind flags len = true
+  streamOk : streamOkN kind stream = true
+  streamLe : stream ≤ 2147483647
+
 theorem fieldsN_ok {mx len kind flags stream w : Nat} (h : fieldsN mx len kind flags stream = .Ok w) :
-    w = fixedN kind flags ∧ len ≤ mx ∧
-      (paddedN kind flags = true → 1 ≤ len) ∧ (paddedN kind flags = false → w ≤ len) ∧
-      lengthOkN kind flags len = true ∧ streamOkN kind stream = true ∧ stream ≤ 2147483647 := by
+    FieldsNOk mx len kind flags stream w := by
   unfold fieldsN at h
   split_ifs at h with h1 h2 h3 h4 h5 h6 <;> simp at h
   all_goals subst h
   all_goals
-    refine ⟨rfl, by omega, fun hp => ?_, fun hp => ?_, by simpa using h3, by simpa using h2, by omega⟩
+    refine { fixedEq := rfl, lenLe := by omega, paddedMin := fun hp => ?_,
+             unpaddedMin := fun hp => ?_, lengthOk := by simpa using h3,
+             streamOk := by simpa using h2, streamLe := by omega }
   all_goals simp_all
   all_goals omega
 
@@ -403,12 +431,15 @@ theorem op_frame (mx : U32) (h9 p rest : List U8) (h9l : h9.length = 9)
       exact ⟨rfl, Nat.zero_le _⟩
     | Ok w =>
       simp only
-      obtain ⟨hw, -, hpad1, hpad0, hlok, -, -⟩ := fieldsN_ok hf
+      have hfok := fieldsN_ok hf
+      have hw := hfok.fixedEq
+      have hpad1 := hfok.paddedMin
+      have hpad0 := hfok.unpaddedMin
+      have hlok := hfok.lengthOk
       have hfx := fixedN_le (hdrOf h9).kind.val (hdrOf h9).flags.val
       have hmb := max_big
       by_cases pd : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = true
-      · -- a padded frame: the Pad Length octet first
-        simp only [pd, ↓reduceIte]
+      · simp only [pd, ↓reduceIte]
         have hw1 : 1 ≤ w := hw ▸ fixedN_padded pd
         have hl1 := hpad1 pd
         have hk4' : ∀ x : Nat, (hdrOf h9).kind.val = 4 → x = 0 ∧ (hdrOf h9).length.val % 6 = 0 ∧ w = 0 := by
@@ -471,8 +502,7 @@ theorem op_frame (mx : U32) (h9 p rest : List U8) (h9l : h9.length = 9)
                 simp [List.take_append_drop]
               rw [hpp] at this
               exact this
-      · -- a frame without padding
-        have pd' : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = false := by simpa using pd
+      · have pd' : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = false := by simpa using pd
         simp only [pd', Bool.false_eq_true, ↓reduceIte]
         have hwl := hpad0 pd'
         have hk4' : (hdrOf h9).kind.val = 4 → 0 = 0 ∧ (hdrOf h9).length.val % 6 = 0 ∧ w = 0 := by

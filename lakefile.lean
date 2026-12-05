@@ -640,6 +640,7 @@ input_file protoHttp1AcceptancePins where
   srcDir := "protocols/http2/verification"
   roots := #[`Http2Proofs]
   globs := #[.submodules `Http2Proofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp2AcceptancePins where

@@ -19,30 +19,31 @@ namespace ProtoHttp2
 
 /-- The header the header parser holds after the octets `pre`, at most nine. -/
 def hdrOf : List U8 → http2.FrameHeader
-  | [] => ⟨0#u32, 0#u8, 0#u8, 0#u32⟩
-  | [a] => ⟨u32 a.val, 0#u8, 0#u8, 0#u32⟩
-  | [a, b] => ⟨u32 (a.val * 256 + b.val), 0#u8, 0#u8, 0#u32⟩
-  | [a, b, c] => ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), 0#u8, 0#u8, 0#u32⟩
-  | [a, b, c, t] => ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, 0#u8, 0#u32⟩
-  | [a, b, c, t, f] => ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, f, 0#u32⟩
-  | [a, b, c, t, f, s0] => ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, f, u32 s0.val⟩
+  | [] => http2.FrameHeader.mk 0#u32 0#u8 0#u8 0#u32
+  | [a] => http2.FrameHeader.mk (u32 a.val) 0#u8 0#u8 0#u32
+  | [a, b] => http2.FrameHeader.mk (u32 (a.val * 256 + b.val)) 0#u8 0#u8 0#u32
+  | [a, b, c] => http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) 0#u8 0#u8 0#u32
+  | [a, b, c, t] => http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t 0#u8 0#u32
+  | [a, b, c, t, f] => http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t f 0#u32
+  | [a, b, c, t, f, s0] =>
+    http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t f (u32 s0.val)
   | [a, b, c, t, f, s0, s1] =>
-    ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, f, u32 (s0.val * 256 + s1.val)⟩
+    http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t f (u32 (s0.val * 256 + s1.val))
   | [a, b, c, t, f, s0, s1, s2] =>
-    ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, f,
-      u32 ((s0.val * 256 + s1.val) * 256 + s2.val)⟩
+    http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t f
+      (u32 ((s0.val * 256 + s1.val) * 256 + s2.val))
   | [a, b, c, t, f, s0, s1, s2, s3] =>
-    ⟨u32 ((a.val * 256 + b.val) * 256 + c.val), t, f,
-      u32 ((((s0.val * 256 + s1.val) * 256 + s2.val) * 256 + s3.val) % 2 ^ 31)⟩
-  | _ => ⟨0#u32, 0#u8, 0#u8, 0#u32⟩
+    http2.FrameHeader.mk (u32 ((a.val * 256 + b.val) * 256 + c.val)) t f
+      (u32 ((((s0.val * 256 + s1.val) * 256 + s2.val) * 256 + s3.val) % 2 ^ 31))
+  | _ => http2.FrameHeader.mk 0#u32 0#u8 0#u8 0#u32
 
 /-- The header parser after the octets `pre`, before the ninth. -/
 def hpOf (pre : List U8) : http2.HeaderParser :=
-  { header := hdrOf pre, read := u8 pre.length, given := false, out := none }
+  http2.HeaderParser.mk (hdrOf pre) (u8 pre.length) false none
 
 /-- The header parser once the nine octets `h9` are read and its header taken. -/
 def hp9 (h9 : List U8) : http2.HeaderParser :=
-  { header := hdrOf h9, read := u8 9, given := true, out := none }
+  http2.HeaderParser.mk (hdrOf h9) (u8 9) true none
 
 theorem hp0_eq : hp0 = hpOf [] := rfl
 
@@ -74,8 +75,8 @@ theorem hpStep_hpOf (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
 
 theorem hpStep_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
     hpStep (hpOf pre) b =
-      { header := hdrOf (pre ++ [b]), read := u8 9, given := true,
-        out := some (.Ok (.Last (hdrOf (pre ++ [b])))) } := by
+      http2.HeaderParser.mk (hdrOf (pre ++ [b])) (u8 9) true
+        (some (.Ok (.Last (hdrOf (pre ++ [b]))))) := by
   match pre, hk with
   | [a, b', c, t, f, s0, s1, s2], _ =>
     have := u8_lt s0; have := u8_lt s1; have := u8_lt s2
@@ -91,9 +92,6 @@ def hdrCfg (mx : U32) (pre : List U8) : Cfg := { c0 mx with hp := hpOf pre, read
 theorem hdrCfg_nil (mx : U32) : hdrCfg mx [] = c0 mx := rfl
 
 theorem fullC_hdr (mx : U32) (pre : List U8) : fullC (hdrCfg mx pre) = false := rfl
-
-theorem max_big : 2 ^ 32 - 1 ≤ Usize.max := by
-  have := usize_big; rw [usize_max_eq]; omega
 
 theorem hdr_step (mx : U32) (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
     byteC (hdrCfg mx pre) b = hdrCfg mx (pre ++ [b]) := by
