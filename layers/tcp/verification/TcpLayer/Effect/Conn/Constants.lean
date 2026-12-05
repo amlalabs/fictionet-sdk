@@ -1,0 +1,69 @@
+import FictionetLayerTcp
+
+/-! # The constants of `conn.rs`: the cold-state mask bits, the MSS defaults and the retransmission limits
+
+Each constant has two lemmas: `C_eq` states its value as the translation
+writes it, and `C_val` its value as a number. These are the only proofs that
+unfold the constants; a change to a value in the Rust code changes this file
+and the proofs that use the number.
+-/
+
+open Aeneas Aeneas.Std
+
+set_option autoImplicit false
+
+namespace fictionet_layer_tcp
+
+theorem conn.COLD_TX_eq : conn.COLD_TX = 1#u8 := by unfold conn.COLD_TX; rfl
+
+theorem conn.COLD_TX_val : conn.COLD_TX.val = 1 := by rw [conn.COLD_TX_eq]; rfl
+
+theorem conn.COLD_RX_eq : conn.COLD_RX = 2#u8 := by unfold conn.COLD_RX; rfl
+
+theorem conn.COLD_RX_val : conn.COLD_RX.val = 2 := by rw [conn.COLD_RX_eq]; rfl
+
+theorem conn.COLD_DEFERRED_eq : conn.COLD_DEFERRED = 4#u8 := by unfold conn.COLD_DEFERRED; rfl
+
+theorem conn.COLD_DEFERRED_val : conn.COLD_DEFERRED.val = 4 := by rw [conn.COLD_DEFERRED_eq]; rfl
+
+theorem conn.COLD_IW_eq : conn.COLD_IW = 8#u8 := by unfold conn.COLD_IW; rfl
+
+theorem conn.COLD_IW_val : conn.COLD_IW.val = 8 := by rw [conn.COLD_IW_eq]; rfl
+
+theorem conn.COLD_LIMITED_eq : conn.COLD_LIMITED = 16#u8 := by unfold conn.COLD_LIMITED; rfl
+
+theorem conn.COLD_LIMITED_val : conn.COLD_LIMITED.val = 16 := by rw [conn.COLD_LIMITED_eq]; rfl
+
+theorem conn.MSS_V4_eq : conn.MSS_V4 = 1460#u64 := by unfold conn.MSS_V4; rfl
+
+theorem conn.MSS_V4_val : conn.MSS_V4.val = 1460 := by rw [conn.MSS_V4_eq]; rfl
+
+theorem conn.MSS_V6_eq : conn.MSS_V6 = 1220#u64 := by unfold conn.MSS_V6; rfl
+
+theorem conn.MSS_V6_val : conn.MSS_V6.val = 1220 := by rw [conn.MSS_V6_eq]; rfl
+
+theorem conn.DEFAULT_MSS_V4_eq : conn.DEFAULT_MSS_V4 = 536#u64 := by unfold conn.DEFAULT_MSS_V4; rfl
+
+theorem conn.DEFAULT_MSS_V4_val : conn.DEFAULT_MSS_V4.val = 536 := by rw [conn.DEFAULT_MSS_V4_eq]; rfl
+
+theorem conn.DEFAULT_MSS_V6_eq : conn.DEFAULT_MSS_V6 = 1220#u64 := by unfold conn.DEFAULT_MSS_V6; rfl
+
+theorem conn.DEFAULT_MSS_V6_val : conn.DEFAULT_MSS_V6.val = 1220 := by rw [conn.DEFAULT_MSS_V6_eq]; rfl
+
+theorem conn.R1_RETRANSMISSIONS_eq : conn.R1_RETRANSMISSIONS = 3#u8 := by unfold conn.R1_RETRANSMISSIONS; rfl
+
+theorem conn.R1_RETRANSMISSIONS_val : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS_eq]; rfl
+
+theorem conn.MIN_R2_SYN_MS_eq : conn.MIN_R2_SYN_MS = 180000#u64 := by unfold conn.MIN_R2_SYN_MS; rfl
+
+theorem conn.MIN_R2_SYN_MS_val : conn.MIN_R2_SYN_MS.val = 180000 := by rw [conn.MIN_R2_SYN_MS_eq]; rfl
+
+theorem conn.MSL_MS_eq : conn.MSL_MS = 120000#u64 := by unfold conn.MSL_MS; rfl
+
+theorem conn.MSL_MS_val : conn.MSL_MS.val = 120000 := by rw [conn.MSL_MS_eq]; rfl
+
+theorem conn.DEFAULT_CHALLENGE_LIMIT_eq : conn.DEFAULT_CHALLENGE_LIMIT = 100#u32 := by unfold conn.DEFAULT_CHALLENGE_LIMIT; rfl
+
+theorem conn.DEFAULT_CHALLENGE_LIMIT_val : conn.DEFAULT_CHALLENGE_LIMIT.val = 100 := by rw [conn.DEFAULT_CHALLENGE_LIMIT_eq]; rfl
+
+end fictionet_layer_tcp
