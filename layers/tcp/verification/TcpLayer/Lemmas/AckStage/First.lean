@@ -138,9 +138,8 @@ theorem recovery_acked_first (x d : conn.Conn B E)
         cases r : x.incarnation.congestion.repair
         · exact absurd r hp
         · rfl
-      obtain ⟨-, -, -, -, -, -, a7, -, -, a10, -⟩ :=
-        sack_recovery_gate iR iM eR eM x d (sackCase hfa hs)
-      exact ⟨a7.trans hfa, Or.inl (a10.mp hf)⟩
+      have sackFacts := sack_recovery_gate iR iM eR eM x d (sackCase hfa hs)
+      exact ⟨sackFacts.recovery.trans hfa, Or.inl (sackFacts.first_owed.mp hf)⟩
   · have hd := notFast hfa
     subst hd
     cases hf
@@ -223,9 +222,9 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
       · rw [← ok_inj hx4]
         exact ⟨by rw [k5.2.1], by rw [k5.2.2], fun e => (by cases e), fun _ => k5.1⟩
       · obtain ⟨a1, -, -⟩ := recovery_acked_retx iR iM eR eM _ _ hx4
-        obtain ⟨g1, -⟩ := recovery_acked_gate iR iM eR eM _ _ hx4
+        have ackFacts := recovery_acked_gate iR iM eR eM _ _ hx4
         have f := recovery_acked_first iR iM eR eM _ _ hx4
-        refine ⟨by rw [a1, k5.2.1], by rw [g1, k5.2.2], fun _ hf => ?_, fun e => by cases e⟩
+        refine ⟨by rw [a1, k5.2.1], by rw [ackFacts.send, k5.2.2], fun _ hf => ?_, fun e => by cases e⟩
         obtain ⟨f1, e⟩ := f hf
         exact ⟨f1, e.imp (fun e' => by rw [← k5.1]; exact e') id⟩
     · cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
@@ -241,9 +240,9 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           obtain ⟨a1, -, -⟩ := recovery_acked_retx iR iM eR eM _ _ hx4
-          obtain ⟨g1, -⟩ := recovery_acked_gate iR iM eR eM _ _ hx4
+          have ackFacts := recovery_acked_gate iR iM eR eM _ _ hx4
           have f := recovery_acked_first iR iM eR eM _ _ hx4
-          exact ⟨a1, by rw [g1], fun _ hf => f hf, fun e => by cases e⟩
+          exact ⟨a1, by rw [ackFacts.send], fun _ hf => f hf, fun e => by cases e⟩
   obtain ⟨s4rxt, s4una, s4fast, s4keep⟩ := s4
   obtain ⟨x5, hx5, h⟩ := bind_ok_inv h
   have k5 : FK x4 x5 := by
@@ -378,8 +377,8 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     · simp only [both, ↓reduceIte] at h
       have ff : fast = true := by simp only [Bool.and_eq_true] at both; exact both.1
       obtain ⟨a1, a2⟩ := sack_recovery_rxt iR iM eR eM _ d h
-      obtain ⟨-, -, -, -, -, -, -, -, -, a10, -⟩ := sack_recovery_gate iR iM eR eM _ d h
-      exact ⟨fun df => Or.inl (by rw [← k1.2.1]; exact a10.mp df), fun _ => a1.trans k1.1⟩
+      have sackFacts := sack_recovery_gate iR iM eR eM _ d h
+      exact ⟨fun df => Or.inl (by rw [← k1.2.1]; exact sackFacts.first_owed.mp df), fun _ => a1.trans k1.1⟩
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
       exact ⟨fun df => Or.inl (by rw [← k1.2.1]; exact df), fun _ => k1.1⟩
@@ -526,9 +525,9 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       by_cases both : (b1 && b2) = true
       · simp only [both, ↓reduceIte] at h
         obtain ⟨a1, a2⟩ := sack_recovery_rxt iR iM eR eM _ d h
-        obtain ⟨-, -, -, -, -, -, -, -, -, a10, -⟩ := sack_recovery_gate iR iM eR eM _ d h
+        have sackFacts := sack_recovery_gate iR iM eR eM _ d h
         have b1t : b1 = true := by simp only [Bool.and_eq_true] at both; exact both.1
-        exact ⟨a1, a2, a10, fun nf => absurd (hb1.mp b1t) nf⟩
+        exact ⟨a1, a2, sackFacts.first_owed, fun nf => absurd (hb1.mp b1t) nf⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
         rw [← ok_inj h]; exact ⟨rfl, rfl, Iff.rfl, fun _ => rfl⟩
     obtain ⟨frxt, frec, ffirst, fsame⟩ := fin

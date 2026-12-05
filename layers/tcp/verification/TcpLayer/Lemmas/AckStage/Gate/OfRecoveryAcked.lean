@@ -129,17 +129,23 @@ theorem ep_round_ack_gate (x d : conn.Conn B E) (ack : U64)
 
 /-- `sack_recovery` (RFC 6675 section 5): a fast retransmit still owed stays owed, a lost
 segment is owed only with the round's budget left, and nothing else the gate reads moves. -/
+structure SackRecoveryGate (x d : conn.Conn B E) : Prop where
+  send : d.send = x.send
+  credit : d.send_cold.limited_credit = x.send_cold.limited_credit
+  budget : d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget
+  sent : d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent
+  partial_ack : d.send_cold.ep_partial = x.send_cold.ep_partial
+  mask : d.cold_mask = x.cold_mask
+  recovery : d.congestion.recovery = x.congestion.recovery
+  recover : d.congestion.recover = x.congestion.recover
+  mode : d.congestion.repair = x.congestion.repair
+  first_owed : d.incarnation.resend = .First ↔ x.incarnation.resend = .First
+  lost_owed : d.incarnation.resend = .Lost →
+    x.send_cold.ep_seg_sent.val < x.send_cold.ep_seg_budget.val
+
 theorem sack_recovery_gate (x d : conn.Conn B E)
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) :
-    d.send = x.send ∧ d.send_cold.limited_credit = x.send_cold.limited_credit ∧
-      d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
-      d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
-      d.send_cold.ep_partial = x.send_cold.ep_partial ∧ d.cold_mask = x.cold_mask ∧
-      d.congestion.recovery = x.congestion.recovery ∧ d.congestion.recover = x.congestion.recover ∧
-      d.congestion.repair = x.congestion.repair ∧
-      (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
-      (d.incarnation.resend = .Lost →
-        x.send_cold.ep_seg_sent.val < x.send_cold.ep_seg_budget.val) := by
+    SackRecoveryGate x d := by
   obtain ⟨r, cwnd, room, shape, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d h
   have resendFacts : (r = .First ↔ x.incarnation.resend = .First) ∧
       (r = .Lost → x.send_cold.ep_seg_sent.val < x.send_cold.ep_seg_budget.val) := by
@@ -189,7 +195,10 @@ theorem sack_recovery_gate (x d : conn.Conn B E)
               have : ¬ (x.send_cold.ep_seg_budget.val ≤ x.send_cold.ep_seg_sent.val) := over
               omega⟩
   subst shape
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, resendFacts.1, resendFacts.2⟩
+  exact {
+    send := rfl, credit := rfl, budget := rfl, sent := rfl, partial_ack := rfl,
+    mask := rfl, recovery := rfl, recover := rfl, mode := rfl,
+    first_owed := resendFacts.1, lost_owed := resendFacts.2 }
 
 /-- The step keeps every row field the gate reads. -/
 structure Keeps (x d : conn.Conn B E) : Prop where
@@ -364,26 +373,34 @@ theorem clear_limited_iw (x d : conn.Conn B E)
 /-- `recovery_acked`: SND.NXT, the credit, its bit, the budget, the round's count and the
 recovery state kept; in fast recovery a partial ACK without SACK records the partial ACK and owes
 no lost segment, and with SACK the scoreboard's answer (`sack_recovery_gate`). -/
+structure RecoveryAckedGate (x d : conn.Conn B E) : Prop where
+  send : d.send = x.send
+  credit : d.send_cold.limited_credit = x.send_cold.limited_credit
+  mask : d.cold_mask = x.cold_mask
+  budget : d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget
+  sent : d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent
+  recovery : d.congestion.recovery = x.congestion.recovery
+  recover : d.congestion.recover = x.congestion.recover
+  mode : d.congestion.repair = x.congestion.repair
+  without_sack : x.congestion.recovery = .Fast → x.congestion.repair = .Partial →
+    d.send_cold.ep_partial = .Seen ∧ d.incarnation.resend ≠ .Lost
+  with_sack : x.congestion.recovery = .Fast → x.congestion.repair = .Sack →
+    d.send_cold.ep_partial = x.send_cold.ep_partial ∧
+    (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
+    (d.incarnation.resend = .Lost →
+      x.send_cold.ep_seg_sent.val < x.send_cold.ep_seg_budget.val)
+
 theorem recovery_acked_gate (x d : conn.Conn B E)
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
-    d.send = x.send ∧ d.send_cold.limited_credit = x.send_cold.limited_credit ∧
-      d.cold_mask = x.cold_mask ∧
-      d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
-      d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
-      d.congestion.recovery = x.congestion.recovery ∧ d.congestion.recover = x.congestion.recover ∧
-      d.congestion.repair = x.congestion.repair ∧
-      (x.congestion.recovery = .Fast → x.congestion.repair = .Partial →
-        d.send_cold.ep_partial = .Seen ∧ d.incarnation.resend ≠ .Lost) ∧
-      (x.congestion.recovery = .Fast → x.congestion.repair = .Sack →
-        d.send_cold.ep_partial = x.send_cold.ep_partial ∧
-        (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
-        (d.incarnation.resend = .Lost →
-          x.send_cold.ep_seg_sent.val < x.send_cold.ep_seg_budget.val)) := by
+    RecoveryAckedGate x d := by
   obtain ⟨notFast, partialCase, sackCase⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM x d h
   by_cases hf : x.incarnation.congestion.recovery = .Fast
   · by_cases hp : x.incarnation.congestion.repair = .Partial
     · rw [partialCase hf hp]
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, ?_⟩, fun _ e => ?_⟩
+      refine {
+        send := rfl, credit := rfl, mask := rfl, budget := rfl, sent := rfl,
+        recovery := rfl, recover := rfl, mode := rfl,
+        without_sack := fun _ _ => ⟨rfl, ?_⟩, with_sack := fun _ e => ?_ }
       · dsimp only
         split <;> intro e <;> cases e
       · rw [hp] at e; cases e
@@ -391,11 +408,18 @@ theorem recovery_acked_gate (x d : conn.Conn B E)
         cases r : x.incarnation.congestion.repair
         · exact absurd r hp
         · rfl
-      obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11⟩ :=
-        sack_recovery_gate iR iM eR eM x d (sackCase hf hs)
-      exact ⟨s1, s2, s6, s3, s4, s7, s8, s9, fun _ e => absurd e hp, fun _ _ => ⟨s5, s10, s11⟩⟩
+      have sackFacts := sack_recovery_gate iR iM eR eM x d (sackCase hf hs)
+      exact {
+        send := sackFacts.send, credit := sackFacts.credit, mask := sackFacts.mask,
+        budget := sackFacts.budget, sent := sackFacts.sent,
+        recovery := sackFacts.recovery, recover := sackFacts.recover, mode := sackFacts.mode,
+        without_sack := fun _ e => absurd e hp,
+        with_sack := fun _ _ => ⟨sackFacts.partial_ack, sackFacts.first_owed, sackFacts.lost_owed⟩ }
   · rw [notFast hf]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun e => absurd e hf, fun e => absurd e hf⟩
+    exact {
+      send := rfl, credit := rfl, mask := rfl, budget := rfl, sent := rfl,
+      recovery := rfl, recover := rfl, mode := rfl,
+      without_sack := fun e => absurd e hf, with_sack := fun e => absurd e hf }
 
 theorem recovery_acked_timing (x d : conn.Conn B E)
     (run : arrive.Conn.recovery_acked iR iM eR eM x = ok d) : RoundTiming x d := by
@@ -445,10 +469,10 @@ theorem FastAcked.of_recovery_acked {x y d : conn.Conn B E}
     (resend : y.incarnation.resend = x.incarnation.resend)
     (fast : y.congestion.recovery = .Fast)
     (h : arrive.Conn.recovery_acked iR iM eR eM y = ok d) : FastAcked x d := by
-  obtain ⟨-, -, -, a4, a5, -, -, a8, a9, a10⟩ := recovery_acked_gate iR iM eR eM y d h
-  refine ⟨a4.trans budget, by rw [a5]; exact sent, fun p => a9 fast (a8 ▸ p), fun p => ?_⟩
-  obtain ⟨b1, b2, b3⟩ := a10 fast (a8 ▸ p)
-  exact ⟨b1.trans epPartial, b2.trans (by rw [resend]), fun l => by rw [a4, a5]; exact b3 l⟩
+  have ackFacts := recovery_acked_gate iR iM eR eM y d h
+  refine ⟨ackFacts.budget.trans budget, by rw [ackFacts.sent]; exact sent, fun p => ackFacts.without_sack fast (ackFacts.mode ▸ p), fun p => ?_⟩
+  obtain ⟨b1, b2, b3⟩ := ackFacts.with_sack fast (ackFacts.mode ▸ p)
+  exact ⟨b1.trans epPartial, b2.trans (by rw [resend]), fun l => by rw [ackFacts.budget, ackFacts.sent]; exact b3 l⟩
 
 /-- `clear_limited_transmit` leaves no credit on a row whose credit implies its bit. -/
 theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
@@ -595,45 +619,59 @@ theorem cap_successive_loss_gate (y d : conn.Conn B E) (una pc ps : U64)
 /-- In fast recovery a duplicate ACK keeps the budget and the partial-ACK flag, keeps or
 restarts the round's count, never adds a credit, keeps a fast retransmit owed and owes a lost
 segment only with budget left (or as before). -/
-def DupFast (x d : conn.Conn B E) : Prop :=
-  d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
-  d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d ∧
-  (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
+structure DupFast (x d : conn.Conn B E) : Prop where
+  budget : d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget
+  partial_ack : d.send_cold.ep_partial = x.send_cold.ep_partial
+  credit : CB x d
+  count : d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
     (d.send_cold.ep_seg_sent = 0#u64 ∧ x.congestion.repair = .Sack ∧
-      x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)) ∧
-  (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
-  (d.incarnation.resend = .Lost →
-    d.send_cold.ep_seg_sent.val < d.send_cold.ep_seg_budget.val ∨ x.incarnation.resend = .Lost) ∧
-  RoundTiming x d ∧ d.congestion.repair = x.congestion.repair ∧
-  (x.congestion.repair = .Partial → d.incarnation.resend = x.incarnation.resend)
+      x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)
+  first_owed : d.incarnation.resend = .First ↔ x.incarnation.resend = .First
+  lost_owed : d.incarnation.resend = .Lost →
+    d.send_cold.ep_seg_sent.val < d.send_cold.ep_seg_budget.val ∨ x.incarnation.resend = .Lost
+  timing : RoundTiming x d
+  mode : d.congestion.repair = x.congestion.repair
+  partial_owed : x.congestion.repair = .Partial → d.incarnation.resend = x.incarnation.resend
+
+theorem DupFast.refl (x : conn.Conn B E) : DupFast x x :=
+  { budget := rfl, partial_ack := rfl, credit := CB.refl x, count := Or.inl rfl,
+    first_owed := Iff.rfl, lost_owed := Or.inr, timing := { last := rfl, until_ := rfl },
+    mode := rfl, partial_owed := fun _ => rfl }
 
 /-- The fresh episode of a loss entry: a fast retransmit owed, a round of at least one segment
 with nothing sent, no partial ACK seen and no Limited Transmit credit. -/
-def Entered (d : conn.Conn B E) : Prop :=
-  d.incarnation.resend = .First ∧ d.send_cold.ep_seg_sent = 0#u64 ∧
-  0 < d.send_cold.ep_seg_budget.val ∧ d.send_cold.ep_partial = .NotYet ∧
-  d.send_cold.limited_credit = 0#u8
+structure Entered (d : conn.Conn B E) : Prop where
+  first_owed : d.incarnation.resend = .First
+  sent_zero : d.send_cold.ep_seg_sent = 0#u64
+  budget_positive : 0 < d.send_cold.ep_seg_budget.val
+  partial_unseen : d.send_cold.ep_partial = .NotYet
+  credit_zero : d.send_cold.limited_credit = 0#u8
 
 /-- The final scoreboard step of `duplicate` on a row in fast recovery with SACK, or nothing. -/
 theorem DupFast.sack_step {x y d : conn.Conn B E} (h : DupFast x y)
     (sack : y.congestion.repair = .Sack)
     (run : arrive.Conn.sack_recovery iR iM eR eM y = ok d) : DupFast x d := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM y d run
-  obtain ⟨b1, b2, b3, b4, b5, _, timing, mode, _⟩ := h
+  have sackFacts := sack_recovery_gate iR iM eR eM y d run
   obtain ⟨_, _, _, shape, _⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM y d run
-  refine ⟨a3.trans b1, a5.trans b2, b3.trans (CB.of_keep a2 (by unfold limBit; rw [a6])),
-    by rw [a4]; exact b4, a10.trans b5, fun l => Or.inl ?_,
-    timing.trans ⟨by rw [shape], by rw [shape]⟩, a9.trans mode, ?_⟩
-  · rw [a3, a4]; exact a11 l
+  refine {
+    budget := sackFacts.budget.trans h.budget, partial_ack := sackFacts.partial_ack.trans h.partial_ack,
+    credit := h.credit.trans (CB.of_keep sackFacts.credit (by unfold limBit; rw [sackFacts.mask])),
+    count := by rw [sackFacts.sent]; exact h.count, first_owed := sackFacts.first_owed.trans h.first_owed,
+    lost_owed := fun lost => Or.inl ?_,
+    timing := h.timing.trans { last := by rw [shape], until_ := by rw [shape] },
+    mode := sackFacts.mode.trans h.mode, partial_owed := ?_ }
+  · rw [sackFacts.budget, sackFacts.sent]; exact sackFacts.lost_owed lost
   · intro partialRepair
-    rw [mode, partialRepair] at sack
+    rw [h.mode, partialRepair] at sack
     cases sack
 
 theorem Entered.sack_step {y d : conn.Conn B E} (h : Entered y)
     (run : arrive.Conn.sack_recovery iR iM eR eM y = ok d) : Entered d := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM y d run
-  obtain ⟨b1, b2, b3, b4, b5⟩ := h
-  exact ⟨a10.mpr b1, a4.trans b2, by rw [a3]; exact b3, a5.trans b4, a2.trans b5⟩
+  have sackFacts := sack_recovery_gate iR iM eR eM y d run
+  exact {
+    first_owed := sackFacts.first_owed.mpr h.first_owed, sent_zero := sackFacts.sent.trans h.sent_zero,
+    budget_positive := by rw [sackFacts.budget]; exact h.budget_positive,
+    partial_unseen := sackFacts.partial_ack.trans h.partial_unseen, credit_zero := sackFacts.credit.trans h.credit_zero }
 
 theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
     (budget : z.send_cold.ep_seg_budget = y.send_cold.ep_seg_budget)
@@ -641,13 +679,15 @@ theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
     (sent : z.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent)
     (resend : z.incarnation.resend = y.incarnation.resend)
     (timing : RoundTiming y z) (mode : z.congestion.repair = y.congestion.repair) : DupFast x z := by
-  obtain ⟨b1, b2, b3, b4, b5, b6, oldTiming, oldMode, stillOwed⟩ := h
-  refine ⟨budget.trans b1, epPartial.trans b2, b3.trans cb, by rw [sent]; exact b4,
-    by rw [resend]; exact b5, fun l => ?_, oldTiming.trans timing, mode.trans oldMode,
-    fun partialRepair => resend.trans (stillOwed partialRepair)⟩
-  rcases b6 (by rw [← resend]; exact l) with e | e
-  · exact Or.inl (by rw [sent, budget]; exact e)
-  · exact Or.inr e
+  refine {
+    budget := budget.trans h.budget, partial_ack := epPartial.trans h.partial_ack,
+    credit := h.credit.trans cb, count := by rw [sent]; exact h.count,
+    first_owed := by rw [resend]; exact h.first_owed, lost_owed := fun lost => ?_,
+    timing := h.timing.trans timing, mode := mode.trans h.mode,
+    partial_owed := fun partialRepair => resend.trans (h.partial_owed partialRepair) }
+  rcases h.lost_owed (by rw [← resend]; exact lost) with left | right
+  · exact Or.inl (by rw [sent, budget]; exact left)
+  · exact Or.inr right
 
 /-- A duplicate that retains credit either bypassed duplicate counting on a window
 change, or counted below three and carried new SACK information if SACK is on. -/

@@ -477,9 +477,9 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       by_cases both : (b1 && b2) = true
       · simp only [both, ↓reduceIte] at h
         obtain ⟨a1, a2⟩ := sack_recovery_rxt iR iM eR eM _ d h
-        obtain ⟨-, -, -, -, -, -, -, -, -, a10, -⟩ := sack_recovery_gate iR iM eR eM _ d h
+        have sackFacts := sack_recovery_gate iR iM eR eM _ d h
         have b1t : b1 = true := by simp only [Bool.and_eq_true] at both; exact both.1
-        exact ⟨a1, a2, a10, fun nf => absurd (hb1.mp b1t) nf⟩
+        exact ⟨a1, a2, sackFacts.first_owed, fun nf => absurd (hb1.mp b1t) nf⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
         rw [← ok_inj h]; exact ⟨rfl, rfl, Iff.rfl, fun _ => rfl⟩
     obtain ⟨frxt, frec, ffirst, fsame⟩ := fin

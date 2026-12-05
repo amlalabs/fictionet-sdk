@@ -90,9 +90,9 @@ theorem entered_fast {row : conn.Conn B E} {m : U64} (ent : Entered row) (next :
       (row.incarnation.resend = .First →
         row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val ∨
         (row.congestion.repair = .Partial ∧ row.send_cold.ep_partial = .Seen)) := by
-  obtain ⟨e1, e2, e3, e4, e5⟩ := ent
-  refine ⟨next, e5, e3, fun l => (by rw [e1] at l; cases l), fun _ => Or.inl ?_⟩
-  rw [e2]; exact e3
+  refine ⟨next, ent.credit_zero, ent.budget_positive,
+    fun lost => (by rw [ent.first_owed] at lost; cases lost), fun _ => Or.inl ?_⟩
+  rw [ent.sent_zero]; exact ent.budget_positive
 
 /-- The fast clauses of a row read through the fields the ACK stage copies from `selected`. -/
 theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
@@ -205,7 +205,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       rcases selFacts with same | ⟨_, _, _, _, entered, _⟩
       · rw [same]
         exact aZero pL
-      · exact entered.2.2.2.2
+      · exact entered.credit_zero
     refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
       fun _ => by rw [rCold]; exact selCredit, fun _ initial notFast => ?_⟩
     · rcases advR adv with keep | ⟨_, _, _, bound⟩
@@ -259,7 +259,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         have aFast : selected.congestion.recovery = .Fast := rowRec.symm.trans rf
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         exact ⟨bFast, Or.inr ⟨adv, notOver⟩⟩
-      · have np : selected.send_cold.ep_partial = .NotYet := ent.2.2.2.1
+      · have np : selected.send_cold.ep_partial = .NotYet := ent.partial_unseen
         rw [rCold, np] at seen; cases seen
     · rw [rIw]
       rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
@@ -274,12 +274,12 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           Entered acked) := by
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
       · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
-        obtain ⟨d1, d2, d3, d4, _⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
+        have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
-        exact ⟨d1, d2 pL, d3, d4⟩
+        exact ⟨duplicate.send_next, duplicate.limited pL, duplicate.fast, duplicate.entered⟩
       · have e := (dupRun adv).2 test
         subst e
-        exact ⟨rfl, pL, fun _ => ⟨rfl, rfl, CB.refl _, Or.inl rfl, Iff.rfl, fun l => Or.inr l, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩,
+        exact ⟨rfl, pL, fun _ => DupFast.refl _,
           fun nf f => absurd f nf⟩
     obtain ⟨aNext, aL, aDup, aEnt⟩ := dupFacts
     have aNext' : acked.send.next = before.send.next := aNext.trans pNext
@@ -335,34 +335,34 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · exact same
           · rw [aRec] at none; cases none
         subst same
-        obtain ⟨d1, d2, d3, d4, d5, d6, _, _, _⟩ := aDup pFast
+        have duplicate := aDup pFast
         obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
         have sentLe : selected.send_cold.ep_seg_sent.val ≤ before.send_cold.ep_seg_sent.val := by
-          rcases d4 with e | ⟨e, _⟩
+          rcases duplicate.count with e | ⟨e, _⟩
           · rw [e]
             rcases pSent.1 with e' | e'
             · rw [e']
             · rw [e']; exact Nat.zero_le _
           · rw [e]; exact Nat.zero_le _
         have budgetEq : selected.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget :=
-          d1.trans pBudget
+          duplicate.budget.trans pBudget
         refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨by rw [aNext', bNext], ?_, ?_, ?_, ?_⟩
-        · rcases d3 with ⟨e, -⟩ | e
+        · rcases duplicate.credit with ⟨e, -⟩ | e
           · rw [e, pCredit, bCredit]
           · exact e
         · rw [budgetEq]; exact bBudget
         · intro l
-          rcases d6 l with lt | pl
+          rcases duplicate.lost_owed l with lt | pl
           · exact lt
           · rw [budgetEq]
             exact Nat.lt_of_le_of_lt sentLe (bLost (by rw [← pRes]; exact pl))
         · intro f
-          rcases bFirst (by rw [← pRes]; exact d5.mp f) with lt | ⟨bp, bs⟩
+          rcases bFirst (by rw [← pRes]; exact duplicate.first_owed.mp f) with lt | ⟨bp, bs⟩
           · left; rw [budgetEq]; exact Nat.lt_of_le_of_lt sentLe lt
           · right
             refine ⟨?_, ?_⟩
             · rw [← rowRepair, rRepair]; exact bp
-            · rw [d2, pPartial]; exact bs
+            · rw [duplicate.partial_ack, pPartial]; exact bs
       · have bnext := enteredNext bFast rf
         have ent : Entered selected := by
           rcases selFacts with same | ⟨_, _, ent, _⟩
@@ -381,15 +381,15 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · exact same
           · rw [aRec] at none; cases none
         subst same
-        obtain ⟨-, d2, -⟩ := aDup pFast
+        have duplicate := aDup pFast
         refine ⟨bFast, Or.inl ⟨?_, adv⟩⟩
-        rw [← pPartial, ← d2, ← rCold]; exact seen
+        rw [← pPartial, ← duplicate.partial_ack, ← rCold]; exact seen
       · have ent : Entered selected := by
           rcases selFacts with same | ⟨_, _, ent, _⟩
           · subst same
             exact aEnt (by rw [pRec]; exact bFast) (rowRec.symm.trans rf)
           · exact ent
-        have np : selected.send_cold.ep_partial = .NotYet := ent.2.2.2.1
+        have np : selected.send_cold.ep_partial = .NotYet := ent.partial_unseen
         rw [rCold, np] at seen; cases seen
 
 end Stage

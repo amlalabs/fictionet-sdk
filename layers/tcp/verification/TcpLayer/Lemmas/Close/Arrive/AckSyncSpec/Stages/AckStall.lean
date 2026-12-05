@@ -324,9 +324,9 @@ theorem AckSackStage.nonadvancing_initial_window
       acked.send_cold.iw_sent = prepared.send_cold.iw_sent := by
     by_cases test : duplicateAckTest prepared seg ack = true
     · obtain ⟨_, run, _⟩ := (duplicateRun notAdvancing).1 test
-      obtain ⟨_, _, _, _, kept⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
+      have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
         prepared acked _ _ _ (by rw [frame.1]; exact mss) run
-      exact (kept ackedNotFast).1
+      exact (duplicate.outside_fast ackedNotFast).1
     · rw [(duplicateRun notAdvancing).2 test]
       exact ⟨rfl, rfl⟩
   exact ⟨by rw [rowBit, same, ackedKeep.1, prepBit],
@@ -363,12 +363,12 @@ theorem AckSackStage.nonadvancing_credit
     rw [prepUna, prepMax, prepIss]
   by_cases test : duplicateAckTest prepared seg ack = true
   · obtain ⟨learned, run, provenance⟩ := (duplicateRun notAdvancing).1 test
-    obtain ⟨_, _, _, _, after⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
+    have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
       prepared acked _ _ _ (by rw [frame.1]; exact mss) run
     have ackedNotFast : acked.congestion.recovery ≠ .Fast := by rw [← finalCong]; exact notFast
     have ackedCredit : acked.send_cold.limited_credit ≠ 0#u8 := by rw [← finalCold]; exact active
     have beforeTest : duplicateAckTest before seg ack = true := testEq.symm.trans test
-    rcases (after ackedNotFast).2 ackedCredit with ⟨changed, retained⟩ | ⟨counted, count, fresh⟩
+    rcases (duplicate.outside_fast ackedNotFast).2 ackedCredit with ⟨changed, retained⟩ | ⟨counted, count, fresh⟩
     · rw [prepSeen, prepWindow] at changed
       exact Or.inl ⟨fun duplicate => changed duplicate.2, by rw [finalCold, retained, prepCredit]⟩
     · rw [prepSeen, prepWindow] at counted

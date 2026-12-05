@@ -36,15 +36,19 @@ variable {B E : Type}
 /-- `duplicate`, a duplicate ACK (RFC 5681 section 3.2, RFC 6675 section 5): SND.NXT kept, the
 credit and its bit in step (`LimitedMask`), in fast recovery `DupFast`, and a new fast recovery
 `Entered`. -/
+structure DuplicateGate (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop where
+  send_next : d.send.next = x.send.next
+  limited : LimitedMask x → LimitedMask d
+  fast : x.congestion.recovery = .Fast → DupFast x d
+  entered : x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d
+  outside_fast : d.congestion.recovery ≠ .Fast →
+    (iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) ∧
+      DuplicateCredit x d window newSack
+
 theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     (hmss : x.congestion.mss.val ≤ 65535)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
-    d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
-      (x.congestion.recovery = .Fast → DupFast x d) ∧
-      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) ∧
-      (d.congestion.recovery ≠ .Fast →
-        (iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) ∧
-        DuplicateCredit x d window newSack) := by
+    DuplicateGate x d window newSack := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨r, fast⟩, hrf, h⟩ := bind_ok_inv h
   have hr : r = x.incarnation.congestion.recovery ∧
@@ -67,7 +71,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       · exact ⟨s1.send_cold.ep_seg_sent, shape, Or.inr ⟨zero, elapsed⟩⟩
   obtain ⟨cnt, e1, hcnt⟩ := g1
   have fast1 : DupFast x s1 := by
-    rw [e1]; exact ⟨rfl, rfl, CB.refl _, hcnt, Iff.rfl, fun l => Or.inr l, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩
+    rw [e1]
+    exact {
+      budget := rfl, partial_ack := rfl, credit := CB.refl _, count := hcnt,
+      first_owed := Iff.rfl, lost_owed := Or.inr,
+      timing := { last := rfl, until_ := rfl }, mode := rfl, partial_owed := fun _ => rfl }
   have s1rec : s1.congestion = x.congestion := by rw [e1]
   have s1next : s1.send.next = x.send.next := by rw [e1]
   have s1lim : LimitedMask x → LimitedMask s1 := fun hl => by rw [e1]; exact hl
@@ -84,16 +92,21 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     by_cases both : (fast && b) = true
     · simp only [both, ↓reduceIte] at h
       obtain ⟨ff, bb⟩ := (Bool.and_eq_true _ _).mp both
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM _ d h
-      refine ⟨by rw [a1]; exact s1next,
-        fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) (s1lim hl),
-        fun _ => fast1.sack_step iR iM eR eM (hb.mp bb) h, fun nf => absurd (hfa.mp ff) nf, ?_⟩
+      have sackFacts := sack_recovery_gate iR iM eR eM _ d h
+      refine {
+        send_next := by rw [sackFacts.send]; exact s1next,
+        limited := fun hl => CB.limited
+          (CB.of_keep sackFacts.credit (by unfold limBit; rw [sackFacts.mask])) (s1lim hl),
+        fast := fun _ => fast1.sack_step iR iM eR eM (hb.mp bb) h,
+        entered := fun nf => absurd (hfa.mp ff) nf, outside_fast := ?_ }
       intro nf
-      exact (nf (a7.trans ((congrArg congestion.Congestion.recovery s1rec).trans
+      exact (nf (sackFacts.recovery.trans ((congrArg congestion.Congestion.recovery s1rec).trans
         (hfa.mp ff)))).elim
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
-      refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf, ?_⟩
+      refine {
+        send_next := s1next, limited := s1lim, fast := fun _ => fast1,
+        entered := fun nf df => absurd (s1rec ▸ df) nf, outside_fast := ?_ }
       intro _
       rw [e1]
       refine ⟨⟨rfl, rfl⟩, fun _ => Or.inl ⟨?_, rfl⟩⟩
@@ -284,7 +297,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           · rw [e4, credit2]
           · exact e4
         have sc7 : self7.send_cold = self6.send_cold := k7.2.1
-        refine ⟨?_, fun _ => LimitedMask.of_zero ?_, fun nf => absurd rf nf, fun _ _ => ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_⟩⟩
+        refine ⟨?_, fun _ => LimitedMask.of_zero ?_, fun nf => absurd rf nf, fun _ _ => ⟨{
+          first_owed := rfl, sent_zero := ?_, budget_positive := ?_,
+          partial_unseen := ?_, credit_zero := ?_ }, ?_⟩⟩
         · show self7.send.next = s1.send.next
           rw [k7.1, d61, d51]
           show self4.send.next = s1.send.next
@@ -328,10 +343,10 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         d.congestion.recovery = self3.congestion.recovery ∧ (d.congestion.recovery ≠ .Fast → d = self3) := by
       by_cases both : (b1 && b2) = true
       · simp only [both, ↓reduceIte] at h
-        obtain ⟨a1, a2, -, -, -, a6, a7, -⟩ := sack_recovery_gate iR iM eR eM _ d h
-        exact ⟨by rw [a1], fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) hl,
-          fun _ hy => hy.sack_step iR iM eR eM (isSack.mp ((Bool.and_eq_true _ _).mp both).2) h, fun he => he.sack_step iR iM eR eM h, a7,
-          fun nf => (nf (a7.trans (hFast.mp (by
+        have sackFacts := sack_recovery_gate iR iM eR eM _ d h
+        exact ⟨by rw [sackFacts.send], fun hl => CB.limited (CB.of_keep sackFacts.credit (by unfold limBit; rw [sackFacts.mask])) hl,
+          fun _ hy => hy.sack_step iR iM eR eM (isSack.mp ((Bool.and_eq_true _ _).mp both).2) h, fun he => he.sack_step iR iM eR eM h, sackFacts.recovery,
+          fun nf => (nf (sackFacts.recovery.trans (hFast.mp (by
             simp only [Bool.and_eq_true] at both
             exact both.1)))).elim⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
@@ -340,8 +355,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     have s1fast : x.incarnation.congestion.recovery = .Fast →
         s1.incarnation.congestion.recovery = .Fast := fun f =>
       (congrArg congestion.Congestion.recovery s1rec).trans f
-    refine ⟨fn.trans (n3.trans s1next), fun hl => fl (lim3 (s1lim hl)), (fun xf => ?_),
-      (fun xnf df => ?_), ?_⟩
+    refine {
+      send_next := fn.trans (n3.trans s1next), limited := fun hl => fl (lim3 (s1lim hl)),
+      fast := fun xf => ?_, entered := fun xnf df => ?_, outside_fast := ?_ }
     · have rnf := resFast (s1fast xf)
       apply fd x
       rw [eq3 rnf]

@@ -221,11 +221,9 @@ theorem same_ack_round_reason {B E : Type}
     · obtain ⟨newSack, run, _⟩ := (duplicateRun noAdvance).1 isDuplicate
       have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
       exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
-        preparedMss run).2.2.1 preparedFast
+        preparedMss run).fast preparedFast
     · rw [(duplicateRun noAdvance).2 isDuplicate]
-      exact ⟨rfl, rfl, TcpLayerTopAckStageGate.CB.refl _, Or.inl rfl, Iff.rfl,
-        fun lost => Or.inr lost, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩
-  obtain ⟨budget, phase, _, duplicateCount, _, _, timing, _, owed⟩ := duplicateFacts
+      exact TcpLayerTopAckStageGate.DupFast.refl _
   have count :
       row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
         (row.send_cold.ep_seg_sent = 0#u64 ∧
@@ -233,15 +231,15 @@ theorem same_ack_round_reason {B E : Type}
             (before.congestion.repair = .Sack ∧ before.send_cold.ep_round_until.val < seq.FAR.val ∧
               before.send_cold.ep_round_until.val ≤ before.now.val))) := by
     rw [rowCold, selectedAcked]
-    rcases duplicateCount with kept | ⟨zero, repair, finite, elapsed⟩
+    rcases duplicateFacts.count with kept | ⟨zero, repair, finite, elapsed⟩
     · rw [kept]
       exact prepared_round_reason preparedCount len unaLower unaLimit unaMax span
     · exact Or.inr ⟨zero, Or.inr ⟨frame.2.2.2.2.2.2.symm.trans repair,
         by rw [preparedCold] at finite; exact finite,
         by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
-  refine ⟨by rw [rowCold, selectedAcked, budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
-  · rw [rowCold, selectedAcked, timing.last, preparedCold]
-  · rw [rowCold, selectedAcked, timing.until_, preparedCold]
+  refine ⟨by rw [rowCold, selectedAcked, duplicateFacts.budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
+  · rw [rowCold, selectedAcked, duplicateFacts.timing.last, preparedCold]
+  · rw [rowCold, selectedAcked, duplicateFacts.timing.until_, preparedCold]
   · intro partialRepair
     have keptCount : row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent := by
       rcases count with kept | ⟨_, covered | ⟨mode, _⟩⟩
@@ -249,8 +247,8 @@ theorem same_ack_round_reason {B E : Type}
       · exact (noSack partialRepair covered.1).elim
       · rw [partialRepair] at mode
         cases mode
-    refine ⟨keptCount, by rw [rowCold, selectedAcked, phase, preparedCold], ?_⟩
-    rw [rowResend, selectedAcked, owed (frame.2.2.2.2.2.2.trans partialRepair)]
+    refine ⟨keptCount, by rw [rowCold, selectedAcked, duplicateFacts.partial_ack, preparedCold], ?_⟩
+    rw [rowResend, selectedAcked, duplicateFacts.partial_owed (frame.2.2.2.2.2.2.trans partialRepair)]
     exact preparedResend
 
 /-- Fast recovery entered after the old recovery point schedules the first repair. -/
