@@ -185,16 +185,16 @@ theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E
 
 /-- The optional SACK check starts recovery only on the selected in-range
 ACK, with loss evidence on the scoreboard present after the ACK update. -/
+structure AckSackEntry (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B E)
+    (oldUna ack : U64) (hasSack : Bool) : Prop where
+  sack_on : hasSack = true
+  ack_lower : oldUna ≤ ack
+  ack_upper : ack ≤ row.send.max
+  recovery : SackRecoveryEntry eR eM lwE row next
+
 def AckSackStageOutcome (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B E)
     (oldUna ack : U64) (hasSack : Bool) : Prop :=
-  next = row ∨ hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max ∧
-    row.congestion.recovery = .None ∧ row.congestion.recover.val ≤ row.send.una.val - 1 ∧
-    row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
-    next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
-      (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-      row.congestion.mss.val row.send.una.val = true ∧
-    next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val ∧
-    next.ecn = TcpLayerArrive.sackEntryEcn row.agreed.ecn row.ecn row.send.max
+  next = row ∨ AckSackEntry eR eM lwE row next oldUna ack hasSack
 
 theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.Conn B E}
     (oldUna ack : U64) (hasSack ece ended : Bool)
@@ -211,8 +211,9 @@ theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.
   · exact Or.inl changed
   · by_cases active : hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max
     · simp only [active.1, active.2.1, active.2.2, ↓reduceIte] at run
-      exact Or.inr ⟨active.1, active.2.1, active.2.2,
-        enter_sack_recovery_retained_loss iR iM eR eM lwE mask board floor ceiling congestionOk run changed⟩
+      exact Or.inr {
+        sack_on := active.1, ack_lower := active.2.1, ack_upper := active.2.2,
+        recovery := enter_sack_recovery_retained_loss iR iM eR eM lwE mask board floor ceiling congestionOk run changed }
     · exfalso
       apply changed
       apply (TcpLayerArrive.ok_inj ?_).symm
@@ -349,9 +350,10 @@ theorem AckSackStage.nonadvancing_initial_window
   have rowBit := facts.row_initial_bit
   have prepBit := facts.prepared_initial_bit
   have same : selected = acked := by
-    rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+    rcases outcome with same | entryFacts
     · exact same
-    · exact (notFast (by rw [rowCong]; exact fast)).elim
+    · have fast := entryFacts.recovery.fast
+      exact (notFast (by rw [rowCong]; exact fast)).elim
   have ackedNotFast : acked.congestion.recovery ≠ .Fast := by
     rw [rowCong, same] at notFast
     exact notFast
@@ -394,9 +396,10 @@ theorem AckSackStage.nonadvancing_credit
   have prepWindow := facts.prepared_window
   have prepAgreed := facts.prepared_agreed
   have same : selected = acked := by
-    rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+    rcases outcome with same | entryFacts
     · exact same
-    · exact (notFast (by rw [rowCong]; exact fast)).elim
+    · have fast := entryFacts.recovery.fast
+      exact (notFast (by rw [rowCong]; exact fast)).elim
   have finalCold : row.send_cold = acked.send_cold := rowCold.trans (congrArg
     (fun c : conn.Conn B E => c.send_cold) same)
   have finalCong : row.congestion = acked.congestion := rowCong.trans (congrArg
@@ -444,9 +447,13 @@ theorem AckSackStage.advancing_recovery
   have congestion := facts.row_congestion
   have recover := (advance advancing).2.1
   have ackedUna : acked.send.una = ack := by simpa only [advancing, ↓reduceIte] using una
-  rcases outcome with same | ⟨_, _, _, _, guard, flight, fast, _, _, _, boundary, _⟩
+  rcases outcome with same | entryFacts
   · exact Or.inl (by rw [congestion, same]; exact recover)
-  · rw [recover, ackedUna] at guard
+  · have guard := entryFacts.recovery.guard
+    have flight := entryFacts.recovery.flight
+    have fast := entryFacts.recovery.fast
+    have boundary := entryFacts.recovery.boundary
+    rw [recover, ackedUna] at guard
     rw [ackedUna, max] at flight
     rw [max] at boundary
     exact Or.inr ⟨by omega, flight, by rw [congestion]; exact fast, by rw [congestion]; exact boundary⟩
@@ -487,19 +494,26 @@ theorem AckSackStage.nonadvancing_recovery
       simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at source
       exact source.1.2
     rw [preparedMax] at point flight
-    rcases outcome with same | ⟨_, _, _, idle, _⟩
+    rcases outcome with same | entryFacts
     · exact Or.inl ⟨first, by rw [congestion, same]; exact fast,
         by rw [congestion, same]; omega⟩
-    · rw [fast] at idle
+    · have idle := entryFacts.recovery.idle
+      rw [fast] at idle
       cases idle
   · refine Or.inr ⟨first, ?_⟩
     obtain ⟨recover, recovery⟩ := kept (fun entered => first (sameEntry.mp entered))
     have recover := recover.trans frame.2.1
     have recovery := recovery.trans frame.2.2.1
-    rcases outcome with same | ⟨_, lower, _, idle, guard, flight, fast, _, _, _, point, _⟩
+    rcases outcome with same | entryFacts
     · rw [congestion, same]
       exact Or.inl ⟨recover, recovery⟩
-    · have ackedUna : acked.send.una = before.send.una := by
+    · have lower := entryFacts.ack_lower
+      have idle := entryFacts.recovery.idle
+      have guard := entryFacts.recovery.guard
+      have flight := entryFacts.recovery.flight
+      have fast := entryFacts.recovery.fast
+      have point := entryFacts.recovery.boundary
+      have ackedUna : acked.send.una = before.send.una := by
         simpa only [notAdvancing, ↓reduceIte] using una
       have eqAck : ack = before.send.una := UScalar.eq_of_val_eq (by
         change before.send.una.val ≤ ack.val at lower

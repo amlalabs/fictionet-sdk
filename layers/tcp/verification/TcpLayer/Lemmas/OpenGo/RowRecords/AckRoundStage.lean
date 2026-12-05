@@ -525,7 +525,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
       c2.congestion.recover.val < c2.ecn.reduced_until.val := by
     rw [rk, ek, prepRu cf]
     exact hrec.2.1.fast_recover_lt_ru hst.four on cf
-  rcases outcome with same | ⟨-, -, -, -, -, -, -, -, -, -, point, secn⟩
+  rcases outcome with same | entryFacts
   · subst same
     by_cases adv : c.send.una.val < ack.val
     · have una2 : c2.send.una = ack := by simp only [una, adv, ↓reduceIte]
@@ -563,7 +563,9 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
       · have e := hn.2 dt
         have cf := prepFast (by rw [e])
         exact kept cf (by rw [cg2, e]; exact frame.2.1) (by rw [ru2, e])
-  · have hon : acked.agreed.ecn = .On := by rw [ackedAg]; exact on
+  · have point := entryFacts.recovery.boundary
+    have secn := entryFacts.recovery.ecn
+    have hon : acked.agreed.ecn = .On := by rw [ackedAg]; exact on
     rw [hon] at secn
     rw [ru2, secn, cg2]
     show selected.congestion.recover.val < acked.send.max.val

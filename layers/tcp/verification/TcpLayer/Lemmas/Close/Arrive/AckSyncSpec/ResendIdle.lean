@@ -108,9 +108,10 @@ theorem arrive_ack_with_resend_idle
       rw [preparedUna, preparedMax, idle] at outstanding
       exact Nat.lt_irrefl _ outstanding
     have selectedAcked : selected = acked := by
-      rcases outcome with same | ⟨-, -, -, -, -, outstanding, -⟩
+      rcases outcome with same | entryFacts
       · exact same
-      · simp only [notAdvancing, ↓reduceIte] at ackedUna
+      · have outstanding := entryFacts.recovery.flight
+        simp only [notAdvancing, ↓reduceIte] at ackedUna
         rw [ackedUna, ackedMax, idle] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
     rw [rowResend, selectedAcked, ackedPrepared, preparedResend]

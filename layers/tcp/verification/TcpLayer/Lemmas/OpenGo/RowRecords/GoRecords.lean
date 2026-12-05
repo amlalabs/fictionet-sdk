@@ -298,9 +298,10 @@ theorem ack_cwndLe
       obtain ⟨-, -, -, fresh, -⟩ := dupOut
       obtain ⟨-, -, -, -, fast, -, -, ss, cw, -⟩ := fresh source guard
       have sel : selected = acked := by
-        rcases outcome with s | ⟨-, -, -, idle, -⟩
+        rcases outcome with s | entryFacts
         · exact s
-        · rw [fast] at idle; cases idle
+        · have idle := entryFacts.recovery.idle
+          rw [fast] at idle; cases idle
       have pmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
       have bound := Nat.le_trans ss (lossThresholdFor_le _ _ _ (by rw [pu, pm]; omega) pmss)
       rw [cong, rcong, sel]

@@ -414,6 +414,20 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
 
 /-- A native entry into SACK recovery has loss evidence on the retained
 scoreboard even when the first outstanding octet itself is SACKed. -/
+structure SackRecoveryEntry (lwE : PoolProofs.Lawful eR eM)
+    (row next : conn.Conn B E) : Prop where
+  idle : row.congestion.recovery = .None
+  guard : row.congestion.recover.val ≤ row.send.una.val - 1
+  flight : row.send.una.val < row.send.max.val
+  fast : next.congestion.recovery = .Fast
+  first_owed : next.resend = .First
+  loss : TcpProtoSpec.SackRecovery.isLost
+    (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+    row.congestion.mss.val row.send.una.val = true
+  send : next.send = row.send
+  boundary : next.congestion.recover.val + 1 = row.send.max.val
+  ecn : next.ecn = TcpLayerArrive.sackEntryEcn row.agreed.ecn row.ecn row.send.max
+
 theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
     {row next : conn.Conn B E} {ece ended : Bool}
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
@@ -421,13 +435,7 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
     (changed : next ≠ row) :
-    row.congestion.recovery = .None ∧ row.congestion.recover.val ≤ row.send.una.val - 1 ∧
-      row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
-      next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
-        (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-        row.congestion.mss.val row.send.una.val = true ∧
-      next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val ∧
-      next.ecn = TcpLayerArrive.sackEntryEcn row.agreed.ecn row.ecn row.send.max := by
+    SackRecoveryEntry eR eM lwE row next := by
   obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
   rw [run] at outRun
@@ -447,10 +455,12 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
     change next.congestion.recover.val = row.send.max.val - 1 at recovery
     have positive := conditions.2.2.1
     omega
-  exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).recovery,
-    (enters allowed).resend, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
+  exact {
+    idle := conditions.1, guard := conditions.2.1, flight := conditions.2.2.1,
+    fast := (enters allowed).recovery, first_owed := (enters allowed).resend,
+    loss := TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
       row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2,
-    by rw [shape], boundary, (enters allowed).ecn⟩
+    send := by rw [shape], boundary := boundary, ecn := (enters allowed).ecn }
 
 theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :

@@ -660,7 +660,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   have kr : RK selected row :=
     ⟨by rw [rCold], rRes, by rw [rowCong]⟩
   have selF : selected.incarnation.resend = .First := by rw [← rRes]; exact hf
-  rcases outcome with same | ⟨_, _, _, noneRec, guard, flight, fast, first, _, sendEq, recEnd, _⟩
+  rcases outcome with same | entryFacts
   · -- no SACK entry
     have kr' : RK acked row := by rw [← same]; exact kr
     have selF' : acked.incarnation.resend = .First := by rw [← same]; exact selF
@@ -703,7 +703,14 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
         exact Or.inr ⟨kr'.1.trans (kept.2.trans kp.1),
           by rw [rowCong, same, recoverK]; exact frame.2.1,
           Or.inl ⟨adv, by rw [← kp.2.1]; exact kept.1 selF', kr'.2.2.trans (recovK.trans kp.2.2)⟩⟩
-  · -- the SACK loss entry
+  · have noneRec := entryFacts.recovery.idle
+    have guard := entryFacts.recovery.guard
+    have flight := entryFacts.recovery.flight
+    have fast := entryFacts.recovery.fast
+    have first := entryFacts.recovery.first_owed
+    have sendEq := entryFacts.recovery.send
+    have recEnd := entryFacts.recovery.boundary
+    -- the SACK loss entry
     have rx : selected = acked ∨ selected.send_cold.rxt = acked.send.una := by
       rcases ite3 sackRun with e | e
       · exact enter_sack_rxt iR iM eR eM _ _ _ _ e

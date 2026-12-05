@@ -208,9 +208,14 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         (acked.congestion.recovery = .None ∧ acked.congestion.recover.val ≤ acked.send.una.val - 1 ∧
           acked.send.una.val < acked.send.max.val ∧ selected.send = acked.send ∧
           Entered selected ∧ LimitedMask selected) := by
-      rcases outcome with same | ⟨_, _, _, none, guard, flight, fast, _, _, sendEq, _, _⟩
+      rcases outcome with same | entryFacts
       · exact Or.inl same
-      · rcases sack_branch iR iM eR eM sackRun with same | erun
+      · have none := entryFacts.recovery.idle
+        have guard := entryFacts.recovery.guard
+        have flight := entryFacts.recovery.flight
+        have fast := entryFacts.recovery.fast
+        have sendEq := entryFacts.recovery.send
+        rcases sack_branch iR iM eR eM sackRun with same | erun
         · rw [same, none] at fast; cases fast
         · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ erun
           exact Or.inr ⟨none, guard, flight, sendEq, eEnt (by rw [none]; intro e; cases e) fast aL,
@@ -284,10 +289,11 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · have np : selected.send_cold.ep_partial = .NotYet := ent.partial_unseen
         rw [rCold, np] at seen; cases seen
     · rw [rIw]
-      rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+      rcases outcome with same | entryFacts
       · rw [same]
         exact aIw (by rw [pUna]; exact adv) (by rw [pIss]; exact initial)
-      · exact (notFast (rowRec.trans fast)).elim
+      · have fast := entryFacts.recovery.fast
+        exact (notFast (rowRec.trans fast)).elim
   · -- an ACK of nothing new
     have nadvS := nadvSpec adv
     have dupFacts : acked.send.next = prepared.send.next ∧ LimitedMask acked ∧
@@ -308,9 +314,12 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     have selFacts : (selected = acked) ∨
         (acked.congestion.recovery = .None ∧ selected.send = acked.send ∧
           Entered selected ∧ LimitedMask selected) := by
-      rcases outcome with same | ⟨_, _, _, none, _, _, fast, _, _, sendEq, _, _⟩
+      rcases outcome with same | entryFacts
       · exact Or.inl same
-      · rcases sack_branch iR iM eR eM sackRun with same | erun
+      · have none := entryFacts.recovery.idle
+        have fast := entryFacts.recovery.fast
+        have sendEq := entryFacts.recovery.send
+        rcases sack_branch iR iM eR eM sackRun with same | erun
         · rw [same, none] at fast; cases fast
         · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ erun
           exact Or.inr ⟨none, sendEq, eEnt (by rw [none]; intro e; cases e) fast aL, eL aL⟩

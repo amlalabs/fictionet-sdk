@@ -146,9 +146,10 @@ theorem advancing_ack_round_reason {B E : Type}
   have rowRepair := facts.row_repair
   obtain ⟨run, ackedRecover, _⟩ := advance advancing
   have selectedAcked : selected = acked := by
-    rcases outcome with same | ⟨_, _, _, _, guard, _⟩
+    rcases outcome with same | entryFacts
     · exact same
-    · have positive : 0 < ack.val := by omega
+    · have guard := entryFacts.recovery.guard
+      have positive : 0 < ack.val := by omega
       simp only [advancing, ↓reduceIte] at ackedUna
       rw [ackedUna, ackedRecover] at guard
       omega
@@ -229,9 +230,10 @@ theorem same_ack_round_reason {B E : Type}
   have ackedFast : acked.congestion.recovery = .Fast :=
     ((sameStage noAdvance).2 noEntry).2.trans preparedFast
   have selectedAcked : selected = acked := by
-    rcases outcome with same | ⟨_, _, _, none, _⟩
+    rcases outcome with same | entryFacts
     · exact same
-    · rw [ackedFast] at none
+    · have none := entryFacts.recovery.idle
+      rw [ackedFast] at none
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
     by_cases isDuplicate : duplicateAckTest prepared seg ack = true
@@ -293,7 +295,7 @@ theorem ack_stage_entry_first {B E : Type}
   have rowCongestion := facts.row_congestion
   have rowResend := facts.row_resend
   rw [rowResend]
-  rcases outcome with same | ⟨_, _, _, _, _, _, _, first, _⟩
+  rcases outcome with same | entryFacts
   · rw [same]
     by_cases advancing : before.send.una.val < ack.val
     · have kept : row.congestion.recover = before.congestion.recover := by
@@ -312,7 +314,8 @@ theorem ack_stage_entry_first {B E : Type}
         have bound := oldUna beforeFast
         simp only [advancing, ↓reduceIte] at past
         omega
-  · exact first
+  · have first := entryFacts.recovery.first_owed
+    exact first
 
 /-- **The native round facts of the ACK stage**, from the row `c` before it to the row `c2`
 after it.

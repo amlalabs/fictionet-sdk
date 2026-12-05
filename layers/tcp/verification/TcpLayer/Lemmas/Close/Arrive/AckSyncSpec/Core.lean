@@ -1184,7 +1184,7 @@ theorem accept_ack_stage_core
           exact ⟨f1, f2, (keptRec notGuard).2.trans h2_frame.2.2.1⟩
         · rw [(h3_dupRun hnadv).2 hd]
           exact ⟨rfl, rfl, h2_frame.2.2.1⟩
-      · exact absurd entered.2.2.2.2.2.2.1 notFast
+      · exact absurd entered.recovery.fast notFast
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,
       (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, rfl, h2_frame,
