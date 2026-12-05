@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Apply
 import DhcpEngine.Lemmas.Client.Stage
 import DhcpEngine.Effect.Client.FireTimer
 
@@ -345,47 +346,10 @@ theorem apply_untaken_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     (cmd : Command B) (a : Answer)
     (h : Client.apply asRef cl inst EInst c entropy cmd = ok (a, c₁)) (ha : a ≠ .Consumed) :
     c₁ = c := by
-  unfold Client.apply at h
-  cases cmd with
-  | Boot saved =>
-    cases hp : c.phase <;> rw [hp] at h <;>
-      first
-      | (simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm)
-      | (obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-         simp only [Result.ok.injEq, Prod.mk.injEq] at h
-         exact absurd h.1.symm ha)
-  | NetworkChanged =>
-    obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨y, -, h⟩ := bind_eq_ok _ _ _ h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact absurd h.1.symm ha
-  | Inform address =>
-    cases hp : c.phase <;> rw [hp] at h <;>
-      first
-      | (simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm)
-      | (obtain ⟨b, -, h⟩ := bind_eq_ok _ _ _ h
-         split at h
-         · obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-           simp only [Result.ok.injEq, Prod.mk.injEq] at h
-           exact absurd h.1.symm ha
-         · simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm)
-  | RenewEarly =>
-    obtain ⟨b, -, h⟩ := bind_eq_ok _ _ _ h
-    split at h
-    · obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      exact absurd h.1.symm ha
-    · simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm
-  | Release =>
-    cases hl : c.lease with
-    | none =>
-      rw [hl] at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h; exact h.2.symm
-    | some l =>
-      rw [hl] at h
-      obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      exact absurd h.1.symm ha
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy cmd (a, c₁)).mp h <;>
+    first
+    | rfl
+    | exact absurd rfl ha
 
 /-- `Client.command`: refused or busy with the client unchanged, or the
 checks passed and `Client.apply` took the command, then the pump. -/

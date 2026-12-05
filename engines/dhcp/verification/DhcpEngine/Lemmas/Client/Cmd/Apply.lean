@@ -1,3 +1,6 @@
+import DhcpEngine.Effect.Client.Renewable
+import DhcpEngine.Effect.Client.Boot
+import DhcpEngine.Effect.Client.Apply
 import DhcpEngine.Lemmas.Client.Cmd.Code
 import DhcpEngine.Lemmas.Client.Settle
 
@@ -69,45 +72,36 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
       c.now.val + 1000 ≤ t.val ∧
       (rb = true → ∃ l, saved = some l ∧ TimesOk l ∧
         Dhcp.hostAddress (ofU32 l.server) = true ∧ c.reboot_rejected = false) := by
-  unfold Client.boot at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
-    restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } c₂ 0#u64
-      (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega) (show (0#u64).val ≤ 10000 by decide) hc₂
   have h0 : (0#u64).val = 0 := rfl
-  cases saved with
-  | none =>
-    simp only [Result.ok.injEq] at h
-    subst h
+  cases (DhcpEffect.boot_effect asRef cl inst EInst c entropy saved c₁).mp h with
+  | fresh hc₂ =>
+    obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
+        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+        (show (0#u64).val ≤ 10000 by decide) hc₂
     exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
-  | some l =>
-    obtain ⟨b, hb, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨b1, hb1, h⟩ := bind_ok_inv _ _ _ h
-    rw [DhcpEngineValues.host_address_spec, Result.ok.injEq] at hb1
-    by_cases hc : (b && b1) && ¬ c.reboot_rejected
-    · simp only [hc, ↓reduceIte, Result.ok.injEq] at h
-      subst h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨⟨hbt, hb1t⟩, hrej⟩ := hc
-      subst hbt
-      refine ⟨true, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun _ =>
-        ⟨l, rfl, timesOk_of_ordered l hb, ⟨hb1.trans hb1t, ?_⟩⟩⟩⟩⟩
-      simpa using hrej
-    · simp only [hc, ↓reduceIte, Bool.false_eq_true, Result.ok.injEq] at h
-      subst h
-      exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
+  | reboot hc₂ hb hb1 hrej =>
+    obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
+        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+        (show (0#u64).val ≤ 10000 by decide) hc₂
+    rw [DhcpEngineValues.host_address_spec] at hb1
+    exact ⟨true, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun _ =>
+      ⟨_, rfl, timesOk_of_ordered _ hb, ⟨DhcpEffect.ok_inj hb1, hrej⟩⟩⟩⟩⟩
+  | kept_init hc₂ hb hb1 href =>
+    obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
+      restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } _ 0#u64
+        (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega)
+        (show (0#u64).val ≤ 10000 by decide) hc₂
+    exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
 
 /-- `Client.apply` with `Boot` answered `Consumed`: a stopped client booted. -/
 theorem apply_boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (saved : Option (Lease B))
     (h : Client.apply asRef cl inst EInst c entropy (.Boot saved) = ok (.Consumed, c₁)) :
     c.phase = .Stopped ∧ Client.boot asRef cl inst EInst c entropy saved = ok c₁ := by
-  unfold Client.apply at h
-  cases hp : c.phase <;> simp only [hp, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq,
-    false_and] at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h
-  exact ⟨rfl, h.2 ▸ hc₂⟩
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
+  | boot hp hc => exact ⟨hp, hc⟩
 
 /-- `Client.apply` with `NetworkChanged` answered `Consumed`: the lease (if
 any) is dropped with a notice that its address is no longer used, then the
@@ -119,25 +113,11 @@ theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
         Client.notice asRef cl inst { c with lease := none }
           (.StopAddress l.configuration.address) = ok c' ∧
         Client.boot asRef cl inst EInst c' entropy (some l) = ok c₁) := by
-  unfold Client.apply at h
-  simp only [core.option.Option.take] at h
-  cases hl : c.lease with
-  | none =>
-    simp only [hl, bind_ok, uncurry_apply_pair] at h
-    rw [DhcpClientTimers.with_lease_self' c none hl] at h
-    obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨rfl, h.2 ▸ hc₂⟩
-  | some l =>
-    simp only [hl] at h
-    obtain ⟨⟨c₂, sv⟩, hm, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨c₃, hc₃, hm⟩ := bind_ok_inv _ _ _ hm
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hm
-    obtain ⟨rfl, rfl⟩ := hm
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨c₄, hc₄, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact Or.inr ⟨l, c₃, rfl, ⟨hc₃, h.2 ▸ hc₄⟩⟩
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
+  | network_none hl hc =>
+    rw [DhcpClientTimers.with_lease_self' c none hl] at hc
+    exact Or.inl ⟨hl, hc⟩
+  | network_some hl hn hb => exact Or.inr ⟨_, _, hl, ⟨hn, hb⟩⟩
 
 /-- `Client.apply` with `Inform` answered `Consumed`: a stopped client
 starts an INFORM exchange for a host address. -/
@@ -145,17 +125,10 @@ theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     (h : Client.apply asRef cl inst EInst c entropy (.Inform addr) = ok (.Consumed, c₁)) :
     c.phase = .Stopped ∧ Dhcp.hostAddress (ofU32 addr) = true ∧
       Client.start_inform asRef cl inst EInst c entropy addr = ok c₁ := by
-  unfold Client.apply at h
-  cases hp : c.phase <;> simp only [hp, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq,
-    false_and] at h
-  rw [DhcpEngineValues.host_address_spec, bind_ok] at h
-  by_cases hb : Dhcp.hostAddress (UInt32.ofNat addr.val) = true
-  · simp only [hb, ↓reduceIte] at h
-    obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact ⟨rfl, hb, h.2 ▸ hc₂⟩
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq,
-      reduceCtorEq, false_and] at h
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
+  | inform hp hb hc =>
+    rw [DhcpEngineValues.host_address_spec] at hb
+    exact ⟨hp, DhcpEffect.ok_inj hb, hc⟩
 
 /-- `Client.apply` with `RenewEarly` answered `Consumed`: a BOUND client
 with a lease begins renewing. -/
@@ -163,37 +136,18 @@ theorem apply_renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.apply asRef cl inst EInst c entropy .RenewEarly = ok (.Consumed, c₁)) :
     c.phase = .Bound ∧ c.lease.isSome = true ∧
       Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁ := by
-  unfold Client.apply at h
-  obtain ⟨b, hb, h⟩ := bind_ok_inv _ _ _ h
-  unfold Client.renewable at hb
-  have hbt : b = true := by
-    cases b with
-    | true => rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq,
-        reduceCtorEq, false_and] at h
-  subst hbt
-  simp only [↓reduceIte] at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h
-  refine ⟨?_, ?_, h.2 ▸ hc₂⟩ <;>
-    cases hp : c.phase <;> simp only [hp, Result.ok.injEq] at hb <;>
-    (try cases hb) <;> (cases hl : c.lease <;> simp_all)
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
+  | renew hb hc =>
+    have hr := ((DhcpEffect.renewable_effect asRef cl inst c true).mp hb).mp rfl
+    exact ⟨hr.1, hr.2, hc⟩
 
 /-- `Client.apply` with `Release` answered `Consumed`: a client with a lease
 releases it. -/
 theorem apply_release_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.apply asRef cl inst EInst c entropy .Release = ok (.Consumed, c₁)) :
     (∃ l, c.lease = some l) ∧ Client.release asRef cl inst EInst c entropy = ok c₁ := by
-  unfold Client.apply at h
-  cases hl : c.lease with
-  | none =>
-    simp only [hl, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq, false_and] at h
-  | some l =>
-    simp only [hl] at h
-    obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact ⟨⟨l, rfl⟩, h.2 ▸ hc₂⟩
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
+  | release hl hc => exact ⟨⟨_, hl⟩, hc⟩
 
 /-- A quiet client's lease has not expired. -/
 theorem quiet_lease (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)

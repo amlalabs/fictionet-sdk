@@ -1,3 +1,5 @@
+import DhcpEngine.Effect.Client.Bind
+import DhcpEngine.Effect.Client.Decline
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.OneStep
@@ -139,18 +141,19 @@ theorem decline_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.decline asRef cl inst EInst c entropy = ok c₁) :
     Nonempty (DeclineResult asRef cl inst EInst entropy c c₁ l xs) := by
-  unfold Client.decline at h
-  simp only [hc, bind_ok, uncurry_apply_pair] at h
-  rw [with_candidate_self c (some l) hc.symm] at h
-  obtain ⟨⟨xid, c'⟩, hsel, h⟩ := bind_eq_ok _ _ _ h
-  simp only [uncurry_apply_pair] at h
+  cases (DhcpEffect.decline_effect asRef cl inst EInst c entropy c₁).mp h with
+  | @run xid c' c₂ c₃ hsel he h =>
+  have ha : DhcpEffect.declineAddress c = l.configuration.address := by
+    simp [DhcpEffect.declineAddress, hc]
+  have hs : DhcpEffect.declineServer c = l.server := by simp [DhcpEffect.declineServer, hc]
+  rw [ha, hs] at he
   obtain ⟨ei1, rfl, hei1, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy c c' xid (by omega) hsel
   obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ :=
     DhcpEngineClient.emit_selected_spec asRef cl inst
       { c with last_xid := some xid, entropy_index := ei1 }
       (.Decline l.configuration.address l.server) xid xs hq hroom
-  rw [hemit, bind_ok] at h
-  obtain ⟨t, ei', a, ⟨rfl, hei', ht1, ht2⟩⟩ := restart_of_ok asRef cl inst EInst entropy _ c₁ 10000#u64
+  cases DhcpEffect.ok_inj (hemit.symm.trans he)
+  obtain ⟨t, ei', a, ⟨rfl, hei', ht1, ht2⟩⟩ := restart_of_ok asRef cl inst EInst entropy _ _ 10000#u64
     (by exact hn) (by rw [hei1]; omega) (le_of_eq rfl) h
   have h10 : (10000#u64).val = 10000 := rfl
   dsimp only at ht1 ht2 hei'
@@ -191,52 +194,45 @@ theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
         chosen := none, remembered := none, choose_at := none, offer_count := 0#usize,
         offers := a, outputs := q' } ∧
       QueueProofs.Holds q' (xs ++ new) ∧ new.length ≤ 3 ∧ ∀ o ∈ new, ∀ s, o ≠ .Send s := by
-  unfold Client.bind at h
-  simp only [core.option.Option.take, uncurry_apply_pair, hc] at h
-  obtain ⟨conf, -, h⟩ := bind_eq_ok _ _ _ h
+  cases (DhcpEffect.bind_effect asRef cl inst c c₁).mp h with
+  | none hc' => rw [hc] at hc'; cases hc'
+  | @some l' conf c1' c2' c3' c4' hc' hconf h1 h2 h3 ha =>
+  rw [hc] at hc'; cases hc'
   let c1 : Client B M V D W S OFFERS OUT := { c with
     next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
     chosen := none, remembered := none }
   obtain ⟨a, hclr⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst c1
-  rw [hclr, bind_ok] at h
+  cases DhcpEffect.ok_inj (hclr.symm.trans h1)
   let c2 : Client B M V D W S OFFERS OUT := { c1 with
     choose_at := none, offer_count := 0#usize, offers := a }
   obtain ⟨q1, hn1, hq1⟩ :=
     DhcpEngineClient.notice_spec asRef cl inst c2 xs hq (.Initialized conf) (by omega)
-  rw [hn1, bind_ok] at h
+  cases DhcpEffect.ok_inj (hn1.symm.trans h2)
   let c3 : Client B M V D W S OFFERS OUT := { c2 with outputs := q1 }
   obtain ⟨q2, hp2, hq2⟩ := DhcpEngineClient.push_spec asRef cl inst c3
     (xs ++ [.Notice (.Initialized conf)]) hq1 (.AnnounceAddress l.configuration.address)
     (by simp; omega)
-  rw [hp2, bind_ok] at h
+  cases DhcpEffect.ok_inj (hp2.symm.trans h3)
   have hnew2 : ∀ o ∈ [Output.Notice (.Initialized conf), .AnnounceAddress l.configuration.address],
       ∀ s, o ≠ .Send s := by
     intro o ho s
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
     rcases ho with rfl | rfl <;> simp
-  cases hprev : c.previous_address with
-  | none =>
-    simp only [c3, c2, c1, hprev, Result.ok.injEq] at h
-    subst h
+  cases ha with
+  | first hprev =>
     exact ⟨a, q2, _, ⟨rfl, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩⟩
-  | some old =>
-    simp only [c3, c2, c1, hprev] at h
-    by_cases hne : old = l.configuration.address
-    · simp only [hne, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
-      subst h
-      refine ⟨a, q2, _, ⟨?_, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩⟩
-      rw [hne]
-    · have hb : (old != l.configuration.address) = true := by simp [hne]
-      simp only [hb, ↓reduceIte] at h
-      obtain ⟨q3, rfl, hq3⟩ := notice_of_ok asRef cl inst _ c₁ _
-        (xs ++ [.Notice (.Initialized conf)] ++ [.AnnounceAddress l.configuration.address]) hq2
-        (by simp; omega) h
-      refine ⟨a, q3, [.Notice (.Initialized conf), .AnnounceAddress l.configuration.address,
-        .Notice (.AddressChanged old l.configuration.address)], ⟨rfl,
-        by simpa [List.append_assoc] using hq3, by simp, ?_⟩⟩
-      intro o ho s
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-      rcases ho with rfl | rfl | rfl <;> simp
+  | same hprev hne =>
+    exact ⟨a, q2, _, ⟨rfl, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩⟩
+  | @changed old c₅ hprev hne hn =>
+    obtain ⟨q3, rfl, hq3⟩ := notice_of_ok asRef cl inst _ _ _
+      (xs ++ [.Notice (.Initialized conf)] ++ [.AnnounceAddress l.configuration.address]) hq2
+      (by simp; omega) hn
+    refine ⟨a, q3, [.Notice (.Initialized conf), .AnnounceAddress l.configuration.address,
+      .Notice (.AddressChanged old l.configuration.address)], ⟨rfl,
+      by simpa [List.append_assoc] using hq3, by simp, ?_⟩⟩
+    intro o ho s
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl <;> simp
 
 end Code
 

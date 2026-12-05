@@ -1,3 +1,6 @@
+import DhcpEngine.Effect.Client.Release
+import DhcpEngine.Effect.Client.StartInform
+import DhcpEngine.Effect.Client.BeginRenewal
 import DhcpEngine.Lemmas.Client.Cmd.Apply
 import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.NewTransaction
@@ -85,14 +88,13 @@ theorem start_inform_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.start_inform asRef cl inst EInst c entropy addr = ok c₁) :
     Nonempty (StartInformResult asRef cl inst EInst entropy c c₁ addr xs) := by
-  unfold Client.start_inform at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨x, ei, rfl, ⟨hei, hx⟩⟩ := new_transaction_of_ok asRef cl inst EInst entropy _ c₂
+  cases (DhcpEffect.start_inform_effect asRef cl inst EInst c entropy addr c₁).mp h with
+  | run hc₂ hc₃ h =>
+  obtain ⟨x, ei, rfl, ⟨hei, hx⟩⟩ := new_transaction_of_ok asRef cl inst EInst entropy _ _
     (by exact he) hc₂
-  obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨send, q, hm, ⟨rfl, hq'⟩⟩ :=
-    emit_of_ok asRef cl inst _ c₃ (.Inform addr) xs (by exact hq) hroom hc₃
-  obtain ⟨t, ei2, j, ⟨rfl, hei2, hj, ht⟩⟩ := schedule_retry_of_ok asRef cl inst EInst entropy _ c₁ h
+    emit_of_ok asRef cl inst _ _ (.Inform addr) xs (by exact hq) hroom hc₃
+  obtain ⟨t, ei2, j, ⟨rfl, hei2, hj, ht⟩⟩ := schedule_retry_of_ok asRef cl inst EInst entropy _ _ h
   have hxw : EInst.word entropy c.entropy_index = ok x := by
     rcases hx with hx | ⟨-, prev, hl, -⟩
     · exact hx
@@ -154,8 +156,10 @@ theorem renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : 
     (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
     Nonempty (RenewResult asRef cl inst EInst entropy c c₁ l xs) := by
-  unfold Client.begin_renewal at h
-  simp only [hl, hp, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+  have hs : DhcpEffect.renewStart c false = c.now := by simp [DhcpEffect.renewStart, hp]
+  have hk : DhcpEffect.renewKind c false = .Renew l.configuration.address l.server := by
+    simp [DhcpEffect.renewKind, hl]
+  rw [DhcpEffect.begin_renewal_eq, hs, hk] at h
   obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨x, ei, rfl, ⟨hei, hx⟩⟩ := new_transaction_of_ok asRef cl inst EInst entropy _ c₂
     (by exact he) hc₂
@@ -164,7 +168,8 @@ theorem renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : 
   obtain ⟨nt, rfl⟩ := schedule_renewal_of_ok asRef cl inst _ c₁ _ h
   exact ⟨{
     xid := x, ei := ei, send := send, outputs := q, next_at := nt
-    message := hm, queue_holds := hq', client_eq := rfl, ei_val := hei, xid_rule := hx
+    message := by rw [← hl]; exact hm, queue_holds := hq', client_eq := by rw [← hl]; rfl
+    ei_val := hei, xid_rule := hx
   }⟩
 
 /-- Result of `Client.release`: picked xid, emitted message, updated queue,
@@ -200,19 +205,21 @@ theorem release_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
     (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.release asRef cl inst EInst c entropy = ok c₁) :
     Nonempty (ReleaseResult asRef cl inst EInst entropy c c₁ l xs) := by
-  unfold Client.release at h
-  simp only [core.option.Option.take, hl, uncurry_apply_pair] at h
-  obtain ⟨⟨x, c₂⟩, hs, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨ei, rfl, hei, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy _ c₂ x
+  cases (DhcpEffect.release_effect asRef cl inst EInst c entropy c₁).mp h with
+  | none hl' => rw [hl] at hl'; cases hl'
+  | @some l' x n c₂ c₃ c₄ hl' hs he' hn' h =>
+  rw [hl] at hl'; cases hl'
+  obtain ⟨ei, rfl, hei, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy _ _ x
     (by exact he) hs
-  simp only [uncurry_apply_pair] at h
   obtain ⟨send, q1, hm, ⟨hemit, hq1⟩⟩ := DhcpEngineClient.emit_selected_spec asRef cl inst
     { c with lease := none, last_xid := some x, entropy_index := ei }
     (.Release l.configuration.address l.server) x xs hq (by omega)
-  rw [hemit, bind_ok] at h
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec q1 _ hq1
-  rw [hn, bind_ok] at h
-  obtain ⟨q2, rfl, hq2⟩ := notice_of_ok asRef cl inst _ c₁ _ _ hq1 (by simp; omega) h
+  rw [hemit] at he'
+  cases DhcpEffect.ok_inj he'
+  obtain ⟨n', hn, hnv⟩ := QueueProofs.len_spec q1 _ hq1
+  rw [hn] at hn'
+  cases DhcpEffect.ok_inj hn'
+  obtain ⟨q2, rfl, hq2⟩ := notice_of_ok asRef cl inst _ _ _ _ hq1 (by simp; omega) h
   exact ⟨{
     xid := x, ei := ei, send := send, outputs := q2, release_ahead := n
     message := hm, queue_holds := by simpa [List.append_assoc] using hq2

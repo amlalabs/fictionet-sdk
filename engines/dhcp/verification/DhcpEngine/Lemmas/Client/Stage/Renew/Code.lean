@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.BeginRenewal
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.NewTransaction
@@ -108,37 +109,29 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (
     (hl : c.lease = some l) (hp : c.phase = .Bound) (he : c.entropy_index.val < 2 ^ 63)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
     Nonempty (BeginRenewInv asRef cl inst EInst entropy c c₁ l xs) := by
-  unfold Client.begin_renewal at h
-  obtain ⟨⟨o, address, server, ⟨t2, expires⟩⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-  rw [hl] at h1
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h1
-  obtain ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩⟩ := h1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨ks, h2, h⟩ := bind_eq_ok _ _ _ h
-  rw [hp] at h2
-  obtain rfl := (ok_inj h2).symm
-  obtain ⟨i, h3, h⟩ := bind_eq_ok _ _ _ h
-  obtain rfl : c.now = i := ok_inj h3
-  obtain ⟨p, h4, h⟩ := bind_eq_ok _ _ _ h
-  obtain rfl : Phase.Renewing = p := ok_inj h4
+  have hs : DhcpEffect.renewStart c false = c.now := by simp [DhcpEffect.renewStart, hp]
+  have hk : DhcpEffect.renewKind c false = .Renew l.configuration.address l.server := by
+    simp [DhcpEffect.renewKind, hl]
+  have ht : DhcpEffect.renewTarget c false = l.t2 := by simp [DhcpEffect.renewTarget, hl]
+  rw [DhcpEffect.begin_renewal_eq, hs, hk, ht] at h
   obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
   obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
-    { c with phase := .Renewing, started_at := c.now, lease := some l } c1 he h5
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
+    { c with phase := .Renewing, started_at := c.now } c1 he h5
   obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
-      phase := .Renewing, started_at := c.now, lease := some l, xid := x,
+      phase := .Renewing, started_at := c.now, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Renew l.configuration.address l.server) xs hq hroom nofun h6
   obtain ⟨n, rfl⟩ := schedule_renewal_inv asRef cl inst
     { c with
-      phase := .Renewing, started_at := c.now, lease := some l, xid := x,
+      phase := .Renewing, started_at := c.now, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-      outputs := q' } c₁ l.t2 h7
+      outputs := q' } _ l.t2 h7
   exact ⟨{
     xid := x, ei' := ei', send := send, outputs := q', next_at := n
-    client_eq := rfl, ei'_val := hei, xid_pick := hx, message := hm, queue_holds := hq'
+    client_eq := by rw [← hl], ei'_val := hei, xid_pick := hx
+    message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 
 /-- Result of `Client.begin_renewal` at T2 in `Renewing` read back from its answer. -/
@@ -168,37 +161,29 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
     (hl : c.lease = some l) (hp : c.phase = .Renewing) (he : c.entropy_index.val < 2 ^ 63)
     (h : Client.begin_renewal asRef cl inst EInst c entropy true = ok c₁) :
     Nonempty (BeginRebindInv asRef cl inst EInst entropy c c₁ l xs) := by
-  unfold Client.begin_renewal at h
-  obtain ⟨⟨o, address, server, ⟨t2, expires⟩⟩, h1, h⟩ := bind_eq_ok _ _ _ h
-  rw [hl] at h1
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h1
-  obtain ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩⟩ := h1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨ks, h2, h⟩ := bind_eq_ok _ _ _ h
-  rw [hp] at h2
-  obtain rfl := (ok_inj h2).symm
-  obtain ⟨i, h3, h⟩ := bind_eq_ok _ _ _ h
-  obtain rfl : c.started_at = i := ok_inj h3
-  obtain ⟨p, h4, h⟩ := bind_eq_ok _ _ _ h
-  obtain rfl : Phase.Rebinding = p := ok_inj h4
+  have hs : DhcpEffect.renewStart c true = c.started_at := by simp [DhcpEffect.renewStart, hp]
+  have hk : DhcpEffect.renewKind c true = .Rebind l.configuration.address := by
+    simp [DhcpEffect.renewKind, hl]
+  have ht : DhcpEffect.renewTarget c true = l.expires := by simp [DhcpEffect.renewTarget, hl]
+  rw [DhcpEffect.begin_renewal_eq, hs, hk, ht] at h
   obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
   obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
-    { c with phase := .Rebinding, lease := some l } c1 he h5
-  simp only [↓reduceIte] at h
+    { c with phase := .Rebinding } c1 he h5
   obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
-      phase := .Rebinding, lease := some l, xid := x,
+      phase := .Rebinding, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Rebind l.configuration.address) xs hq hroom nofun h6
   obtain ⟨n, rfl⟩ := schedule_renewal_inv asRef cl inst
     { c with
-      phase := .Rebinding, lease := some l, xid := x,
+      phase := .Rebinding, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-      outputs := q' } c₁ l.expires h7
+      outputs := q' } _ l.expires h7
   exact ⟨{
     xid := x, ei' := ei', send := send, outputs := q', next_at := n
-    client_eq := rfl, ei'_val := hei, xid_pick := hx, message := hm, queue_holds := hq'
+    client_eq := by rw [← hl], ei'_val := hei, xid_pick := hx
+    message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 
 end Code
