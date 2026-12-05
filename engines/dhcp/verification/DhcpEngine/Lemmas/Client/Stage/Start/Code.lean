@@ -1,6 +1,6 @@
 import DhcpEngine.Effect.Client.Start
 import DhcpEngine.Effect.Client.RebootAddress
-import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Timer
 

@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Client::configure`, the one place proofs read it
 
+Form: Run + iff (`ConfigureRun`, `configure_effect`).
+
 `configure` builds the configuration a message gives for `address`: whether
 the vendor is recognized (`Client.vendor_recognized`), the codes it covers
 among the client's default parameters and the host's catalog codes

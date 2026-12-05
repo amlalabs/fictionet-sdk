@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::retry_request_at`, the one place proofs read it
 
+Form: one equation lemma (`retry_request_at_eq`), since the call always answers.
+
 In the phases that wait on a server (`retryRenews`) a retransmission's
 request time is `Client.renewal_origin`'s; in the others it is kept.
 `retry_request_at_eq` is the only proof that unfolds

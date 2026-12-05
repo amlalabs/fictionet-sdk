@@ -1,5 +1,7 @@
 import DhcpEngine.Lemmas.Server.Picks
 import DhcpEngine.Effect.Server.Select.DefaultPick
+import DhcpEngine.Effect.Client.CodesHas
+import DhcpEngine.Effect.Client.HostRequirementBytes
 
 /-! # Host Requirements defaults and the client's subnet
 
@@ -69,55 +71,6 @@ theorem subnetMask_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     | none => (0xFFFFFFFF : UInt32)) = _
   rw [hf]
 
-/-! ## `Codes::has` -/
-
-theorem codes_has_spec (cs : Codes) (code : U8) :
-    Codes.has cs code = ok (codesHas cs (oct code)) := by
-  unfold Codes.has codesHas
-  obtain ⟨i, hi, hiv⟩ := UScalar.div_spec code (y := 64#u8) (by simp)
-  rw [hi, bind_ok]
-  simp only [lift, bind_ok]
-  have hcv : (UScalar.cast .Usize i).val = code.val / 64 := by
-    have h4 := DhcpEngineValues.usize_big32
-    have hb : code.val < 256 := by have := code.hBounds; simpa using this
-    rw [UScalar.cast_val_eq, hiv]
-    have h64 : (64#u8 : U8).val = 64 := rfl
-    rw [h64]
-    apply Nat.mod_eq_of_lt
-    simp only [UScalarTy.numBits]
-    omega
-  have hlt : (UScalar.cast .Usize i).val < 4 := by
-    rw [hcv]; have := code.hBounds; simp at this; omega
-  have hcs : cs.val.length = 4 := by simp
-  rw [DhcpEncode.array_idx cs _ (by simpa using hlt), bind_ok]
-  obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (UScalar.rem_spec code (y := 64#u8) (by simp))
-  rw [hr, bind_ok]
-  have hr4 : (UScalar.cast .U32 r).val = code.val % 64 := by
-    rw [UScalar.cast_val_eq, hrv]
-    simp; omega
-  obtain ⟨sh, hsh, hshv⟩ := Library.ok_of_spec
-    (UScalar.ShiftRight_spec (cs.val[(UScalar.cast .Usize i).val]'(by omega)) (UScalar.cast .U32 r)
-      (by rw [hr4]; simp; omega))
-  rw [hsh, bind_ok, Result.ok.injEq]
-  have hoct : (oct code).toNat = code.val := rfl
-  rw [hoct]
-  have hget : cs.val.getD (code.val / 64) 0#u64 = cs.val[(UScalar.cast .Usize i).val]'(by omega) := by
-    rw [List.getD_eq_getElem _ _ (by omega)]
-    simp [hcv]
-  rw [hget]
-  have h1v : (1#u64 : U64).val = 1 := rfl
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
-  constructor
-  · intro h
-    have h1 := congrArg UScalar.val h
-    rw [UScalar.val_and, h1v, Nat.and_one_is_mod] at h1
-    rw [← hr4, ← hshv.1]
-    exact h1
-  · intro h
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.val_and, h1v, Nat.and_one_is_mod, hshv.1, hr4]
-    exact h
-
 /-! ## RFC 1122 defaults -/
 
 theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interval_seconds.val)
@@ -140,7 +93,8 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
     obtain ⟨r8, h8, h8v⟩ := shr_spec h.keepalive_interval_seconds 8#i32 8 rfl (by scalar_tac)
       (by scalar_tac)
     have ha := DhcpEngineValues.u32_lt h.keepalive_interval_seconds
-    simp only [host_requirement_bytes, h24, h16, h8, bind_ok, lift]
+    rw [DhcpEffect.host_requirement_bytes_keepalive h _ rfl]
+    simp only [h24, h16, h8, bind_ok, lift]
     refine ⟨_, _, rfl, ⟨by simp, ?_⟩⟩
     simp only [show (4#usize : Usize).val = 4 from rfl, Nat.reduceEqDiff, ↓reduceIte,
       DhcpHostDefaults.hostRequirement, show (38#u8 : U8).val = 38 from rfl, Option.map_some,
@@ -157,6 +111,9 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
         (if len.val = 0 then none else some (octs (a.val.take len.val))) =
           (DhcpHostDefaults.hostRequirement (ctxOf h) code.val).map (·.bytes) := by
     intro n hn hcv
+    have hfl : DhcpEffect.hostFlag code := by
+      unfold DhcpEffect.hostFlag; rw [hcv]; rcases hn with rfl | rfl | rfl | rfl | rfl <;> simp
+    rw [DhcpEffect.host_requirement_bytes_flag h code hfl]
     rcases hn with rfl | rfl | rfl | rfl | rfl
     · have hc : code = 19#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
       subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
@@ -173,15 +130,8 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
   have hnone : DhcpHostDefaults.hostRequirement (ctxOf h) code.val = none := by
     unfold DhcpHostDefaults.hostRequirement
     split <;> simp_all
-  refine ⟨0#usize, Array.repeat 4#usize 0#u8, ?_, ⟨by simp, by simp [hnone]⟩⟩
-  unfold host_requirement_bytes
-  split
-  all_goals first
-    | rfl
-    | (exfalso
-       first
-        | exact hf (by decide)
-        | exact h38 (by decide))
+  exact ⟨0#usize, Array.repeat 4#usize 0#u8,
+    DhcpEffect.host_requirement_bytes_none h code hf h38, ⟨by simp, by simp [hnone]⟩⟩
 
 theorem ip_or_not (a b : U32) : ip (a ||| ~~~b) = ip a ||| ~~~ ip b := by
   apply UInt32.eq_of_toBitVec_eq

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::decline`, the one place proofs read it
 
+Form: Run + iff (`DeclineRun`, `decline_effect`).
+
 `decline` refuses the candidate lease (RFC 2131 §4.4.1, a failed address
 check): an 'xid' picked (`Client.select_xid`), the DHCPDECLINE of the
 candidate's address to its server queued with it

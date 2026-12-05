@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Offer::clone`, the one place proofs read it
 
+Form: Run + iff (`OfferCloneRun`, `offer_clone_effect`).
+
 A clone of an offer clones its message (`Received::clone`) and keeps its
 server and whether it is acceptable. `offer_clone_effect` states a run as
 `OfferCloneRun`. It is the only proof that unfolds

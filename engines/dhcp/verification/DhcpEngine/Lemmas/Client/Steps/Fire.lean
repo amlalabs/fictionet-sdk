@@ -1,5 +1,5 @@
 import DhcpEngine.Effect.Client.Emit
-import DhcpEngine.Effect.Client.FireSpecs
+import DhcpEngine.Lemmas.Client.Steps.Results
 import DhcpEngine.Effect.Client.FireTimer
 import DhcpEngine.Effect.Client.PumpLoop
 import DhcpEngine.Effect.Client.Tick

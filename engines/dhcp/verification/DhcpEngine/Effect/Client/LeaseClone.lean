@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Lease::clone`, the one place proofs read it
 
+Form: iff (`lease_clone_effect`).
+
 A lease's copy is itself with its configuration copied
 (`Configuration::clone`). `lease_clone_effect` is the only proof that
 unfolds `Lease.Insts.CoreCloneClone.clone`. -/

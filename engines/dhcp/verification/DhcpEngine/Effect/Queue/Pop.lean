@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Queue::pop` on an empty queue
 
+Form: one equation lemma (`pop_empty_eq`), since the call always answers.
+
 Core's `QueueProofs.pop_spec` gives what `pop` takes out and what the queue
 then holds; DHCP proofs read `pop` through it. The one fact it does not
 state, which `Client::drain`'s empty case needs, is that a pop of an empty

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `cover`, the one place proofs read it
 
+Form: Run + iff (`CoverRun`, `cover_effect`).
+
 `cover` adds `code` to the covered codes (`Codes.add`) when the index holds
 it (`dhcp.Index.has`), it is not the vendor option 43 or the client has a
 vendor class, and the message carries it as a valid configuration

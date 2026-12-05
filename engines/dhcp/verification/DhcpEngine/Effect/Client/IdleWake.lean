@@ -4,6 +4,8 @@ import Wakes
 
 /-! # `Client::idle_wake`, the one place proofs read it
 
+Form: one equation lemma (`idle_wake_eq`), since the call always answers.
+
 `idle_wake` answers `idleWakeOf`: the exchange moments the client waits
 for, by phase. -/
 

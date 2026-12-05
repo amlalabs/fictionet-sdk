@@ -2,6 +2,8 @@ import FictionetProtoDhcp.Groups.dhcp_Overload
 
 /-! # `dhcp::Overload::file` and `sname`, the one place proofs read them
 
+Form: one equation lemma (`overload_file_eq`, `overload_sname_eq`), since the call always answers.
+
 Whether an 'option overload' value (RFC 2132 §9.3) puts options in the
 'file' field (`usesFile`) and in the 'sname' field (`usesSname`). The only
 proofs that unfold the two methods. -/

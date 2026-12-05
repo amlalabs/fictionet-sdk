@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `sound`, the one place proofs read it
 
+Form: Run + iff (`SoundRun`, `sound_effect`).
+
 `sound` is the first check `Client::new` makes of a configuration: a known
 server, when one is set, is a host address; the identity and the messages
 the client sends are sound (`identity_sound`, `sends_fit`); the maximum

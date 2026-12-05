@@ -6,6 +6,8 @@ import DhcpEngine.Effect.Client.CodesAdd
 
 /-! # `catalog_rows`, the one place proofs read it
 
+Form: not yet the method's form: `catalog_rows_loop_ok` states only that the loop answers, with the length it reads.
+
 The codes of the catalog the client has a value for. With no default rows
 the loop answers from every start (`catalog_rows_loop_ok`), the only proof
 that unfolds `catalog_rows_loop`. -/

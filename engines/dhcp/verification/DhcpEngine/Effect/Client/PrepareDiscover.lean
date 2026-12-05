@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::prepare_discover`, the one place proofs read it
 
+Form: Run + iff (`PrepareDiscoverRun`, `prepare_discover_effect`).
+
 Before a retransmitted DHCPDISCOVER: with a new 'xid', the seconds since the
 start (`Client.elapsed`) and an empty offer table (`Client.clear_offers`);
 either way, broadcast. `prepare_discover_effect` is the only proof that

@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Client_push
 
 /-! # `Client::notice`, the one place proofs read it
 
+Form: one equation lemma (`notice_eq`), since the call always answers.
+
 `notice` pushes the notice on the output queue (`Client.push`). -/
 
 open Aeneas Aeneas.Std Result

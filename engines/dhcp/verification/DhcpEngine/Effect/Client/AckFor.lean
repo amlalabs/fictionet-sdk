@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::ack_for`, the one place proofs read it
 
+Form: one equation lemma (`ack_for_eq`), since the call always answers.
+
 Whether a DHCPACK's 'yiaddr' is the address the outstanding request asked
 for (`ackForOf`): the chosen offer's in REQUESTING, the lease's in RENEWING
 and REBINDING, the remembered lease's in REBOOTING; no other phase waits for

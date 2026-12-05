@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Client::new`, the one place proofs read it
 
+Form: Run + iff (`NewRun`, `new_effect`).
+
 `Client::new` refuses (answers `none`) a client with no offer slots, a
 configuration `sound` rejects, defaults `fallback_sound` rejects, spans
 `spans_inside` rejects, values `values_sound` rejects, or a scratch arena

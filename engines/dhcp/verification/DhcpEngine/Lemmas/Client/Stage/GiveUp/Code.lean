@@ -88,18 +88,20 @@ theorem give_up_inform_ok (d c' : Client B M V D W S OFFERS OUT)
     (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q n, QueueProofs.Holds q (xs ++ [.Notice n]) ∧
       c' = { d with next_at := none, phase := .Informed, outputs := q } := by
-  obtain ⟨a, cfg, -, -, h⟩ := (DhcpEffect.give_up_inform_effect asRef cl inst d c').mp h
-  obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ c' _ h xs hq hroom
-  exact ⟨q, _, hq', rfl⟩
+  cases (DhcpEffect.give_up_inform_effect asRef cl inst d c').mp h with
+  | run _ _ notice =>
+    obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ c' _ notice xs hq hroom
+    exact ⟨q, _, hq', rfl⟩
 
 /-- `Client.may_fall_back` answering true: a remembered lease whose expiry
 has not come. -/
 theorem may_fall_back_true (d : Client B M V D W S OFFERS OUT)
     (h : Client.may_fall_back asRef cl inst d = ok true) :
     ∃ l, d.remembered = some l ∧ Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) = true := by
-  obtain ⟨l, hr, he, -, -⟩ := DhcpEffect.may_fall_back_true asRef cl inst d h
+  obtain ⟨l, hl⟩ := DhcpEffect.may_fall_back_true asRef cl inst d h
+  have he := hl.unexpired
   rw [DhcpEngineClient.reached_iff_ltT] at he
-  refine ⟨l, hr, ?_⟩
+  refine ⟨l, hl.remembered, ?_⟩
   revert he
   cases Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) <;> simp
 

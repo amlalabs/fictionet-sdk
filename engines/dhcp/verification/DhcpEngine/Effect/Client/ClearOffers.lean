@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::clear_offers`, the one place proofs read it
 
+Form: one exact statement of the answer (`clear_offers_spec`), since the call always answers.
+
 `clear_offers` empties every slot of the offer table (`clear_offers_loop`)
 and sets the offer count to zero; every other field stays.
 `clear_offers_spec` is the only proof that unfolds `Client.clear_offers` or

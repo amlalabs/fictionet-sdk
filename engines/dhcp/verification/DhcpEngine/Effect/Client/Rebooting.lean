@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Client_rebooting
 
 /-! # `Client::rebooting`, the one place proofs read it
 
+Form: one equation lemma (`rebooting_eq`), since the call always answers.
+
 `rebooting` answers whether the client is in REBOOTING (`isRebooting`). -/
 
 open Aeneas Aeneas.Std Result

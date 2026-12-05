@@ -5,6 +5,8 @@ import DhcpEngine.Effect.Client.BroadcastTried
 
 /-! # `Client::retry_or_give_up`, the one place proofs read it
 
+Form: one equation lemma (`retry_or_give_up_eq`), since the call always answers.
+
 `retry_or_give_up` gives up once the attempts are spent and the exchange has
 broadcast, else retries (`retry_or_give_up_eq`). -/
 

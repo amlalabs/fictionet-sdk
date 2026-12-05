@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::tick`, the one place proofs read it
 
+Form: Run + iff (`TickRun`, `tick_effect`).
+
 `tick` moves the clock by `ms` and runs the pump, for a client within its
 limits (`Client.within`) whose clock stays below `LIMIT`; otherwise it
 answers `false` and changes nothing. `tick_effect` states a run as

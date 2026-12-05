@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Client.Draw
 
 /-! # `Client::restart`, the one place proofs read it
 
+Form: Run + iff (`RestartRun`, `restart_effect`).
+
 `restart` sends the client back to INIT: it draws a jitter below 9 s,
 schedules the next start `delay` plus one second plus the jitter from now,
 takes one entropy word, drops the lease, the candidate, the chosen offer and

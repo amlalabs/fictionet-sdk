@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `parameter_in`, the one place proofs read it
 
+Form: Run + iff (`ParameterInRun`, `parameter_in_effect`).
+
 `parameter_in` answers whether the message carries a valid configuration
 parameter `code`: a configuration code (`values.configuration_code`) the
 index holds (`dhcp.Index.has`), located in the payload (`dhcp.locate`,

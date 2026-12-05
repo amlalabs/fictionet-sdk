@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::step`, the one place proofs read it
 
+Form: Run + iff (`StepRun`, `step_effect`).
+
 `step` runs one action: a tick (`Client.tick`), a received message
 (`Client.receive_step`), a probe result (`Client.probe`), a command
 (`Client.command`) or a drain (`Client.drain_step`), and turns the answer

@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M V D W S : Type _} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S)
 

@@ -3,6 +3,8 @@ import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
 
 /-! # `dhcp::MAX_MESSAGE` and `dhcp::MIN_MESSAGE`, the one place proofs read them
 
+Form: one equation lemma per constant (`max_message_val`, `min_message_val`).
+
 The longest message the codec handles (a 65507-octet UDP payload) and the
 fixed part every message has (240 octets: the BOOTP header and the magic
 cookie). The only proofs that unfold the two constants. -/

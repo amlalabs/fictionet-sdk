@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::command`, the one place proofs read it
 
+Form: Run + iff (`CommandRun`, `command_effect`).
+
 `command` applies a command (`Client.apply`) for a client within its
 limits (`Client.within`) with room to queue (`Client.output_room`), then
 runs the pump when the command was taken. Otherwise it answers refused or

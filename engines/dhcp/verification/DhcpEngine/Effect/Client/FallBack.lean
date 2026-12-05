@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::fall_back`, the one place proofs read it
 
+Form: Run + iff (`FallBackRun`, `fall_back_effect`).
+
 A rebooting client that gave up falls back to a copy of the lease it
 remembers (`Client.remembered_copy`): BOUND with it, nothing to
 retransmit, its configuration noticed. `fall_back_effect` states a run as

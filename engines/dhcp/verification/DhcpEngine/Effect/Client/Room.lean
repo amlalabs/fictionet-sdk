@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::room`, the one place proofs read it
 
+Form: Run + iff (`RoomRun`, `room_effect`).
+
 `room` asks for room to queue outputs (`Client.output_room`) and, in
 SELECTING, for a free offer row (`offerRoom`). `room_effect` states a run as
 `RoomRun`. It is the only proof that unfolds `Client.room`. -/

@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Client.IdleWake
 
 /-! # `Client::wake`, the one place proofs read it
 
+Form: one equation lemma (`wake_eq`), since the call always answers.
+
 `wake` answers `wakeOf`: the earliest moment the client waits for
 (`wake_eq`). -/
 

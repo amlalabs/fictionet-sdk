@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Received::clone`, the one place proofs read it
 
+Form: Run + iff (`ReceivedCloneRun`, `received_clone_effect`).
+
 A clone of a message clones its payload (`Clone::clone`) and its reading
 (`dhcp::Message::clone`). `received_clone_effect` states a run as
 `ReceivedCloneRun`. It is the only proof that unfolds

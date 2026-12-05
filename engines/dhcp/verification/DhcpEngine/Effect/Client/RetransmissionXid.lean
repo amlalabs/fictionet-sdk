@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::retransmission_xid`, the one place proofs read it
 
+Form: Run + iff (`RetransmissionXidRun`, `retransmission_xid_effect`).
+
 The 'xid' of a retransmission, by the configured policy: the outstanding
 one, the entropy word at the index, or the next sequential one.
 `retransmission_xid_effect` is the only proof that unfolds

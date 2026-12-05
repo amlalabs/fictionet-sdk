@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::broadcast_tried`, the one place proofs read it
 
+Form: one equation lemma (`broadcast_tried_eq`), since the call always answers.
+
 `broadcast_tried` answers `triedOf`: whether this exchange has broadcast. -/
 
 open Aeneas Aeneas.Std Result

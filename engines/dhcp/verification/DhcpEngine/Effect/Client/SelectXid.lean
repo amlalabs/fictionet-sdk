@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Client.TransactionSequence
 
 /-! # `Client::select_xid`, the one place proofs read it
 
+Form: Run + iff (`SelectXidRun`, `select_xid_effect`).
+
 `select_xid` picks the next 'xid': the one after the last it picked when
 `transaction_sequence` names one, else the entropy source's word at the
 client's index. It records the pick and moves the index one word on.
@@ -17,7 +19,7 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
 

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # The offer table's initializer in `Client::new`, the one place proofs read it
 
+Form: one equation lemma (`new_closure_call_mut`), since the call always answers.
+
 Every row starts empty (`new_closure_call_mut`), the only proof that
 unfolds the closure's `call_mut`. -/
 

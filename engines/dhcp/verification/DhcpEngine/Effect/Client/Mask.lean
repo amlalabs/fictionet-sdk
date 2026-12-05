@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::mask`, the one place proofs read it
 
+Form: Run + iff (`MaskRun`, `mask_effect`).
+
 `mask` reads the subnet mask (option 1) as a word (`Client.word`) when the
 message carries it as a valid parameter (`Client.parameter`), and the
 client's fallback mask otherwise. `mask_effect` states a run as `MaskRun`.

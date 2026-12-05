@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Received::new`, the one place proofs read it
 
+Form: Run + iff (`ReceivedNewRun`, `received_new_effect`).
+
 `Received::new` decodes the payload (`dhcp.decode`) and keeps the message
 when it travels the right way (`dhcp.Message.direction_ok`); anything else
 gives nothing. `received_new_effect` states a run as `ReceivedNewRun`. It is

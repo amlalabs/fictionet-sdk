@@ -4,6 +4,8 @@ import Wakes
 
 /-! # `Client::lease_wake`, the one place proofs read it
 
+Form: one equation lemma (`lease_wake_eq`), since the call always answers.
+
 `lease_wake` answers `leaseWakeOf`: the lease moments the client waits for,
 by phase. -/
 

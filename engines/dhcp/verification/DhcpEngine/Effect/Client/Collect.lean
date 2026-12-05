@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Client::collect`, the one place proofs read it
 
+Form: Run + iff (`CollectRun`, `collect_effect`).
+
 `collect` writes the offer (the message, its server and whether it is
 acceptable) to row `offer_count` when a row is free and counts it
 (`CollectRow`), and opens the collection window, `collect_milliseconds`

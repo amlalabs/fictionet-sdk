@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::renewable`, the one place proofs read it
 
+Form: iff (`renewable_effect`).
+
 A client may renew early only when BOUND with a lease. `renewable_effect`
 is the only proof that unfolds `Client.renewable`. -/
 

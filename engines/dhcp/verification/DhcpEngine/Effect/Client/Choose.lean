@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::choose`, the one place proofs read it
 
+Form: Run + iff (`ChooseRun`, `choose_effect`).
+
 `choose` selects the offer in row `row` (RFC 2131 §4.4.1, SELECTING): a copy
 of it (`OfferCopy`), REQUESTING with its 'xid', one try, the request timed
 from now, the collection window closed; then the DHCPREQUEST selecting it

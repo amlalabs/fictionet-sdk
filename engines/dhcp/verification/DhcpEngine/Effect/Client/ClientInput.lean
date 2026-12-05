@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::input`, the one place proofs read it
 
+Form: Run + iff (`SelectingRun`, `InputRun`, `input_effect`).
+
 `input` takes a server's message. One of another transaction changes
 nothing. Otherwise the client indexes its options and checks that it names
 this client (`Client.identified`); a message that does, the phase takes

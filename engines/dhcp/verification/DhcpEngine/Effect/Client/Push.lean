@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::push`, the one place proofs read it
 
+Form: iff (`push_effect`).
+
 `push` pushes an output on the client's queue and writes the queue back;
 nothing else changes. -/
 

@@ -3,6 +3,9 @@ import DhcpEngine.Effect.Client.ClearOffers
 import DhcpEngine.Effect.Client.Restart
 import DhcpEngine.Effect.Client.ScheduleRetry
 import DhcpEngine.Effect.Client.TransactionSequence
+import DhcpEngine.Effect.Client.NewTransaction
+import DhcpEngine.Effect.Client.ScheduleRenewal
+import DhcpEngine.Effect.Client.RetransmissionDraws
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -263,13 +266,13 @@ theorem client_random_must_spec
   have hxid : ∀ w : UInt32, ∃ s',
       Client.new_transaction asRef cl inst ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
     intro w
-    unfold Client.new_transaction Client.select_xid Client.transaction_sequence
-    rw [hpol]
-    simp only [bind_ok]
-    obtain ⟨i1, hi1, -⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
+    have hseq : Client.transaction_sequence asRef cl inst self = ok none := by
+      rw [transaction_sequence_spec, hpol]
+    obtain ⟨i1, hi1, hi1v⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
     have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := hword _ _
-    simp only [hword, bind_ok, uncurry, hi1]
-    refine ⟨_, rfl, ?_⟩
+    refine ⟨_, (DhcpEffect.new_transaction_effect asRef cl inst ent self w _).mpr
+      (.run ((DhcpEffect.select_xid_effect asRef cl inst ent self w _ _).mpr
+        (.word hseq hword (by rw [hi1v]; rfl)))), ?_⟩
     apply UInt32.eq_of_toBitVec_eq
     change BitVec.ofNat 32 w.toBitVec.toNat = w.toBitVec
     simp
@@ -341,50 +344,39 @@ theorem schedule_renewal_wait
       self' = { self with next_at := some t } ∧
       self'.next_at = some t ∧
       Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := by
-  unfold Client.schedule_renewal
   have h2 : (2#u64).val = 2 := rfl
   have h60000 : (60000#u64).val = 60000 := rfl
-  obtain ⟨half, hhalf_eq, hhalf_val⟩ :
-      ∃ half : U64,
-        (if tg >= self.now then do
-           let i ← tg - self.now
-           i / 2#u64
-         else ok 0#u64) = ok half ∧
-        half.val = (tg.val - self.now.val) / 2 := by
-    by_cases hge : tg ≥ self.now
-    · have hge_nat : self.now.val ≤ tg.val := by simpa [ge_iff_le, UScalar.le_equiv] using hge
-      obtain ⟨d, hd_eq, hd_val⟩ := u64_sub_ok tg self.now hge_nat
-      obtain ⟨q, hq_eq, hq_val⟩ := u64_div_ok d 2#u64 (by decide)
-      refine ⟨q, ?_, ?_⟩
-      · simp [hge, hd_eq, hq_eq]
-      · rw [hq_val, hd_val, h2]
-    · have hlt_nat : tg.val < self.now.val := by
-        simp only [ge_iff_le, UScalar.le_equiv] at hge
+  have hrun : ∀ t : U64, t.val = self.now.val + max ((tg.val - self.now.val) / 2) 60000 →
+      DhcpEffect.ScheduleRenewalRun self (some tg) { self with next_at := some t } →
+      ∃ self' t,
+        Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
+          (some tg) = ok self' ∧
+        self' = { self with next_at := some t } ∧
+        self'.next_at = some t ∧
+        Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := fun t htv run =>
+    ⟨_, t, (DhcpEffect.schedule_renewal_effect _ _ _ _ _ _).mpr run, rfl, rfl,
+      by unfold Dhcp.RenewWaitShould; omega⟩
+  by_cases hge : tg ≥ self.now
+  · have hge_nat : self.now.val ≤ tg.val := by simpa [ge_iff_le, UScalar.le_equiv] using hge
+    obtain ⟨d, hd_eq, hd_val⟩ := u64_sub_ok tg self.now hge_nat
+    obtain ⟨q, hq_eq, hq_val⟩ := u64_div_ok d 2#u64 (by decide)
+    have hq : q.val = (tg.val - self.now.val) / 2 := by rw [hq_val, hd_val, h2]
+    by_cases h60 : q ≥ 60000#u64
+    · have h60_nat : 60000 ≤ q.val := by
+        have := (UScalar.le_equiv 60000#u64 q).1 h60
         omega
-      refine ⟨0#u64, by simp [hge], ?_⟩
-      have : tg.val - self.now.val = 0 := by omega
-      simp [this]
-  obtain ⟨wait, hwait_eq, hwait_val⟩ :
-      ∃ wait : U64,
-        (if half >= 60000#u64 then ok half else ok 60000#u64) = ok wait ∧
-        wait.val = max ((tg.val - self.now.val) / 2) 60000 := by
-    by_cases h60 : half ≥ 60000#u64
-    · have h60_nat : 60000 ≤ half.val := by
-        have := (UScalar.le_equiv 60000#u64 half).1 h60
+      obtain ⟨t, ht_eq, ht_val⟩ := u64_add_ok self.now q (by omega)
+      exact hrun t (by omega) (.half hge hd_eq hq_eq h60 ht_eq)
+    · have hlt60 : q.val < 60000 := by
+        have := (UScalar.le_equiv 60000#u64 q).not.1 h60
         omega
-      refine ⟨half, by simp [h60], ?_⟩
+      obtain ⟨t, ht_eq, ht_val⟩ := u64_add_ok self.now 60000#u64 (by omega)
+      exact hrun t (by omega) (.least hge hd_eq hq_eq h60 ht_eq)
+  · have hlt_nat : tg.val < self.now.val := by
+      simp only [ge_iff_le, UScalar.le_equiv] at hge
       omega
-    · have hlt60 : half.val < 60000 := by
-        have := (UScalar.le_equiv 60000#u64 half).not.1 h60
-        omega
-      refine ⟨60000#u64, by simp [h60], ?_⟩
-      omega
-  obtain ⟨t, ht_eq, ht_val⟩ := u64_add_ok self.now wait (by rw [hwait_val]; exact hbound)
-  refine ⟨{ self with next_at := some t }, t, ?_, ⟨rfl, rfl, ?_⟩⟩
-  · dsimp only
-    rw [hhalf_eq, bind_ok, hwait_eq, bind_ok, ht_eq, bind_ok]
-  · unfold Dhcp.RenewWaitShould
-    omega
+    obtain ⟨t, ht_eq, ht_val⟩ := u64_add_ok self.now 60000#u64 (by omega)
+    exact hrun t (by omega) (.passed hge ht_eq)
 
 /-! ## Clearing offers and restarting (`Client.clear_offers`, `Client.restart`) -/
 
@@ -601,10 +593,9 @@ theorem new_transaction_spec
         request_at := self.now }
     exact ⟨{
       client' := s'
-      result := by
-        unfold Client.new_transaction Client.select_xid
-        rw [transaction_sequence_spec, bind_ok]
-        simp [hp, hword, hi_eq, s']
+      result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
+        (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
+          (.word (by rw [transaction_sequence_spec, hp]) hword hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
@@ -622,10 +613,9 @@ theorem new_transaction_spec
         request_at := self.now }
     exact ⟨{
       client' := s'
-      result := by
-        unfold Client.new_transaction Client.select_xid
-        rw [transaction_sequence_spec, bind_ok]
-        simp [hp, hword, hi_eq, s']
+      result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
+        (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
+          (.word (by rw [transaction_sequence_spec, hp]) hword hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
@@ -645,10 +635,9 @@ theorem new_transaction_spec
           request_at := self.now }
       exact ⟨{
         client' := s'
-        result := by
-          unfold Client.new_transaction Client.select_xid
-          rw [transaction_sequence_spec, bind_ok]
-          simp [hp, hl, hword, hi_eq, s']
+        result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
+          (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
+            (.word (by rw [transaction_sequence_spec, hp, hl]) hword hi_nat)))
         last_xid := rfl
         tries := rfl
         request_at := rfl
@@ -667,10 +656,9 @@ theorem new_transaction_spec
           request_at := self.now }
       exact ⟨{
         client' := s'
-        result := by
-          unfold Client.new_transaction Client.select_xid
-          rw [transaction_sequence_spec, bind_ok]
-          simp [hp, hl, lift, hi_eq, s', next]
+        result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
+          (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
+            (.next (by rw [transaction_sequence_spec, hp, hl]) hi_nat)))
         last_xid := rfl
         tries := rfl
         request_at := rfl
@@ -678,50 +666,5 @@ theorem new_transaction_spec
         first_uses_entropy := fun h => by rw [hl] at h; cases h
         xid_rule := Or.inr ⟨u32Of prev, by simp [hl], u32Of_wrapping_add_one prev⟩
       }⟩
-
-/-- `Client.retransmission_xid` picks a fresh entropy word (`Random`), increments
-the current `xid` modulo 2^32 (`Sequential`), or reuses the current `xid`
-(`Reuse`), matching RFC 2131 §4.1 `Dhcp.XidMust id`. -/
-theorem retransmission_xid_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E) (w : U32)
-    (hword : EntropyInst.word entropy self.entropy_index = ok w) :
-    ∃ xid,
-      Client.retransmission_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-        self entropy = ok xid ∧
-      (match self.config.retransmission_identifiers with
-       | .Random => u32Of xid = id (u32Of w)
-       | .Sequential => u32Of xid = u32Of self.xid + 1
-       | .Reuse => u32Of xid = u32Of self.xid) ∧
-      (u32Of xid = id (u32Of w) ∨
-        u32Of xid = u32Of self.xid + 1 ∨
-        u32Of xid = u32Of self.xid) := by
-  unfold Client.retransmission_xid
-  cases self.config.retransmission_identifiers with
-  | Random =>
-    rw [hword]
-    exact ⟨w, rfl, rfl, Or.inl rfl⟩
-  | Sequential =>
-    exact ⟨core.num.U32.wrapping_add self.xid 1#u32, rfl,
-      u32Of_wrapping_add_one self.xid, Or.inr (Or.inl (u32Of_wrapping_add_one self.xid))⟩
-  | Reuse =>
-    exact ⟨self.xid, rfl, rfl, Or.inr (Or.inr rfl)⟩
-
-/-- `Client.retransmission_draws` returns `1` for `Random` and `0` otherwise. -/
-theorem retransmission_draws_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    Client.retransmission_draws coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-      ok (match self.config.retransmission_identifiers with
-          | .Random => 1#u64
-          | .Sequential | .Reuse => 0#u64) := by
-  unfold Client.retransmission_draws
-  cases self.config.retransmission_identifiers <;> rfl
-
 
 end DhcpEngineSend

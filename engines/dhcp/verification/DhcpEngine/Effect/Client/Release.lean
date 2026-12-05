@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::release`, the one place proofs read it
 
+Form: Run + iff (`ReleaseRun`, `release_effect`).
+
 `release` gives the lease back (RFC 2131 §4.4.6): the lease is taken off
 the client; with one, an 'xid' is picked (`Client.select_xid`), the
 DHCPRELEASE of its address to its server queued with it

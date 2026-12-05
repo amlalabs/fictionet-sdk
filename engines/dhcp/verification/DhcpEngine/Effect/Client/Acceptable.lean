@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::acceptable` and its loop, the one place proofs read them
 
+Form: Run + iff (`AcceptableLoopRun`, `AcceptableRun`, `acceptable_loop_effect`, `acceptable_effect`).
+
 An offer is acceptable when its server is (`Client.server_acceptable`), its
 lease is (`Client.lease_acceptable`), and it carries every parameter the
 client requires (`AcceptableLoopRun`: `Client.parameter` for each code of

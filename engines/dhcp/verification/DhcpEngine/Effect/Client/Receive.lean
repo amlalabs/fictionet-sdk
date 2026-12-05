@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::receive`, the one place proofs read it
 
+Form: Run + iff (`ReceiveRun`, `receive_effect`).
+
 `receive` takes a message for a client within its limits (`Client.within`)
 with room to queue its answers (`Client.room`): it reads it
 (`Client.input`) and runs the pump. Otherwise it hands the message back

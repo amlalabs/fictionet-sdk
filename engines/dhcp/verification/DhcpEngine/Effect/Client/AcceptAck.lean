@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Client::accept_ack`, the one place proofs read it
 
+Form: Run + iff (`AcceptAckRun`, `accept_ack_effect`).
+
 `accept_ack` takes a DHCPACK's lease (RFC 2131 §4.4.1). A lease already
 ended restarts the client (`Client.restart`), or expires the lease it held
 (`Client.expire`). A live one has its default timers fuzzed

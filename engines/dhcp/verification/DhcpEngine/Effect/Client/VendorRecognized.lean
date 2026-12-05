@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::vendor_recognized`, the one place proofs read it
 
+Form: Run + iff (`VendorRecognizedRun`, `vendor_recognized_effect`).
+
 `vendor_recognized` locates the vendor class identifier (option 60,
 `Client.locate`) and asks whether it is one of the vendors the client
 lists (`listed`): the located value, in the payload or the scratch arena,

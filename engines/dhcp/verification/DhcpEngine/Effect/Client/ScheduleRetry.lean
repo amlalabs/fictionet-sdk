@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Client.RetryCenter
 
 /-! # `Client::schedule_retry`, the one place proofs read it
 
+Form: Run + iff (`ScheduleRetryRun`, `schedule_retry_effect`).
+
 `schedule_retry` times the next retransmission (RFC 2131 §4.1): the backoff
 center for the try (`retry_center` of one less than the tries, `0` before
 any), less one second, plus a draw of at most 2 s at the client's entropy

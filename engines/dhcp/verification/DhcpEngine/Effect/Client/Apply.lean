@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::apply`, the one place proofs read it
 
+Form: Run + iff (`ApplyRun`, `apply_effect`).
+
 `apply` runs one command. `Boot` boots a stopped client; `NetworkChanged`
 drops the lease (with a notice that its address is no longer used) and
 boots with it; `Inform` starts an INFORM exchange from a stopped client for

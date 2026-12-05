@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::expire`, the one place proofs read it
 
+Form: iff (`expire_effect`), one outcome, stated as the notice and the restart it makes.
+
 `expire` records the expired address as the previous one, queues the
 notice that it stops (`Client.notice`), then restarts at once
 (`Client.restart` with no delay). -/

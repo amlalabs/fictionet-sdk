@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::fuzz`, the one place proofs read it
 
+Form: Run + iff (`FuzzRun`, `fuzz_effect`).
+
 `fuzz` moves the default T1 and T2 of a lease (the ones the server did not
 give) later by one amount (`FuzzAmount`): none when the radius, a quarter of
 the smaller gap around T2 (`fuzzRadius`), is zero; otherwise a `draw` below

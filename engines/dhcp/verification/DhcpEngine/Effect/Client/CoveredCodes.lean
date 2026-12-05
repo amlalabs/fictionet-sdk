@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `covered_codes` and its two loops, the one place proofs read them
 
+Form: Run + iff (`Loop0Run`, `Loop1Run`, `CoveredCodesRun`, `loop0_effect`, `loop1_effect`, `covered_codes_effect`).
+
 `covered_codes` covers (`cover`) first every parameter the client lists
 explicitly (`Loop0Run`), then every catalog code the host requires
 (`Codes.has`, `Loop1Run`), starting from no codes. `covered_codes_effect`

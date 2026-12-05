@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::receive_step`, the one place proofs read it
 
+Form: Run + iff (`ReceiveStepRun`, `receive_step_effect`).
+
 `receive_step` refuses a client outside its limits (`Client.within`) and
 changes nothing; otherwise it hands the message to `Client.receive` and
 observes it consumed, or blocked when `receive` handed it back.

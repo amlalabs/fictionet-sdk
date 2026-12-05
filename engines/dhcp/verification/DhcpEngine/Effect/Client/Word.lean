@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::word`, the one place proofs read it
 
+Form: Run + iff (`WordRun`, `word_effect`).
+
 `word` locates the option `code` (`Client.locate`) and reads it as a
 big-endian word (`values.be32`) when it is four octets long, in the
 message's payload or in the scratch arena where it was joined. Any other

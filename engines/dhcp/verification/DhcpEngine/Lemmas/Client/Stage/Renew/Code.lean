@@ -1,5 +1,5 @@
 import DhcpEngine.Effect.Client.BeginRenewal
-import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Renew.Timer

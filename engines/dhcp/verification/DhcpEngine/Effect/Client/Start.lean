@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::start`, the one place proofs read it
 
+Form: Run + iff (`StartRun`, `start_effect`).
+
 `start` begins an exchange from INIT or INIT-REBOOT (RFC 2131 §4.4.1,
 §4.4.2): counted from now, the offer table emptied
 (`Client.clear_offers`), a new transaction with no 'xid' kept

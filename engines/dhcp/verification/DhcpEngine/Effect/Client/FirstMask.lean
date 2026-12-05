@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Client.FallbackRow
 
 /-! # `first_mask`, the one place proofs read it
 
+Form: not yet the method's form: `first_mask_of_empty` reads only the call on empty rows.
+
 The subnet mask among the configured defaults, if one is there. With no
 defaults there is none (`first_mask_of_empty`), the only proof that unfolds
 `first_mask`. -/

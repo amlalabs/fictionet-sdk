@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::fail`, the one place proofs read it
 
+Form: iff (`fail_effect`).
+
 `fail` gives up the exchange: a notice that the client fails and restarts,
 then a restart with no extra delay. `fail_effect` is the only proof that
 unfolds `Client.fail`. -/

@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Duration
 
 /-! # `duration_of`, the one place proofs read it
 
+Form: one equation lemma (`duration_of_eq`), since the call always answers.
+
 A 32-bit lease-time word as a duration: all ones is infinity (RFC 2132
 §9.2), any other word that many seconds (`durationOf`). `duration_of_eq` is
 the only proof that unfolds `duration_of`. -/

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::duration_option`, the one place proofs read it
 
+Form: Run + iff (`DurationOptionRun`, `duration_option_effect`).
+
 `duration_option` reads the option `code` as a word (`Client.word`) and
 turns it into a duration (`duration_of`). `duration_option_effect` states a
 run as `DurationOptionRun`. It is the only proof that unfolds

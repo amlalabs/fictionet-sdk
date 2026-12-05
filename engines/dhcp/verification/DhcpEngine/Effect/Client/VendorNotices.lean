@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::vendor_notices`, the one place proofs read it
 
+Form: Run + iff (`VendorNoticesRun`, `vendor_notices_effect`).
+
 A client with no vendor class changes nothing. Otherwise it looks for
 option 43 (`Client.parameter`); when present, it checks the vendor is
 recognized (`Client.vendor_recognized`). An absent or unrecognized vendor

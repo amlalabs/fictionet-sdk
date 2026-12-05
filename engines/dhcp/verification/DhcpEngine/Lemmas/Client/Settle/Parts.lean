@@ -372,9 +372,10 @@ theorem retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
 theorem may_fall_back_post (c : Client B M V D W S OFFERS OUT)
     (h : Client.may_fall_back asRef cl inst c = ok true) :
     ∃ l, c.remembered = some l ∧ rch c.now l.expires = false := by
-  obtain ⟨l, hr, he, -, -⟩ := DhcpEffect.may_fall_back_true asRef cl inst c h
+  obtain ⟨l, hl⟩ := DhcpEffect.may_fall_back_true asRef cl inst c h
+  have he := hl.unexpired
   rw [reached_eq] at he
-  exact ⟨l, hr, DhcpEffect.ok_inj he⟩
+  exact ⟨l, hl.remembered, DhcpEffect.ok_inj he⟩
 
 /-- Timer-relevant fields after `Client.fall_back`. -/
 structure FallBackPost (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B) : Prop where
@@ -420,11 +421,12 @@ structure GiveUpInformPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem give_up_inform_post (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.give_up_inform asRef cl inst c = ok c₁) :
     GiveUpInformPost c c₁ := by
-  obtain ⟨a, d, -, -, h⟩ := (DhcpEffect.give_up_inform_effect asRef cl inst c c₁).mp h
-  obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₁ _ h
-  exact {
-    phase := rfl, lease := rfl, candidate := rfl, now := rfl, started_at := rfl, next_at := rfl
-  }
+  cases (DhcpEffect.give_up_inform_effect asRef cl inst c c₁).mp h with
+  | run _ _ notice =>
+    obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₁ _ notice
+    exact {
+      phase := rfl, lease := rfl, candidate := rfl, now := rfl, started_at := rfl, next_at := rfl
+    }
 
 /-- Timer-relevant fields when `Client.give_up` falls back to a remembered lease. -/
 structure GiveUpFallBackPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where

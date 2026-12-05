@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Settle
 import DhcpEngine.Inv.Client.Frame

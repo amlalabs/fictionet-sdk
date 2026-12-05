@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::parameter`, the one place proofs read it
 
+Form: Run + iff (`ParameterRun`, `parameter_effect`).
+
 `parameter` lends the scratch arena as a slice and asks `parameter_in`
 whether the message carries a valid configuration parameter `code`; the
 client keeps the scratch slice `parameter_in` left. `parameter_effect`

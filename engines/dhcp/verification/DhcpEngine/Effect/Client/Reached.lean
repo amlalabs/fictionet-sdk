@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `reached`, the one place proofs read it
 
+Form: one equation lemma (`reached_eq`, `reached_eq`, `reached_eq`), since the call always answers.
+
 `reached now t` answers whether the moment `t` has come at `now` (`rch`,
 `reached_eq`). `ite_ok` reads an `if` between two answers. -/
 

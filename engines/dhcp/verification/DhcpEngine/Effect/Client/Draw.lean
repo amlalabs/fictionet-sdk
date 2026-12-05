@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `draw`, the one place proofs read it
 
+Form: iff (`draw_effect`), with the drawn value named (`drawn`).
+
 `draw` reads the entropy source's bounded word at `index` and clamps it to
 `upper` (`drawn`). `draw_effect` is the only proof that unfolds `draw`. -/
 

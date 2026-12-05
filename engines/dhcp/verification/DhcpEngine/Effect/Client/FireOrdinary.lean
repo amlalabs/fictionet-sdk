@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::fire_ordinary`, the one place proofs read it
 
+Form: not yet the method's form: one lemma per outcome (`fire_ordinary_full`, `fire_ordinary_true`, `fire_ordinary_false_room`, `fire_ordinary_false`), no Run + iff.
+
 `fire_ordinary` runs a start, a choice, a retransmission or a give-up only
 when the output queue has room (`Client.output_room`): with none it fires
 nothing (`fire_ordinary_full`); answering `true` it ran the timer's code

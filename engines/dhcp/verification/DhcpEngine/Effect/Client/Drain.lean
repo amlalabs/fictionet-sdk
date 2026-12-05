@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::drain`, the one place proofs read it
 
+Form: Run + iff (`DrainRun`, `drain_effect`).
+
 `drain` takes the oldest output (`Queue.pop`) from a client within its
 limits (`Client.within`). An output taken lowers the release count ahead of
 the queue by one when it is above zero (`aheadAfter`) and runs the pump; an

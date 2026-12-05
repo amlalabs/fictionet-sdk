@@ -1,6 +1,6 @@
 import DhcpEngine.Effect.Client.Layout
 import DhcpEngine.Effect.Client.New
-import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Lemmas.Client.Run.Step
 import DhcpEngine.Lemmas.Client.Random
 import DhcpEngine.Lemmas.Client.Encode.Send

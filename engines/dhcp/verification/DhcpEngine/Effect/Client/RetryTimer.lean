@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Client.RetryOrGiveUp
 
 /-! # `Client::retry_timer`, the one place proofs read it
 
+Form: one equation lemma (`retry_timer_eq`), since the call always answers.
+
 `retry_timer` answers `retryOf`: the timer of a retransmission moment, by
 phase (`retry_timer_eq`). -/
 

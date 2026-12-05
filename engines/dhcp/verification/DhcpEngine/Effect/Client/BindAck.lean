@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::bind_ack`, the one place proofs read it
 
+Form: Run + iff (`BindAckRun`, `bind_ack_effect`).
+
 `bind_ack` binds the acknowledged lease: BOUND, the lease held, no
 candidate and no timer running, and the configuration notice queued
 (`Client.notice` of a clone of the lease's configuration). `bind_ack_effect`

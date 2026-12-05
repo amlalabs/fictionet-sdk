@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::inform_ack`, the one place proofs read it
 
+Form: Run + iff (`InformAckRun`, `inform_ack_effect`).
+
 On the DHCPACK to a DHCPINFORM the client is INFORMED with no timer
 running: it queues the vendor notices (`Client.vendor_notices`), reads the
 configuration for the address it informed about, or `0` when it has none

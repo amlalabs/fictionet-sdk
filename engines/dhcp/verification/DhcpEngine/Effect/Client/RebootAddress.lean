@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::reboot_address`, the one place proofs read it
 
+Form: one equation lemma (`reboot_address_eq`), since the call always answers.
+
 The address a start asks for again: the remembered lease's, from
 INIT-REBOOT only (`rebootOf`). `reboot_address_eq` is the only proof that
 unfolds `Client.reboot_address`. -/

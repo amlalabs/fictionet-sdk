@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Client_resend
 
 /-! # `Client::resend`, the one place proofs read it
 
+Form: not yet the method's form: one equation per phase (`resend_selecting` .. `resend_rebinding`), no Run + iff.
+
 `resend` names what a retransmission sends in each phase: a DHCPDISCOVER
 in SELECTING, the chosen offer's DHCPREQUEST in REQUESTING, the remembered
 address's in REBOOTING, the inform address's DHCPINFORM in INFORMING (each

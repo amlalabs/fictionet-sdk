@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::answer`, the one place proofs read it
 
+Form: Run + iff (`AnswerRun`, `answer_effect`).
+
 `answer` takes a server's answer to an outstanding request. A DHCPNAK goes
 to `Client.nak`; a DHCPACK, unless a lease is already held for its check,
 has its facts read (`Client.facts`) and, when it answers the request

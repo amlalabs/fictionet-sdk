@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::probe`, the one place proofs read it
 
+Form: Run + iff (`ProbeRun`, `probe_effect`).
+
 `probe` takes the result of the address check of the candidate lease
 (RFC 2131 §4.4.1): for a client within its limits whose candidate is the
 address checked (`probeChecks`) and with room to queue, a clear address is

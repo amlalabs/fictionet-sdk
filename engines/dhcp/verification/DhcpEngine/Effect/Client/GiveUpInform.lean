@@ -3,6 +3,7 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::give_up_inform`, the one place proofs read it
 
+Form: Run + iff (`GiveUpInformRun`, `give_up_inform_effect`), one outcome.
 `give_up_inform` ends an INFORM exchange no server answered (RFC 2131
 §4.4.3): INFORMED, nothing to retransmit, with the default configuration
 for the address noticed. `give_up_inform_effect` is the only proof that
@@ -19,22 +20,28 @@ variable {B M V D W S : Type _} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S)
 
+/-- A run of `Client::give_up_inform`: the address informed about, the
+defaults for it, and the notice of them from the client now INFORMED. -/
+inductive GiveUpInformRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S OFFERS OUT → Prop
+  | run {address : U32} {defaults : Configuration B} {c' : Client B M V D W S OFFERS OUT}
+      (address_eq : Client.inform_or_zero asRef cl inst c = ok address)
+      (defaults_eq : Client.defaults_configuration asRef cl inst
+        { c with next_at := none, phase := Phase.Informed } address = ok defaults)
+      (notice : Client.notice asRef cl inst { c with next_at := none, phase := Phase.Informed }
+        (Notice.DefaultsForInform defaults) = ok c') :
+      GiveUpInformRun c c'
+
 /-- The effect lemma of `Client::give_up_inform`. -/
 theorem give_up_inform_effect (c c' : Client B M V D W S OFFERS OUT) :
-    Client.give_up_inform asRef cl inst c = ok c' ↔
-      ∃ address defaults,
-        Client.inform_or_zero asRef cl inst c = ok address ∧
-        Client.defaults_configuration asRef cl inst
-          { c with next_at := none, phase := Phase.Informed } address = ok defaults ∧
-        Client.notice asRef cl inst { c with next_at := none, phase := Phase.Informed }
-          (Notice.DefaultsForInform defaults) = ok c' := by
+    Client.give_up_inform asRef cl inst c = ok c' ↔ GiveUpInformRun asRef cl inst c c' := by
   unfold Client.give_up_inform
   constructor
   · intro h
     obtain ⟨a, ha, h⟩ := bind_eq_ok.mp h
     obtain ⟨d, hd, h⟩ := bind_eq_ok.mp h
-    exact ⟨a, d, ha, hd, h⟩
-  · rintro ⟨a, d, ha, hd, h⟩
-    exact bind_eq_ok.mpr ⟨a, ha, bind_eq_ok.mpr ⟨d, hd, h⟩⟩
+    exact .run ha hd h
+  · intro run
+    cases run with
+    | run ha hd h => exact bind_eq_ok.mpr ⟨_, ha, bind_eq_ok.mpr ⟨_, hd, h⟩⟩
 
 end DhcpEffect

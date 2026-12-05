@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::emit`, the one place proofs read it
 
+Form: iff (`emit_effect`), one outcome, stated as the message and the push it makes.
+
 `emit` queues the message of `kind` (`Client.message`, `Client.push`); a
 DHCPDISCOVER also marks one sent (`emitted`). `emit_effect` is the only
 proof that unfolds `Client.emit`. -/

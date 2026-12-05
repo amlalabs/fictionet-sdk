@@ -1,6 +1,7 @@
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Address
 import DhcpEngine.Effect.Client.Draw
+import DhcpEngine.Effect.Client.Fuzz
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -570,11 +571,14 @@ theorem fuzz_spec {OFFERS OUT : Usize}
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
       (times.expires.map UScalar.val)) :
     Nonempty (FuzzResult asRef cloneB inst entInst self entropy facts times) := by
+  have hrun : ∀ r, DhcpEffect.FuzzRun entInst self entropy facts times r →
+      Client.fuzz asRef cloneB inst entInst self entropy facts times = ok r := fun r run =>
+    (DhcpEffect.fuzz_effect asRef cloneB inst entInst self entropy facts times r).mpr run
   cases ht1 : times.t1 with
   | none =>
     exact ⟨{
       fuzzed := times
-      result := by simp [Client.fuzz, ht1]
+      result := hrun _ (.unset (Or.inl ht1))
       server := rfl
       expires := rfl
       times_ok := hok
@@ -587,7 +591,7 @@ theorem fuzz_spec {OFFERS OUT : Usize}
     | none =>
       exact ⟨{
         fuzzed := times
-        result := by simp [Client.fuzz, ht1, ht2]
+        result := hrun _ (.unset (Or.inr (Or.inl ht2)))
         server := rfl
         expires := rfl
         times_ok := hok
@@ -600,7 +604,7 @@ theorem fuzz_spec {OFFERS OUT : Usize}
       | none =>
         exact ⟨{
           fuzzed := times
-          result := by simp [Client.fuzz, ht1, ht2, hexp]
+          result := hrun _ (.unset (Or.inr (Or.inr hexp)))
           server := rfl
           expires := rfl
           times_ok := hok
@@ -617,136 +621,77 @@ theorem fuzz_spec {OFFERS OUT : Usize}
             exact ⟨h12, h23⟩
           · simp at hnone
         obtain ⟨hab, hbc⟩ := habc
-        have hba : b >= a := by change a.val ≤ b.val; omega
-        have hcb : c >= b := by change b.val ≤ c.val; omega
-        obtain ⟨first, hfirst, hfirstv⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := b) (y := a) (by scalar_tac))
-        obtain ⟨second, hsecond, hsecondv⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := c) (y := b) (by scalar_tac))
-        have hfirstv' : first.val = b.val - a.val := by omega
-        have hsecondv' : second.val = c.val - b.val := by omega
-        set smaller : U64 := if first <= second then first else second
-        have hsmaller_bind :
-            (if first <= second then ok first else ok second) = ok smaller := by
-          by_cases h : first <= second <;> simp [smaller, h]
-        have hsmallerv : smaller.val = min (b.val - a.val) (c.val - b.val) := by
-          by_cases h : first <= second
-          · have hle : first.val ≤ second.val := h
-            simp only [smaller, h, ↓reduceIte]; omega
-          · have hgt : second.val < first.val := by
-              change ¬ (first.val ≤ second.val) at h; omega
-            simp only [smaller, h, ↓reduceIte]; omega
-        obtain ⟨radius, hradius, hradiusv⟩ := Library.ok_of_spec
-          (U64.div_spec (x := smaller) (y := 4#u64) (by scalar_tac))
-        have hradiusv' : radius.val = min (b.val - a.val) (c.val - b.val) / 4 := by
-          simpa [hsmallerv] using hradiusv
-        have hfuzz_ex :
-            ∃ f : U64,
-              (if radius = 0#u64 then ok 0#u64
-               else do let i ← radius - 1#u64; draw entInst entropy self.entropy_index i) = ok f ∧
-              f.val ≤ radius.val ∧
-              f.val < min (b.val - a.val) (c.val - b.val) := by
-          by_cases hr0 : radius = 0#u64
-          · refine ⟨0#u64, by simp [hr0], by simp, ?_⟩
-            have h0v : (0#u64).val = 0 := rfl
-            omega
-          · have hrpos : 0 < radius.val := by
-              have : radius.val ≠ 0 := fun h => hr0 ((u64_eq_iff _ _).mpr h)
-              omega
-            obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec
-              (U64.sub_spec (x := radius) (y := 1#u64) (by scalar_tac))
-            have hiv' : i.val = radius.val - 1 := by simpa using hiv.1
+        have hcmax : c.val < 2 ^ 64 := u64_lt c
+        -- the amount the default timers move by
+        obtain ⟨f, amount, hflt⟩ : ∃ f : U64,
+            DhcpEffect.FuzzAmount entInst self entropy (DhcpEffect.fuzzRadius a b c) f ∧
+            (f.val = 0 ∨ f.val < DhcpEffect.fuzzRadius a b c) := by
+          by_cases hr0 : DhcpEffect.fuzzRadius a b c = 0
+          · exact ⟨0#u64, .still hr0, Or.inl rfl⟩
+          · have hlt : DhcpEffect.fuzzRadius a b c - 1 < 2 ^ 64 := by
+              unfold DhcpEffect.fuzzRadius; omega
+            obtain ⟨i, hiv'⟩ : ∃ i : U64, i.val = DhcpEffect.fuzzRadius a b c - 1 :=
+              ⟨⟨BitVec.ofNat 64 (DhcpEffect.fuzzRadius a b c - 1)⟩, by
+                show (BitVec.ofNat 64 _).toNat = _
+                rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlt⟩
             obtain ⟨f, hf, hfv⟩ := draw_spec entInst entropy self.entropy_index i (hbounded i)
-            refine ⟨f, by simp [hr0, hi, hf], by omega, by omega⟩
-        obtain ⟨f, hf, hfle, hflt⟩ := hfuzz_ex
-        have hcmax : c.val ≤ U64.max := by have := u64_lt c; rw [U64.max_eq]; omega
-        have ha_add : a.val + f.val ≤ U64.max := by omega
-        have hb_add : b.val + f.val ≤ U64.max := by omega
-        have hstep : ∀ (a' : U64)
-            (ha'_bind : (match facts.renewal with | none => a + f | some _ => ok a) = ok a'),
-            (facts.renewal ≠ none → a' = a) →
-            a.val ≤ a'.val → a'.val ≤ a.val + f.val →
-            Nonempty (FuzzResult asRef cloneB inst entInst self entropy facts times) := by
-          intro a' ha'_bind ha'some ha'lo ha'hi
-          have hprefix : Client.fuzz asRef cloneB inst entInst self entropy facts times =
-              (match facts.rebinding with
-               | none => do
-                 let new_t2 ← b + f
-                 ok { times with t1 := some a', t2 := some new_t2, expires := some c }
-               | some _ => ok { times with t1 := some a', t2 := some b, expires := some c }) := by
-            unfold Client.fuzz
-            rw [ht1, ht2, hexp]
-            simp only [hba, hcb, ↓reduceIte]
-            rw [hfirst, bind_ok, hsecond, bind_ok, hsmaller_bind, bind_ok, hradius, bind_ok,
-              hf, bind_ok]
-            cases hren : facts.renewal <;> simp only [hren] at ha'_bind ⊢ <;>
-              (rw [ha'_bind, bind_ok]; rfl)
-          cases hreb : facts.rebinding with
+            exact ⟨f, .drawn i f hr0 hiv' hf, Or.inr (by omega)⟩
+        have hrad : DhcpEffect.fuzzRadius a b c = min (b.val - a.val) (c.val - b.val) / 4 := rfl
+        have hfle : f.val ≤ min (b.val - a.val) (c.val - b.val) / 4 := by omega
+        -- the moved timers
+        obtain ⟨t1, ht1v⟩ : ∃ t1 : U64, t1.val = a.val + DhcpEffect.fuzzedBy facts.renewal f := by
+          cases facts.renewal with
           | none =>
-            obtain ⟨b', hb', hb'v⟩ := Library.ok_of_spec
-              (U64.add_spec (x := b) (y := f) (by scalar_tac))
-            refine ⟨{
-              fuzzed := { times with t1 := some a', t2 := some b', expires := some c }
-              result := by rw [hprefix, hreb, hb', bind_ok]
-              server := rfl
-              expires := hexp.symm
-              times_ok := by
-                left
-                simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]
-                omega
-              keep_t1 := fun hne => by rw [ht1, ha'some hne]
-              keep_t2 := fun hne => absurd hreb hne
-              shift := fun a0 b0 c0 ha0 hb0 hc0 => by
-                rw [ht1, Option.some.injEq] at ha0
-                rw [ht2, Option.some.injEq] at hb0
-                rw [hexp, Option.some.injEq] at hc0
-                subst ha0 hb0 hc0
-                exact ⟨{
-                  t1' := a'
-                  t2' := b'
-                  t1_eq := rfl
-                  t2_eq := rfl
-                  t1_lo := ha'lo
-                  t1_hi := by omega
-                  t2_lo := by omega
-                  t2_hi := by omega
-                }⟩
+            obtain ⟨t, _, htv⟩ := Library.ok_of_spec (U64.add_spec (x := a) (y := f) (by scalar_tac))
+            exact ⟨t, htv⟩
+          | some _ => exact ⟨a, by simp [DhcpEffect.fuzzedBy]⟩
+        obtain ⟨t2, ht2v⟩ : ∃ t2 : U64, t2.val = b.val + DhcpEffect.fuzzedBy facts.rebinding f := by
+          cases facts.rebinding with
+          | none =>
+            obtain ⟨t, _, htv⟩ := Library.ok_of_spec (U64.add_spec (x := b) (y := f) (by scalar_tac))
+            exact ⟨t, htv⟩
+          | some _ => exact ⟨b, by simp [DhcpEffect.fuzzedBy]⟩
+        have hby : ∀ {α : Type} (o : Option α), DhcpEffect.fuzzedBy o f ≤ f.val := by
+          intro α o; cases o <;> simp [DhcpEffect.fuzzedBy]
+        have h1b := hby facts.renewal
+        have h2b := hby facts.rebinding
+        exact ⟨{
+          fuzzed := { times with t1 := some t1, t2 := some t2 }
+          result := hrun _ (.fuzzed a b c f t1 t2 ht1 ht2 hexp amount ht1v ht2v)
+          server := rfl
+          expires := rfl
+          times_ok := by
+            left
+            simp only [hexp, Option.map_some, Dhcp.ltT, decide_eq_true_eq]
+            omega
+          keep_t1 := fun hne => by
+            rw [ht1]
+            obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hne
+            rw [hv] at ht1v
+            simp only [DhcpEffect.fuzzedBy, Nat.add_zero] at ht1v
+            rw [UScalar.eq_of_val_eq ht1v]
+          keep_t2 := fun hne => by
+            rw [ht2]
+            obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hne
+            rw [hv] at ht2v
+            simp only [DhcpEffect.fuzzedBy, Nat.add_zero] at ht2v
+            rw [UScalar.eq_of_val_eq ht2v]
+          shift := fun a0 b0 c0 ha0 hb0 hc0 => by
+            rw [ht1, Option.some.injEq] at ha0
+            rw [ht2, Option.some.injEq] at hb0
+            rw [hexp, Option.some.injEq] at hc0
+            subst ha0 hb0 hc0
+            exact ⟨{
+              t1' := t1
+              t2' := t2
+              t1_eq := rfl
+              t2_eq := rfl
+              t1_lo := by omega
+              t1_hi := by omega
+              t2_lo := by omega
+              t2_hi := by omega
             }⟩
-          | some _ =>
-            refine ⟨{
-              fuzzed := { times with t1 := some a', t2 := some b, expires := some c }
-              result := by rw [hprefix, hreb]
-              server := rfl
-              expires := hexp.symm
-              times_ok := by
-                left
-                simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]
-                omega
-              keep_t1 := fun hne => by rw [ht1, ha'some hne]
-              keep_t2 := fun _ => ht2.symm
-              shift := fun a0 b0 c0 ha0 hb0 hc0 => by
-                rw [ht1, Option.some.injEq] at ha0
-                rw [ht2, Option.some.injEq] at hb0
-                rw [hexp, Option.some.injEq] at hc0
-                subst ha0 hb0 hc0
-                exact ⟨{
-                  t1' := a'
-                  t2' := b
-                  t1_eq := rfl
-                  t2_eq := rfl
-                  t1_lo := ha'lo
-                  t1_hi := by omega
-                  t2_lo := Nat.le_refl _
-                  t2_hi := by omega
-                }⟩
-            }⟩
-        cases hren : facts.renewal with
-        | none =>
-          obtain ⟨a', ha', ha'v⟩ := Library.ok_of_spec
-            (U64.add_spec (x := a) (y := f) (by scalar_tac))
-          exact hstep a' (by simp [hren, ha']) (fun h => absurd hren h) (by omega) (by omega)
-        | some v =>
-          exact hstep a (by simp [hren]) (fun _ => rfl) (Nat.le_refl _) (by omega)
+        }⟩
 
 /-- End-to-end lease preservation for `Client.fuzz`: given a `Times` produced for `ack`
 that satisfies `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesShould 0`, with its timers in order,
@@ -778,10 +723,12 @@ theorem fuzz_lease_spec {OFFERS OUT : Usize}
   obtain ⟨rfz⟩ := fuzz_spec asRef cloneB inst entInst self entropy facts times hbounded hok
   have hsame_inf : times.expires = none → rfz.fuzzed = times := by
     intro hnil
-    have hfz := rfz.result
-    unfold Client.fuzz at hfz
-    cases ht1 : times.t1 <;> cases ht2 : times.t2 <;>
-      simp [ht1, ht2, hnil] at hfz <;> exact hfz.symm
+    have hrun := (DhcpEffect.fuzz_effect asRef cloneB inst entInst self entropy facts times _).mp
+      rfz.result
+    generalize rfz.fuzzed = fz at hrun ⊢
+    cases hrun with
+    | unset _ => rfl
+    | fuzzed _ _ _ _ _ _ _ _ h3 => rw [hnil] at h3; cases h3
   refine ⟨rfz.fuzzed, rfz.result, ?_, ⟨rfz.times_ok, ?_⟩⟩
   · -- LeaseFrom
     refine ⟨haddr, by simpa [leaseOf, rfz.server] using hsid, hus,

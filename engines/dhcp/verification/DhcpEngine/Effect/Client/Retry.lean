@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::retry`, the one place proofs read it
 
+Form: Run + iff (`RetryRun`, `retry_effect`).
+
 A retransmission: its 'xid' (`Client.retransmission_xid`), the entropy
 words that took (`Client.retransmission_draws`), one more try, the known
 server marked tried, the request time (`Client.retry_request_at`), then the

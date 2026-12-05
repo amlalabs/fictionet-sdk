@@ -1,6 +1,6 @@
 import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
-import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Inv.Client.Frame
 
 /-! # Retransmission in SELECTING
@@ -129,7 +129,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
           ({ retryClient c x i ei2 with
             discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
             discover_destination := BROADCAST } : Client B M V D W S OFFERS OUT) = ok ds :=
-        (elapsed_congr asRef cl inst (retryClient c x i ei2) _ rfl rfl).trans hs
+        (DhcpEffect.elapsed_congr asRef cl inst (retryClient c x i ei2) _ rfl rfl).trans hs
       rw [h2] at hel
       exact ok_inj hel
     queue_holds := hq'

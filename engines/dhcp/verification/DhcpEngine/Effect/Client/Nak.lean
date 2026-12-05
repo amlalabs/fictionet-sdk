@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::nak`, the one place proofs read it
 
+Form: Run + iff (`NakRun`, `nak_effect`).
+
 On a DHCPNAK the client refuses the remembered address for good when it is
 in REBOOTING (`Client.rebooting`), remembers the address of the lease it
 held (`nakCleared`), queues that address's stop notice (`Client.notice`)

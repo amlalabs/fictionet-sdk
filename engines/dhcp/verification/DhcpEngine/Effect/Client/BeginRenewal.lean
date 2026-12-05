@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::begin_renewal`, the one place proofs read it
 
+Form: one equation lemma (`begin_renewal_eq`), since the call always answers.
+
 `begin_renewal` starts a RENEWING (or, `rebinding`, REBINDING) exchange:
 a new 'xid' from the client in the new phase, the start kept only when a
 RENEWING client starts rebinding (`renewStart`), then the lease's DHCPREQUEST

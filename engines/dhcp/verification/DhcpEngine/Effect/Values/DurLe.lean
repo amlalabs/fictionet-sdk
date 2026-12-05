@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Duration
 
 /-! # `dur_le`, the one place proofs read it
 
+Form: one equation lemma (`dur_le_eq`), since the call always answers.
+
 Whether one duration is at most another, infinity above every number of
 seconds (`durLe`). `dur_le_eq` is the only proof that unfolds `dur_le`. -/
 

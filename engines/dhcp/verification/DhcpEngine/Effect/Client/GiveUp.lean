@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::give_up`, the one place proofs read it
 
+Form: Run + iff (`GiveUpRun`, `give_up_effect`).
+
 `give_up` ends an exchange that ran out of tries: an INFORM exchange ends
 with defaults (`Client.give_up_inform`), a reboot falls back to the
 remembered lease when it may (`Client.may_fall_back`, `Client.fall_back`),

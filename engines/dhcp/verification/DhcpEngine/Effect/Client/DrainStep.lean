@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::drain_step`, the one place proofs read it
 
+Form: Run + iff (`DrainStepRun`, `drain_step_effect`).
+
 `drain_step` refuses a client outside its limits (`Client.within`) and
 changes nothing; otherwise it drains (`Client.drain`) and observes what the
 drain gave. `drain_step_effect` states a run as `DrainStepRun`. It is the

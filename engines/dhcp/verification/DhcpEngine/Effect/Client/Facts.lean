@@ -4,6 +4,8 @@ import DhcpEngine.Record.Build
 
 /-! # `Client::facts`, the one place proofs read it
 
+Form: Run + iff (`FactsRun`, `facts_effect`).
+
 `facts` reads the server identifier (option 54) as a word
 (`Client.word`), the lease, renewal and rebinding times (options 51, 58
 and 59) as durations (`Client.duration_option`), and the subnet mask

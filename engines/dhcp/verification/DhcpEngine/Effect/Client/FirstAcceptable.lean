@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::first_acceptable` and its loop, the one place proofs read them
 
+Form: Run + iff (`FirstAcceptableRun`, `first_acceptable_effect`).
+
 `first_acceptable` scans the offer rows below `offer_count` from row 0 and
 answers the first row holding an acceptable offer, or `OFFERS` when there is
 none (`FirstAcceptableRun`, one constructor per row's outcome).

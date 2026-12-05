@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Client_hold_candidate
 
 /-! # `Client::hold_candidate`, the one place proofs read it
 
+Form: one equation lemma (`hold_candidate_eq`), since the call always answers.
+
 `hold_candidate` holds the lease for its address check, with no timer
 running, and queues the check (`Client.push`). -/
 

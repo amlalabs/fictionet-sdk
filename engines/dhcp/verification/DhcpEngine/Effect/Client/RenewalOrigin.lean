@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::renewal_origin`, the one place proofs read it
 
+Form: one equation lemma (`renewal_origin_eq`), since the call always answers.
+
 A retransmission's request counts from now when its 'xid' is new, else from
 the request time kept. `renewal_origin_eq` is the only proof that unfolds
 `Client.renewal_origin`. -/

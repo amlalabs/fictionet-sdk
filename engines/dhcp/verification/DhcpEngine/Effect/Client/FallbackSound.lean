@@ -5,6 +5,8 @@ import DhcpEngine.Effect.Client.CatalogRows
 
 /-! # `fallback_sound`, the one place proofs read it
 
+Form: not yet the method's form: `fallback_sound_of_empty` reads only the call on empty rows.
+
 `fallback_sound` checks the host keepalive (RFC 1122 §4.2.3.6), the room for
 the catalog rows and the default codes. With no default rows and a keepalive
 of at least two hours it passes (`fallback_sound_of_empty`), the only proof

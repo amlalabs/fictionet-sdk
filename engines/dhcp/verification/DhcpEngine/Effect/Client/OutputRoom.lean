@@ -4,6 +4,8 @@ import Queue
 
 /-! # `Client::output_room`, the one place proofs read it
 
+Form: one equation lemma (`output_room_eq`), since the call always answers.
+
 `output_room` answers whether the output queue has room for six more
 outputs (`roomFor`): a queue of fewer than six slots never has.
 `output_room_eq` is the only proof that unfolds it. -/

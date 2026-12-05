@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::boot`, the one place proofs read it
 
+Form: Run + iff (`BootRun`, `boot_effect`).
+
 `boot` restarts the client with no 'xid' picked (`Client.restart` with no
 delay). With a saved lease whose times are in order (`times_ok`), whose
 server is a host address (`host_address`) and whose address no DHCPNAK

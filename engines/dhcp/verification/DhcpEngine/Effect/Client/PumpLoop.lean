@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::pump`'s loop, the one place proofs read it
 
+Form: Run + iff (`PumpLoopRun`, `pump_loop_effect`, `pump_effect`).
+
 The pump fires due timers (`Client.fire`) for at most `rounds` rounds; a
 round with nothing due ends it. `pump_loop_effect` states a run as
 `PumpLoopRun`, one constructor per round's outcome; `pump_eq` and
@@ -104,10 +106,5 @@ theorem pump_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
       PumpLoopRun asRef cl inst EInst entropy c 3#u8 c' := by
   rw [pump_eq]
   exact pump_loop_effect asRef cl inst EInst c entropy 3#u8 c'
-
-/-- The pump's loop with nothing left to run. -/
-theorem pump_loop_zero (entropy : E) (c : Client B M V D W S OFFERS OUT) :
-    Client.pump_loop asRef cl inst EInst c entropy 0#u8 = ok c :=
-  (pump_loop_effect asRef cl inst EInst c entropy 0#u8 c).mpr (.spent (by decide))
 
 end DhcpEffect

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Configuration::clone`, the one place proofs read it
 
+Form: Run + iff (`ConfigurationCloneRun`, `configuration_clone_effect`).
+
 A configuration's copy is itself with its source message, when it has one,
 copied (`Received::clone`). `configuration_clone_effect` is the only proof
 that unfolds `Configuration.Insts.CoreCloneClone.clone`. -/

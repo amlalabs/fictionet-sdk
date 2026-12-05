@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::retry_send`, the one place proofs read it
 
+Form: Run + iff (`RetrySendRun`, `retry_send_effect`).
+
 A retransmission's send: SELECTING first prepares the DHCPDISCOVER
 (`Client.prepare_discover`); then the phase's resend (`Client.resend`)
 queues its message (`Client.emit`) and times the next one with the backoff

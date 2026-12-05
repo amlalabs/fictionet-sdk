@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Codes::add`, the one place proofs read it
 
+Form: not yet the method's form: `codes_add_ok` states only that the call answers.
+
 `add` sets a code's bit; it always answers (`codes_add_ok`). `codes_add_ok`
 is the only proof that unfolds `Codes.add`. -/
 

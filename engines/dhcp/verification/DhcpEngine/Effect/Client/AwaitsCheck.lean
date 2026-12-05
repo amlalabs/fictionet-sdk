@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::awaits_check`, the one place proofs read it
 
+Form: one equation lemma (`awaits_check_eq`), since the call always answers.
+
 Whether a DHCPACK's lease is held for its address check before the client
 binds: in REQUESTING and REBOOTING (`awaitsOf`). `awaits_check_eq` is the
 only proof that unfolds `Client.awaits_check`. -/

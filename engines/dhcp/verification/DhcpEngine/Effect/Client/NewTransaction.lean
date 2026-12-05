@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Client.SelectXid
 
 /-! # `Client::new_transaction`, the one place proofs read it
 
+Form: Run + iff (`NewTransactionRun`, `new_transaction_effect`).
+
 `new_transaction` picks a new 'xid' (`Client.select_xid`) and starts its
 exchange: one try, the request counted from now.
 `new_transaction_effect` is the only proof that unfolds it. -/
@@ -14,7 +16,7 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
 

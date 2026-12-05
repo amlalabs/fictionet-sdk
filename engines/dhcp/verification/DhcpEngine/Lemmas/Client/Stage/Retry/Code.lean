@@ -80,11 +80,6 @@ theorem retransmission_xid_inv (entropy : E) (c : Client B M V D W S OFFERS OUT)
   | random hp hw => rw [hp]; exact hw
   | sequential hp => rw [hp]; try rfl
 
-theorem renewal_origin_eq (c : Client B M V D W S OFFERS OUT) (old : U32) :
-    Client.renewal_origin asRef cl inst c old =
-      ok (if c.xid = old then c.request_at else c.now) :=
-  DhcpEffect.renewal_origin_eq asRef cl inst c old
-
 /-- `Client.retry` up to its send, read back from its answer. -/
 theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (_he : c.entropy_index.val < 2 ^ 63) (_ht : c.tries.val < 2 ^ 63)
@@ -107,7 +102,7 @@ theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
       simp only [hp, DhcpEffect.retryRenews, ↓reduceIte, Bool.false_eq_true] at hi1 <;>
       first
       | exact (ok_inj hi1).symm
-      | (rw [renewal_origin_eq] at hi1
+      | (rw [DhcpEffect.renewal_origin_eq] at hi1
          have := (ok_inj hi1).symm
          simp only at this
          by_cases hxe : x = c.xid <;> simp [hxe] at this ⊢ <;> exact this)
@@ -186,12 +181,6 @@ theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
     obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with discover_secs := secs }
     cases DhcpEffect.ok_inj (ha.symm.trans hc)
     exact ⟨secs, a, hs, rfl⟩
-
-/-- `Client.elapsed` reads only the clock and the start of the exchange. -/
-theorem elapsed_congr (c c' : Client B M V D W S OFFERS OUT) (hn : c'.now = c.now)
-    (hs : c'.started_at = c.started_at) :
-    Client.elapsed asRef cl inst c' = Client.elapsed asRef cl inst c :=
-  DhcpEffect.elapsed_congr asRef cl inst c c' hn hs
 
 /-- `Client.schedule_retry` read back from its answer: the next moment is
 the backoff's center for the try, less one second, plus the draw at the

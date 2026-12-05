@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::bind`, the one place proofs read it
 
+Form: Run + iff (`BindRun`, `bind_effect`).
+
 `bind` takes the candidate lease as the client's lease (RFC 2131 §4.4.1,
 BOUND): nothing retransmitted, the remembered lease and chosen offer
 dropped, the offer table emptied (`Client.clear_offers`), the

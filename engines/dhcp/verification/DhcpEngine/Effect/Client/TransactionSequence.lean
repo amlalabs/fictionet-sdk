@@ -2,6 +2,8 @@ import FictionetEngineDhcp.Groups.Client_transaction_sequence
 
 /-! # `Client::transaction_sequence`, the one place proofs read it
 
+Form: one equation lemma (`transaction_sequence_spec`), since the call always answers.
+
 With sequential identifiers the next 'xid' follows the last one picked;
 with random or reused ones there is none to follow. -/
 

@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::remembered_copy`, the one place proofs read it
 
+Form: Run + iff (`RememberedCopyRun`, `remembered_copy_effect`).
+
 A copy (`Lease::clone`) of the lease the client remembers, if any.
 `remembered_copy_effect` is the only proof that unfolds
 `Client.remembered_copy`. -/

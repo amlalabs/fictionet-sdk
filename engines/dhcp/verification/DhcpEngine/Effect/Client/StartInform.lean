@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::start_inform`, the one place proofs read it
 
+Form: Run + iff (`StartInformRun`, `start_inform_effect`).
+
 `start_inform` starts an INFORM exchange for `address` (RFC 2131 §3.4): a
 new transaction from the client in INFORMING, counted from now, with the
 known server not yet tried; then the DHCPINFORM queued (`Client.emit`) and

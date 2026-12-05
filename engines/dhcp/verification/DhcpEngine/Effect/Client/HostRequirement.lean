@@ -3,6 +3,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `host_requirement`, the one place proofs read it
 
+Form: not yet the method's form: `host_requirement_ok` states only that the call answers.
+
 The value RFC 1122 asks a host to use for a code, if any; it always answers
 (`host_requirement_ok`), the only proof that unfolds `host_requirement`. -/
 

@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Result
 
 /-! # `retry_center`, the one place proofs read it
 
+Form: iff (`retry_center_effect`), with `retry_center_spec` read from it.
+
 `retry_center attempt` is the center of the backoff before retransmission
 `attempt`: 4 s doubled per attempt, at most 64 s (`retryCenter`, RFC 2131
 §4.1). `retry_center_effect` is the only proof that unfolds it. -/
