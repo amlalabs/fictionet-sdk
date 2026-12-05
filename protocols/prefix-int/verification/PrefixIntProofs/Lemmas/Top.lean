@@ -27,16 +27,82 @@ namespace PrefixIntRefines
 theorem run_feed (s : prefix_int.Integer) (r : Slice U8) :
     ∃ n s1, prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1) ∧
       n.val ≤ r.val.length ∧ feed fullF byteF s r.val = (s1, r.val.drop n.val) := by
-  obtain ⟨n, s1, h, _, hn, hf0, hstop⟩ := run_loop_feed r _ s 0#usize (by simp) rfl
-  refine ⟨n, s1, h, hn, ?_⟩
+  obtain ⟨n, s1, hrec⟩ := run_loop_feed r _ s 0#usize (by simp) rfl
+  exists n, s1
+  refine ⟨hrec.call, hrec.leLen, ?_⟩
   have hsplit : r.val = r.val.take n.val ++ r.val.drop n.val := (List.take_append_drop _ _).symm
-  have hf : feed fullF byteF s (r.val.take n.val) = (s1, []) := by simpa using hf0
+  have hf : feed fullF byteF s (r.val.take n.val) = (s1, []) := by simpa using hrec.fed
   conv => lhs; rw [hsplit]
   rw [feed_append fullF byteF s s1 _ _ hf]
-  rcases hstop with he | hfull
+  rcases hrec.stopped with he | hfull
   · have : r.val.drop n.val = [] := List.drop_eq_nil_of_le (by omega)
     rw [this]; rfl
   · exact feed_full fullF byteF s1 _ hfull
+
+/-- RFC requirement on `DecodeRun`'s output, with explicit constructors (no wildcard). -/
+def DecodeMustOut (N : PrefixSize) (mv : U64) (mo : Usize) (input : Slice U8) (taken : Usize)
+    (out : Option (core.result.Result (fictionet_codec.parse.Fed U64) prefix_int.Error)) : Prop :=
+  match out with
+  | none => DecoderMust N ⟨mv.val, mo.val⟩ (input.val.map fun b => UInt8.ofNat b.val) .needMore
+  | some (.Ok (.Last v)) =>
+      DecoderMust N ⟨mv.val, mo.val⟩ (input.val.map fun b => UInt8.ofNat b.val) (.value v.val taken.val)
+  | some (.Ok (.More _)) => False
+  | some (.Err .Overflow) =>
+      DecoderMust N ⟨mv.val, mo.val⟩ (input.val.map fun b => UInt8.ofNat b.val) .decodingError
+  | some (.Err .Cut) => False
+  | some (.Err .Flags) => False
+
+/-- Named trace of decoding an input slice via `with_limits`, `run`, and `next`. -/
+structure DecodeRun (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (input : Slice U8) where
+  s0 : prefix_int.Integer
+  taken : Usize
+  s1 : prefix_int.Integer
+  out : Option (core.result.Result (fictionet_codec.parse.Fed U64) prefix_int.Error)
+  s2 : prefix_int.Integer
+  init : prefix_int.Integer.with_limits p mv mo = ok s0
+  run : prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s0 input = ok (taken, s1)
+  next : prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 = ok (out, s2)
+  must : DecodeMustOut N mv mo input taken out
+
+theorem decode_rfc_run (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
+    (input : Slice U8) : Nonempty (DecodeRun N p mv mo input) := by
+  obtain ⟨s0, h0, hinv⟩ := with_limits_spec N p hp mv mo
+  have hrf := run_feed s0 input
+  cases hrf with | intro n hrf =>
+  cases hrf with | intro s1 hrf =>
+  obtain ⟨hrun, hn, hfeed⟩ := hrf
+  obtain ⟨o, s2, out, hdec⟩ := decode_from_effect N p hp mv mo s0 hinv input.val
+  have hnext := hdec.next
+  have hout := hdec.outcomeEq
+  have hmust := hdec.must
+  rw [hfeed] at hnext hout
+  have hused : input.val.length - (input.val.drop n.val).length = n.val := by
+    simp only [List.length_drop]; omega
+  rw [hused] at hout
+  change DecoderMust N (lim mv mo) (input.val.map oct) out at hmust
+  refine ⟨{
+    s0 := s0
+    taken := n
+    s1 := s1
+    out := o
+    s2 := s2
+    init := h0
+    run := hrun
+    next := hnext
+    must := ?_
+  }⟩
+  rcases o with _ | (f | e)
+  · simp only [outcome, Option.some.injEq] at hout
+    subst hout; exact hmust
+  · rcases f with v | v
+    · simp [outcome] at hout
+    · simp only [outcome, Option.some.injEq] at hout
+      subst hout; exact hmust
+  · rcases e with _ | _ | _
+    · simp only [outcome, Option.some.injEq] at hout
+      subst hout; exact hmust
+    · simp [outcome] at hout
+    · simp [outcome] at hout
 
 /-- RFC 7541 Section 5.1 and Section 7.4, decoding. For every prefix size,
 limits and input slice, a reader made by `with_limits` and given the slice
@@ -55,28 +121,65 @@ theorem decode_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo :
       | some (.Err .Overflow) =>
           DecoderMust N ⟨mv.val, mo.val⟩ (input.val.map fun b => UInt8.ofNat b.val) .decodingError
       | _ => False := by
-  obtain ⟨s0, h0, hinv⟩ := with_limits_spec N p hp mv mo
-  obtain ⟨n, s1, hrun, hn, hfeed⟩ := run_feed s0 input
-  refine ⟨s0, h0, n, s1, hrun, ?_⟩
-  obtain ⟨hsuf, o, s2, hnext, out, hout, hmust⟩ := decode_from N p hp mv mo s0 hinv input.val
-  rw [hfeed] at hnext hout
-  refine ⟨o, s2, hnext, ?_⟩
-  have hused : input.val.length - (input.val.drop n.val).length = n.val := by
-    simp only [List.length_drop]; omega
-  rw [hused] at hout
-  change DecoderMust N (lim mv mo) (input.val.map oct) out at hmust
-  rcases o with _ | (f | e)
-  · simp only [outcome, Option.some.injEq] at hout
-    subst hout; exact hmust
+  obtain ⟨d⟩ := decode_rfc_run N p hp mv mo input
+  exists d.s0
+  refine ⟨d.init, ?_⟩
+  exists d.taken, d.s1
+  refine ⟨d.run, ?_⟩
+  exists d.out, d.s2
+  refine ⟨d.next, ?_⟩
+  have hmatch := d.must
+  rcases hdo : d.out with _ | (f | e)
+  · rw [hdo] at hmatch; exact hmatch
   · rcases f with v | v
-    · simp [outcome] at hout
-    · simp only [outcome, Option.some.injEq] at hout
-      subst hout; exact hmust
+    · rw [hdo] at hmatch; exact hmatch
+    · rw [hdo] at hmatch; exact hmatch
   · rcases e with _ | _ | _
-    · simp only [outcome, Option.some.injEq] at hout
-      subst hout; exact hmust
-    · simp [outcome] at hout
-    · simp [outcome] at hout
+    · rw [hdo] at hmatch; exact hmatch
+    · rw [hdo] at hmatch; exact hmatch
+    · rw [hdo] at hmatch; exact hmatch
+
+/-- Named emit result of `encode_rfc` when the buffer holds the encoding. -/
+structure EncodeEmitRun (N : PrefixSize) (flags : U8) (value : U64)
+    (e : prefix_int.PutInteger) (out : Slice U8) where
+  written : Usize
+  enc : prefix_int.PutInteger
+  out' : Slice U8
+  call : prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit e out = ok ((written, true), enc, out')
+  writtenLe : written.val ≤ out.val.length
+  lenEq : out'.val.length = out.val.length
+  allowed : EncoderMay N (flags.val / 2 ^ N.n) value.val
+    ((out'.val.take written.val).map fun b => UInt8.ofNat b.val)
+  minimal : IsMinimal ((out'.val.take written.val).map fun b => UInt8.ofNat b.val)
+  bytesEq : (out'.val.take written.val).map (fun b => UInt8.ofNat b.val) =
+    rfcEncode N (flags.val / 2 ^ N.n) value.val
+
+/-- Named result of `PutInteger::new` and emission into any large-enough buffer. -/
+structure EncodeRun (N : PrefixSize) (p flags : U8) (value : U64) where
+  enc : prefix_int.PutInteger
+  call : prefix_int.PutInteger.new p flags value = ok (.Ok enc)
+  emit : ∀ out : Slice U8, (rfcEncode N (flags.val / 2 ^ N.n) value.val).length ≤ out.val.length →
+    Nonempty (EncodeEmitRun N flags value enc out)
+
+theorem encode_rfc_run (N : PrefixSize) (p : U8) (hp : p.val = N.n) (flags : U8) (value : U64) :
+    (flags.val % 2 ^ N.n ≠ 0 → prefix_int.PutInteger.new p flags value = ok (.Err .Flags)) ∧
+    (flags.val % 2 ^ N.n = 0 → Nonempty (EncodeRun N p flags value)) := by
+  obtain ⟨hbad, hgood⟩ := encode_refines_effect N p hp flags value
+  refine ⟨hbad, fun h0 => ?_⟩
+  obtain ⟨e, he⟩ := hgood h0
+  refine ⟨{ enc := e, call := he.call, emit := fun out hroom => ?_ }⟩
+  obtain ⟨n, e', out', ho⟩ := emit_whole_effect e out (by rw [he.bytesEq]; exact hroom)
+  refine ⟨{
+    written := n
+    enc := e'
+    out' := out'
+    call := ho.call
+    writtenLe := ho.writtenLe
+    lenEq := ho.lenEq
+    allowed := by change EncoderMay N _ _ ((out'.val.take n.val).map oct); rw [ho.written]; exact he.allowed
+    minimal := by change IsMinimal ((out'.val.take n.val).map oct); rw [ho.written]; exact he.minimal
+    bytesEq := by change (out'.val.take n.val).map oct = _; rw [ho.written, he.bytesEq]
+  }⟩
 
 /-- RFC 7541 Section 5.1, encoding. `PutInteger::new` refuses flag bits in
 the prefix; otherwise, emitted into room for the encoding, it writes an
@@ -93,18 +196,13 @@ theorem encode_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (flags : U8) (va
           IsMinimal ((out'.val.take n.val).map fun b => UInt8.ofNat b.val) ∧
           (out'.val.take n.val).map (fun b => UInt8.ofNat b.val) =
             rfcEncode N (flags.val / 2 ^ N.n) value.val) := by
-  obtain ⟨hbad, hgood⟩ := encode_refines N p hp flags value
+  obtain ⟨hbad, hgood⟩ := encode_rfc_run N p hp flags value
   refine ⟨hbad, fun h0 => ?_⟩
-  obtain ⟨e, he, hmay, hmin, hb⟩ := hgood h0
-  refine ⟨e, he, fun out hroom => ?_⟩
-  obtain ⟨n, e', out', hem, hw⟩ := emit_whole e out (by rw [hb]; exact hroom)
-  refine ⟨n, e', out', hem, ?_, ?_, ?_⟩
-  · change EncoderMay N _ _ ((out'.val.take n.val).map oct)
-    rw [hw]; exact hmay
-  · change IsMinimal ((out'.val.take n.val).map oct)
-    rw [hw]; exact hmin
-  · change (out'.val.take n.val).map oct = _
-    rw [hw, hb]
+  obtain ⟨er⟩ := hgood h0
+  refine ⟨er.enc, er.call, fun out hroom => ?_⟩
+  obtain ⟨em⟩ := er.emit out hroom
+  exists em.written, em.enc, em.out'
+  exact ⟨em.call, em.allowed, em.minimal, em.bytesEq⟩
 
 /-- `PutInteger::size` is the length of the RFC's encoding of the value. -/
 theorem size_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (value : U64) :
@@ -144,52 +242,57 @@ theorem roundtrip_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (flags : U8)
         ok (some (.Ok (.Last value)), s2) ∧ m = n := by
   have hflen : (rfcEncode N (flags.val / 2 ^ N.n) value.val).length =
       (rfcEncode N 0 value.val).length := rfcEncode_length_flags' N _ _ _
-  obtain ⟨-, hgood⟩ := encode_rfc N p hp flags value
-  obtain ⟨e, he, hall⟩ := hgood hf
-  obtain ⟨n, e', out', hem, hmay, -, hb⟩ := hall out (by rw [hflen]; exact hroom)
-  refine ⟨e, he, n, e', out', hem, ?_⟩
+  obtain ⟨er⟩ := (encode_rfc_run N p hp flags value).2 hf
+  obtain ⟨em⟩ := er.emit out (by rw [hflen]; exact hroom)
   obtain ⟨hnew, -⟩ := qpack_rfc N p
-  obtain ⟨s0, h0, n', s1, hrun, o, s2, hnext, hmatch⟩ :=
-    decode_rfc N p hp core.num.U64.MAX prefix_int.MAX_BYTES out'
-  refine ⟨s0, hnew.trans h0, n', s1, hrun, ?_⟩
-  have hsplit : out'.val.map (fun b => UInt8.ofNat b.val) =
-      (out'.val.take n.val).map (fun b => UInt8.ofNat b.val) ++
-        (out'.val.drop n.val).map (fun b => UInt8.ofNat b.val) := by
+  obtain ⟨d⟩ := decode_rfc_run N p hp core.num.U64.MAX prefix_int.MAX_BYTES em.out'
+  have hsplit : em.out'.val.map (fun b => UInt8.ofNat b.val) =
+      (em.out'.val.take em.written.val).map (fun b => UInt8.ofNat b.val) ++
+        (em.out'.val.drop em.written.val).map (fun b => UInt8.ofNat b.val) := by
     rw [← List.map_append, List.take_append_drop]
   have hmax : (core.num.U64.MAX).val = 2 ^ 64 - 1 := u64_max_val
   have hwithin : Within ⟨core.num.U64.MAX.val, prefix_int.MAX_BYTES.val⟩
-      ((out'.val.take n.val).map fun b => UInt8.ofNat b.val) value.val := by
+      ((em.out'.val.take em.written.val).map fun b => UInt8.ofNat b.val) value.val := by
     refine ⟨by rw [hmax]; have := value.hmax; scalar_tac, ?_⟩
-    rw [hb, hflen]
+    rw [em.bytesEq, hflen]
     have := rfcEncode_u64_length N value.val (by have := value.hmax; scalar_tac)
     show _ ≤ prefix_int.MAX_BYTES.val
-    rw [prefix_int.MAX_BYTES]; simpa using this
-  have hlen : ((out'.val.take n.val).map fun b => UInt8.ofNat b.val).length = n.val := by
-    have := emit_spec e out
-    obtain ⟨n2, d2, e2, o2, h2, hn2, hl2, _⟩ := this
-    rw [hem] at h2
-    simp only [ok.injEq, Prod.mk.injEq] at h2
-    obtain ⟨⟨rfl, -⟩, -, rfl⟩ := h2
-    simp only [List.length_map, List.length_take]; omega
+    rw [max_bytes_val]; simpa using this
+  have hlen : ((em.out'.val.take em.written.val).map fun b => UInt8.ofNat b.val).length = em.written.val := by
+    simp only [List.length_map, List.length_take]
+    have := em.writtenLe
+    have := em.lenEq
+    omega
   have hvalue : ∀ {x : Outcome}, DecoderMust N ⟨core.num.U64.MAX.val, prefix_int.MAX_BYTES.val⟩
-      (out'.val.map fun b => UInt8.ofNat b.val) x → x = .value value.val n.val := by
+      (em.out'.val.map fun b => UInt8.ofNat b.val) x → x = .value value.val em.written.val := by
     intro x hx
     rw [hsplit] at hx
-    have := (hx.1 _ value.val _ rfl hmay.1).1 hwithin
+    have := (hx.1 _ value.val _ rfl em.allowed.1).1 hwithin
     rw [hlen] at this; exact this
-  rcases o with _ | (f | err)
-  · cases hvalue hmatch
+  exists er.enc
+  refine ⟨er.call, ?_⟩
+  exists em.written, em.enc, em.out'
+  refine ⟨em.call, ?_⟩
+  exists d.s0
+  refine ⟨hnew.trans d.init, ?_⟩
+  exists d.taken, d.s1
+  refine ⟨d.run, ?_⟩
+  have hmatch := d.must
+  have hnext := d.next
+  rcases hdo : d.out with _ | (f | err)
+  · rw [hdo] at hmatch; cases hvalue hmatch
   · rcases f with v | v
-    · exact hmatch.elim
-    · have h := hvalue hmatch
+    · rw [hdo] at hmatch; exact hmatch.elim
+    · rw [hdo] at hmatch hnext
+      have h := hvalue hmatch
       simp only [Outcome.value.injEq] at h
       obtain ⟨hv, hm⟩ := h
       have : v = value := UScalar.val_eq_imp _ _ hv
       subst this
-      exact ⟨s2, hnext, UScalar.val_eq_imp _ _ hm⟩
+      exact ⟨d.s2, hnext, UScalar.val_eq_imp _ _ hm⟩
   · rcases err with _ | _ | _
-    · cases hvalue hmatch
-    · exact hmatch.elim
-    · exact hmatch.elim
+    · rw [hdo] at hmatch; cases hvalue hmatch
+    · rw [hdo] at hmatch; exact hmatch.elim
+    · rw [hdo] at hmatch; exact hmatch.elim
 
 end PrefixIntRefines

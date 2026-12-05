@@ -117,10 +117,11 @@ theorem slice_with_work (state : prefix_int.Integer) (input : Slice U8) :
       ok (used, after) ∧ used.val ≤ input.val.length ∧
       feed fullF byteF state (input.val.take used.val) = (after, [])) ∧
     run state input.val ≤ 31 * input.val.length + 3 := by
-  obtain ⟨used, after, executes, _, bounded, meaning, -⟩ :=
+  obtain ⟨used, after, hrun⟩ :=
     run_loop_feed input input.val.length state 0#usize (by simp) (by simp)
-  refine ⟨⟨used, after, executes, bounded, ?_⟩, run_bound state input.val⟩
-  simpa using meaning
+  refine ⟨?_, run_bound state input.val⟩
+  exists used, after
+  exact ⟨hrun.call, hrun.leLen, by simpa using hrun.fed⟩
 
 #print axioms byte_with_work
 #print axioms slice_with_work

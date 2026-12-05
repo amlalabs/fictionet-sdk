@@ -191,24 +191,45 @@ theorem doomed_rest_len {N : PrefixSize} {L : Limits} {b c : UInt8} {cs : List U
   simp only [List.length_cons, List.length_append] at hw2
   omega
 
+/-- Named witness that a prefix of `input` represents a value under `N`. -/
+structure HasRepParts (N : PrefixSize) (input : List UInt8) where
+  rep : List UInt8
+  val : Nat
+  rest : List UInt8
+  eq : input = rep ++ rest
+  represents : Represents N rep val
+
+theorem HasRep.parts {N : PrefixSize} {input : List UInt8} (h : HasRep N input) :
+    Nonempty (HasRepParts N input) := by
+  rcases h with ⟨rep, v, rest, htail⟩
+  exact ⟨{ rep := rep, val := v, rest := rest, eq := htail.1, represents := htail.2 }⟩
+
+theorem HasRep.ofParts {N : PrefixSize} {input : List UInt8} (p : HasRepParts N input) :
+    HasRep N input := by
+  exists p.rep, p.val, p.rest
+  exact ⟨p.eq, p.represents⟩
+
 theorem no_rep_nil (N : PrefixSize) : ¬ HasRep N [] := by
-  rintro ⟨rep, v, rest, he, hr⟩
-  exact rep_ne_nil hr (List.append_eq_nil_iff.mp he.symm).1
+  intro h
+  obtain ⟨p⟩ := HasRep.parts h
+  exact rep_ne_nil p.represents (List.append_eq_nil_iff.mp p.eq.symm).1
 
 theorem no_rep_rest {N : PrefixSize} {b : UInt8} {cs : List UInt8}
     (hb : prefixBits N b = N.maxPrefix) (hcs : ∀ x ∈ cs, contFlag x = true) :
     ¬ HasRep N (b :: cs) := by
-  rintro ⟨rep, v, rest, he, hr⟩
-  have hc : Compat rep (b :: (cs ++ [])) := Or.inl ⟨rest, by simpa using he.symm⟩
-  obtain ⟨ext, hre, _, hl⟩ := compat_form (t := []) hb hcs (by simp) hr hc
-  have hlen := congrArg List.length he
+  intro h
+  obtain ⟨p⟩ := HasRep.parts h
+  have hc : Compat p.rep (b :: (cs ++ [])) := Or.inl ⟨p.rest, by simpa using p.eq.symm⟩
+  obtain ⟨ext, hre, _, hl⟩ := compat_form (t := []) hb hcs (by simp) p.represents hc
+  have hlen := congrArg List.length p.eq
   rw [hre] at hlen
   simp only [List.length_cons, List.length_append, List.length_nil] at hlen
   have hext : ext = [] := List.eq_nil_of_length_eq_zero (by omega)
   subst hext
   simp only [List.append_nil] at hl
-  obtain ⟨l, c, rfl, _, hcf⟩ := isContList_split hl
-  have := hcs c (by simp)
+  rcases isContList_split hl with ⟨l, c, hsplit⟩
+  have hcf := hsplit.2.2
+  have := hcs c (by rw [hsplit.1]; simp)
   rw [hcf] at this
   exact absurd this (by simp)
 
@@ -221,9 +242,9 @@ theorem open_rest {N : PrefixSize} {L : Limits} {b : UInt8} {cs : List UInt8}
   have hr := Represents.extended (N := N) b (cs ++ [0]) hb
     ((isContList_snoc cs 0).mpr ⟨hcs, by decide⟩)
   rw [contValue_append, contValue_zero, Nat.mul_zero, Nat.add_zero] at hr
-  refine ⟨[0], _, by simpa using hr, hv, ?_⟩
-  simp only [List.cons_append, List.length_cons, List.length_append]
-  omega
+  have hw : Within L (b :: cs ++ [0]) (N.maxPrefix + contValue cs) :=
+    ⟨hv, by simp only [List.cons_append, List.length_cons, List.length_append]; omega⟩
+  exact ⟨[0], _, by simpa using hr, hw⟩
 
 theorem open_nil {N : PrefixSize} {L : Limits} (h : 1 ≤ L.maxOctets) :
     ∃ ext v, Represents N ([] ++ ext) v ∧ Within L ([] ++ ext) v := by
@@ -231,7 +252,8 @@ theorem open_nil {N : PrefixSize} {L : Limits} (h : 1 ≤ L.maxOctets) :
   have h2 : 2 ^ 1 ≤ 2 ^ N.n := Nat.pow_le_pow_right (by decide) N.one_le
   have hr := Represents.inPrefix (N := N) 0 (by rw [hp]; unfold PrefixSize.maxPrefix; omega)
   rw [hp] at hr
-  exact ⟨[0], 0, by simpa using hr, Nat.zero_le _, by simpa using h⟩
+  have hw : Within L ([] ++ [0]) 0 := ⟨Nat.zero_le _, by simpa using h⟩
+  exact ⟨[0], 0, by simpa using hr, hw⟩
 
 /-! ## From the reader's state to the decoder rule -/
 
@@ -244,7 +266,7 @@ theorem must_of_good {N : PrefixSize} {L : Limits} {used rest : List UInt8} {v :
     subst h1; subst h2
     exact ⟨fun _ => rfl, fun hn => absurd hw hn⟩
   · intro hn
-    exact absurd ⟨used, v, rest, rfl, hr⟩ hn
+    exact absurd (HasRep.ofParts { rep := used, val := v, rest := rest, eq := rfl, represents := hr }) hn
 
 theorem must_of_doomed {N : PrefixSize} {L : Limits} {used rest : List UInt8}
     (hd : Doomed N L used) : DecoderMust N L (used ++ rest) .decodingError := by
@@ -263,7 +285,7 @@ theorem must_of_open {N : PrefixSize} {L : Limits} {used : List UInt8}
     DecoderMust N L used .needMore := by
   constructor
   · intro rep v rest he hr
-    exact absurd ⟨rep, v, rest, he, hr⟩ hn
+    exact absurd (HasRep.ofParts { rep := rep, val := v, rest := rest, eq := he, represents := hr }) hn
   · intro _
     refine ⟨fun _ => rfl, fun hall => ?_⟩
     obtain ⟨ext, v, hr, hw⟩ := hx

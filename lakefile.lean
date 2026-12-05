@@ -878,6 +878,7 @@ input_file protoMptcpAcceptancePins where
   srcDir := "protocols/prefix-int/verification"
   roots := #[`PrefixIntProofs]
   globs := #[.submodules `PrefixIntProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoPrefixIntAcceptancePins where

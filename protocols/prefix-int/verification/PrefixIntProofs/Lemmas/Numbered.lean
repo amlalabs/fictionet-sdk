@@ -8,38 +8,37 @@ public import PrefixIntProofs.Lemmas.Top
 
 More top theorems against `PrefixIntProtoSpec` alone. HPACK and QPACK name
 the prefix size of each integer as a number and hand the encoder the
-enclosing representation's flag bits. These theorems state the translated
-reader and writer in those terms:
-
-* `encode_flags_rfc`: every flag value `FlagsFit` allows, placed above the
-  prefix, is accepted by `PutInteger::new`, and the writer emits an encoding
-  `EncoderMay` allows with exactly those flags: the RFC's own encoding.
-* `encode_at_rfc`: for every number `PrefixSize.Valid` allows, the writer's
-  output meets `EncoderMayAt` at that number.
-* `decode_at_rfc`: for every number `PrefixSize.Valid` allows, a value the
-  reader reports comes from exactly the octets it took, which meet
-  `RepresentsAt` at that number and `RepresentsShape` (Section 5.1, Figures 2
-  and 3, case by case), within the reader's limits. -/
+enclosing representation's flag bits. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_prefix_int
 open PrefixInt
+open PrefixIntFacts
 
 namespace PrefixIntRefines
 
+/-- Named witness that a decoded value comes from a prefix representation within limits. -/
+structure ValueRepWitness (N : PrefixSize) (L : Limits) (input : List UInt8) (v u : Nat) where
+  rep : List UInt8
+  rest : List UInt8
+  eq : input = rep ++ rest
+  represents : Represents N rep v
+  within : Within L rep v
+  lenEq : rep.length = u
+
 /-- A decoder that reports a value read it from a representation at the
 start of its input, within its limits. -/
-theorem value_has_rep {N : PrefixSize} {L : Limits} {input : List UInt8} {v u : Nat}
+theorem value_has_rep_witness {N : PrefixSize} {L : Limits} {input : List UInt8} {v u : Nat}
     (h : DecoderMust N L input (.value v u)) :
-    ∃ rep rest, input = rep ++ rest ∧ Represents N rep v ∧ Within L rep v ∧ rep.length = u := by
+    Nonempty (ValueRepWitness N L input v u) := by
   by_cases hr : HasRep N input
-  · obtain ⟨rep, v', rest, he, hrep⟩ := hr
-    have hc := h.1 rep v' rest he hrep
+  · rcases hr with ⟨rep, v', rest, hr'⟩
+    have hc := h.1 rep v' rest hr'.1 hr'.2
     by_cases hw : Within L rep v'
     · have := hc.1 hw
       simp only [Outcome.value.injEq] at this
       obtain ⟨rfl, rfl⟩ := this
-      exact ⟨rep, rest, he, hrep, hw, rfl⟩
+      exact ⟨{ rep := rep, rest := rest, eq := hr'.1, represents := hr'.2, within := hw, lenEq := rfl }⟩
     · cases hc.2 hw
   · have hn := h.2 hr
     by_cases hx : ∃ ext v, Represents N (input ++ ext) v ∧ Within L (input ++ ext) v
@@ -48,11 +47,7 @@ theorem value_has_rep {N : PrefixSize} {L : Limits} {input : List UInt8} {v u : 
         fun ext v hrep hw => hx ⟨ext, v, hrep, hw⟩
       cases hn.2 hall
 
-/-- RFC 7541 Section 5.1, the encoder's flag bits. For every flag value
-`FlagsFit` allows, the octet holding it above the prefix exists, and
-`PutInteger::new` accepts it; emitted into room for the encoding, the writer
-writes an encoding `EncoderMay` allows for the value with exactly those
-flags, the RFC's own encoding `rfcEncode`. -/
+/-- RFC 7541 Section 5.1, the encoder's flag bits. -/
 theorem encode_flags_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (value : U64) (f : Nat)
     (hf : FlagsFit N f) :
     ∃ flags : U8, flags.val = f * 2 ^ N.n ∧
@@ -75,18 +70,18 @@ theorem encode_flags_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (value : U
     exact Nat.mod_eq_of_lt hfit
   have hmod : flags.val % 2 ^ N.n = 0 := by rw [hval]; exact Nat.mul_mod_left _ _
   have hdiv : flags.val / 2 ^ N.n = f := by rw [hval]; exact Nat.mul_div_cancel _ hpos
-  obtain ⟨-, hgood⟩ := encode_rfc N p hp flags value
-  obtain ⟨e, he, hall⟩ := hgood hmod
-  refine ⟨flags, hval, e, he, fun out hroom => ?_⟩
+  obtain ⟨er⟩ := (encode_rfc_run N p hp flags value).2 hmod
+  exists flags
+  refine ⟨hval, er.enc, er.call, fun out hroom => ?_⟩
   rw [← hdiv] at hroom
-  obtain ⟨n, e', out', hem, hmay, -, hb⟩ := hall out hroom
+  obtain ⟨em⟩ := er.emit out hroom
+  have hmay := em.allowed
+  have hb := em.bytesEq
   rw [hdiv] at hmay hb
-  exact ⟨n, e', out', hem, hmay, hb⟩
+  exists em.written, em.enc, em.out'
+  exact ⟨em.call, hmay, hb⟩
 
-/-- RFC 7541 Section 5.1 with the prefix size given as a number. For every
-number `PrefixSize.Valid` allows and every flag bits clear of the prefix,
-`PutInteger::new` accepts them, and the writer, emitted into room for the
-encoding, writes an encoding `EncoderMayAt` allows at that number. -/
+/-- RFC 7541 Section 5.1 with the prefix size given as a number. -/
 theorem encode_at_rfc (p : U8) (hv : PrefixSize.Valid p.val) (flags : U8)
     (hf : flags.val % 2 ^ p.val = 0) (value : U64) :
     ∃ e, prefix_int.PutInteger.new p flags value = ok (.Ok e) ∧
@@ -97,18 +92,13 @@ theorem encode_at_rfc (p : U8) (hv : PrefixSize.Valid p.val) (flags : U8)
             ok ((n, true), e', out') ∧
           EncoderMayAt p.val (flags.val / 2 ^ p.val) value.val
             ((out'.val.take n.val).map fun b => UInt8.ofNat b.val) := by
-  obtain ⟨-, hgood⟩ := encode_rfc (PrefixSize.ofValid hv) p rfl flags value
-  obtain ⟨e, he, hall⟩ := hgood hf
-  refine ⟨e, he, fun out hroom => ?_⟩
-  obtain ⟨n, e', out', hem, hmay, -, -⟩ := hall out hroom
-  exact ⟨n, e', out', hem, hv, hmay⟩
+  obtain ⟨er⟩ := (encode_rfc_run (PrefixSize.ofValid hv) p rfl flags value).2 hf
+  refine ⟨er.enc, er.call, fun out hroom => ?_⟩
+  obtain ⟨em⟩ := er.emit out hroom
+  exists em.written, em.enc, em.out'
+  exact ⟨em.call, ⟨hv, em.allowed⟩⟩
 
-/-- RFC 7541 Section 5.1 with the prefix size given as a number, decoding.
-For every number `PrefixSize.Valid` allows, limits and input slice, a reader
-made by `with_limits` and given the slice with `run` that reports a value
-through `next` took exactly a representation of that value: the octets it
-took meet `RepresentsAt` at that number and `RepresentsShape`, and are
-within the limits. -/
+/-- RFC 7541 Section 5.1 with the prefix size given as a number, decoding. -/
 theorem decode_at_rfc (p : U8) (hv : PrefixSize.Valid p.val) (mv : U64) (mo : Usize)
     (input : Slice U8) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
@@ -119,14 +109,23 @@ theorem decode_at_rfc (p : U8) (hv : PrefixSize.Valid p.val) (mv : U64) (mo : Us
         RepresentsShape (PrefixSize.ofValid hv)
           ((input.val.take n.val).map fun b => UInt8.ofNat b.val) v.val ∧
         Within ⟨mv.val, mo.val⟩ ((input.val.take n.val).map fun b => UInt8.ofNat b.val) v.val := by
-  obtain ⟨s0, h0, n, s1, hrun, o, s2, hnext, hm⟩ :=
-    decode_rfc (PrefixSize.ofValid hv) p rfl mv mo input
-  refine ⟨s0, h0, n, s1, hrun, o, s2, hnext, fun v hv' => ?_⟩
-  subst hv'
-  obtain ⟨rep, rest, he, hrep, hw, hl⟩ := value_has_rep hm
-  have htake : (input.val.take n.val).map (fun b => UInt8.ofNat b.val) = rep := by
-    rw [List.map_take, he, ← hl, List.take_left]
+  obtain ⟨d⟩ := decode_rfc_run (PrefixSize.ofValid hv) p rfl mv mo input
+  exists d.s0
+  refine ⟨d.init, ?_⟩
+  exists d.taken, d.s1
+  refine ⟨d.run, ?_⟩
+  refine ⟨d.out, d.s2, d.next, fun v hv' => ?_⟩
+  have hm := d.must
+  rw [hv'] at hm
+  obtain ⟨w⟩ := value_has_rep_witness hm
+  have htake : (input.val.take d.taken.val).map (fun b => UInt8.ofNat b.val) = w.rep := by
+    have h1 := w.eq
+    have h2 := w.lenEq
+    have htake' : ∀ n, w.rep.length = n → (w.rep ++ w.rest).take n = w.rep := by
+      rintro _ rfl; exact List.take_left
+    rw [List.map_take]
+    exact (congrArg (List.take d.taken.val) h1).trans (htake' d.taken.val h2)
   rw [htake]
-  exact ⟨⟨hv, hrep⟩, (represents_iff_shape _ rep v.val).1 hrep, hw⟩
+  exact ⟨⟨hv, w.represents⟩, (represents_iff_shape _ w.rep v.val).1 w.represents, w.within⟩
 
 end PrefixIntRefines
