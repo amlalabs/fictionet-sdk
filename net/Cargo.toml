@@ -18,7 +18,7 @@ workspace = true
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-engine-dhcp?/small", "fictionet-engine-dns?/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-dhcp?/small", "fictionet-proto-dns?/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
 default = ["std", "async", "socket-dhcpv4", "socket-dns", "socket-tcp-cubic"]
-std = ["alloc"]
+std = ["alloc", "dep:getrandom"]
 alloc = []
 async = []
 socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp"]
@@ -61,6 +61,8 @@ fictionet-proto-dns = { path = "../protocols/dns", optional = true }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-udp = { path = "../protocols/udp" }
 fictionet-stack = { path = "../stack", default-features = false }
+# The operating system's randomness, for `Config::new`'s sources.
+getrandom = { version = "0.4", optional = true }
 
 [build-dependencies]
 cc = { version = "1.2", optional = true }

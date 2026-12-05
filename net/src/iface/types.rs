@@ -41,10 +41,18 @@ pub struct Config {
 
 impl Config {
     /// Settings with `hardware_addr` and every source drawn separately from
-    /// the operating system's randomness, 256 bits each, so no two hosts
-    /// share one by default (RFC 6528 section 3; RFC 5452 section 9.2: "Use
-    /// an unpredictable source port", "Use an unpredictable query ID").
+    /// the operating system's randomness: one call to the operating
+    /// system's random source for each, 32 octets each (`getrandom(2)` on
+    /// Linux; the `getrandom` crate names the call on other systems). No
+    /// source is derived from another, and no two hosts share one by
+    /// default (RFC 6528 section 3; RFC 5452 section 9.2: "Use an
+    /// unpredictable source port", "Use an unpredictable query ID").
     /// Without `std` there is no such source: use [`Config::with_sources`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the operating system gives no random octets: no source is
+    /// made without them.
     #[cfg(feature = "std")]
     #[must_use]
     pub fn new(hardware_addr: HardwareAddress) -> Self {
@@ -107,19 +115,12 @@ impl Config {
     }
 }
 
-/// 32 bytes from the operating system's randomness: four hashes under the
-/// keys `std` draws from the operating system for each thread, moved on
-/// for each one.
+/// 32 octets drawn from the operating system's random source, in a call of
+/// their own.
 #[cfg(feature = "std")]
 fn os_seed() -> [u8; 32] {
-    use core::hash::{BuildHasher, Hasher};
     let mut seed = [0; 32];
-    for part in seed.as_chunks_mut::<8>().0 {
-        let word = std::collections::hash_map::RandomState::new()
-            .build_hasher()
-            .finish();
-        *part = word.to_le_bytes();
-    }
+    getrandom::fill(&mut seed).expect("the operating system gives random octets");
     seed
 }
 
