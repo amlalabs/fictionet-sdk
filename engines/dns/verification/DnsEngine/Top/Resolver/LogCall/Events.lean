@@ -2,6 +2,9 @@ import DnsEngine.Top.Resolver
 import DnsEngine.Step.Resolver.LogReply
 import DnsEngine.Step.Resolver.LogTick
 import DnsEngine.Step.Resolver.LogStep
+import DnsEngine.Effect.Lib.DnsStep
+import DnsEngine.Effect.Lib.QueuedEmit
+import DnsEngine.Effect.Reply.RouteServer
 
 /-! # The events each call shows, and `Inv2` across calls
 
@@ -291,36 +294,37 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
     (hd : Dns.step s .Drain = ok (out, s')) :
     K m (tr ++ (match out with | some o => [LEv.out s.now o (peerOf s o)] | none => [])) s' := by
   obtain ⟨xs, hxs⟩ := h.2
-  unfold Dns.step at hd
-  ok_simp hd
-  obtain ⟨o, q, hpop, hd⟩ := hd
   obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
-  rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
-  obtain ⟨rfl, rfl⟩ := hpop'
-  cases xs with
-  | nil =>
-    simp only [List.head?_nil] at hd
-    rw [ok_eq_ok, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
+  cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hd with
+  | drainEmpty pop =>
+    rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop'
+    obtain ⟨hnone, rfl⟩ := hpop'
+    cases xs with
+    | cons x rest => simp at hnone
+    | nil =>
     simp only [List.append_nil]
     refine ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨[], hxs, by
       rw [QueueProofs.holds_unique _ _ _ hys hh']; rfl, fun hh why hm => by
         rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm; cases hm⟩), _, hh'⟩
-  | cons x rest =>
-    simp only [List.head?_cons, List.tail_cons] at hd hh'
-    obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
-    rw [ok_eq_ok, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
+  | @drained q item o1 pop ho1 =>
+    rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop'
+    obtain ⟨hsome, rfl⟩ := hpop'
+    cases xs with
+    | nil => simp at hsome
+    | cons x rest =>
+    simp only [List.head?_cons, Option.some.injEq] at hsome
+    subst item
+    simp only [List.tail_cons] at hh'
     simp only
     have hbev : ∀ hh d, bevOf hh d (LEv.out s.now o1 (peerOf s o1) : LEv S) = qsendOf hh d s.now.val x := by
       intro hh d
       cases x with
       | Query h' r id q opt =>
-        unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
+        rw [DnsEffect.Lib.queued_emit_query] at ho1; rw [ok_eq_ok] at ho1; subst ho1
         cases r <;> rfl
-      | Connect l r => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
-      | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
-      | Failed hf w => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      | Connect l r => rw [DnsEffect.Lib.queued_emit_connect] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      | Close k => rw [DnsEffect.Lib.queued_emit_close] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      | Failed hf w => rw [DnsEffect.Lib.queued_emit_failed] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
     have hrec : ∀ ys, QueueProofs.Holds q ys → ∀ hh d,
         recordOfServer (tr ++ [LEv.out s.now o1 (peerOf s o1)]) ys s.now.val hh d =
           recordOfServer tr (x :: rest) s.now.val hh d := by
@@ -338,11 +342,11 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
       have hq1 : LEv.worksFor hh (LEv.out s.now o1 (peerOf s o1) : LEv S) = qIs hh x := by
         cases x with
         | Query h' r id q opt =>
-          unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
+          rw [DnsEffect.Lib.queued_emit_query] at ho1; rw [ok_eq_ok] at ho1; subst ho1
           simp [LEv.worksFor, LEv.queryOf, LEv.isSpend, qIs]
-        | Connect l r => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
-        | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
-        | Failed hf w => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Connect l r => rw [DnsEffect.Lib.queued_emit_connect] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Close k => rw [DnsEffect.Lib.queued_emit_close] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Failed hf w => rw [DnsEffect.Lib.queued_emit_failed] at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
       unfold workOf
       rw [lifeOf_snoc]
       simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.countP_append, List.countP_cons,
@@ -378,13 +382,13 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
           obtain ⟨-, ho, -⟩ := hm
           cases x with
           | Query h' r' id' q'' opt' =>
-            unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
+            rw [DnsEffect.Lib.queued_emit_query] at ho1; rw [ok_eq_ok] at ho1; subst ho1
             simp only [Output.Query.injEq] at ho
             obtain ⟨rfl, rfl, rfl, _hr4⟩ := ho; obtain ⟨rfl, rfl⟩ := _hr4
             exact h2 _ _ _ _ List.mem_cons_self
-          | Connect l r' => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
-          | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
-          | Failed hf w => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
+          | Connect l r' => rw [DnsEffect.Lib.queued_emit_connect] at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
+          | Close k => rw [DnsEffect.Lib.queued_emit_close] at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
+          | Failed hf w => rw [DnsEffect.Lib.queued_emit_failed] at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
       · rw [hrest ys hys] at hm
         exact h2 r id q' opt (List.mem_cons_of_mem _ hm)
     have hTcp : ∀ ys, QueueProofs.Holds q ys → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
@@ -406,7 +410,7 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
         · rw [iteT hq]
           cases x with
           | Query h' r id q' opt =>
-            unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
+            rw [DnsEffect.Lib.queued_emit_query] at ho1; rw [ok_eq_ok] at ho1; subst ho1
             cases r with
             | Udp l rm => simp [qTcpTo] at hq
             | Tcp k =>
@@ -470,35 +474,31 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
     rw [← this]; exact hp0
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index _ slot p0 hrow
   have hsrc : srcOf s route = some (serverOf p0.request k.val hk) := by
-    unfold reply.Dns.route_server at hrs
-    rw [hidx, bind_ok] at hrs
-    cases route with
-    | Udp loc rem =>
+    have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
+      unfold cntOf at hkc; split <;> scalar_tac
+    cases (DnsEffect.Reply.route_server_effect s slot route k).mp hrs with
+    | @udp loc rem _ _ read server =>
+      rw [hidx, ok.injEq] at read
+      subst read
       obtain ⟨k', hk', _, _hr2⟩ := DnsEngineTakeReplyServer.server_at_spec p0 rem
       obtain ⟨-, hat'⟩ := _hr2
-      simp only at hrs
-      rw [hrs, ok_eq_ok] at hk'; subst hk'
-      have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
-        unfold cntOf at hkc; split <;> scalar_tac
+      rw [server, ok_eq_ok] at hk'; subst hk'
       simp only [srcOf, serverOf, Option.some.injEq]
       exact (hat' hk hc).symm
-    | Tcp key =>
-      simp only at hrs
-      obtain ⟨o', ho', hrs⟩ := DnsResolverInv.bind_eq_ok.mp hrs
-      cases o' with
-      | none =>
-        have := server_count_cnt _ _ hrs
-        omega
-      | some remote =>
-        obtain ⟨k', hk', _, _hr1⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
-        obtain ⟨-, hat'⟩ := _hr1
-        simp only at hrs
-        rw [hrs, ok_eq_ok] at hk'; subst hk'
-        have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
-          unfold cntOf at hkc; split <;> scalar_tac
-        simp only [srcOf, ho', ofResult_ok]
-        simp only [serverOf, Option.some.injEq]
-        exact (hat' hk hc).symm
+    | @tcp key remote _ _ read conn server =>
+      rw [hidx, ok.injEq] at read
+      subst read
+      obtain ⟨k', hk', _, _hr1⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
+      obtain ⟨-, hat'⟩ := _hr1
+      rw [server, ok_eq_ok] at hk'; subst hk'
+      simp only [srcOf, conn, ofResult_ok]
+      simp only [serverOf, Option.some.injEq]
+      exact (hat' hk hc).symm
+    | closed read _ count =>
+      rw [hidx, ok.injEq] at read
+      subst read
+      have := server_count_cnt _ _ count
+      omega
   rw [lifeOf_snoc]
   simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.filterMap_append,
     List.filterMap_cons, List.filterMap_nil]

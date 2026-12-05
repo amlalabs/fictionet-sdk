@@ -1,5 +1,10 @@
 import DnsEngine.Top.Resolver.LogCall.Calls
 import DnsEngine.Top.Resolver.Replies
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Lib.DnsStep
+import DnsEngine.Effect.Lib.QueuedEmit
+import DnsEngine.Effect.Lib.Constants
+import DnsEngine.Effect.Slots.New
 
 /-! # Every lookup of every run keeps the log rules
 
@@ -56,126 +61,47 @@ structure NewParts (cfg : Config P X) (s0 : Dns L S A C Q P X) : Prop where
 theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) :
     NewParts cfg s0 := by
-  have h512 := (DnsEngineConfig.new_config_rfc cfg s0 hnew).2.2.1
-  have hnone : ∀ {α : Type} {x : α}, (ok (none : Option α) : Result _) ≠ ok (some x) :=
-    fun h => by rw [ok_eq_ok] at h; cases h
-  unfold Dns.new at hnew
-  simp only [lift, bind_ok] at hnew
-  by_cases h1 : ((decide (cfg.work_limit = 0#u32) || decide (cfg.max_retained = 0#u64)) ||
-      decide (cfg.udp_receive < 512#u16)) = true
-  · simp only [h1, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h1, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h2 : (decide (cfg.max_lookups = 0#u32) ||
-      decide (UScalar.cast .U64 cfg.max_lookups > UScalar.cast .U64 L)) = true
-  · simp only [h2, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h2, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h3 : (decide (cfg.max_retained > UScalar.cast .U64 C) ||
-      decide (cfg.max_retained > UScalar.cast .U64 Q)) = true
-  · simp only [h3, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h3, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h4 : (decide (S > 64#usize) ||
-      decide (UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A)) = true
-  · simp only [h4, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h4, Bool.false_eq_true, ↓reduceIte] at hnew
-  have hdims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h4
-    obtain ⟨ha, hb⟩ := h4
-    constructor <;> scalar_tac
-  by_cases hmin : (decide (cfg.udp_minimum < 2000#u32) ||
-      decide (cfg.udp_minimum > 5000#u32)) = true
-  · simp only [hmin, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hmin, Bool.false_eq_true, ↓reduceIte] at hnew
-  have hm0 : 0 < cfg.udp_minimum.val := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hmin
-    have := hmin.1; scalar_tac
-  by_cases hnh : (decide (cfg.no_history < 5000#u32) ||
-      decide (cfg.no_history > 10000#u32)) = true
-  · simp only [hnh, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hnh, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hret : ((decide (cfg.retry_limit = 0#u32) || decide (cfg.tcp_wait = 0#u64)) ||
-      decide (cfg.tcp_wait >= CLOCK_LIMIT)) = true
-  · simp only [hret, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hret, Bool.false_eq_true, ↓reduceIte] at hnew
-  have htw : 0 < cfg.tcp_wait.val := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hret
-    have := hret.1.2
-    have : cfg.tcp_wait.val ≠ 0 := fun h0 => this (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+  cases (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
+  | @built q p sl _ _ checks _ queue _ rows _ fields =>
+  obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
+  rw [hq0, ok_eq_ok] at queue
+  subst queue
+  obtain ⟨sl', hsl', fresh⟩ := DnsEffect.Slots.new_spec L (Pending.Insts.CoreMarkerCopy S A) p
+  rw [rows, ok.injEq] at hsl'
+  subst hsl'
+  have hL : L.val < 2 ^ 16 := by
+    have := checks.rows_ports
+    rw [DnsEffect.Lib.high_ports_val] at this
     omega
-  by_cases hsc : (decide (cfg.source_count > P) || decide (cfg.excluded_count > X)) = true
-  · simp only [hsc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hsc, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hsc
-  have hsc_le : cfg.source_count.val ≤ P.val := by scalar_tac
-  have hxc : cfg.excluded_count.val ≤ X.val := by scalar_tac
-  by_cases hhp : (decide (UScalar.cast .U64 L >= HIGH_PORTS) ||
-      decide (UScalar.cast .U64 cfg.excluded_count >= HIGH_PORTS)) = true
-  · simp only [hhp, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hhp, Bool.false_eq_true, ↓reduceIte] at hnew
-  obtain ⟨inf, -, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  obtain ⟨tot, -, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  by_cases hhp2 : tot >= HIGH_PORTS
-  · simp only [hhp2, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hhp2, ↓reduceIte] at hnew
-  by_cases hlc : cfg.unicast_count > P
-  · simp only [hlc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hlc, ↓reduceIte] at hnew
-  have huc : cfg.unicast_count.val ≤ P.val := by scalar_tac
-  obtain ⟨tv, htv, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  cases tv with
-  | false => exact absurd hnew hnone
-  | true =>
-    simp only [↓reduceIte] at hnew
-    ok_simp hnew
-    obtain ⟨q, hq, p, _hr2⟩ := hnew; obtain ⟨hp, sl, hsl, _hr3⟩ := _hr2; obtain ⟨sl1, -, hnew⟩ := _hr3
-    simp only [Option.some.injEq] at hnew
-    subst hnew
-    obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
-    rw [hq0, ok_eq_ok] at hq
-    subst hq
-    have hL : L.val < 2 ^ 16 := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hhp
-      have := hhp.1
-      simp [HIGH_PORTS] at this
-      scalar_tac
-    refine {
-      max_lookups_lt := hL, output_empty := hh, count_zero := ?_,
-      slots_new := ⟨p, hsl⟩, udp_min_pos := hm0, tcp_wait_pos := htw,
-      conns_empty := by simp [connsOf] }
-    unfold slots.Slots.new at hsl
-    ok_simp hsl
-    obtain ⟨a1, -, rfl⟩ := hsl
-    rfl
+  refine {
+    max_lookups_lt := hL
+    output_empty := by rw [fields.output]; exact hh
+    count_zero := by rw [fields.lookups, fresh.count]; rfl
+    slots_new := ⟨p, by rw [fields.lookups]; exact rows⟩
+    udp_min_pos := by have := checks.udp_minimum_lo; omega
+    tcp_wait_pos := checks.tcp_wait_pos
+    conns_empty := by simp [connsOf, fields.connection_count] }
 
 /-- `Slots::new`: no entries, and the order names each slot once. -/
 theorem slots_new_ok {T : Type} {N : Usize} (inst : core.marker.Copy T) (e : T)
     (sl : slots.Slots T N) (hN : N.val < 2 ^ 16) (h : slots.Slots.new N inst e = ok sl) :
     SlotsOk sl ∧ sl.count.val = 0 := by
-  unfold slots.Slots.new at h
-  ok_simp h
-  obtain ⟨a1, ha1, rfl⟩ := h
-  have hspec := core.array.from_fn.spec N
-    (slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16 N inst) ()
-    (fun _ _ => True) (fun j (v : U16) => v.val = j) trivial (by
-      intro i g hi _
-      unfold slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16
-        slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut
-      simp only [lift, bind_tc_ok, bind_ok]
-      apply (Aeneas.Std.WP.spec_ok _).mpr
-      show (UScalar.cast UScalarTy.U16 i).val = i.val ∧ True
-      exact ⟨by scalar_tac, trivial⟩)
-  rw [ha1] at hspec
-  simp only [Aeneas.Std.WP.spec_ok] at hspec
-  have hlen : a1.val.length = N.val := a1.property
-  have hmap : a1.val.map (·.val) = List.range N.val := by
+  obtain ⟨sl', hsl', fresh⟩ := DnsEffect.Slots.new_spec N inst e
+  rw [h, ok.injEq] at hsl'
+  subst hsl'
+  have hlen : sl.order.val.length = N.val := sl.order.property
+  have hspec : ∀ j (hj : j < sl.order.val.length), (sl.order.val[j]'hj).val = j := fun j hj => by
+    rw [fresh.order j hj]; exact Nat.mod_eq_of_lt (by omega)
+  have hmap : sl.order.val.map (·.val) = List.range N.val := by
     apply List.ext_getElem
     · simp [hlen]
     · intro j h1 h2
       simp only [List.getElem_map, List.getElem_range]
       exact hspec j (by simpa using h1)
-  refine ⟨⟨by simp, by rw [hmap]; exact List.nodup_range, fun o ho => ?_⟩, rfl⟩
+  have hc : sl.count.val = 0 := by rw [fresh.count]; rfl
+  refine ⟨⟨by omega, by rw [hmap]; exact List.nodup_range, fun o ho => ?_⟩, hc⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ho
-  have hj' : j < a1.val.length := hj
-  rw [hspec j hj']; rw [hlen] at hj'; exact hj'
+  rw [hspec j hj]; rw [hlen] at hj; exact hj
 
 /-- `Dns::new` establishes `K`, with no events yet. -/
 theorem new_K (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
@@ -375,11 +301,11 @@ theorem emit_works (hh : U64) (x : Queued) (o : Output) (h : Queued.emit x = ok 
     (t : U64) (pe : Option Dns.Endpoint) : LEv.worksFor hh (LEv.out t o pe : LEv S) = qIs hh x := by
   cases x with
   | Query h' r id q opt =>
-    unfold Queued.emit at h; rw [ok_eq_ok] at h; subst h
+    rw [DnsEffect.Lib.queued_emit_query] at h; rw [ok_eq_ok] at h; subst h
     simp [LEv.worksFor, LEv.queryOf, LEv.isSpend, qIs]
-  | Connect l r => unfold Queued.emit at h; rw [ok_eq_ok] at h; subst h; rfl
-  | Close k => unfold Queued.emit at h; rw [ok_eq_ok] at h; subst h; rfl
-  | Failed hf w => unfold Queued.emit at h; rw [ok_eq_ok] at h; subst h; rfl
+  | Connect l r => rw [DnsEffect.Lib.queued_emit_connect] at h; rw [ok_eq_ok] at h; subst h; rfl
+  | Close k => rw [DnsEffect.Lib.queued_emit_close] at h; rw [ok_eq_ok] at h; subst h; rfl
+  | Failed hf w => rw [DnsEffect.Lib.queued_emit_failed] at h; rw [ok_eq_ok] at h; subst h; rfl
 
 /-- RFC 1035 7.1: every call the stack makes keeps every live lookup's work
 accounted, and every lookup that is not live begun never or ended. -/
@@ -425,8 +351,9 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
         have hev : eventsOf2 inst s (.step (.Lookup req) : Call S B R) (.stepped out) s' =
             beginsOf s req s' ++ spendsOf s s' ++ endsOf s s' := rfl
         rw [hev] at hk ⊢
-        unfold Dns.step at hst
-        obtain ⟨-, hlv⟩ := lookup_live s req out s' h hS hst
+        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
+        | lookup look =>
+        obtain ⟨-, hlv⟩ := lookup_live s req out s' h hS look
         refine wf_generic s s' _ h hk hw hcfg (fun e he p hp => ?_) (fun hh hno hn => ?_) hlv
         · unfold beginsOf at he
           split at he
@@ -462,28 +389,29 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
               · right; exact endedIn_append_nb _ _ _ hb h1
           · rw [List.append_nil]; exact hf hh hn
       | Drain =>
-        unfold Dns.step at hst
-        ok_simp hst
-        obtain ⟨o, q, hpop, hd⟩ := hst
         obtain ⟨xs, hxs⟩ := h.2
         obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
-        rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
-        obtain ⟨rfl, rfl⟩ := hpop'
-        cases xs with
-        | nil =>
-          simp only [List.head?_nil] at hd
-          rw [ok_eq_ok, Prod.mk.injEq] at hd
-          obtain ⟨rfl, rfl⟩ := hd
+        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
+        | drainEmpty hpop =>
+          rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
+          obtain ⟨hnone, rfl⟩ := hpop'
+          cases xs with
+          | cons x rest => simp at hnone
+          | nil =>
           simp only [eventsOf2, List.append_nil]
           refine ⟨fun ys hys p hp => ?_, hf⟩
           rw [QueueProofs.holds_unique _ _ _ hys hh']
           have := hw [] hxs p hp
           exact this
-        | cons x rest =>
-          simp only [List.head?_cons, List.tail_cons] at hd hh'
-          obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
-          rw [ok_eq_ok, Prod.mk.injEq] at hd
-          obtain ⟨rfl, rfl⟩ := hd
+        | @drained q item o1 hpop ho1 =>
+          rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
+          obtain ⟨hsome, rfl⟩ := hpop'
+          cases xs with
+          | nil => simp at hsome
+          | cons x rest =>
+          simp only [List.head?_cons, Option.some.injEq] at hsome
+          subst item
+          simp only [List.tail_cons] at hh'
           simp only [eventsOf2]
           have hb : ∀ hh, ∀ e ∈ ([LEv.out s.now o1 (peerOf s o1)] : List (LEv S)), e.begins hh = false := by
             intro hh e he; simp at he; subst he; rfl
@@ -643,7 +571,8 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
   have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf inst st call ans k) (st k) := fun k hk =>
     (prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
       (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))).1
-  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, ⟨fun k hk h d => ?_, fun k hk h => ?_, fun k hk h why hc ha => ?_⟩⟩
+  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, ?_⟩
+  on_goal 4 => refine ⟨fun k hk h d => ?_, fun k hk h => ?_, fun k hk h why hc ha => ?_⟩
   rotate_left 5
   · -- RFC 1035 7.1, RFC 1123 6.1.3.3, RFC 6891 6.2.2, RFC 2181 9: a failure the
     -- driver takes rests on an allowed reason
@@ -653,23 +582,23 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
     rw [hc, ha] at hcall
     have hd : Dns.step (st k) .Drain = ok (some (.Failed h why), st (k + 1)) := hcall
     obtain ⟨xs, hxs⟩ := (hK k (by omega)).2
-    unfold Dns.step at hd
-    ok_simp hd
-    obtain ⟨o, q', hpop, hd⟩ := hd
+    generalize st (k + 1) = s1 at hd
+    cases (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
+    | @drained q2 item _ hpop ho1 =>
     obtain ⟨q'', hpop', -⟩ := QueueProofs.pop_spec _ xs hxs
     rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
-    obtain ⟨rfl, -⟩ := hpop'
+    obtain ⟨hhead, -⟩ := hpop'
     cases xs with
-    | nil => simp at hd
+    | nil => simp at hhead
     | cons x rest =>
-      simp only [List.head?_cons] at hd
-      obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
-      rw [ok_eq_ok, Prod.mk.injEq] at hd
-      obtain ⟨hd, -⟩ := hd
-      simp only [Option.some.injEq] at hd
-      subst hd
+      simp only [List.head?_cons, Option.some.injEq] at hhead
+      subst item
       have hx : x = .Failed h why := by
-        cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
+        cases x with
+        | Query _ _ _ _ _ => rw [DnsEffect.Lib.queued_emit_query, ok_eq_ok] at ho1; cases ho1; try rfl
+        | Connect _ _ => rw [DnsEffect.Lib.queued_emit_connect, ok_eq_ok] at ho1; cases ho1
+        | Close _ => rw [DnsEffect.Lib.queued_emit_close, ok_eq_ok] at ho1; cases ho1
+        | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1; try rfl
       subst hx
       have := hi2.fails _ hxs h why List.mem_cons_self
       rw [hinv.config] at this
@@ -729,23 +658,23 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
     rw [hc, ha] at hcall
     have hd : Dns.step (st k) .Drain = ok (some (.Query h route id q opt), st (k + 1)) := hcall
     obtain ⟨xs, hxs⟩ := (hK k (by omega)).2
-    unfold Dns.step at hd
-    ok_simp hd
-    obtain ⟨o, q', hpop, hd⟩ := hd
+    generalize st (k + 1) = s1 at hd
+    cases (DnsEffect.Lib.dns_step_effect _ _ _ _).mp hd with
+    | @drained q2 item _ hpop ho1 =>
     obtain ⟨q'', hpop', -⟩ := QueueProofs.pop_spec _ xs hxs
     rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
-    obtain ⟨rfl, -⟩ := hpop'
+    obtain ⟨hhead, -⟩ := hpop'
     cases xs with
-    | nil => simp at hd
+    | nil => simp at hhead
     | cons x rest =>
-      simp only [List.head?_cons] at hd
-      obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
-      rw [ok_eq_ok, Prod.mk.injEq] at hd
-      obtain ⟨hd, -⟩ := hd
-      simp only [Option.some.injEq] at hd
-      subst hd
+      simp only [List.head?_cons, Option.some.injEq] at hhead
+      subst item
       have hx : x = .Query h route id q opt := by
-        cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
+        cases x with
+        | Query _ _ _ _ _ => rw [DnsEffect.Lib.queued_emit_query, ok_eq_ok] at ho1; cases ho1; try rfl
+        | Connect _ _ => rw [DnsEffect.Lib.queued_emit_connect, ok_eq_ok] at ho1; cases ho1
+        | Close _ => rw [DnsEffect.Lib.queued_emit_close, ok_eq_ok] at ho1; cases ho1
+        | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1; try rfl
       subst hx
       obtain ⟨p, hp, hph, _hr1⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
       obtain ⟨hpq, -⟩ := _hr1

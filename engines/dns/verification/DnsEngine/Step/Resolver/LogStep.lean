@@ -1,4 +1,15 @@
 import DnsEngine.Lemmas.Resolver.LogStepUnsent
+import DnsEngine.Effect.Lib.DnsRemoveOpening
+import DnsEngine.Effect.Lib.DnsEstablished
+import DnsEngine.Effect.Lib.DnsHasConnection
+import DnsEngine.Effect.Lib.DnsAbortConnection
+import DnsEngine.Effect.Lib.DnsReduceUdp
+import DnsEngine.Effect.Lib.DnsReduceRow
+import DnsEngine.Effect.Lib.DnsCancel
+import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Lookup.RemoveHandle
+import DnsEngine.Effect.Table.Any
+import DnsEngine.Effect.Table.Tests
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -21,51 +32,12 @@ theorem K.same {m : Nat} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
   ⟨Inv2.frame h.1 (by rw [hl]; exact h.1.slots) (by rw [hl]) hn (QKeep.same ho) hcfg hconn,
     by unfold QHolds; rw [ho]; exact h.2⟩
 
-/-- `any_loop` that says no: no row from `at_` passes the test. -/
-theorem any_loop_false {T K : Type} {N : Usize} (inst : table.Test K T) (rows : Array T N)
-    (count : Usize) (test : K) :
-    ∀ (n : Nat) (at_ : Usize), at_.val + n = count.val →
-      table.any_loop inst rows count test at_ = ok false →
-      ∀ i (hi : i < N.val), at_.val ≤ i → i < count.val →
-        inst.test test (rows.val[i]'(by rw [rows.property]; exact hi)) ≠ ok true := by
-  intro n
-  induction n with
-  | zero => intro at_ hn _ i hi h1 h2; omega
-  | succ n ih =>
-    intro at_ hn h i hi h1 h2
-    have hlt : at_ < count := by scalar_tac
-    obtain ⟨a1, ha1, hv⟩ := usize_add1 at_ (by scalar_tac)
-    unfold table.any_loop at h
-    simp only [hlt, ↓reduceIte] at h
-    split at h
-    · rename_i hN
-      have hNv : at_.val < N.val := by scalar_tac
-      have hidx : Array.index_usize rows at_ = ok (rows.val[at_.val]'(by rw [rows.property]; exact hNv)) := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem
-          (show at_.val < rows.val.length by rw [rows.property]; exact hNv)]
-      rw [hidx, bind_ok] at h
-      obtain ⟨b, hb, h⟩ := DnsResolverInv.bind_eq_ok.mp h
-      split at h
-      · rw [ok_eq_ok] at h; cases h
-      · rename_i hbf
-        rw [ha1, bind_ok] at h
-        by_cases he : i = at_.val
-        · subst he; rw [hb]; intro hh; rw [ok_eq_ok] at hh; exact hbf hh
-        · exact ih a1 (by omega) h i hi (by omega) h2
-    · rename_i hN
-      rw [ha1, bind_ok] at h
-      by_cases he : i = at_.val
-      · subst he; exact absurd (by scalar_tac) hN
-      · exact ih a1 (by omega) h i hi (by omega) h2
-
 theorem remove_opening_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (loc remote : Endpoint) (h : K m tr s) :
     Ok (Dns.remove_opening s loc remote) (K m tr) := by
   intro s' h'
-  unfold Dns.remove_opening at h'
-  ok_simp h'
-  obtain ⟨i, a, -, rfl⟩ := h'
-  exact h.same rfl rfl rfl
+  cases (DnsEffect.Lib.dns_remove_opening_effect s s' loc remote).mp h' with
+  | run _ => exact h.same rfl rfl rfl
 
 /-- RFC 7766 6: a connection key names one connection; an established notice
 for a live key is ignored (board ruling), so the live keys stay distinct, and
@@ -74,155 +46,107 @@ theorem established_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (c : Connection) (h : K m tr s) :
     Ok (Dns.established s c) (K m tr) := by
   intro s' h'
-  unfold Dns.established at h'
-  ok_simp h'
-  obtain ⟨b, hb, i, _hr18⟩ := h'; obtain ⟨a, hia, h'⟩ := _hr18
-  refine remove_opening_K _ _ _ ?_ s' h'
-  split at hia
-  · rename_i hc
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
-    obtain ⟨hcC, hbf⟩ := hc
-    have hbf' : b = false := by simpa using hbf
-    subst hbf'
-    ok_simp hia
-    obtain ⟨a1, ha1, i1, _hr17⟩ := hia; obtain ⟨hi1, hh⟩ := _hr17
-    rw [Prod.mk.injEq] at hh
-    obtain ⟨rfl, rfl⟩ := hh
+  cases (DnsEffect.Lib.dns_established_effect s s' c).mp h' with
+  | kept _ _ settle => exact remove_opening_K _ _ _ h s' settle
+  | @added a i _ has fits store count settle =>
+    refine remove_opening_K _ _ _ ?_ s' settle
     have hcCv : s.connection_count.val < C.val := by scalar_tac
-    have hav := DnsResolverInv.arr_update _ _ _ _ hcCv ha1
-    have hi1v := DnsResolverInv.usize_succ hi1
-    have hcon : connsOf { s with connection_count := i1, connections := a1 } = connsOf s ++ [c] := by
+    have hav := DnsResolverInv.arr_update _ _ _ _ hcCv store
+    have hiv := DnsResolverInv.usize_succ count
+    have hcon : connsOf { s with connection_count := i, connections := a } = connsOf s ++ [c] := by
       unfold connsOf
       simp only
-      rw [hav, hi1v, DnsResolverInv.take_set_succ _ _ _ (by rw [s.connections.property]; exact hcCv)]
+      rw [hav, hiv, DnsResolverInv.take_set_succ _ _ _ (by rw [s.connections.property]; exact hcCv)]
     have hfresh : ∀ c' ∈ connsOf s, c'.key ≠ c.key := by
       intro c' hc' he
-      unfold Dns.has_connection table.any at hb
-      unfold connsOf at hc'
-      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hc'
-      have hkl : k < s.connection_count.val ∧ k < C.val := by
-        simp [s.connections.property] at hk; exact ⟨by omega, by omega⟩
-      have := any_loop_false _ s.connections s.connection_count c.key s.connection_count.val 0#usize
-        (by simp) hb k hkl.2 (by simp) hkl.1
-      apply this
-      rw [List.getElem_take] at he
-      simp [table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection.test, he]
-    have hkeys : (connsOf { s with connection_count := i1, connections := a1 }).Pairwise
+      rw [DnsEffect.Lib.dns_has_connection_eq,
+        DnsEffect.Table.any_eq _ _ _ _ (fun x => decide (x.key = c.key))
+          (fun x _ => DnsEffect.Table.keyIs_test _ _), ok.injEq] at has
+      exact List.any_eq_false.mp has c' (by exact hc') (decide_eq_true he)
+    have hkeys : (connsOf { s with connection_count := i, connections := a }).Pairwise
         (fun a b => a.key ≠ b.key) := by
       rw [hcon, List.pairwise_append]
       exact ⟨h.1.keysOk, List.pairwise_singleton _ _, fun x hx y hy => by
         simp at hy; subst hy; exact hfresh x hx⟩
-    refine ⟨Inv2.conns h.1 i1 a1 hkeys (fun xs hxs x hx hh r id q o hxe d hd => ?_), h.2⟩
+    refine ⟨Inv2.conns h.1 i a hkeys (fun xs hxs x hx hh r id q o hxe d hd => ?_), h.2⟩
     cases r with
     | Udp l rm => exact hd
     | Tcp k =>
       by_cases hex : ∃ c' ∈ connsOf s, c'.key = k
       · obtain ⟨c', hc', rfl⟩ := hex
-        have hc'' : c' ∈ connsOf { s with connection_count := i1, connections := a1 } := by
+        have hc'' : c' ∈ connsOf { s with connection_count := i, connections := a } := by
           rw [hcon]; exact List.mem_append_left _ hc'
         rw [srcOf_conn _ hkeys c' hc'', ← srcOf_conn _ h.1.keysOk c' hc']
         exact hd
       · rw [srcOf_none _ k (fun c' hc' he => hex ⟨c', hc', he⟩)] at hd
         cases hd
-  · rw [ok_eq_ok, Prod.mk.injEq] at hia
-    obtain ⟨rfl, rfl⟩ := hia
-    exact h
 
 theorem abort_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (key : U64) (hi : Inv cfg d s)
     (h : K m tr s) :
     Ok (Dns.abort_connection s key) (K m tr) := by
   intro s' h'
-  unfold Dns.abort_connection at h'
-  ok_simp h'
-  obtain ⟨b, _, b1, _hr16⟩ := h'; obtain ⟨-, h'⟩ := _hr16
-  split at h'
-  · ok_simp h'
-    obtain ⟨s1, hs1, h'⟩ := h'
-    exact K.enqueue_nf _ _ rfl rfl (lose_connection_K s key hi h s1 hs1) s' h'
-  · rw [ok_eq_ok] at h'; subst h'; exact h
+  cases (DnsEffect.Lib.dns_abort_connection_effect s s' key).mp h' with
+  | closed _ _ lose close =>
+    exact K.enqueue_nf _ _ rfl rfl (lose_connection_K s key hi h _ lose) s' close
+  | kept _ _ _ => exact h
 
 theorem spend_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : K m tr s) (hp : LivePos s at_ slot) :
     Ok (retry.Dns.spend s slot) (K m tr) := by
   intro s' h'
-  unfold retry.Dns.spend at h'
-  ok_simp h'
-  obtain ⟨row, back, hmut, h'⟩ := h'
-  obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
-  split at h'
-  · ok_simp h'
-    obtain ⟨i, hi, i1, _hr15⟩ := h'; obtain ⟨-, rfl⟩ := _hr15
-    refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-    exact {
+  cases (DnsEffect.Retry.spend_effect s s' slot).mp h' with
+  | idle _ _ => exact h
+  | @spent row rem _ read _ take _ =>
+    obtain ⟨hsL, rfl⟩ := DnsResolverInv.rows_index _ _ _ read
+    exact h.write at_ slot hp hsL
+      { s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL) with remaining := rem } {
       request := rfl,
       current := rfl,
       server_next := rfl,
       udp_sends := rfl,
-      remaining_le := (by have := DnsResolverInv.u32_pred hi; simp only; omega) }
-  · rw [ok_eq_ok] at h'; subst h'
-    exact h.write at_ slot hp hsL _ {
-      request := rfl,
-      current := rfl,
-      server_next := rfl,
-      udp_sends := rfl,
-      remaining_le := Nat.le_refl _ }
-      (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
+      remaining_le := (by have := DnsResolverInv.u32_pred take; simp only; omega) } rfl rfl rfl
 
 theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : K m tr s) :
     Ok (Dns.reduce_udp s handle size) (K m tr) := by
   intro s' h'
-  unfold Dns.reduce_udp at h'
-  ok_simp h'
-  obtain ⟨at_, -, h'⟩ := h'
-  split at h'
-  · rename_i hat
-    ok_simp h'
-    obtain ⟨slot, hslot, h'⟩ := h'
-    have hp : LivePos s at_ slot := ⟨by scalar_tac, hslot⟩
-    split at h'
-    · ok_simp h'
-      obtain ⟨p, _, allowed, _hr14⟩ := h'; obtain ⟨-, h'⟩ := _hr14
-      split at h'
-      · unfold Dns.reduce_row at h'
-        ok_simp h'
-        obtain ⟨row, back, hmut, h'⟩ := h'
-        obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
-        refine spend_K _ at_ slot ?_ ?_ s' h'
-        · refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-          exact {
-            request := rfl,
-            current := rfl,
-            server_next := rfl,
-            udp_sends := rfl,
-            remaining_le := Nat.le_refl _ }
-        · exact hp.congr rfl rfl
-      · rw [ok_eq_ok] at h'; subst h'; exact h
-    · rw [ok_eq_ok] at h'; subst h'; exact h
-  · rw [ok_eq_ok] at h'; subst h'; exact h
+  cases (DnsEffect.Lib.dns_reduce_udp_effect s s' handle size).mp h' with
+  | missing _ _ => exact h
+  | outside _ _ _ _ => exact h
+  | refused _ _ _ _ _ _ => exact h
+  | @reduced at_ slot _ _ _ live locate _ _ _ reduce =>
+    have hp : LivePos s at_ slot := ⟨by scalar_tac, locate⟩
+    cases (DnsEffect.Lib.dns_reduce_row_effect s s' slot size).mp reduce with
+    | run read spend =>
+      obtain ⟨hsL, rfl⟩ := DnsResolverInv.rows_index _ _ _ read
+      refine spend_K (DnsEffect.Lib.withRow s slot (DnsEffect.Lib.reducedRow _ size)) at_ slot ?_
+        (hp.congr rfl rfl) s' spend
+      exact h.write at_ slot hp hsL (DnsEffect.Lib.reducedRow _ size) {
+        request := rfl,
+        current := rfl,
+        server_next := rfl,
+        udp_sends := rfl,
+        remaining_le := Nat.le_refl _ } rfl rfl rfl
 
 /-! ## A cancel -/
 
-theorem remove_handle_loop_slots (handle : U64) :
-    ∀ (sl : slots.Slots (Pending S A) L) (credits : U64) (at_ : Usize),
-      Ok (lookup.remove_handle_loop sl handle credits at_)
-        (fun r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 }) := by
-  apply lookup.remove_handle_loop.fixpoint_induct handle
-    (motive := fun f => ∀ (sl : slots.Slots (Pending S A) L) credits at_, Ok (f sl credits at_)
-      (fun r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 }))
-  · exact Ok.admissible3 (α := slots.Slots (Pending S A) L)
-      (γ := Array (Pending S A) L × Array U16 L × Usize × U64)
-      (fun sl _ _ r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 })
-  · intro f ih sl credits at_ r h hs
-    dsimp only at h
-    split at h
-    · rename_i hlt
-      ok_simp h
-      obtain ⟨slot, _, c1, _hr12⟩ := h; obtain ⟨_, sl1, hsl1, _hr13⟩ := _hr12
-      obtain ⟨at1, -, h⟩ := _hr13
-      exact ih sl1 c1 at1 r h (remove_at_live _ _ _ hs at_ (by scalar_tac) hsl1).1
-    · rw [ok_eq_ok] at h; subst h; exact hs
+/-- The rounds of `remove_handle` keep the lookup table well formed. -/
+theorem remove_handle_slots {handle : U64} {sl sl' : slots.Slots (Pending S A) L} {c c' : U64}
+    {at_ : Usize} (steps : DnsEffect.Lookup.RemoveHandleFrom handle sl c at_ c' sl')
+    (h : SlotsOk sl) : SlotsOk sl' := by
+  induction steps with
+  | done _ => exact h
+  | step hat _ _ rm _ _ ih => exact ih (remove_at_live _ _ _ h _ hat rm).1
+
+/-- `cancel` keeps the lookup table well formed. -/
+theorem cancel_slots {s s' : Dns L S A C Q P X} {handle : U64}
+    (run : DnsEffect.Lib.DnsCancelRun s handle s') (h : SlotsOk s.lookups) :
+    SlotsOk s'.lookups := by
+  cases run with
+  | refunded remove _ _ _ | owned remove _ _ =>
+    obtain ⟨_, _, steps⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
+    exact remove_handle_slots steps h
 
 theorem qsend_drop_owned (h h' : U64) (d : Dns.Endpoint) (now : Nat) (x : Queued) :
     (if (!ownedBy x h) = true then qsendOf h' d now x else none) =
@@ -282,40 +206,14 @@ theorem countP_filter_of {α : Type} (f g : α → Bool) (xs : List α)
     · rename_i hfy
       rw [h y (by simpa using hfy), ih]; simp
 
-structure CancelFrame (s s' : Dns L S A C Q P X) (handle : U64) : Prop where
-  now : s'.now = s.now
-  config : s'.config = s.config
-  connections : s'.connections = s.connections
-  connection_count : s'.connection_count = s.connection_count
-  lookups_loop : ∃ at0 res, lookup.remove_handle_loop s.lookups handle 0#u64 at0 = ok res ∧
-    s'.lookups = { s.lookups with rows := res.1, order := res.2.1, count := res.2.2.1 }
-
-theorem cancel_frame (s s' : Dns L S A C Q P X) (handle : U64)
-    (h : Dns.cancel s handle = ok s') :
-    CancelFrame s s' handle := by
-  unfold Dns.cancel lookup.remove_handle at h
-  obtain ⟨⟨credits, sl⟩, hrh, h⟩ := DnsResolverInv.bind_eq_ok.mp h
-  obtain ⟨at0, -, hloop⟩ := DnsResolverInv.bind_eq_ok.mp hrh
-  obtain ⟨res, hres, hmk⟩ := DnsResolverInv.bind_eq_ok.mp hloop
-  obtain ⟨rows, order, count, cr⟩ := res
-  have hmk' : (ok (cr, { s.lookups with rows := rows, order := order, count := count }) :
-      Result _) = ok (credits, sl) := hmk
-  simp only [ok.injEq, Prod.mk.injEq] at hmk'
-  obtain ⟨-, rfl⟩ := hmk'
-  by_cases hc : credits > 0#u64
-  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at h
-    obtain ⟨i, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
-    obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
-    rw [ok_eq_ok] at h; subst h
-    exact {
-      now := rfl, config := rfl, connections := rfl, connection_count := rfl,
-      lookups_loop := ⟨at0, _, hres, rfl⟩ }
-  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at h
-    obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
-    rw [ok_eq_ok] at h; subst h
-    exact {
-      now := rfl, config := rfl, connections := rfl, connection_count := rfl,
-      lookups_loop := ⟨at0, _, hres, rfl⟩ }
+/-- What a cancel leaves in the queue (`ys`) against what was there (`xs`). -/
+structure CancelQueue (s : Dns L S A C Q P X) (handle : U64) (xs ys : List Queued) : Prop where
+  sub : ∀ y ∈ ys, y ∈ xs
+  noQuery : ∀ route id q opt, Queued.Query handle route id q opt ∉ ys
+  sends : ∀ hh d t, ys.filterMap (qsendOf hh d t) =
+    if hh = handle then [] else xs.filterMap (qsendOf hh d t)
+  counts : ∀ hh, ys.countP (qIs hh) = if hh = handle then 0 else xs.countP (qIs hh)
+  tcp : ∀ hh d, hh ≠ handle → ys.countP (qTcpTo s hh d) = xs.countP (qTcpTo s hh d)
 
 theorem cancel_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (h : K m tr s) :
@@ -323,25 +221,26 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   obtain ⟨xs, hxs⟩ := h.2
   obtain ⟨hlive, hlv, hnl⟩ := cancel_retracts s s' handle xs hxs h.1.slots.1 h'
-  have _hcf := cancel_frame s s' handle h'
-  have hnow := _hcf.now; have hcfg := _hcf.config; have hcs := _hcf.connections; have hcc := _hcf.connection_count
-  obtain ⟨at0, res, hres, hl⟩ := _hcf.lookups_loop
-  have hsl : SlotsOk s'.lookups := by
-    rw [hl]; exact remove_handle_loop_slots handle s.lookups 0#u64 at0 res hres h.1.slots
+  have run := (DnsEffect.Lib.dns_cancel_effect s s' handle).mp h'
+  have hnow : s'.now = s.now := run.same .now (by decide)
+  have hcfg : s'.config = s.config := run.same .config (by decide)
+  have hcs : s'.connections = s.connections := run.same .connections (by decide)
+  have hcc : s'.connection_count = s.connection_count := run.same .connection_count (by decide)
+  have hsl : SlotsOk s'.lookups := cancel_slots run h.1.slots
   -- the queue: the old one without what the cancel takes back, and no query of `handle`
-  have hq : ∀ ys, QueueProofs.Holds s'.output ys →
-      (∀ y ∈ ys, y ∈ xs) ∧ (∀ route id q opt, Queued.Query handle route id q opt ∉ ys) ∧
-      (∀ hh d t, ys.filterMap (qsendOf hh d t) =
-        if hh = handle then [] else xs.filterMap (qsendOf hh d t)) ∧
-      (∀ hh, ys.countP (qIs hh) = if hh = handle then 0 else xs.countP (qIs hh)) ∧
-      ∀ hh d, hh ≠ handle → ys.countP (qTcpTo s hh d) = xs.countP (qTcpTo s hh d) := by
+  have hq : ∀ ys, QueueProofs.Holds s'.output ys → CancelQueue s handle xs ys := by
     intro ys hys
     have hfl : ∀ (f : Queued → Bool), (∀ y, f y = false → ∀ hh d, hh ≠ handle → qTcpTo s hh d y = false) →
         ∀ hh d, hh ≠ handle → (xs.filter f).countP (qTcpTo s hh d) = xs.countP (qTcpTo s hh d) :=
       fun f hf hh d hne => countP_filter_of _ _ xs (fun y hy => hf y hy hh d hne)
     by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = handle
     · rw [QueueProofs.holds_unique _ _ _ hys (hlv hl')]
-      refine ⟨fun y hy => (List.mem_filter.mp hy).1, fun route id q opt hm => ?_, fun hh d t => qsends_drop_query _ _ _ _ _, ⟨fun hh => countP_drop_query _ _ _, hfl _ (fun y hy hh d hne => ?_)⟩⟩
+      refine {
+        sub := fun y hy => (List.mem_filter.mp hy).1
+        noQuery := fun route id q opt hm => ?_
+        sends := fun hh d t => qsends_drop_query _ _ _ _ _
+        counts := fun hh => countP_drop_query _ _ _
+        tcp := hfl _ (fun y hy hh d hne => ?_) }
       · have := (List.mem_filter.mp hm).2
         simp [queryOf] at this
       · cases y with
@@ -353,7 +252,12 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
     · have hn : ∀ p ∈ live s.lookups, p.request.handle ≠ handle :=
         fun p hp he => hl' ⟨p, hp, he⟩
       rw [QueueProofs.holds_unique _ _ _ hys (hnl hn)]
-      refine ⟨fun y hy => (List.mem_filter.mp hy).1, fun route id q opt hm => ?_, fun hh d t => qsends_drop_owned _ _ _ _ _, ⟨fun hh => countP_drop_owned _ _ _, hfl _ (fun y hy hh d hne => ?_)⟩⟩
+      refine {
+        sub := fun y hy => (List.mem_filter.mp hy).1
+        noQuery := fun route id q opt hm => ?_
+        sends := fun hh d t => qsends_drop_owned _ _ _ _ _
+        counts := fun hh => countP_drop_owned _ _ _
+        tcp := hfl _ (fun y hy hh d hne => ?_) }
       · obtain ⟨p, hp, hph, -⟩ := h.1.queries xs hxs handle route id q opt (List.mem_filter.mp hm).1
         exact absurd hph (hn p hp)
       · cases y with
@@ -380,17 +284,16 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
     | servers => intro x hx; exact h.1.servers x (hkeep x hx).1
     | queries =>
       intro ys hys hh route id q opt hm
-      obtain ⟨hin, hno, _, _hr4⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr4
-      obtain ⟨x, hx, hxh, _hr3⟩ := h.1.queries xs hxs hh route id q opt (hin _ hm)
-      obtain ⟨hxq, hxr⟩ := _hr3
-      refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
+      have hin := (hq ys hys).sub; have hno := (hq ys hys).noQuery
+      obtain ⟨x, hx, hxh, hxr⟩ := h.1.queries xs hxs hh route id q opt (hin _ hm)
+      refine ⟨x, ?_, hxh, hxr⟩
       rw [hlive]
       refine List.mem_filter.mpr ⟨hx, ?_⟩
       have hne : hh ≠ handle := fun he => by subst he; exact hno route id q opt hm
       simp [keeps, hxh, hne]
     | backoff =>
       intro ys hys hh d
-      obtain ⟨_, _, hf, _hr2⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr2
+      have hf := (hq ys hys).sends
       have := h.1.backoff xs hxs hh d
       unfold recordOfServer at this ⊢
       rw [hnow, hf]
@@ -399,14 +302,14 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
       · exact this
     | armed =>
       intro ys hys x hx j hj hjc t0 ht0
-      obtain ⟨_, _, hf, _hr1⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr1
+      have hf := (hq ys hys).sends
       obtain ⟨hx, hne⟩ := hkeep x hx
       unfold recordOfServer at ht0
       rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)] at ht0
       exact h.1.armed xs hxs x hx j hj hjc t0 (by unfold recordOfServer; exact ht0)
     | counted =>
       intro ys hys x hx j hj hjc
-      obtain ⟨_, _, hf, _hr7⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr7
+      have hf := (hq ys hys).sends
       obtain ⟨hx, hne⟩ := hkeep x hx
       have := h.1.counted xs hxs x hx j hj hjc
       unfold recordOfServer at this ⊢
@@ -414,7 +317,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
       exact this
     | strays =>
       intro ys hys x hx d hd
-      obtain ⟨_, _, hf, _hr6⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr6
+      have hf := (hq ys hys).sends
       obtain ⟨hx, hne⟩ := hkeep x hx
       have := h.1.strays xs hxs x hx d hd
       unfold recordOfServer at this ⊢
@@ -426,7 +329,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
       exact h.1.sendsCap x (hkeep x hx).1 j hj hjc
     | capped =>
       intro ys hys hh d hnl
-      obtain ⟨_, _, hf, _hr5⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr5
+      have hf := (hq ys hys).sends
       unfold recordOfServer
       rw [hnow, hf, hcfg]
       split
@@ -453,7 +356,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
         exact this
     | worked =>
       intro ys hys x hx
-      obtain ⟨_, _, _, _hr9⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr9
+      have hc := (hq ys hys).counts
       obtain ⟨hx, hne⟩ := hkeep x hx
       have := h.1.worked xs hxs x hx
       rw [hcfg]
@@ -462,7 +365,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
       exact this
     | workCap =>
       intro ys hys hh hnl
-      obtain ⟨_, _, _, _hr8⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr8
+      have hc := (hq ys hys).counts
       rw [hcfg]
       unfold workOf
       rw [hc]
@@ -490,7 +393,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
     | rowsGood => intro x hx; rw [hcfg]; exact h.1.rowsGood x (hkeep x hx).1
     | countedGe =>
       intro ys hys x hx j hj hjc
-      obtain ⟨_, _, hf, _hr11⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr11
+      have hf := (hq ys hys).sends
       obtain ⟨hx, hne⟩ := hkeep x hx
       have := h.1.countedGe xs hxs x hx j hj hjc
       unfold recordOfServer at this ⊢
@@ -498,16 +401,16 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
       exact this
     | optOk =>
       intro ys hys x hx hreq
-      obtain ⟨hin, -⟩ := hq ys hys
+      have hin := (hq ys hys).sub
       obtain ⟨h1, h2⟩ := h.1.optOk xs hxs x (hkeep x hx).1 hreq
       exact ⟨h1, fun r id q opt hm => h2 r id q opt (hin _ hm)⟩
     | fails =>
       intro ys hys hh why hm
-      obtain ⟨hin, -⟩ := hq ys hys
+      have hin := (hq ys hys).sub
       rw [hcfg, hnow]; exact h.1.fails xs hxs hh why (hin _ hm)
     | tcpGe =>
       intro ys hys x hx j hj hjc
-      obtain ⟨_, _, _, _hr10⟩ := hq ys hys; obtain ⟨-, hct⟩ := _hr10
+      have hct := (hq ys hys).tcp
       obtain ⟨hx, hne⟩ := hkeep x hx
       rw [hqt, hct _ _ hne]
       exact h.1.tcpGe xs hxs x hx j hj hjc

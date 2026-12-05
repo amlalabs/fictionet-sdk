@@ -1,4 +1,11 @@
 import DnsEngine.Top.Resolver.LogCall.Events
+import DnsEngine.Effect.Dns.Lookup
+import DnsEngine.Effect.Dns.Enqueue
+import DnsEngine.Effect.Lib.DnsAdmit
+import DnsEngine.Effect.Lib.DnsBegin
+import DnsEngine.Effect.Lib.DnsStep
+import DnsEngine.Effect.Lib.DnsEntropy
+import DnsEngine.Effect.Reply.RouteServer
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -398,75 +405,52 @@ theorem lookup_K {m : Nat} {tr : List (LEv S)}
         simp only [LEv.endsFor, decide_eq_false_iff_not]; exact fun he => hn p hp he.symm⟩)
     simpa using this
   unfold beginsOf
-  unfold Dns.lookup at hl
-  ok_simp hl
-  obtain ⟨b, hb, hl⟩ := hl
-  split at hl
-  · rw [ok_eq_ok, Prod.mk.injEq] at hl
-    obtain ⟨-, rfl⟩ := hl
+  cases (DnsEffect.Dns.lookup_effect s s' req out).mp hl with
+  | inUse _ =>
     split
     · rename_i hc
       rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hc.1 ⟨p, hp, he⟩))]
       exact hboth s (K.begin_dead req h (hdead hc.1)) (hdead hc.1)
     · rw [List.append_nil]; exact h
-  · rename_i hbf
-    have hbf' : b = false := by simpa using hbf
-    subst hbf'
+  | busy _ full =>
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨_, hr, _⟩ => by rw [full] at hr; simp at hr)),
+      List.append_nil]
+    exact h
+  | admitted hb hroom admit =>
     have hfree := handle_free s req.handle h.1.slots hb
     have hnb : ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) :=
       fun ⟨p, hp, he⟩ => hfree p hp he
-    ok_simp hl
-    obtain ⟨b1, hb1, hl⟩ := hl
-    split at hl
-    · ok_simp hl
-      obtain ⟨s1, hs1, hl⟩ := hl
-      simp only [Prod.mk.injEq] at hl
-      obtain ⟨-, rfl⟩ := hl
-      unfold Dns.admit at hs1
-      ok_simp hs1
-      obtain ⟨bv, hbv, hs1⟩ := hs1
-      have hroom : Dns.lookup_room s = ok true := by rw [hb1]; simp_all
-      have henq : ∀ x, Dns.enqueue s x = ok s1 → live s1.lookups = live s.lookups := by
-        intro x hx
-        unfold Dns.enqueue at hx; ok_simp hx; obtain ⟨res, q2, -, rfl⟩ := hx; rfl
-      split at hs1
-      · rename_i hvt
-        subst hvt
-        rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hnb, hroom, hbv⟩)]
-        have hK0 := K.begin_dead req h hfree
-        split at hs1
-        · rename_i hdl
-          have hl1 := henq _ hs1
-          rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p (hl1 ▸ hp) he))]
-          -- RFC 1034 5.2.1: the client's deadline passed before the lookup began
-          refine hboth s1 (K.enqueue _ _ rfl hK0 (fun hh why he => ?_) s1 hs1)
-            (fun p hp => hfree p (hl1 ▸ hp))
-          simp only [Queued.Failed.injEq] at he
-          obtain ⟨rfl, rfl⟩ := he
-          refine Or.inr ⟨tr ++ [.begin req], List.prefix_refl _, req, ⟨by
-            rw [lastBegin_snoc]; simp, ?_⟩⟩
-          simp only [FailOk]
-          scalar_tac
-        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨hK, p1, hp1, ⟨hp1r, -⟩⟩ | rfl
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r]⟩)]
-            simpa using hK
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p hp he))]
-            exact hboth _ hK0 hfree
-      · rename_i hvf
-        have hbv' : bv = false := by simpa using hvf
-        subst hbv'
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨_, _, hv⟩ => by rw [hbv] at hv; simp at hv)),
-          List.append_nil]
-        exact K.enqueue _ _ rfl h (fun hh why he => Or.inl (by
-          simp only [Queued.Failed.injEq] at he; exact he.2.symm)) s1 hs1
-    · rename_i hb1f
-      rw [ok_eq_ok, Prod.mk.injEq] at hl
-      obtain ⟨-, rfl⟩ := hl
-      have hb1' : b1 = false := by simpa using hb1f
-      subst hb1'
-      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨_, hr, _⟩ => by rw [hb1] at hr; simp at hr)),
+    have henq : ∀ x, Dns.enqueue s x = ok s' → live s'.lookups = live s.lookups := by
+      intro x hx
+      rw [(DnsEffect.Dns.enqueue_frame hx) .lookups (by decide)]
+    cases (DnsEffect.Lib.dns_admit_effect s s' req).mp admit with
+    | late hbv _ hs1 =>
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hnb, hroom, hbv⟩)]
+      have hK0 := K.begin_dead req h hfree
+      have hl1 := henq _ hs1
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p (hl1 ▸ hp) he))]
+      -- RFC 1034 5.2.1: the client's deadline passed before the lookup began
+      refine hboth s' (K.enqueue _ _ rfl hK0 (fun hh why he => ?_) s' hs1)
+        (fun p hp => hfree p (hl1 ▸ hp))
+      simp only [Queued.Failed.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      refine Or.inr ⟨tr ++ [.begin req], List.prefix_refl _, req, ?_⟩
+      refine ⟨by rw [lastBegin_snoc]; simp, ?_⟩
+      simp only [FailOk]
+      scalar_tac
+    | begun hbv _ hs1 =>
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hnb, hroom, hbv⟩)]
+      have hK0 := K.begin_dead req h hfree
+      rcases begin_inv2 s req h hbv hfree hS s' hs1 with ⟨hK, p1, hp1, hp1r⟩ | rfl
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r.1]⟩)]
+        simpa using hK
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p hp he))]
+        exact hboth _ hK0 hfree
+    | invalid hbv hs1 =>
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨_, _, hv⟩ => by rw [hbv] at hv; simp at hv)),
         List.append_nil]
-      exact h
+      exact K.enqueue _ _ rfl h (fun hh why he => Or.inl (by
+        simp only [Queued.Failed.injEq] at he; exact he.2.symm)) s' hs1
 
 /-- The server a reply's route names, as `route_server` finds it: the
 endpoint the route came from. -/
@@ -486,8 +470,6 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
       ok (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem
       (show slot.val < s.lookups.rows.val.length by rw [s.lookups.rows.property]; exact hsL)]
-  unfold reply.Dns.route_server at hk
-  rw [hidx, bind_ok] at hk
   have hfrom : ∀ remote, reply.server_at (s.lookups.rows.val[slot.val]'(by
       rw [s.lookups.rows.property]; exact hsL)) remote = ok k →
       epOf (((s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)).request.servers.val[k.val]'(by
@@ -504,20 +486,23 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
           then (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)).request.server_count
           else S).val := by unfold cntOf; split <;> scalar_tac
     omega
-  cases route with
-  | Udp loc rem =>
+  cases (DnsEffect.Reply.route_server_effect s slot route k).mp hk with
+  | udp read server =>
+    rw [hidx, ok.injEq] at read
+    subst read
     simp only [srcOf]
-    unfold serverOf; rw [hfrom rem hk]
-  | Tcp key =>
-    obtain ⟨o', ho', hk⟩ := DnsResolverInv.bind_eq_ok.mp hk
-    cases o' with
-    | none =>
-      exfalso
-      have := server_count_cnt _ _ hk
-      omega
-    | some remote =>
-      rw [srcOf_remote s key remote ho']
-      unfold serverOf; rw [hfrom remote hk]
+    unfold serverOf; rw [hfrom _ server]
+  | @tcp key remote _ _ read conn server =>
+    rw [hidx, ok.injEq] at read
+    subst read
+    rw [srcOf_remote s key remote conn]
+    unfold serverOf; rw [hfrom remote server]
+  | closed read _ count =>
+    rw [hidx, ok.injEq] at read
+    subst read
+    exfalso
+    have := server_count_cnt _ _ count
+    omega
 
 
 /-- A `Lookup` input: every live lookup after it was live before, or is the
@@ -533,57 +518,28 @@ theorem lookup_live {m : Nat} {tr : List (LEv S)}
         (∃ p ∈ live s.lookups, p.request.handle = p'.request.handle) ∨
           p'.remaining.val = s.config.work_limit.val :=
     fun s1 hl1 hc1 => ⟨hc1, fun p' hp' => Or.inl ⟨p', by rw [← hl1]; exact hp', rfl⟩⟩
-  have henq : ∀ x s1, Dns.enqueue s x = ok s1 → s1.lookups = s.lookups ∧ s1.config = s.config := by
-    intro x s1 hx
-    unfold Dns.enqueue at hx; ok_simp hx; obtain ⟨res, q2, -, rfl⟩ := hx; exact ⟨rfl, rfl⟩
-  unfold Dns.lookup at hl
-  ok_simp hl
-  obtain ⟨b, hb, hl⟩ := hl
-  split at hl
-  · rw [ok_eq_ok, Prod.mk.injEq] at hl
-    obtain ⟨-, rfl⟩ := hl
-    exact hsame s rfl rfl
-  · rename_i hbf
-    have hbf' : b = false := by simpa using hbf
-    subst hbf'
+  have henq : ∀ x s1, Dns.enqueue s x = ok s1 → s1.lookups = s.lookups ∧ s1.config = s.config :=
+    fun x s1 hx => ⟨(DnsEffect.Dns.enqueue_frame hx) .lookups (by decide),
+      (DnsEffect.Dns.enqueue_frame hx) .config (by decide)⟩
+  cases (DnsEffect.Dns.lookup_effect s s' req out).mp hl with
+  | inUse _ => exact hsame s rfl rfl
+  | busy _ _ => exact hsame s rfl rfl
+  | admitted hb _ admit =>
     have hfree := handle_free s req.handle h.1.slots hb
-    ok_simp hl
-    obtain ⟨b1, hb1, hl⟩ := hl
-    split at hl
-    · ok_simp hl
-      obtain ⟨s1, hs1, hl⟩ := hl
-      simp only [Prod.mk.injEq] at hl
-      obtain ⟨-, rfl⟩ := hl
-      unfold Dns.admit at hs1
-      ok_simp hs1
-      obtain ⟨bv, hbv, hs1⟩ := hs1
-      split at hs1
-      · rename_i hvt
-        subst hvt
-        split at hs1
-        · obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s1 h1 h2
-        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨-, p1, -, ⟨-, hlv, hrm⟩⟩ | hss
-          · have hc : s1.config = s.config := by
-              unfold Dns.begin at hs1
-              ok_simp hs1
-              obtain ⟨slot, -, hs1⟩ := hs1
-              split at hs1
-              · ok_simp hs1
-                obtain ⟨_, _, _, _hr1⟩ := hs1; obtain ⟨_, _, _, _hr2⟩ := _hr1
-                obtain ⟨_, _, _, _hr3⟩ := _hr2; obtain ⟨_, _, _, _hr4⟩ := _hr3
-                obtain ⟨_, _, _, _hr5⟩ := _hr4; obtain ⟨_, -, rfl⟩ := _hr5
-                rfl
-              · rw [ok_eq_ok] at hs1; subst hs1; rfl
-            refine ⟨hc, fun p' hp' => ?_⟩
-            rw [hlv] at hp'
-            rcases List.mem_append.mp hp' with hp' | hp'
-            · exact Or.inl ⟨p', hp', rfl⟩
-            · simp at hp'; subst hp'; exact Or.inr hrm
-          · rw [hss]; exact hsame s rfl rfl
-      · obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s1 h1 h2
-    · rw [ok_eq_ok, Prod.mk.injEq] at hl
-      obtain ⟨-, rfl⟩ := hl
-      exact hsame s rfl rfl
+    cases (DnsEffect.Lib.dns_admit_effect s s' req).mp admit with
+    | invalid _ hs1 => obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s' h1 h2
+    | late _ _ hs1 => obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s' h1 h2
+    | begun hbv _ hs1 =>
+      rcases begin_inv2 s req h hbv hfree hS s' hs1 with ⟨-, p1, -, hp1r⟩ | hss
+      · obtain ⟨-, hlv, hrm⟩ := hp1r
+        have hc : s'.config = s.config :=
+          ((DnsEffect.Lib.dns_begin_effect s s' req).mp hs1).same .config (by decide)
+        refine ⟨hc, fun p' hp' => ?_⟩
+        rw [hlv] at hp'
+        rcases List.mem_append.mp hp' with hp' | hp'
+        · exact Or.inl ⟨p', hp', rfl⟩
+        · simp at hp'; subst hp'; exact Or.inr hrm
+      · rw [hss]; exact hsame s rfl rfl
 
 /-- The driver took every queued output: nothing is queued. -/
 def Drained (s : Dns L S A C Q P X) : Prop := s.output.len.val = 0
@@ -661,8 +617,9 @@ theorem call_K (inst : message.Octets B) {m : Nat}
       have hst : Dns.step s input = ok (out, s') := hc
       cases input with
       | Lookup req =>
-        unfold Dns.step at hst
-        have hk := lookup_K s req out s' h hi.dims.1 hst
+        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
+        | lookup look =>
+        have hk := lookup_K s req out s' h hi.dims.1 look
         have hev : eventsOf2 inst s (.step (.Lookup req) : Call S B R) (.stepped out) s' =
             beginsOf s req s' ++ spendsOf s s' ++ endsOf s s' := rfl
         rw [hev, ← List.append_assoc, ← List.append_assoc]
@@ -692,17 +649,9 @@ theorem call_K (inst : message.Octets B) {m : Nat}
           simp [eventsOf2]
         rw [hev]
         apply hspend
-        unfold Dns.step at hst
-        ok_simp hst
-        obtain ⟨i, -, hst⟩ := hst
-        split at hst
-        · ok_simp hst
-          obtain ⟨s1, hs1, hst⟩ := hst
-          simp only [Prod.mk.injEq] at hst
-          obtain ⟨-, rfl⟩ := hst
-          exact tick_K s e hi ⟨h.1, hn, h.2⟩ (hw ⟨e, rfl⟩) hm hm0 htw hL s1 hs1
-        · rw [ok_eq_ok, Prod.mk.injEq] at hst
-          obtain ⟨-, rfl⟩ := hst; exact h
+        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
+        | tick _ _ advance => exact tick_K s e hi ⟨h.1, hn, h.2⟩ (hw ⟨e, rfl⟩) hm hm0 htw hL s' advance
+        | tickLate _ _ => exact h
       | _ =>
         have hev : ∀ (inp : Input S), (∀ req, inp ≠ .Lookup req) → inp ≠ .Drain →
             eventsOf2 inst s (.step inp : Call S B R) (.stepped out) s' = spendsOf s s' ++ endsOf s s' := by
@@ -710,23 +659,16 @@ theorem call_K (inst : message.Octets B) {m : Nat}
           cases inp <;> simp_all [eventsOf2]
         rw [hev _ (by intro _ h; cases h) (by intro h; cases h)]
         apply hspend
-        unfold Dns.step at hst
-        ok_simp hst
+        cases (DnsEffect.Lib.dns_step_effect s _ out s').mp hst
         first
-        | (obtain ⟨s1, hs1, hst⟩ := hst
-           simp only [Prod.mk.injEq] at hst
-           obtain ⟨-, rfl⟩ := hst
-           first
-           | exact established_K s _ h s1 hs1
-           | exact lose_connection_K s _ hi h s1 hs1
-           | exact remove_opening_K s _ _ h s1 hs1
-           | exact abort_K s _ hi h s1 hs1
-           | exact reduce_udp_K s _ _ h s1 hs1
-           | exact cancel_K s _ h s1 hs1
-           | (unfold Dns.entropy at hs1
-              split at hs1 <;> (rw [ok_eq_ok] at hs1; subst hs1; exact h.same rfl rfl rfl)))
-        | (simp only [Prod.mk.injEq] at hst
-           obtain ⟨-, rfl⟩ := hst
-           exact h.same rfl rfl rfl)
+        | exact established_K s _ h s' ‹_›
+        | exact lose_connection_K s _ hi h s' ‹_›
+        | exact remove_opening_K s _ _ h s' ‹_›
+        | exact abort_K s _ hi h s' ‹_›
+        | exact reduce_udp_K s _ _ h s' ‹_›
+        | exact cancel_K s _ h s' ‹_›
+        | exact h.same rfl rfl rfl
+        | (rename_i draw
+           cases (DnsEffect.Lib.dns_entropy_effect _ _ _ _).mp draw <;> exact h.same rfl rfl rfl)
 
 end DnsResolverLog
