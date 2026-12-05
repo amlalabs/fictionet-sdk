@@ -1,0 +1,146 @@
+import TcpLayer.Inv.TopInv.RowDefs.SendEnds
+import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
+
+/-! # Slot well-formedness: `RowSlotWfWith`, its frame and `RowSlotWf` -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopInv
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The facts every slot with a four-tuple carries, with `matched` the clause
+that ties the row to its incarnation (`ConnectedRowWf` states it as "the slot's
+last record is some `inc` the row matches"; `ProcRowOk` names `inc'`). -/
+structure ConnectedRowWfWith
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
+  iss_min : seq.CYCLE.val ≤ row.send.iss.val
+  iss_le_una : row.send.iss.val ≤ row.send.una.val
+  una_le_next : row.send.una.val ≤ row.send.next.val
+  next_le_max : row.send.next.val ≤ row.send.max.val
+  max_lt_limit : row.send.max.val < seq.LIMIT.val
+  /-- Room for the outstanding octets, FIN and ISN within the sequence space. -/
+  send_room : row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
+    sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val
+  send_window_limit : row.send.window.val ≤ 1073741824
+  max_window_limit : row.send.max_window.val ≤ 1073725440
+  send_shift_le : row.agreed.send_shift.val ≤ 14
+  receive_shift_le : row.agreed.receive_shift.val ≤ 14
+  irs_min : seq.CYCLE.val ≤ row.recv.irs.val
+  irs_le_next : row.recv.irs.val ≤ row.recv.next.val
+  next_le_edge : row.recv.next.val ≤ row.recv.edge.val
+  window_limit : row.recv.edge.val - row.recv.next.val ≤ 1073741824
+  window_fits_shift : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
+  edge_lt_limit : row.recv.edge.val < seq.LIMIT.val - 1
+  config_valid : (RttProofs.config row.rtt_config).Valid
+  estimate_bounded : (RttProofs.tcp row.rtt).Bounded
+  rto_min : 1000 ≤ row.rtt.rto.val
+  rto_max : row.rtt.rto.val ≤ 60000
+  keep_alive_from : row.keep_alive_from.val ≤ row.now.val
+  una_since : row.retrans.una_since.val ≤ row.now.val
+  outstanding_since : row.outstanding_since.val ≤ row.now.val
+  last_heard : row.last_heard.val ≤ row.now.val
+  tx_checksum_mtu : TxChecksumAndMtuOk row
+  congestion_wf : CongestionWf row.congestion row.cc.cubic
+  /-- A sent FIN sits right after the send buffer's text, or the buffer is empty once it is acknowledged. -/
+  fin_sent : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+    (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
+    (at'.val < row.send.una.val → row.send_buffer.len.val = 0)
+  window_storage : row.recv.edge.val - row.recv.next.val ≤
+    ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val
+  probe_since : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val
+  matched : matched
+
+/-- The well-formedness of one slot's row, with `matched` as in `ConnectedRowWfWith`. -/
+structure RowSlotWfWith
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
+  recv_ring : RingWf (bufLaw laws) row.recv_buffer
+  send_ring : RingWf (bufLaw laws) row.send_buffer
+  recv_storage : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
+  send_storage : config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length
+  early_rows : config.runs.val ≤ ((runsLaw laws).view row.early.rows).length
+  sacked_rows : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length
+  sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
+  early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
+    (min row.recv.edge.val
+      (row.recv.next.val +
+        (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val)))
+  ack_delay_le : row.ack_delay_ms.val ≤ 200
+  challenge_le : row.challenge.count.val ≤ row.settings.challenge_limit.val
+  keep_alive_ms_ok : row.keep_alive_ms = seq.FAR ∨
+    (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)
+  user_timeout_ms_ok : row.user_timeout_ms = seq.FAR ∨
+    (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  idle_off_iff : row.idle = conn.Idle.Off ↔
+    (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
+  closed : row.state = .Closed →
+    row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+    row.timers.wake = seq.FAR ∧
+    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  listener : row.state = .Listen → row.timers.wake = seq.FAR ∧ matched
+  connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- Frame lemma: a step that keeps the buffers, run tables, send and receive
+records and the settings a slot's invariant reads keeps `RowSlotWfWith`; the
+step states only the closed, listener and connected clauses of the new row. -/
+theorem RowSlotWfWith.frame
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
+    (recv_buffer : row'.recv_buffer = row.recv_buffer)
+    (send_buffer : row'.send_buffer = row.send_buffer)
+    (early : row'.early = row.early) (sacked : row'.sacked = row.sacked)
+    (recv : row'.recv = row.recv) (send : row'.send = row.send)
+    (ack_delay_ms : row'.ack_delay_ms = row.ack_delay_ms)
+    (settings : row'.settings = row.settings) (challenge : row'.challenge = row.challenge)
+    (keep_alive_ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (user_timeout_ms : row'.user_timeout_ms = row.user_timeout_ms) (idle : row'.idle = row.idle)
+    (closed : row'.state = .Closed →
+      row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+      row'.timers.wake = seq.FAR ∧ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (listener : row'.state = .Listen → row'.timers.wake = seq.FAR ∧ matched')
+    (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row') :
+    RowSlotWfWith laws config matched' row' where
+  recv_ring := by rw [recv_buffer]; exact h.recv_ring
+  send_ring := by rw [send_buffer]; exact h.send_ring
+  recv_storage := by rw [recv_buffer]; exact h.recv_storage
+  send_storage := by rw [send_buffer]; exact h.send_storage
+  early_rows := by rw [early]; exact h.early_rows
+  sacked_rows := by rw [sacked]; exact h.sacked_rows
+  sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, send, sacked] using h.sack_board
+  early_runs := by rw [recv, recv_buffer, early]; exact h.early_runs
+  ack_delay_le := by rw [ack_delay_ms]; exact h.ack_delay_le
+  challenge_le := by rw [settings, challenge]; exact h.challenge_le
+  keep_alive_ms_ok := by rw [keep_alive_ms]; exact h.keep_alive_ms_ok
+  user_timeout_ms_ok := by rw [user_timeout_ms]; exact h.user_timeout_ms_ok
+  idle_off_iff := by rw [idle, keep_alive_ms, user_timeout_ms]; exact h.idle_off_iff
+  closed := closed
+  listener := listener
+  connected := connected
+
+/-- `matched` for a slot whose last record is `last`: it is some `inc` the row
+matches, and the row's generation is positive. -/
+abbrev LastIncMatched
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
+    (row : conn.Conn Bf Rn) : Prop :=
+  ∃ inc, last = some inc ∧
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
+    row.generation.val > 0
+
+abbrev RowSlotWf
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
+    (row : conn.Conn Bf Rn) : Prop :=
+  RowSlotWfWith laws config (LastIncMatched laws last l nm row) row
+
+end TcpLayerTopInv

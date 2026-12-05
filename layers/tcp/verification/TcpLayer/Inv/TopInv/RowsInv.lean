@@ -1,4 +1,7 @@
-import TcpLayer.Inv.TopInv.RowDefs
+import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
+import TcpLayer.Inv.TopInv.RowDefs.ColdMask
+import TcpLayer.Inv.TopInv.RowDefs.ReopenBody
+import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 
 /-! # Group 1 of the invariant: the rows (`RowsInv`)
 
