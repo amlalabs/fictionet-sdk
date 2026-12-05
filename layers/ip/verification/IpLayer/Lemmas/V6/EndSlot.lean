@@ -13,13 +13,15 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {y : β}
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
 /-- What an IPv6 arrival logs ahead of its own event: nothing, or the silent `expireReasm6` that ended the
 reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
-def ArrivalPre6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def ArrivalPre6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
@@ -37,7 +39,7 @@ def ArrivalPre6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Ip::end_slot` on an active slot with an IPv6 key whose reassembly `r_ent` is unfinished and past its
 deadline `eff`: one `expireReasm6` step, the slot freed, `IpInv` kept. -/
-theorem end_slot6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem end_slot6_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -194,7 +196,7 @@ theorem end_slot6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms end_slot6_static_spec
 
-theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem end_slot6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -235,7 +237,7 @@ theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Ip::expire_key` for a key of an IPv6 datagram: the slot of `key`, when its deadline has come, is ended by
 one `expireReasm6`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
-theorem expire_key6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem expire_key6_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -322,7 +324,7 @@ theorem expire_key6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms expire_key6_static_spec
 
-theorem expire_key6_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem expire_key6_carried_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

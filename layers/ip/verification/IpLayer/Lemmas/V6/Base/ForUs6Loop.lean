@@ -15,6 +15,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## Small bind / branch / induction helpers -/
@@ -230,7 +232,7 @@ theorem source_ok_spec (s : U128) :
   · rintro ⟨h1, h2⟩
     exact ⟨fun e => h1 (by rw [← hshv, e]; rfl), fun e => h2 (by rw [e]; rfl)⟩
 
-private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem for_us6_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (hany : host.config.any_ip = false)
     (hg6_le : host.groups6_len.val ≤ 8)
@@ -328,7 +330,7 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hne255 : d.val / 2 ^ 120 ≠ 255 := fun e => h255 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
         simp only [hne255, decide_false, Bool.false_and]
 
-theorem for_us6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem for_us6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

@@ -12,6 +12,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerHost
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
 /-! ## Masks, broadcasts, solicited-node groups, and `hostOf` -/
@@ -218,7 +220,7 @@ theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val
 
 /-- A valid advertisement changes only the effective IPv6 MTU and its payload
 limit. The configured MTU caps both, keeping the size within the arena. -/
-theorem host_link_parameters_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_link_parameters_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (p : fictionet_interface_packets.LinkParameters)
     (minimum : 576 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
@@ -292,7 +294,7 @@ theorem ipEff_val (now h : U64) :
   · have : ¬ h.val < (callNow now).val := hc
     simp only [hc, ↓reduceIte]; omega
 
-theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_tick_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
     Host.tick mem h now = ok (if callNow now > h.now then callNow now else h.now,
@@ -303,7 +305,7 @@ theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · simp [hgt]
   · simp [hgt]
 
-theorem host_tick_val {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_tick_val
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
     ∃ eff h', Host.tick mem h now = ok (eff, h') ∧
@@ -361,7 +363,7 @@ theorem holds4_loop_spec (len : Usize) (addr : U32) (s : Slice Cidr4) (hle : len
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem holds4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem holds4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
@@ -413,7 +415,7 @@ theorem holds6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : le
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem holds6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem holds6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
@@ -465,7 +467,7 @@ theorem own6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : len.
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem own6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem own6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
@@ -525,7 +527,7 @@ theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group : U32)
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hge, hff, hnil, WP.spec_ok]
 
-theorem host_has_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_has_group4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U32)
     (hle : h.groups4_len.val ≤ 8) :
@@ -586,7 +588,7 @@ theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group : U128)
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hge, hff, hnil, WP.spec_ok]
 
-theorem host_has_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_has_group6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U128)
     (hle : h.groups6_len.val ≤ 8) :

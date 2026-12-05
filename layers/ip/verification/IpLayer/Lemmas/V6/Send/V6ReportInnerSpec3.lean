@@ -13,11 +13,13 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Shared inner body of `v6.report` after the source and group checks have passed,
 for a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
-theorem v6_report_inner_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_report_inner_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
@@ -388,7 +390,7 @@ theorem v6_report_inner_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       exact v6_step_bind hown_ok (by rw [hown_f, v6_if_f (by decide), v6_if_f hv6_pos])
 
 /-- Full specification of `v6.report` over all `LinkCast` values and a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
-theorem v6_report_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_report_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
@@ -649,7 +651,7 @@ theorem v6_report_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact (v6_step_bind hi0 (v6_step_bind hfix_ok (v6_step_bind hbm_s (by rw [v6_if_f hbad_s]; exact v6_step_bind hbm_d rfl)))).symm
 
 /-- Single-slice corollary of `v6_report_spec_3`. -/
-theorem v6_report_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_report_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)

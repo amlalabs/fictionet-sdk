@@ -14,11 +14,13 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Unconditional IPv4 ICMP Echo Request handler (`v4.echo`), covering both direct
 and source-routed Echo Replies, forbidden reply targets, and no-route cases. -/
-theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_echo_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

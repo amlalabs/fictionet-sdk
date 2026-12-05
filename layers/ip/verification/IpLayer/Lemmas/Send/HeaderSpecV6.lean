@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
-private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
+private theorem header_spec_v6_now
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -163,7 +165,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,
       rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem header_spec_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -774,7 +776,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 (zero `SendOk` hypotheses, zero `hmono`/`hfresh`, universal MTU, unconditional
 `127/8` refusal, protocol 46 RSVP refusal, `> 65535` `TooLarge`, and `Sending.Later`
 waking via `want_wake`). -/
-theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -787,7 +789,7 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
 
 /-- An IPv4 packet wrapped into a buffer admitted by the path MTU is atomic. -/
-theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem wrap_ipv4_atomic
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)

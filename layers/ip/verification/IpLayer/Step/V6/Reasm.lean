@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 theorem reasmV6Inv_nil (cfg : HostConfig) : ReasmV6Inv cfg [] := reasmV6Entries_nil _
@@ -41,7 +43,7 @@ theorem reasmV6Stored_append_v4 {protocol : FictionetSpec.Ip.Ipv6Config}
     (hv4 : ∃ s d p i, k = .v4 s d p i) :
     ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v4 h hv4
 
-theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_timed_out_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -106,7 +108,7 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
 
 /-- Internal RFC 8200 / RFC 3168 IPv6 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm6_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
-theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm6_delivers_internal
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (atIdx : Usize)
@@ -390,7 +392,7 @@ theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_reassembled_static_spec
 
-theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_reassembled_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

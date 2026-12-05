@@ -17,6 +17,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## Bridge lemmas between `IpLayer*` and `RfcFormIpReading` -/
@@ -371,7 +373,7 @@ via `IpInv.heldNone`; when `arrive` answers `Arrival.Held`, the transient
 delivers via `.completeReasm*` or releases via `.releaseHeld k` upon an
 explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
-def IpRelEntries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def IpRelEntries
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
@@ -383,7 +385,7 @@ def IpRelEntries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h ∧
     s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l
 
-abbrev IpRelCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+abbrev IpRelCore
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) :=
   IpRelEntries mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6))
@@ -440,7 +442,7 @@ theorem arrive_goal_of_pre
     · simpa [List.append_assoc] using hont2
 
 /-- The `pre` events of an arrival leave a related state with the same clock, and are on time. -/
-theorem pre_facts {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pre_facts
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev} {h : List IpEv}
@@ -490,7 +492,7 @@ theorem pre_facts {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The events an arrival logs when it settles the owed queue first (`IpLayerFrontFitting.SettlePre`):
 `outTooBig` at `t`, taking and giving nothing, leaving the clock at `t` when any is made. -/
-private theorem pre_of_settle {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem pre_of_settle
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev}
@@ -515,7 +517,7 @@ private theorem pre_of_settle {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The `pre` events of an IPv4 arrival: nothing, one silent `expireReasm4` at `t`, or the owed queue's
 settling. -/
-theorem pre_of_arrival4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pre_of_arrival4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev}
@@ -540,7 +542,7 @@ theorem pre_of_arrival4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The reassembly table of the state an IPv4 arrival's `pre` events leave has no IPv6 slot the arrival's
 state had not. -/
-theorem reasmV6Inv_of_pre4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasmV6Inv_of_pre4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {pre : List Whole.Ev}
@@ -560,7 +562,7 @@ theorem reasmV6Inv_of_pre4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The `pre` events of an IPv6 arrival: nothing, one silent `expireReasm6` at `t`, or the owed queue's
 settling. -/
-theorem pre_of_arrival6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pre_of_arrival6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {eff : U64}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev}
@@ -608,7 +610,7 @@ private theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
     simp only [Option.map_some, Option.getD_some, hb0_eq, UInt8.toNat_ofBitVec, UScalar.bv_toNat]
   rw [hba0]
 
-private theorem ip_refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem ip_refused_step
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now eff : U64)
     (h_tick h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -650,7 +652,7 @@ private theorem ip_refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨res, hres, rfl⟩ := ok_of_spec hspec
   exact hres
 
-theorem ip_refused_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_refused_v4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {h : List IpEv}
@@ -776,7 +778,7 @@ theorem ip_refused_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [hnow', latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk]
       change eff.val = max s.host.now.val (max (min now.val (U64.max - 1)) s.host.now.val); omega
 
-theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_refused_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {h : List IpEv}

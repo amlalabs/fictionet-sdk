@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 theorem prepare_want_wake_spec (ww now hnow : U64) :
     ∃ ww1 : U64,
       (if ww != core.num.U64.MAX then do
@@ -96,7 +98,7 @@ theorem prepare_want_wake_spec (ww now hnow : U64) :
 `q`: when anything is owed, `Host.settle_owed` drops `ds`, exactly the longest
 outgrown prefix of the queue (`outTooBig` at `max now h0.now`), and the head
 left fits its path; with nothing owed, nothing changes. -/
-theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem prepare_settle_part
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
@@ -138,7 +140,7 @@ theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- The expiry part of `Ip.prepare` from `s1` and the records `q1`: when the
 queue has room and a reassembly deadline is due at `max now s1.host.now`,
 `Ip.expire` runs (`es`, at that time); otherwise nothing changes. -/
-theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem prepare_expire_part
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)

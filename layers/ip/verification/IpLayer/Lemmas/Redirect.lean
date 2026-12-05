@@ -23,6 +23,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerRedirect
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 theorem rerouted_refl (cfg : HostConfig) (st : HostPaths) (owed : List StackBoundary.Frame) :
@@ -463,7 +465,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- The first reroute of `v4::handle_redirect`: when the Redirect replaces the cached one, the messages
 owed on the path it held go back to that path's own first hop. -/
-def redirStage1 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def redirStage1
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (qsrc qdst : U32) (qtos : U8) : Result (icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) :=
   if (h.redirect4_set && (((h.redirect4_src != qsrc) || (h.redirect4_dst != qdst)) ||
@@ -480,7 +482,7 @@ def redirStage1 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- The two reroutes of `v4::handle_redirect` (the path the Redirect replaces goes back to its own first
 hop, then the redirected path goes to the new gateway) leave the ring owing the same frames, each
 ready to leave under the new Redirect cache. -/
-theorem redirect_apply {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem redirect_apply
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

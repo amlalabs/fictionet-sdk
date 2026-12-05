@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
 monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
 * if `allowed = true`: `LimitInv lim' (past ++ [now.val])` and
@@ -207,7 +209,7 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
 
 /-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
 validated `memory.Layout` bounds. -/
-theorem icmp_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem icmp_new_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)

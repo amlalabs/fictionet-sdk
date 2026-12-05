@@ -12,9 +12,11 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
-theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_gather_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -52,7 +54,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 - Non-ICMP transport packets (`protocol ≠ 58`) NEVER check `host.icmp.len >= host.icmp.count`.
 - Only accepted ICMPv6 packets (`protocol = 58`) may bail out when `0 < host.icmp.len` (`controlOnly`).
 - Packets with `h.end > U32.MAX` refine `Whole.Step.recv6 ... .none` via `jumbograms6 = false`. -/
-theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_deliver_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -477,7 +479,7 @@ theorem walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
 
 /-- The exact arrival result, sharing its source events and clock facts
 between stored and live retained-fragment certificates. -/
-abbrev ArriveBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+abbrev ArriveBody6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)

@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- The actual rejoin writer changes header length and ECN fields while
@@ -113,7 +115,7 @@ theorem ipv6_rejoin_eq_rebuildEcn6_static (unit : Slice U8) (field : Usize) (nex
 
 /-- All invariants and RFC proof data carried when `v6.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` in a few lines. -/
-structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure V6HeldStoredData
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -173,7 +175,7 @@ structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The existing live-profile result extends the same held data and stored
 remainder, adding only its stronger live-admission certificate. -/
-structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure V6HeldData
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -184,14 +186,14 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The actual held datagram carries stored remainder facts unconditionally
 and the old live remainder only under its original incoming guard. -/
-def V6HeldCarried {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def V6HeldCarried
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop :=
   ∃ data : V6HeldStoredData mem c e4 e6 g4 g6 s q,
     live → ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ data.k)))
 
-theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6HeldCarried_live
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
@@ -202,7 +204,7 @@ theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Current packet admission governs completion; retained entries need
 only their stored packet facts and original slot semantics. -/
-theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_reassembled_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

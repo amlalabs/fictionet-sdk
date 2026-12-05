@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -21,7 +23,7 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 
 /-! ## `v4.source_for_error4`, `v4.timed_out`, `v4.slot_for` -/
 
-private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem v4_source_for_error4_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -122,7 +124,7 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hs4le; omega
       refine ⟨dst, by simp only [hlt, ↓reduceIte], hloc_d, fun _ e he => by rw [hnil] at he; cases he⟩
 
-theorem v4_source_for_error4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_source_for_error4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -155,7 +157,7 @@ theorem v4_source_for_error4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Unconditional IPv4 reassembly timeout handler (`v4.timed_out`): refines
 `Whole.Step.expireReasm4` whenever `s.host.icmp.len < s.host.icmp.count` and
 the expired slot is a `Gathering` IPv4 slot with `head > 0`. -/
-theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_timed_out_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -731,7 +733,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩
 
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
-theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_slot_for_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)

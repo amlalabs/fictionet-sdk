@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-! ## The ICMP output ring -/
 
 /-- The frame stored in slot `k` of the ring, given message metadata `m` and
@@ -25,7 +27,7 @@ def frameAt (m : icmp.Message) (bs : Slice U8) (size k : Nat) : StackBoundary.Fr
   `≥ count * size`;
 * each of the `len` active slots holds a message of length `≤ size` whose
   frame is `fs[i]`. -/
-def Owes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def Owes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) : Prop :=
   0 < q.count.val ∧ q.start.val < q.count.val ∧ q.len.val ≤ q.count.val ∧
@@ -66,7 +68,7 @@ theorem length_u32_ok (n : Usize) (h : n.val ≤ U32.max) :
 
 /-- `Icmp.front` answers `none` when nothing is owed, else `some hd` matching
 the head frame's length, next hop, `bytes`, TOS 0, and `least = 0`. -/
-theorem front_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem front_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) :
@@ -122,7 +124,7 @@ theorem front_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · rw [hf0]; rfl
 
 /-- `Icmp.pop` drops the head frame from `Owes`. -/
-theorem pop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
@@ -167,7 +169,7 @@ theorem pop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Icmp.pop_into` copies the head frame's octets into `out` (when `out.length = f.bytes.length`)
 and pops the ring. -/
-theorem pop_into_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pop_into_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (out : Slice U8) (h : Owes mem q (f :: rest)) (hout : out.length = f.bytes.length) :
@@ -225,7 +227,7 @@ theorem pop_into_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ⟨r1, r2, hok, hlen', hwire, howes', hcnt, hsz⟩
 
 /-- Read the octets of an occupied physical ring place. -/
-theorem message_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem message_bytes_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (ms : Slice icmp.Message) (bs : Slice U8)
@@ -268,7 +270,7 @@ theorem message_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ok_of_spec run
 
 /-- `Icmp.first_bytes` reads the head frame's octets in place. -/
-theorem first_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem first_bytes_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
@@ -283,7 +285,7 @@ theorem first_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerHost in
 /-- IPv6 queue revalidation reads the saved datagram and selects its current
 next hop. An IPv4 entry keeps its stored hop. -/
-theorem revalidated_owed_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem revalidated_owed_hop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
@@ -339,7 +341,7 @@ theorem revalidated_owed_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms revalidated_owed_hop_spec
 
 /-- Change only the next hop in the metadata of an occupied physical place. -/
-theorem write_message_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem write_message_hop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
     (queue : Ms) (arena : Slice icmp.Message)
     (arenaRead : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok arena)
@@ -372,7 +374,7 @@ theorem write_message_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms write_message_hop_spec
 
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
-theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem next_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (_hc : 0 < q.count.val) (hs : q.start.val < q.count.val) (hl : q.len.val ≤ q.count.val)
@@ -407,7 +409,7 @@ theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ok_of_spec hstep
 
 /-- When the ring is full, `Icmp.slot` returns `none` and changes nothing. -/
-theorem slot_full {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem slot_full
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) (hadd : q.count.val + q.count.val ≤ Usize.max)
@@ -423,7 +425,7 @@ theorem slot_full {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- When the ring has room (`q.len < q.count`), `Icmp.slot` hands out a mutable
 `q.size`-octet slice, writing back into the ring and calling `Icmp.push` appends
 the new frame to `Owes`. -/
-theorem slot_push {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem slot_push
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) (hadd : q.count.val + q.count.val ≤ Usize.max)

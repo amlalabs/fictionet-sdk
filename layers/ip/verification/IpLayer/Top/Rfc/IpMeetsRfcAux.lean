@@ -18,11 +18,13 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## Universal `IpRelCore` refinement proof -/
 
-private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem ip_progress_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
@@ -197,7 +199,7 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have := hinv2.owed.2.2.2.2.2.1; rw [howed2] at this; simpa using this.symm
       unfold ipBurst; omega
 
-theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_meets_rfc_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :

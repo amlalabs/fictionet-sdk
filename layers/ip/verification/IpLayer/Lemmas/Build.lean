@@ -14,6 +14,8 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
 slot count and reply ring of the host. -/
 def initialWholeState (slots ring : Nat) : Whole.State where
@@ -120,7 +122,7 @@ theorem tableOk_none (mtu n : Nat) : IpLayerPmtu.TableOk mtu (List.replicate n N
   rw [(List.mem_replicate.mp he).2] at hne
   exact (hne (by simp [NO_PMTU6])).elim
 
-theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem build_loop0_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem) (addrs4 : Slice Cidr4) :
     ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a4 : Usize) (acc4 : List Cidr4),
@@ -217,7 +219,7 @@ theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hdrop : addrs4.val.drop a4.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
       rw [hdrop, List.append_nil]; exact haddr4
 
-theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem build_loop1_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem) (addrs6 : Slice Cidr6) :
     ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a6 : Usize) (acc6 : List Cidr6),
@@ -314,7 +316,7 @@ theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hdrop : addrs6.val.drop a6.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
       rw [hdrop, List.append_nil]; exact haddr6
 
-theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem build_loop2_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups4 : Slice U32) :
     ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g4i : Usize) (acc4 : List U32),
       groups4.length - g4i.val ≤ fuel →
@@ -418,7 +420,7 @@ theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop, List.append_nil]; exact hmem
 
-theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem build_loop3_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups6 : Slice U128) :
     ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g6i : Usize) (acc6 : List U128),
       groups6.length - g6i.val ≤ fuel →

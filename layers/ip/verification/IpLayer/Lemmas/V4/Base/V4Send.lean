@@ -13,13 +13,15 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- `v4::send`: builds an atomic (`DF=1, ID=0`) ICMPv4 message inside an IPv4 header
 and queues it in `host.icmp`. Preserves `IpInv` on every branch and, whenever a
 frame is queued, yields the exact `Ipv4Datagram` + `OwedFrameOk` + `Carries4`
 (unconditionally via `firstHop4_of_hop4For`, with zero routing side-conditions). -/
-theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_send_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -645,7 +647,7 @@ private theorem acquisition_scan_iff (e4 : List Cidr4) (s d : U32) (cfg : HostCo
 
 /-- The native acquisition gate reads the configured mode, unicast link,
 whole UDP header and source and destination broadcast checks. -/
-theorem acquired4_gate {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem acquired4_gate
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (addresses : Slice Cidr4)
@@ -711,7 +713,7 @@ theorem acquired4_gate {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- On the fallback after ordinary address classification, the native
 acquisition decision is exactly the IPv4 acquisition rule. -/
-theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem acquired4_accepted
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -804,7 +806,7 @@ theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Acquisition preserves the wire destination without supplying a local
 specific address or permitting a reply. -/
-theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem datagram_acquiring_native
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -865,7 +867,7 @@ theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
 
 /-- An acquisition datagram is read with its original address in the IPv4
 header and with no host-specific address. -/
-theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem datagram_acquiring_readback
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
     (h : fictionet_proto_ip.ipv4.Header) (link : fictionet_interface_packets.LinkCast)

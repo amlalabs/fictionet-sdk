@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 theorem reach_gt_exists (frags : List Fragment) (n : Nat) :
@@ -46,7 +48,7 @@ theorem foldl_or_append_singleton (codes : List Nat) (c : Nat) :
 
 /-- Shared tail of `v6.gather`: once the slot matches `q1.reasm`, run `complete` and
 (when complete) `v6.reassembled`. -/
-theorem v6_gather_finish_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_gather_finish_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -186,7 +188,7 @@ theorem v6_gather_finish_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_gather_finish_static_spec
 
-theorem v6_gather_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_gather_finish_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -262,7 +264,7 @@ theorem v6_gather_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Offset-zero first-arrival step of `v6.gather`: saves Per-Fragment headers via
 `keep_headers`, copies the 8-byte Fragment header into `slot.zero_quote`, records
 `zero`, `cast`, `next`, `field`, and establishes `ReasmWf`, `SlotMatches`, and `V6ZeroOk`. -/
-theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_gather_keep_zero_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -668,7 +670,7 @@ theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_gather_keep_zero_spec
 
-theorem v6_gather_nonfirst_slot_match {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_gather_nonfirst_slot_match
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (atIdx startU endU newTot newReach : Usize)
     (ecn' : U8) (key : reasm.Key) (k : FictionetSpec.Ip.Host.Key)
@@ -800,7 +802,7 @@ theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
 
 /-- What the arrival of an IPv6 fragment does from the state `s`, `q` that remains once the reassembly of its
 key past its deadline has ended (see `FragBody` for IPv4). -/
-abbrev FragBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+abbrev FragBody6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat) (eff : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (at_f : Usize) (field : Nat)
@@ -839,7 +841,7 @@ abbrev FragBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Changing only retained certificates preserves the same source events,
 returned state and completed or held disposition. -/
-theorem FragBody6.map {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem FragBody6.map
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {eff : U64} {cast : fictionet_interface_packets.LinkCast}

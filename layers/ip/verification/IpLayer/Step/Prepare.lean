@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- `Ip.prepare` from `s` and the records `q` at `now`, leaving `s'` and the
 records `q'`. Its events are the drops `ds` (`outTooBig`, the longest outgrown
 prefix of `q.owed`) and then the reassembly expiry events `es`, all at
@@ -20,7 +22,7 @@ moves the clock to that time exactly when it made events, and makes
 answer `o` is the header of the message at the head of `q'.owed`, which fits
 its path; with no answer nothing that fits was owed (`q.owed` settles to
 nothing) and no reassembly deadline is due. -/
-theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_prepare_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)

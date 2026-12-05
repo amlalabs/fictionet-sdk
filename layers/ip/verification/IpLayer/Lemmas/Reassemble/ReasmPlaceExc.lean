@@ -11,12 +11,14 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- Specification of `reasm.Reassembly.place` without the bound of the slot's end: the result is `ReasmWfExc`,
 well-formed except that the slot's `total` may lie below its new `reach`. -/
-theorem reasm_place_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_place_exc_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
@@ -217,7 +219,7 @@ theorem reasm_place_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · intro b hb; rw [hblk b hb, hfirstv, hlastv']
 
 /-- Full specification of `reasm.Reassembly.place`. -/
-theorem reasm_place_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_place_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
@@ -360,7 +362,7 @@ theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} 
 
 /-! ### `keep_headers` -/
 
-theorem reasm_keep_headers_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_keep_headers_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (idx : Usize) (headers : Slice U8)
@@ -551,7 +553,7 @@ theorem reasm_keep_headers_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `complete` -/
 
-theorem reasm_complete_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_complete_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
@@ -750,7 +752,7 @@ theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Sli
 
 /-! ### `unit` and `unit_mut` -/
 
-theorem reasm_unit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_unit_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)

@@ -11,8 +11,10 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- Changing the acquisition mode advances the formal host by the same setting. -/
-theorem set_acquiring4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem set_acquiring4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -27,7 +29,7 @@ theorem set_acquiring4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · cases acquiring <;> rfl
 
 /-- An IPv6 link notice changes the effective MTU and native payload limit. -/
-theorem link_parameters_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem link_parameters_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (inv : IpInv mem c e4 e6 g4 g6 s q)
@@ -86,13 +88,13 @@ theorem fits_sendLimit {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 /-! ## `pull`, `want`, `wake`, `prepare`, `emit`, `unsent`, `max_sizes4` -/
 
-theorem pull_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem pull_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
       mem s now = ok (.Nothing, s) := rfl
 
-theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem wake_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -144,7 +146,7 @@ theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hea_max : s.reasm.earliest.val = U64.max := by omega
       exact ⟨hiff.mpr hea_max, UScalar.eq_of_val_eq (by rw [hww_max, hmax64])⟩
 
-theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem emit_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -243,7 +245,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
-theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem unsent_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -283,7 +285,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ⟨s', q', hunsent, rfl, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
-theorem max_sizes4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem max_sizes4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -316,7 +318,7 @@ theorem max_sizes4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
 the table is past its deadline at `t`. -/
-theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem not_overdue_of_recoverable
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -329,7 +331,7 @@ theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
-theorem onTime_of_runs {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem onTime_of_runs
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -359,7 +361,7 @@ theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U
     exact absurd ⟨n, z, hfin⟩ hun
   · exact hsound k' r' (List.mem_filter.mpr ⟨hm, by simp [hk]⟩)
 
-theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem finished_of_nil
     (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -371,7 +373,7 @@ theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   ⟨⟨q, hrun, hnil, hreasm, hheld⟩, hlog⟩
 
 /-- A payload over the link limit is over any learned IPv4 path limit. -/
-theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_ipv4_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
@@ -394,7 +396,7 @@ theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- A routed IPv4 send uses the ceiling exposed to the transport. Accepted
 packets are atomic and an oversized request returns its size error. -/
-theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ipv4_send_current_path_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
@@ -453,7 +455,7 @@ theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact Bool.noConfusion (atomic.1.symm.trans fragmented.1)
 
 /-- `Ip.want` always succeeds and preserves `IpInv` (only possibly setting `want_wake := 0`). -/
-theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem want_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)

@@ -12,6 +12,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## Pure IPv6 offset-zero reassembly invariant (`V6ZeroOk`, `ReasmV6Inv`) -/
@@ -385,7 +387,7 @@ def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
 /-- `v6.released` on a unit whose `ICMPv6` message at `at_` reads as `om`: a
 Packet Too Big goes to `v6.too_big` with the host's clock, anything else
 leaves the host as it is. -/
-theorem v6_released_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_released_icmp_dispatch
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (unit : Slice U8)
     (om : Option fictionet_proto_ip.icmp.Message)
@@ -410,7 +412,7 @@ theorem v6_released_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `v6.released` leaves the host as it is for a unit whose upper layer is
 not `ICMPv6`. -/
-theorem v6_released_transport {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_released_transport
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize) (unit : Slice U8)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))

@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace IpLayerWire
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -293,7 +295,7 @@ theorem cast6_spec (m : Bool) :
 
 /-- The caller's `Memory` arenas behave as slices (`Machines.Storage.SliceLawful`
 for all eight arenas of `memory.Memory`). -/
-structure MemLaws {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure MemLaws
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   law4 : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -320,12 +322,12 @@ structure MemLaws {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
     mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst
 
-theorem MemLaws.ref4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.ref4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A4) :
     ∃ s, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.law4 a; exact ⟨s, hr⟩
 
-theorem MemLaws.mut4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.mut4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A4) (s : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut a = ok (s, back) ∧
@@ -334,12 +336,12 @@ theorem MemLaws.mut4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law4 a
   rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
 
-theorem MemLaws.ref6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.ref6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A6) :
     ∃ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.law6 a; exact ⟨s, hr⟩
 
-theorem MemLaws.mut6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.mut6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A6) (s : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut a = ok (s, back) ∧
@@ -348,22 +350,22 @@ theorem MemLaws.mut6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law6 a
   rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
 
-theorem MemLaws.refSl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.refSl
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Sl) :
     ∃ s, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.lawSl a; exact ⟨s, hr⟩
 
-theorem MemLaws.refRe {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.refRe
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Re) :
     ∃ s, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.lawRe a; exact ⟨s, hr⟩
 
-theorem MemLaws.refM {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.refM
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Ms) :
     ∃ s, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.lawM a; exact ⟨s, hr⟩
 
-theorem MemLaws.mutM {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.mutM
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Ms) (s : Slice icmp.Message)
     (href : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut a = ok (s, back) ∧
@@ -372,12 +374,12 @@ theorem MemLaws.mutM {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.lawM a
   rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
 
-theorem MemLaws.refB {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.refB
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Mb) :
     ∃ s, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s := by
   obtain ⟨s, _, hr, _⟩ := h.lawB a; exact ⟨s, hr⟩
 
-theorem MemLaws.mutB {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem MemLaws.mutB
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Mb) (s : Slice U8)
     (href : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut a = ok (s, back) ∧

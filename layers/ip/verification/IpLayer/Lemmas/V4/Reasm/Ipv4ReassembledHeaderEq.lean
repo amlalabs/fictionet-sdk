@@ -12,6 +12,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -23,7 +25,7 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 /-- Holding slot `idx` when no slot is currently held (`r.holding = r.count`) marks
 slot `idx` as `.Held` without altering its key, cast, header/total lengths, or data bytes,
 so `reasm.Reassembly.unit` returns the exact same slice. -/
-theorem reasm_hold_unit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_hold_unit
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
     (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
@@ -85,7 +87,7 @@ theorem reasm_hold_unit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Local `slot` / `unit_mut` / write-back `unit` spec for a single slot `idx` with known `total`,
 requiring only `SliceLawful` on `memory` and local arena bounds (no full `ReasmWf`). -/
-theorem reasm_unit_mut_local {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_unit_mut_local
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)

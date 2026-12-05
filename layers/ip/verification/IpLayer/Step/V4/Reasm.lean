@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -20,7 +22,7 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
   rw [hx, bind_ok, hf]
 
 /-- The held IPv4 release changes only the observed cache, and only for ICMP. -/
-theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem V4HeldData.released_cache
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
@@ -160,7 +162,7 @@ theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simp only [taken, bind_ok, notIcmp, ↓reduceIte]
 
 /-- Letting the held datagram go observes its notice at release. -/
-theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem V4HeldData.released_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
@@ -181,7 +183,7 @@ theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · exact False.elim (ineligible ⟨accepted.1, icmp⟩)
 
 /-- Passing up the held record observes the same notice at completion. -/
-theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem V4HeldData.completed_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
@@ -206,7 +208,7 @@ theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Internal RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm4_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
-theorem reasm4_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm4_delivers_internal
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (atIdx : Usize)

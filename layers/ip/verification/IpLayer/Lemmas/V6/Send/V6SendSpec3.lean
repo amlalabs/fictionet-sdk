@@ -13,10 +13,12 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- IPv6 ICMP leaves the shared host configuration and path state unchanged. -/
-def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def HostSameCore
     (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
   h2.config = h1.config ∧ h2.v4 = h1.v4 ∧ h2.v4_len = h1.v4_len ∧
   h2.v6 = h1.v6 ∧ h2.v6_len = h1.v6_len ∧
@@ -32,30 +34,30 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧
   (h2.link_mtu6 = h1.link_mtu6 ∧ h2.acquiring4 = h1.acquiring4) ∧ h2.icmp.count = h1.icmp.count
 
-theorem HostSameCore.now_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem HostSameCore.now_eq
     {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb}
     (preserved : HostSameCore before after) : after.now = before.now := by
   unfold HostSameCore at preserved
   iterate 20 (replace preserved := preserved.2)
   exact preserved.1
 
-theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hostSameCore_refl
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
 
-theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hostSameCore_with_icmp
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (hcnt : icmp'.count = h.icmp.count) :
     HostSameCore h { h with icmp := icmp' } :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, hcnt⟩
 
-theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hostSameCore_redirOf
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
     redirOf h2 = redirOf h1 := by
   rcases hs with ⟨_, _, _, _, _, _, _, _, _, _, _, h12, h13, h14, h15, h16, _⟩
   unfold redirOf; rw [h12, h13, h14, h15, h16]
 
-theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ipInv_of_hostSameCore
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
@@ -416,7 +418,7 @@ theorem v6_build_icmp6_witness (hop_limit : U8) (to_ from_ : U128)
     henc_all_cfg, h1, h2, h3, h4, h5, h6, h7, by rw [hbody]; exact hx_enc⟩
 
 /-- Full 3-piece specification of `v6.send` with universal MTU (`ConfigOk` + `e6 ≠ []`). -/
-theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_send_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -761,7 +763,7 @@ theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         pk, henc_all_cfg, h1, h2, h3, h4, h5, h6, h7, by rw [hbody]; exact hx_enc⟩
 
 /-- Single-slice corollary of `v6_send_spec_3`. -/
-theorem v6_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_send_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

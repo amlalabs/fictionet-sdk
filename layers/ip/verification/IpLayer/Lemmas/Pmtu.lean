@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace IpLayerPmtu
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-! ## Slot keys and the records the entries stand for -/
 
 /-- The key slot `i`'s record is kept under (`RfcFormIpReading.ipPmtuPath6`). -/
@@ -330,7 +332,7 @@ theorem u32_sat_sub_val (a b : U32) :
   scalar_tac
 
 /-- The cache entry selected by the IPv4 destination. -/
-def pathSlot4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def pathSlot4
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) : PathMtu4 :=
   h.pmtu4.val[dst.val % 61]'(by simpa using Nat.mod_lt dst.val (by decide : 0 < 61))
 
@@ -340,7 +342,7 @@ def ipv4CacheOf (slots : Std.Array PathMtu4 61#usize) : Whole.Pmtu4Cache :=
     let row := slots.val[i.val]'(by simp)
     if row.mtu = 0#u16 then none else some (row.destination.bv, row.mtu.val)
 
-theorem ipv4CacheOf_limit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ipv4CacheOf_limit
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (link : Nat) (dst : U32) :
     (ipv4CacheOf h.pmtu4).limit link dst.bv =
       if (pathSlot4 h dst).mtu ≠ 0#u16 ∧ (pathSlot4 h dst).destination = dst then
@@ -369,7 +371,7 @@ private theorem pmtu4_slot_spec (dst : U32) :
   exact ⟨i, hi, by simpa [hd, h61] using hiv⟩
 
 /-- The send payload limit at a destination, using the matching learned MTU when present. -/
-theorem payload_max4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem payload_max4_native
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) :
     ∃ r, Host.payload_max4 mem h dst = ok r ∧
@@ -409,7 +411,7 @@ theorem payload_max4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Reducing an IPv4 path MTU changes exactly the tagged slot selected by the
 destination. The 68-byte floor is checked by the report reader. -/
-theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem lower_pmtu4_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (mtu : U16) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
@@ -475,7 +477,7 @@ theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · have hn : ¬ UScalar.cast .U32 mtu < threshold := fun e => hh (hcmp.mp e)
     exact ⟨h.pmtu4, by rw [ite_eq_right hn], by rw [ite_eq_right hh], id⟩
 
-private theorem fragmentation_needed_plateau_from {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem fragmentation_needed_plateau_from
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (corrected : U16)
     (plateaus : Std.Array U16 9#usize) (floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val) :
@@ -532,7 +534,7 @@ private theorem fragmentation_needed_plateau_from {M A4 A6 R4 R6 Sl Re Ms Mb : T
         rfl
 
 /-- Search the configured legacy MTU plateaus down to the IPv4 minimum. -/
-theorem fragmentation_needed_plateau {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem fragmentation_needed_plateau
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (corrected : U16) :
     ∃ mtu : U16,
@@ -559,7 +561,7 @@ theorem fragmentation_needed_plateau {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The IPv4 receive limit is based on the link, and the send limit uses the
 cache entry for the remote address when the entry matches. -/
-theorem max_sizes4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem max_sizes4_native
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (query : U32 × U32 × U8)
     (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
@@ -607,7 +609,7 @@ theorem max_sizes4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The native query answers the IPv4 maximum-size rule under the cache
 reading. The caller establishes the floor of each occupied slot. -/
-theorem max_sizes4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem max_sizes4_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (query : U32 × U32 × U8)
     (cfg : HostConfig) (paths : HostPaths)
@@ -688,11 +690,11 @@ theorem path_payload6_spec (t : Std.Array Pmtu6 61#usize) (link : U32) (d : U128
       rw [hsub] at this; simp; omega
 
 /-- The IPv6 MTU uses the last accepted link value, or the configured initial value. -/
-def hostMtu6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def hostMtu6
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
   if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val
 
-theorem host_mtu6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_mtu6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) :
     ∃ m, Host.mtu6 mem h = ok m ∧ m.val = hostMtu6 h := by
@@ -704,7 +706,7 @@ theorem host_mtu6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- `Host.too_big6`: the entry of the destination's slot becomes the least of
 the reported MTU and its estimate (the entry, or the link MTU while nothing is
 learned), at time `now`; nothing else changes. -/
-theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem too_big6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (d : U128) (mtu : U32)
     (hmtu : h.config.mtu.val < 2 ^ 32) :

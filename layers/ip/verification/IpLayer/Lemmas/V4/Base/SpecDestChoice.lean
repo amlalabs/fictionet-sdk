@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## `v4.reply_target_forbidden`, `v4.on_arrival_net`, and `v4.handle_redirect` -/
@@ -77,7 +79,7 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
 
-theorem reply_target_forbidden_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reply_target_forbidden_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
@@ -192,7 +194,7 @@ private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cid
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
 
-theorem on_arrival_net_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem on_arrival_net_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)

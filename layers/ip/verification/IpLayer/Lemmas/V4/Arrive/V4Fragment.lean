@@ -13,6 +13,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -23,7 +25,7 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 kept is dropped before anything else happens. Otherwise `Ip::expire_key` first ends the reassembly of the
 fragment's key when its deadline has come (`ArrivalPre`: that is one silent `expireReasm4`), and the rest is
 `FragBody` from the state that remains. -/
-theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_fragment_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

@@ -17,6 +17,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerReroute
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- An owed frame is an IPv4 datagram on the path `k`. -/
@@ -72,7 +74,7 @@ private theorem four_bytes (oct : List U8) (h : 16 ≤ oct.length) (o : Nat) (ho
     interval_cases i <;> simp
 
 /-- `Icmp::on_path4` reads the octets of the message in place `at` and tests its path. -/
-theorem on_path4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem on_path4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
@@ -210,7 +212,7 @@ theorem ring_index_inj (start count i j : Nat) (hs : start < count) (hi : i < co
       rw [Nat.mul_one, hmul] at hge; omega
 
 /-- `Icmp::place` of the `i`-th owed message. -/
-theorem place_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem place_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (i : Usize)
     (hs : q.start.val < q.count.val) (hi : i.val < q.count.val)
@@ -249,7 +251,7 @@ theorem list_after_step (fs : List StackBoundary.Frame) (r : StackBoundary.Frame
   rw [List.drop_eq_getElem_cons hj, List.map_cons]
 
 /-- The loop of `Icmp::reroute4`: from message `j` on. -/
-theorem reroute4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reroute4_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
     (src dst : U32) (tos : U8) (gw : U32) :
     ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) (j : Usize),
@@ -395,7 +397,7 @@ theorem reroute4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Icmp::reroute4`: the ring owes the same frames in the same order, those on the path with the
 gateway as next hop. -/
-theorem reroute4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reroute4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
     (src dst : U32) (tos : U8) (gw : U32) (hO : Owes mem q fs)

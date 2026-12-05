@@ -14,9 +14,11 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
-theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem handle_redirect_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -556,7 +558,7 @@ theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
 
 /-- Learning from an ICMPv4 report changes exactly the tagged path cache.
 The packet surrounding this message establishes whether the report is used. -/
-theorem fragmentation_needed_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem fragmentation_needed_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (localAddr : U32)
     (msg : Slice U8) (hlen : 8 ≤ msg.length) (link : Nat)

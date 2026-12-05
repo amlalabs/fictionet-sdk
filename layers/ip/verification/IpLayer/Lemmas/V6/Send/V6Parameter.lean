@@ -14,12 +14,14 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- **100% unconditional specification of `v6.parameter`**:
 - Uses `packet_payload_len_spec` so `invoking.length = v6ErrorInspectLength (wire p.val)` for all packets (including jumbograms!).
 - Either refines `Whole.Step.reject6` preserving `IpInv`, OR (only when `s.host.icmp.len = s.host.icmp.count`) leaves `s.host` untouched. -/
-theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_parameter_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)

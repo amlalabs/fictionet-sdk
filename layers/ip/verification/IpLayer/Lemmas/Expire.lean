@@ -12,8 +12,10 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- Number of active (`Gathering` or `Abandoned`) reassembly slots in `s`. -/
-noncomputable def activeSlots {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+noncomputable def activeSlots
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
   open Classical in
@@ -21,7 +23,7 @@ noncomputable def activeSlots {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ((Classical.choose h).val.take s.reasm.count.val).countP (fun sl => sl.phase.isActive)
   else 0
 
-private theorem activeSlots_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem activeSlots_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss) :
@@ -115,7 +117,7 @@ theorem grows_trans {q0 q1 q2 : Whole.State} (h1 : Grows q0 q1) (h2 : Grows q1 q
   · exact hs2 f h
 
 /-- Every reassembly of the table is due no earlier than `reasm.earliest`, which is below `U64.max`. -/
-theorem earliest_le_first_timeout {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem earliest_le_first_timeout
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
@@ -151,7 +153,7 @@ theorem earliest_le_first_timeout {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   omega
 
 /-- One step of `Ip::expire`'s loop: `Ip::end_slot` when the slot at `atIdx` is past its deadline. -/
-private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem ip_expire_step
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64) (atIdx : Usize)
@@ -296,7 +298,7 @@ theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : �
     exact .snoc ih hstep
 
 /-- Exact 40-tuple representation returned by `Ip.expire_loop`. -/
-private def ipTuple {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) :=
+private def ipTuple (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) :=
   (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest)
 
 private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1 : α} {es : List β}
@@ -306,7 +308,7 @@ private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1
   | nil h0 => intro _; exact h0
   | snoc _ _ _ => intro hn; simp at hn
 
-private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem ip_expire_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (eff : U64) :
@@ -407,7 +409,7 @@ private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Full specification of `Ip.expire`: the reassemblies past their deadline end, whatever the ICMP queue
 holds, and every one that remains is not yet due. -/
-theorem ip_expire_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_expire_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64)

@@ -16,6 +16,8 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
 theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
@@ -25,7 +27,7 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     IpLayerRuns.onTimeLog_nil⟩
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
-theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_build_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (config : Config) (limits : memory.Limits)

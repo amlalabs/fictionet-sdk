@@ -15,6 +15,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## Top theorem (`ip_meets_rfc`) and initial recoverability -/
@@ -28,7 +30,7 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
 /-- **IP layer top theorem**: for every lawful storage instance and every
 configuration accepted by `Ip.build`, the translated IP layer (`fictionet_layer_ip.Ip`)
 meets `rfc/ip` (`Whole.whole`) in the Form 2 call form (`Machines.Calls.MeetsRfc`). -/
-theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ip_meets_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
@@ -109,7 +111,7 @@ layouts, and fragment sets. When a completed IPv4 reassembly slot holds a
 deliverable transport datagram, `v4.reassembled` MUST hold (never silently
 drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
 `FictionetSpec.Ip.Ipv4Reassembly`. -/
-theorem reasm4_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm4_delivers_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
@@ -229,7 +231,7 @@ layouts, and fragment sets. When a completed IPv6 reassembly slot holds a
 deliverable transport datagram, `v6.reassembled` MUST hold (never silently
 drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
 `FictionetSpec.Ip.Ipv6Reassembly`. -/
-theorem reasm6_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm6_delivers_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)

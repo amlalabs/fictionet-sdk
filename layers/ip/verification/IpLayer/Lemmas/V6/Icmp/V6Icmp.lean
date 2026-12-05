@@ -14,6 +14,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV6
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 theorem v6_message_of_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
@@ -123,7 +125,7 @@ theorem v6_message_of_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d
       unfold v6.message_of
       exact v6_step_bind hmsl_ok (v6_step_bind hck_ok (by rw [v6_if_f hck0]; exact v6_step_bind hrr_ok rfl))
 
-theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_echo_whole_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
@@ -428,7 +430,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## `v6.icmp` (100% unconditional when `s.host.icmp.len < s.host.icmp.count`) -/
 
-private theorem v6_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem v6_icmp_dispatch
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (fragments : Bool) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
@@ -479,7 +481,7 @@ private theorem v6_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       by_cases hk : k < 128#u8 <;> simp only [hk, decide_true, decide_false, bind_ok, ↓reduceIte, Bool.false_eq_true]; rfl
     | _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
-theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_icmp_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)

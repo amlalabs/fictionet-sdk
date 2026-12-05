@@ -12,12 +12,14 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Unconditional IPv4 transport refusal refinement (`v4.refused`): refines
 `Whole.Step.handBack4` (`HandBack4` with `Icmp4ErrorResponse`), preserving
 `IpInv` and leaving `host.limit` / `q.errors6` completely untouched. -/
-theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_refused_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

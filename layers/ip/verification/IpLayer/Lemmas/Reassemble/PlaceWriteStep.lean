@@ -11,12 +11,14 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- `ends` refuses an end below the slot's known end whatever `more` says, and changes nothing. This holds
 in the state between `place` and `ends` (`ReasmWfExc`), where the slot's `reach` already lies past its `total`. -/
-theorem reasm_ends_bad_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_ends_bad_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (idx endPos : Usize) (more : Bool)
@@ -107,7 +109,7 @@ theorem mark_ecn_bit_iff (n : Nat) :
     rw [Nat.testBit_and, show (9 : Nat).testBit 3 = true by decide, Bool.and_true] at h3
     exact ⟨h0, h3⟩
 
-theorem reasm_mark_ecn_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_mark_ecn_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (code : U8)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
@@ -237,7 +239,7 @@ theorem reasm_mark_ecn_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `place` -/
 
-theorem place_write_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem place_write_step
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -577,7 +579,7 @@ theorem place_write_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `place` of an empty fragment (`end = start`): the octets and blocks stay as they were, the
 slot's `reach` rises to the fragment's end. -/
-theorem place_empty_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem place_empty_step
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (ss : Slice reasm.Slot) (idx start : Usize) (data : Slice U8)

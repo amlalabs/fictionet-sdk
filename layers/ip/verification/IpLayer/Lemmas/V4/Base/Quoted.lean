@@ -12,11 +12,13 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- An unaddressed IPv4 datagram reaches only the acquisition receiver. The
 fallback leaves the host untouched and reports the formal receive result. -/
-theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem acquired_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -129,7 +131,7 @@ theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- IPv4 arrival leaves the state in place on the acquisition fallback and
 logs its ordinary receive event. -/
-theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem unaddressed4_arrive_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
     (q : Whole.State)
@@ -180,7 +182,7 @@ theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
     rw [unchanged, run, bind_tc_ok]
 
-theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem datagram_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
@@ -581,7 +583,7 @@ private theorem delivered4_not_tcp {q : Bytes} {p : Nat}
   unfold quotedTransportEligible
   simp [hp]
 
-theorem quoted_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem quoted_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)

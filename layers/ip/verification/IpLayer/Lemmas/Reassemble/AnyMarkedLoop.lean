@@ -79,13 +79,15 @@ theorem ecn_rfc (codes : List Nat) (seen first : U8)
 #print axioms ecn_rfc
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-! ### Storage laws, scalar helpers, layout, keys, and `minWake` -/
 
 /-- `SliceLawful` for the two reassembly arenas (`Slots` and `Reassembly`). -/
-def ReasmSliceLaws {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def ReasmSliceLaws
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
   Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_SlotsSliceSlotInst
@@ -273,7 +275,7 @@ theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65472) :
   · unfold slotBytesNat
     rw [hsbv, hiv, hi1v, head_val]
 
-theorem base_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem base_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hdm : r.data_max.val ≤ 65472)

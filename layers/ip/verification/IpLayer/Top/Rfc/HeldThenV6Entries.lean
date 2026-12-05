@@ -15,11 +15,13 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## `HeldThen` helpers for `V4HeldData` and `V6HeldData` -/
 
-theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem heldThen_v4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
@@ -254,7 +256,7 @@ theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
 
-theorem held_v4_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem held_v4_onTime
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l0 es : List Whole.Ev}
@@ -328,7 +330,7 @@ private theorem accepted6_cfg6 (cfg : HostConfig) (q : Whole.State) (p : Bytes)
   rw [walkFrom_cfg6]
   rfl
 
-theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem heldThen_v6_entries
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
@@ -666,7 +668,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Native held delivery, release and refusal retain stored fragment facts.
 The run and current host invariant are supplied by the actual caller. -/
-theorem heldThen_v6_stored {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem heldThen_v6_stored
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
@@ -682,7 +684,7 @@ theorem heldThen_v6_stored {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (IpRelEntries mem c e4 e6 g4 g6 (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))) s l h now :=
   heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd hd.reasm6Stored
 
-theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem heldThen_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
@@ -700,7 +702,7 @@ theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms heldThen_v6_stored
 
-theorem held_v6_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem held_v6_onTime
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l0 es : List Whole.Ev}

@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-! ## Request reading and core invariants -/
 
 /-- A translated `IpSend` with its payload octets, read as `rfc/ip`'s `Send`.
@@ -40,7 +42,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- Core invariant linking an `Ip` state `s` to `RfcFormIpHost.Whole.State` `q`
 on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
-structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure IpInv0
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -107,7 +109,7 @@ structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
-structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure IpInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -116,7 +118,7 @@ structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   holdNone : s.reasm.holding = s.reasm.count
 
 /-- The frozen facts survive a step that changes neither the counts nor the data room. -/
-theorem IpInv0.frozen_of {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem IpInv0.frozen_of
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
@@ -186,7 +188,7 @@ theorem payloadWithinLinkCap {p cap link path : Nat}
 
 /-- `Host.payload_max6` under `IpInv`: the least of the link MTU and the
 estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
-theorem payload_max6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem payload_max6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -212,7 +214,7 @@ theorem payload_max6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     omega
 
 /-- `Host.hop6_for` passes on what `Host.route6_for` refuses. -/
-theorem hop6_for_err {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hop6_for_err
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (e : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
@@ -221,7 +223,7 @@ theorem hop6_for_err {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   unfold Host.hop6_for; rw [hr, bind_ok]
 
 /-- `Host.hop6_for` with no next hop. -/
-theorem hop6_for_none {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hop6_for_none
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hr : Host.route6_for mem h rq d = ok (.Ok none)) : Host.hop6_for mem h rq d = ok (.Ok none) := by
@@ -229,7 +231,7 @@ theorem hop6_for_none {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   simp [core.option.Option.is_some]
 
 /-- `Host.hop6_for` with a next hop: never a payload longer than the path allows. -/
-theorem hop6_for_some {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem hop6_for_some
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128) (a : fictionet_core.addresses.Address)
     (hr : Host.route6_for mem h rq d = ok (.Ok (some a))) (r : U32)
@@ -403,7 +405,7 @@ abbrev LogOnTime (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32
   Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time l
 
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
-theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem IpInv0.unfinished
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
@@ -415,7 +417,7 @@ theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   rw [hinv.heldNone] at this
   simp at this
 
-theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem IpInv.unfinished
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
@@ -427,7 +429,7 @@ theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
 then send what is owed. -/
-theorem recoverable_of_not_overdue {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem recoverable_of_not_overdue
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -507,7 +509,7 @@ theorem not_overdue_of_recoverable_sound (c : Config) (e4 : List Cidr4) (e6 : Li
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the state `(l, q0)`, whose
 unfinished reassemblies are sound, to the related state `(l ++ es, q)`. -/
-theorem onTime_of_runs_sound {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem onTime_of_runs_sound
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)

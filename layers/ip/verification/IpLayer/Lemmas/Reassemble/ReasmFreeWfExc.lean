@@ -11,6 +11,8 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -18,7 +20,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- Structural specification of `reasm.Reassembly.free`. Allows `r.holding ≠ idx`
 (including when `release` has already reset `holding := count` on a `Held` slot). -/
-theorem reasm_free_wf_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_free_wf_exc_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hlaws : ReasmSliceLaws mem)
@@ -232,7 +234,7 @@ theorem reasm_free_wf_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   refine ⟨hev, hss'_len, hbs'_len, ?_, hother_mem⟩
   intro h; rw [hss'_val]; simp only [freeSl, hsl2v]
 
-theorem reasm_free_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_free_wf_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hlaws : ReasmSliceLaws mem)
@@ -276,7 +278,7 @@ theorem reasm_free_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Freeing slot `idx ≠ r.holding` when every active slot `i ≠ idx`
 already matches `qrRest` (e.g., right after `unit_mut` in `v4::reassembled`/`v6::reassembled`,
 or inside `release`). -/
-theorem reasm_free_other_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_free_other_exc_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -371,7 +373,7 @@ theorem reasm_free_other_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']
       exact slotMatches_of_mem_eq halign hblen_i hbs'_len (hother_mem i hine) hm
 
-theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_free_other_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -414,7 +416,7 @@ theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `reasm.Reassembly.free` under `ReasmInv`: frees slot `idx ≠ r.holding`, removing its key
 from `qr` (if active) or leaving `qr` unchanged (if already `Free`). -/
-theorem reasm_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_free_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -478,7 +480,7 @@ theorem reasm_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `abandon` -/
 
-theorem reasm_abandon_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_abandon_wf_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
@@ -589,7 +591,7 @@ theorem reasm_abandon_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `reasm.Reassembly.abandon` under `ReasmInv`: marks active slot `idx` as
 `Abandoned` and updates its `qr` entry to `{ q with abandoned := true }`. -/
-theorem reasm_abandon_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_abandon_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -693,7 +695,7 @@ theorem reasm_abandon_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `ends` -/
 
-theorem reasm_ends_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_ends_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (idx endPos : Usize) (more : Bool)

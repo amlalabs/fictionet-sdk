@@ -30,6 +30,8 @@ set_option autoImplicit false
 
 namespace IpLayerIcmpExt
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- The IPv4 datagram carrying `timeExceeded4`: from the router 203.0.113.1
 to the original sender 192.0.2.1, Total Length 168, protocol 1, with its
 header checksum. -/
@@ -53,7 +55,7 @@ datagram (the hypotheses are those of `quoted_spec`), `v4.quoted` on
 `errorDatagram4` hands the error up for protocol 17 with the record
 `error4`, whose original header is the quoted 20-octet IPv4 header and whose
 quoted upper-layer octets start with the UDP header of ports 1234 and 53. -/
-theorem v4_quoted_time_exceeded_ext {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_quoted_time_exceeded_ext
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)

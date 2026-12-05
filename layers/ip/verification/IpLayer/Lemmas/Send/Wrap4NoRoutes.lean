@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- `ipv6::write` produces an `Ipv6Built` frame when the header checks pass. -/
 theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -330,7 +332,7 @@ theorem chainHasFragment_nonext (nh : Nat) (b : Bytes)
 
 /-! ## `wrap` helpers for IPv4 (with `cache_hop4` & optional redirect eviction) and IPv6 -/
 
-theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem wrap4_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -582,7 +584,7 @@ theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         source := src32, destination := dst32 } >>= fun (_, out1) => ok ({ s with host := hBase }, out1)) = _
     rw [hw, bind_tc_ok]
 
-theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem wrap6_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -707,7 +709,7 @@ theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 
 /-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
-def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def HeaderSpecProp
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)

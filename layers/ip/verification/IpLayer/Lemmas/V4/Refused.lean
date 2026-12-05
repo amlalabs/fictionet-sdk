@@ -12,6 +12,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-! ## `v4.refused` refinement (100% unconditional, zero `Refused4Ok`) -/
@@ -81,7 +83,7 @@ theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.Link
 /-- Exact specification of `v4.held` on a whole (rejoined) IPv4 datagram `unit`:
 returns `some u` with `Recv4` (non-ICMP) or `RecvIcmp4 + Answer4` (ICMP error),
 or `none` when not destined for a transport. -/
-theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_held_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)

@@ -13,9 +13,11 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
-private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem addressed4_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32)
     (hany : host.config.any_ip = false)
@@ -223,7 +225,7 @@ private theorem foldl_classify4_not (l : List Cidr4) (d : U32)
         simp only [h1, h2]
 
 /-- Functional specification of `v4.Host.addressed4` under universal-MTU `ConfigOk`. -/
-theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem addressed4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)

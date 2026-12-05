@@ -14,6 +14,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -219,7 +221,7 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
 /-- All invariants and RFC proof data carried when `v4.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` (`drop`, `held`,
 `release none`, `release (some k)`) in a few lines. -/
-structure V4HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure V4HeldData
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) where
@@ -284,7 +286,7 @@ theorem destination_bytes (packet : List UInt8) (destination : U32)
       rw [addr4, BitVec.toNat_ofNat, read, Nat.mod_eq_of_lt (u32_lt destination)])
 
 /-- The state after a held IPv4 datagram leaves its reassembly slot. -/
-def V4HeldData.releasedState {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def V4HeldData.releasedState
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}

@@ -11,18 +11,20 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 private theorem reasm_step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {y : β}
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
 /-- Combined well-founded progress rank for `MeetsRfc.progress`. -/
-noncomputable def ipRank {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+noncomputable def ipRank
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
   2 * activeSlots mem s + wantWeight s.host.want_wake
 
 /-- Per-instant burst measure for `MeetsRfc.progress` (`emit`/`unsent`). -/
-noncomputable def ipBurst {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+noncomputable def ipBurst
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
   2 * activeSlots mem s + s.host.icmp.len.val

@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace IpLayerDropTo
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 open IpLayerSend IpLayerRedirect in
 /-- Each surviving frame satisfies the existing owed-frame route invariant
 with the installed IPv6 addresses and gateway. -/
@@ -92,7 +94,7 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
 
 /-- Reconfigure the native owed FIFO in place, retaining order and using
 the same memory geometry. All other host fields are carried through. -/
-theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem revalidate_owed6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
@@ -130,7 +132,7 @@ theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerSend in
 /-- `Ip::unreachable hop`: the host owes what it owed, less the messages to `hop`; nothing else
 changes. -/
-theorem unreachable_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem unreachable_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)

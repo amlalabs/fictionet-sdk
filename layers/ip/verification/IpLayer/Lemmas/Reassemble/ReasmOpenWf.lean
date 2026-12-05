@@ -12,12 +12,14 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- `reasm.Reassembly.wake` returns `r.earliest`, with `qr = [] ↔ r.earliest.val = U64.max`
 and every expired slot bounding `r.earliest.val ≤ now.val`. -/
-theorem reasm_wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_wake_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -134,7 +136,7 @@ private theorem find_loop_spec (count : Usize) (key : reasm.Key) (slots : Slice 
       refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _, fun j h1 h2 => by omega,
         fun h => by omega⟩
 
-theorem reasm_find_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_find_wf_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key)
     (hwf : ReasmWf mem r) :
@@ -159,7 +161,7 @@ theorem reasm_find_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · intro heq j hj hjl hact
     exact hprev j (Nat.zero_le _) (by rw [heq]; exact hj) hjl hact
 
-theorem reasm_find_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_find_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -257,7 +259,7 @@ private theorem first_free_loop_spec (count : Usize) (slots : Slice reasm.Slot)
       refine ⟨count, by simp only [hlt, ↓reduceIte], hk_le, le_refl _,
         fun j h1 h2 => by omega, fun h => by omega⟩
 
-theorem reasm_first_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_first_free_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (hwf : ReasmWf mem r) :
@@ -282,7 +284,7 @@ theorem reasm_first_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `open` -/
 
-theorem reasm_open_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_open_wf_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key) (now timeout_ms deadline : U64)
     (hdlEq : core.num.U64.saturating_add now timeout_ms = deadline)
@@ -462,7 +464,7 @@ theorem reasm_open_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- When every slot of the table is in use and none is held, the entries of the RFC table are at least as many
 as the slots: the active slots have distinct keys, each the key of an entry. -/
-theorem reasm_all_used_le {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_all_used_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
@@ -515,7 +517,7 @@ theorem reasm_all_used_le {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `reasm.Reassembly.open` under `ReasmInv`: when a slot is allocated (`idx < r.count`),
 establishes `ReasmInv` with a fresh empty gathering entry for `(keyOf key, now)`. -/
-theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_open_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -714,7 +716,7 @@ private theorem recount_loop_spec (count : Usize) (slots : Slice reasm.Slot)
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
       refine ⟨acc, by simp only [hlt, ↓reduceIte], by rw [hnil]; rfl⟩
 
-theorem reasm_recount_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_recount_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (ss : Slice reasm.Slot)

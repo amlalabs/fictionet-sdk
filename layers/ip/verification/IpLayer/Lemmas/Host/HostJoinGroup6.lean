@@ -10,6 +10,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerHost
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
 private theorem addrs_valid_loop0_spec (addrs4 : Slice Cidr4) :
@@ -173,7 +175,7 @@ private theorem addrs_valid_loop1_spec (addrs6 : Slice Cidr6) :
         have hnil : addrs6.val.drop k.val = [] := List.drop_eq_nil_iff.mpr (by scalar_tac)
         simp [hge, hokt, hnil, WP.spec_ok]
 
-theorem addrs_valid_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem addrs_valid_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) :
     Ip.addrs_valid mem addrs4 addrs6 ⦃ b =>
@@ -194,7 +196,7 @@ theorem addrs_valid_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## `Host.add4`, `Host.add6`, `Host.join_group4`, `Host.join_group6` -/
 
-theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e4 : List Cidr4) (cidr : Cidr4)
@@ -259,7 +261,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+abbrev HostAdd6Frame
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
@@ -277,7 +279,7 @@ abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The existing address update changes no host field outside its IPv6
 address arena and count, including when the arena is full. -/
-theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add6_readback_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
@@ -337,7 +339,7 @@ theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add6_state_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
@@ -348,7 +350,7 @@ theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨b, h', run, frame, shape, _⟩ := host_add6_readback_spec mem hlaws h e6 cidr haddr
   exact ⟨b, h', run, frame, shape⟩
 
-theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add6_with_false_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
@@ -361,7 +363,7 @@ theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms host_add6_readback_spec
 #print axioms host_add6_state_frame_spec
 
-theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
@@ -386,7 +388,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms host_add6_with_false_frame_spec
 #print axioms host_add6_spec
 
-theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_join_group4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32) (group : U32)
     (hle : h.groups4_len.val ≤ 8)
@@ -502,7 +504,7 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     Array.from_slice_val h.groups4 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
   exact ⟨hd, hne_all, fun x => by rw [hfrom]; exact hall x⟩
 
-theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_join_group6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g6 : List U128) (group : U128)
     (hle : h.groups6_len.val ≤ 8)

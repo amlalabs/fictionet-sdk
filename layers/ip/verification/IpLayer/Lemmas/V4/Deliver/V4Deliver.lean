@@ -15,6 +15,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Helper for `Answer4` on an accepted ICMPv4 message with `kind ∈ {3, 11, 12}`
@@ -109,7 +111,7 @@ the owed queue when it is not empty (`Host.settle_owed`: the outgrown head
 messages are dropped, `ds`, each an `outTooBig` at `t`); only they can then
 hit the bail-out disjunct, when a message that fits is still owed (both have
 `v4Protocol = 1`, matching Form 2 `controlOnly`). -/
-theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v4_deliver_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

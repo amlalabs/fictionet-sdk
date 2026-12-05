@@ -14,6 +14,8 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerV4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 private theorem wr_after_set (l w : List U8) (k : Nat) (x : U8)
@@ -456,7 +458,7 @@ private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c ‚â
 
 /-- `v4.send_echo_with_route` up to the reply slot: with the slot taken and the ring full, it
 gives the slot back and returns the host with the ring as `back none` leaves it. -/
-private theorem send_echo_with_route_full_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem send_echo_with_route_full_run
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
     {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU : Usize}
@@ -500,7 +502,7 @@ private theorem send_echo_with_route_full_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `v4.send_echo_with_route` with a reply slot: it writes the reply into the slot and pushes it
 onto the ring, given each step's result. -/
-private theorem send_echo_with_route_push_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem send_echo_with_route_push_run
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
     {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU nw : Usize}
@@ -577,7 +579,7 @@ private theorem send_echo_with_route_push_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     refine step_bind hpush ?_
     rw [‚Üê hpm]
 
-theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem send_echo_with_route_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)

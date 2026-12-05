@@ -11,6 +11,8 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -299,7 +301,7 @@ structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Na
 
 /-- Structural invariant of `reasm.Reassembly`, preserved by every primitive method
 including intermediate steps of `v4::fragment`, `v6::gather`, and `unit_mut`. -/
-structure ReasmWf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure ReasmWf
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   laws : ReasmSliceLaws mem
@@ -324,7 +326,7 @@ structure ReasmWf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `ReasmWf` except that slot `x` may have a `total` below its `reach` (`SlotWfExc`): the state of an IPv6
 reassembly between `place` and `ends`. -/
-structure ReasmWfExc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure ReasmWfExc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) : Prop where
   laws : ReasmSliceLaws mem
@@ -347,7 +349,7 @@ structure ReasmWfExc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
           (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key)
 
-theorem ReasmWf.toExc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ReasmWf.toExc
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} (h : ReasmWf mem r) (x : Nat) :
     ReasmWfExc mem r x := by
@@ -357,7 +359,7 @@ theorem ReasmWf.toExc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           memSlices := ⟨ss, bs, hss, hbs, hcnt, hblen, fun i hi => (hswfs i hi).toExc x, hheld, huniq⟩ }
 
 /-- A well-formed `ReasmWfExc` whose slot `x` has an acceptable `total` is a `ReasmWf`. -/
-theorem ReasmWfExc.toWf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ReasmWfExc.toWf
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat} (h : ReasmWfExc mem r x)
     (hx : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
@@ -375,7 +377,7 @@ theorem ReasmWfExc.toWf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 reassembly table `qr : List (Host.Key × Host.Reassembly)` (allowing an optional
 held slot `r.holding < r.count`, which is not active). Supports arbitrary
 `r.count.val ≥ 0`, `r.data_max.val ≤ 65472`, `r.data_max.val % 8 = 0`. -/
-structure ReasmInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure ReasmInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -398,7 +400,7 @@ structure ReasmInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Transient held-slot invariant: slot `heldAt < r.count` is in `Phase.Held`
 with `r.holding = heldAt` and key `heldKey`, while all active slots (`≠ heldAt`)
 match `qr` (with `heldKey` removed from `qr`). -/
-structure ReasmHeldInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure ReasmHeldInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -423,7 +425,7 @@ structure ReasmHeldInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (ss.val[i]'hilen).phase.isActive = true ∧
         SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)
 
-theorem ReasmHeldInv.toReasmInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem ReasmHeldInv.toReasmInv
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
@@ -568,7 +570,7 @@ theorem setSlice_preserves_other_slot {bs : Slice U8} {dataMax idx j off : Nat} 
 
 /-! ### `new` -/
 
-private theorem new_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem new_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaw : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
@@ -677,7 +679,7 @@ private theorem new_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `reasm.Reassembly.new` establishes `ReasmInv mem cfg r []` for any `cfg : HostConfig`
 and any valid layout (`data_max ≤ 65472`, `data_max % 8 = 0`, slices large enough). -/
-theorem reasm_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_new_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : ReasmSliceLaws mem)
     (octets : Re) (slots : Sl) (layout : memory.Layout)
@@ -778,7 +780,7 @@ theorem reasm_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ### `slot`, `expired`, and `wake` -/
 
-theorem reasm_slot_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_slot_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
@@ -794,7 +796,7 @@ theorem reasm_slot_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   unfold reasm.Reassembly.slot
   rw [hss, bind_ok, hsl, hslv]
 
-theorem reasm_expired_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_expired_wf_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (now : U64)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
@@ -833,7 +835,7 @@ theorem reasm_expired_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       first | exact hmain true | exact hmain false
   · simp only [← hslv, Bool.and_eq_true, decide_eq_true_eq]
 
-theorem reasm_expired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_expired_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)

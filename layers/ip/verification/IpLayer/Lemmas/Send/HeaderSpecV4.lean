@@ -12,8 +12,10 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+
 /-- Read back the translated IPv4 header decision at the current path limit. -/
-theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_for_v4_run
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
@@ -185,7 +187,7 @@ theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b
 
 /-- A header `Host.header_any_ip4` gives for a probe of `probe` octets
 refuses a payload over the destination's path limit. -/
-theorem header_any_ip4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_any_ip4_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (dst probe : U32)
@@ -213,7 +215,7 @@ theorem header_any_ip4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Once the native IPv4 header accepts the source and route, a payload
 over the learned path limit is refused before packet construction. -/
-theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_ipv4_path_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
@@ -297,7 +299,7 @@ theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · simp only [invalid] at route ⊢
         exact refuseAfterRoute _ route
 
-theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem header_spec_v4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)

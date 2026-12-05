@@ -12,10 +12,12 @@ set_option autoImplicit false
 namespace IpLayerReassemble
 
 section Engine
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
-theorem reasm_unit_mut_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_unit_mut_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
@@ -195,7 +197,7 @@ theorem reasm_unit_mut_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Holding slot `idx` when `r.holding = r.count` and every active slot `i ≠ idx`
 matches `qrRest`. -/
-private theorem reasm_hold_unheld_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem reasm_hold_unheld_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -363,7 +365,7 @@ private theorem reasm_hold_unheld_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Holding slot `idx ≠ r.holding` when every active slot `i ≠ idx` matches `qrRest`
 (works whether or not another slot was previously held, and right after `unit_mut`). -/
-theorem reasm_hold_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_hold_other_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -536,7 +538,7 @@ theorem reasm_hold_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact reasm_hold_unheld_spec mem cfg r qrRest idx heldKey hwf hnotHold hidx hnotIn hpw hother
 
 /-- `reasm.Reassembly.hold` directly under `ReasmInv`. -/
-theorem reasm_hold_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_hold_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -588,7 +590,7 @@ theorem reasm_hold_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨i, hicnt, hilen, hine, hacti, hmi⟩)
   exact ⟨hidx_vl, r', hhold, hheldInv, hcnt', hdm', hunit⟩
 
-theorem reasm_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_held_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -603,7 +605,7 @@ theorem reasm_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have := hheld.heldLt; omega
   simp only [hnotge, ↓reduceIte]
 
-theorem reasm_held_empty_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_held_empty_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (hnotHold : r.holding = r.count) :
@@ -615,7 +617,7 @@ theorem reasm_held_empty_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `reasm.Reassembly.release` under `ReasmHeldInv`: frees the held slot,
 recounts `earliest`, and restores `ReasmInv mem cfg r' qr` with `r'.holding = r'.count`. -/
-theorem reasm_release_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_release_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -654,7 +656,7 @@ theorem reasm_release_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact hok
 
 /-- `reasm.Reassembly.release` is a no-op when nothing is held (`r.holding = r.count`). -/
-theorem reasm_release_noop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem reasm_release_noop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
     (hnotHold : r.holding = r.count) :
