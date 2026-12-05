@@ -276,6 +276,44 @@ def ReceivesWithLock (lockMs now : Nat) (st : Station) (tbl : TimedTable)
     (p : Packet) (tbl' : TimedTable) (out : Option Reply) : Prop :=
   ∃ chk, receiveWithLock lockMs now st chk tbl p = (tbl', out)
 
+/-- Whether a sender hardware address is disallowed by the Ethernet ARP sender
+filter (`rfc/link/DEVIATIONS.md`, Adds a limit; RFC 1812 section 3.3.2 for
+group addresses, Linux `arp_rcv` for own address): empty, first octet has the
+group bit set (broadcast included), every octet is zero, or equal to the
+station's own hardware address. -/
+def invalidSenderHw (ownHw sha : Bytes) : Bool :=
+  match sha with
+  | [] => true
+  | first :: _ =>
+    first.toNat % 2 == 1 || sha.all (· == (0 : UInt8)) || sha == ownHw
+
+/-- Profile clause for ARP reception with the sender hardware address filter
+(`rfc/link/DEVIATIONS.md`, Adds a limit): an Ethernet ARP packet whose sender
+hardware address is a group address, all zero, or the station's own is silently
+discarded (neither learned nor answered); every other packet follows `receive`. -/
+def receiveFiltered (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
+    Table × Option Reply :=
+  if p.hrd == hrdEthernet && invalidSenderHw st.hw p.sha then (tbl, none)
+  else receive st chk tbl p
+
+/-- What a receiver may do under the sender hardware address filter profile
+clause. -/
+def ReceivesFiltered (st : Station) (tbl : Table) (p : Packet) (tbl' : Table)
+    (out : Option Reply) : Prop :=
+  ∃ chk, receiveFiltered st chk tbl p = (tbl', out)
+
+/-- Combined ARP reception profile clause: sender hardware address filter
+(`invalidSenderHw`) before the lock-time merge (`receiveWithLock`). -/
+def receiveProfile (lockMs now : Nat) (st : Station) (chk : OptionalChecks)
+    (tbl : TimedTable) (p : Packet) : TimedTable × Option Reply :=
+  if p.hrd == hrdEthernet && invalidSenderHw st.hw p.sha then (tbl, none)
+  else receiveWithLock lockMs now st chk tbl p
+
+/-- What a receiver may do under the combined ARP reception profile clause. -/
+def ReceivesProfile (lockMs now : Nat) (st : Station) (tbl : TimedTable)
+    (p : Packet) (tbl' : TimedTable) (out : Option Reply) : Prop :=
+  ∃ chk, receiveProfile lockMs now st chk tbl p = (tbl', out)
+
 /-- The requests a station may generate to resolve `target` in protocol
 `pro` ("Packet Generation"): ar$hrd its hardware type, ar$pro the protocol,
 ar$hln its hardware address length, ar$pln the protocol address length,

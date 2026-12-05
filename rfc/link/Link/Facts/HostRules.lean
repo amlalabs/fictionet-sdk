@@ -83,6 +83,22 @@ theorem receiveWithLock_zero (now : Nat) (st : Station) (chk : OptionalChecks)
         · simp only [eq_self, ↓reduceIte]
           exact congrArg (fun t => (t, some _)) htbl1
 
+/-- For a valid individual peer sender hardware address, `receiveFiltered`
+agrees with RFC 826's `receive`. -/
+theorem receiveFiltered_valid (st : Station) (chk : OptionalChecks)
+    (tbl : Table) (p : Packet) (hvalid : invalidSenderHw st.hw p.sha = false) :
+    receiveFiltered st chk tbl p = receive st chk tbl p := by
+  unfold receiveFiltered
+  simp [hvalid]
+
+/-- For a valid individual peer sender hardware address, `receiveProfile`
+agrees with `receiveWithLock`. -/
+theorem receiveProfile_valid (lockMs now : Nat) (st : Station) (chk : OptionalChecks)
+    (tbl : TimedTable) (p : Packet) (hvalid : invalidSenderHw st.hw p.sha = false) :
+    receiveProfile lockMs now st chk tbl p = receiveWithLock lockMs now st chk tbl p := by
+  unfold receiveProfile
+  simp [hvalid]
+
 end Arp
 namespace Eth
 /-- a) The station's individual address is recognized. -/

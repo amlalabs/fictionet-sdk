@@ -64,3 +64,20 @@ is, why, and whether it is meant to go away. Kinds are as in
   two answers racing for one address from flipping the entry while still
   accepting failover announcements (VRRP, moved VMs) immediately.
 - **Goes away:** no.
+
+## ARP sender hardware address filter
+
+- **Does:** an Ethernet ARP packet whose sender hardware address is a group
+  address (least significant bit of the first octet set, broadcast included),
+  all zero, or this station's own hardware address is silently discarded —
+  neither learned nor answered (`Arp.invalidSenderHw`, `Arp.receiveFiltered`).
+- **RFC 826 (Packet Reception):** places no restriction on the sender hardware
+  address value. RFC 1812 section 3.3.2 requires routers not to believe an ARP
+  reply claiming a broadcast or multicast link-layer address.
+- **Kind:** Adds a limit.
+- **Why:** RFC 1812 section 3.3.2 for group addresses, and Linux `arp_rcv`
+  (`net/ipv4/arp.c`, `PACKET_LOOPBACK`) for frames from the host's own address.
+  Replying to a group sender address would transmit a reply to a group address,
+  and learning one would turn subsequent frames to that neighbor into
+  broadcasts.
+- **Goes away:** no.

@@ -140,6 +140,30 @@ example :
       ([(yEntry, 500)], none) := by
   decide
 
+/-! ### ARP sender hardware address filter -/
+
+private def bcastSenderAsk : Arp.Packet :=
+  ⟨1, 0x0800, 1, Eth.broadcast.toList, Examples.yIp, List.replicate 6 0, Examples.xIp⟩
+private def mcastSenderAsk : Arp.Packet :=
+  ⟨1, 0x0800, 1, [0x01, 0, 0x5e, 0, 0, 1], Examples.yIp, List.replicate 6 0, Examples.xIp⟩
+private def zeroSenderAsk : Arp.Packet :=
+  ⟨1, 0x0800, 1, List.replicate 6 0, Examples.yIp, List.replicate 6 0, Examples.xIp⟩
+private def ownSenderAsk : Arp.Packet :=
+  ⟨1, 0x0800, 1, xMac.toList, Examples.yIp, List.replicate 6 0, Examples.xIp⟩
+
+/-- Under the sender filter profile clause, broadcast, multicast, all-zero, and
+the station's own sender hardware addresses are neither learned nor answered
+(while RFC 826's `receive` learns and answers a broadcast sender); a valid
+individual peer request is still learned and answered. -/
+example :
+    (Arp.receive station ⟨true, true, true⟩ [] bcastSenderAsk).2.isSome = true ∧
+    Arp.receiveFiltered station ⟨true, true, true⟩ [] bcastSenderAsk = ([], none) ∧
+    Arp.receiveFiltered station ⟨true, true, true⟩ [] mcastSenderAsk = ([], none) ∧
+    Arp.receiveFiltered station ⟨true, true, true⟩ [] zeroSenderAsk = ([], none) ∧
+    Arp.receiveFiltered station ⟨true, true, true⟩ [] ownSenderAsk = ([], none) ∧
+    Arp.receiveFiltered station ⟨true, true, true⟩ [] yAsks = (tableAfter, some xAnswers) := by
+  decide
+
 end Link.HostModel
 
 end
