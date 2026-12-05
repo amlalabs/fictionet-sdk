@@ -14,6 +14,46 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+/-- The data's part `s2` of `out`, from octet `HEADER` on, and its writer
+`imb`: what `index_mut` gives, by name. -/
+structure TailOf (out s2 : Slice U8) (imb : Slice U8 → Slice U8) : Prop where
+  /-- The call. -/
+  call : core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut
+    ({ start := HEADER } : core.ops.range.RangeFrom Usize) out = ok (s2, imb)
+  /-- Its octets: `out`'s after the header. -/
+  val : s2.val = out.val.drop HEADER.val
+  /-- Its length. -/
+  length : s2.length = out.length - HEADER.val
+  /-- The writer puts a slice back after the header. -/
+  back : ∀ s', (imb s').val = out.val.setSlice! HEADER.val s'.val
+
+/-- `index_mut` from `HEADER` (Aeneas' `index_mut.step_spec`), read as `TailOf`. -/
+theorem tail_of (out : Slice U8) (h : HEADER.val ≤ out.length) : ∃ s2 imb, TailOf out s2 imb := by
+  obtain ⟨⟨s2, imb⟩, hc, h1, h2, h3⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
+      ({ start := HEADER } : core.ops.range.RangeFrom Usize) out h)
+  exact ⟨s2, imb, { call := hc, val := h1, length := h2, back := h3 }⟩
+
+/-- What `Internet::copy` gives, by name: the count `cnt`, the sum `sum1`
+and the written slice `s3`. -/
+structure CopyOut (sum0 : fictionet_codec.checksum.Internet) (src dst : Slice U8) (cnt : Usize)
+    (sum1 : fictionet_codec.checksum.Internet) (s3 : Slice U8) : Prop where
+  /-- The call. -/
+  call : fictionet_codec.checksum.Internet.copy sum0 src dst = ok (cnt, sum1, s3)
+  /-- It copied every octet of `src`. -/
+  count : cnt.val = src.val.length
+  /-- The sum takes the octets one at a time. -/
+  sum : sum1 = src.val.foldl CodecMeaning.ibyte sum0
+  /-- The written slice holds `src`'s octets. -/
+  copied : s3.val = src.val
+
+/-- `CodecMeaning.copy_spec`, read as `CopyOut`. -/
+theorem copy_out (sum0 : fictionet_codec.checksum.Internet) (src dst : Slice U8)
+    (h : src.val.length = dst.val.length) (hsz : src.val.length + 8 ≤ Usize.max) :
+    ∃ cnt sum1 s3, CopyOut sum0 src dst cnt sum1 s3 := by
+  obtain ⟨⟨cnt, sum1, s3⟩, hc, h1, h2, h3⟩ := ok_of_spec (CodecMeaning.copy_spec sum0 src dst h hsz)
+  exact ⟨cnt, sum1, s3, { call := hc, count := h1, sum := h2, copied := h3 }⟩
+
 /-- The values `begin`, `copy` and `seal` go through: the sums `sum0` and
 `sum1`, the data's part `s2` of the output and its writer `imb`, the copied
 part `s3`, the count `cnt` copied, and the output `out2`. -/
@@ -74,11 +114,10 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]; omega
   obtain ⟨sum0, hbegin, hholds0⟩ := ok_of_spec (UdpDatagram.begin_spec net src dst length)
   rw [hmod] at hholds0
-  obtain ⟨⟨s2, imb⟩, hs2, hs2f⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      ({ start := HEADER } : core.ops.range.RangeFrom Usize) out
-      (by show HEADER.val ≤ out.length; rw [hHv]; omega))
-  obtain ⟨hs2v, hs2l, himb⟩ := hs2f
+  obtain ⟨s2, imb, htail⟩ := tail_of out (by rw [hHv]; omega)
+  have hs2 := htail.call
+  have hs2l := htail.length
+  have himb := htail.back
   have hs2eq : d.val.length = s2.val.length := by
     have : s2.val.length = out.length - HEADER.val := hs2l
     rw [this, hout, hlen, hHv]
@@ -89,10 +128,10 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     have hmx : 65535 ≤ Usize.max := by
       rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
     omega
-  obtain ⟨⟨cnt, sum1, s3⟩, hcopy, hcf⟩ := ok_of_spec
-    (CodecMeaning.copy_spec sum0 d s2 hs2eq hsz)
-  obtain ⟨_, hsum1, hs3v⟩ := hcf
-  dsimp only at hsum1 hs3v
+  obtain ⟨cnt, sum1, s3, hco⟩ := copy_out sum0 d s2 hs2eq hsz
+  have hcopy := hco.call
+  have hsum1 := hco.sum
+  have hs3v := hco.copied
   have hholds1 : CodecMeaning.Holds sum1
       (UdpDatagram.pseudoBytes net length.val ++ Wire.beBytes 2 src.val ++
         Wire.beBytes 2 dst.val ++ Wire.beBytes 2 length.val ++ [0#u8, 0#u8] ++ d.val) :=
