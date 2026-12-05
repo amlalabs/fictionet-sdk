@@ -134,8 +134,7 @@ private theorem all_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
       rw [hbody]
       by_cases hw1 : word = 72340172838076673#u64
       · have hne_f : (word != 72340172838076673#u64) = false := bne_eq_false_iff_eq.mpr hw1
-        obtain ⟨ho0, ho1, ho2, ho3, ho4, ho5, ho6, ho7⟩ :=
-          (u64_from_le_bytes_eq_ones_iff b0 b1 b2 b3 b4 b5 b6 b7).mp hw1
+        have ho := (u64_from_le_bytes_eq_ones_iff b0 b1 b2 b3 b4 b5 b6 b7).mp hw1
         obtain ⟨b, hb, hbiff⟩ := ih i (by rw [hiv]; omega) (by rw [hiv]; omega)
         refine ⟨b, by simp only [hne_f, Bool.false_eq_true, ↓reduceIte, hb], ?_⟩
         rw [hbiff, hiv]
@@ -148,14 +147,14 @@ private theorem all_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
             have hoff : j = k.val ∨ j = k.val + 1 ∨ j = k.val + 2 ∨ j = k.val + 3 ∨
                 j = k.val + 4 ∨ j = k.val + 5 ∨ j = k.val + 6 ∨ j = k.val + 7 := by omega
             rcases hoff with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-            · rw [← hb0v, ho0]
-            · congr 1; rw [← ho1, hb1v]; congr 1; exact hk1v.symm
-            · congr 1; rw [← ho2, hb2v]; congr 1; exact hk2v.symm
-            · congr 1; rw [← ho3, hb3v]; congr 1; exact hk3v.symm
-            · congr 1; rw [← ho4, hb4v]; congr 1; exact hk4v.symm
-            · congr 1; rw [← ho5, hb5v]; congr 1; exact hk5v.symm
-            · congr 1; rw [← ho6, hb6v]; congr 1; exact hk6v.symm
-            · congr 1; rw [← ho7, hb7v]; congr 1; exact hk7v.symm
+            · rw [← hb0v, ho.byte0]
+            · congr 1; rw [← ho.byte1, hb1v]; congr 1; exact hk1v.symm
+            · congr 1; rw [← ho.byte2, hb2v]; congr 1; exact hk2v.symm
+            · congr 1; rw [← ho.byte3, hb3v]; congr 1; exact hk3v.symm
+            · congr 1; rw [← ho.byte4, hb4v]; congr 1; exact hk4v.symm
+            · congr 1; rw [← ho.byte5, hb5v]; congr 1; exact hk5v.symm
+            · congr 1; rw [← ho.byte6, hb6v]; congr 1; exact hk6v.symm
+            · congr 1; rw [← ho.byte7, hb7v]; congr 1; exact hk7v.symm
         · intro hall j hj1 hj2
           exact hall j (by omega) hj2
       · have hne_t : (word != 72340172838076673#u64) = true := bne_iff_ne.mpr hw1
@@ -169,14 +168,14 @@ private theorem all_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
           have h1 := hall (k.val + m) (by omega) (by omega)
           rw [List.getElem?_eq_getElem (by simp only [Slice.length] at h8; omega)] at h1
           exact Option.some.inj h1
-        refine ⟨by rw [hb0v]; exact hat 0 (by omega),
-          by rw [hb1v]; exact Eq.trans (by congr 1) (hat 1 (by omega)),
-          by rw [hb2v]; exact Eq.trans (by congr 1) (hat 2 (by omega)),
-          by rw [hb3v]; exact Eq.trans (by congr 1) (hat 3 (by omega)),
-          by rw [hb4v]; exact Eq.trans (by congr 1) (hat 4 (by omega)),
-          by rw [hb5v]; exact Eq.trans (by congr 1) (hat 5 (by omega)),
-          by rw [hb6v]; exact Eq.trans (by congr 1) (hat 6 (by omega)),
-          by rw [hb7v]; exact Eq.trans (by congr 1) (hat 7 (by omega))⟩
+        exact { byte0 := (by rw [hb0v]; exact hat 0 (by omega))
+                byte1 := (by rw [hb1v]; exact Eq.trans (by congr 1) (hat 1 (by omega)))
+                byte2 := (by rw [hb2v]; exact Eq.trans (by congr 1) (hat 2 (by omega)))
+                byte3 := (by rw [hb3v]; exact Eq.trans (by congr 1) (hat 3 (by omega)))
+                byte4 := (by rw [hb4v]; exact Eq.trans (by congr 1) (hat 4 (by omega)))
+                byte5 := (by rw [hb5v]; exact Eq.trans (by congr 1) (hat 5 (by omega)))
+                byte6 := (by rw [hb6v]; exact Eq.trans (by congr 1) (hat 6 (by omega)))
+                byte7 := (by rw [hb7v]; exact Eq.trans (by congr 1) (hat 7 (by omega))) }
     · obtain ⟨b, hb, hbiff⟩ := all_marked_tail_loop_spec blocks h01 (blocks.length - k.val) k (le_refl _)
       refine ⟨b, ?_, hbiff⟩
       simp only [hi, bind_ok, hle, ↓reduceIte, reasm.all_marked_tail, hb]
@@ -311,6 +310,15 @@ structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Na
     ∃ f ∈ q.fragments, f.more = false ∧ f.finish = n
   gathering : sl.phase = .Gathering → SlotGathering (destined4 cfg) dataMax bs i sl q
 
+/-- Slot `i` of `ss` is an active slot below `r.count` that matches the entry `(k, q)`. -/
+structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (ss : Slice reasm.Slot) (bs : Slice U8) (k : FictionetSpec.Ip.Host.Key)
+    (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat) : Prop where
+  lt_count : i < r.count.val
+  lt_len : i < ss.val.length
+  active : (ss.val[i]'lt_len).phase.isActive = true
+  slot_matches : SlotMatches cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
+
 /-- The slot slice `ss` and octet slice `bs` of a reassembly `r`, read through `mem`: the first `r.count`
 slots fit both, are well-formed, the held slot is the one at `r.holding`, and active slots have distinct keys. -/
 structure ReasmSlices
@@ -421,10 +429,7 @@ structure ReasmInv
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
           SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr →
-      ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length),
-        (ss.val[i]'hilen).phase.isActive = true ∧
-        SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)
+    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 /-- Transient held-slot invariant: slot `heldAt < r.count` is in `Phase.Held`
 with `r.holding = heldAt` and key `heldKey`, while all active slots (`≠ heldAt`)
@@ -449,10 +454,7 @@ structure ReasmHeldInv
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
           SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr →
-      ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length),
-        (ss.val[i]'hilen).phase.isActive = true ∧
-        SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)
+    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 theorem ReasmHeldInv.toReasmInv
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
@@ -886,6 +888,17 @@ theorem reasm_expired_wf_spec
       first | exact hmain true | exact hmain false
   · simp only [← hslv, Bool.and_eq_true, decide_eq_true_eq]
 
+/-- The entry `q` of an expired slot `sl` (slot `idx` of `bs`): it matches the slot and is past its timeout
+at `now`, as is the reassembly's earliest deadline. -/
+structure ExpiredEntry (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize) (now : U64) (bs : Slice U8) (sl : reasm.Slot)
+    (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
+  mem : (keyOf sl.key, q) ∈ qr
+  slot_matches : SlotMatches cfg r.data_max.val bs idx.val sl (keyOf sl.key) q
+  past_timeout : q.first + timeout cfg (keyOf sl.key) ≤ now.val
+  earliest_le : r.earliest.val ≤ now.val
+
 /-- What `reasm.Reassembly.expired` finds of slot `idx` (read as `sl`) at `now`: `b` says whether the
 slot is active and past its timeout, and an expired slot matches its entry, which is past its timeout too. -/
 structure ExpiredPost
@@ -897,10 +910,16 @@ structure ExpiredPost
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   ok_eq : reasm.Reassembly.expired mem r idx now = ok b
   expired_iff : b = true ↔ sl.phase.isActive = true ∧ sl.first.val + sl.timeout_ms.val ≤ now.val
-  on_expired : b = true → ∃ q, (keyOf sl.key, q) ∈ qr ∧
-      SlotMatches cfg r.data_max.val bs idx.val sl (keyOf sl.key) q ∧
-      q.first + timeout cfg (keyOf sl.key) ≤ now.val ∧
-      r.earliest.val ≤ now.val
+  on_expired : b = true → ∃ q, ExpiredEntry cfg r qr idx now bs sl q
+
+/-- Slot `idx` of the slot slice `ss` (octets `bs`) and what `reasm.Reassembly.expired` finds of it. -/
+structure ExpiredSlot
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
+  idx_lt : idx.val < ss.val.length
+  found : ∃ (b : Bool), ExpiredPost mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
 
 theorem reasm_expired_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -909,16 +928,15 @@ theorem reasm_expired_spec
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64)
     (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val) :
-    ∃ (ss : Slice reasm.Slot) (bs : Slice U8) (h : idx.val < ss.val.length) (b : Bool),
-      ExpiredPost mem cfg r qr idx now ss bs b (ss.val[idx.val]'h) := by
+    ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ExpiredSlot mem cfg r qr idx now ss bs := by
   obtain ⟨ss, bs, hsl⟩ := hinv.wf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
   have hcnt := hsl.count_le
   obtain ⟨h, b, hexp, hbiff⟩ := reasm_expired_wf_spec mem r idx now hinv.wf hidx ss hss
   obtain ⟨hearl, hact_qr, _⟩ := hinv.matchSlices ss bs hss hbs
-  refine ⟨ss, bs, h, b,
-    { slots_ref := hss, memory_ref := hbs, ok_eq := hexp, expired_iff := hbiff, on_expired := ?_ }⟩
+  refine ⟨ss, bs, { idx_lt := h, found := ⟨b,
+    { slots_ref := hss, memory_ref := hbs, ok_eq := hexp, expired_iff := hbiff, on_expired := ?_ }⟩ }⟩
   intro hb
   obtain ⟨hact, hle⟩ := hbiff.mp hb
   obtain ⟨q, hmem, hm⟩ := hact_qr idx.val hidx h hact
@@ -938,7 +956,7 @@ theorem reasm_expired_spec
   have hearl_le : r.earliest.val ≤ now.val := by
     rw [hearl]
     exact Nat.le_trans (minWake_le_mem _ _ hmem_take hact) (by omega)
-  exact ⟨q, hmem, hm, hto, hearl_le⟩
+  exact ⟨q, { mem := hmem, slot_matches := hm, past_timeout := hto, earliest_le := hearl_le }⟩
 
 end Engine
 

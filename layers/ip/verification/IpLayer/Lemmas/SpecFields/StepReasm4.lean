@@ -297,6 +297,18 @@ theorem StepDropReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {
     exact Or.inr (Or.inr (Or.inr
       ⟨facts.last, facts.last_mem, facts.last_flag, facts.extra, facts.extra_mem, facts.beyond_last⟩))
 
+/-- `Step` on `.dropReasm4` from the entry `r` under `k`, some reason to drop it, and the next
+state. -/
+theorem StepDropReasm4Facts.step_of {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
+    {q' : State} {r : Reassembly} (mem : (k, r) ∈ q.reasm) (key_v4 : ∃ s d pr i, k = .v4 s d pr i)
+    (reason : Nonempty (Reasm4DropReason cfg q r))
+    (state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                              held := if q.held = some k then none else q.held }) :
+    Step cfg ch q (.dropReasm4 k) q' := by
+  obtain ⟨reason⟩ := reason
+  exact StepDropReasm4Facts.step
+    { reassembly := r, mem := mem, key_v4 := key_v4, reason := reason, state_eq := state_eq }
+
 /-- The facts of an `expireReasm4` step (RFC 1122 3.3.2, RFC 792), by name. -/
 structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : Key)
     (owe : List StackBoundary.Frame) (q' : State) (r : Reassembly) : Prop where

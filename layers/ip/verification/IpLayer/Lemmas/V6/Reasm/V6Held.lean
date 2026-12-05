@@ -263,10 +263,11 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   subst pos'
                   rw [icmp6Message_eq_of_meaning mm x hx, hxq, Option.some.injEq] at heq'
                   subst q_
-                  rcases hou_spec with ⟨_, undelivered⟩ | ⟨pr0, up0, _, _, hcu0, _, excluded⟩
+                  rcases hou_spec with ⟨_, undelivered⟩ | ⟨pr0, up0, hrefused⟩
                   · rw [deliveredQuotedProtocol6_of_upper hq40' hqv6' hcu', v6_if_t eligible] at undelivered
                     cases undelivered
-                  · rw [hcu0, Option.some.injEq, Prod.mk.injEq] at hcu'
+                  · have hcu0 := hrefused.chain_upper; have excluded := hrefused.excluded
+                    rw [hcu0, Option.some.injEq, Prod.mk.injEq] at hcu'
                     obtain ⟨rfl, rfl⟩ := hcu'
                     rcases excluded with unsupported | short
                     · rcases unsupported with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at hup6'
@@ -274,7 +275,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                       cases eligible
                 exact ⟨none, hou_ok, fun _ => ⟨hnot_other58, fun _ _ => Or.inl hrec_n⟩⟩
               | some u =>
-                obtain ⟨pr_q, up_q, hq40, hqv6, hcu0, hinv_s, hne58_q, hne50_q, hne51_q, eligible, hread⟩ := hou_spec
+                obtain ⟨pr_q, up_q, hqup⟩ := hou_spec
+                have hq40 := hqup.len_ge_40; have hqv6 := hqup.version_6; have hcu0 := hqup.chain_upper
+                have hinv_s := hqup.invoking; have hne58_q := hqup.not_icmp; have hne50_q := hqup.not_esp
+                have hne51_q := hqup.not_ah; have eligible := hqup.eligible; have hread := hqup.read
                 have selected : deliveredQuotedProtocol6 (mm.drop 8) = some pr_q := by
                   rw [deliveredQuotedProtocol6_of_upper hq40 hqv6 hcu0, v6_if_t eligible]
                 have hup6 : (hostOf c e4 e6 g4 g6).upper6 pr_q = true := by
@@ -658,7 +662,7 @@ theorem v6_timed_out_static_spec
     have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     have hlen' : h'.icmp.len.val = s.host.icmp.len.val := by
-      have h1 := howes'.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1; omega
+      have h1 := howes'.frames_len; have h2 := hinv.owed.frames_len; omega
     exact ⟨h', none,
       { timed_out_ok := hrun
         step := ⟨r, hmem, hk_v6, hexp, hunf, trivial, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩
@@ -734,7 +738,7 @@ theorem v6_timed_out_static_spec
           · exact hinv.owedOk g hg
           · exact howed_f) (by simpa [q'] using hlim') hlimNow'
       have hlen' : h'.icmp.len.val = s.host.icmp.len.val + 1 := by
-        have h1 := howes'.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1; simp at h1; omega
+        have h1 := howes'.frames_len; have h2 := hinv.owed.frames_len; simp at h1; omega
       exact ⟨h', some f,
         { timed_out_ok := hrep_ok
           step := ⟨r, hmem, hk_v6, hexp, hunf, ⟨z, some (f.bytes, x), f.bytes, x, hz, hr_nab, hrep_for, rfl, rfl, by rw [hftos, hftc]⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩

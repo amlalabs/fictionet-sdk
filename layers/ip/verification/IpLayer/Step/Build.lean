@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Build
 import IpLayer.Lemmas.Send.HeaderSpecV4
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
+import IpLayer.Lemmas.SpecFields.Whole
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
@@ -23,8 +24,9 @@ configuration and choices. -/
 theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     (Whole.whole cfg ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    ⟨initialWholeState 1 1, Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), rfl, rfl, rfl⟩,
-    IpLayerRuns.onTimeLog_nil⟩
+    Whole.WholeFinished.finished (q := initialWholeState 1 1)
+      { runs := Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), owed_nil := rfl,
+        reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
 /-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
 initial formal state, with nothing reassembled, owed, held or waiting, a clock at 0, and a reassembly
@@ -50,6 +52,16 @@ structure IpBuilt
   slots_pos : 0 < s₀.reasm.count.val
   hold_none : s₀.reasm.holding = s₀.reasm.count
   timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
+
+/-- The arena sizes `memory.layout` asks for (`need`) from the limits `limits`. -/
+private structure LayoutFacts (limits : memory.Limits) (need : memory.Layout) : Prop where
+  slots_eq : need.slots = limits.slots
+  data_max_le : need.data_max.val ≤ 65472
+  data_max_aligned : need.data_max.val % 8 = 0
+  reassembly_bytes_eq : need.reassembly_bytes.val = limits.slots.val * slotBytesNat need.data_max.val
+  messages_eq : need.messages = limits.messages
+  message_bytes_eq : need.message_bytes = limits.message_bytes
+  messages_bytes_eq : need.messages_bytes.val = limits.messages.val * limits.message_bytes.val
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
@@ -203,11 +215,7 @@ theorem ip_build_spec
   | true =>
   simp only [↓reduceIte] at hnew
   -- Unpack `memory.layout`
-  have hlay_facts : need.slots = limits.slots ∧
-      need.data_max.val ≤ 65472 ∧ need.data_max.val % 8 = 0 ∧
-      need.reassembly_bytes.val = limits.slots.val * slotBytesNat need.data_max.val ∧
-      need.messages = limits.messages ∧ need.message_bytes = limits.message_bytes ∧
-      need.messages_bytes.val = limits.messages.val * limits.message_bytes.val := by
+  have hlay_facts : LayoutFacts limits need := by
     unfold memory.layout at hlay
     have hdmax : reasm.DATA_MAX = 65472#usize := by unfold reasm.DATA_MAX; rfl
     let capped : Usize := if limits.data_max > reasm.DATA_MAX then reasm.DATA_MAX else limits.data_max
@@ -235,13 +243,24 @@ theorem ip_build_spec
     rw [Result.ok.injEq] at hlay
     subst hlay
     have hmbv : mb.val = limits.messages.val * limits.message_bytes.val := usize_mul_ok_val hmul2
-    exact ⟨rfl, hdm_le, hdm_mod, hrbv, rfl, rfl, hmbv⟩
-  obtain ⟨hneed_sl, hneed_dm_le, hneed_dm_mod, hneed_rb, hneed_msg, hneed_mbytes, hneed_mb⟩ := hlay_facts
+    exact { slots_eq := rfl, data_max_le := hdm_le, data_max_aligned := hdm_mod, reassembly_bytes_eq := hrbv,
+            messages_eq := rfl, message_bytes_eq := rfl, messages_bytes_eq := hmbv }
+  have hneed_sl := hlay_facts.slots_eq
+  have hneed_dm_le := hlay_facts.data_max_le
+  have hneed_dm_mod := hlay_facts.data_max_aligned
+  have hneed_rb := hlay_facts.reassembly_bytes_eq
+  have hneed_msg := hlay_facts.messages_eq
+  have hneed_mbytes := hlay_facts.message_bytes_eq
+  have hneed_mb := hlay_facts.messages_bytes_eq
   -- Unpack `memory.Arenas.fit = ok true`
   obtain ⟨sa4, hsa4⟩ := hlaws.ref4 arenas.addresses4
   obtain ⟨sa6, hsa6⟩ := hlaws.ref6 arenas.addresses6
-  obtain ⟨sr4, backR4, hsr4, hmutR4, _⟩ := hlaws.lawR4 arenas.routes4
-  obtain ⟨sr6, backR6, hsr6, hmutR6, _⟩ := hlaws.lawR6 arenas.routes6
+  obtain ⟨sr4, backR4, hatR4⟩ := Machines.Storage.SliceLawful.fields_at hlaws.lawR4 arenas.routes4
+  have hsr4 := hatR4.ref_eq
+  have hmutR4 := hatR4.mut_eq
+  obtain ⟨sr6, backR6, hatR6⟩ := Machines.Storage.SliceLawful.fields_at hlaws.lawR6 arenas.routes6
+  have hsr6 := hatR6.ref_eq
+  have hmutR6 := hatR6.mut_eq
   obtain ⟨ssl, hssl⟩ := hlaws.refSl arenas.slots
   obtain ⟨sre, hsre⟩ := hlaws.refRe arenas.reassembly
   obtain ⟨sms, hsms⟩ := hlaws.refM arenas.messages
@@ -448,7 +467,8 @@ theorem ip_build_spec
       cfgEq := rfl
       cfgOk := hcfgOk
       pmax := by
-        refine ⟨hp0_v.1, ?_, ?_, Nat.min_le_left _ _, le_rfl⟩
+        refine { payload4 := hp0_v.1, payload6 := ?_, mtu6_eq := ?_, mtu6_floor := Nat.min_le_left _ _,
+                 mtu6_le := le_rfl }
         · change _ = min (config.mtu.val - 40) 65535
           rw [Nat.min_eq_left (by omega)]
           exact hp0_v.2

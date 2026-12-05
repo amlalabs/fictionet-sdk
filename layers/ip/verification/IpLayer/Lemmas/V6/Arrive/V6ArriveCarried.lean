@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Arrive.V6Deliver
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -159,7 +160,9 @@ theorem v6_arrive_carried_spec
     | none =>
       exact hquiet_done hstep_quiet (by unfold v6.arrive; exact v6_step_bind hdec_ok (v6_step_bind hends_eq rfl))
     | some fixed =>
-      obtain ⟨h40w, hv6, _, _, _, hfsrc, hfdst⟩ := hfix_spec
+      have hfx := Ipv6FixedFields.of hfix_spec
+      have h40w := hfx.len_ge_40; have hv6 := hfx.version_6; have hfsrc := hfx.source_eq
+      have hfdst := hfx.destination_eq
       have h40p : 40 ≤ p.length := by simpa [wire_length] using h40w
       obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec fixed.source)
       by_cases hsok : bsok = true
@@ -326,7 +329,7 @@ theorem v6_arrive_carried_spec
                 have hds : settled.drops = [] := by
                   have h1 := hft.len
                   have h2 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
-                  have h3 : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.2.2.1
+                  have h3 : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.len_le
                   rw [hcnt_eq] at h2
                   cases dropped : settled.drops with
                   | nil => rfl
@@ -343,11 +346,11 @@ theorem v6_arrive_carried_spec
                   rw [harr_bail0, hi', hn']
                 refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨Ipv6Walk.spec6 refusal, herr_host⟩⟩⟩
                 rw [← hft.rest]; intro hnil
-                have h1 := hinv0.owed.2.2.2.2.2.1
+                have h1 := hinv0.owed.frames_len
                 rw [hnil, hi'] at h1
                 have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
                 simp only [List.length_nil] at h1
-                have := hinv.owed.1
+                have := hinv.owed.count_pos
                 omega
               · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
                   have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
@@ -472,23 +475,32 @@ theorem v6_arrive_carried_spec
           obtain ⟨a, s', hgc⟩ :=
             v6_gather_carried_spec mem c e4 e6 g4 g6 s q hinv live hinv6 hunf now t ht ht_lt link p h at_f hdec_ok htl h40p hcond.2.2 haddr
               hsrc_eq hdst_eq
-          obtain ⟨s1, q0, pre, hpre, hinv1, hinv6_1, hs4x, hbody⟩ := hgc.arrival
+          obtain ⟨s1, q0, pre, harr⟩ := hgc.arrival
+          have hpre := harr.pre_ok; have hinv1 := harr.inv; have hinv6_1 := harr.table
+          have hs4x := harr.sent4_eq; have hbody := harr.body
           have harr_ok : v6.arrive mem s now link p = ok (a, s') := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
             refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact hgc.gather_ok
-          rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', _, q1, hst1, hrest⟩ | ⟨rfl, hnow', _, q1, hst1, hhd_d, hs4'⟩
+          rcases hbody with ⟨rfl, hs_eq, hst⟩ | hdone | hheld
           · subst hs_eq
             exact ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s', q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .recv6 (wire p.val) (link != .Unicast) .none, q0, hst,
                 rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hinv6_1, hs4x⟩⟩⟩⟩
-          · refine ⟨.Done, s', harr_ok, trivial,
+          · obtain rfl := hdone.done
+            have hnow' := hdone.clock
+            obtain ⟨q1, hst1, hrest⟩ := hdone.next
+            refine ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val,
                 q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
-            rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ev2, q2, hst2, b1, b2, b3, b4, b5, hi2, hi62, hs42⟩
+            rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ev2, q2, hsilent⟩
             · exact Or.inl ⟨hi, hi6, hs4''.trans hs4x⟩
-            · exact Or.inr ⟨ev2, q2, hnow', hst2, b1, b2, b3, b4, b5, hi2, hi62, hs42.trans hs4x⟩
-          · exact ⟨.Held, s', harr_ok, trivial,
+            · exact Or.inr ⟨ev2, q2, hnow', hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
+                hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x⟩
+          · obtain rfl := hheld.held
+            have hnow' := hheld.clock
+            obtain ⟨q1, hst1, hhd_d, hs4'⟩ := hheld.next
+            exact ⟨.Held, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val,
                 q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
                 Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x⟩)⟩⟩

@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Arrive.V4FragmentKeepZero
 import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Lemmas.SpecFields.StepReasm4
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -59,6 +60,24 @@ structure V4FragmentPost
   limit_last : s'.host.limit.last = s.host.limit.last
   after_pre : ∃ s1 q0 pre, V4FragmentAfterPre mem c e4 e6 g4 g6 s q t link p a s' s1 q0 pre
 
+/-- A run of `v4.fragment` from `s_o` to the arrival `a` and state `s'`, keeping the limit's last
+time of `s`, and what it does from `s`, `q` (`FragBody`). -/
+private structure FragmentRun4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : v4.fragment mem s_o now link p = ok (a, s')
+  limit_last : s'.host.limit.last = s.host.limit.last
+  body : FragBody mem c e4 e6 g4 g6 t link p s q a s'
+
 /-- Full specification of `v4.fragment` on an addressed IPv4 fragment (`¬ Whole4`). A fragment that cannot be
 kept is dropped before anything else happens. Otherwise `Ip::expire_key` first ends the reassembly of the
 fragment's key when its deadline has come (`ArrivalPre`: that is one silent `expireReasm4`), and the rest is
@@ -94,8 +113,8 @@ theorem v4_fragment_spec
       ⟨⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh (acceptedAcquiring4_whole hc.1)⟩,
         fun hc => hnwh hc.2.2.1, fun _ => hd, rfl⟩
   have hlen_p : (wire p.val).length = p.length := wire_length p.val
-  have hhl_tl : h.header_len.val ≤ h.total_len.val := by rw [hhl, htl]; exact hwf.2.2.2.1
-  have htl_le : h.total_len.val ≤ p.length := by rw [htl, ← hlen_p]; exact hwf.2.2.2.2.1
+  have hhl_tl : h.header_len.val ≤ h.total_len.val := by rw [hhl, htl]; exact hwf.fields.header_le_total
+  have htl_le : h.total_len.val ≤ p.length := by rw [htl, ← hlen_p]; exact hwf.fields.total_le_len
   have hfo_lt : h.fragment_offset.val < 8192 := by
     rw [hfo]; unfold v4FragmentOffset; exact Nat.mod_lt _ (by decide)
   have h65536_max : (65536 : Nat) ≤ Usize.max := by clear * -; scalar_tac
@@ -278,7 +297,7 @@ theorem v4_fragment_spec
   have hkey_fresh := hexp_post.unexpired
   rw [heff_val] at hpre
   have heff_ge : s.host.now.val ≤ eff.val := hnowx
-  have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.1
+  have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
   have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hdmx]; exact hfit_dm_o
   have hto_eq : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = s.host.config.reassembly_timeout_ms.val := by
     rw [hcfgx]; exact hto_eq_o
@@ -286,14 +305,13 @@ theorem v4_fragment_spec
     have h1 := hinv.frozen.2.2
     have h2 : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := hostOf_limit4_ge hinv.cfgOk
     omega
-  have fin : (∃ a s', v4.fragment mem s_o now link p = ok (a, s') ∧
-        s'.host.limit.last = s.host.limit.last ∧ FragBody mem c e4 e6 g4 g6 t link p s q a s') →
+  have fin : (∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
       ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s' :=
-    fun ⟨a, s', hr, hl, body⟩ => ⟨a, s', {
-      run := hr, limit_last := hl.trans hlimx,
+    fun ⟨a, s', hfr⟩ => ⟨a, s', {
+      run := hfr.run, limit_last := hfr.limit_last.trans hlimx,
       after_pre := ⟨s, q, pre, {
         arrival_pre := hpre, inv := hinv, sent4 := hs4x, errors6 := he6x, limit_last := hlimx,
-        body := body }⟩ }⟩
+        body := hfr.body }⟩ }⟩
   obtain ⟨atIdx, r0, hslot_post⟩ :=
     v4_slot_for_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key eff s.host.config.reassembly_timeout_ms
       hinv.reasm hcanon hinv.holdNone hdm_pos hto_eq
@@ -325,7 +343,10 @@ theorem v4_fragment_spec
         exact absurd (hinv.v4Live _ _ _ _ q_ab hq_mem) (by rw [hq_ab]; decide)
       · refine ⟨fun r hr => habsent r (by rw [hkey_eq]; exact hr), ?_⟩
         rw [hinv.frozen.1]; exact hle
-    exact fin ⟨.Done, s, hrun, rfl, Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩⟩
+    exact fin ⟨.Done, s, {
+      run := hrun
+      limit_last := rfl
+      body := Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩ }⟩
   · -- Active gathering slot `atIdx < r0.count`!
     have hat_lt : atIdx.val < s.reasm.count.val := by
       have : atIdx.val ≠ s.reasm.count.val := fun e => hat_eq (UScalar.eq_of_val_eq (by rw [hcnt0]; exact e))
@@ -383,10 +404,26 @@ theorem v4_fragment_spec
         exact Or.inl ⟨fun r_x hm => hnot_in r_x (by rwa [hkey_eq]), by simp [r_new, g, z0, heff_val]⟩
     have hstep1 : (¬ ∃ n z', Finished r_new n z') →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 :=
-      fun hunf_new => ⟨hinv.heldNone, hwf, hclean, haddr, hnwh, haligned, r_new, hstep1_r, Or.inl ⟨hunf_new, rfl⟩⟩
+      fun hunf_new => StepFrag4Facts.step (r' := r_new) {
+        held_none := hinv.heldNone
+        well_formed := hwf
+        clean := hclean
+        addressed := haddr
+        not_whole := hnwh
+        aligned := haligned
+        entry := hstep1_r
+        next_state := Or.inl ⟨hunf_new, rfl⟩ }
     have hstep1_held : (∃ n z', Finished r_new n z') →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) { q1 with held := some k } :=
-      fun hfin => ⟨hinv.heldNone, hwf, hclean, haddr, hnwh, haligned, r_new, hstep1_r, Or.inr ⟨hfin, rfl⟩⟩
+      fun hfin => StepFrag4Facts.step (r' := r_new) {
+        held_none := hinv.heldNone
+        well_formed := hwf
+        clean := hclean
+        addressed := haddr
+        not_whole := hnwh
+        aligned := haligned
+        entry := hstep1_r
+        next_state := Or.inr ⟨hfin, rfl⟩ }
     -- The two events that drop the slot may follow either form of `frag4`: from `q1`, or from the held state.
     have hstep1_drop : ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
@@ -494,7 +531,7 @@ theorem v4_fragment_spec
       have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
       refine ⟨r_f, hfree,
         { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-          pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+          pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
           groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
           last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
           reasm := hrinv_f,
@@ -610,7 +647,8 @@ theorem v4_fragment_spec
         exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
       obtain ⟨r2, hfree2, hinv2⟩ := hinv_free_drop r1 hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_eq_all
       have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } := by
-        refine ⟨r_new, List.mem_append_right _ List.mem_cons_self, hk_v4, ?_, by simp only [q1, hqr1_filter, hinv.heldNone]; simp⟩
+        refine StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
+          (key_v4 := hk_v4) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
         cases hm : h.more_fragments with
         | true =>
           have hcond := (hm1_iff hm).1
@@ -620,19 +658,16 @@ theorem v4_fragment_spec
             rcases htot0 with ⟨hu, _⟩ | ⟨_, hl⟩
             · exact absurd hu htne
             · exact hl
-          right; right; left
-          refine ⟨g, List.mem_append_right _ List.mem_cons_self, (ss0.val[atIdx.val]'hvl0).total.val, ?_, by rw [hg_finish]; exact hlt_end⟩
+          refine ⟨.beyondLast { fragment := g, last := (ss0.val[atIdx.val]'hvl0).total.val, fragment_mem := List.mem_append_right _ List.mem_cons_self, recorded_last := ?_, beyond_last := by rw [hg_finish]; exact hlt_end }⟩
           simp only [r_new, hg_more, hm, ↓reduceIte, hlast_eq]
         | false =>
           have hcond := (hm0_iff hm).1
           simp only [Bool.false_eq_true, false_iff] at hcond
-          right; right; right
           by_cases hreach_lt : endU.val < (ss0.val[atIdx.val]'hvl0).reach.val
           · rw [hreach0] at hreach_lt
             unfold Reassembly.reach at hreach_lt
             obtain ⟨f_old, hf_mem, hf_gt⟩ := reach_gt_exists q_base.fragments endU.val hreach_lt
-            exact ⟨g, List.mem_append_right _ List.mem_cons_self, by rw [hg_more]; exact hm,
-              f_old, List.mem_append_left _ hf_mem, by rw [hg_finish]; exact hf_gt⟩
+            exact ⟨.pastLastFragment { last := g, last_mem := List.mem_append_right _ List.mem_cons_self, last_flag := by rw [hg_more]; exact hm, extra := f_old, extra_mem := List.mem_append_left _ hf_mem, beyond_last := by rw [hg_finish]; exact hf_gt }⟩
           · have hnot_tot : ¬ ((ss0.val[atIdx.val]'hvl0).total = reasm.UNKNOWN ∨ (ss0.val[atIdx.val]'hvl0).total = endU) := by
               intro hc; exact hcond ⟨hc, by omega⟩
             push Not at hnot_tot
@@ -644,18 +679,28 @@ theorem v4_fragment_spec
             have hne_val : (ss0.val[atIdx.val]'hvl0).total.val ≠ endU.val :=
               fun e => hnot_tot.2 (UScalar.eq_of_val_eq e)
             by_cases hlt_t : (ss0.val[atIdx.val]'hvl0).total.val < endU.val
-            · exact ⟨f_old, List.mem_append_left _ hf_mem, hf_m0, g, List.mem_append_right _ List.mem_cons_self,
-                by rw [hf_fin, hg_finish]; exact hlt_t⟩
-            · exact ⟨g, List.mem_append_right _ List.mem_cons_self, by rw [hg_more]; exact hm,
-                f_old, List.mem_append_left _ hf_mem, by rw [hg_finish, hf_fin]; omega⟩
+            · exact ⟨.pastLastFragment { last := f_old, last_mem := List.mem_append_left _ hf_mem, last_flag := hf_m0, extra := g, extra_mem := List.mem_append_right _ List.mem_cons_self, beyond_last := by rw [hf_fin, hg_finish]; exact hlt_t }⟩
+            · exact ⟨.pastLastFragment { last := g, last_mem := List.mem_append_right _ List.mem_cons_self, last_flag := by rw [hg_more]; exact hm, extra := f_old, extra_mem := List.mem_append_left _ hf_mem, beyond_last := by rw [hg_finish, hf_fin]; omega }⟩
       have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r2 }) := by
         rw [hfrag_prefix]; refine step_bind hends ?_; change (if false = true then _ else _) = _
         simp only [Bool.false_eq_true, ↓reduceIte]
         exact step_bind hfree2 rfl
       obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop
-      exact fin ⟨.Done, { host := host_eff, reasm := r2 }, hrun, rfl,
-        Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x, Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest },
-          hdrop_lift _ hdrop_ev, rfl, rfl, rfl, rfl, Or.inl rfl, hinv2, rfl, rfl⟩⟩)⟩
+      exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
+        run := hrun
+        limit_last := rfl
+        body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
+          step := hstep1x
+          after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+            step := hdrop_lift _ hdrop_ev
+            below_nil := rfl
+            above_nil := rfl
+            up_nil := rfl
+            down_nil := rfl
+            time_ok := Or.inl rfl
+            inv := hinv2
+            sent4_eq := rfl
+            errors6_eq := rfl }⟩ }⟩) }⟩
     | true =>
       -- `ends` succeeded! Establish slot 1 properties:
       have hss1_val_set : ∃ newTot : Usize,
@@ -727,7 +772,9 @@ theorem v4_fragment_spec
           rintro ⟨code, _, hce, _⟩
           exact (hce hmix.2).1 hmix.1
         have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) { q with reasm := qrRest } :=
-          ⟨r_new, List.mem_append_right _ List.mem_cons_self, hk_v4, Or.inr (Or.inl hno_ecn), by simp only [q1, hqr1_filter, hinv.heldNone]; simp⟩
+          StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
+            (key_v4 := hk_v4) (reason := ⟨.conflictingEcn hno_ecn⟩)
+            (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp)
         have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r3 }) := by
           rw [hfrag_prefix]; refine step_bind hends ?_; change (if true = true then _ else _) = _
           simp only [↓reduceIte, lift, bind_ok]
@@ -735,9 +782,21 @@ theorem v4_fragment_spec
           simp only [Bool.false_eq_true, ↓reduceIte]
           exact step_bind hfree3 rfl
         obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop
-        exact fin ⟨.Done, { host := host_eff, reasm := r3 }, hrun, rfl,
-          Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x, Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest },
-            hdrop_lift _ hdrop_ev, rfl, rfl, rfl, rfl, Or.inl rfl, hinv3, rfl, rfl⟩⟩)⟩
+        exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
+          run := hrun
+          limit_last := rfl
+          body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
+            step := hstep1x
+            after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
+              step := hdrop_lift _ hdrop_ev
+              below_nil := rfl
+              above_nil := rfl
+              up_nil := rfl
+              down_nil := rfl
+              time_ok := Or.inl rfl
+              inv := hinv3
+              sent4_eq := rfl
+              errors6_eq := rfl }⟩ }⟩) }⟩
       | true =>
         have hecn'_nmix : (ecn'.val &&& 9) ≠ 9 := hb2_iff.mp rfl
         -- Step 3: `place` with `Overlaps.Allowed` (ALWAYS returns `.In`!)
@@ -1057,19 +1116,26 @@ theorem v4_fragment_spec
               let b3 ← reasm.Reassembly.complete mem r_fin atIdx
               if b3 then v4.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
               else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hfin_op
-          refine fin ⟨a', s', hrun_full, hlim', ?_⟩
-          rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hnow', ⟨hhd⟩, hs4', he6'⟩
-          · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩
-            · exact Or.inr (Or.inl ⟨rfl, hnow', q1, hstep1 hunf', Or.inl ⟨hinv', hs4', he6'⟩⟩)
-            · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, hstep1_held hfin,
-                Or.inr ⟨ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩⟩)
-          · have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
+          refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
+          rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
+          · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩
+            · exact Or.inr (Or.inl ⟨rfl, hnow', q1, {
+                step := hstep1 hunf'
+                after := Or.inl ⟨hinv', hs4', he6'⟩ }⟩)
+            · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, {
+                step := hstep1_held hfin
+                after := Or.inr ⟨ev2, q2, hquiet⟩ }⟩)
+          · obtain ⟨hhd⟩ := hfh.data
+            have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
             have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by
               have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
             have hr_eq : hhd.r = r_new :=
               pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-            exact Or.inr (Or.inr ⟨rfl, hnow', { q1 with held := some k },
-              hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd⟩, hs4', he6'⟩)
+            exact Or.inr (Or.inr ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
+              step := hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
+              data := ⟨hhd⟩
+              sent4_eq := hfh.sent4_eq
+              errors6_eq := hfh.errors6_eq }⟩)
         · -- Either `startU ≠ 0#usize` OR `ss0[atIdx].head ≠ 0#usize`: `r_new.zero = q_base.zero`!
           have hrnew_z : r_new.zero = q_base.zero := by
             cases hz_o : q_base.zero with
@@ -1171,18 +1237,25 @@ theorem v4_fragment_spec
               refine step_bind hss3 ?_; refine step_bind hsl3_idx ?_
               simp only [hsl3_hdne, ↓reduceIte]; exact hfin_op
             · simp only [hs0, ↓reduceIte]; exact hfin_op
-          refine fin ⟨a', s', hrun_full, hlim', ?_⟩
-          rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hnow', ⟨hhd⟩, hs4', he6'⟩
-          · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩
-            · exact Or.inr (Or.inl ⟨rfl, hnow', q1, hstep1 hunf', Or.inl ⟨hinv', hs4', he6'⟩⟩)
-            · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, hstep1_held hfin,
-                Or.inr ⟨ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩⟩)
-          · have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
+          refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
+          rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
+          · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩
+            · exact Or.inr (Or.inl ⟨rfl, hnow', q1, {
+                step := hstep1 hunf'
+                after := Or.inl ⟨hinv', hs4', he6'⟩ }⟩)
+            · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, {
+                step := hstep1_held hfin
+                after := Or.inr ⟨ev2, q2, hquiet⟩ }⟩)
+          · obtain ⟨hhd⟩ := hfh.data
+            have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
             have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by
               have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
             have hr_eq : hhd.r = r_new :=
               pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-            exact Or.inr (Or.inr ⟨rfl, hnow', { q1 with held := some k },
-              hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd⟩, hs4', he6'⟩)
+            exact Or.inr (Or.inr ⟨rfl, hfh.now_eq, { q1 with held := some k }, {
+              step := hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩
+              data := ⟨hhd⟩
+              sent4_eq := hfh.sent4_eq
+              errors6_eq := hfh.errors6_eq }⟩)
 
 end IpLayerV4

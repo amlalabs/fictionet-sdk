@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.V4.Timeout
 
 /-! # `Ip::end_slot` on an IPv4 reassembly
@@ -23,6 +24,25 @@ private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
+/-- The silent event `ev0` an arrival logs ahead of its own (`ArrivalPre`), by name. -/
+structure ArrivalExpired
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (ev0 : Whole.Ev) : Prop where
+  pre_eq : pre = [ev0]
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
+  below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = []
+  above_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = []
+  up_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = []
+  down_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = []
+  time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some t
+  inv : IpInv mem c e4 e6 g4 g6 s1 q0
+  now_eq : s1.host.now.val = t
+  sent4_eq : q0.sent4 = q.sent4
+  errors6_eq : q0.errors6 = q.errors6
+  limit_last_eq : s1.host.limit.last = s.host.limit.last
+
 /-- What an arrival logs ahead of its own event: nothing, or the silent `expire*` event that ended the
 reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
 def ArrivalPre
@@ -30,14 +50,7 @@ def ArrivalPre
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
-  (∃ ev0, pre = [ev0] ∧ Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0 ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some t ∧
-    IpInv mem c e4 e6 g4 g6 s1 q0 ∧ s1.host.now.val = t ∧
-    q0.sent4 = q.sent4 ∧ q0.errors6 = q.errors6 ∧ s1.host.limit.last = s.host.limit.last)
+  (∃ ev0, ArrivalExpired mem c e4 e6 g4 g6 t s s1 q q0 pre ev0)
 
 /-- What `Ip.end_slot` does to the IPv4 reassembly in slot `atIdx` past its deadline: the host
 `h1` and reassembly `r1` after it, refining `expireReasm4` owing the frames `owe`. -/
@@ -154,7 +167,7 @@ theorem end_slot4_spec
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
-      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax,
+      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax.frame rfl rfl rfl,
         addr4 := hm.addr4, addr6 := hm.addr6, groups4 := hm.groups4, groups6 := hm.groups6,
         last4 := hm.last4, last4Redir := hm.last4Redir, last6 := hm.last6,
         reasm := hrinv1,
@@ -235,7 +248,9 @@ theorem end_slot4_spec
       dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k [])
         { q with owed := q.owed ++ [], reasm := qr' } := by
-      refine ⟨r_ent, hmem, hk4, hexp_rfc, hunf, Or.inl ⟨rfl, ?_⟩, ?_⟩
+      refine StepExpireReasm4Facts.step (r := r_ent)
+        { mem := hmem, key_v4 := hk4, timed_out := hexp_rfc, unfinished := hunf,
+          reply := Or.inl ⟨rfl, ?_⟩, state_eq := ?_ }
       · rcases hab_or_z0 with h | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
@@ -368,7 +383,9 @@ theorem expire_key4_spec
       rw [hkey_eq] at hstep hinv1
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf key) owe], {
         run := ?_,
-        arrival_pre := Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, hnow1, rfl, rfl, hlim1⟩,
+        arrival_pre := Or.inr ⟨_, { pre_eq := rfl, step := ?_, below_nil := rfl, above_nil := rfl,
+                                    up_nil := rfl, down_nil := rfl, time_eq := rfl, inv := hinv1, now_eq := hnow1,
+                                    sent4_eq := rfl, errors6_eq := rfl, limit_last_eq := hlim1 }⟩,
         inv := hinv1,
         count := hcnt1,
         data_max := hdm1,

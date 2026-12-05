@@ -52,6 +52,16 @@ def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 `RfcFormIpReading.ipHostChoices`. -/
 abbrev ipChoices : Whole.Choices := RfcFormIpReading.ipHostChoices
 
+/-- A configured IPv4 address `e` is a valid unicast address of its subnet among
+the addresses `e4`, by name. -/
+structure Addr4Ok (e4 : List Cidr4) (e : Cidr4) : Prop where
+  prefix_le : e.«prefix».val ≤ 32
+  net_ne_zero : e.address.val / 16777216 ≠ 0
+  net_ne_loopback : e.address.val / 16777216 ≠ 127
+  net_below_multicast : e.address.val / 16777216 < 224
+  directed_ne_max : (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295)
+  not_directed : ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat
+
 /-- Configuration facts established by `Ip::build`:
 * universal MTU: `≥ 1280` when IPv6 addresses are configured, `≥ 576` otherwise,
   and `≤ 65535`;
@@ -73,11 +83,7 @@ structure ConfigOk
   reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
   any_ip_off : c.any_ip = false
   /-- Every IPv4 address is a valid unicast address of its subnet. -/
-  addrs4_ok : ∀ e ∈ e4, e.«prefix».val ≤ 32 ∧
-    e.address.val / 16777216 ≠ 0 ∧ e.address.val / 16777216 ≠ 127 ∧
-    e.address.val / 16777216 < 224 ∧
-    (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295) ∧
-    ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat
+  addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
   /-- Every IPv6 address is a valid unicast address. -/
   addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
     e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1

@@ -1,5 +1,8 @@
 import IcmpWrite
 import IpLayer.Lemmas.V4.Route.ReverseSourceRoute
+import IpLayer.Lemmas.WireMut
+import IpLayer.Lemmas.SpecFields.Ipv4Codec
+import IpLayer.Lemmas.SpecFields.WireSpec
 
 /-! # IP layer proofs: V4 Route
 
@@ -46,12 +49,9 @@ theorem send_echo_with_route_loop_spec (a : Std.Array U32 9#usize) (cnt : Usize)
       step as ⟨i1, hi1⟩
       step as ⟨off, hoff⟩
       step as ⟨i2, hi2⟩
-      obtain ⟨⟨s, back⟩, hmut, hsv, hsl, hback⟩ := ok_of_spec (show
-          core.slice.index.SliceIndexRangeUsizeSlice.index_mut
-            { start := off, «end» := i2 } out ⦃ r =>
-            r.1.val = out.val.slice off.val i2.val ∧ r.1.length = i2.val - off.val ∧
-            ∀ s', (r.2 s').val = out.val.setSlice! off.val s'.val ⦄ by
-        step as ⟨s, hs, hsl, hbk⟩; exact ⟨hs, hsl, fun s' => by rw [hbk s', Slice.setSlice!_val]⟩)
+      obtain ⟨s, back, hmut, hwin⟩ :=
+        range_index_mut_ok out { start := off, «end» := i2 } (by scalar_tac) (by scalar_tac)
+      have hsv := hwin.val_eq; have hsl := hwin.length_eq; have hback := hwin.back_eq
       rw [hmut, bind_ok]
       step with Array.index_usize_spec a k (by scalar_tac) as ⟨ak, hak⟩
       simp only [lift, bind_ok]
@@ -222,7 +222,8 @@ theorem echo_reply_payload_exists (id sq : BitVec 16) (pay : Bytes) :
     have : icmp4UnusedOctets (icmpType (wire m)) (icmpCode (wire m)) = [] := by
       unfold icmp4UnusedOctets icmpType icmpCode; rw [hb0, hb1]; rfl
     rw [this] at hk; cases hk
-  refine ⟨?_, hmean_er, hwith.symm, hunused, trivial, trivial⟩
+  refine Icmp4EncodesFields.spec { no_error := ?_, meaning := hmean_er, checksummed := hwith.symm,
+                                   unused_zero := hunused, quote_ok := trivial, code_known := trivial }
   · intro e he
     cases e with
     | truncated =>
@@ -262,8 +263,8 @@ theorem direct_echo_reply_witness (from_ to_ : U32) (ttl : U8)
       0#u8 0#u8 64#u8 0#u8 ttl 1#u8 0#u8 0#u8 s dd []
   let csum : Nat := Wire.internetChecksum H
   have hcsum_lt : csum < 65536 := by unfold csum Wire.internetChecksum; have := Wire.foldCarries_lt (Wire.onesSum H); omega
-  obtain ⟨d, henc, htos, _, _, _, hmf, hfo, httl, hpr, hsrc, hdst, hpay⟩ :=
-    Ipv4Encode.encodes_of 69#u8 0#u8 (Wire.byte (tot / 256)) (Wire.byte tot)
+  obtain ⟨d, hdf⟩ :=
+    Ipv4Encode.encodes_of_fields 69#u8 0#u8 (Wire.byte (tot / 256)) (Wire.byte tot)
       0#u8 0#u8 64#u8 0#u8 ttl 1#u8 (Wire.byte (csum / 256)) (Wire.byte csum) s dd []
       (wire m) true false 0 (by simp [s]) (by simp [dd]) (by simp) (by simp) (by decide)
       (by simp only [Wire.byte_val, wire_length, hmlen, List.length_nil, Nat.add_zero]; dsimp only [tot]; omega)
@@ -271,11 +272,14 @@ theorem direct_echo_reply_witness (from_ to_ : U32) (ttl : U8)
       (by simp only [Wire.byte_val]; change (csum / 256) % 256 * 256 + csum % 256 = csum; omega)
       (by simp [frameIpv4Options]) (by intro k hk; simp [frameIpv4Options] at hk)
       (by simp [frameIpv4Options, Ipv4Options.walkOk])
+  have henc := hdf.encodes; have htos := hdf.tos_eq; have hmf := hdf.mf_eq
+  have hfo := hdf.offset_eq; have httl := hdf.ttl_eq; have hpr := hdf.protocol_eq
+  have hsrc := hdf.src_eq; have hdst := hdf.dst_eq; have hpay := hdf.payload_eq
   have hbe_s : beNat (wire s) 0 4 = from_.val := by
     simp only [s, u32_to_be_bytes_wire, beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt from_)
   have hbe_d : beNat (wire dd) 0 4 = to_.val := by
     simp only [dd, u32_to_be_bytes_wire, beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt to_)
-  have hmf_f := Ipv4Write.meaning_fields henc.2.2.2.2
+  have hmf_f := Ipv4Write.meaning_fields (Ipv4Encodes.fields henc).meaning
   let bout := wire (Ipv4Encode.hdrList 69#u8 0#u8 (Wire.byte (tot / 256)) (Wire.byte tot)
       0#u8 0#u8 64#u8 0#u8 ttl 1#u8 (Wire.byte (csum / 256)) (Wire.byte csum) s dd []) ++ wire m
   have hihl5 : d.header.ihl.toNat = 5 := by
@@ -302,7 +306,7 @@ theorem direct_echo_reply_witness (from_ to_ : U32) (ttl : U8)
     header_protocol := hpr,
     header_src := BitVec.eq_of_toNat_eq (by rw [hsrc]; change beNat (wire s) 0 4 = from_.val; exact hbe_s),
     header_dst := BitVec.eq_of_toNat_eq (by rw [hdst]; change beNat (wire dd) 0 4 = to_.val; exact hbe_d),
-    icmp := by rw [hpay.1]; exact hmenc }⟩
+    icmp := by rw [hpay]; exact hmenc }⟩
 
 /-- The ICMPv4 Echo Reply datagram `out`, encoded as `b`, from `from_` to `dst` through the
 source route `hops` (option `opt_kind`), with hop limit `ttl`, answering `id` and `sq` with `pay`. -/

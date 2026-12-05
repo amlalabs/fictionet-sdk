@@ -1,6 +1,9 @@
 import Ipv4Rejoin
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
+import IpLayer.Lemmas.SpecFields.Deliver4
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.HostRules
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -64,9 +67,9 @@ theorem handle_redirect_spec
     intro i hi
     rw [← hmsg, byteAt_wire msg.val i (by simpa [Slice.length] using hi)]
   have hdm_src : d_m.header.src = addr4 (source4 w) := by
-    obtain ⟨d', _, hdm', _, _, _, hsrc'⟩ := meaning4 w hw hclean.1
-    have : d' = d_m := Option.some.inj (hdm'.symm.trans hdm)
-    rw [← this, hsrc']
+    obtain ⟨d', _, hm⟩ := meaning4_fields w hw hclean.1
+    have : d' = d_m := Option.some.inj (hm.meaning.symm.trans hdm)
+    rw [← this, hm.src_eq]
   have hsrc_nb : source4 w = natBytes 4 sender.val := by
     have h4 : (source4 w).length = 4 := by simp [source4, slice]; have := hw.1; omega
     rw [← natBytes_addr4 (source4 w) h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
@@ -124,8 +127,13 @@ theorem handle_redirect_spec
       rw [hc_bv]
       simp [show ¬ (payload4 w).length < 8 by omega]
     exact hdisc (fun hnoerr => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-      ⟨.redirect code.bv (BitVec.ofNat 32 (be32 (payload4 w) 4)) ((payload4 w).drop 8), spec_c, hmean5_gt, hspec_c, false, none, none, 0, 0,
-        ⟨hown_c, hdst_c, hmean5_gt, Or.inr (Or.inr ⟨Or.inr (by simp; omega), rfl⟩)⟩, rfl, rfl⟩,
+      Answer4ResponseFields.spec (now := t) {
+          x := (.redirect code.bv (BitVec.ofNat 32 (be32 (payload4 w) 4)) ((payload4 w).drop 8)),
+          dest_spec := spec_c, meaning := hmean5_gt,
+          spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+          received_clock := 0, transmitted_clock := 0,
+          allowed := ⟨hown_c, hdst_c, hmean5_gt, Or.inr (Or.inr ⟨Or.inr (by simp; omega), rfl⟩)⟩,
+          outcome := ⟨rfl, rfl⟩ },
       fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
   have hcode_le3 : code.val ≤ 3 := by scalar_tac
   obtain ⟨g0, hg0, hg0v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
@@ -226,8 +234,12 @@ theorem handle_redirect_spec
         simp [this] at h2
       have hqp_none : quotedProtocol ((payload4 w).drop 8) = none := by unfold quotedProtocol; simp [hne4]
       exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-        ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-          ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩, rfl, rfl⟩,
+        Answer4ResponseFields.spec (now := t) {
+            x := _, dest_spec := spec_c, meaning := hmean5,
+            spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+            received_clock := 0, transmitted_clock := 0,
+            allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩,
+            outcome := ⟨rfl, rfl⟩ },
         fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
     · -- `qihl < 5` -> `quotedProtocol = none`!
       have hlt5 : v4Ihl ((payload4 w).drop 8) < 5 := by
@@ -236,8 +248,12 @@ theorem handle_redirect_spec
       have hqp_none : quotedProtocol ((payload4 w).drop 8) = none := by
         unfold quotedProtocol; simp [show ¬ v4Ihl ((payload4 w).drop 8) ≥ 5 by omega]
       exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-        ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-          ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩, rfl, rfl⟩,
+        Answer4ResponseFields.spec (now := t) {
+            x := _, dest_spec := spec_c, meaning := hmean5,
+            spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+            received_clock := 0, transmitted_clock := 0,
+            allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inr ⟨Or.inl hqp_none, rfl⟩)⟩,
+            outcome := ⟨rfl, rfl⟩ },
         fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
     · -- `qs.length < qhl` -> `Icmp4HasError .shortQuote`!
       apply herr_disc
@@ -273,9 +289,13 @@ theorem handle_redirect_spec
     refine ⟨s.host, { run := by rw [hpre_eq, hbadq_f]; simp [hbon], reply := ?_ }⟩
     have hnot_arr := hbon_spec rfl
     exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-      ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-        ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inl (by
-          dsimp only; rw [UScalar.bv_toNat]; exact hnot_arr), rfl⟩)⟩, rfl, rfl⟩,
+      Answer4ResponseFields.spec (now := t) {
+          x := _, dest_spec := spec_c, meaning := hmean5,
+          spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+          received_clock := 0, transmitted_clock := 0,
+          allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inl (by
+          dsimp only; rw [UScalar.bv_toNat]; exact hnot_arr), rfl⟩)⟩,
+          outcome := ⟨rfl, rfl⟩ },
       fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
   | true =>
     obtain ⟨qtos, hqtos, hqtosv⟩ := slice_idx_ok qs 1#usize 1 rfl (by omega)
@@ -349,16 +369,19 @@ theorem handle_redirect_spec
       exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
           (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
         ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-            ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-            rfl, ⟨fun hacc => (by
+          Answer4ResponseFields.spec (now := t) {
+              x := _, dest_spec := spec_c, meaning := hmean5,
+              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+              received_clock := 0, transmitted_clock := 0,
+              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+              outcome := ⟨rfl, ⟨fun hacc => (by
               exfalso
               have hdt := hacc.2.2.1
               dsimp only at hdt
               rw [hqsrc_w, hqdst_bv] at hdt
               change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
               rw [← hbdir_eq] at hdt; cases hdt),
-              fun _ => Or.inl rfl⟩⟩,
+              fun _ => Or.inl rfl⟩⟩ },
           fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
           fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
             unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -373,10 +396,14 @@ theorem handle_redirect_spec
           rw [firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths]
           rintro ⟨y, hy, _⟩; rw [← hohop_eq] at hy; cases hy
         exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-            ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
+          Answer4ResponseFields.spec (now := t) {
+              x := _, dest_spec := spec_c, meaning := hmean5,
+              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+              received_clock := 0, transmitted_clock := 0,
+              allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
               dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, hdm_src, hsrc_nb, addr4_natBytes sender, UScalar.bv_toNat]
-              exact hnofh), rfl⟩)⟩, rfl, rfl⟩,
+              exact hnofh), rfl⟩)⟩,
+              outcome := ⟨rfl, rfl⟩ },
           fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
       | some hop =>
         by_cases hne : hop != sender
@@ -388,10 +415,14 @@ theorem handle_redirect_spec
             rw [← hohop_eq] at hy; injection hy with hy; subst hy
             exact hhop_ne (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) hnb.symm))
           exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-            ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-              ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
+            Answer4ResponseFields.spec (now := t) {
+                x := _, dest_spec := spec_c, meaning := hmean5,
+                spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+                received_clock := 0, transmitted_clock := 0,
+                allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inr (by
                 dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, hdm_src, hsrc_nb, addr4_natBytes sender, UScalar.bv_toNat]
-                exact hnofh), rfl⟩)⟩, rfl, rfl⟩,
+                exact hnofh), rfl⟩)⟩,
+                outcome := ⟨rfl, rfl⟩ },
             fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
         · -- Matching sender: update the Redirect cache!
           have hndir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
@@ -413,7 +444,11 @@ theorem handle_redirect_spec
             refine ⟨hinv.paths.1, hinv.paths.2.1, ?_, ?_⟩
             · intro e he
               simp only [st', List.mem_singleton] at he; subst he
-              exact ⟨fun hc => (by cases hc), fun _ => Or.inl ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩⟩
+              exact ⟨fun hc => (by cases hc), fun _ => Or.inl (RedirectRoute.spec {
+                rs := qsrc, rd := qdst, rt := qtos, rg := gw
+                redir_eq := by simp [redirOf, h']
+                key_eq := rfl
+                gateway_eq := rfl })⟩
             · intro rs rd rt rg hro
               simp only [redirOf, h', ↓reduceIte, Option.some.injEq] at hro
               have hrs : qsrc = rs := congrArg Prod.fst hro
@@ -433,7 +468,7 @@ theorem handle_redirect_spec
           have hredir_h' : redirOf h' = some (qsrc, qdst, qtos, gw) := by simp [redirOf, h']
           have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
             { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-              pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+              pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
               groups4 := hinv.groups4, groups6 := hinv.groups6,
               last4 := fun _ _ hc => by simp [h'] at hc,
               last4Redir := fun _ => rfl,
@@ -451,7 +486,10 @@ theorem handle_redirect_spec
               v4Live := hinv.v4Live,
               pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
-            ⟨by simp [HostPaths.route, st'], fun e he => Or.inr (by simpa [st'] using he), rfl, rfl, Or.inl rfl⟩
+            RedirectedFields.spec {
+              route_set := by simp [HostPaths.route, st'],
+              routes_from := fun e he => Or.inr (by simpa [st'] using he),
+              failed_eq := rfl, paths_eq := rfl, positive_kept := Or.inl rfl }
           have hrerouted : Rerouted (hostOf c e4 e6 g4 g6) st' q.owed owed' := by
             refine rerouted_map _ _ _ _ (fun f hf => ?_)
             refine ⟨by rw [redirFrame_bytes], by rw [redirFrame_tos], Or.inr ?_⟩
@@ -481,10 +519,13 @@ theorem handle_redirect_spec
           refine ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
               (code.bv.toNat = 1 ∨ code.bv.toNat = 3), st', owed', {
             answer := ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              ⟨_, spec_c, hmean5, hspec_c, false, none, none, 0, 0,
-                ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-                rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
-                  fun _ => Or.inr (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)⟩⟩,
+              Answer4ResponseFields.spec (now := t) {
+                  x := _, dest_spec := spec_c, meaning := hmean5,
+                  spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+                  received_clock := 0, transmitted_clock := 0,
+                  allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+                  outcome := ⟨rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
+                  fun _ => Or.inr (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)⟩⟩ },
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
              fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩,
@@ -861,13 +902,14 @@ theorem v4_is_icmp_error_spec (m : Slice U8) :
       · subst h11; simp [show (11#8#uscalar : U8).val = 11 from rfl]
       by_cases h12 : bv = 12#8
       · subst h12; simp [show (12#8#uscalar : U8).val = 12 from rfl]
-      have hne : bv.toNat ≠ 3 ∧ bv.toNat ≠ 4 ∧ bv.toNat ≠ 5 ∧ bv.toNat ≠ 11 ∧ bv.toNat ≠ 12 :=
-        ⟨fun e => h3 (BitVec.eq_of_toNat_eq e), fun e => h4 (BitVec.eq_of_toNat_eq e),
-         fun e => h5 (BitVec.eq_of_toNat_eq e), fun e => h11 (BitVec.eq_of_toNat_eq e),
-         fun e => h12 (BitVec.eq_of_toNat_eq e)⟩
+      have hne3 : bv.toNat ≠ 3 := fun e => h3 (BitVec.eq_of_toNat_eq e)
+      have hne4 : bv.toNat ≠ 4 := fun e => h4 (BitVec.eq_of_toNat_eq e)
+      have hne5 : bv.toNat ≠ 5 := fun e => h5 (BitVec.eq_of_toNat_eq e)
+      have hne11 : bv.toNat ≠ 11 := fun e => h11 (BitVec.eq_of_toNat_eq e)
+      have hne12 : bv.toNat ≠ 12 := fun e => h12 (BitVec.eq_of_toNat_eq e)
       have hbv_eq : (bv#uscalar : U8).val = bv.toNat := rfl
       rw [hbv_eq, show decide (bv.toNat = 3 ∨ bv.toNat = 4 ∨ bv.toNat = 5 ∨ bv.toNat = 11 ∨ bv.toNat = 12) = false by
-        simp [hne]]
+        simp [hne3, hne4, hne5, hne11, hne12]]
       split <;> (try rfl) <;>
         (rename_i heq; have hbv := congrArg UScalar.bv heq;
          first | exact absurd hbv h3 | exact absurd hbv h4 | exact absurd hbv h5 | exact absurd hbv h11 | exact absurd hbv h12)

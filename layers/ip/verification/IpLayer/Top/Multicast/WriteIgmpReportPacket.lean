@@ -1,4 +1,5 @@
 import IpLayer.Top.Multicast.MldWriteReportSingle
+import IpLayer.Lemmas.SpecFields.Write4
 
 /-! # IPv4 IGMPv2 (RFC 2236) and IPv6 MLDv2 (RFC 3810) verification
 
@@ -197,6 +198,50 @@ theorem has_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
   unfold Igmp2HostFilter
   rw [hbv]
 
+/-- An IPv4 group joined: the list of joined groups `groups'`, `len'` holds `group` too. -/
+structure Group4Joined (groups : Slice U32) (len : Usize) (group : U32) (groups' : Slice U32) (len' : Usize) :
+    Prop where
+  length_eq : groups'.length = groups.length
+  len_le : len'.val ≤ groups'.length
+  nodup : (groups.val.take len.val).Nodup → (groups'.val.take len'.val).Nodup
+  transition : Igmp2JoinTransition
+    (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
+    (fun a => a ∈ (groups'.val.take len'.val).map UScalar.bv)
+    group.bv
+
+/-- An IPv4 group left: the list of joined groups `groups'`, `len'` no longer holds `group`. -/
+structure Group4Left (groups : Slice U32) (len : Usize) (group : U32) (groups' : Slice U32) (len' : Usize) :
+    Prop where
+  length_eq : groups'.length = groups.length
+  len_le : len'.val ≤ groups'.length
+  nodup : (groups'.val.take len'.val).Nodup
+  transition : Igmp2LeaveTransition
+    (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
+    (fun a => a ∈ (groups'.val.take len'.val).map UScalar.bv)
+    group.bv
+
+/-- An IPv6 group joined: the list of joined groups `groups'`, `len'` holds `group` too. -/
+structure Group6Joined (groups : Slice U128) (len : Usize) (group : U128) (groups' : Slice U128) (len' : Usize) :
+    Prop where
+  length_eq : groups'.length = groups.length
+  len_le : len'.val ≤ groups'.length
+  nodup : (groups.val.take len.val).Nodup → (groups'.val.take len'.val).Nodup
+  transition : Mld2JoinTransition
+    (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
+    (fun a => a ∈ (groups'.val.take len'.val).map UScalar.bv)
+    group.bv
+
+/-- An IPv6 group left: the list of joined groups `groups'`, `len'` no longer holds `group`. -/
+structure Group6Left (groups : Slice U128) (len : Usize) (group : U128) (groups' : Slice U128) (len' : Usize) :
+    Prop where
+  length_eq : groups'.length = groups.length
+  len_le : len'.val ≤ groups'.length
+  nodup : (groups'.val.take len'.val).Nodup
+  transition : Mld2LeaveTransition
+    (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
+    (fun a => a ∈ (groups'.val.take len'.val).map UScalar.bv)
+    group.bv
+
 /-- RFC 2236 §§3, 6 (`Igmp2JoinTransition`): `multicast.join_group4` adds a
 reportable IPv4 multicast group to the table (preserving `Nodup` and existing
 memberships), is idempotent on already-joined groups, and refuses non-reportable
@@ -205,28 +250,14 @@ theorem join_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
     (hlen : len.val ≤ groups.length) :
     ∃ r, multicast.join_group4 groups len group = ok r ∧
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        ((groups.val.take len.val).Nodup → (r.2.1.val.take r.2.2.val).Nodup) ∧
-        Igmp2JoinTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group4Joined groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ igmpReportableGroup group.bv ∨
           (len.val = groups.length ∧ group.bv ∉ (groups.val.take len.val).map UScalar.bv)) := by
   have hspec : multicast.join_group4 groups len group ⦃ r =>
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        ((groups.val.take len.val).Nodup → (r.2.1.val.take r.2.2.val).Nodup) ∧
-        Igmp2JoinTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group4Joined groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ igmpReportableGroup group.bv ∨
@@ -246,7 +277,7 @@ theorem join_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
         simp only [↓reduceIte, WP.spec_ok]
         have hmem_bv : group.bv ∈ (groups.val.take len.val).map UScalar.bv :=
           (u32_mem_bv_iff _ _).mp (hbhas.mp rfl)
-        refine ⟨trivial, hlen, id, hrep, fun a => ?_⟩
+        refine { length_eq := rfl, len_le := hlen, nodup := id, transition := ⟨hrep, fun a => ?_⟩ }
         exact ⟨Or.inl, fun h => by rcases h with h1 | rfl; exact h1; exact hmem_bv⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -270,7 +301,7 @@ theorem join_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
           have htake : groups1.val.take len1.val = groups.val.take len.val ++ [group] := by
             rw [hg1_val, hlen1_v]
             exact take_set_append groups.val len.val group (by show len.val < groups.length; omega)
-          refine ⟨hg1_len, by omega, ?_, hrep, fun a => ?_⟩
+          refine { length_eq := hg1_len, len_le := by omega, nodup := ?_, transition := ⟨hrep, fun a => ?_⟩ }
           · intro hnd
             rw [htake, List.nodup_append]
             refine ⟨hnd, List.nodup_singleton _, fun x hx y hy heq => ?_⟩
@@ -377,27 +408,13 @@ theorem leave_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
     (hnodup : (groups.val.take len.val).Nodup) :
     ∃ r, multicast.leave_group4 groups len group = ok r ∧
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        (r.2.1.val.take r.2.2.val).Nodup ∧
-        Igmp2LeaveTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group4Left groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ igmpReportableGroup group.bv ∨ group.bv ∉ (groups.val.take len.val).map UScalar.bv) := by
   have hspec : multicast.leave_group4 groups len group ⦃ r =>
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        (r.2.1.val.take r.2.2.val).Nodup ∧
-        Igmp2LeaveTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group4Left groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ igmpReportableGroup group.bv ∨ group.bv ∉ (groups.val.take len.val).map UScalar.bv) ⦄ := by
@@ -421,7 +438,7 @@ theorem leave_group4_rfc (groups : Slice U32) (len : Usize) (group : U32)
       | true =>
         dsimp only at hpost ⊢
         obtain ⟨hl, hle, hnd, hall⟩ := hpost
-        refine ⟨hl, hle, hnd, hrep, fun a => ?_⟩
+        refine { length_eq := hl, len_le := hle, nodup := hnd, transition := ⟨hrep, fun a => ?_⟩ }
         dsimp only
         let u : U32 := ⟨a⟩
         have hu : u.bv = a := rfl
@@ -520,28 +537,14 @@ theorem join_group6_rfc (groups : Slice U128) (len : Usize) (group : U128)
     (hlen : len.val ≤ groups.length) :
     ∃ r, multicast.join_group6 groups len group = ok r ∧
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        ((groups.val.take len.val).Nodup → (r.2.1.val.take r.2.2.val).Nodup) ∧
-        Mld2JoinTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group6Joined groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ mldReportableGroup group.bv ∨
           (len.val = groups.length ∧ group.bv ∉ (groups.val.take len.val).map UScalar.bv)) := by
   have hspec : multicast.join_group6 groups len group ⦃ r =>
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        ((groups.val.take len.val).Nodup → (r.2.1.val.take r.2.2.val).Nodup) ∧
-        Mld2JoinTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group6Joined groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ mldReportableGroup group.bv ∨
@@ -561,7 +564,7 @@ theorem join_group6_rfc (groups : Slice U128) (len : Usize) (group : U128)
         simp only [↓reduceIte, WP.spec_ok]
         have hmem_bv : group.bv ∈ (groups.val.take len.val).map UScalar.bv :=
           (u128_mem_bv_iff _ _).mp (hbhas.mp rfl)
-        refine ⟨trivial, hlen, id, hrep, fun a => ?_⟩
+        refine { length_eq := rfl, len_le := hlen, nodup := id, transition := ⟨hrep, fun a => ?_⟩ }
         exact ⟨Or.inl, fun h => by rcases h with h1 | rfl; exact h1; exact hmem_bv⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -585,7 +588,7 @@ theorem join_group6_rfc (groups : Slice U128) (len : Usize) (group : U128)
           have htake : groups1.val.take len1.val = groups.val.take len.val ++ [group] := by
             rw [hg1_val, hlen1_v]
             exact take_set_append groups.val len.val group (by show len.val < groups.length; omega)
-          refine ⟨hg1_len, by omega, ?_, hrep, fun a => ?_⟩
+          refine { length_eq := hg1_len, len_le := by omega, nodup := ?_, transition := ⟨hrep, fun a => ?_⟩ }
           · intro hnd
             rw [htake, List.nodup_append]
             refine ⟨hnd, List.nodup_singleton _, fun x hx y hy heq => ?_⟩
@@ -692,27 +695,13 @@ theorem leave_group6_rfc (groups : Slice U128) (len : Usize) (group : U128)
     (hnodup : (groups.val.take len.val).Nodup) :
     ∃ r, multicast.leave_group6 groups len group = ok r ∧
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        (r.2.1.val.take r.2.2.val).Nodup ∧
-        Mld2LeaveTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group6Left groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ mldReportableGroup group.bv ∨ group.bv ∉ (groups.val.take len.val).map UScalar.bv) := by
   have hspec : multicast.leave_group6 groups len group ⦃ r =>
       match r.1 with
-      | true =>
-        r.2.1.length = groups.length ∧
-        r.2.2.val ≤ r.2.1.length ∧
-        (r.2.1.val.take r.2.2.val).Nodup ∧
-        Mld2LeaveTransition
-          (fun a => a ∈ (groups.val.take len.val).map UScalar.bv)
-          (fun a => a ∈ (r.2.1.val.take r.2.2.val).map UScalar.bv)
-          group.bv
+      | true => Group6Left groups len group r.2.1 r.2.2
       | false =>
         r.2.1 = groups ∧ r.2.2 = len ∧
         (¬ mldReportableGroup group.bv ∨ group.bv ∉ (groups.val.take len.val).map UScalar.bv) ⦄ := by
@@ -736,7 +725,7 @@ theorem leave_group6_rfc (groups : Slice U128) (len : Usize) (group : U128)
       | true =>
         dsimp only at hpost ⊢
         obtain ⟨hl, hle, hnd, hall⟩ := hpost
-        refine ⟨hl, hle, hnd, hrep, fun a => ?_⟩
+        refine { length_eq := hl, len_le := hle, nodup := hnd, transition := ⟨hrep, fun a => ?_⟩ }
         dsimp only
         let u : U128 := ⟨a⟩
         have hu : u.bv = a := rfl
@@ -846,8 +835,12 @@ theorem write_igmp_report_packet_rfc (src group : U32) (out : Slice U8) :
           cases b2 with
           | false => exact absurd ⟨by omega, by omega⟩ hwr2.2
           | true =>
-            obtain ⟨_, _, hs3_len, _, d, hd_enc, _, _, _, _, _, _, _, _, hd_ttl, hd_proto,
-              hd_src, hd_dst, _, hd_pay⟩ := hwr2
+            obtain ⟨d, hde⟩ := Ipv4Write.HeaderWritten.of (out := s2) (out' := s3)
+              (o := { tos := 0#u8, identification := 0#u16, dont_fragment := true,
+                      ttl := 1#u8, protocol := igmp.PROTOCOL, source := src, destination := group }) hwr2
+            have hs3_len := hde.length_eq
+            have hd_enc := hde.encodes; have hd_ttl := hde.ttl_eq; have hd_proto := hde.protocol_eq
+            have hd_src := hde.src_eq; have hd_dst := hde.dst_eq; have hd_pay := hde.payload_eq
             simp only [↓reduceIte, WP.spec_ok]
             set out2 := back1 s3
             have hout2_val : out2.val = out1.val.setSlice! 0 s3.val := by

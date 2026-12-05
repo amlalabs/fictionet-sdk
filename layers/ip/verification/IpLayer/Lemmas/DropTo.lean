@@ -392,6 +392,28 @@ theorem move_message_spec
     · rw [hs'v, ite_eq_right (by rw [htv]; omega)]
     · rfl
 
+/-- What placing the next unread packet at the target slot leaves, by name: the
+ring's new metadata and octets and what they read back. -/
+private structure CompactMoved
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (kept index sourceSlot targetSlot : Usize) (ms : Slice icmp.Message) (bs : Slice U8)
+    (message : icmp.Message) (packet : StackBoundary.Frame) : Type where
+  metadata : Ms
+  bytes : Mb
+  run : (if kept != index then icmp.Icmp.move_message mem q sourceSlot targetSlot else ok q) =
+          ok { q with queue := metadata, bytes := bytes }
+  ms' : Slice icmp.Message
+  bs' : Slice U8
+  messages_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref metadata = ok ms'
+  bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs'
+  message_length : ms'.length = ms.length
+  byte_length : bs'.length = bs.length
+  target_message : ms'.val[targetSlot.val]? = some message
+  target_frame : frameAt message bs' q.size.val targetSlot.val = packet
+  messages_kept : (∀ j, j ≠ targetSlot.val → ms'.val[j]? = ms.val[j]?)
+  frames_kept : (∀ j m, j < q.count.val → j ≠ targetSlot.val → m.len.val ≤ q.size.val →
+            frameAt m bs' q.size.val j = frameAt m bs q.size.val j)
+
 /-- Keep the next unread packet by placing it immediately after the kept
 prefix, with the remaining unread suffix still in place. -/
 theorem compact_front_spec
@@ -433,25 +455,15 @@ theorem compact_front_spec
     exact fun same => different (ring_index_inj q.start.val q.count.val j kept.val start inside keptLt same)
   have sourceFits : sourceSlot.val < q.count.val := by rw [source]; exact Nat.mod_lt _ positive
   have targetFits : targetSlot.val < q.count.val := by rw [target]; exact Nat.mod_lt _ positive
-  obtain ⟨metadata, bytes, move, ms', bs', hms', hbs', msLength, bsLength,
-      written, copied, otherMetadata, otherBytes⟩ :
-      ∃ (metadata : Ms) (bytes : Mb),
-        (if kept != index then icmp.Icmp.move_message mem q sourceSlot targetSlot else ok q) =
-          ok { q with queue := metadata, bytes := bytes } ∧
-        ∃ (ms' : Slice icmp.Message) (bs' : Slice U8),
-          mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref metadata = ok ms' ∧
-          mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs' ∧
-          ms'.length = ms.length ∧ bs'.length = bs.length ∧
-          ms'.val[targetSlot.val]? = some message ∧ frameAt message bs' q.size.val targetSlot.val = packet ∧
-          (∀ j, j ≠ targetSlot.val → ms'.val[j]? = ms.val[j]?) ∧
-          (∀ j m, j < q.count.val → j ≠ targetSlot.val → m.len.val ≤ q.size.val →
-            frameAt m bs' q.size.val j = frameAt m bs q.size.val j) := by
+  obtain ⟨moved⟩ : Nonempty (CompactMoved mem q kept index sourceSlot targetSlot ms bs message
+      packet) := by
     by_cases same : kept = index
     · have places : targetSlot.val = sourceSlot.val := by simpa only [same, source] using target
-      refine ⟨q.queue, q.bytes, by simp [same], ms, bs, hms, hbs, rfl, rfl, ?_, ?_,
-        fun _ _ => rfl, fun _ _ _ _ _ => rfl⟩
-      · rw [places]; exact readMessage
-      · rw [places]; exact packetEq.symm
+      exact ⟨{ metadata := q.queue, bytes := q.bytes, run := by simp [same], ms' := ms, bs' := bs,
+               messages_ref := hms, bytes_ref := hbs, message_length := rfl, byte_length := rfl,
+               target_message := by rw [places]; exact readMessage,
+               target_frame := by rw [places]; exact packetEq.symm,
+               messages_kept := fun _ _ => rfl, frames_kept := fun _ _ _ _ _ => rfl }⟩
     · have apart : sourceSlot.val ≠ targetSlot.val := by
         rw [source]
         apply otherPlace indexLt
@@ -464,19 +476,24 @@ theorem compact_front_spec
       have hm := hmoved.messages_ref; have hb := hmoved.bytes_ref; have ml := hmoved.message_length
       have bl := hmoved.byte_length; have set := hmoved.messages_eq; have copy := hmoved.frame_moved
       have rest := hmoved.frames_kept
-      refine ⟨metadata, bytes, by simpa [same] using run, ms', bs', hm, hb, ml, bl,
-        ?_, copy.trans packetEq.symm, ?_, rest⟩
-      · rw [set, List.getElem?_set_self]
-        have : targetSlot.val < ms.length := by omega
-        simpa only [Slice.length] using this
-      · intro j distinct
-        rw [set, List.getElem?_set_ne (Ne.symm distinct)]
-  refine ⟨metadata, bytes, move,
+      exact ⟨{ metadata := metadata, bytes := bytes, run := by simpa [same] using run, ms' := ms',
+               bs' := bs', messages_ref := hm, bytes_ref := hb, message_length := ml, byte_length := bl,
+               target_message := by
+                 rw [set, List.getElem?_set_self]
+                 have : targetSlot.val < ms.length := by omega
+                 simpa only [Slice.length] using this,
+               target_frame := copy.trans packetEq.symm,
+               messages_kept := fun j distinct => by rw [set, List.getElem?_set_ne (Ne.symm distinct)],
+               frames_kept := rest }⟩
+  have msLength := moved.message_length; have bsLength := moved.byte_length
+  have written := moved.target_message; have copied := moved.target_frame
+  have otherMetadata := moved.messages_kept; have otherBytes := moved.frames_kept
+  refine ⟨moved.metadata, moved.bytes, moved.run,
       { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
         size_le_u32 := size, pre_le := by simp; omega,
         cursor_end := by change index.val + 1 + post.length = q.len.val; omega,
-        arenas := ⟨ms', bs',
-          { messages_ref := hms', bytes_ref := hbs',
+        arenas := ⟨moved.ms', moved.bs',
+          { messages_ref := moved.messages_ref, bytes_ref := moved.bytes_ref,
             message_room := by rw [msLength]; exact messageRoom,
             byte_room := by rw [bsLength]; exact byteRoom, slots_pre := ?_, slots_post := ?_ }⟩ }⟩
   · intro j inside
@@ -535,8 +552,10 @@ theorem drop_to_loop_spec
     refine ⟨q.queue, q.bytes, kept, { run := ?_, owes := ?_ }⟩
     · rw [icmp.Icmp.drop_to_loop]; simp [hilt]
     · simp only [List.filter_nil, List.append_nil]
-      exact ⟨hc, hs, by show kept.val ≤ q.count.val; omega, hcs, hsz32, hk.symm, ms, bs, hms, hbs,
-        hmsl, hbsl, hslpre⟩
+      exact { count_pos := hc, start_lt := hs,
+                              len_le := by show kept.val ≤ q.count.val; omega, arena_bound := hcs, size_le := hsz32,
+                              frames_len := hk.symm,
+                              slices := ⟨ms, bs, { queue_ref := hms, bytes_ref := hbs, message_room := hmsl, byte_room := hbsl, slots := hslpre }⟩ }
   | succ n ih =>
     intro q pre post kept i hn hk hP hadd
     by_cases hilt : i < q.len
@@ -688,10 +707,11 @@ theorem drop_to_loop_spec
                 refine ⟨mk, ?_, hmkl, ?_⟩
                 · rw [hms'v, List.getElem?_set_ne (Ne.symm hpk)]; exact hmk
                 · rw [hfk, hother _ mk (Nat.mod_lt _ hc) hpk hmkl]
-            obtain ⟨qm, qb, k, hloop, hO⟩ :=
+            obtain ⟨qm, qb, k, hloopPost⟩ :=
               ih { q with queue := Q, bytes := B } (pre ++ [f]) post' k2 i1
                 (by show q.len.val - i1.val ≤ n; omega) (by simp; omega) hP' hadd
-            refine ⟨qm, qb, k, { run := ?_, owes := by rw [hfilter]; exact hO }⟩
+            have hloop := hloopPost.run
+            refine ⟨qm, qb, k, { run := ?_, owes := by rw [hfilter]; exact hloopPost.owes }⟩
             have hbne : (kept != i) = true := by simp [bne_iff_ne, hki]
             rw [icmp.Icmp.drop_to_loop]
             simp only [hilt, ↓reduceIte, hfr, bind_ok, hms, hm1, same_hop_spec, hsame, decide_false,
@@ -710,8 +730,10 @@ theorem drop_to_loop_spec
       refine ⟨q.queue, q.bytes, kept, { run := ?_, owes := ?_ }⟩
       · rw [icmp.Icmp.drop_to_loop]; simp [hilt]
       · simp only [List.filter_nil, List.append_nil]
-        exact ⟨hc, hs, by show kept.val ≤ q.count.val; omega, hcs, hsz32, hk.symm, ms, bs, hms, hbs,
-          hmsl, hbsl, hslpre⟩
+        exact { count_pos := hc, start_lt := hs,
+                                len_le := by show kept.val ≤ q.count.val; omega, arena_bound := hcs, size_le := hsz32,
+                                frames_len := hk.symm,
+                                slices := ⟨ms, bs, { queue_ref := hms, bytes_ref := hbs, message_room := hmsl, byte_room := hbsl, slots := hslpre }⟩ }
 
 /-- What `Icmp::drop_to hop` leaves: the ring `q'` with the same `count` and `size` owes the
 frames whose next hop is not `hop`. -/
@@ -732,14 +754,17 @@ theorem drop_to_spec
     (hop : fictionet_core.addresses.Address) (hO : Owes mem q fs)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
     ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb, DropToPost mem q fs hop q' := by
-  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := hO
+  have hlen := hO.frames_len
+  obtain ⟨ms, bs, arenas⟩ := hO.slices
   have hP : Part mem q (0#usize).val [] fs :=
-    { count_pos := hc, start_lt := hs, len_le := hl, arena_bound := hcs, size_le_u32 := hsz32,
+    { count_pos := hO.count_pos, start_lt := hO.start_lt, len_le := hO.len_le,
+      arena_bound := hO.arena_bound, size_le_u32 := hO.size_le,
       pre_le := by simp, cursor_end := by simp; omega,
       arenas := ⟨ms, bs,
-        { messages_ref := hms, bytes_ref := hbs, message_room := hmsl, byte_room := hbsl,
+        { messages_ref := arenas.queue_ref, bytes_ref := arenas.bytes_ref,
+          message_room := arenas.message_room, byte_room := arenas.byte_room,
           slots_pre := fun k hk => by simp at hk,
-          slots_post := fun k hk => by simpa using hslot k hk }⟩ }
+          slots_post := fun k hk => by simpa using arenas.slots k hk }⟩ }
   obtain ⟨qm, qb, k, hloopPost⟩ :=
     drop_to_loop_spec mem ml hop q.len.val q [] fs 0#usize 0#usize (by simp) (by simp) hP hadd
   have hloop := hloopPost.run; have hO' := hloopPost.owes

@@ -175,15 +175,17 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     decide +kernel
   cases ou with
   | none =>
-    rcases hm with ⟨hnone, -⟩ | ⟨pr, up, -, -, hc, -, hbad⟩
+    rcases hm with ⟨hnone, -⟩ | ⟨pr, up, hrefused⟩
     · rw [hip] at hnone; cases hnone
-    · rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
+    · have hc := hrefused.chain_upper; have hbad := hrefused.excluded
+      rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
       obtain ⟨rfl, rfl⟩ := hc
       rcases hbad with unsupported | short
       · omega
       · simp [quotedTransportEligible] at short
   | some u =>
-    obtain ⟨pr, up, -, -, hc, -, -, -, -, -, hread⟩ := hm
+    obtain ⟨pr, up, hqup⟩ := hm
+    have hc := hqup.chain_upper; have hread := hqup.read
     rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
     obtain ⟨rfl, rfl⟩ := hc
     refine ⟨u, _, {

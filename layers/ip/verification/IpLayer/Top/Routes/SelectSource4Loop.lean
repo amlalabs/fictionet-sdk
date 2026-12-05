@@ -1,4 +1,5 @@
 import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Lemmas.SpecFields.Routing
 
 /-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
 
@@ -41,7 +42,8 @@ private theorem select_source6_loop_spec (s : Slice Cidr6) (dst : U128)
     | false => exact hinv.1 rfl
     | true =>
       obtain ⟨hmem, hval, hmax⟩ := hinv.2 rfl
-      exact ⟨⟨ba.bv, bp.val⟩, hmem, hval, rfl, hmax⟩
+      exact Rfc6724SourceSelect6Best.spec (s := ⟨ba.bv, bp.val⟩)
+          { mem := hmem, valid := hval, address_eq := rfl, most_preferred := hmax }
   | succ n ih =>
     intro k found ba bp hn hkle hinv
     rw [routes.select_source6_loop]
@@ -145,7 +147,8 @@ private theorem select_source6_loop_spec (s : Slice Cidr6) (dst : U128)
       | false => exact hinv.1 rfl
       | true =>
         obtain ⟨hmem, hval, hmax⟩ := hinv.2 rfl
-        exact ⟨⟨ba.bv, bp.val⟩, hmem, hval, rfl, hmax⟩
+        exact Rfc6724SourceSelect6Best.spec (s := ⟨ba.bv, bp.val⟩)
+          { mem := hmem, valid := hval, address_eq := rfl, most_preferred := hmax }
 
 /-- RFC 6724 §5 (Rules 1, 2, 8): `routes.select_source6` selects a maximal valid
 IPv6 source address for `destination`, or `none` when no valid candidate exists. -/
@@ -188,6 +191,15 @@ theorem select_source6_rfc (s : Slice Cidr6) (len : Usize) (dst : U128) :
 
 private def toCand4 (c : Cidr4) : Ip4Candidate := ⟨c.address.bv, c.«prefix».val⟩
 
+/-- The longest-prefix match `c` the `select_source4` loop has found so far, by name. -/
+private structure Sel4Best (cs : List Ip4Candidate) (dst : BitVec 32) (bp : U8) (ba : U32)
+    (c : Ip4Candidate) : Prop where
+  mem : c ∈ cs
+  prefix_matches : ip4PrefixMatches dst c
+  address_eq : c.address = ba.bv
+  prefix_len_eq : c.prefixLen = bp.val
+  longest : ∀ c' ∈ cs, ip4PrefixMatches dst c' → c'.prefixLen ≤ bp.val
+
 /-- The loop of `select_source4` after the candidates `cs`: none valid is the destination, `fa` is the first
 valid one (`fv`), and `ba` the longest-prefix match with prefix `bp` (`m`). -/
 private structure Sel4Inv (cs : List Ip4Candidate) (dst : BitVec 32)
@@ -196,8 +208,7 @@ private structure Sel4Inv (cs : List Ip4Candidate) (dst : BitVec 32)
   none_valid : fv = false → ∀ c ∈ cs, ¬ validUnicast4 c.address
   first_valid : fv = true → ∃ c ∈ cs, validUnicast4 c.address ∧ c.address = fa.bv
   none_match : m = false → ∀ c ∈ cs, ¬ ip4PrefixMatches dst c
-  best_match : m = true → ∃ c ∈ cs, ip4PrefixMatches dst c ∧ c.address = ba.bv ∧
-    c.prefixLen = bp.val ∧ ∀ c' ∈ cs, ip4PrefixMatches dst c' → c'.prefixLen ≤ bp.val
+  best_match : m = true → ∃ c, Sel4Best cs dst bp ba c
 
 private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
     (lim : Usize) (hlim : lim.val ≤ s.length) :
@@ -224,10 +235,13 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
     cases m with
     | true =>
       simp only [↓reduceIte, WP.spec_ok, SourceSelect4]
-      obtain ⟨c, hc, hcm, hca, hcp, hcmax⟩ := hm1 rfl
-      refine ⟨⟨c, hc, hcm.1, hca⟩,
+      obtain ⟨c, hbest⟩ := hm1 rfl
+      refine ⟨⟨c, hbest.mem, hbest.prefix_matches.1, hbest.address_eq⟩,
         fun ⟨c', hc', hcv', hceq⟩ => absurd hceq (hnoeq c' hc' hcv'),
-        fun _ _ => ⟨c, hc, hcm, hca, fun c' hc' hm' => by rw [hcp]; exact hcmax c' hc' hm'⟩⟩
+        fun _ _ => SourceSelect4Best.spec (s := c)
+            { mem := hbest.mem, prefix_matches := hbest.prefix_matches,
+              address_eq := hbest.address_eq,
+              longest := fun c' hc' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest c' hc' hm' }⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       cases fv with
@@ -308,9 +322,7 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                 else ok (m, bp, ba)
                else ok (m, bp, ba)) ⦃ st =>
                 (st.1 = false → ∀ c ∈ (s.val.take (k.val + 1)).map toCand4, ¬ ip4PrefixMatches dst.bv c) ∧
-                (st.1 = true → ∃ c ∈ (s.val.take (k.val + 1)).map toCand4, ip4PrefixMatches dst.bv c ∧
-                  c.address = st.2.2.bv ∧ c.prefixLen = st.2.1.val ∧
-                  ∀ c' ∈ (s.val.take (k.val + 1)).map toCand4, ip4PrefixMatches dst.bv c' → c'.prefixLen ≤ st.2.1.val) ⦄ := by
+                (st.1 = true → ∃ c, Sel4Best ((s.val.take (k.val + 1)).map toCand4) dst.bv st.2.1 st.2.2 c) ⦄ := by
             by_cases hle32 : cand.«prefix» <= 32#u8
             · have hplen : cand.«prefix».val ≤ 32 := by scalar_tac
               simp only [hle32, ↓reduceIte]
@@ -329,7 +341,9 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                 simp only [hm, ↓reduceIte]
                 by_cases hbetter : ((¬ m) || (cand.«prefix» > bp)) = true
                 · simp only [hbetter, ↓reduceIte, WP.spec_ok, htake_succ]
-                  refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toCand4 cand, by simp, hcm, rfl, rfl, ?_⟩⟩
+                  refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toCand4 cand,
+                      { mem := by simp, prefix_matches := hcm, address_eq := rfl,
+                        prefix_len_eq := rfl, longest := ?_ }⟩⟩
                   intro c' hc' hcm'
                   simp only [List.mem_append, List.mem_singleton] at hc'
                   rcases hc' with hprev | rfl
@@ -341,8 +355,8 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                         rcases hbetter with hnf | hgt'
                         · exact absurd trivial hnf
                         · scalar_tac
-                      obtain ⟨_, _, _, _, _, hmax⟩ := hinv.best_match rfl
-                      have := hmax c' hprev hcm'
+                      obtain ⟨_, hbest⟩ := hinv.best_match rfl
+                      have := hbest.longest c' hprev hcm'
                       omega
                   · exact le_refl _
                 · simp only [hbetter, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, htake_succ]
@@ -355,12 +369,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
                     scalar_tac
                   refine ⟨fun hf => Bool.noConfusion (hmt.symm.trans hf), fun _ => ?_⟩
-                  obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match hmt
-                  refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
+                  obtain ⟨c0, hb0⟩ := hinv.best_match hmt
+                  refine ⟨c0,
+                      { mem := List.mem_append_left _ hb0.mem, prefix_matches := hb0.prefix_matches,
+                        address_eq := hb0.address_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
                   intro c' hc' hm'
                   simp only [List.mem_append, List.mem_singleton] at hc'
                   rcases hc' with hprev | rfl
-                  · exact hmax0 c' hprev hm'
+                  · exact hb0.longest c' hprev hm'
                   · exact hle_bp
               · have hncm : ¬ ip4PrefixMatches dst.bv (toCand4 cand) :=
                   fun h => hm (heq_iff.mpr h.2.2)
@@ -370,12 +386,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                   rcases hc' with hprev | rfl
                   · exact hinv.none_match hf c' hprev
                   · exact hncm
-                · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
-                  refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
+                · obtain ⟨c0, hb0⟩ := hinv.best_match ht
+                  refine ⟨c0,
+                      { mem := List.mem_append_left _ hb0.mem, prefix_matches := hb0.prefix_matches,
+                        address_eq := hb0.address_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
                   intro c' hc' hm'
                   simp only [List.mem_append, List.mem_singleton] at hc'
                   rcases hc' with hprev | rfl
-                  · exact hmax0 c' hprev hm'
+                  · exact hb0.longest c' hprev hm'
                   · exact absurd hm' hncm
             · have hncm : ¬ ip4PrefixMatches dst.bv (toCand4 cand) := by
                 intro h; exact hle32 (show cand.«prefix».val ≤ 32 from h.2.1)
@@ -385,12 +403,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                 rcases hc' with hprev | rfl
                 · exact hinv.none_match hf c' hprev
                 · exact hncm
-              · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
-                refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
+              · obtain ⟨c0, hb0⟩ := hinv.best_match ht
+                refine ⟨c0,
+                    { mem := List.mem_append_left _ hb0.mem, prefix_matches := hb0.prefix_matches,
+                      address_eq := hb0.address_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
                 intro c' hc' hm'
                 simp only [List.mem_append, List.mem_singleton] at hc'
                 rcases hc' with hprev | rfl
-                · exact hmax0 c' hprev hm'
+                · exact hb0.longest c' hprev hm'
                 · exact absurd hm' hncm
           step with hm_step as ⟨m1, bp1, ba1, hst1, hst2⟩
           step as ⟨k1, hk1⟩
@@ -425,12 +445,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
             · exact hinv.none_match hf c hprev
             · exact fun h => hnuni h.1
           · intro ht
-            obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
-            refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
+            obtain ⟨c0, hb0⟩ := hinv.best_match ht
+            refine ⟨c0,
+                { mem := List.mem_append_left _ hb0.mem, prefix_matches := hb0.prefix_matches,
+                  address_eq := hb0.address_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
             intro c' hc' hm'
             simp only [List.mem_append, List.mem_singleton] at hc'
             rcases hc' with hprev | rfl
-            · exact hmax0 c' hprev hm'
+            · exact hb0.longest c' hprev hm'
             · exact absurd hm'.1 hnuni
         exact ih k1 fv fa m bp ba (by omega) (by omega) hinv1
     · have hkeq : k.val = lim.val := by scalar_tac
@@ -444,10 +466,13 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
       cases m with
       | true =>
         simp only [↓reduceIte, WP.spec_ok, SourceSelect4]
-        obtain ⟨c, hc, hcm, hca, hcp, hcmax⟩ := hm1 rfl
-        refine ⟨⟨c, hc, hcm.1, hca⟩,
+        obtain ⟨c, hbest⟩ := hm1 rfl
+        refine ⟨⟨c, hbest.mem, hbest.prefix_matches.1, hbest.address_eq⟩,
           fun ⟨c', hc', hcv', hceq⟩ => absurd hceq (hnoeq c' hc' hcv'),
-          fun _ _ => ⟨c, hc, hcm, hca, fun c' hc' hm' => by rw [hcp]; exact hcmax c' hc' hm'⟩⟩
+          fun _ _ => SourceSelect4Best.spec (s := c)
+              { mem := hbest.mem, prefix_matches := hbest.prefix_matches,
+                address_eq := hbest.address_eq,
+                longest := fun c' hc' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest c' hc' hm' }⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         cases fv with

@@ -59,7 +59,7 @@ private theorem header_spec_v6_now
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
   unfold HeaderSpecProp
   obtain ⟨hmtu_lo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  have hmost6_val := hinv.pmax.2.1
+  have hmost6_val := hinv.pmax.payload6
   have hle_pay : rq.payload.val ≤ 65535 := by
     have : rq.payload.val ≤ s.host.payload_max.2.val := by scalar_tac
     omega
@@ -112,13 +112,16 @@ private theorem header_spec_v6_now
       { q with paths := paths', sent6 := q.sent6 ++ [(source6 fr.bytes, destination6 fr.bytes)] }
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent) q' := by
-      refine ⟨by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq], (by intro h; cases h),
-        Or.inl ⟨by simp, rfl⟩,
-        (fun _ _ => Or.inl ⟨rfl, by simp, fun x hx => by simp at hx; subst hx; exact hnofrag⟩),
-        (fun _ _ x hx => by simp at hx; subst hx; exact hnofrag),
-        paths', q.sent6Frag, Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩), rfl⟩
+      refine Whole.StepSend6Facts.step (paths := paths') (sent6Frag' := q.sent6Frag)
+          { ipv6 := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]),
+            not_local_refused := (by intro h; cases h), result_up := Or.inl ⟨by simp, rfl⟩,
+            df_honored := (fun _ _ => Or.inl ⟨rfl, by simp, fun x hx => by simp at hx; subst hx; exact hnofrag⟩),
+            nd_no_fragment := (fun _ _ x hx => by simp at hx; subst hx; exact hnofrag),
+            frames_sent := Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩),
+            state_eq := rfl }
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { hinv with
+        pmax := hinv.pmax.frame rfl rfl rfl,
         last6 := hw6.last6,
         limitNow := ⟨by
             show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; have := hw6.now_val; omega,
@@ -155,10 +158,12 @@ private theorem header_spec_v6_now
     intro t why
     refine ⟨.send6Unsent t (sendOf rq (List.replicate rq.payload.val 0))
         (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-      ⟨hv6_send, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
-        fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))),
-        by rw [hnh_eq, hkey_eq]; exact hfh_nh,
-        ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,
+      Whole.StepSend6UnsentFacts.step
+          { ipv6 := hv6_send, result_up := Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
+            df_honored := (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))),
+            first_hop := (by rw [hnh_eq, hkey_eq]; exact hfh_nh),
+            built := ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩,
+            state_eq := rfl },
       rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem header_spec_v6
@@ -173,7 +178,7 @@ private theorem header_spec_v6
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  have hpmax := hinv.pmax
+  have hpmax := hinv.pmax.frame rfl rfl rfl
   have mkNever6Arg : ∀ (hv6 : (sendOf rq (List.replicate rq.payload.val 0)).ipv6 = true)
       (hbad : ¬ ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq (List.replicate rq.payload.val 0)) fr) (t : Nat),
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
@@ -185,9 +190,12 @@ private theorem header_spec_v6
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none := by
     intro hv6 hbad t
     refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .arguments),
-      ⟨hv6, (by intro h; cases h), Or.inr ⟨rfl, Or.inl ⟨rfl, hbad⟩⟩,
-        (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf),
-        q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
+      Whole.StepSend6Facts.step (paths := q.paths) (sent6Frag' := q.sent6Frag)
+          { ipv6 := hv6, not_local_refused := (by intro h; cases h),
+            result_up := Or.inr ⟨rfl, Or.inl ⟨rfl, hbad⟩⟩,
+            df_honored := (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)),
+            nd_no_fragment := (fun _ _ _ hf => by cases hf), frames_sent := Or.inl ⟨rfl, rfl, rfl⟩,
+            state_eq := (by cases q; simp) },
       rfl, rfl, rfl, rfl, rfl⟩
   set dst128 := core.num.U128.from_be_bytes da
   let boot6 : Bool := Initialization6Send (sendOf rq [])
@@ -198,7 +206,7 @@ private theorem header_spec_v6
   have hv6_send : (sendOf rq (List.replicate rq.payload.val 0)).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
   let most6 : U32 := s.host.payload_max.2
-  have hmost6_val : most6.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535 := hpmax.2.1
+  have hmost6_val : most6.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535 := hpmax.payload6
   cases hsrc_eq : rq.source with
   | V4 sa =>
     have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
@@ -241,13 +249,16 @@ private theorem header_spec_v6
       refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
       intro f hf; injection hf with hf; subst hf
       exact mkNever6Arg hv6_send (fun ⟨fr, hb⟩ => by
-        obtain ⟨pk, off, henc, _, htail, _, hexts_nil, _⟩ := hb.2.2.2.2
+        obtain ⟨pk, off, hbf6⟩ := hb.fields
+        have henc := hbf6.encodes
+        have htail := hbf6.tail_upper
+        have hexts_nil := hbf6.no_options
         rcases hbadp with e | e | e | e | e | e | e | e
         · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_hop_by_hop; simp_all
         · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_routing; simp_all
         · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_fragment; simp_all
         · -- RSVP (protocol 46): `Ipv6Encodes` requires Hop-by-Hop Router Alert, but `pk.exts = []`!
-          have hrsvp := henc.2.2.2.2.1 off (by simpa [e, sendOf, RfcFormIpReading.ipSendOf] using htail)
+          have hrsvp := henc.fields.router_alert off (by simpa [e, sendOf, RfcFormIpReading.ipSendOf] using htail)
           have hnil : pk.exts = [] := (hexts_nil rfl).1
           obtain ⟨ext, hext, _⟩ := hrsvp
           rw [hnil] at hext; cases hext
@@ -362,7 +373,9 @@ private theorem header_spec_v6
         refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
         intro f hf; injection hf with hf; subst hf
         exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
-          obtain ⟨pk, _, _, hmay, _, _, _, _, hpkd, _⟩ := hb.2.2.2.2
+          obtain ⟨pk, _, hbf6⟩ := hb.fields
+          have hmay := hbf6.may_send
+          have hpkd := hbf6.dst_eq
           have hd_nat : pk.header.dst.toNat = dst128.val := by
             have h1 : pk.header.dst = addr6 (wire da.val) := by
               simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hpkd
@@ -370,8 +383,8 @@ private theorem header_spec_v6
             exact congrArg BitVec.toNat h1
           rcases hdbad with e | e | ⟨h1, h2⟩
           · exact hmay.2.2.1 (by rw [hd_nat, e]; rfl)
-          · exact (hmay.2.2.2.2 rfl).2 (by rw [hd_nat, e]; rfl)
-          · exact hmay.2.2.2.1 ⟨by unfold v6IsMulticast; rw [hd_nat]; exact decide_eq_true h1,
+          · exact (hmay.fields.loopback_off_network rfl).2 (by rw [hd_nat, e]; rfl)
+          · exact hmay.fields.dest_scope_ok ⟨by unfold v6IsMulticast; rw [hd_nat]; exact decide_eq_true h1,
               by unfold v6MulticastScope; rw [hd_nat]; exact h2⟩)
       · have hd_cond_f : ((dst128 = 0#u128 || dst128 = 1#u128) || (d120 = 255#u128 && scope = 0#u8)) = false :=
           Bool.eq_false_iff.mpr (fun h => hdbad (hd_bad_iff.mp h))
@@ -397,14 +410,16 @@ private theorem header_spec_v6
           refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
-            obtain ⟨pk, _, _, hmay, _, _, _, hpks, _⟩ := hb.2.2.2.2
+            obtain ⟨pk, _, hbf6⟩ := hb.fields
+            have hmay := hbf6.may_send
+            have hpks := hbf6.src_eq
             have hs_nat : pk.header.src.toNat = src128.val := by
               have h1 : pk.header.src = addr6 (wire sa.val) := by
                 simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hpks
               rw [← u128_from_be_bytes_wire sa, addr6_natBytes] at h1
               exact congrArg BitVec.toNat h1
             rcases hsbad with e | e
-            · exact (hmay.2.2.2.2 rfl).1 (by rw [hs_nat, e]; rfl)
+            · exact (hmay.fields.loopback_off_network rfl).1 (by rw [hs_nat, e]; rfl)
             · have hnm := hmay.2.1; unfold v6IsMulticast at hnm; rw [hs_nat, e] at hnm; cases hnm)
         · have hs_cond_f : (src128 = 1#u128 || s120 = 255#u128) = false :=
             Bool.eq_false_iff.mpr (fun h => hsbad (hs_bad_iff.mp h))
@@ -421,7 +436,8 @@ private theorem header_spec_v6
             refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
             intro f hf; injection hf with hf; subst hf
             exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
-              have hu := hb.2.2.2.1
+              obtain ⟨_, _, hbf6⟩ := hb.fields
+              have hu := hbf6.unspecified_initializing
               have hun : unspecified6 (wire sa.val) = true := by
                 rw [← u128_from_be_bytes_wire sa, show core.num.U128.from_be_bytes sa = 0#u128 from hs0_noinit.1]
                 decide
@@ -649,9 +665,12 @@ private theorem header_spec_v6
                   simpa [Whole.firstHop_cfg6, sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire] using hfh6
                 refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .noRoute),
-                  ⟨hv6_send, (by intro h; cases h), Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno⟩)⟩,
-                    (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf),
-                    q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
+                  Whole.StepSend6Facts.step (paths := q.paths) (sent6Frag' := q.sent6Frag)
+                      { ipv6 := hv6_send, not_local_refused := (by intro h; cases h),
+                        result_up := Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno⟩)⟩,
+                        df_honored := (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
+                        nd_no_fragment := (fun _ _ _ hf => by cases hf),
+                        frames_sent := Or.inl ⟨rfl, rfl, rfl⟩, state_eq := (by cases q; simp) },
                   rfl, rfl, rfl, rfl, rfl⟩
               | some nh =>
                 rw [hhop_case] at hhop_eq hfh6
@@ -736,10 +755,12 @@ private theorem header_spec_v6
                       rw [hdrop_buf] at hbuilt_buf
                       exact ⟨_, hbuilt_buf⟩
                   refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .tooLarge),
-                    ⟨hv6_send, (by intro h; cases h),
-                      Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hbuilt_disj, ⟨natBytes 16 nh.val, hfh_key⟩⟩))⟩,
-                      (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))), (fun _ _ _ hf => by cases hf),
-                      q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
+                    Whole.StepSend6Facts.step (paths := q.paths) (sent6Frag' := q.sent6Frag)
+                        { ipv6 := hv6_send, not_local_refused := (by intro h; cases h),
+                          result_up := Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hbuilt_disj, ⟨natBytes 16 nh.val, hfh_key⟩⟩))⟩,
+                          df_honored := (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
+                          nd_no_fragment := (fun _ _ _ hf => by cases hf),
+                          frames_sent := Or.inl ⟨rfl, rfl, rfl⟩, state_eq := (by cases q; simp) },
                     rfl, rfl, rfl, rfl, rfl⟩
                 · have hbig' : ¬ rq.payload > most6 := by
                     have : ¬ r6.val < rq.payload.val := hbig

@@ -18,6 +18,31 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
+/-- An IPv6 fragment's arrival from `s`, `q`: the expiry `pre` logged ahead of it, the state `s1`, `q0`
+it leaves, and what the fragment then does (`FragBody6`). -/
+structure GatherArrival6
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
+    (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
+    (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Whole.State → Prop)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+  pre_ok : ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre zeroOk
+  inv : IpInv mem c e4 e6 g4 g6 s1 q0
+  table : tableOk q0.reasm
+  sent4_eq : q0.sent4 = q.sent4
+  body : FragBody6 mem c e4 e6 g4 g6 t (if now > s.host.now then now else s.host.now) cast p at_f h.field.val
+    s1 q0 a s' tableOk heldOk
+
 /-- What `v6.gather` gives for an IPv6 fragment: the arrival `a`, the state `s'`,
 and the expiry logged ahead of it with the state it leaves (carried invariant). -/
 structure V6GatherCarriedPost
@@ -33,11 +58,9 @@ structure V6GatherCarriedPost
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
-  arrival : ∃ s1 q0 pre, ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre
-          (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) ∧
-        IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Carried (hostOf c e4 e6 g4 g6) live q0.reasm ∧ q0.sent4 = q.sent4 ∧
-        FragBody6 mem c e4 e6 g4 g6 t (if now > s.host.now then now else s.host.now) cast p at_f h.field.val
-          s1 q0 a s' (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live)
+  arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
+        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
+        (V6HeldCarried mem c e4 e6 g4 g6 live) s1 q0 pre
 
 /-- **Specification of `v6.gather`** on a decoded IPv6 fragment (`h.tail = .Fragment at_f`): the fragment is
 dropped, or `Ip::expire_key` first ends the reassembly of its key when its deadline has come, and then
@@ -85,7 +108,9 @@ theorem v6_gather_carried_spec
   | none =>
     exact ⟨.Done, s,
       { gather_ok := by unfold v6.gather; exact v6_step_bind hfrag_op rfl
-        arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop⟩⟩ }⟩
+        arrival := ⟨s, q, [],
+          { pre_ok := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, table := hinv6, sent4_eq := rfl,
+            body := Or.inl ⟨rfl, rfl, hstep_drop⟩ }⟩ }⟩
   | some f =>
     obtain ⟨_, hf_next_drop, hf_off_drop, hf_more_drop, hf_id_drop⟩ := hfrag_spec
     have hbyte_drop : ∀ k, byteAt ((wire p.val).drop at_f.val) k = byteAt (wire p.val) (at_f.val + k) := fun k => by
@@ -136,7 +161,9 @@ theorem v6_gather_carried_spec
           unfold v6.gather; refine v6_step_bind hfrag_op ?_; simp only [lift, bind_ok]
           refine v6_step_bind hstart_op (v6_step_bind hi1_op (v6_step_bind hdata_op (v6_step_bind hbemp_op ?_)))
           simp only [hemp, ↓reduceIte]
-        arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop⟩⟩ }⟩
+        arrival := ⟨s, q, [],
+          { pre_ok := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, table := hinv6, sent4_eq := rfl,
+            body := Or.inl ⟨rfl, rfl, hstep_drop⟩ }⟩ }⟩
     have hbemp_f : bemp = false := Bool.eq_false_iff.mpr hemp
     have hdl_pos : 0 < data.length := by
       by_contra h0; have := hbemp_iff.mpr (by omega); rw [hbemp_f] at this; cases this
@@ -146,7 +173,9 @@ theorem v6_gather_carried_spec
           unfold v6.gather; refine v6_step_bind hfrag_op ?_; simp only [lift, bind_ok]
           refine v6_step_bind hstart_op (v6_step_bind hi1_op (v6_step_bind hdata_op (v6_step_bind hbemp_op ?_)))
           simp only [hbemp_f, Bool.false_eq_true, ↓reduceIte, hgt_hd]
-        arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop⟩⟩ }⟩
+        arrival := ⟨s, q, [],
+          { pre_ok := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, table := hinv6, sent4_eq := rfl,
+            body := Or.inl ⟨rfl, rfl, hstep_drop⟩ }⟩ }⟩
     have hatf_128 : at_f.val ≤ 128 := by
       have : ¬ (128 < at_f.val) := fun hc => hgt_hd (by show (reasm.HEAD : Usize).val < at_f.val; simp [reasm.HEAD]; omega)
       omega
@@ -156,7 +185,9 @@ theorem v6_gather_carried_spec
           unfold v6.gather; refine v6_step_bind hfrag_op ?_; simp only [lift, bind_ok]
           refine v6_step_bind hstart_op (v6_step_bind hi1_op (v6_step_bind hdata_op (v6_step_bind hbemp_op ?_)))
           simp only [hbemp_f, Bool.false_eq_true, ↓reduceIte, hgt_hd, hgt_dm]
-        arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop⟩⟩ }⟩
+        arrival := ⟨s, q, [],
+          { pre_ok := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, table := hinv6, sent4_eq := rfl,
+            body := Or.inl ⟨rfl, rfl, hstep_drop⟩ }⟩ }⟩
     have hdl_le_dm : data.length ≤ s.reasm.data_max.val := by
       have : ¬ (s.reasm.data_max.val < data.length) := fun hc => hgt_dm (by scalar_tac)
       omega
@@ -169,7 +200,9 @@ theorem v6_gather_carried_spec
           refine v6_step_bind hstart_op (v6_step_bind hi1_op (v6_step_bind hdata_op (v6_step_bind hbemp_op ?_)))
           simp only [hbemp_f, Bool.false_eq_true, ↓reduceIte, hgt_hd, hgt_dm]
           refine v6_step_bind hrem_op ?_; simp only [hgt_rem, ↓reduceIte]
-        arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop⟩⟩ }⟩
+        arrival := ⟨s, q, [],
+          { pre_ok := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, table := hinv6, sent4_eq := rfl,
+            body := Or.inl ⟨rfl, rfl, hstep_drop⟩ }⟩ }⟩
     have hfit_dm_o : startU.val + data.length ≤ s.reasm.data_max.val := by
       have : ¬ (remU.val < startU.val) := fun hc => hgt_rem (by scalar_tac)
       rw [hrem_val, Slice.len_val] at this; omega
@@ -208,7 +241,7 @@ theorem v6_gather_carried_spec
     have hcfgx := hexp.config
     have hpre_id := hexp.pre_nil
     have heff_ge : s.host.now.val ≤ eff.val := hexp.now_le
-    have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.1
+    have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
     have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hdmx]; exact hfit_dm_o
     have hto_eq : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = v6.REASSEMBLY_MS.val := hto_eq_o
     have hdm_pos : 0 < s.reasm.data_max.val := by
@@ -222,7 +255,8 @@ theorem v6_gather_carried_spec
         ∃ a s', V6GatherCarriedPost mem c e4 e6 g4 g6 s_o q_o live now t cast p h at_f a s' :=
       fun ⟨a, s', hr, body⟩ => ⟨a, s',
         { gather_ok := hr
-          arrival := ⟨s, q, pre, hexp.arrival_pre, hinv, hinv6, hexp.sent4, body⟩ }⟩
+          arrival := ⟨s, q, pre,
+            { pre_ok := hexp.arrival_pre, inv := hinv, table := hinv6, sent4_eq := hexp.sent4, body := body }⟩ }⟩
     obtain ⟨atIdx, r0, hslot_post⟩ :=
       v4_slot_for_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key eff v6.REASSEMBLY_MS
         hinv.reasm hcanon hinv.holdNone hdm_pos hto_eq
@@ -495,7 +529,7 @@ theorem v6_gather_carried_spec
         have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
         refine ⟨r_f, hfree,
           { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-            pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+            pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
             groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
             last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
             reasm := hrinv_f,
@@ -762,7 +796,7 @@ theorem v6_gather_carried_spec
         have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
         have hinv4 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r4 } q1 :=
           { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-            pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+            pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
             groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
             last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
             reasm := hrinv4,
@@ -805,8 +839,8 @@ theorem v6_gather_carried_spec
           refine v6_step_bind rfl ?_; simp only [↓reduceIte]
           exact v6_step_bind hab rfl
         exact fin ⟨.Done, { host := host_eff, reasm := r4 }, hrun,
-          Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, q1, hstep1 hnfin_next,
-            Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩)⟩
+          Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
+                           next := ⟨q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩ })⟩
       | In =>
         have hnov : ¬ hasOv := fun hov => by have := hpl_iff_ov.mpr hov; rw [hpl] at this; cases this
         have hrnext_eq : r_next = r_new := by simp only [r_next, hnov, ↓reduceIte]
@@ -932,9 +966,10 @@ theorem v6_gather_carried_spec
               refine v6_step_bind hends ?_; change (if false = true then _ else _) = _
               simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_step_bind hfree3 rfl
             exact fin ⟨.Done, { host := host_eff, reasm := r3 }, hrun,
-              Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, q1x, hstep1x,
-                Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest }, hlift _ hdrop_ev, rfl, rfl, rfl, rfl, Or.inl rfl,
-                  hinv3, hinv6_rest, rfl⟩⟩)⟩
+              Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
+                               next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
+                                 { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,
+                                   time := Or.inl rfl, inv := hinv3, table := hinv6_rest, sent4_eq := rfl }⟩⟩ })⟩
           | true =>
             have hss2_val_set : ∃ newTot : Usize,
                 ss2.val = ss0.val.set atIdx.val { ss0.val[atIdx.val]'hvl0 with reach := newReach, total := newTot } ∧
@@ -1023,9 +1058,10 @@ theorem v6_gather_carried_spec
                 change (if false = true then _ else _) = _; simp only [Bool.false_eq_true, ↓reduceIte]
                 exact v6_step_bind hfree4 rfl
               exact fin ⟨.Done, { host := host_eff, reasm := r4 }, hrun,
-                Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, q1x, hstep1x,
-                  Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest }, hlift _ hdrop_ev, rfl, rfl, rfl, rfl, Or.inl rfl,
-                    hinv4, hinv6_rest, rfl⟩⟩)⟩
+                Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
+                                 next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
+                                   { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,
+                                     time := Or.inl rfl, inv := hinv4, table := hinv6_rest, sent4_eq := rfl }⟩⟩ })⟩
             | true =>
               have hecn'_nmix : (ecn'.val &&& 9) ≠ 9 := hb2_iff.mp rfl
               have hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
@@ -1190,17 +1226,18 @@ theorem v6_gather_carried_spec
                     else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hgf.run_ok
                 have hnow' : s'.host.now.val = t := by rw [hgf.core.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
-                · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩
-                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hgf.core, q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩)⟩
-                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hgf.core, { q1 with held := some k },
-                      hstep1_held (by rw [hrnext_eq]; exact hfin), Or.inr ⟨ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩⟩)⟩
+                · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hsilent⟩
+                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl { done := rfl, clock := hnow', core := hgf.core,
+                                                                      next := ⟨q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩ })⟩
+                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl { done := rfl, clock := hnow', core := hgf.core,
+                                                                      next := ⟨{ q1 with held := some k }, hstep1_held (by rw [hrnext_eq]; exact hfin), Or.inr ⟨ev2, q2, hsilent⟩⟩ })⟩
                 · have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
                   have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by
                     have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
                   have hr_eq : hhd.r = r_next :=
                     pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-                  exact fin ⟨.Held, s', hrun_full, Or.inr (Or.inr ⟨rfl, hnow', hgf.core, { q1 with held := some k },
-                    hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd, hlive⟩, hs4'⟩)⟩
+                  exact fin ⟨.Held, s', hrun_full, Or.inr (Or.inr { held := rfl, clock := hnow', core := hgf.core,
+                                                                    next := ⟨{ q1 with held := some k }, hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd, hlive⟩, hs4'⟩ })⟩
               · -- Not first offset-zero fragment: `r_new.zero = q_base.zero`!
                 have hrnew_z : r_new.zero = q_base.zero := by
                   cases hz_o : q_base.zero with
@@ -1269,17 +1306,18 @@ theorem v6_gather_carried_spec
                   · simp only [hs0, ↓reduceIte]; exact hgf.run_ok
                 have hnow' : s'.host.now.val = t := by rw [hgf.core.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
-                · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩
-                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hgf.core, q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩)⟩
-                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hgf.core, { q1 with held := some k },
-                      hstep1_held (by rw [hrnext_eq]; exact hfin), Or.inr ⟨ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩⟩)⟩
+                · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hsilent⟩
+                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl { done := rfl, clock := hnow', core := hgf.core,
+                                                                      next := ⟨q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩ })⟩
+                  · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl { done := rfl, clock := hnow', core := hgf.core,
+                                                                      next := ⟨{ q1 with held := some k }, hstep1_held (by rw [hrnext_eq]; exact hfin), Or.inr ⟨ev2, q2, hsilent⟩⟩ })⟩
                 · have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
                   have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by
                     have hm := hhd.memQ; dsimp only at hm; rw [hk_eq] at hm; exact hm
                   have hr_eq : hhd.r = r_next :=
                     pairwise_unique_val hqr1_pw hmem_hhd (List.mem_append_right _ List.mem_cons_self)
-                  exact fin ⟨.Held, s', hrun_full, Or.inr (Or.inr ⟨rfl, hnow', hgf.core, { q1 with held := some k },
-                    hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd, hlive⟩, hs4'⟩)⟩
+                  exact fin ⟨.Held, s', hrun_full, Or.inr (Or.inr { held := rfl, clock := hnow', core := hgf.core,
+                                                                    next := ⟨{ q1 with held := some k }, hstep1_held ⟨hhd.n, hhd.z, by rw [← hr_eq]; exact hhd.finished⟩, ⟨hhd, hlive⟩, hs4'⟩ })⟩
 
         · -- the fragment's end lies below the known end: `ends` refuses it
           have htot_ne : (ss0.val[atIdx.val]'hvl0).total ≠ reasm.UNKNOWN := fun hu => hE (Or.inl hu)
@@ -1325,9 +1363,10 @@ theorem v6_gather_carried_spec
             refine v6_step_bind hends ?_; change (if false = true then _ else _) = _
             simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_step_bind hfree3 rfl
           exact fin ⟨.Done, { host := host_eff, reasm := r3 }, hrun,
-            Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, q1x, hstep1x,
-              Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest }, hlift _ hdrop_ev, rfl, rfl, rfl, rfl, Or.inl rfl,
-                hinv3, hinv6_rest, rfl⟩⟩)⟩
+            Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
+                             next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
+                               { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,
+                                 time := Or.inl rfl, inv := hinv3, table := hinv6_rest, sent4_eq := rfl }⟩⟩ })⟩
 #print axioms v6_gather_carried_spec
 
 end IpLayerV6

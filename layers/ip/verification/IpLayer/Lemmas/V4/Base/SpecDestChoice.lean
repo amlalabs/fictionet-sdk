@@ -269,8 +269,9 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       unfold hop4For; simp only [hrem, Bool.false_eq_true, ↓reduceIte]
       cases hro : redir with
       | none =>
-        rcases hre with ⟨_, _, _, _, hc, _⟩ | ⟨hgnz, hgw⟩
-        · rw [hro] at hc; cases hc
+        rcases hre with hredirect | ⟨hgnz, hgw⟩
+        · obtain ⟨r⟩ := redirect_route hredirect
+          exact absurd (hro.symm.trans r.redir_eq) (by simp)
         · exact ⟨c.gateway4, by simp [hgnz], hgw⟩
       | some r4 =>
         rcases r4 with ⟨rs, rd, rt, rg⟩
@@ -279,12 +280,14 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           have hfr := hred rs rd rt rg hro
           rw [hfr.2] at hfound; injection hfound with heq; subst heq
           exact ⟨rg, by simp, rfl⟩
-        · rcases hre with ⟨rs', rd', rt', rg', hsome, hkeq, _⟩ | ⟨hgnz, hgw⟩
-          · rw [hro] at hsome; injection hsome with htuple
-            have hrs : rs' = rs := (congrArg Prod.fst htuple).symm
-            have hrd : rd' = rd := (congrArg (fun x => x.2.1) htuple).symm
-            have hrt' : rt' = rt := (congrArg (fun x => x.2.2.1) htuple).symm
-            subst hrs; subst hrd; subst hrt'
+        · rcases hre with hredirect | ⟨hgnz, hgw⟩
+          · obtain ⟨r⟩ := redirect_route hredirect
+            have hsome := hro.symm.trans r.redir_eq; have hkeq := r.key_eq
+            injection hsome with htuple
+            have hrs : r.rs = rs := (congrArg Prod.fst htuple).symm
+            have hrd : r.rd = rd := (congrArg (fun x => x.2.1) htuple).symm
+            have hrt' : r.rt = rt := (congrArg (fun x => x.2.2.1) htuple).symm
+            rw [hrs, hrd, hrt'] at hkeq
             rw [he_key] at hkeq; injection hkeq with _ hsk hdk htk
             exfalso; apply hm
             exact ⟨UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) hsk.symm),

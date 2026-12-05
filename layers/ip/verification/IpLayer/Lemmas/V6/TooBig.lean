@@ -1,6 +1,7 @@
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
 import IpLayer.Lemmas.V6.Send.V6SendSpec3
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # A Packet Too Big lowers the PMTU of its path (`v6.too_big`, RFC 8201 4)
 
@@ -44,7 +45,7 @@ theorem ipInv0_with_pmtu
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+    pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
     groups4 := hinv.groups4, groups6 := hinv.groups6,
     last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
     reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -166,7 +167,9 @@ theorem too_big_spec
         rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
           rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok rfl))))) (Or.inr hnone)
   | some orig =>
-    obtain ⟨hq40, hqv6, _, hqnh, _, _, hqdst⟩ := hfix_spec
+    have hfx := Ipv6FixedFields.of (f := orig) hfix_spec
+    have hq40 := hfx.len_ge_40; have hqv6 := hfx.version_6; have hqnh := hfx.next_header_eq
+    have hqdst := hfx.destination_eq
     have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
     have hqlen_eq : qsl.length = q0.length := by rw [← hqsl_w, wire_length]
     obtain ⟨ou, hou_ok, hou_eq⟩ :=
@@ -208,7 +211,8 @@ theorem too_big_spec
         rw [destination6_eq q0 hq40, ← hqdst]
         exact IpLayerPmtu.slotOf_natBytes _ (by have := orig.destination.hmax; simpa using this)
       let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
-      obtain ⟨_, _, native, floor, bounded⟩ := hinv.pmax
+      have hpmax := hinv.pmax.frame rfl rfl rfl
+      have native := hpmax.mtu6_eq; have floor := hpmax.mtu6_floor; have bounded := hpmax.mtu6_le
       have positive : 0 < cfg.mtu6 := by
         change min c.mtu.val 1280 ≤ cfg.mtu6 at floor
         omega

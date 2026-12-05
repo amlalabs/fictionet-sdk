@@ -54,7 +54,10 @@ theorem reasm_wake_spec
       | nil => rfl
       | cons e rest =>
         have hmem : e ∈ qr := by rw [hqr]; exact List.mem_cons_self
-        obtain ⟨i, hicnt, hilen, hact, _⟩ := hqr_act e.1 e.2 hmem
+        obtain ⟨i, hslot⟩ := hqr_act e.1 e.2 hmem
+        have hicnt := hslot.lt_count
+        have hilen := hslot.lt_len
+        have hact := hslot.active
         have htl : i < (ss.val.take r.count.val).length := by
           rw [List.length_take]; simp only [Slice.length] at hcnt; omega
         have hmem_take : ss.val[i]'hilen ∈ ss.val.take r.count.val := by
@@ -63,13 +66,14 @@ theorem reasm_wake_spec
         have hf := hall _ hmem_take
         rw [hact] at hf; cases hf
   · intro i now hi hexp
-    obtain ⟨_, _, _, b, hexp_post⟩ := reasm_expired_spec mem cfg r qr i now hinv hi
+    obtain ⟨_, _, hslot⟩ := reasm_expired_spec mem cfg r qr i now hinv hi
+    obtain ⟨b, hexp_post⟩ := hslot.found
     have hexp' := hexp_post.ok_eq
     have htrue := hexp_post.on_expired
     rw [hexp, Result.ok.injEq] at hexp'
     subst hexp'
-    obtain ⟨_, _, _, _, hle⟩ := htrue rfl
-    exact hle
+    obtain ⟨_, hentry⟩ := htrue rfl
+    exact hentry.earliest_le
 
 /-! ### `find` and `first_free` -/
 
@@ -196,6 +200,16 @@ theorem reasm_find_wf_spec
   · intro heq j hj hjl hact
     exact hprev j (Nat.zero_le _) (by rw [heq]; exact hj) hjl hact
 
+/-- Slot `idx` (in bounds by `h`) of `ss` is active, holds `key`, and matches the entry `(keyOf key, q)`. -/
+structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
+    (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (h : idx.val < ss.val.length)
+    (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
+  active : (ss.val[idx.val]'h).phase.isActive = true
+  key_eq : (ss.val[idx.val]'h).key = key
+  mem : (keyOf key, q) ∈ qr
+  slot_matches : SlotMatches cfg r.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
+
 /-- What `reasm.Reassembly.find` returns under `ReasmInv`: the index of the active slot with `key` and its
 matching entry, or `r.count` when `qr` has no entry for `key`. -/
 structure FindPost
@@ -208,11 +222,7 @@ structure FindPost
   ok_eq : reasm.Reassembly.find mem r key = ok idx
   le_count : idx.val ≤ r.count.val
   found : idx.val < r.count.val →
-      ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
-        (ss.val[idx.val]'h).phase.isActive = true ∧
-        (ss.val[idx.val]'h).key = key ∧
-        (keyOf key, q) ∈ qr ∧
-        SlotMatches cfg r.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
+      ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly), FoundSlot cfg r qr key ss bs idx h q
   missing : idx = r.count → ∀ q, (keyOf key, q) ∉ qr
 
 theorem reasm_find_spec
@@ -238,9 +248,13 @@ theorem reasm_find_spec
     obtain ⟨h, hact, hkeq⟩ := hfound hlt
     obtain ⟨q, hmem, hm⟩ := hact_qr idx.val hlt h hact
     rw [hkeq] at hmem hm
-    exact ⟨h, q, hact, hkeq, hmem, hm⟩
+    exact ⟨h, q, { active := hact, key_eq := hkeq, mem := hmem, slot_matches := hm }⟩
   · intro heq q hmem
-    obtain ⟨j, hjcnt, hjlen, hact, hm⟩ := hqr_act (keyOf key) q hmem
+    obtain ⟨j, hslot⟩ := hqr_act (keyOf key) q hmem
+    have hjcnt := hslot.lt_count
+    have hjlen := hslot.lt_len
+    have hact := hslot.active
+    have hm := hslot.slot_matches
     have hkeq : (ss.val[j]'hjlen).key = key :=
       keyOf_inj hm.keyCanon hcanon hm.keyEq.symm
     exact hmiss heq j hjcnt hjlen hact hkeq
@@ -786,18 +800,24 @@ theorem reasm_open_spec
       exact ⟨q, List.mem_append_left _ hmem, by rw [hdm']; exact hm⟩
   · intro k q hmem
     rcases List.mem_append.mp hmem with hmem_old | hmem_new
-    · obtain ⟨i, hicnt, hilen, hact, hm⟩ := hqr_act k q hmem_old
+    · obtain ⟨i, hslot⟩ := hqr_act k q hmem_old
+      have hicnt := hslot.lt_count
+      have hilen := hslot.lt_len
+      have hact := hslot.active
+      have hm := hslot.slot_matches
       have hine : i ≠ idx.val := by
         intro heq; subst heq
         rw [hwas_inact] at hact; cases hact
       have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
-      refine ⟨i, by rw [hcnt']; exact hicnt, hilen', ?_, ?_⟩
+      refine ⟨i,
+          { lt_count := (by rw [hcnt']; exact hicnt), lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
       · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hact
       · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']; exact hm
     · simp only [List.mem_singleton, Prod.mk.injEq] at hmem_new
       obtain ⟨rfl, rfl⟩ := hmem_new
       have hilen' : idx.val < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
-      refine ⟨idx.val, by rw [hcnt']; exact hlt, hilen', ?_, ?_⟩
+      refine ⟨idx.val,
+          { lt_count := (by rw [hcnt']; exact hlt), lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
       · simp only [hss'_val, List.getElem_set_self]; rfl
       · simp only [hss'_val, List.getElem_set_self, hdm']; exact hnew_match
 

@@ -1,4 +1,8 @@
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import IpLayer.Lemmas.SpecFields.StepReasm4
+import IpLayer.Lemmas.SpecFields.StepReasm6
+import IpLayer.Lemmas.SpecFields.StepReasm
+import IpLayer.Lemmas.SpecFields.HostState
 
 /-! # Recoverability: draining `Whole.State.reasm` via `expireReasm4`/`expireReasm6`
 
@@ -53,6 +57,14 @@ private theorem exists_min_deadline (cfg : HostConfig)
         · omega
         · exact hmin y hy
 
+/-- Event `e` crosses no edge of the layer and is timed between `t0` and `T`. -/
+structure QuietEvent (cfg : HostConfig) (ch : Whole.Choices) (t0 T : Nat) (e : Whole.Ev) : Prop where
+  below_nil : (Whole.whole cfg ch).below e = []
+  above_nil : (Whole.whole cfg ch).above e = []
+  up_nil : (Whole.whole cfg ch).up e = []
+  down_nil : (Whole.whole cfg ch).down e = []
+  timed : ∃ te, (Whole.whole cfg ch).time e = some te ∧ t0 ≤ te ∧ te ≤ T
+
 /-- What draining the reassembly table of `q` by the events `ext` leaves: a run to `q'` on time, with
 no reassembly left, only `P`-frames owed, and nothing else changed. -/
 structure DrainedPost (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop) (t0 T : Nat)
@@ -61,9 +73,7 @@ structure DrainedPost (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary
   runs : IpLayerRuns.Runs cfg ch (l ++ ext) q'
   on_time : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext)
   /-- Every added event crosses no edge of the layer and is timed between `t0` and `T`. -/
-  ext_quiet : ∀ e ∈ ext, (Whole.whole cfg ch).below e = [] ∧ (Whole.whole cfg ch).above e = [] ∧
-      (Whole.whole cfg ch).up e = [] ∧ (Whole.whole cfg ch).down e = [] ∧
-      ∃ te, (Whole.whole cfg ch).time e = some te ∧ t0 ≤ te ∧ te ≤ T
+  ext_quiet : ∀ e ∈ ext, QuietEvent cfg ch t0 T e
   added_ok : ∀ f ∈ added, P f
   reasm_empty : q'.reasm = []
   owed_eq : q'.owed = q.owed ++ added
@@ -73,6 +83,20 @@ structure DrainedPost (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary
   sent6_eq : q'.sent6 = q.sent6
   sent6Frag_eq : q'.sent6Frag = q.sent6Frag
   held_none : q'.held = none
+
+/-- The expiry `ev` of the entry `(k, r)` at its deadline: a step to `q1` that owes `owe` (all `P`) and
+crosses no edge of the layer. -/
+private structure ExpiryStep (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop)
+    (q : Whole.State) (k : Key) (r : Reassembly) (ev : Whole.Ev) (owe : List StackBoundary.Frame)
+    (q1 : Whole.State) : Prop where
+  step : Whole.Step cfg ch q ev q1
+  below_nil : (Whole.whole cfg ch).below ev = []
+  above_nil : (Whole.whole cfg ch).above ev = []
+  up_nil : (Whole.whole cfg ch).up ev = []
+  down_nil : (Whole.whole cfg ch).down ev = []
+  time_eq : (Whole.whole cfg ch).time ev = some (r.first + timeout cfg k)
+  owe_ok : ∀ f ∈ owe, P f
+  next_eq : q1 = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
 
 /-- Expire the reassemblies one by one, the earliest deadline first, each at its own deadline (so no
 other one is past its deadline at that moment): `OnTimeLog` stays, every event is timed between the
@@ -132,42 +156,54 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
         exact ⟨(k, r), hmem, by simp⟩
       omega
     have hstep_ex : ∃ (ev : Whole.Ev) (owe : List StackBoundary.Frame) (q1 : Whole.State),
-        Whole.Step cfg ch q ev q1 ∧
-        (Whole.whole cfg ch).below ev = [] ∧ (Whole.whole cfg ch).above ev = [] ∧
-        (Whole.whole cfg ch).up ev = [] ∧ (Whole.whole cfg ch).down ev = [] ∧
-        (Whole.whole cfg ch).time ev = some (r.first + timeout cfg k) ∧
-        (∀ f ∈ owe, P f) ∧
-        q1 = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } := by
+        ExpiryStep cfg ch P q k r ev owe q1 := by
       cases hk : k with
       | v4 s d p i =>
         subst hk
-        rcases hv4 (.v4 s d p i) r hmem ⟨s, d, p, i, rfl⟩ with hsil | ⟨owe, z, out, x, hne', hP, hz, hab, hcar, herr⟩
-        · refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) [], [], _, ?_,
-            rfl, rfl, rfl, rfl, rfl, (fun _ h => nomatch h), rfl⟩
-          refine ⟨r, hmem, ⟨s, d, p, i, rfl⟩, Nat.le_refl _, hunf_r, Or.inl ⟨rfl, ?_⟩, ?_⟩
+        rcases hv4 (.v4 s d p i) r hmem ⟨s, d, p, i, rfl⟩ with hsil | hreply
+        · refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) [], [], _,
+            { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+              time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
+          refine Whole.StepExpireReasm4Facts.step (r := r)
+            { mem := hmem, key_v4 := ⟨s, d, p, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
+              reply := Or.inl ⟨rfl, ?_⟩, state_eq := ?_ }
           · rcases hsil with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (Or.inr h))
           · cases q; simp_all
-        · refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) owe, owe, _, ?_,
-            rfl, rfl, rfl, rfl, rfl, hP, rfl⟩
-          refine ⟨r, hmem, ⟨s, d, p, i, rfl⟩, Nat.le_refl _, hunf_r,
-            Or.inr ⟨hne', z, out, x, hz, hab, hcar, herr⟩, ?_⟩
+        · obtain ⟨hrep⟩ := hreply
+          refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) hrep.owe, hrep.owe, _,
+            { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+              time_eq := rfl, owe_ok := hrep.owe_ok, next_eq := rfl }⟩
+          refine Whole.StepExpireReasm4Facts.step (r := r)
+            { mem := hmem, key_v4 := ⟨s, d, p, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
+              reply := Or.inr (Whole.ExpireReasm4Reply.reply hrep.owe_ne
+                { zero_eq := hrep.zero_eq, not_abandoned := hrep.not_abandoned, carries := hrep.carries,
+                  response := hrep.response }),
+              state_eq := ?_ }
           cases q; simp_all
       | v6 s d i =>
         subst hk
-        refine ⟨.expireReasm6 (r.first + timeout cfg (.v6 s d i)) (.v6 s d i) none, [], _, ?_,
-          rfl, rfl, rfl, rfl, rfl, (fun _ h => nomatch h), rfl⟩
-        refine ⟨r, hmem, ⟨s, d, i, rfl⟩, Nat.le_refl _, hunf_r, trivial, ?_⟩
+        refine ⟨.expireReasm6 (r.first + timeout cfg (.v6 s d i)) (.v6 s d i) none, [], _,
+          { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+            time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
+        refine Whole.StepExpireReasm6Facts.step (r := r)
+          { mem := hmem, key_v6 := ⟨s, d, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
+            reply := trivial, state_eq := ?_ }
         cases q; simp_all [Whole.State.owe]
-    obtain ⟨ev, owe, q1, hstep, hbel, habv, hup, hdn, htm, hPowe, hq1⟩ := hstep_ex
+    obtain ⟨ev, owe, q1, hexp⟩ := hstep_ex
+    have hstep := hexp.step
+    have htm := hexp.time_eq
+    have hq1 := hexp.next_eq
     have hrun1 : IpLayerRuns.Runs cfg ch (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep
     have hlog1 : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ [ev]) := by
       refine IpLayerRuns.onTimeLog_snoc hlog hrun ?_
-      rintro t ht ⟨k', r', hm', _, hlt⟩
+      intro t ht hov
+      obtain ⟨k', r', hov⟩ := hov.fields
+      have hlt := hov.past_deadline
       rw [htm, Option.some.injEq] at ht
-      have := hmin (k', r') hm'
+      have := hmin (k', r') hov.mem
       simp only at this
       omega
     have hunf1 : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z := by
@@ -200,11 +236,12 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
     · simpa only [List.append_assoc, List.cons_append, List.nil_append] using hrest.on_time
     · intro e he
       rcases List.mem_cons.mp he with rfl | hmem'
-      · exact ⟨hbel, habv, hup, hdn, _, htm, hdl_lo, hdl_hi⟩
+      · exact { below_nil := hexp.below_nil, above_nil := hexp.above_nil, up_nil := hexp.up_nil,
+                down_nil := hexp.down_nil, timed := ⟨_, htm, hdl_lo, hdl_hi⟩ }
       · exact hrest.ext_quiet e hmem'
     · intro f hf
       rcases List.mem_append.mp hf with h1 | h2
-      · exact hPowe f h1
+      · exact hexp.owe_ok f h1
       · exact hrest.added_ok f h2
     · rw [hrest.owed_eq, hq1, List.append_assoc]
 
@@ -217,9 +254,7 @@ structure DrainPost (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.F
   runs : IpLayerRuns.Runs cfg ch (l ++ ext) q'
   on_time : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext)
   /-- Every added event crosses no edge of the layer and is timed between `t` and `T`. -/
-  ext_quiet : ∀ e ∈ ext, (Whole.whole cfg ch).below e = [] ∧ (Whole.whole cfg ch).above e = [] ∧
-      (Whole.whole cfg ch).up e = [] ∧ (Whole.whole cfg ch).down e = [] ∧
-      ∃ te, (Whole.whole cfg ch).time e = some te ∧ t ≤ te ∧ te ≤ T
+  ext_quiet : ∀ e ∈ ext, QuietEvent cfg ch t T e
   added_ok : ∀ f ∈ added, P f
   reasm_empty : q'.reasm = []
   owed_eq : q'.owed = q.owed ++ added
@@ -229,6 +264,16 @@ structure DrainPost (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.F
   sent6_eq : q'.sent6 = q.sent6
   sent6Frag_eq : q'.sent6Frag = q.sent6Frag
   held_none : q'.held = none
+
+/-- A drain of the reassembly table of `q` from time `t`: the latest deadline `T`, the events `ext`, the
+frames `added` and the state `q'` they leave, and what they meet. -/
+structure Drained (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop)
+    (l : List Whole.Ev) (q : Whole.State) (t : Nat) : Type where
+  T : Nat
+  ext : List Whole.Ev
+  added : List StackBoundary.Frame
+  q' : Whole.State
+  post : DrainPost cfg ch P l q t T ext added q'
 
 /-- General reassembly drain: a run's state `q` with `q.held = none`, every slot unfinished and not past
 its deadline at `t` (`t ≤ first + timeout`), and IPv4 slots expirable with `P`-frames: expiring the
@@ -242,14 +287,13 @@ theorem reasm_drain_recoverable_with_owe (cfg : HostConfig) (ch : Whole.Choices)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hdl : ∀ e ∈ q.reasm, t ≤ e.2.first + timeout cfg e.1)
     (hv4 : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) :
-    ∃ (T : Nat) (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State),
-      DrainPost cfg ch P l q t T ext added q' := by
+    Nonempty (Drained cfg ch P l q t) := by
   obtain ⟨ht_le, hbound⟩ := max_deadline_ge cfg q.reasm t
   obtain ⟨ext, added, q', hdrain_post⟩ :=
     drain_reasm_aux cfg ch P t (q.reasm.foldl (fun acc e => max acc (e.2.first + timeout cfg e.1)) t)
       q.reasm.length l q (Nat.le_refl _) hheld hrun hlog hunf
       (fun e he => ⟨hdl e he, hbound e he⟩) hv4
-  exact ⟨_, ext, added, q', { hdrain_post with t_le := ht_le }⟩
+  exact ⟨{ T := _, ext := ext, added := added, q' := q', post := { hdrain_post with t_le := ht_le } }⟩
 
 end Engine
 

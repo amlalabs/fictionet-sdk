@@ -1,4 +1,7 @@
+import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.V4.Refused
+import IpLayer.Lemmas.SpecFields.MaySend
 
 /-! # IP layer proofs: V4 Refused
 
@@ -78,7 +81,7 @@ theorem v4_refused_spec
           sl.val = p.val.slice 0 h.total_len.val ∧ sl.length = h.total_len.val ⦄ by
       step as ⟨sl, hsl⟩
       exact ⟨hsl, by simp [Slice.length, hsl, List.slice, show h.total_len.val ≤ p.val.length from by
-        have := hwf.2.2.2.2.1; rw [hlen] at this; rw [htl]; simpa [Slice.length] using this]⟩)
+        have := hwf.fields.total_le_len; rw [hlen] at this; rw [htl]; simpa [Slice.length] using this]⟩)
     have hdslice_w : wire dslice.val = datagram4 (wire p.val) := by
       rw [hdslice_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
     let codeU : U8 := match why with | .Protocol => 2#u8 | .Port => 3#u8
@@ -114,7 +117,7 @@ theorem v4_refused_spec
     let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit4 := lim4' }
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir,
         last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
@@ -165,13 +168,13 @@ theorem v4_refused_spec
         have hs1_take : wire s1.val = (datagram4 (wire p.val)).take qlen.val := by
           rw [hs1_eq, ← hdslice_w]; simp [List.slice, wire_take]
         have hhl_le_q : v4HeaderLen (wire p.val) ≤ qlen.val := by
-          have h1 : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.2.2.2.1
+          have h1 : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total
           rw [hqlen_val, hdslice_len, hhl, htl]; exact Nat.le_min.mpr ⟨h1, by omega⟩
         have hlen_s1 : (wire s1.val).length = qlen.val := by rw [wire_length, show s1.val.length = s1.length from rfl, hs1_len]
         have h20_q : 20 ≤ qlen.val := by have := hwf.2.2.1; unfold v4HeaderLen at hhl_le_q; omega
         have hb0 : byteAt (wire s1.val) 0 = byteAt (wire p.val) 0 := by
           rw [hs1_take]; unfold datagram4 byteAt
-          have htl_pos : 0 < v4TotalLength (wire p.val) := by have := hwf.2.2.1; have := hwf.2.2.2.1; unfold v4HeaderLen at *; omega
+          have htl_pos : 0 < v4TotalLength (wire p.val) := by have := hwf.2.2.1; have := hwf.fields.header_le_total; unfold v4HeaderLen at *; omega
           simp [List.getElem?_take, show 0 < qlen.val by omega, htl_pos]
         refine ⟨by omega, ?_, ?_, ?_⟩
         · unfold v4Version; rw [hb0]; exact hwf.2.1
@@ -234,8 +237,13 @@ theorem v4_refused_spec
         have hsrc4_d := hdg.source_bytes
         have hdst4_d := hdg.destination_bytes
         have htrust_d : V4HeaderTrusted (datagram4 (wire p.val)) :=
-          ⟨hwf_d.1, hwf_d.2.1, hwf_d.2.2.1, by have := hwf_d.2.2.2.1; have := hwf_d.2.2.2.2.1; unfold v4HeaderLen; omega,
-           hwf_d.2.2.2.2.2⟩
+          V4HeaderTrustedFields.spec
+            { len_ge_20 := hwf_d.fields.len_ge_20, version_4 := hwf_d.fields.version_4,
+              ihl_ge_5 := hwf_d.fields.ihl_ge_5,
+              len_ge_header := (by
+                have := hwf_d.fields.header_le_total; have := hwf_d.fields.total_le_len
+                unfold v4HeaderLen; omega),
+              checksum_ok := hwf_d.fields.checksum_ok }
         have haddr_d : Addressed4 (hostOf c e4 e6 g4 g6) (datagram4 (wire p.val)) (castOf cast) := by
           unfold Addressed4 at haddr ⊢; rw [hsrc4_d, hdst4_d]; exact haddr
         obtain ⟨d_orig, hdm_d, hacc_d⟩ := hostDelivery4_accept (hostOf c e4 e6 g4 g6) (datagram4 (wire p.val))
@@ -288,18 +296,19 @@ theorem v4_refused_spec
           rw [BitVec.toNat_ofNat, ← hdst, Nat.mod_eq_of_lt (u32_lt h.destination), broadcast4_hostOf_iff]
           intro h1; exact hnb_d (Or.inr (Or.inr h1))
         have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out := by
-          refine ⟨by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
-            Or.inl ⟨hown_src,
+          refine Ipv4HostMaySendFields.spec
+              { ttl_ne := (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega),
+                source_ok := Or.inl ⟨hown_src,
               by unfold v4IsThisNetwork; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 0; omega,
               by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_d (Or.inl (by simpa using e)),
               by rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h.destination.val) = true
                  rw [broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1)),
               by unfold v4IsMulticast; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 28 = 14; omega⟩,
-            by unfold v4IsThisNetwork; rw [hdst_o]; change ¬ h.source.val / 2 ^ 24 = 0; omega,
-            fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 127; omega,
+                dest_not_this_network := (by unfold v4IsThisNetwork; rw [hdst_o]; change ¬ h.source.val / 2 ^ 24 = 0; omega),
+                loopback_off_network := (fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 127; omega,
               by unfold v4IsLoopback; rw [hdst_o]; change ¬ h.source.val / 2 ^ 24 = 127
-                 intro h1; exact hvs (Or.inr (Or.inl h1))⟩,
-            fun h => by cases h⟩
+                 intro h1; exact hvs (Or.inr (Or.inl h1))⟩),
+                link_broadcast_ok := (fun h => by cases h) }
         have hdst_out : out.header.dst = BitVec.ofNat 32 (v4Src (datagram4 (wire p.val))) := by
           rw [hdst_o, hsrc_d]; exact BitVec.eq_of_toNat_eq (by
             simp [← hsrc, Nat.mod_eq_of_lt (u32_lt h.source)])

@@ -102,7 +102,10 @@ theorem sliceLawful_as_mut {X T : Type}
     (href : core.convert.AsRef.as_ref r x = ok s) :
     ∃ back, core.convert.AsMut.as_mut m x = ok (s, back) ∧
       ∀ s', Slice.length s' = Slice.length s → core.convert.AsRef.as_ref r (back s') = ok s' := by
-  obtain ⟨s0, back, href0, hmut, hback⟩ := hl x
+  obtain ⟨s0, back, hat⟩ := Machines.Storage.SliceLawful.fields_at hl x
+  have href0 := hat.ref_eq
+  have hmut := hat.mut_eq
+  have hback := hat.back_ref
   rw [href, Result.ok.injEq] at href0
   subst href0
   exact ⟨back, hmut, hback⟩
@@ -690,20 +693,49 @@ private theorem u64_ones_from_le_bytes :
     decide
   exact hdec ⟨j, hj64⟩
 
+/-- Each of the eight octets `b0`..`b7` is `c`, by name. -/
+structure Bytes8Eq (c b0 b1 b2 b3 b4 b5 b6 b7 : U8) : Prop where
+  byte0 : b0 = c
+  byte1 : b1 = c
+  byte2 : b2 = c
+  byte3 : b3 = c
+  byte4 : b4 = c
+  byte5 : b5 = c
+  byte6 : b6 = c
+  byte7 : b7 = c
+
+private theorem bytes8_list_eq_iff (c b0 b1 b2 b3 b4 b5 b6 b7 : U8) :
+    [b0, b1, b2, b3, b4, b5, b6, b7] = [c, c, c, c, c, c, c, c] ↔
+      Bytes8Eq c b0 b1 b2 b3 b4 b5 b6 b7 := by
+  constructor
+  · intro h
+    injection h with h0 h
+    injection h with h1 h
+    injection h with h2 h
+    injection h with h3 h
+    injection h with h4 h
+    injection h with h5 h
+    injection h with h6 h
+    injection h with h7 _
+    exact { byte0 := h0, byte1 := h1, byte2 := h2, byte3 := h3, byte4 := h4, byte5 := h5,
+            byte6 := h6, byte7 := h7 }
+  · intro h
+    rw [h.byte0, h.byte1, h.byte2, h.byte3, h.byte4, h.byte5, h.byte6, h.byte7]
+
 private theorem u64_from_le_bytes_eq_zero_iff (b0 b1 b2 b3 b4 b5 b6 b7 : U8) :
     core.num.U64.from_le_bytes (Array.make 8#usize [b0, b1, b2, b3, b4, b5, b6, b7]) = 0#u64 ↔
-      b0 = 0#u8 ∧ b1 = 0#u8 ∧ b2 = 0#u8 ∧ b3 = 0#u8 ∧
-      b4 = 0#u8 ∧ b5 = 0#u8 ∧ b6 = 0#u8 ∧ b7 = 0#u8 := by
+      Bytes8Eq 0#u8 b0 b1 b2 b3 b4 b5 b6 b7 := by
   rw [← u64_zero_from_le_bytes, u64_from_le_bytes_inj]
-  simp only [Array.make_val, List.cons.injEq, and_true]
+  simp only [Array.make_val]
+  exact bytes8_list_eq_iff _ _ _ _ _ _ _ _ _
 
 theorem u64_from_le_bytes_eq_ones_iff (b0 b1 b2 b3 b4 b5 b6 b7 : U8) :
     core.num.U64.from_le_bytes (Array.make 8#usize [b0, b1, b2, b3, b4, b5, b6, b7]) =
       72340172838076673#u64 ↔
-      b0 = 1#u8 ∧ b1 = 1#u8 ∧ b2 = 1#u8 ∧ b3 = 1#u8 ∧
-      b4 = 1#u8 ∧ b5 = 1#u8 ∧ b6 = 1#u8 ∧ b7 = 1#u8 := by
+      Bytes8Eq 1#u8 b0 b1 b2 b3 b4 b5 b6 b7 := by
   rw [← u64_ones_from_le_bytes, u64_from_le_bytes_inj]
-  simp only [Array.make_val, List.cons.injEq, and_true]
+  simp only [Array.make_val]
+  exact bytes8_list_eq_iff _ _ _ _ _ _ _ _ _
 
 private theorem any_marked_tail_loop_spec (blocks : Slice U8) :
     ∀ (n : Nat) (k : Usize), blocks.length - k.val ≤ n →
@@ -819,8 +851,7 @@ private theorem any_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
       rw [hbody]
       by_cases hwz : word = 0#u64
       · have hne_f : (word != 0#u64) = false := bne_eq_false_iff_eq.mpr hwz
-        obtain ⟨hz0, hz1, hz2, hz3, hz4, hz5, hz6, hz7⟩ :=
-          (u64_from_le_bytes_eq_zero_iff b0 b1 b2 b3 b4 b5 b6 b7).mp hwz
+        have hz := (u64_from_le_bytes_eq_zero_iff b0 b1 b2 b3 b4 b5 b6 b7).mp hwz
         obtain ⟨b, hb, hbiff⟩ := ih i (by rw [hiv]; omega) (by rw [hiv]; omega)
         refine ⟨b, by simp only [hne_f, Bool.false_eq_true, ↓reduceIte, hb], ?_⟩
         rw [hbiff, hiv]
@@ -836,14 +867,14 @@ private theorem any_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
             have hoff : j = k.val ∨ j = k.val + 1 ∨ j = k.val + 2 ∨ j = k.val + 3 ∨
                 j = k.val + 4 ∨ j = k.val + 5 ∨ j = k.val + 6 ∨ j = k.val + 7 := by omega
             rcases hoff with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-            · rw [← hb0v, hz0]
-            · congr 1; rw [← hz1, hb1v]; congr 1; exact hk1v.symm
-            · congr 1; rw [← hz2, hb2v]; congr 1; exact hk2v.symm
-            · congr 1; rw [← hz3, hb3v]; congr 1; exact hk3v.symm
-            · congr 1; rw [← hz4, hb4v]; congr 1; exact hk4v.symm
-            · congr 1; rw [← hz5, hb5v]; congr 1; exact hk5v.symm
-            · congr 1; rw [← hz6, hb6v]; congr 1; exact hk6v.symm
-            · congr 1; rw [← hz7, hb7v]; congr 1; exact hk7v.symm
+            · rw [← hb0v, hz.byte0]
+            · congr 1; rw [← hz.byte1, hb1v]; congr 1; exact hk1v.symm
+            · congr 1; rw [← hz.byte2, hb2v]; congr 1; exact hk2v.symm
+            · congr 1; rw [← hz.byte3, hb3v]; congr 1; exact hk3v.symm
+            · congr 1; rw [← hz.byte4, hb4v]; congr 1; exact hk4v.symm
+            · congr 1; rw [← hz.byte5, hb5v]; congr 1; exact hk5v.symm
+            · congr 1; rw [← hz.byte6, hb6v]; congr 1; exact hk6v.symm
+            · congr 1; rw [← hz.byte7, hb7v]; congr 1; exact hk7v.symm
       · have hne_t : (word != 0#u64) = true := bne_iff_ne.mpr hwz
         refine ⟨true, by simp only [hne_t, ↓reduceIte], ?_⟩
         simp only [true_iff]
@@ -856,14 +887,14 @@ private theorem any_marked_loop_spec (blocks : Slice U8) (hroom : blocks.length 
           exact Option.some.inj h0
         apply hwz
         rw [u64_from_le_bytes_eq_zero_iff]
-        refine ⟨by rw [hb0v]; exact hat 0 (by omega),
-          by rw [hb1v]; exact Eq.trans (by congr 1) (hat 1 (by omega)),
-          by rw [hb2v]; exact Eq.trans (by congr 1) (hat 2 (by omega)),
-          by rw [hb3v]; exact Eq.trans (by congr 1) (hat 3 (by omega)),
-          by rw [hb4v]; exact Eq.trans (by congr 1) (hat 4 (by omega)),
-          by rw [hb5v]; exact Eq.trans (by congr 1) (hat 5 (by omega)),
-          by rw [hb6v]; exact Eq.trans (by congr 1) (hat 6 (by omega)),
-          by rw [hb7v]; exact Eq.trans (by congr 1) (hat 7 (by omega))⟩
+        exact { byte0 := (by rw [hb0v]; exact hat 0 (by omega))
+                byte1 := (by rw [hb1v]; exact Eq.trans (by congr 1) (hat 1 (by omega)))
+                byte2 := (by rw [hb2v]; exact Eq.trans (by congr 1) (hat 2 (by omega)))
+                byte3 := (by rw [hb3v]; exact Eq.trans (by congr 1) (hat 3 (by omega)))
+                byte4 := (by rw [hb4v]; exact Eq.trans (by congr 1) (hat 4 (by omega)))
+                byte5 := (by rw [hb5v]; exact Eq.trans (by congr 1) (hat 5 (by omega)))
+                byte6 := (by rw [hb6v]; exact Eq.trans (by congr 1) (hat 6 (by omega)))
+                byte7 := (by rw [hb7v]; exact Eq.trans (by congr 1) (hat 7 (by omega))) }
     · obtain ⟨b, hb, hbiff⟩ := any_marked_tail_loop_spec blocks (blocks.length - k.val) k (le_refl _)
       refine ⟨b, ?_, hbiff⟩
       simp only [hi, bind_ok, hle, ↓reduceIte, reasm.any_marked_tail, hb]

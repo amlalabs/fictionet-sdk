@@ -214,6 +214,26 @@ theorem v6HeldCarried_live
   obtain ⟨data, admitted⟩ := held
   exact ⟨{ toV6HeldStoredData := data, reasm6Inv := admitted input }⟩
 
+/-- The silent step `ev` from `q1` to `q2` that follows an IPv6 fragment or reassembly (a
+completion or a drop): nothing in or out, at no time or at `t`, keeping `IpInv` with `s'`, the
+table facts `tableOk`, and the records of sent IPv4 datagrams of `q`. -/
+structure SilentStep6
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
+    (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
+  below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []
+  above : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = []
+  up : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
+  down : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = []
+  time : ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
+    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t)
+  inv : IpInv mem c e4 e6 g4 g6 s' q2
+  table : tableOk q2.reasm
+  sent4_eq : q2.sent4 = q.sent4
+
 /-- What `v6.reassembled` on a finished IPv6 slot gives: the action `a`, the state
 `s'`, and either the datagram held for delivery or the step the completion takes. -/
 structure V6ReassembledStaticPost
@@ -231,17 +251,8 @@ structure V6ReassembledStaticPost
   reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
   core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 }
   outcome : ((a = .Held ∧ Nonempty (V6HeldStoredData mem c e4 e6 g4 g6 s' { q with held := some k } storedProtocol)) ∨
-       (a = .Done ∧ ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
-         IpInv mem c e4 e6 g4 g6 s' q' ∧
-         ReasmV6Stored storedProtocol q'.reasm ∧
-         q'.sent4 = q.sent4))
+       (a = .Done ∧ ∃ ev q', SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Stored storedProtocol)
+         { q with held := some k } ev q'))
 
 /-- Current packet admission governs completion; retained entries need
 only their stored packet facts and original slot semantics. -/
@@ -405,7 +416,7 @@ theorem v6_reassembled_static_spec
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
+    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax.frame rfl rfl rfl,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hr1, reasmV4Ok := fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40,
@@ -691,8 +702,10 @@ theorem v6_reassembled_static_spec
         exact ⟨.Done, { host := s.host, reasm := r2 },
           { reassembled_ok := hrun
             core := hostSameCore_refl s.host
-            outcome := Or.inr ⟨rfl, _, { q with reasm := qrRest }, IpLayerRuns.step_completeReasm6_held hinv.heldNone hstep_c6,
-              rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r2 hr2, hinv6_rest, rfl⟩ }⟩
+            outcome := Or.inr ⟨rfl, _, { q with reasm := qrRest },
+                { step := IpLayerRuns.step_completeReasm6_held hinv.heldNone hstep_c6, below := rfl,
+                  above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv_drop r2 hr2,
+                  table := hinv6_rest, sent4_eq := rfl }⟩ }⟩
       obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit1)
       cases dec with
       | Ok h1 =>
@@ -784,16 +797,19 @@ theorem v6_reassembled_static_spec
             have hend1_32 : h1.end.val ≤ U32.max := by
               have : (65575 : Nat) ≤ U32.max := by simp [U32.max, U32.numBits]
               omega
-            obtain ⟨h', paths', hew_ok, hcore', _, hres_ew⟩ :=
+            obtain ⟨h', paths', hew⟩ :=
               v6_echo_whole_spec mem c e4 e6 g4 g6 { s with reasm := r2 } { q with reasm := qrRest } now (hinv_drop r2 hr2)
                 h1 at1 unit1 (by omega) h40_at1 hle1 hend1_le hend1_32 hend1_eq hsrc1_eq hdst1_eq haddr1
                 (hicmp6_none at1.val hacc1)
+            have hew_ok := hew.echo_whole_ok; have hcore' := hew.core; have hres_ew := hew.outcome
             have hrun_ew : v6.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r2 }) := by
               rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                 hdec_ok, bind_ok, htl1, hew_ok, r_mut, hfree]
               exact v6_step_bind (by rfl) rfl
-            rcases hres_ew with ⟨act, owe, hans, hrec_match, hinv'⟩ | ⟨hfull, _, hinv'⟩
-            · have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+            rcases hres_ew with ⟨act, owe, hanswered⟩ | ⟨hfull, _, hinv'⟩
+            · have hans := hanswered.answer; have hrec_match := hanswered.upward
+              have hinv' := hanswered.inv
+              have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                   (.completeReasmIcmp6 now.val k (wire unit1.val) (sl.cast != .Unicast) .none act owe)
                   { q with owed := q.owed ++ owe, reasm := qrRest, paths := paths' } :=
                 ⟨r, sl.total.val, z, body, code.val, hmem, hk_v6, hr_nab, hnot_tl, hfin, hreasm, hcode_rfc,
@@ -802,9 +818,12 @@ theorem v6_reassembled_static_spec
               exact ⟨.Done, { host := h', reasm := r2 },
                 { reassembled_ok := hrun_ew
                   core := hcore'
-                  outcome := Or.inr ⟨rfl, _, _, IpLayerRuns.step_completeReasmIcmp6_held hinv.heldNone hstep_ic, rfl, rfl, rfl, rfl, Or.inr rfl, hinv', hinv6_rest, rfl⟩ }⟩
+                  outcome := Or.inr ⟨rfl, _, _,
+                      { step := IpLayerRuns.step_completeReasmIcmp6_held hinv.heldNone hstep_ic, below := rfl,
+                        above := rfl, up := rfl, down := rfl, time := Or.inr rfl, inv := hinv', table := hinv6_rest,
+                        sent4_eq := rfl }⟩ }⟩
             · have hq_ne : q.ring ≤ q.owed.length := by
-                have h1 := hinv.frozen.2.1; have h2 := hinv.owed.2.2.2.2.2.1
+                have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
                 have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
               have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
                 ⟨r, hmem, hk_v6, Or.inl ⟨sl.total.val, z, hfin,
@@ -813,8 +832,10 @@ theorem v6_reassembled_static_spec
               exact ⟨.Done, { host := h', reasm := r2 },
                 { reassembled_ok := hrun_ew
                   core := hcore'
-                  outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_full,
-                    rfl, rfl, rfl, rfl, Or.inl rfl, hinv', hinv6_rest, rfl⟩ }⟩
+                  outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest },
+                      { step := IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_full, below := rfl,
+                        above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv', table := hinv6_rest,
+                        sent4_eq := rfl }⟩ }⟩
           · have hrun_oth : v6.reassembled mem s now atIdx = ok (.Done, { host := s.host, reasm := r2 }) := by
               rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                 hdec_ok, bind_ok, htl1, r_mut]
@@ -934,10 +955,12 @@ theorem v6_reassembled_static_spec
             exact ⟨.Done, { host := h', reasm := r2 },
               { reassembled_ok := hrun_par
                 core := hostSameCore_pmtu hcore'
-                outcome := Or.inr ⟨rfl, _, q', IpLayerRuns.step_completeReasmReject6_held hinv.heldNone hstep_cr, rfl, rfl, rfl, rfl, Or.inr rfl, hinv',
-                  by rw [hq'_eq]; exact hinv6_rest, by rw [hq'_eq]; rfl⟩ }⟩
+                outcome := Or.inr ⟨rfl, _, q',
+                    { step := IpLayerRuns.step_completeReasmReject6_held hinv.heldNone hstep_cr, below := rfl,
+                      above := rfl, up := rfl, down := rfl, time := Or.inr rfl, inv := hinv',
+                      table := by rw [hq'_eq]; exact hinv6_rest, sent4_eq := by rw [hq'_eq]; rfl }⟩ }⟩
           · have hq_ne : q.ring ≤ q.owed.length := by
-              have h1 := hinv.frozen.2.1; have h2 := hinv.owed.2.2.2.2.2.1
+              have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
               have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
             have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
               ⟨r, hmem, hk_v6, Or.inl ⟨sl.total.val, z, hfin,
@@ -946,8 +969,10 @@ theorem v6_reassembled_static_spec
             exact ⟨.Done, { host := s.host, reasm := r2 },
               { reassembled_ok := hrun_par
                 core := hcore'
-                outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_full,
-                  rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r2 hr2, hinv6_rest, rfl⟩ }⟩
+                outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest },
+                    { step := IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_full, below := rfl,
+                      above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv_drop r2 hr2,
+                      table := hinv6_rest, sent4_eq := rfl }⟩ }⟩
   · -- `unit.length - 40 > 65535`: `ipv6.rejoin` returns `(false, unit)` -> `reasm.free` -> `dropReasm6 k`!
     obtain ⟨⟨rb, unit1⟩, hrej_ok, hrb_iff, hrb_f, _⟩ := ok_of_spec (Ipv6Write.ipv6_rejoin unit sl.field sl.next code)
     have hrb_false : rb = false := by
@@ -972,7 +997,9 @@ theorem v6_reassembled_static_spec
     exact ⟨.Done, { s with reasm := r1 },
       { reassembled_ok := hrun
         core := hostSameCore_refl s.host
-        outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_ov6,
-          rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r1 hr1, hinv6_rest, rfl⟩ }⟩
+        outcome := Or.inr ⟨rfl, .dropReasm6 k, { q with reasm := qrRest },
+            { step := IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_ov6, below := rfl, above := rfl,
+              up := rfl, down := rfl, time := Or.inl rfl, inv := hinv_drop r1 hr1, table := hinv6_rest,
+              sent4_eq := rfl }⟩ }⟩
 
 end IpLayerV6

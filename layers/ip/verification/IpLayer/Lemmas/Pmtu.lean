@@ -1,5 +1,6 @@
 import RfcFormIpReading
 import IpLayer.Lemmas.Wire
+import IpLayer.Lemmas.SpecFields.HostPaths
 
 /-! # The IPv6 Path MTU entries (RFC 8201) in `rfc/ip`'s terms
 
@@ -289,7 +290,8 @@ theorem too_big6_received_effective (cfg : HostConfig)
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)), hest]
       exact ⟨by omega, by omega, fun _ => by omega⟩
     · rw [pmtuKey_ip cfg hcfg hk, increasedAt_none (hst ▸ shape_of_table ok) cfg k]
-      refine ⟨?_, ?_, rfl, rfl, rfl⟩
+      refine PathUpdatedFields.spec
+        { entry_set := ?_, others_kept := ?_, routes_eq := rfl, failed_eq := rfl, positive_eq := rfl }
       · rw [pathOf_slot hlen' rfl hslt, slot_set_self t (by omega)]
         simp only [entryOf, ha_ne, ↓reduceIte, hs]
       · intro k' hne

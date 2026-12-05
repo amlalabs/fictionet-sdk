@@ -1,4 +1,6 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.MaySend
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -101,7 +103,9 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       (rq.hop_limit.map (·.val)).getD (hostOf c e4 e6 g4 g6).defaultHopLimit := by
     cases rq.hop_limit <;> simp [hostOf, RfcFormIpReading.ipHostOf]
   have hmay : Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine Ipv6NodeMaySendFields.spec
+        { source_ok := ?_, source_not_multicast := ?_, dest_specified := ?_, dest_scope_ok := ?_,
+          loopback_off_network := ?_ }
     · rcases hs_ok with ⟨hs0, _⟩ | ⟨_, hheld⟩
       · exact Or.inr (Or.inl (by rw [pksrc, hs0]; rfl))
       · left
@@ -184,19 +188,21 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
     have hs_len : (wire s.val).length = 16 := by rw [wire_length]; exact s.property
     have hd_len : (wire d.val).length = 16 := by rw [wire_length]; exact d.property
-    refine ⟨by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hd_len,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hunspec,
-      pk, 40, henc, hmay, by simp [sendOf, RfcFormIpReading.ipSendOf, pktail],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, slice],
-      fun _ => ⟨pkexts, rfl⟩,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hpk_src,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hpk_dst,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, pktc],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, pkhl, hhl_eq],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, pkbody, wire_eq],
-      by simp [sendOf, RfcFormIpReading.ipSendOf]⟩
+    refine Ipv6BuiltFields.spec (pk := pk) (off := 40)
+        { ipv6 := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]),
+          source_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len),
+          destination_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hd_len),
+          unspecified_initializing := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hunspec),
+          encodes := henc, may_send := hmay,
+          tail_upper := (by simp [sendOf, RfcFormIpReading.ipSendOf, pktail]),
+          options_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, slice]),
+          no_options := (fun _ => ⟨pkexts, rfl⟩),
+          src_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hpk_src),
+          dst_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hpk_dst),
+          tos_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, pktc]),
+          hop_limit_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, pkhl, hhl_eq]),
+          payload_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, pkbody, wire_eq]),
+          frame_tos := (by simp [sendOf, RfcFormIpReading.ipSendOf]) }
   exact ⟨out',
     { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, source_eq := hsrc6_eq,
       destination_eq := hdst6_eq, traffic_class_eq := htc6_eq, next_header_eq := hnh6_eq, built := hbuilt }⟩
@@ -509,7 +515,7 @@ theorem wrap4_no_routes
               (s.host.redirect4_tos = rq.tos)) = true
           · simp [hm]
           · right
-            have hqlen : q.owed.length = s.host.icmp.len.val := hinv.owed.2.2.2.2.2.1
+            have hqlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
             have hqz : q.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hqlen, hlen0]; rfl)
             refine ⟨trivial, by simp [hm], hqz, ?_⟩
             rintro ⟨h1, h2, h3⟩; apply hm; simp [h1, h2, h3]

@@ -18,11 +18,7 @@ private theorem addrs_valid_loop0_spec (addrs4 : Slice Cidr4) :
     ∀ (n : Nat) (ok1 : Bool) (i : Usize), addrs4.length - i.val ≤ n →
       Ip.addrs_valid_loop0 addrs4 ok1 i ⦃ b =>
         b = true → ok1 = true ∧
-          ∀ e ∈ addrs4.val.drop i.val, e.«prefix».val ≤ 32 ∧
-            e.address.val / 16777216 ≠ 0 ∧ e.address.val / 16777216 ≠ 127 ∧
-            e.address.val / 16777216 < 224 ∧
-            (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295) ∧
-            ∀ f ∈ addrs4.val, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat ⦄ := by
+          ∀ e ∈ addrs4.val.drop i.val, Addr4Ok addrs4.val e ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -100,11 +96,12 @@ private theorem addrs_valid_loop0_spec (addrs4 : Slice Cidr4) :
         simp only [Bool.or_eq_true, decide_eq_true_eq, ite_eq_right_iff, Bool.false_eq_true,
           imp_false, not_or] at hok2t
         obtain ⟨⟨⟨hp32, hne0⟩, hne127⟩, hlt224⟩ := hok2t
-        refine ⟨by scalar_tac,
-          fun h0 => hne0 (UScalar.eq_of_val_eq (by rw [hfv, h0]; rfl)),
-          fun h127 => hne127 (UScalar.eq_of_val_eq (by rw [hfv, h127]; rfl)),
-          by have : ¬ (224 ≤ first.val) := fun h => hlt224 (by scalar_tac); omega,
-          hnbcast, by simpa using hndir⟩
+        exact { prefix_le := by scalar_tac,
+                net_ne_zero := fun h0 => hne0 (UScalar.eq_of_val_eq (by rw [hfv, h0]; rfl)),
+                net_ne_loopback := fun h127 => hne127 (UScalar.eq_of_val_eq (by rw [hfv, h127]; rfl)),
+                net_below_multicast := by
+                  have : ¬ (224 ≤ first.val) := fun h => hlt224 (by scalar_tac); omega,
+                directed_ne_max := hnbcast, not_directed := by simpa using hndir }
       · rw [← hi2] at hxm
         exact hrest x hxm
     · by_cases hokf : ok1 = false
@@ -180,11 +177,7 @@ theorem addrs_valid_spec
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) :
     Ip.addrs_valid mem addrs4 addrs6 ⦃ b =>
       b = true →
-        (∀ e ∈ addrs4.val, e.«prefix».val ≤ 32 ∧
-          e.address.val / 16777216 ≠ 0 ∧ e.address.val / 16777216 ≠ 127 ∧
-          e.address.val / 16777216 < 224 ∧
-          (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295) ∧
-          ∀ f ∈ addrs4.val, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat) ∧
+        (∀ e ∈ addrs4.val, Addr4Ok addrs4.val e) ∧
         (∀ e ∈ addrs6.val, e.«prefix».val ≤ 128 ∧
           e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1) ⦄ := by
   unfold Ip.addrs_valid
@@ -505,6 +498,16 @@ theorem host_add6_spec
 #print axioms host_add6_with_false_frame_spec
 #print axioms host_add6_spec
 
+/-- What `multicast.join_group4` gives (`joined`), by name. -/
+private structure JoinGroup4Run (joined : Result (Bool × Slice U32 × Usize)) (group : U32)
+    (g4 : List U32) (b : Bool) (s1 : Slice U32) (i1 : Usize) : Prop where
+  run : joined = ok (b, s1, i1)
+  slice_length : s1.length = 8
+  len_le : i1.val ≤ 8
+  joined : (b = true → group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ∧
+        ∀ x, (s1.val.take i1.val).any (fun g => decide (g = x)) =
+          (g4 ++ [group]).any (fun g => decide (g = x)))
+
 /-- What `Host.join_group4` answers: whether `group` was joined (`b`) and the host `h'` after. -/
 structure HostJoinGroup4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -569,17 +572,15 @@ theorem host_join_group4_spec
       (by rw [hslice_len]; exact hle) h.groups4_len.val 0#usize false (by simp)
     simpa [Array.to_slice] using hspec
   obtain ⟨bhas, hbhas, hbhas_eq⟩ := ok_of_spec hhas_spec
-  have hmjoin : ∃ b s1 i1, multicast.join_group4 (Array.to_slice h.groups4) h.groups4_len group = ok (b, s1, i1) ∧
-      s1.length = 8 ∧ i1.val ≤ 8 ∧
-      (b = true → group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ∧
-        ∀ x, (s1.val.take i1.val).any (fun g => decide (g = x)) =
-          (g4 ++ [group]).any (fun g => decide (g = x))) := by
+  have hmjoin : ∃ b s1 i1, JoinGroup4Run
+      (multicast.join_group4 (Array.to_slice h.groups4) h.groups4_len group) group g4 b s1 i1 := by
     unfold multicast.join_group4
     rw [hbrep, bind_ok]
     cases brep with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨false, _, _, rfl, hslice_len, hle, fun hc => Bool.noConfusion hc⟩
+      exact ⟨false, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                            joined := fun hc => Bool.noConfusion hc }⟩
     | true =>
       obtain ⟨hd, hne_all⟩ := hbrep_iff.mp rfl
       simp only [↓reduceIte]
@@ -587,7 +588,8 @@ theorem host_join_group4_spec
       cases bhas with
       | true =>
         simp only [↓reduceIte]
-        refine ⟨true, _, _, rfl, hslice_len, hle, fun _ => ⟨hd, hne_all, fun x => ?_⟩⟩
+        refine ⟨true, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                              joined := fun _ => ⟨hd, hne_all, fun x => ?_⟩ }⟩
         simp only [Array.to_slice, Slice.from_val]
         rw [hmem x, List.any_append]
         by_cases hxg : group = x
@@ -599,7 +601,8 @@ theorem host_join_group4_spec
         simp only [Bool.false_eq_true, ↓reduceIte]
         by_cases hge : h.groups4_len >= Slice.len (Array.to_slice h.groups4)
         · simp only [hge, ↓reduceIte]
-          exact ⟨false, _, _, rfl, hslice_len, hle, fun hc => Bool.noConfusion hc⟩
+          exact ⟨false, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                                joined := fun hc => Bool.noConfusion hc }⟩
         · have hlt : h.groups4_len.val < (Array.to_slice h.groups4).length := by scalar_tac
           obtain ⟨s1, hupd, hs1_eq⟩ := ok_of_spec (Slice.update_spec (Array.to_slice h.groups4) h.groups4_len group hlt)
           have hlen1 : s1.length = (Array.to_slice h.groups4).length := by rw [hs1_eq]; simp [Slice.set, Slice.length]
@@ -610,8 +613,8 @@ theorem host_join_group4_spec
           obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_s
           simp only [hge, ↓reduceIte]
           rw [hupd, bind_ok, hi1, bind_ok]
-          refine ⟨true, s1, i1, rfl, by omega, by rw [hslice_len] at hlt; omega,
-            fun _ => ⟨hd, hne_all, fun x => ?_⟩⟩
+          refine ⟨true, s1, i1, { run := rfl, slice_length := by omega,
+                                  len_le := by rw [hslice_len] at hlt; omega, joined := fun _ => ⟨hd, hne_all, fun x => ?_⟩ }⟩
           rw [hi1v, hval1]
           have h8 : h.groups4.val.length = 8 := by simp
           have htake : (h.groups4.val.set h.groups4_len.val group).take (h.groups4_len.val + 1) =
@@ -631,7 +634,9 @@ theorem host_join_group4_spec
                 simp only [hne, ↓reduceIte]
                 rw [List.getElem_append_left (by simp [h8]; omega), List.getElem_take]
           rw [htake, List.any_append, List.any_append, hmem x]
-  obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
+  obtain ⟨b, s1, i1, hjoin⟩ := hmjoin
+  have hmjoin_eq := hjoin.run; have hsl1 := hjoin.slice_length; have hi1_le := hjoin.len_le
+  have hm_post := hjoin.joined
   refine ⟨b, { h with groups4_len := i1, groups4 := Array.from_slice h.groups4 s1 },
       { run := ?_, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, v6_eq := rfl,
         v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
@@ -648,6 +653,16 @@ theorem host_join_group4_spec
   have hfrom : (Array.from_slice h.groups4 s1).val = s1.val :=
     Array.from_slice_val h.groups4 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
   exact ⟨hd, hne_all, fun x => by rw [hfrom]; exact hall x⟩
+
+/-- What `multicast.join_group6` gives (`joined`), by name. -/
+private structure JoinGroup6Run (joined : Result (Bool × Slice U128 × Usize)) (group : U128)
+    (g6 : List U128) (b : Bool) (s1 : Slice U128) (i1 : Usize) : Prop where
+  run : joined = ok (b, s1, i1)
+  slice_length : s1.length = 8
+  len_le : i1.val ≤ 8
+  joined : (b = true → group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
+        ∀ x, (s1.val.take i1.val).any (fun g => decide (g = x)) =
+          (g6 ++ [group]).any (fun g => decide (g = x)))
 
 /-- What `Host.join_group6` answers: whether `group` was joined (`b`) and the host `h'` after. -/
 structure HostJoinGroup6Post
@@ -721,17 +736,15 @@ theorem host_join_group6_spec
       (by rw [hslice_len]; exact hle) h.groups6_len.val 0#usize false (by simp)
     simpa [Array.to_slice] using hspec
   obtain ⟨bhas, hbhas, hbhas_eq⟩ := ok_of_spec hhas_spec
-  have hmjoin : ∃ b s1 i1, multicast.join_group6 (Array.to_slice h.groups6) h.groups6_len group = ok (b, s1, i1) ∧
-      s1.length = 8 ∧ i1.val ≤ 8 ∧
-      (b = true → group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
-        ∀ x, (s1.val.take i1.val).any (fun g => decide (g = x)) =
-          (g6 ++ [group]).any (fun g => decide (g = x))) := by
+  have hmjoin : ∃ b s1 i1, JoinGroup6Run
+      (multicast.join_group6 (Array.to_slice h.groups6) h.groups6_len group) group g6 b s1 i1 := by
     unfold multicast.join_group6
     rw [hbrep, bind_ok]
     cases brep with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨false, _, _, rfl, hslice_len, hle, fun hc => Bool.noConfusion hc⟩
+      exact ⟨false, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                            joined := fun hc => Bool.noConfusion hc }⟩
     | true =>
       obtain ⟨hff, hsc2, hne_all⟩ := hbrep_iff.mp rfl
       simp only [↓reduceIte]
@@ -739,7 +752,8 @@ theorem host_join_group6_spec
       cases bhas with
       | true =>
         simp only [↓reduceIte]
-        refine ⟨true, _, _, rfl, hslice_len, hle, fun _ => ⟨hff, hsc2, hne_all, fun x => ?_⟩⟩
+        refine ⟨true, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                              joined := fun _ => ⟨hff, hsc2, hne_all, fun x => ?_⟩ }⟩
         simp only [Array.to_slice, Slice.from_val]
         rw [hmem x, List.any_append]
         by_cases hxg : group = x
@@ -751,7 +765,8 @@ theorem host_join_group6_spec
         simp only [Bool.false_eq_true, ↓reduceIte]
         by_cases hge : h.groups6_len >= Slice.len (Array.to_slice h.groups6)
         · simp only [hge, ↓reduceIte]
-          exact ⟨false, _, _, rfl, hslice_len, hle, fun hc => Bool.noConfusion hc⟩
+          exact ⟨false, _, _, { run := rfl, slice_length := hslice_len, len_le := hle,
+                                joined := fun hc => Bool.noConfusion hc }⟩
         · have hlt : h.groups6_len.val < (Array.to_slice h.groups6).length := by scalar_tac
           obtain ⟨s1, hupd, hs1_eq⟩ := ok_of_spec (Slice.update_spec (Array.to_slice h.groups6) h.groups6_len group hlt)
           have hlen1 : s1.length = (Array.to_slice h.groups6).length := by rw [hs1_eq]; simp [Slice.set, Slice.length]
@@ -762,8 +777,8 @@ theorem host_join_group6_spec
           obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_s
           simp only [hge, ↓reduceIte]
           rw [hupd, bind_ok, hi1, bind_ok]
-          refine ⟨true, s1, i1, rfl, by omega, by rw [hslice_len] at hlt; omega,
-            fun _ => ⟨hff, hsc2, hne_all, fun x => ?_⟩⟩
+          refine ⟨true, s1, i1, { run := rfl, slice_length := by omega,
+                                  len_le := by rw [hslice_len] at hlt; omega, joined := fun _ => ⟨hff, hsc2, hne_all, fun x => ?_⟩ }⟩
           rw [hi1v, hval1]
           have h8 : h.groups6.val.length = 8 := by simp
           have htake : (h.groups6.val.set h.groups6_len.val group).take (h.groups6_len.val + 1) =
@@ -783,7 +798,9 @@ theorem host_join_group6_spec
                 simp only [hne, ↓reduceIte]
                 rw [List.getElem_append_left (by simp [h8]; omega), List.getElem_take]
           rw [htake, List.any_append, List.any_append, hmem x]
-  obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
+  obtain ⟨b, s1, i1, hjoin⟩ := hmjoin
+  have hmjoin_eq := hjoin.run; have hsl1 := hjoin.slice_length; have hi1_le := hjoin.len_le
+  have hm_post := hjoin.joined
   refine ⟨b, { h with groups6_len := i1, groups6 := Array.from_slice h.groups6 s1 },
       { run := ?_, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, v6_eq := rfl,
         v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,

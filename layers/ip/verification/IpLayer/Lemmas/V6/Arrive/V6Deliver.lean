@@ -31,10 +31,9 @@ structure V6GatherPost
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
-  arrival : ∃ s1 q0 pre, ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre ∧
-        IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧ q0.sent4 = q.sent4 ∧
-        FragBody6 mem c e4 e6 g4 g6 t (if now > s.host.now then now else s.host.now) cast p at_f h.field.val
-          s1 q0 a s'
+  arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
+        (V6ZeroOk (hostOf c e4 e6 g4 g6)) (ReasmV6Inv (hostOf c e4 e6 g4 g6))
+        (fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) s1 q0 pre
 
 theorem v6_gather_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -55,17 +54,20 @@ theorem v6_gather_spec
   obtain ⟨a, s', hg⟩ :=
     v6_gather_carried_spec mem c e4 e6 g4 g6 s q hinv True
       ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf now t ht ht_lt cast p h at_f hdec htail h40 hv6 haddr hsrc hdst
-  obtain ⟨s1, q0, pre, before, inv1, carried, sent4, body⟩ := hg.arrival
-  have live0 := carried.2 True.intro
+  obtain ⟨s1, q0, pre, harr⟩ := hg.arrival
+  have before := harr.pre_ok
+  have live0 := harr.table.2 True.intro
   have beforeLive : ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
       s s1 q q0 pre := by
-    rcases before with empty | ⟨ev, single, step, below, above, up, down, time, inv0, _, now0, sent0, core⟩
+    rcases before with empty | ⟨ev, expired⟩
     · exact Or.inl empty
-    · exact Or.inr ⟨ev, single, step, below, above, up, down, time, inv0, live0, now0, sent0, core⟩
+    · exact Or.inr ⟨ev, { expired with entries := live0 }⟩
   exact ⟨a, s',
     { gather_ok := hg.gather_ok
-      arrival := ⟨s1, q0, pre, beforeLive, inv1, live0, sent4,
-        body.map (fun _ table => table.2 True.intro) (fun _ _ held => v6HeldCarried_live True.intro held)⟩ }⟩
+      arrival := ⟨s1, q0, pre,
+        { pre_ok := beforeLive, inv := harr.inv, table := live0, sent4_eq := harr.sent4_eq,
+          body := harr.body.map (fun _ table => table.2 True.intro)
+            (fun _ _ held => v6HeldCarried_live True.intro held) }⟩ }⟩
 
 /-! ## `v6.deliver` -/
 
@@ -304,7 +306,7 @@ theorem v6_deliver_spec
           have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
           by_cases hfull1 : settled.ring.len >= settled.ring.count
           · -- Nothing was dropped: the queue is still full, and its head fits.
-            have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.2.2.1
+            have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.len_le
             have hds : settled.drops = [] := by
               have h1 := hft.len
               have h2 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
@@ -319,11 +321,11 @@ theorem v6_deliver_spec
                 not_held := trivial
                 outcome := Or.inl ⟨rfl, rfl, ?_, at_.val, hacc⟩ }⟩
             rw [← hft.rest]; intro hnil
-            have h1 := hinv0.owed.2.2.2.2.2.1
+            have h1 := hinv0.owed.frames_len
             rw [hnil, hi'] at h1
             have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
             simp only [List.length_nil] at h1
-            have := hinv.owed.1
+            have := hinv.owed.count_pos
             omega
           · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
               have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
@@ -379,7 +381,9 @@ theorem v6_deliver_spec
             outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
               rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
               ⟨.upward (.transport pr.val rec6), rfl, hru6, fun pr' d heq => by
-                obtain ⟨_, _, h40d, hv6d, haccd, hlimd⟩ := htr_info pr' d heq
+                have hdl := htr_info pr' d heq
+                have h40d := hdl.len_ge_40; have hv6d := hdl.version_6; have haccd := hdl.accepted
+                have hlimd := hdl.limit_le
                 exact ⟨h40d, hv6d, ⟨at_.val, haccd⟩, hlimd⟩⟩, hinv, rfl, rfl, rfl⟩ }⟩
 
 /-! ## `v6.arrive` -/

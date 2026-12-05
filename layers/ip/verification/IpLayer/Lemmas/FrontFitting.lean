@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.SpecFields.StepSend
 
 /-! # Settling the owed ICMP messages against their paths (`Host.settle_owed`)
 
@@ -63,7 +64,7 @@ theorem ipInv_with_now
     (hlt : now'.val < U64.max) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+    pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
     groups4 := hinv.groups4, groups6 := hinv.groups6,
     last4 := hinv.last4, last4Redir := hinv.last4Redir,
     last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
@@ -226,7 +227,7 @@ theorem front_fitting_loop_spec
   | nil =>
     intro s q hq hinv
     have hlen0 : s.host.icmp.len.val = 0 := by
-      have := hinv.owed.2.2.2.2.2.1; rw [hq] at this; simpa using this.symm
+      have := hinv.owed.frames_len; rw [hq] at this; simpa using this.symm
     have hng : ¬ (s.host.icmp.len > 0#usize) := by scalar_tac
     obtain ⟨_, _, hfit⟩ := fitted_front mem c e4 e6 g4 g6 s q t hinv (fun f rest h => by rw [hq] at h; cases h)
     exact ⟨{
@@ -237,7 +238,7 @@ theorem front_fitting_loop_spec
     intro s q hq hinv
     have howes : Owes mem s.host.icmp (f :: rest) := hq ▸ hinv.owed
     have hpos : s.host.icmp.len > 0#usize := by
-      have := howes.2.2.2.2.2.1; simp only [List.length_cons] at this
+      have := howes.frames_len; simp only [List.length_cons] at this
       show 0 < s.host.icmp.len.val; omega
     have hfmem : f ∈ q.owed := by rw [hq]; exact List.mem_cons_self
     have hflen : f.bytes.length ≤ c.mtu.val := (hinv.owedOk f hfmem).1
@@ -319,10 +320,11 @@ theorem front_fitting_loop_spec
         let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
         let q1 : Whole.State := { q with owed := rest }
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
-          ⟨rest, hq, his6, hgt, rfl⟩
+          StepOutTooBigFacts.step (rest := rest)
+            { owed_head := hq, is_ipv6 := his6, too_big := hgt, state_eq := rfl }
         have hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1 :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+            pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
             groups4 := hinv.groups4, groups6 := hinv.groups6,
             last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
             reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -341,8 +343,8 @@ theorem front_fitting_loop_spec
           drops := f :: hloopPost.drops, run := ?_, fitted := ?_ }⟩
         · rw [hbody]; simp only [hfit, ↓reduceIte, hpop, bind_ok]; exact hloop
         · have hlen1 : q_icmp.len.val + 1 = s.host.icmp.len.val := by
-            have h1 := howes'.2.2.2.2.2.1
-            have h2 := howes.2.2.2.2.2.1
+            have h1 := howes'.frames_len
+            have h2 := howes.frames_len
             simp only [List.length_cons] at h2; omega
           exact
             { owedEq := by rw [hq, List.cons_append, ← hft.owedEq]

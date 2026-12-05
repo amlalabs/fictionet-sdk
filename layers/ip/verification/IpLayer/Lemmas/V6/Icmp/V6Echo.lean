@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V6.Icmp.V6BuildEchoReplyWitness
 import IpLayer.Lemmas.V6.Send.V6SendSpec3
+import IpLayer.Lemmas.SpecFields.ProtoReply
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -19,6 +20,19 @@ open scoped Classical
 
 /-! ## `v6.echo` and `v6.echo_whole` (100% unconditional) -/
 
+/-- The answer `act` to an Echo Request and the frames `owe` it leaves owed, with the state it
+leaves, by name. -/
+structure V6EchoAnswered
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
+    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (act : Icmp6Action)
+    (owe : List StackBoundary.Frame) : Prop where
+  answer : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag
+  owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+
 /-- What `v6.echo` gives for an Echo Request: the host `h'`, and either the
 reply owed with the state it leaves, or nothing sent because the queue is full. -/
 structure V6EchoPost
@@ -30,11 +44,7 @@ structure V6EchoPost
   echo_ok : v6.echo mem s.host h at_ req p = ok h'
   core : HostSameCore s.host h'
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe,
-          Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag ∧
-          ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes) ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) ∨
+  outcome : ((∃ act owe, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe) ∨
        (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
 
 theorem v6_echo_spec
@@ -67,7 +77,7 @@ theorem v6_echo_spec
     rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, multicast6_natBytes _ (u128_lt _)]; rfl
   have hdst_nm : v6IsMulticast dst6.toNat = false := by rw [← hdst_mc_iff]; exact hmd_f
   have hown_dst : (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast h.destination.bv := by
-    have hd := haddr.2.1
+    have hd := haddr.fields.dst_ours
     rw [destination6_eq (wire p.val) (by simpa [wire_length] using h40), ← hdst, hmd_f] at hd
     simp only [Bool.false_and, Bool.or_false] at hd
     show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 h.destination.bv.toNat) = true
@@ -120,7 +130,7 @@ theorem v6_echo_spec
       { echo_ok := by unfold v6.echo; rw [v6_if_t hs01]
         core := hostSameCore_refl s.host
         limit := rfl
-        outcome := Or.inl ⟨.discard, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv⟩ }⟩
+        outcome := Or.inl ⟨.discard, [], { answer := hans, owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv }⟩ }⟩
   · have hs01_f : ((h.source = 0#u128) || (h.source = 1#u128)) = false := Bool.eq_false_iff.mpr hs01
     have hsrc_nz : h.source ≠ 0#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
     have hsrc_nl : h.source ≠ 1#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
@@ -181,10 +191,10 @@ theorem v6_echo_spec
       have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
       have hb := fitsCurrentLink6 (q := q) (k := ⟨true, natBytes 16 h.destination.val,
         natBytes 16 h.source.val, 0⟩) rfl hinv.paths (n := 576) (by omega)
-        hinv.pmax.2.2.2.1 hinv.pmax.2.2.2.2
+        hinv.pmax.mtu6_floor hinv.pmax.mtu6_le
       omega
     have hroom_le : room.val + 48 ≤ c.mtu.val := by
-      have cap := hinv.pmax.2.2.2.2
+      have cap := hinv.pmax.mtu6_le
       omega
     obtain ⟨h', owe, hsend⟩ :=
       v6_send_spec_3 mem c e4 e6 g4 g6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk he6_ne
@@ -215,11 +225,11 @@ theorem v6_echo_spec
         unfold Whole.key6; rw [source6_eq out h40o, destination6_eq out h40o, hso, hdo, htco]
       rw [hkey, hr6v]
       apply (Nat.min_eq_right ?_).symm
-      have cap := hinv.pmax.2.2.2.2
+      have cap := hinv.pmax.mtu6_le
       have ceiling := (hostOf_mtu4_ge_576 hinv.cfgOk).2
       omega
     have hsrc_nm : v6IsMulticast src6.toNat = false := by
-      have hns := haddr.2.2.1
+      have hns := haddr.fields.src_not_multicast
       rw [source6_eq (wire p.val) (by simpa [wire_length] using h40), ← hsrc,
         multicast6_natBytes _ (u128_lt _)] at hns
       rw [← hsrc_bv]; exact hns
@@ -245,20 +255,28 @@ theorem v6_echo_spec
           (by intro e; exact hsrc_nz (UScalar.eq_of_val_eq e)),
           (by rintro ⟨hm, _⟩; rw [hsrc_bv] at hm; rw [hsrc_nm] at hm; cases hm),
           fun _ => ⟨hdst_nl, fun e => hsrc_nl (UScalar.eq_of_val_eq e)⟩⟩
-      refine ⟨by rw [← hsrc_bv]; exact fun e => hsrc_nz (UScalar.eq_of_val_eq e),
-        hsrc_nm, fun _ => by rw [← hsrc_bv]; exact fun e => hsrc_nl (UScalar.eq_of_val_eq e),
-        0, req.identifier.bv, req.sequence.bv, m.drop 8,
-        by simpa [hbv16] using hmean, ?_, ?_, ?_, ?_⟩
-      · refine ⟨pk, off, henc, hmay, hpt, ?_⟩
+      refine Icmp6EchoReplyForFields.spec (c := 0) (id := req.identifier.bv) (sq := req.sequence.bv)
+        (data := m.drop 8)
+        { src_specified := by rw [← hsrc_bv]; exact fun e => hsrc_nz (UScalar.eq_of_val_eq e),
+          src_not_multicast := hsrc_nm,
+          src_not_loopback := fun _ => by rw [← hsrc_bv]; exact fun e => hsrc_nl (UScalar.eq_of_val_eq e),
+          request := by simpa [hbv16] using hmean, reply_encodes := ?reply, dst_eq := ?dst,
+          src_for_group := ?group, src_for_unicast := ?unicast }
+      case reply =>
+        refine ⟨pk, off, henc, hmay, hpt, ?_⟩
         have hs_eq : BitVec.ofNat 128 (v6Src out_b) = h.destination.bv :=
           BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, hfs, Nat.mod_eq_of_lt (u128_lt _)]; rfl)
         rw [hs_eq, ← hsrc_bv, ← hdata_w]; exact hbi
-      · apply BitVec.eq_of_toNat_eq
+      case dst =>
+        apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfd, ← hsrc_bv, show h.source.bv.toNat = h.source.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
-      · rintro (hmc | hany)
+      case group =>
+        intro _
+        rintro (hmc | hany)
         · rw [hdst_nm] at hmc; cases hmc
         · simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf] at hany
-      · intro _
+      case unicast =>
+        intro _ _
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
@@ -266,7 +284,7 @@ theorem v6_echo_spec
     cases owe with
     | none =>
       have hemp_l : emp.length = 0 := rfl
-      rw [hemp_l, Nat.add_zero, Nat.add_zero] at hpost
+      simp only [hemp_l, Nat.add_zero] at hpost
       have hpay_u : 8 + data.length ≤ Usize.max := Nat.le_trans (by omega) (usize_le_max h.end)
       have hpay_32 : 16 + data.length < 2 ^ 32 := by
         have h32 : U32.max < 2 ^ 32 := by simp [U32.max, U32.numBits]
@@ -301,7 +319,7 @@ theorem v6_echo_spec
           { echo_ok := hecho_ok
             core := hcore'
             limit := hlim_eq
-            outcome := Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩ }⟩
+            outcome := Or.inl ⟨.reply out_w, [], { answer := hans, owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv' }⟩ }⟩
       · -- `hop6Of = none`: build pure witness `out_w` and show `¬ ∃ hop, FirstHop ... (key6 out_w) hop`!
         obtain ⟨out_w, pk_w, off_w, hbuilt⟩ :=
           v6_build_echo_reply_witness c.hop_limit h.source h.destination req data hpay_u hpay_32
@@ -336,7 +354,7 @@ theorem v6_echo_spec
           { echo_ok := hecho_ok
             core := hcore'
             limit := hlim_eq
-            outcome := Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩ }⟩
+            outcome := Or.inl ⟨.reply out_w, [], { answer := hans, owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv' }⟩ }⟩
       · -- `s.host.icmp` full: `IpInv` is preserved with unchanged `q`!
         have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
@@ -346,8 +364,13 @@ theorem v6_echo_spec
             limit := hlim_eq
             outcome := Or.inr ⟨hinv', hfull⟩ }⟩
     | some f =>
-      obtain ⟨hflen48, hflen1280, hftos, hfsrc_f, hfdst_f, hftc_f, howed_f,
-        pk, henc_all, _, _, _, hpsrc, hpdst, _, hptail, hi_enc⟩ := hpost
+      have hsent := hpost
+      have hflen48 := hsent.length_eq; have hflen1280 := hsent.length_le; have hftos := hsent.tos_eq
+      have hfsrc_f := hsent.src_eq; have hfdst_f := hsent.dst_eq; have hftc_f := hsent.traffic_class_eq
+      have howed_f := hsent.owed_ok
+      obtain ⟨pk, hsentp⟩ := hsent.packet
+      have henc_all := hsentp.encodes; have hpsrc := hsentp.src_eq; have hpdst := hsentp.dst_eq
+      have hptail := hsentp.tail_eq; have hi_enc := hsentp.body_encodes
       have hrf := hmk_reply_for f.bytes pk 40 hfsrc_f hfdst_f (henc_all _) hpsrc hpdst hptail hi_enc
       have hcar : Carries6Reply (hostOf c e4 e6 g4 g6)
           (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))
@@ -376,7 +399,7 @@ theorem v6_echo_spec
         { echo_ok := hecho_ok
           core := hcore'
           limit := hlim_eq
-          outcome := Or.inl ⟨.reply f.bytes, [f], hans, Or.inr ⟨f, rfl, rfl⟩, hinv'⟩ }⟩
+          outcome := Or.inl ⟨.reply f.bytes, [f], { answer := hans, owe_shape := Or.inr ⟨f, rfl, rfl⟩, inv := hinv' }⟩ }⟩
 
 /-! ## `v6.echo_whole` (used by `v6.reassembled` on completed ICMPv6 datagrams) -/
 

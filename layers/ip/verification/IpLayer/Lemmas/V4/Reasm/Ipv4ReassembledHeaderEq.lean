@@ -1,4 +1,6 @@
 import IpLayer.Lemmas.V4.Reasm.Ipv4RejoinEqReassembledEcn4
+import IpLayer.Lemmas.SpecFields.Storage
+import IpLayer.Lemmas.WireMut
 
 /-! # IP layer proofs: V4 Reasm
 
@@ -56,7 +58,8 @@ theorem reasm_hold_unit
     ∃ r' ss', ∃ (hvl' : idx.val < ss'.val.length), HoldUnitPost mem r idx unit ss hvl r' ss' hvl' := by
   have hnotlt : ¬ (r.holding < r.count) := by
     rw [hhold]; intro h; have : r.count.val < r.count.val := h; omega
-  obtain ⟨sm, backS, hrefS, hmutS, hbackS⟩ := hSl r.slots
+  obtain ⟨sm, backS, hlawS⟩ := hSl.fields_at r.slots
+  have hrefS := hlawS.ref_eq; have hmutS := hlawS.mut_eq; have hbackS := hlawS.back_ref
   rw [hss, Result.ok.injEq] at hrefS; subst hrefS
   obtain ⟨⟨sl0, backI⟩, himut, hsl0, hbackI⟩ :=
     ok_of_spec (Slice.index_mut_usize_spec ss idx (by simpa [Slice.length] using hvl))
@@ -100,6 +103,36 @@ theorem reasm_hold_unit
   · rw [hss'_at, hsl0]
   · rw [hss'_at, hsl0]
 
+/-- What a write-back `r'` of slot `idx`'s unit `u'` keeps: the slots, count, size and held
+slot, and `unit` then reads `u'`. -/
+structure UnitWriteBack
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (u' : Slice U8) : Prop where
+  slots_eq : r'.slots = r.slots
+  count_eq : r'.count = r.count
+  data_max_eq : r'.data_max = r.data_max
+  holding_eq : r'.holding = r.holding
+  unit_eq : reasm.Reassembly.unit mem r' idx = ok u'
+
+/-- What `reasm_unit_mut_local` gives for slot `idx`: the slot, the unit `u` and its
+write-back `back`, by name. -/
+structure UnitMutLocalPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (ss : Slice reasm.Slot) (bs : Slice U8) (hvl : idx.val < ss.val.length)
+    (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  slot : let sl := ss.val[idx.val]'hvl
+         reasm.Reassembly.slot mem r idx = ok sl
+  unit_mut : reasm.Reassembly.unit_mut mem r idx = ok (u, back)
+  unit_val : let sl := ss.val[idx.val]'hvl
+             u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val sl.total.val
+  unit_length : let sl := ss.val[idx.val]'hvl
+                u.length = sl.head.val + sl.total.val
+  write_back : ∀ (u' : Slice U8), u'.length = u.length →
+                 let r' := back u'
+                 UnitWriteBack mem r idx r' u'
+
 /-- Local `slot` / `unit_mut` / write-back `unit` spec for a single slot `idx` with known `total`,
 requiring only `SliceLawful` on `memory` and local arena bounds (no full `ReasmWf`). -/
 theorem reasm_unit_mut_local
@@ -120,16 +153,7 @@ theorem reasm_unit_mut_local
     (htot_ne : (ss.val[idx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[idx.val]'hvl).total.val ≤ r.data_max.val) :
     ∃ (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-      let sl := ss.val[idx.val]'hvl
-      reasm.Reassembly.slot mem r idx = ok sl ∧
-      reasm.Reassembly.unit_mut mem r idx = ok (u, back) ∧
-      u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val sl.total.val ∧
-      u.length = sl.head.val + sl.total.val ∧
-      ∀ (u' : Slice U8), u'.length = u.length →
-        let r' := back u'
-        r'.slots = r.slots ∧ r'.count = r.count ∧ r'.data_max = r.data_max ∧
-        r'.holding = r.holding ∧
-        reasm.Reassembly.unit mem r' idx = ok u' := by
+      UnitMutLocalPost mem r idx ss bs hvl u back := by
   let sl := ss.val[idx.val]'hvl
   have hhd_sl : sl.head.val ≤ 128 := hhd_le
   have htot_sl : sl.total ≠ reasm.UNKNOWN := htot_ne
@@ -150,7 +174,8 @@ theorem reasm_unit_mut_local
       slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
     unfold slotBase; rw [Nat.add_mul, Nat.one_mul, hsb_eq]; omega
   obtain ⟨bi, hbi, hbiv⟩ := base_spec mem r idx hdm_le (by unfold slotBase at hmul_eq; omega)
-  obtain ⟨bm0, backB, hbm0, hmutB, hrefB⟩ := hRe r.memory
+  obtain ⟨bm0, backB, hlawB⟩ := hRe.fields_at r.memory
+  have hbm0 := hlawB.ref_eq; have hmutB := hlawB.mut_eq; have hrefB := hlawB.back_ref
   rw [hbs, Result.ok.injEq] at hbm0; subst hbm0
   have head_v : reasm.HEAD.val = 128 := by simp [reasm.HEAD]
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := bi) (y := reasm.HEAD) (by rw [hbiv, head_v]; omega))
@@ -158,12 +183,9 @@ theorem reasm_unit_mut_local
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := sl.total) (by rw [hiv, hbiv, head_v]; omega))
   have hlenU_ok : (if sl.total = reasm.UNKNOWN then ok sl.reach else ok sl.total) = ok sl.total := by
     simp only [htot_sl, ↓reduceIte]
-  obtain ⟨⟨u, idxBackB⟩, hidxB0, huv, hul, hidxBackB⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
-      { start := i1, «end» := i2 } bs (by scalar_tac) (by rw [hi2v, hiv, hbiv, head_v]; omega))
-  have hidxB : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
-      bs { start := i1, «end» := i2 } = ok (u, idxBackB) := by
-    rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst]; exact hidxB0
+  obtain ⟨u, idxBackB, hidxB, hwinB⟩ := slice_range_mut_ok bs { start := i1, «end» := i2 }
+    (by show i1.val ≤ i2.val; scalar_tac) (by show i2.val ≤ bs.length; rw [hi2v, hiv, hbiv, head_v]; omega)
+  have huv := hwinB.val_eq; have hul := hwinB.length_eq; have hidxBackB := hwinB.back_eq
   have hi1v' : i1.val = slotBase r.data_max.val idx.val + 128 - sl.head.val := by
     rw [hi1v, hiv, hbiv, head_v]
   have hi2v' : i2.val = slotBase r.data_max.val idx.val + 128 + sl.total.val := by
@@ -171,7 +193,12 @@ theorem reasm_unit_mut_local
   have hul' : u.length = sl.head.val + sl.total.val := by rw [hul, hi2v', hi1v']; omega
   let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
     fun s3 => { r with memory := backB (idxBackB s3) }
-  refine ⟨u, back, hslot_ok, ?_, ?_, hul', ?_⟩
+  refine ⟨u, back, {
+    slot := hslot_ok
+    unit_mut := ?_
+    unit_val := ?_
+    unit_length := hul'
+    write_back := ?_ }⟩
   · unfold reasm.Reassembly.unit_mut
     rw [hss, bind_ok, hsl, bind_ok, hbi, bind_ok, hlenU_ok, bind_ok, hmutB, bind_ok]
     show (Std.bind (bi + reasm.HEAD) _) = _
@@ -180,9 +207,9 @@ theorem reasm_unit_mut_local
   · unfold slotUnitBytes; rw [huv, hi1v', hi2v']
   · intro u' hu'len
     let bs' := idxBackB u'
-    have hbs'_eq : bs' = bs.setSlice! i1.val u'.val := hidxBackB u'
+    have hbs'_eq : bs'.val = bs.val.setSlice! i1.val u'.val := hidxBackB u'
     have hbs'_len : bs'.length = bs.length := by
-      simp only [Slice.length, hbs'_eq, Slice.setSlice!_val, List.length_setSlice!]
+      simp only [Slice.length, hbs'_eq, List.length_setSlice!]
     have hbs'_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref (backB bs') = ok bs' :=
       hrefB bs' hbs'_len
     obtain ⟨uRes, hidxR0, huRes_val, _⟩ := ok_of_spec
@@ -213,16 +240,21 @@ theorem reasm_unit_mut_local
           have : k < u'.length := hk2
           rw [hu'len, hul'] at this; rw [hi2v', hi1v']; omega
         have hget := List.getElem?_slice i1.val i2.val k bs'.val ⟨h1_le, hk_len⟩
-        rw [hbs'_eq, Slice.setSlice!_val] at hget
+        rw [hbs'_eq] at hget
         have hmid : i1.val ≤ i1.val + k ∧ i1.val + k - i1.val < u'.val.length ∧ i1.val + k < bs.val.length := by
           show i1.val ≤ i1.val + k ∧ i1.val + k - i1.val < u'.length ∧ i1.val + k < bs.length
           rw [hi1v', hu'len, hul'] at *; omega
         rw [List.setSlice!_getElem?_middle bs.val u'.val i1.val _ hmid,
             Nat.add_sub_cancel_left, List.getElem?_eq_getElem hk2] at hget
-        rw [← Slice.setSlice!_val, ← hbs'_eq] at hget
+        rw [← hbs'_eq] at hget
         rw [List.getElem?_eq_getElem hk1] at hget
         exact Option.some.inj hget
-    exact ⟨rfl, rfl, rfl, rfl, hunit_eq⟩
+    exact {
+      slots_eq := rfl
+      count_eq := rfl
+      data_max_eq := rfl
+      holding_eq := rfl
+      unit_eq := hunit_eq }
 
 theorem ipv4_reassembled_header_eq (hdr body : Bytes) (code : Nat)
     (first d : Ipv4Datagram)

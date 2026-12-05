@@ -173,7 +173,7 @@ theorem v4_arrive_spec
         have harr_op : v4.arrive mem s now link p = ok (a, s') := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag, hfr_op]
-        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, hst1, hrest⟩ | ⟨rfl, hnow', q1, hst1, hhd_d, hs4', he6'⟩
+        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, htaken⟩ | ⟨rfl, hnow', q1, hheld⟩
         · subst hs_eq
           exact ⟨.Done, s', {
             run := harr_op,
@@ -195,11 +195,12 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               errors6 := he6x,
-              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1,
+              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, htaken.step,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩ }⟩ }⟩
-          rcases hrest with ⟨hi, a1, b1⟩ | ⟨ev2, q2, hst2, b1, b2, b3, b4, b5, hi2, a2, b2'⟩
+          rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨ev2, q2, hq⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1.trans he6x⟩
-          · exact Or.inr ⟨ev2, q2, hnow', hst2, b1, b2, b3, b4, b5, hi2, a2.trans hs4x, b2'.trans he6x⟩
+          · exact Or.inr ⟨ev2, q2, hnow', hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
+              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq.trans he6x⟩
         · exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,
@@ -209,17 +210,15 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               errors6 := he6x,
-              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1,
+              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hheld.step,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-                Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x, he6'.trans he6x⟩)⟩ }⟩ }⟩
+                Or.inr (Or.inr ⟨rfl, hnow', rfl, hheld.data, hheld.sent4_eq.trans hs4x,
+                  hheld.errors6_eq.trans he6x⟩)⟩ }⟩ }⟩
       · have hfrag_f : (h.more_fragments || (h.fragment_offset != 0#u16)) = false := Bool.eq_false_iff.mpr hfrag
         have hwh : Whole4 (wire p.val) := by
           simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f
           exact ⟨by rw [← hmf, hfrag_f.1], by rw [← hfo, hfrag_f.2]; rfl⟩
-        have hmc' : ac = .Multicast ↔
-            Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧
-              h.destination.val / 2 ^ 28 = 14 ∧ IsGroup4 g4 h.destination ∧
-              ¬ IsLocal4 e4 h.destination ∧ ¬ IsBcast4 e4 h.destination := by
+        have hmc' : ac = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h := by
           refine ⟨fun h1 => ?_, fun ⟨h1, _, h2, h3, h4⟩ => hmc.mpr ⟨h1, h2, h3, h4⟩⟩
           obtain ⟨h1, h2, h3, h4⟩ := hmc.mp h1
           have hclsD : h.destination.val / 2 ^ 28 = 14 := by

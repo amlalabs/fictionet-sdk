@@ -55,7 +55,7 @@ theorem heldThen_v4
   let q_filt := hd.releasedState
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax.frame rfl rfl rfl, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
@@ -300,7 +300,7 @@ theorem held_v4_onTime
   let q_filt := hd.releasedState
   let observed := { s with host.pmtu4 := slots }
   have observedInv : IpInv0 mem c e4 e6 g4 g6 observed q_filt :=
-    { hd.hostInv with pmtu4 := ⟨cacheRead.symm, floor⟩ }
+    { hd.hostInv with pmax := hd.hostInv.pmax.frame rfl rfl rfl, pmtu4 := ⟨cacheRead.symm, floor⟩ }
   obtain ⟨ev_comp, _, hcomp⟩ := hd.completed_step t
   have hstep_comp := hcomp.step
   have below := hcomp.below
@@ -310,9 +310,9 @@ theorem held_v4_onTime
   have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
-  obtain ⟨ext, hown, hfrom, hfin, hlogf⟩ :=
+  obtain ⟨ext, hown, hfrom, hfin⟩ :=
     recoverable_of_not_overdue mem c e4 e6 g4 g6 observed _ q_filt hrun_comp observedInv hlog2 t hno2
-  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin, by simpa [List.append_assoc] using hlogf⟩
+  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2
     · exact hown_c
@@ -387,7 +387,7 @@ theorem heldThen_v6_entries
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax.frame rfl rfl rfl, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
@@ -790,9 +790,9 @@ theorem held_v6_onTime
   have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
-  obtain ⟨ext, hown, hfrom, hfin, hlogf⟩ :=
+  obtain ⟨ext, hown, hfrom, hfin⟩ :=
     recoverable_of_not_overdue mem c e4 e6 g4 g6 sN _ qN hrun_comp hinvN hlog2 t hno2
-  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin, by simpa [List.append_assoc] using hlogf⟩
+  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2
     · exact hown_c

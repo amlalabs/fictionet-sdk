@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Lemmas.Redirect
+import IpLayer.Lemmas.SpecFields.HostState
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
@@ -31,7 +32,10 @@ def initialWholeState (slots ring : Nat) : Whole.State where
 
 theorem initialWholeState_initial {slots ring : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
     (initialWholeState slots ring).Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hs, hr, rfl, rfl, rfl⟩
+  Whole.State.InitialFields.spec
+    { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
+      sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,
+      ring_pos := hr, not_acquiring := rfl, pmtu4_empty := rfl, link_mtu6_none := rfl }
 
 /-! ## Helper lemmas for `Ip.build` -/
 

@@ -25,6 +25,17 @@ structure LimitTakePost (lim : icmp.Limit) (past : List Nat) (now : U64)
         LimitInv lim' past ∧
           ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))
 
+/-- What `icmp.Limit.take` answers `res` for: the tick it records, and the limit state for each
+answer. -/
+private structure TakeKept (past : List Nat) (now : U64) (res : Bool × icmp.Limit) : Prop where
+  last_tick : res.2.last.val / 100 = now.val / 100
+  allowed_true : res.1 = true →
+        LimitInv res.2 (past ++ [now.val]) ∧
+          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))
+  allowed_false : res.1 = false →
+        LimitInv res.2 past ∧
+          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))
+
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
 monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
 * if `allowed = true`: `LimitInv lim' (past ++ [now.val])` and
@@ -98,14 +109,7 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
     have hlt_old : lim.tokens.val < 10 := by omega
     obtain ⟨t0, ht0_le, ht0_eq⟩ := htight hlt_old
     refine ⟨t0, by omega, by omega⟩
-  have htake : icmp.Limit.take lim now ⦃ res =>
-      res.2.last.val / 100 = now.val / 100 ∧
-      (res.1 = true →
-        LimitInv res.2 (past ++ [now.val]) ∧
-          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ∧
-      (res.1 = false →
-        LimitInv res.2 past ∧
-          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ⦄ := by
+  have htake : icmp.Limit.take lim now ⦃ res => TakeKept past now res ⦄ := by
     unfold icmp.Limit.take
     rw [hnt_ok, bind_ok, hlt_ok, bind_ok]
     change (Std.bind (if nt > lt then _ else _) _) ⦃ _ ⦄
@@ -117,9 +121,9 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
     by_cases hz : mid = 0#u64
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]
       have hmid0 : mid.val = 0 := by rw [hz]; rfl
-      refine ⟨hlast', fun h => Bool.noConfusion h, fun _ =>
-        ⟨{ tokens_le := hmid10, past_le_last := hle', rate_limited := hrl, potential := hpot_mid,
-           tight := htight_mid }, ?_⟩⟩
+      refine { last_tick := hlast', allowed_true := fun h => Bool.noConfusion h, allowed_false := fun _ =>
+                 ⟨{ tokens_le := hmid10, past_le_last := hle', rate_limited := hrl, potential := hpot_mid,
+                    tight := htight_mid }, ?_⟩ }
       intro hrl_bad
       obtain ⟨t0, ht0_le, ht0_eq⟩ := htight_mid (by omega)
       have hspec := hrl_bad t0 (now.val / 100 - t0 + 1)
@@ -148,7 +152,7 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
         omega
       step as ⟨rem, hrem⟩
       have hremv : rem.val = mid.val - 1 := by omega
-      refine ⟨hlast', ?_, fun h => Bool.noConfusion h⟩
+      refine { last_tick := hlast', allowed_true := ?_, allowed_false := fun h => Bool.noConfusion h }
       intro _
       have hle_app : ∀ x ∈ past ++ [now.val], x / 100 ≤ last'.val / 100 := by
         intro x hx
@@ -213,9 +217,10 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
           exact hrl t w
       exact ⟨{ tokens_le := by show rem.val ≤ 10; omega, past_le_last := hle_app,
                rate_limited := hrl_app, potential := hpot_app, tight := htight_app }, hrl_app⟩
-  obtain ⟨⟨allowed, lim'⟩, hok, last, whenAllowed, whenRefused⟩ := ok_of_spec htake
+  obtain ⟨⟨allowed, lim'⟩, hok, kept⟩ := ok_of_spec htake
   exact ⟨allowed, lim',
-    { run := hok, last_tick := last, allowed_true := whenAllowed, allowed_false := whenRefused }⟩
+    { run := hok, last_tick := kept.last_tick, allowed_true := kept.allowed_true,
+      allowed_false := kept.allowed_false }⟩
 
 /-- What `icmp.Icmp.new` builds: a ring `q` that owes nothing, with the layout's `count` and
 `size`. -/
@@ -257,8 +262,10 @@ theorem icmp_new_spec
     rw [hmut, bind_ok]
     show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
     rw [hfill, bind_ok]
-  · refine ⟨hcnt_pos, by simpa using hcnt_pos, by scalar_tac, hmul, hsize_u32, rfl,
-      ms1, bs0, href1, hbs0, by rw [hms1_len]; exact hms_fit ms0 hms0, hbs_fit bs0 hbs0,
-      fun i hi => by simp at hi⟩
+  · exact { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
+                            len_le := by scalar_tac, arena_bound := hmul, size_le := hsize_u32, frames_len := rfl,
+                            slices := ⟨ms1, bs0, { queue_ref := href1, bytes_ref := hbs0,
+                                                   message_room := by rw [hms1_len]; exact hms_fit ms0 hms0, byte_room := hbs_fit bs0 hbs0,
+                                                   slots := fun i hi => by simp at hi }⟩ }
 
 end IpLayerQueue

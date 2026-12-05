@@ -569,9 +569,13 @@ theorem pre_of_arrival4
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
   rcases hpre with hpre | hpre
-  · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, rfl, hst, hb, ha, hu, hd, htm, hinv1, hnow1, _, _, _⟩
+  · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, hexp⟩
     · exact ⟨by simpa using hrun, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩⟩
-    · exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
+    · have hpe := hexp.pre_eq; subst hpe
+      have hst := hexp.step; have hb := hexp.below_nil; have ha := hexp.above_nil
+      have hu := hexp.up_nil; have hd := hexp.down_nil; have htm := hexp.time_eq
+      have hnow1 := hexp.now_eq
+      exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
         simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩⟩
   · obtain ⟨h1, h2, h3, _⟩ := pre_of_settle hpre hrun
     exact ⟨h1, h2, h3⟩
@@ -587,11 +591,11 @@ theorem reasmV6Inv_of_pre4
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm) :
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := by
   rcases hpre with hpre | hpre
-  · rcases hpre with ⟨_, _, rfl⟩ | ⟨ev0, _, hst0, hb0, _, _, _, _, _, _, _, _, _⟩
+  · rcases hpre with ⟨_, _, rfl⟩ | ⟨ev0, hexp⟩
     · exact hinv6
     · have hn6 : ∀ t p0 g0 pos0 fld0, ev0 ≠ .frag6 t p0 g0 pos0 fld0 := by
-        intro t p0 g0 pos0 fld0 heq; rw [heq] at hb0; cases hb0
-      exact reasmV6Inv_of_step hst0 hn6 hinv6
+        intro t p0 g0 pos0 fld0 heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
+      exact reasmV6Inv_of_step hexp.step hn6 hinv6
   · obtain ⟨ds, hdrops⟩ := hpre
     have hq0 := hdrops.state_eq
     have : q0.reasm = q.reasm := by rw [hq0]

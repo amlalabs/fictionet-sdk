@@ -1,6 +1,10 @@
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V4.Echo.WriteRoutedEchoHdr
+import IpLayer.Lemmas.SpecFields.Deliver4
+import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Lemmas.SpecFields.ProtoReply
+import IpLayer.Lemmas.SpecFields.MaySend
 
 /-! # IP layer proofs: V4 Echo
 
@@ -35,6 +39,34 @@ structure V4EchoPost
           Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
 
+/-- What a run `r` of the direct Echo reply path gives: the host `h'` after it, as in
+`V4EchoPost`. -/
+private structure EchoDirectPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (w : List UInt8) (link : StackBoundary.LinkCast) (t : Nat)
+    (r : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : r = ok h'
+  limit_last : h'.limit.last = s.host.limit.last
+  now_kept : h'.now = s.host.now
+  outcome : (s.host.icmp.len.val = s.host.icmp.count.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
+       (∃ act owe,
+          Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
+
+/-- A reply `out` to a target that is not forbidden: the host may send it, and its
+destination is none of the forbidden kinds. -/
+private structure ReplyMaySend (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : Prop where
+  may_send : Ipv4HostMaySend cfg false true false out
+  dst_not_directed_broadcast : ¬ cfg.directedBroadcast out.header.dst
+  dst_not_this_network : ¬ v4IsThisNetwork out.header.dst
+  dst_not_loopback : ¬ v4IsLoopback out.header.dst
+  dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast out.header.dst
+  dst_not_multicast : ¬ v4IsMulticast out.header.dst
+  dst_not_class_e : ¬ v4IsClassE out.header.dst
+
 /-- Unconditional IPv4 ICMP Echo Request handler (`v4.echo`), covering both direct
 and source-routed Echo Replies, forbidden reply targets, and no-route cases. -/
 theorem v4_echo_spec
@@ -62,7 +94,7 @@ theorem v4_echo_spec
   have hicmp_sz := hinv.icmpSize
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-    specDest_choice c e4 e6 g4 g6 hinv.cfgOk w hw.1 link haddr d_m hdm
+    specDest_choice c e4 e6 g4 g6 hinv.cfgOk w (hw.fields).len_ge_20 link haddr d_m hdm
   have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) w link :=
     ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => ⟨hcv, h8, Or.inr (Or.inr (Or.inl ht8))⟩⟩
   have hno_err : ∀ e, ¬ Icmp4HasError d_m.payload e := by
@@ -77,7 +109,7 @@ theorem v4_echo_spec
     | undefinedCode => unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes at he; rw [ht8, hc0] at he; simp at he
     | shortQuote => unfold Icmp4HasError icmpType at he; rw [ht8] at he; simp at he
   have hdst_nb : destination4 w = natBytes 4 h.destination.val := by
-    have h4 : (destination4 w).length = 4 := by simp [destination4, slice]; have := hw.1; omega
+    have h4 : (destination4 w).length = 4 := by simp [destination4, slice]; have := (hw.fields).len_ge_20; omega
     rw [← natBytes_addr4 _ h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
     have hbe : beNat (destination4 w) 0 4 = h.destination.val := by
       rw [hdst]; unfold destination4 v4Dst be32
@@ -108,9 +140,18 @@ theorem v4_echo_spec
         IpInv mem c e4 e6 g4 g6 { s with host := s.host } { q with owed := q.owed ++ owe } := by
     intro hwhy
     refine ⟨.discard, [], ⟨fun _ => ⟨d_m, hdm, fun _ =>
-      ⟨.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8), spec_c,
-        by rw [hdm_pay]; exact hmean_echo, hspec_c, false, none, none, 0, 0,
-        ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo, Or.inr ⟨rfl, Or.inr hwhy⟩⟩, rfl, rfl⟩,
+      Answer4ResponseFields.spec (now := t) {
+        x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+        dest_spec := spec_c
+        meaning := by rw [hdm_pay]; exact hmean_echo
+        spec_dest := hspec_c
+        frag_reply := false
+        received_at := none
+        transmitted_at := none
+        received_clock := 0
+        transmitted_clock := 0
+        allowed := ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo, Or.inr ⟨rfl, Or.inr hwhy⟩⟩
+        outcome := ⟨rfl, rfl⟩ },
       fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩,
       by have : { q with owed := q.owed ++ [] } = q := by cases q; simp
          rw [this]; exact hinv⟩
@@ -119,32 +160,51 @@ theorem v4_echo_spec
       ¬ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) tgt.bv →
       out.header.ttl.toNat = c.hop_limit.val →
       out.header.src = h.destination.bv → out.header.dst = tgt.bv →
-      Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out ∧
-      ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast out.header.dst ∧
-      ¬ v4IsThisNetwork out.header.dst ∧ ¬ v4IsLoopback out.header.dst ∧
-      ¬ v4IsLimitedBroadcast out.header.dst ∧ ¬ v4IsMulticast out.header.dst ∧ ¬ v4IsClassE out.header.dst := by
+      ReplyMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) out := by
     intro tgt out hnf httl_o hsrc_o hdst_o
-    unfold v4ReplyTargetForbidden at hnf; push Not at hnf
-    obtain ⟨h0t, h127t, hlimt, hdirt, hmct, hcet⟩ := hnf
-    refine ⟨⟨by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
-      Or.inl ⟨by rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 h.destination.val) = true
-                 rw [local4_hostOf_iff]; exact hloc_d,
-        by unfold v4IsThisNetwork; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 0; omega,
-        by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_d (Or.inl (by simpa using e)),
-        by rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h.destination.val) = true
-           rw [broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1)),
-        by unfold v4IsMulticast; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 28 = 14; omega⟩,
-      by rw [hdst_o]; exact h0t,
-      fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 127; omega,
-        by rw [hdst_o]; exact h127t⟩,
-      fun hc => by cases hc⟩,
-      by rw [hdst_o]; exact hdirt,
-      by rw [hdst_o]; exact h0t, by rw [hdst_o]; exact h127t,
-      by rw [hdst_o]; exact hlimt, by rw [hdst_o]; exact hmct, by rw [hdst_o]; exact hcet⟩
+    unfold v4ReplyTargetForbidden at hnf
+    have h0t : ¬ v4IsThisNetwork tgt.bv := fun e => hnf (Or.inl e)
+    have h127t : ¬ v4IsLoopback tgt.bv := fun e => hnf (Or.inr (Or.inl e))
+    have hlimt : ¬ v4IsLimitedBroadcast tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inl e)))
+    have hdirt : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast tgt.bv :=
+      fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inl e))))
+    have hmct : ¬ v4IsMulticast tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e)))))
+    have hcet : ¬ v4IsClassE tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e)))))
+    have hown_src : MaySendOwnSourceFields (hostAddresses (hostOf c e4 e6 g4 g6)) out.header.src := {
+      own := by
+        rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 h.destination.val) = true
+        rw [local4_hostOf_iff]; exact hloc_d
+      not_this_network := by
+        unfold v4IsThisNetwork; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 0; omega
+      not_limited_broadcast := by
+        unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_d (Or.inl (by simpa using e))
+      not_directed_broadcast := by
+        rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h.destination.val) = true
+        rw [broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1))
+      not_multicast := by
+        unfold v4IsMulticast; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 28 = 14; omega }
+    exact {
+      may_send := Ipv4HostMaySendFields.spec {
+        ttl_ne := by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega
+        source_ok := Or.inl hown_src.spec
+        dest_not_this_network := by rw [hdst_o]; exact h0t
+        loopback_off_network := fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 127; omega,
+          by rw [hdst_o]; exact h127t⟩
+        link_broadcast_ok := fun hc => by cases hc }
+      dst_not_directed_broadcast := by rw [hdst_o]; exact hdirt
+      dst_not_this_network := by rw [hdst_o]; exact h0t
+      dst_not_loopback := by rw [hdst_o]; exact h127t
+      dst_not_limited_broadcast := by rw [hdst_o]; exact hlimt
+      dst_not_multicast := by rw [hdst_o]; exact hmct
+      dst_not_class_e := by rw [hdst_o]; exact hcet }
   obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ r => r.val = h.source.val / 2 ^ 24 ⦄ by
     step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
   by_cases hs0 : s24 = 0#u32
-  · refine ⟨s.host, by unfold v4.echo; simp [hs24, hs0], rfl, rfl, Or.inr ?_⟩
+  · refine ⟨s.host, {
+      run := by unfold v4.echo; simp [hs24, hs0]
+      limit_last := rfl
+      now_kept := rfl
+      outcome := Or.inr ?_ }⟩
     apply hdisc_ans; left
     unfold v4IsThisNetwork; rw [hsrc_dm]
     have : h.source.val / 2 ^ 24 = 0 := by rw [← hs24v, hs0]; rfl
@@ -153,8 +213,8 @@ theorem v4_echo_spec
   have hnsrc0 : ¬ v4IsThisNetwork d_m.header.src := by
     unfold v4IsThisNetwork; rw [hsrc_dm]; exact hsnz
   -- Slice `data = p[h.header_len + 8 .. h.total_len]`:
-  have hhl_tl := hw.2.2.2.1
-  have htl_le := hw.2.2.2.2.1
+  have hhl_tl := (hw.fields).header_le_total
+  have htl_le := (hw.fields).total_le_len
   have hhl60 : h.header_len.val ≤ 60 := by
     rw [hhl]; unfold v4HeaderLen; have : v4Ihl w < 16 := by unfold v4Ihl; omega
     omega
@@ -180,7 +240,7 @@ theorem v4_echo_spec
   have hdirect_path :
       v4ReplyTarget d_m = h.source.bv →
       (∀ out : Ipv4Datagram, out.header.dst = h.source.bv → ReturnRouteRule d_m out) →
-      ∃ h', (do
+      ∃ h', EchoDirectPost mem c e4 e6 g4 g6 s q w link t (do
         let b ← v4.reply_target_forbidden mem s.host h.source
         if b then ok s.host
         else
@@ -192,18 +252,13 @@ theorem v4_echo_spec
           let data1 ← if Slice.len data > room then
               core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) data { «end» := room }
             else ok data
-          v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) = ok h' ∧
-      h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧
-      ((s.host.icmp.len.val = s.host.icmp.count.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
-       (∃ act owe,
-          Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })) := by
+          v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) h' := by
     intro hrt_src hrrr_src
     obtain ⟨bforb, hbforb, hbforb_iff⟩ := ok_of_spec
       (reply_target_forbidden_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq h.source)
     cases bforb with
     | true =>
-      refine ⟨s.host, by simp [hbforb], rfl, rfl, Or.inr ?_⟩
+      refine ⟨s.host, { run := (by simp [hbforb]), limit_last := rfl, now_kept := rfl, outcome := Or.inr ?_ }⟩
       apply hdisc_ans; right; rw [hrt_src]; exact hbforb_iff.mp rfl
     | false =>
       have hnf : ¬ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) h.source.bv :=
@@ -213,7 +268,7 @@ theorem v4_echo_spec
         rw [CodecMeaning.usize_sat_sub_val, hhdr4]; rfl
       let maxU : Usize := UScalar.cast .Usize s.host.payload_max.1
       have hmax_val : maxU.val = c.mtu.val - 20 := by
-        rw [UScalar.cast_val_eq, hinv.pmax.1]
+        rw [UScalar.cast_val_eq, hinv.pmax.payload4]
         have hnb : 65536 ≤ 2 ^ UScalarTy.Usize.numBits := by
           cases System.Platform.numBits_eq with
           | inl h => simp [UScalarTy.numBits, h]
@@ -292,8 +347,7 @@ theorem v4_echo_spec
             v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) = ok h'
           rw [hmost_op', bind_ok, hdata1_op, bind_ok, hv4s]
       rcases hsend_res with ⟨hfail, hinv'⟩ |
-        ⟨nh, f, out, _, _, _, hcar, hwhole_o, hihl_o, htos_o, htot_o, _, _, _, _, httl_o, hpr_o,
-         hsrc_o, hdst_o, _, hx_o, _, hf_len, _, _, hinv'⟩
+        ⟨nh, f, out, hq⟩
       · rcases hfail with hgt_mtu | hnone | hfull
         · omega
         · -- `hop4For = none`: exhibit pure witness `out` via `direct_echo_reply_witness`!
@@ -310,16 +364,34 @@ theorem v4_echo_spec
           have hsrc_w := hreply.header_src
           have hdst_w := hreply.header_dst
           have hx_w := hreply.icmp
-          obtain ⟨hmay_w, hndir_w, h0w, h127w, hlimw, hmcw, hcew⟩ :=
-            hmay_send_of h.source out hnf httl_w hsrc_w hdst_w
+          have hms_w := hmay_send_of h.source out hnf httl_w hsrc_w hdst_w
+          have hmay_w := hms_w.may_send
+          have hndir_w := hms_w.dst_not_directed_broadcast
           have hrep_w : EchoReplyFor (addr4 (spec_c.getD []))
               (some (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out)))) d_m out := by
             rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
             simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-            refine ⟨⟨bout, henc_w⟩, hwh_w, by rw [httl_w]; exact hinv.cfgOk.hop_limit_pos,
-              hnsrc0, h0w, h127w, hlimw, hmcw, hcew,
-              0, req.identifier.bv, req.sequence.bv, (payload4 w).drop 8, wire data1.val,
-              by rw [hdm_pay]; exact hmean_echo, by rw [hsrc_w, hspec_bv], hpr_w, hx_w, ?_, hrrr_src out hdst_w⟩
+            refine EchoReplyForFields.spec {
+              encodes := ⟨bout, henc_w⟩
+              whole := hwh_w
+              ttl_pos := by rw [httl_w]; exact hinv.cfgOk.hop_limit_pos
+              req_src_not_this_network := hnsrc0
+              dst_not_this_network := hms_w.dst_not_this_network
+              dst_not_loopback := hms_w.dst_not_loopback
+              dst_not_limited_broadcast := hms_w.dst_not_limited_broadcast
+              dst_not_multicast := hms_w.dst_not_multicast
+              dst_not_class_e := hms_w.dst_not_class_e
+              c := 0
+              id := req.identifier.bv
+              sq := req.sequence.bv
+              data := (payload4 w).drop 8
+              data' := wire data1.val
+              request := by rw [hdm_pay]; exact hmean_echo
+              src_specific := by rw [hsrc_w, hspec_bv]
+              protocol_icmp := hpr_w
+              payload_encodes := hx_w
+              data_fits := ?_
+              return_route := hrrr_src out hdst_w }
             rw [hihl_w, hdl_eq]
             by_cases hle : data.length ≤ c.mtu.val - 28
             · simp only [show 5 * 4 + 8 + data.length ≤ c.mtu.val by omega, ↓reduceIte]
@@ -333,29 +405,72 @@ theorem v4_echo_spec
             rw [hk_eq]
             have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths h.destination h.source 0#u8
             rw [hnone] at hfh; exact hfh
-          refine ⟨h', hdir_run, congrArg icmp.Limit.last hlim', hnow', Or.inr ⟨.reply out, [], ?_, ?_⟩⟩
+          refine ⟨h', { run := hdir_run, limit_last := congrArg icmp.Limit.last hlim', now_kept := hnow', outcome := Or.inr ⟨.reply out, [], ?_, ?_⟩ }⟩
           · exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              ⟨.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8), spec_c,
-                by rw [hdm_pay]; exact hmean_echo, hspec_c, false, none, none, 0, 0,
-                ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
-                  Or.inl ⟨out, rfl, hmay_w, hndir_w, hrep_w⟩⟩,
-                Or.inr ⟨rfl, hnofh⟩, rfl⟩,
+              Answer4ResponseFields.spec (now := t) {
+                x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+                dest_spec := spec_c
+                meaning := by rw [hdm_pay]; exact hmean_echo
+                spec_dest := hspec_c
+                frag_reply := false
+                received_at := none
+                transmitted_at := none
+                received_clock := 0
+                transmitted_clock := 0
+                allowed := ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
+                  Or.inl (EchoReplyActionFields.spec {
+                    out := out
+                    act_eq := rfl
+                    may_send := hmay_w
+                    dst_not_directed_broadcast := hndir_w
+                    reply := hrep_w })⟩
+                outcome := ⟨Or.inr ⟨rfl, hnofh⟩, rfl⟩ },
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
           · have : { q with owed := q.owed ++ [] } = q := by cases q; simp
             rw [this]; exact hinv'
         · -- Queue full: nothing is queued.
-          exact ⟨h', hdir_run, congrArg icmp.Limit.last hlim', hnow', Or.inl ⟨hfull, hinv'⟩⟩
+          exact ⟨h', { run := hdir_run, limit_last := congrArg icmp.Limit.last hlim', now_kept := hnow', outcome := Or.inl ⟨hfull, hinv'⟩ }⟩
       · -- Reply frame `f` queued!
-        obtain ⟨hmay_o, hndir_o, h0o, h127o, hlimo, hmco, hceo⟩ :=
-          hmay_send_of h.source out hnf httl_o hsrc_o hdst_o
+        have hcar := hq.carries
+        have hwhole_o := hq.whole
+        have hihl_o := hq.ihl_eq
+        have htos_o := hq.tos_zero
+        have htot_o := hq.total_length_eq
+        have httl_o := hq.ttl_eq
+        have hpr_o := hq.protocol_icmp
+        have hsrc_o := hq.src_eq
+        have hdst_o := hq.dst_eq
+        have hx_o := hq.payload_encodes
+        have hf_len := hq.frame_length_eq
+        have hinv' := hq.inv
+        have hms_o := hmay_send_of h.source out hnf httl_o hsrc_o hdst_o
+        have hmay_o := hms_o.may_send
+        have hndir_o := hms_o.dst_not_directed_broadcast
         have hrep_o : EchoReplyFor (addr4 (spec_c.getD []))
             (some (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out)))) d_m out := by
           rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
           simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-          refine ⟨⟨f.bytes, hcar.1⟩, hwhole_o, by rw [httl_o]; exact hinv.cfgOk.hop_limit_pos,
-            hnsrc0, h0o, h127o, hlimo, hmco, hceo,
-            0, req.identifier.bv, req.sequence.bv, (payload4 w).drop 8, wire data1.val,
-            by rw [hdm_pay]; exact hmean_echo, by rw [hsrc_o, hspec_bv], hpr_o, hx_o, ?_, hrrr_src out hdst_o⟩
+          refine EchoReplyForFields.spec {
+            encodes := ⟨f.bytes, hcar.1⟩
+            whole := hwhole_o
+            ttl_pos := by rw [httl_o]; exact hinv.cfgOk.hop_limit_pos
+            req_src_not_this_network := hnsrc0
+            dst_not_this_network := hms_o.dst_not_this_network
+            dst_not_loopback := hms_o.dst_not_loopback
+            dst_not_limited_broadcast := hms_o.dst_not_limited_broadcast
+            dst_not_multicast := hms_o.dst_not_multicast
+            dst_not_class_e := hms_o.dst_not_class_e
+            c := 0
+            id := req.identifier.bv
+            sq := req.sequence.bv
+            data := (payload4 w).drop 8
+            data' := wire data1.val
+            request := by rw [hdm_pay]; exact hmean_echo
+            src_specific := by rw [hsrc_o, hspec_bv]
+            protocol_icmp := hpr_o
+            payload_encodes := hx_o
+            data_fits := ?_
+            return_route := hrrr_src out hdst_o }
           rw [hihl_o, hdl_eq]
           by_cases hle : data.length ≤ c.mtu.val - 28
           · simp only [show 5 * 4 + 8 + data.length ≤ c.mtu.val by omega, ↓reduceIte]
@@ -363,23 +478,36 @@ theorem v4_echo_spec
           · simp only [show ¬ 5 * 4 + 8 + data.length ≤ c.mtu.val by omega, ↓reduceIte]
             simp only [hle, ↓reduceIte] at hdata1_rel
             exact ⟨by rw [← hdata_w]; exact hdata1_rel.1, by rw [htot_o, hdata1_rel.2]; omega⟩
-        refine ⟨h', hdir_run, congrArg icmp.Limit.last hlim', hnow', Or.inr ⟨.reply out, [f], ?_, hinv'⟩⟩
+        refine ⟨h', { run := hdir_run, limit_last := congrArg icmp.Limit.last hlim', now_kept := hnow', outcome := Or.inr ⟨.reply out, [f], ?_, hinv'⟩ }⟩
         exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          ⟨.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8), spec_c,
-            by rw [hdm_pay]; exact hmean_echo, hspec_c, false, none, none, 0, 0,
-            ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
-              Or.inl ⟨out, rfl, hmay_o, hndir_o, hrep_o⟩⟩,
-            Or.inl ⟨Or.inl ⟨f, rfl, hcar, by
+          Answer4ResponseFields.spec (now := t) {
+            x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+            dest_spec := spec_c
+            meaning := by rw [hdm_pay]; exact hmean_echo
+            spec_dest := hspec_c
+            frag_reply := false
+            received_at := none
+            transmitted_at := none
+            received_clock := 0
+            transmitted_clock := 0
+            allowed := ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
+              Or.inl (EchoReplyActionFields.spec {
+                out := out
+                act_eq := rfl
+                may_send := hmay_o
+                dst_not_directed_broadcast := hndir_o
+                reply := hrep_o })⟩
+            outcome := ⟨Or.inl ⟨Or.inl ⟨f, rfl, hcar, by
               rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
               simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-              omega⟩, fun h => by cases h⟩, rfl⟩,
+              omega⟩, fun h => by cases h⟩, rfl⟩ },
           fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
   -- Now dispatch `h.header_len > 20` vs `h.header_len = 20`:
   by_cases hgt20 : h.header_len > v4.HEADER
   · have hhl_le_p : h.header_len.val ≤ p.length := by omega
     have h20 : (v4.HEADER).val = 20 := by rw [hhdr4]; rfl
     have h20_le : 20 ≤ h.header_len.val := by
-      rw [hhl]; unfold v4HeaderLen; have := hw.2.2.1; omega
+      rw [hhl]; unfold v4HeaderLen; have := (hw.fields).ihl_ge_5; omega
     obtain ⟨opts, hopts, hopts_eq, hopts_len⟩ := ok_of_spec (show
         core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p
           { start := v4.HEADER, «end» := h.header_len } ⦃ sl =>
@@ -392,13 +520,19 @@ theorem v4_echo_spec
     cases orsr with
     | none =>
       obtain ⟨hrt_src, hrrr_src⟩ := hrsr_spec
-      obtain ⟨h', hdir_run, hlim', hnow', hres⟩ := hdirect_path hrt_src hrrr_src
-      refine ⟨h', { run := ?_, limit_last := hlim', now_kept := hnow', outcome := hres }⟩
+      obtain ⟨h', hdir⟩ := hdirect_path hrt_src hrrr_src
+      have hdir_run := hdir.run
+      refine ⟨h', { run := ?_, limit_last := hdir.limit_last, now_kept := hdir.now_kept, outcome := hdir.outcome }⟩
       unfold v4.echo; simp only [hs24, hs0, hi1, hdata, hgt20, hopts, horsr, ↓reduceIte, bind_ok]
       exact hdir_run
     | some rtuple =>
       rcases rtuple with ⟨opt_kind, dst, hops, cnt⟩
-      obtain ⟨hk_sr, hcnt_pos_r, hcnt_le9_r, hrt_dst, hrrr_dst⟩ := hrsr_spec
+      have hrf : ReverseRouteFound _ _ _ _ _ := hrsr_spec
+      have hk_sr := hrf.kind_source_route
+      have hcnt_pos_r := hrf.count_pos
+      have hcnt_le9_r := hrf.count_le
+      have hrt_dst := hrf.reply_target
+      have hrrr_dst := hrf.return_route
       obtain ⟨bforb, hbforb, hbforb_iff⟩ := ok_of_spec
         (reply_target_forbidden_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq dst)
       cases bforb with
@@ -428,8 +562,7 @@ theorem v4_echo_spec
         let hdr_len := 20 + (4 + cnt.val * 4)
         let room := c.mtu.val - hdr_len - 8
         rcases hres_r with ⟨hnone, rfl⟩ | ⟨hfull, rfl⟩ |
-          ⟨nh, f, out, pay_w, _, hfle, _, hcar, hwh_o, hihl_o, htos_o, htot_o, httl_o, hpr_o,
-           hsrc_o, hdst_o, hx_o, hpay_rel, hopt_mem, _, hinv'⟩
+          ⟨⟨hq⟩⟩
         · -- `hop4For = none`: exhibit pure witness `out` via `route_echo_reply_witness`!
           let pay_w : Bytes := (wire data.val).take room
           have hpay_len_w : pay_w.length ≤ room := by simp [pay_w]
@@ -451,18 +584,36 @@ theorem v4_echo_spec
           have hdst_w := hreply.header_dst
           have hx_w := hreply.icmp
           have hopt_w := hreply.route_option
-          obtain ⟨hmay_w, hndir_w, h0w, h127w, hlimw, hmcw, hcew⟩ :=
-            hmay_send_of dst out hnf httl_w hsrc_w hdst_w
+          have hms_w := hmay_send_of dst out hnf httl_w hsrc_w hdst_w
+          have hmay_w := hms_w.may_send
+          have hndir_w := hms_w.dst_not_directed_broadcast
           have hihl_mul : out.header.ihl.toNat * 4 = hdr_len := by
             rw [hihl_w, List.length_take, h9_hops, Nat.min_eq_left hcnt_le9_r]; dsimp only [hdr_len]; omega
           have hrep_w : EchoReplyFor (addr4 (spec_c.getD []))
               (some (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out)))) d_m out := by
             rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
             simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-            refine ⟨⟨bout, henc_w⟩, hwh_w, by rw [httl_w]; have := hinv.cfgOk.hop_limit_pos; omega,
-              hnsrc0, h0w, h127w, hlimw, hmcw, hcew,
-              0, req.identifier.bv, req.sequence.bv, (payload4 w).drop 8, pay_w,
-              by rw [hdm_pay]; exact hmean_echo, by rw [hsrc_w, hspec_bv], hpr_w, hx_w, ?_, hrrr_dst out hdst_w hopt_w⟩
+            refine EchoReplyForFields.spec {
+              encodes := ⟨bout, henc_w⟩
+              whole := hwh_w
+              ttl_pos := by rw [httl_w]; have := hinv.cfgOk.hop_limit_pos; omega
+              req_src_not_this_network := hnsrc0
+              dst_not_this_network := hms_w.dst_not_this_network
+              dst_not_loopback := hms_w.dst_not_loopback
+              dst_not_limited_broadcast := hms_w.dst_not_limited_broadcast
+              dst_not_multicast := hms_w.dst_not_multicast
+              dst_not_class_e := hms_w.dst_not_class_e
+              c := 0
+              id := req.identifier.bv
+              sq := req.sequence.bv
+              data := (payload4 w).drop 8
+              data' := pay_w
+              request := by rw [hdm_pay]; exact hmean_echo
+              src_specific := by rw [hsrc_w, hspec_bv]
+              protocol_icmp := hpr_w
+              payload_encodes := hx_w
+              data_fits := ?_
+              return_route := hrrr_dst out hdst_w hopt_w }
             rw [hihl_mul, hdl_eq]
             by_cases hle : data.length ≤ room
             · simp only [show hdr_len + 8 + data.length ≤ c.mtu.val by dsimp only [room, hdr_len] at hle ⊢; omega, ↓reduceIte]
@@ -479,30 +630,78 @@ theorem v4_echo_spec
             rw [hk_eq]
             have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths h.destination dst 0#u8
             rw [hnone] at hfh; exact hfh
-          refine ⟨s.host, hecho_run, hlim', hnow', Or.inr ⟨.reply out, [], ?_, ?_⟩⟩
+          refine ⟨s.host, { run := hecho_run, limit_last := hlim', now_kept := hnow', outcome := Or.inr ⟨.reply out, [], ?_, ?_⟩ }⟩
           · exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              ⟨.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8), spec_c,
-                by rw [hdm_pay]; exact hmean_echo, hspec_c, false, none, none, 0, 0,
-                ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
-                  Or.inl ⟨out, rfl, hmay_w, hndir_w, hrep_w⟩⟩,
-                Or.inr ⟨rfl, hnofh⟩, rfl⟩,
+              Answer4ResponseFields.spec (now := t) {
+                x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+                dest_spec := spec_c
+                meaning := by rw [hdm_pay]; exact hmean_echo
+                spec_dest := hspec_c
+                frag_reply := false
+                received_at := none
+                transmitted_at := none
+                received_clock := 0
+                transmitted_clock := 0
+                allowed := ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
+                  Or.inl (EchoReplyActionFields.spec {
+                    out := out
+                    act_eq := rfl
+                    may_send := hmay_w
+                    dst_not_directed_broadcast := hndir_w
+                    reply := hrep_w })⟩
+                outcome := ⟨Or.inr ⟨rfl, hnofh⟩, rfl⟩ },
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
           · have : { q with owed := q.owed ++ [] } = q := by cases q; simp
             rw [this]; exact hinv
-        · exact ⟨s.host, hecho_run, hlim', hnow', Or.inl ⟨hfull, hinv⟩⟩
+        · exact ⟨s.host, { run := hecho_run, limit_last := hlim', now_kept := hnow', outcome := Or.inl ⟨hfull, hinv⟩ }⟩
         · -- Source-routed reply frame `f` queued!
-          obtain ⟨hmay_o, hndir_o, h0o, h127o, hlimo, hmco, hceo⟩ :=
-            hmay_send_of dst out hnf httl_o hsrc_o hdst_o
+          have hfle := hq.fits
+          have hcar := hq.carries
+          have hwh_o := hq.whole
+          have hihl_o := hq.ihl_eq
+          have htos_o := hq.tos_zero
+          have htot_o := hq.total_length_eq
+          have httl_o := hq.ttl_eq
+          have hpr_o := hq.protocol_icmp
+          have hsrc_o := hq.src_eq
+          have hdst_o := hq.dst_eq
+          have hx_o := hq.payload_encodes
+          have hpay_rel := hq.data_fits
+          have hopt_mem := hq.route_option
+          have hinv' := hq.inv
+          generalize hq.pay_w = pay_w at htot_o hx_o hpay_rel
+          generalize hq.out = out at hcar hwh_o hihl_o htos_o htot_o httl_o hpr_o hsrc_o hdst_o hx_o hopt_mem
+          generalize hq.f = f at hfle hcar hinv'
+          have hms_o := hmay_send_of dst out hnf httl_o hsrc_o hdst_o
+          have hmay_o := hms_o.may_send
+          have hndir_o := hms_o.dst_not_directed_broadcast
           have hihl_mul : out.header.ihl.toNat * 4 = hdr_len := by
             rw [hihl_o]; dsimp only [route, hdr_len]; omega
           have hrep_o : EchoReplyFor (addr4 (spec_c.getD []))
               (some (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out)))) d_m out := by
             rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
             simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-            refine ⟨⟨f.bytes, hcar.1⟩, hwh_o, by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
-              hnsrc0, h0o, h127o, hlimo, hmco, hceo,
-              0, req.identifier.bv, req.sequence.bv, (payload4 w).drop 8, pay_w,
-              by rw [hdm_pay]; exact hmean_echo, by rw [hsrc_o, hspec_bv], hpr_o, hx_o, ?_, hrrr_dst out hdst_o hopt_mem⟩
+            refine EchoReplyForFields.spec {
+              encodes := ⟨f.bytes, hcar.1⟩
+              whole := hwh_o
+              ttl_pos := by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega
+              req_src_not_this_network := hnsrc0
+              dst_not_this_network := hms_o.dst_not_this_network
+              dst_not_loopback := hms_o.dst_not_loopback
+              dst_not_limited_broadcast := hms_o.dst_not_limited_broadcast
+              dst_not_multicast := hms_o.dst_not_multicast
+              dst_not_class_e := hms_o.dst_not_class_e
+              c := 0
+              id := req.identifier.bv
+              sq := req.sequence.bv
+              data := (payload4 w).drop 8
+              data' := pay_w
+              request := by rw [hdm_pay]; exact hmean_echo
+              src_specific := by rw [hsrc_o, hspec_bv]
+              protocol_icmp := hpr_o
+              payload_encodes := hx_o
+              data_fits := ?_
+              return_route := hrrr_dst out hdst_o hopt_mem }
             rw [hihl_mul, hdl_eq]
             by_cases hle : data.length ≤ room
             · simp only [show hdr_len + 8 + data.length ≤ c.mtu.val by dsimp only [room, hdr_len] at hle ⊢; omega, ↓reduceIte]
@@ -514,21 +713,34 @@ theorem v4_echo_spec
               exact ⟨by rw [← hdata_w]; exact hpay_rel.1, by rw [htot_o, hpay_rel.2]; dsimp only [route, room, hdr_len]; omega⟩
           refine ⟨h', { run := hecho_run, limit_last := hlim', now_kept := hnow', outcome := Or.inr ⟨.reply out, [f], ?_, hinv'⟩ }⟩
           exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
-            ⟨.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8), spec_c,
-              by rw [hdm_pay]; exact hmean_echo, hspec_c, false, none, none, 0, 0,
-              ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
-                Or.inl ⟨out, rfl, hmay_o, hndir_o, hrep_o⟩⟩,
-              Or.inl ⟨Or.inl ⟨f, rfl, hcar, by
+            Answer4ResponseFields.spec (now := t) {
+              x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+              dest_spec := spec_c
+              meaning := by rw [hdm_pay]; exact hmean_echo
+              spec_dest := hspec_c
+              frag_reply := false
+              received_at := none
+              transmitted_at := none
+              received_clock := 0
+              transmitted_clock := 0
+              allowed := ⟨hown_c, hdst_c, by rw [hdm_pay]; exact hmean_echo,
+                Or.inl (EchoReplyActionFields.spec {
+                  out := out
+                  act_eq := rfl
+                  may_send := hmay_o
+                  dst_not_directed_broadcast := hndir_o
+                  reply := hrep_o })⟩
+              outcome := ⟨Or.inl ⟨Or.inl ⟨f, rfl, hcar, by
                 rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
                 simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
-                exact hfle⟩, fun h => by cases h⟩, rfl⟩,
+                exact hfle⟩, fun h => by cases h⟩, rfl⟩ },
             fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
   · -- `h.header_len = 20`: no IPv4 options at all!
     have hhl20 : v4HeaderLen w = 20 := by
       have : h.header_len.val ≤ 20 := by
         have : ¬ (20 < h.header_len.val) := by intro hc; exact hgt20 (by rw [hhdr4]; scalar_tac)
         omega
-      have : 20 ≤ v4HeaderLen w := by unfold v4HeaderLen; have := hw.2.2.1; omega
+      have : 20 ≤ v4HeaderLen w := by unfold v4HeaderLen; have := (hw.fields).ihl_ge_5; omega
       omega
     have hno_opts : d_m.header.options = [] := by
       unfold ipv4Meaning at hdm; dsimp only at hdm
@@ -540,8 +752,9 @@ theorem v4_echo_spec
     have hrt_src : v4ReplyTarget d_m = h.source.bv := by unfold v4ReplyTarget; rw [hno_opts, hsrc_dm]; rfl
     have hrrr_src : ∀ out : Ipv4Datagram, out.header.dst = h.source.bv → ReturnRouteRule d_m out := by
       intro out hout; unfold ReturnRouteRule; rw [hno_opts, hsrc_dm]; exact hout
-    obtain ⟨h', hdir_run, hlim', hnow', hres⟩ := hdirect_path hrt_src hrrr_src
-    refine ⟨h', { run := ?_, limit_last := hlim', now_kept := hnow', outcome := hres }⟩
+    obtain ⟨h', hdir⟩ := hdirect_path hrt_src hrrr_src
+    have hdir_run := hdir.run
+    refine ⟨h', { run := ?_, limit_last := hdir.limit_last, now_kept := hdir.now_kept, outcome := hdir.outcome }⟩
     unfold v4.echo; simp only [hs24, hs0, hi1, hdata, hgt20, ↓reduceIte, bind_ok]
     exact hdir_run
 

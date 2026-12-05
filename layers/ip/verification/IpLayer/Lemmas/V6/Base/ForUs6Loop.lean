@@ -2,6 +2,7 @@ import Ipv6Walk
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.Taken
+import IpLayer.Lemmas.SpecFields.HostRules
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
@@ -86,6 +87,100 @@ def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = .v6 (icmp6Message bytes)
+
+/-- `ReadDatagram6 d r`, by name. -/
+structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (r : FictionetSpec.Ip.Host.Received) : Prop where
+  source_eq : r.source = source6 (wire d.packet.val)
+  destination_eq : r.destination = destination6 (wire d.packet.val)
+  specific_eq : r.specificDestination = specOf (destination6 (wire d.packet.val)) d.specific
+  bytes_eq : r.bytes = slice (wire d.packet.val) d.start.val (d.end.val - d.start.val)
+  options_eq : r.options = extensionHeaders6 (wire d.packet.val) d.start.val
+  tos_eq : r.tos = UInt8.ofNat (trafficClass6 (wire d.packet.val))
+  reply_allowed_eq : r.replyAllowed = d.reply_allowed
+  directed_broadcast_eq : r.directedBroadcast = d.directed_broadcast
+  link_eq : r.link = (if d.link != .Unicast then .multicast else .unicast)
+  source_directed_broadcast_eq : r.sourceDirectedBroadcast = d.source_directed_broadcast
+  from_outside_eq : r.fromOutside = d.from_outside
+  source_anycast_eq : r.sourceAnycast = d.source_anycast
+
+theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {r : FictionetSpec.Ip.Host.Received}
+    (h : ReadDatagram6 d r) : ReadDatagram6Fields d r := by
+  obtain ⟨x_source_eq, x_destination_eq, x_specific_eq, x_bytes_eq, x_options_eq, x_tos_eq,
+      x_reply_allowed_eq, x_directed_broadcast_eq, x_link_eq, x_source_directed_broadcast_eq,
+      x_from_outside_eq, x_source_anycast_eq⟩ := h
+  exact { source_eq := x_source_eq,
+          destination_eq := x_destination_eq,
+          specific_eq := x_specific_eq,
+          bytes_eq := x_bytes_eq,
+          options_eq := x_options_eq,
+          tos_eq := x_tos_eq,
+          reply_allowed_eq := x_reply_allowed_eq,
+          directed_broadcast_eq := x_directed_broadcast_eq,
+          link_eq := x_link_eq,
+          source_directed_broadcast_eq := x_source_directed_broadcast_eq,
+          from_outside_eq := x_from_outside_eq,
+          source_anycast_eq := x_source_anycast_eq }
+
+theorem ReadDatagram6Fields.spec {d : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {r : FictionetSpec.Ip.Host.Received}
+    (h : ReadDatagram6Fields d r) : ReadDatagram6 d r :=
+  ⟨h.source_eq, h.destination_eq, h.specific_eq, h.bytes_eq, h.options_eq, h.tos_eq,
+      h.reply_allowed_eq, h.directed_broadcast_eq, h.link_eq, h.source_directed_broadcast_eq,
+      h.from_outside_eq, h.source_anycast_eq⟩
+
+/-- `ReadError6 e r`, by name. -/
+structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (r : FictionetSpec.Ip.Host.Error) : Prop where
+  start_ge_40 : 40 ≤ e.start.val
+  upper_ge : e.start.val + 8 ≤ e.upper.val
+  upper_le_end : e.upper.val ≤ e.end.val
+  end_eq : e.end.val = e.packet.length
+  version_6 : byteAt (wire e.packet.val) 0 / 16 = 6
+  ipv6_eq : r.control.ipv6 = true
+  source_eq : r.control.source = source6 (wire e.packet.val)
+  destination_eq : r.control.destination = destination6 (wire e.packet.val)
+  hop_limit_eq : r.control.hopLimit = e.hop_limit.val
+  fragment_header_eq : r.control.fragmentHeader = e.fragment_header
+  header_eq : r.control.header = slice (wire e.packet.val) 0 e.start.val
+  spec_dest_eq : r.control.specDest = specOf (destination6 (wire e.packet.val)) e.specific
+  bytes_eq : r.control.bytes = (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val))
+  protocol_eq : r.protocol = e.protocol.val
+  original_header_eq : r.originalHeader = slice (wire e.packet.val) (e.start.val + 8) (e.upper.val - (e.start.val + 8))
+  quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
+  message_eq : r.message = .v6 (icmp6Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
+
+theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
+    {r : FictionetSpec.Ip.Host.Error}
+    (h : ReadError6 e r) : ReadError6Fields e r := by
+  obtain ⟨x_start_ge_40, x_upper_ge, x_upper_le_end, x_end_eq, x_version_6, x_ipv6_eq, x_source_eq,
+      x_destination_eq, x_hop_limit_eq, x_fragment_header_eq, x_header_eq, x_spec_dest_eq,
+      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq⟩ := h
+  exact { start_ge_40 := x_start_ge_40,
+          upper_ge := x_upper_ge,
+          upper_le_end := x_upper_le_end,
+          end_eq := x_end_eq,
+          version_6 := x_version_6,
+          ipv6_eq := x_ipv6_eq,
+          source_eq := x_source_eq,
+          destination_eq := x_destination_eq,
+          hop_limit_eq := x_hop_limit_eq,
+          fragment_header_eq := x_fragment_header_eq,
+          header_eq := x_header_eq,
+          spec_dest_eq := x_spec_dest_eq,
+          bytes_eq := x_bytes_eq,
+          protocol_eq := x_protocol_eq,
+          original_header_eq := x_original_header_eq,
+          quoted_eq := x_quoted_eq,
+          message_eq := x_message_eq }
+
+theorem ReadError6Fields.spec {e : fictionet_interface_datagrams.Errored (Slice U8)}
+    {r : FictionetSpec.Ip.Host.Error}
+    (h : ReadError6Fields e r) : ReadError6 e r :=
+  ⟨h.start_ge_40, h.upper_ge, h.upper_le_end, h.end_eq, h.version_6, h.ipv6_eq, h.source_eq,
+      h.destination_eq, h.hop_limit_eq, h.fragment_header_eq, h.header_eq, h.spec_dest_eq,
+      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq⟩
 
 /-- How an IPv6 `Up` record stands for `Whole.Up`. -/
 def ReadUp6 :
@@ -385,9 +480,10 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
       ((hostOf c e4 e6 g4 g6).own6 (destination6 P) || (hostOf c e4 e6 g4 g6).groups6 (destination6 P)) = true := by
   have hv6 := hok.addrs6_ok
   have hg6 := hok.groups6_ok
-  unfold Addressed6
   constructor
-  · rintro ⟨_, hdg, hms, hls, _⟩
+  · intro haddr
+    have hf := haddr.fields
+    have hdg := hf.dst_ours; have hms := hf.src_not_multicast; have hls := hf.src_not_loopback
     refine ⟨⟨hms, hls⟩, ?_⟩
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hdg ⊢
     rcases hdg with h | ⟨_, h⟩
@@ -406,22 +502,25 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
         rw [hde, multicast6_natBytes _ (u128_lt _)]; exact decide_eq_false hnm
       have hnsz : scopeZero6 (destination6 P) = false := by
         unfold scopeZero6; rw [hnmc]; rfl
-      refine ⟨hnlb, ?_, hms, hls, hnsz⟩
+      refine Addressed6Fields.spec
+        { dst_not_loopback := hnlb, dst_ours := ?_, src_not_multicast := hms,
+          src_not_loopback := hls, dst_scope_nonzero := hnsz }
       rw [hostOf_own6]; simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq]
       exact Or.inl ⟨e, he, hde⟩
     · rw [hostOf_groups6] at hgrp
       simp only [Bool.or_eq_true, beq_iff_eq, List.any_eq_true] at hgrp
       rcases hgrp with ((h1 | h2) | ⟨e, he, hs⟩) | ⟨g, hg, hgd⟩
-      · rw [h1]
-        refine ⟨by decide, ?_, hms, hls, by decide⟩
-        rw [hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
+      · refine Addressed6Fields.spec
+          { dst_not_loopback := by rw [h1]; decide, dst_ours := ?_, src_not_multicast := hms,
+            src_not_loopback := hls, dst_scope_nonzero := by rw [h1]; decide }
+        rw [h1, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
         exact Or.inr ⟨by decide, Or.inl (Or.inl (Or.inl trivial))⟩
-      · rw [h2]
-        refine ⟨by decide, ?_, hms, hls, by decide⟩
-        rw [hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
+      · refine Addressed6Fields.spec
+          { dst_not_loopback := by rw [h2]; decide, dst_ours := ?_, src_not_multicast := hms,
+            src_not_loopback := hls, dst_scope_nonzero := by rw [h2]; decide }
+        rw [h2, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
         exact Or.inr ⟨by decide, Or.inl (Or.inl (Or.inr trivial))⟩
-      · rw [hs]
-        have hsol_b0 : byteAt (solicitedOf e.address) 0 = 255 := rfl
+      · have hsol_b0 : byteAt (solicitedOf e.address) 0 = 255 := rfl
         have hsol_b1 : byteAt (solicitedOf e.address) 1 = 2 := rfl
         have hsol_mc : multicast6 (solicitedOf e.address) = true := by unfold multicast6; rw [hsol_b0]; rfl
         have hsol_sz : scopeZero6 (solicitedOf e.address) = false := by unfold scopeZero6; rw [hsol_mc, hsol_b1]; rfl
@@ -429,11 +528,12 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
           unfold loopback6; rw [beq_eq_false_iff_ne]; intro heq
           have hb0 := congrArg (fun l => byteAt l 0) heq; rw [hsol_b0] at hb0
           have : byteAt (List.replicate 15 (0 : UInt8) ++ [1]) 0 = 0 := rfl; omega
-        refine ⟨hsol_lb, ?_, hms, hls, hsol_sz⟩
-        rw [hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
+        refine Addressed6Fields.spec
+          { dst_not_loopback := by rw [hs]; exact hsol_lb, dst_ours := ?_, src_not_multicast := hms,
+            src_not_loopback := hls, dst_scope_nonzero := by rw [hs]; exact hsol_sz }
+        rw [hs, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
         exact Or.inr ⟨hsol_mc, Or.inl (Or.inr ⟨e, he, rfl⟩)⟩
       · obtain ⟨hg_mc, hg_sc, _⟩ := hg6 g hg
-        rw [hgd]
         have hmc_g : multicast6 (natBytes 16 g.val) = true := by
           rw [multicast6_natBytes _ (u128_lt _)]; exact decide_eq_true hg_mc
         have hlb_g : loopback6 (natBytes 16 g.val) = false := by
@@ -442,8 +542,10 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
           rw [scopeZero6_natBytes _ (u128_lt _)]
           have h1 : g.val / 2 ^ 112 % 256 % 16 ≠ 0 := by omega
           simp only [hg_mc, decide_true, Bool.true_and, h1, decide_false]
-        refine ⟨hlb_g, ?_, hms, hls, hsz_g⟩
-        rw [hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
+        refine Addressed6Fields.spec
+          { dst_not_loopback := by rw [hgd]; exact hlb_g, dst_ours := ?_, src_not_multicast := hms,
+            src_not_loopback := hls, dst_scope_nonzero := by rw [hgd]; exact hsz_g }
+        rw [hgd, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
         exact Or.inr ⟨hmc_g, Or.inr ⟨g, hg, rfl⟩⟩
 
 /-- A stored packet's source legality is unchanged by configuration.
@@ -459,7 +561,7 @@ theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cid
   apply (addressed6_iff c e4 e6 g4 g6 hok stored head40).mpr
   refine ⟨sourceLegal, ?_⟩
   rw [sameDestination]
-  have currentDestination := isAdmitted.2.1
+  have currentDestination := isAdmitted.fields.dst_ours
   simp only [Bool.or_eq_true, Bool.and_eq_true] at currentDestination ⊢
   rcases currentDestination with own | ⟨_, group⟩
   · exact Or.inl own
@@ -475,7 +577,7 @@ theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : L
     (sameDestination : destination6 stored = destination6 current) :
     Addressed6 (hostOf c e4 e6 g4 g6) stored :=
   addressed6_of_source_and_current_destination c e4 e6 g4 g6 hok stored current head40
-    ⟨wasAdmitted.2.2.1, wasAdmitted.2.2.2.1⟩ isAdmitted sameDestination
+    ⟨wasAdmitted.fields.src_not_multicast, wasAdmitted.fields.src_not_loopback⟩ isAdmitted sameDestination
 
 #print axioms addressed6_of_current_destination
 
@@ -486,7 +588,7 @@ theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤
     v6Dst p ≠ 1 ∧ ¬ (v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 0) := by
   have hdst_eq : destination6 p = natBytes 16 (v6Dst p) := destination6_eq p h40
   have hdst_lt : v6Dst p < 2 ^ 128 := by unfold v6Dst; exact IpLayerWire.beNat_lt p 24 16
-  obtain ⟨hnlb_d, _, _, _, hnsc0_d⟩ := haddr
+  have hnlb_d := haddr.fields.dst_not_loopback; have hnsc0_d := haddr.fields.dst_scope_nonzero
   constructor
   · rw [hdst_eq, loopback6_natBytes _ hdst_lt] at hnlb_d
     exact of_decide_eq_false hnlb_d
@@ -513,7 +615,7 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   have hbv_nat : (BitVec.ofNat 128 (v6Dst p)).toNat = v6Dst p := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdst_lt]
   obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props (hostOf c e4 e6 g4 g6) p h40 haddr
-  obtain ⟨_, hd, _, _, _⟩ := haddr
+  have hd := haddr.fields.dst_ours
   refine ⟨hne1, hnsc0, ?_⟩
   unfold Ipv6DestinedForNode; dsimp only; rw [hbv_nat]
   simp only [Bool.or_eq_true, Bool.and_eq_true] at hd

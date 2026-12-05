@@ -1,4 +1,8 @@
 import RfcFormIpHost
+import IpLayer.Lemmas.SpecFields.HostState
+import IpLayer.Lemmas.SpecFields.StepReasm4
+import IpLayer.Lemmas.SpecFields.StepReasm6
+import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # Facts about runs of `Whole.Step` that need no Rust
 
@@ -210,7 +214,7 @@ def SpecInv (q : Whole.State) : Prop :=
     ∀ k r n z, (k, r) ∈ q.reasm → Finished r n z → q.held = some k
 
 theorem specInv_init {q : Whole.State} (h : Whole.State.Initial q) : SpecInv q := by
-  obtain ⟨_, _, _, _, _, _, hr, _, _, _⟩ := h
+  have hr := h.fields.reasm_nil
   unfold SpecInv
   rw [hr]
   exact ⟨List.Pairwise.nil, fun k r n z hm => by simp at hm⟩
@@ -271,10 +275,10 @@ theorem specInv_step {q q' : Whole.State} {e : Whole.Ev}
   · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
     · obtain ⟨h1, h2, _⟩ := step_remove hs hk
       exact specInv_remove hinv k h1 h2
-    · obtain ⟨hheld, _, _, _, _, _, r', _, hq⟩ := hs
-      exact specInv_frag hinv hheld _ r' hq
-    · obtain ⟨hheld, _, _, _, _, r', _, hq⟩ := hs
-      exact specInv_frag hinv hheld _ r' hq
+    · obtain ⟨r', hf⟩ := Whole.step_frag4_facts hs
+      exact specInv_frag hinv hf.held_none _ r' hf.next_state
+    · obtain ⟨r', hf⟩ := Whole.step_frag6_facts hs
+      exact specInv_frag hinv hf.held_none _ r' hf.next_state
   · obtain ⟨h1, h2⟩ := step_frame hs ht
     exact specInv_frame hinv h1 h2
 
@@ -295,8 +299,12 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     · obtain ⟨a1, a2, _⟩ := step_remove h1 hk
       obtain ⟨b1, b2, _⟩ := step_remove h2 hk
       refine ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
-    · obtain ⟨hh1, _, _, _, _, _, r1, hr1, hq1⟩ := h1
-      obtain ⟨hh2, _, _, _, _, _, r2, hr2, hq2⟩ := h2
+    · obtain ⟨r1, hv1⟩ := Whole.step_frag4_facts h1
+      obtain ⟨r2, hv2⟩ := Whole.step_frag4_facts h2
+      have hr1 := hv1.entry
+      have hq1 := hv1.next_state
+      have hr2 := hv2.entry
+      have hq2 := hv2.next_state
       have hr : r1 = r2 := by
         rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, e1⟩ <;>
           rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, e2⟩
@@ -312,8 +320,12 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
       · exact absurd hf2 hn1
       · exact absurd hf1 hn2
       · exact ⟨by simp only [hreasm], rfl⟩
-    · obtain ⟨hh1, _, _, _, _, r1, hr1, hq1⟩ := h1
-      obtain ⟨hh2, _, _, _, _, r2, hr2, hq2⟩ := h2
+    · obtain ⟨r1, hv1⟩ := Whole.step_frag6_facts h1
+      obtain ⟨r2, hv2⟩ := Whole.step_frag6_facts h2
+      have hr1 := hv1.entry
+      have hq1 := hv1.next_state
+      have hr2 := hv2.entry
+      have hq2 := hv2.next_state
       have hr : r1 = r2 := by
         rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, hb1⟩ <;>
           rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, hb2⟩
@@ -343,8 +355,10 @@ theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs cfg ch l 
   induction h with
   | nil hi =>
     intro q' h'
-    obtain ⟨_, _, _, _, _, _, hr, hh, _, _⟩ := hi
-    obtain ⟨_, _, _, _, _, _, hr', hh', _, _⟩ := runs_nil_inv h'
+    have hr := hi.fields.reasm_nil
+    have hh := hi.fields.held_none
+    have hr' := (runs_nil_inv h').fields.reasm_nil
+    have hh' := (runs_nil_inv h').fields.held_none
     exact ⟨by rw [hr, hr'], by rw [hh, hh']⟩
   | snoc hprev hstep ih =>
     intro q' h'
@@ -424,7 +438,8 @@ theorem frag_overdue {q q' : Whole.State} {k0 k : Key} {r r' : Reassembly} {now 
     (hlate : r.first + timeout cfg k < now) : q.Overdue cfg now := by
   rw [hq'] at hmem
   rcases List.mem_append.mp hmem with h1 | h1
-  · exact ⟨k, r, (List.mem_filter.mp h1).1, hun, hlate⟩
+  · exact Whole.State.OverdueFields.spec (k := k) (r := r)
+      { mem := (List.mem_filter.mp h1).1, unfinished := hun, past_deadline := hlate }
   · simp only [List.mem_singleton, Prod.mk.injEq] at h1
     obtain ⟨rfl, rfl⟩ := h1
     rcases hr' with h | ⟨r0, _, hlt, h⟩
@@ -436,19 +451,26 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     (hs : Whole.Step cfg ch q e q')
     (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
     q'.Overdue cfg t → q.Overdue cfg t := by
-  rintro ⟨k, r, hm, hun, hlate⟩
+  intro hov
+  obtain ⟨k, r, hov⟩ := hov.fields
+  have hm := hov.mem
+  have hun := hov.unfinished
+  have hlate := hov.past_deadline
   by_cases htouch : TouchesReasm e
   · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
     · obtain ⟨h1, _, _⟩ := step_remove hs hk0
       rw [h1] at hm
-      exact ⟨k, r, (List.mem_filter.mp hm).1, hun, hlate⟩
+      exact Whole.State.OverdueFields.spec (k := k) (r := r)
+        { mem := (List.mem_filter.mp hm).1, unfinished := hun, past_deadline := hlate }
     · have hnow : now = t := by
         rcases ht with h | h
         · simp [Whole.whole, Machines.Rfc.ofSteps] at h
         · simp [Whole.whole, Machines.Rfc.ofSteps] at h
           omega
       subst hnow
-      obtain ⟨hheld, _, _, _, _, _, r', hr', hq⟩ := hs
+      obtain ⟨r', hf⟩ := Whole.step_frag4_facts hs
+      have hr' := hf.entry
+      have hq := hf.next_state
       rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
       · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
         rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, rfl⟩
@@ -460,7 +482,9 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
         · simp [Whole.whole, Machines.Rfc.ofSteps] at h
           omega
       subst hnow
-      obtain ⟨hheld, _, _, _, _, r', hr', hq⟩ := hs
+      obtain ⟨r', hf⟩ := Whole.step_frag6_facts hs
+      have hr' := hf.entry
+      have hq := hf.next_state
       rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
       · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
         rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, hb⟩
@@ -468,7 +492,8 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
         · rcases hb with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact Or.inr ⟨r0, hm0, ht0, rfl⟩
   · obtain ⟨h1, _⟩ := step_frame hs htouch
     rw [h1] at hm
-    exact ⟨k, r, hm, hun, hlate⟩
+    exact Whole.State.OverdueFields.spec (k := k) (r := r)
+      { mem := hm, unfinished := hun, past_deadline := hlate }
 
 /-- No untimed drop applies to a slot: the reasons `dropReasm4` and `dropReasm6` give besides a finished slot. -/
 def Sound (r : Reassembly) : Prop :=
@@ -488,7 +513,10 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
   have htime : (Whole.whole cfg ch).time e = none := by
     cases hte : (Whole.whole cfg ch).time e with
     | none => rfl
-    | some te => exact absurd ⟨k, r, hmem, hun, by have := hfrom te hte; omega⟩ (hnot te hte)
+    | some te =>
+      exact absurd (Whole.State.OverdueFields.spec (k := k) (r := r)
+        { mem := hmem, unfinished := hun, past_deadline := by have := hfrom te hte; omega })
+        (hnot te hte)
   by_cases htouch : TouchesReasm e
   · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
     · by_cases hk : k0 = k
@@ -498,40 +526,46 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
         | completeReasm4 k0' full link out =>
           simp only [removes, Option.some.injEq] at hk0
           subst hk0
-          obtain ⟨r0, n, z, body, code, hm0, -, hfin, -⟩ := hs
-          have := pairwise_unique_val hinv.1 hmem hm0
+          obtain ⟨hf⟩ := Whole.step_complete_reasm4_facts hs
+          have := pairwise_unique_val hinv.1 hmem hf.mem
           subst this
-          exact hun ⟨n, z, hfin⟩
+          exact hun ⟨hf.n, hf.z, hf.finished⟩
         | completeReasm6 k0' full group out =>
           simp only [removes, Option.some.injEq] at hk0
           subst hk0
-          obtain ⟨r0, n, z, body, code, hm0, -, -, -, hfin, -⟩ := hs
-          have := pairwise_unique_val hinv.1 hmem hm0
+          obtain ⟨hf⟩ := Whole.step_complete_reasm6_facts hs
+          have := pairwise_unique_val hinv.1 hmem hf.mem
           subst this
-          exact hun ⟨n, z, hfin⟩
+          exact hun ⟨hf.n, hf.z, hf.finished⟩
         | dropReasm4 k0' =>
           simp only [removes, Option.some.injEq] at hk0
           subst hk0
-          obtain ⟨r0, hm0, -, hd, -⟩ := hs
-          have := pairwise_unique_val hinv.1 hmem hm0
+          obtain ⟨hd⟩ := Whole.step_drop_reasm4_facts hs
+          have := pairwise_unique_val hinv.1 hmem hd.mem
           subst this
-          rcases hd with ⟨n, z, hf, -⟩ | hne | ⟨g, hg, n, hn, hlt⟩ | ⟨f, hf, hmore, g, hg, hlt⟩
-          · exact hun ⟨n, z, hf⟩
-          · exact hne hsound.1
-          · have := hsound.2.1 g hg n hn
+          cases hd.reason with
+          | finished facts => exact hun ⟨facts.length, facts.zero, facts.finished⟩
+          | conflictingEcn hne => exact hne hsound.1
+          | beyondLast facts =>
+            have := hsound.2.1 facts.fragment facts.fragment_mem facts.last facts.recorded_last
+            have := facts.beyond_last
             omega
-          · have := hsound.2.2 f hf hmore g hg
+          | pastLastFragment facts =>
+            have := hsound.2.2 facts.last facts.last_mem facts.last_flag facts.extra facts.extra_mem
+            have := facts.beyond_last
             omega
         | dropReasm6 k0' =>
           simp only [removes, Option.some.injEq] at hk0
           subst hk0
-          obtain ⟨r0, hm0, -, hd, -⟩ := hs
-          have := pairwise_unique_val hinv.1 hmem hm0
+          obtain ⟨r0, hd⟩ := Whole.step_drop_reasm6_facts hs
+          have := pairwise_unique_val hinv.1 hmem hd.mem
           subst this
-          rcases hd with ⟨n, z, hf, -⟩ | hne | ⟨f, hf, hmore, g, hg, hlt⟩
+          rcases hd.reason with ⟨n, z, hf, -⟩ | hne | hpast
           · exact hun ⟨n, z, hf⟩
           · exact hne hsound.1
-          · have := hsound.2.2 f hf hmore g hg
+          · obtain ⟨f, g, hpast⟩ := Whole.fragment_past_final hpast
+            have := hsound.2.2 f hpast.final_mem hpast.final g hpast.mem
+            have := hpast.past
             omega
         | releaseHeld now0 k0' _ => simp [Whole.whole, Machines.Rfc.ofSteps] at htime
         | _ => simp [removes, Whole.whole, Machines.Rfc.ofSteps] at hk0 htime

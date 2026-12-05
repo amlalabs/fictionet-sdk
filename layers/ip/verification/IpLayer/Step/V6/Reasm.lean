@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Reasm.Ipv4ReassembledHeaderEq
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStored
+import IpLayer.Lemmas.SpecFields.ProtoFrag
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
 
@@ -177,9 +178,12 @@ theorem reasm6_delivers_internal
   have hhd_128_sl : sl.head.val ≤ 128 := hhd_128
   have hecn_sl : sl.ecn.val =
       (fs.map (fun f => v6TrafficClass f.perFragment % 4)).foldl (fun acc x => acc ||| 2 ^ x) 0 := hecn_fold
-  obtain ⟨unit, backU, hslot, humut, hu_val, hu_len, hbackU⟩ :=
+  obtain ⟨unit, backU, hum⟩ :=
     reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hcnt_le hblen hvl
       hhd_128 htot_ne htot_le
+  have hslot := hum.slot; have humut := hum.unit_mut; have hu_val := hum.unit_val
+  have hu_len := hum.unit_length; have hbackU := hum.write_back
+  dsimp only at hslot hu_val hu_len
   have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb : (atIdx.val + 1) * slotBytesNat s.reasm.data_max.val ≤ bs.length := by
     unfold slotBytesNat; rw [hceil]; exact Nat.le_trans (Nat.mul_le_mul_right _ hat) hblen
@@ -266,7 +270,9 @@ theorem reasm6_delivers_internal
   obtain ⟨pr_u, pos_u, hacc_u, hne58, hne50, hne51, hup6⟩ := hdeliver code.val hcode_rfc.1
   rw [← hfull_eq] at hacc_u
   let r_mut := backU unit1
-  obtain ⟨hslots_m, hcnt_m, _, hhold_m, hunit_m⟩ := hbackU unit1 hlen1
+  have hwb_m := hbackU unit1 hlen1
+  have hslots_m := hwb_m.slots_eq; have hcnt_m := hwb_m.count_eq
+  have hhold_m := hwb_m.holding_eq; have hunit_m := hwb_m.unit_eq
   obtain ⟨ou, hheld_op, hheld_post⟩ := v6_held_spec c e4 e6 g4 g6 hok sl.cast unit1 hacc_u.2.1
   have hlim_le32 : limit6 (wire unit1.val) ≤ U32.max := by
     have hfit_w : limit6 (wire unit1.val) ≤ (wire unit1.val).length := hacc_u.1.2.2
@@ -379,12 +385,13 @@ theorem reasm6_delivers_internal
               exact Nat.mod_eq_of_lt (by have := hcode_rfc.1; omega)
             rw [hb1_full]; have := hcode_rfc.1; omega
           refine ⟨{ s with reasm := r1 }, pr, dg, hrun, hheld_top, ?_⟩
-          refine ⟨first, last, hfirst_in, hfirst0, hlast_in, hlast_more, hfs_same, hfs_no_ov,
-            hfs_le, hfs_last_eq, hfs_cov, hfs_win,
-            by rw [hdg_w, htc_eq]; exact hcode_rfc,
-            (by have : U16.max = 65535 := by simp [U16.max, U16.numBits]
-                omega),
-            ?_, ?_, ?_⟩
+          refine Ipv6ReassemblyFields.spec (first := first) (last := last)
+              { first_mem := hfirst_in, first_offset := hfirst0, last_mem := hlast_in,
+                last_more_clear := hlast_more, same_packet := hfs_same, no_overlap := hfs_no_ov,
+                stop_le_last := hfs_le, final_stop := hfs_last_eq, covered := hfs_cov,
+                within_60s := hfs_win, ecn := (by rw [hdg_w, htc_eq]; exact hcode_rfc),
+                payload_fits := (by have : U16.max = 65535 := (by simp [U16.max, U16.numBits]); omega),
+                header_eq := ?_, length_eq := ?_, data_at := ?_ }
           · rw [hdg_w, htc_eq, hfull_eq, List.take_left' hhdr_len]
           · rw [hdg_w, hfull_eq, List.length_append, hhdr_len, hbody_len, htot_last]
           · intro f hf

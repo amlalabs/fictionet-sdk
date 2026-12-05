@@ -1,9 +1,16 @@
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.WireMut
+import IpLayer.Lemmas.SpecFields.StepReasm
+import IpLayer.Lemmas.SpecFields.StepReasm4
+import IpLayer.Lemmas.SpecFields.WireSpec
+import IpLayer.Lemmas.V4.SlotFor4
+import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Lemmas.SpecFields.Icmp4Error
 
 /-! # IP layer proofs: V4 Timeout
 
-This file: `step_bind`, `v4_source_for_error4_loop_spec`, `v4_source_for_error4_spec`, `v4_timed_out_spec`, `v4_slot_for_spec`. -/
+This file: `step_bind`, `v4_source_for_error4_loop_spec`, `v4_source_for_error4_spec`, `TimedOut4Post`, `v4_timed_out_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
@@ -174,6 +181,25 @@ structure TimedOut4Post
   /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
   owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
 
+/-- What a run `r` that sends the Time Exceeded error gives: the host `h'` after it and
+the frames `owe`, as in `TimedOut4Post`. -/
+private structure TimedOut4Sent
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
+    (r : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+  run : r = ok h'
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
+        { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  limit : h'.limit = s.host.limit
+  now_kept : h'.now = s.host.now
+  want_wake : h'.want_wake = s.host.want_wake
+  icmp_count : h'.icmp.count = s.host.icmp.count
+  icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
+  owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
+
 /-- Unconditional IPv4 reassembly timeout handler (`v4.timed_out`): refines
 `Whole.Step.expireReasm4` whenever `s.host.icmp.len < s.host.icmp.count` and
 the expired slot is a `Gathering` IPv4 slot with `head > 0`. -/
@@ -241,7 +267,13 @@ theorem v4_timed_out_spec
       left; right; right; right; right; right; left; simp only [hlg_t, ↓reduceIte]; rfl
     exact ⟨s.host, [], {
       run := hrun,
-      step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+      step := StepExpireReasm4Facts.step {
+        mem := hmem
+        key_v4 := hk_v4
+        timed_out := hexp
+        unfinished := hunf
+        reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
+        state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] },
       inv := hinv_silent,
       limit := rfl,
       now_kept := rfl,
@@ -281,8 +313,9 @@ theorem v4_timed_out_spec
     have hbuf0_len : buf0.length = 68 := by simp [buf0]
     have h68 : totU.val ≤ 68 := by omega
     have hinv_len' : z.invoking.length = sl.head.val + sl.zero.val := hinv_len
-    obtain ⟨⟨s_a, back_a⟩, hs_a, _, hs_al, hback_a⟩ := ok_of_spec
-      (Array.index_mut_SliceIndexRangeToUsizeSlice buf0 { «end» := sl.head } (by scalar_tac))
+    obtain ⟨s_a, back_a, hs_a, hwin_a⟩ := array_to_mut_ok buf0 { «end» := sl.head } (by scalar_tac)
+    have hs_al := hwin_a.length_eq
+    have hback_a := hwin_a.back_eq
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := sl.head } unit (by show sl.head.val ≤ unit.length; omega))
     have hcopy1_len : s_a.length = s1.length := by rw [hs_al, hs1l]
@@ -291,10 +324,11 @@ theorem v4_timed_out_spec
     let buf1 := back_a s2
     have hbuf1_val : buf1.val = (buf0.val.setSlice! 0 s1.val) := by
       show (back_a s2).val = _; rw [hback_a s2, hs2eq]
-    obtain ⟨⟨s3, back_b⟩, hs3, _, hs3l, hback_b⟩ := ok_of_spec
-      (Array.index_mut_SliceIndexRangeUsizeSlice.step buf1
+    obtain ⟨s3, back_b, hs3, hwin_b⟩ := array_range_mut_ok buf1
         { start := sl.head, «end» := totU } (by show sl.head.val ≤ totU.val; omega)
-        (by show totU.val ≤ (68#usize : Usize).val; change totU.val ≤ 68; omega))
+        (by show totU.val ≤ (68#usize : Usize).val; change totU.val ≤ 68; omega)
+    have hs3l := hwin_b.length_eq
+    have hback_b := hwin_b.back_eq
     dsimp only at hs3l
     obtain ⟨s4_q, hs4_q, hs4_qv, hs4_ql⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := qlenU } sl.zero_quote.to_slice
@@ -518,7 +552,13 @@ theorem v4_timed_out_spec
                     · exact hnb hbc
       exact ⟨s.host, [], {
         run := by rw [hto_prefix, hmay]; rfl,
-        step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+        step := StepExpireReasm4Facts.step {
+          mem := hmem
+          key_v4 := hk_v4
+          timed_out := hexp
+          unfinished := hunf
+          reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
+          state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] },
         inv := hinv_silent,
         limit := rfl,
         now_kept := rfl,
@@ -543,16 +583,11 @@ theorem v4_timed_out_spec
             True) →
           (v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
             icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
-          ∃ h' owe,
+          ∃ h' owe, TimedOut4Sent mem c e4 e6 g4 g6 s q t k
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
-              v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote) = ok h' ∧
-            Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
-              { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } ∧
-            IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-            h'.limit = s.host.limit ∧ h'.now = s.host.now ∧ h'.want_wake = s.host.want_wake ∧
-            h'.icmp.count = s.host.icmp.count ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
-            (∀ f ∈ owe, f.bytes.length ≤ 1280) := by
+              v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote)
+            h' owe := by
         intro _ hno_icmp_err
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ :=
           v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.defaults.2.1 s4 hs4 hs4le hs4eq dstU srcU hloc_d
@@ -588,22 +623,34 @@ theorem v4_timed_out_spec
           rw [hfrom, bind_ok, hsend]
         have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
         rcases hres with ⟨hfail, hinv'⟩ |
-          ⟨nh, f, out, _, hhop_s, _, hcar, hwh_o, _, htos_o, _, _, _, _, _, httl_o, hpr_o,
-           hsrc_o, hdst_o, _, hx_o, _, hflen, _, _, hinv'⟩
+          ⟨nh, f, out, hq⟩
         · by_cases hfull0 : s.host.icmp.len.val = s.host.icmp.count.val
           · -- The reply ring is full: nothing is queued, the deadline still ends the slot.
-            have hlen_o : q.owed.length = s.host.icmp.len.val := hinv.owed.2.2.2.2.2.1
+            have hlen_o : q.owed.length = s.host.icmp.len.val := by
+              exact hinv.owed.frames_len
             have hring : q.ring ≤ q.owed.length := by
               rw [hinv.frozen.2.1, hlen_o]; omega
             have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
-              have h1 := hinv'.owed.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1
+              have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
               simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega
-            refine ⟨h', [], htail_run,
-              ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hring))⟩,
-                by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-              by have : { q with owed := q.owed ++ [] } = q := by cases q; simp
-                 rw [this]; exact hinv',
-              hlim', hnow', hww', hcnt', by omega, fun _ h => by cases h⟩
+            refine ⟨h', [], {
+                run := htail_run
+                step := StepExpireReasm4Facts.step {
+                  mem := hmem
+                  key_v4 := hk_v4
+                  timed_out := hexp
+                  unfinished := hunf
+                  reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hring))⟩
+                  state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] }
+                inv := by
+                  have : { q with owed := q.owed ++ [] } = q := by cases q; simp
+                  rw [this]; exact hinv'
+                limit := hlim'
+                now_kept := hnow'
+                want_wake := hww'
+                icmp_count := hcnt'
+                icmp_len := by omega
+                owe_size := fun _ h => by cases h }⟩
           have hhop_none : hop4For c e4 (redirOf s.host) from_ srcU 0#u8 = none := by
             rcases hfail with hbig | hnone | hfull
             · omega
@@ -614,24 +661,48 @@ theorem v4_timed_out_spec
                 broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩
               .reassemblyTimeout out x → ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) q.paths (key4Datagram out) hop := by
             intro out x herr
-            have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := herr.2.2.2.2.1
+            have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := (herr.fields).src_own
             let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat (by have := out.header.src.isLt; change out.header.src.toNat ≤ 4294967295; omega)
             obtain ⟨e_src, he_mem, he_addr⟩ := (local4_hostOf_iff c e4 e6 g4 g6 hsrc_u).mp (by simpa [hsrc_u] using hown)
-            have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := herr.2.2.2.2.2.2.2.2.2.1
+            have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := (herr.fields).dst_eq
             have hk_eq : key4Datagram out = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, out.header.tos.toNat⟩ := by
               unfold key4Datagram; rw [he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
             rw [hk_eq]
             exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths e_src.address srcU 0#u8
               (hnone_all hhop_none e_src he_mem) out.header.tos.toNat
           have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
-            have h1 := hinv'.owed.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1
+            have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
             simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega
-          refine ⟨h', [], htail_run,
-            ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_fh_all)⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-            by have : { q with owed := q.owed ++ [] } = q := by cases q; simp
-               rw [this]; exact hinv',
-            hlim', hnow', hww', hcnt', by omega, fun _ h => by cases h⟩
+          refine ⟨h', [], {
+              run := htail_run
+              step := StepExpireReasm4Facts.step {
+                mem := hmem
+                key_v4 := hk_v4
+                timed_out := hexp
+                unfinished := hunf
+                reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_fh_all)⟩))⟩
+                state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] }
+              inv := by
+                  have : { q with owed := q.owed ++ [] } = q := by cases q; simp
+                  rw [this]; exact hinv'
+              limit := hlim'
+              now_kept := hnow'
+              want_wake := hww'
+              icmp_count := hcnt'
+              icmp_len := by omega
+              owe_size := fun _ h => by cases h }⟩
         · -- Frame `f` queued!
+          have hhop_s := hq.hop
+          have hcar := hq.carries
+          have hwh_o := hq.whole
+          have htos_o := hq.tos_zero
+          have httl_o := hq.ttl_eq
+          have hpr_o := hq.protocol_icmp
+          have hsrc_o := hq.src_eq
+          have hdst_o := hq.dst_eq
+          have hx_o := hq.payload_encodes
+          have hflen := hq.frame_length_eq
+          have hinv' := hq.inv
           obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk from_ hloc_f
           obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk dstU hloc_d
           have hvs_src : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
@@ -673,41 +744,69 @@ theorem v4_timed_out_spec
           have hown_f : (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress out.header.src := by
             rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 from_.val) = true
             rw [local4_hostOf_iff]; exact hloc_f
-          have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out := by
-            refine ⟨by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
-              Or.inl ⟨hown_f,
-                by unfold v4IsThisNetwork; rw [hsrc_o]; exact hne0_f,
-                by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_f (Or.inl (by simpa using e)),
-                by rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 from_.val) = true
-                   rw [broadcast4_hostOf_iff]; intro h1; exact hnb_f (Or.inr (Or.inr h1)),
-                by unfold v4IsMulticast; rw [hsrc_o]; change ¬ from_.val / 2 ^ 28 = 14; omega⟩,
-              by unfold v4IsThisNetwork; rw [hdst_o]; exact hs24_nz,
-              fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; exact hne127_f,
-                by unfold v4IsLoopback; rw [hdst_o]; exact hvs_src.2.1⟩,
-              fun h => by cases h⟩
+          have hown_src_f : MaySendOwnSourceFields (hostAddresses (hostOf c e4 e6 g4 g6)) out.header.src := {
+            own := hown_f
+            not_this_network := by unfold v4IsThisNetwork; rw [hsrc_o]; exact hne0_f
+            not_limited_broadcast := by
+              unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_f (Or.inl (by simpa using e))
+            not_directed_broadcast := by
+              rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 from_.val) = true
+              rw [broadcast4_hostOf_iff]; intro h1; exact hnb_f (Or.inr (Or.inr h1))
+            not_multicast := by unfold v4IsMulticast; rw [hsrc_o]; change ¬ from_.val / 2 ^ 28 = 14; omega }
+          have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out :=
+            Ipv4HostMaySendFields.spec {
+              ttl_ne := by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega
+              source_ok := Or.inl hown_src_f.spec
+              dest_not_this_network := by unfold v4IsThisNetwork; rw [hdst_o]; exact hs24_nz
+              loopback_off_network := fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; exact hne127_f,
+                by unfold v4IsLoopback; rw [hdst_o]; exact hvs_src.2.1⟩
+              link_broadcast_ok := fun h => by cases h }
           have hq_spec : Icmp4Quote z.invoking (wire quote.val) := by
             rw [hquote_w_8]; exact ⟨List.take_prefix _ _, by simp⟩
           have herr_resp : Icmp4ErrorResponse (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4)
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                 broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩
-              .reassemblyTimeout out (.timeExceeded 1 (wire quote.val)) :=
-            ⟨Or.inl htrust, (fun h _ => by cases h), hnsupp, hndir_dst, hown_f, hmay_send,
-              hwh_o, ⟨f.bytes, hcar.1⟩, hpr_o, by rw [hdst_o, hsrc_bv], hx_o,
-              ⟨hfo0, hmf1, wire quote.val, rfl⟩, hq_spec⟩
+              .reassemblyTimeout out (.timeExceeded 1 (wire quote.val)) := Icmp4ErrorResponseFields.spec {
+              trusted := Or.inl htrust
+              router_short_total := fun h _ => by cases h
+              not_suppressed := hnsupp
+              dst_not_directed_broadcast := hndir_dst
+              src_own := hown_f
+              may_send := hmay_send
+              whole := hwh_o
+              encodes := ⟨f.bytes, hcar.1⟩
+              protocol_icmp := hpr_o
+              dst_eq := by dsimp only; rw [hdst_o, hsrc_bv]
+              payload_encodes := hx_o
+              error_for := ⟨hfo0, hmf1, wire quote.val, rfl⟩
+              quote := hq_spec }
           have hcar_rep : Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out))) out [f] := by
             left; refine ⟨f, rfl, hcar, ?_⟩
             rw [sendLimit_hostOf]
             simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
             omega
           have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val + 1 := by
-            have h1 := hinv'.owed.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1
+            have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
             simp only [State.owe, Option.toList_some, List.length_append, List.length_singleton] at h1
             omega
-          refine ⟨h', [f], htail_run,
-            ⟨r, hmem, hk_v4, hexp, hunf, Or.inr ⟨by simp, z, out, .timeExceeded 1 (wire quote.val), hz, hr_nab, hcar_rep, herr_resp⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-            by simpa [State.owe] using hinv',
-            hlim', hnow', hww', hcnt', by omega,
-            fun x hx => by simp only [List.mem_singleton] at hx; subst hx; have := hquote_len.2; omega⟩
+          refine ⟨h', [f], {
+              run := htail_run
+              step := StepExpireReasm4Facts.step {
+                mem := hmem
+                key_v4 := hk_v4
+                timed_out := hexp
+                unfinished := hunf
+                reply := Or.inr (ExpireReasm4Reply.reply (z := z) (out := out)
+                    (x := .timeExceeded 1 (wire quote.val)) (by simp)
+                    { zero_eq := hz, not_abandoned := hr_nab, carries := hcar_rep, response := herr_resp })
+                state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] }
+              inv := by simpa [State.owe] using hinv'
+              limit := hlim'
+              now_kept := hnow'
+              want_wake := hww'
+              icmp_count := hcnt'
+              icmp_len := by omega
+              owe_size := fun x hx => by simp only [List.mem_singleton] at hx; subst hx; have := hquote_len.2; omega }⟩
       have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
       by_cases hp1 : sl.key.protocol = 1#u8
       · obtain ⟨s6, hs6, hs6v, hs6l⟩ := ok_of_spec
@@ -743,7 +842,13 @@ theorem v4_timed_out_spec
             left; left; refine ⟨by rw [hpr_inv, hp1]; rfl, hlen_gt, by rw [hb_at]; exact hs6_err⟩
           exact ⟨s.host, [], {
             run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, bind_ok],
-            step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+            step := StepExpireReasm4Facts.step {
+              mem := hmem
+              key_v4 := hk_v4
+              timed_out := hexp
+              unfinished := hunf
+              reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
+              state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] },
             inv := hinv_silent,
             limit := rfl,
             now_kept := rfl,
@@ -765,7 +870,16 @@ theorem v4_timed_out_spec
             by_contra he
             have het : icmp4IsErrorType (byteAt (wire s6.val) 0) = true := Bool.eq_true_of_not_eq_false he
             have hbt := hb2_iff.mpr ⟨hs6_pos, het⟩; rw [hb2_eq] at hbt; cases hbt
-          obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩ := hsend_tail (fun _ => trivial) hno_err
+          obtain ⟨h', owe, hsent⟩ := hsend_tail (fun _ => trivial) hno_err
+          have htail := hsent.run
+          have hstep := hsent.step
+          have hinv' := hsent.inv
+          have hlim' := hsent.limit
+          have hnow' := hsent.now_kept
+          have hww' := hsent.want_wake
+          have hcnt' := hsent.icmp_count
+          have hlen' := hsent.icmp_len
+          have hsz' := hsent.owe_size
           exact ⟨h', owe, {
             run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail],
             step := hstep,
@@ -779,7 +893,16 @@ theorem v4_timed_out_spec
       · have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
             icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
           intro hp1v _; exfalso; apply hp1; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1v]; rfl)
-        obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩ := hsend_tail (fun _ => trivial) hno_err
+        obtain ⟨h', owe, hsent⟩ := hsend_tail (fun _ => trivial) hno_err
+        have htail := hsent.run
+        have hstep := hsent.step
+        have hinv' := hsent.inv
+        have hlim' := hsent.limit
+        have hnow' := hsent.now_kept
+        have hww' := hsent.want_wake
+        have hcnt' := hsent.icmp_count
+        have hlen' := hsent.icmp_len
+        have hsz' := hsent.owe_size
         exact ⟨h', owe, {
           run := by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail],
           step := hstep,
@@ -790,183 +913,5 @@ theorem v4_timed_out_spec
           icmp_count := hcnt',
           icmp_len := hlen',
           owe_size := hsz' }⟩
-
-/-- What `v4.slot_for` finds for `key` at `now`: the slot `idx` (`r.count` when there is none)
-and the reassembly `r'` after it. -/
-structure SlotFor4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
-  run : v4.slot_for mem r key now timeout_ms = ok (idx, r')
-  idx_le : idx.val ≤ r.count.val
-  count : r'.count = r.count
-  data_max : r'.data_max = r.data_max
-  holding : r'.holding = r.holding
-  /-- No slot: the reassembly is kept, and `key` is abandoned or every slot is in use. -/
-  no_slot : idx = r.count → r' = r ∧
-      ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨
-       ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length))
-  /-- A slot: the reassembly of `key`, kept or new, is gathered there. -/
-  slot : idx.val < r.count.val →
-      ∃ qr', ReasmInv mem cfg r' qr' ∧
-        ((qr' = qr ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = false) ∨
-         ((∀ q, (keyOf key, q) ∉ qr) ∧
-          qr' = qr ++ [(keyOf key,
-            { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])) ∧
-        ∀ ss bs,
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss →
-          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs →
-          ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
-            (ss.val[idx.val]'h).phase = .Gathering ∧
-            (ss.val[idx.val]'h).key = key ∧
-            (keyOf key, q) ∈ qr' ∧
-            SlotMatches cfg r'.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
-
-/-- Specification of `v4.slot_for` under `ReasmInv`. -/
-theorem v4_slot_for_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
-    (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
-    (hto : timeout cfg (keyOf key) = timeout_ms.val) :
-    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-      SlotFor4Post mem cfg r qr key now timeout_ms idx r' := by
-  obtain ⟨ss, bs, found, hfind_post⟩ :=
-    reasm_find_spec mem cfg r qr key hinv hcanon
-  have hss := hfind_post.slots_ref
-  have hbs := hfind_post.memory_ref
-  have hfind := hfind_post.ok_eq
-  have hle := hfind_post.le_count
-  have hfound := hfind_post.found
-  have hmiss := hfind_post.missing
-  by_cases hlt : found < r.count
-  · have hltv : found.val < r.count.val := by scalar_tac
-    obtain ⟨hvl, q0, hact, hkeq, hmem, hm⟩ := hfound hltv
-    obtain ⟨sl, hsl, hslv⟩ := ok_of_spec (Slice.index_usize_spec ss found (by simpa [Slice.length] using hvl))
-    have hsl_eq : sl = ss.val[found.val]'hvl := hslv
-    cases hph : sl.phase with
-    | Free =>
-      rw [← hsl_eq, hph] at hact; cases hact
-    | Held =>
-      rw [← hsl_eq, hph] at hact; cases hact
-    | Abandoned =>
-      have hab : q0.abandoned = true := by
-        rcases hm.phaseMatch with ⟨hg, _⟩ | ⟨_, hab⟩
-        · rw [← hsl_eq, hph] at hg; cases hg
-        · exact hab
-      refine ⟨r.count, r, {
-        run := ?_,
-        idx_le := le_refl _,
-        count := rfl,
-        data_max := rfl,
-        holding := rfl,
-        no_slot := fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩,
-        slot := fun h => by omega }⟩
-      unfold v4.slot_for; rw [hfind, bind_ok]
-      simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph]
-    | Gathering =>
-      have hnab : q0.abandoned = false := by
-        rcases hm.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
-        · exact hab
-        · rw [← hsl_eq, hph] at hab; cases hab
-      refine ⟨found, r, {
-        run := ?_,
-        idx_le := hle,
-        count := rfl,
-        data_max := rfl,
-        holding := rfl,
-        no_slot := fun heq => absurd (heq ▸ hltv) (Nat.lt_irrefl _),
-        slot := fun _ => ?_ }⟩
-      · unfold v4.slot_for; rw [hfind, bind_ok]
-        simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph, Bool.false_eq_true]
-      · refine ⟨qr, hinv, Or.inl ⟨rfl, q0, hmem, hnab⟩, ?_⟩
-        intro ss' bs' hss' hbs'
-        rw [hss, Result.ok.injEq] at hss'; subst hss'
-        rw [hbs, Result.ok.injEq] at hbs'; subst hbs'
-        exact ⟨hvl, q0, by rw [← hsl_eq]; exact hph, hkeq, hmem, hm⟩
-  · have hnotlt : ¬ found.val < r.count.val := fun h => hlt (by scalar_tac)
-    have heq_cnt : found = r.count := UScalar.eq_of_val_eq (by omega)
-    have hfresh := hmiss heq_cnt
-    let dl := core.num.U64.saturating_add now timeout_ms
-    obtain ⟨idx, r', hopen_post⟩ :=
-      reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hto.symm
-    have hopen := hopen_post.ok_eq
-    have hle' := hopen_post.le_count
-    have hcnt' := hopen_post.count_eq
-    have hdm' := hopen_post.data_max_eq
-    have hhold' := hopen_post.holding_eq
-    have hfull := hopen_post.on_full
-    have hopen_inv := hopen_post.on_open
-    refine ⟨idx, r', {
-      run := ?_,
-      idx_le := hle',
-      count := hcnt',
-      data_max := hdm',
-      holding := hhold',
-      no_slot := fun heq => ⟨(hfull heq).1,
-        Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩,
-      slot := fun hlt' => ?_ }⟩
-    · unfold v4.slot_for; rw [hfind, bind_ok]
-      simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hopen
-    · obtain ⟨_, hinv'⟩ := hopen_inv hlt'
-      let qr' := qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })]
-      refine ⟨qr', hinv', Or.inr ⟨hfresh, rfl⟩, ?_⟩
-      intro ss' bs' hss' hbs'
-      obtain ⟨_, hact_qr', hqr_act'⟩ := hinv'.matchSlices ss' bs' hss' hbs'
-      obtain ⟨j, hj_lt, hj_vl, hj_act, hj_m⟩ :=
-        hqr_act' (keyOf key) { first := now.val, fragments := [], last := none, zero := none, abandoned := false }
-          (List.mem_append_right _ List.mem_cons_self)
-      have hj_eq : j = idx.val := by
-        -- Only `idx` can have key `key` in `r'` because `idx` was opened with `key`!
-        obtain ⟨ss0, bs0, hsl0⟩ := hinv'.wf.memSlices
-        have hss0 := hsl0.slots_ref
-        have hbs0 := hsl0.memory_ref
-        have hcnt0 := hsl0.count_le
-        have huniq0 := hsl0.keys_distinct
-        rw [hss', Result.ok.injEq] at hss0; subst hss0
-        rw [hbs', Result.ok.injEq] at hbs0; subst hbs0
-        -- Check `ss'.val[idx.val]` has key `key` via `reasm_open_wf_spec` or `keyOf_inj`!
-        have hkj : (ss'.val[j]'hj_vl).key = key := keyOf_inj hj_m.keyCanon hcanon hj_m.keyEq.symm
-        by_contra hne
-        -- If `j ≠ idx.val`, then in `r'`, `ss'.val[j]` is active with key `key`, which is impossible if `ss'.val[idx.val]` also has key `key`!
-        -- Actually we already have `j` matching `(keyOf key, ...)`, wait: we need `idx.val` itself!
-        -- Get `ss'.val[idx.val]` from `reasm_open_wf_spec`:
-        obtain ⟨idx2, r2, hopen_post⟩ :=
-          reasm_open_wf_spec mem r key now timeout_ms dl rfl hinv.wf hcanon (fun ss1 hss1 j1 hj1 hjl1 hact1 heq1 => by
-            rw [hss, Result.ok.injEq] at hss1; subst hss1
-            obtain ⟨_, hact_qr0, _⟩ := hinv.matchSlices ss bs hss hbs
-            obtain ⟨q1, hm1, _⟩ := hact_qr0 j1 hj1 hjl1 hact1
-            rw [heq1] at hm1; exact hfresh q1 hm1)
-        have hopen2 := hopen_post.ok_eq
-        have hroom2 := hopen_post.on_open
-        rw [hopen, Result.ok.injEq, Prod.mk.injEq] at hopen2
-        obtain ⟨rfl, rfl⟩ := hopen2
-        obtain ⟨_, _, hss_eq⟩ := hroom2 hlt'
-        obtain ⟨⟨hidx_vl, _⟩, hss'_len, hss'_val⟩ := hss_eq ss ss' hss hss'
-        have hidx_vl' : idx.val < ss'.val.length := by rw [← Slice.length, hss'_len]; simpa [Slice.length] using hidx_vl
-        have hget_idx : ss'.val[idx.val]'hidx_vl' =
-            { phase := .Gathering, key := key, deadline := dl, first := now, timeout_ms := timeout_ms,
-              head := 0#usize, zero := 0#usize,
-              total := reasm.UNKNOWN, reach := 0#usize, ecn := 0#u8,
-              cast := fictionet_interface_packets.LinkCast.Unicast, next := 0#u8, field := 0#usize,
-              zero_quote := Array.repeat 8#usize 0#u8 } := by
-          have := congrArg (fun l => l[idx.val]?) hss'_val
-          rw [List.getElem?_eq_getElem hidx_vl', List.getElem?_set_self (by omega)] at this
-          exact Option.some.inj this
-        have hidx_act : (ss'.val[idx.val]'hidx_vl').phase.isActive = true := by rw [hget_idx]; rfl
-        have hidx_key : (ss'.val[idx.val]'hidx_vl').key = key := by rw [hget_idx]
-        exact huniq0 j idx.val hj_lt (by rw [hcnt']; exact hlt') hne hj_act hidx_act (hkj.trans hidx_key.symm)
-      subst hj_eq
-      have hj_ph : (ss'.val[idx.val]'hj_vl).phase = .Gathering := by
-        rcases hj_m.phaseMatch with ⟨hg, _⟩ | ⟨_, hab⟩
-        · exact hg
-        · cases hab
-      exact ⟨hj_vl, _, hj_ph, keyOf_inj hj_m.keyCanon hcanon hj_m.keyEq.symm,
-        List.mem_append_right _ List.mem_cons_self, hj_m⟩
 
 end IpLayerV4

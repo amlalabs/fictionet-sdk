@@ -1,4 +1,7 @@
 import IpLayer.Lemmas.V6.Reasm.V6Held
+import IpLayer.Lemmas.SpecFields.ReasmSlots
+import IpLayer.Lemmas.SpecFields.ReasmFind
+import IpLayer.Lemmas.SpecFields.StepReasm6
 
 /-! # `Ip::end_slot` on an IPv6 reassembly
 
@@ -19,6 +22,26 @@ private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
+/-- The silent `expireReasm6` event `ev0` an IPv6 arrival logs ahead of its own event, when the
+reassembly of the arriving fragment's key has passed its deadline (`Ip::expire_key`). -/
+structure ArrivalExpired6
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop) (ev0 : Whole.Ev) : Prop where
+  pre_eq : pre = [ev0]
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
+  below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = []
+  above : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = []
+  up : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = []
+  down : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = []
+  time : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some eff.val
+  inv : IpInv mem c e4 e6 g4 g6 s1 q0
+  entries : ReasmV6Entries zeroOk q0.reasm
+  now_eq : s1.host.now = eff
+  sent4_eq : q0.sent4 = q.sent4
+  core : HostSameCore { s.host with now := eff } s1.host
+
 /-- What an IPv6 arrival logs ahead of its own event: nothing, or the silent `expireReasm6` that ended the
 reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
 def ArrivalPre6
@@ -27,15 +50,7 @@ def ArrivalPre6
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
-  (∃ ev0, pre = [ev0] ∧ Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0 ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some eff.val ∧
-    IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Entries zeroOk q0.reasm ∧
-    s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧
-    HostSameCore { s.host with now := eff } s1.host)
+  (∃ ev0, ArrivalExpired6 mem c e4 e6 g4 g6 eff s s1 q q0 pre zeroOk ev0)
 
 /-- What `Ip::end_slot` on an expired IPv6 slot `atIdx` gives: the host `h1`, the
 reassembly `r1` and the Time Exceeded frame owed, if any. -/
@@ -152,7 +167,7 @@ theorem end_slot6_static_spec
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
-      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax,
+      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax.frame rfl rfl rfl,
         addr4 := hm.addr4, addr6 := hm.addr6, groups4 := hm.groups4, groups6 := hm.groups6,
         last4 := hm.last4, last4Redir := hm.last4Redir, last6 := hm.last6,
         reasm := hrinv1,
@@ -226,7 +241,9 @@ theorem end_slot6_static_spec
       simp [Whole.State.owe]
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k none)
         { q.owe q.paths none with reasm := qr', errors6 := q.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => eff.val)).toList } := by
-      refine ⟨r_ent, hmem, hk6, hexp_rfc, hunf, trivial, ?_⟩
+      refine StepExpireReasm6Facts.step (r := r_ent)
+        { mem := hmem, key_v6 := hk6, timed_out := hexp_rfc, unfinished := hunf, reply := trivial,
+          state_eq := ?_ }
       have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qr', Whole.State.owe, hhn]
     refine ⟨h1, r1, none,
       { end_slot_ok := ?_
@@ -335,17 +352,18 @@ theorem expire_key6_static_spec
   have hbs := hfind_post.memory_ref
   have hfind := hfind_post.ok_eq
   have hle := hfind_post.le_count
-  have hfound := hfind_post.found
   have hmiss := hfind_post.missing
   by_cases hlt : idx.val < s.reasm.count.val
-  · obtain ⟨hvl, r_ent, hact, hkey, hmemq, hmatch⟩ := hfound hlt
-    obtain ⟨ss', bs', hvl', b, hexp_post⟩ :=
-      reasm_expired_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm idx eff hinv.reasm hlt
+  · obtain ⟨r_ent, hfound_at⟩ := hfind_post.found_at hlt
+    have hvl := hfound_at.idx_lt; have hact := hfound_at.active; have hkey := hfound_at.key_eq
+    have hmemq := hfound_at.mem; have hmatch := hfound_at.slot_matches
+    obtain ⟨ss', bs', b, hexp_at⟩ :=
+      reasm_expired_at mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm idx eff hinv.reasm hlt
+    have hvl' := hexp_at.idx_lt; have hexp_post := hexp_at.post
     have hss' := hexp_post.slots_ref
     have hbs' := hexp_post.memory_ref
     have hexp_ok := hexp_post.ok_eq
     have hb_iff := hexp_post.expired_iff
-    have hb_true := hexp_post.on_expired
     rw [hss, Result.ok.injEq] at hss'; subst hss'
     rw [hbs, Result.ok.injEq] at hbs'; subst hbs'
     cases b with
@@ -383,7 +401,8 @@ theorem expire_key6_static_spec
         omega
     | true =>
       obtain ⟨hsl_act, _⟩ := hb_iff.mp rfl
-      obtain ⟨r_e2, hmem2, hmatch2, hexp2, _⟩ := hb_true rfl
+      obtain ⟨r_e2, hentry⟩ := hexp_post.on_expired rfl
+      have hmem2 := hentry.mem; have hmatch2 := hentry.slot_matches; have hexp2 := hentry.past_timeout
       have hkey_eq : (ss.val[idx.val]'hvl').key = key := hkey
       have hmem3 : (keyOf (ss.val[idx.val]'hvl').key, r_ent) ∈ q.reasm := by rw [hkey_eq]; exact hmemq
       have hq_eq : r_e2 = r_ent := pairwise_unique_val hinv.reasm.pairwise hmem2 hmem3
@@ -399,7 +418,10 @@ theorem expire_key6_static_spec
       have hcfg1 : h1.config = s.host.config := hes.core.config
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe],
         { expire_key_ok := ?_
-          arrival_pre := Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, reasmV6Stored_filter hinv6 _, hnow1, rfl, hes.core⟩
+          arrival_pre := Or.inr ⟨_,
+            { pre_eq := rfl, step := ?_, below := rfl, above := rfl, up := rfl, down := rfl, time := rfl,
+              inv := hinv1, entries := reasmV6Stored_filter hinv6 _, now_eq := hnow1, sent4_eq := rfl,
+              core := hes.core }⟩
           inv := hinv1
           reasm6 := reasmV6Stored_filter hinv6 _
           count := hes.count

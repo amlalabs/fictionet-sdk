@@ -33,15 +33,8 @@ structure V6ReassembledStoredPost
   reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
   core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 }
   outcome : ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
-       (a = .Done ∧ ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
-         IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv storedCfg q'.reasm ∧ q'.sent4 = q.sent4))
+       (a = .Done ∧ ∃ ev q', SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Inv storedCfg)
+         { q with held := some k } ev q'))
 
 theorem v6_reassembled_stored_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -77,16 +70,17 @@ theorem v6_reassembled_stored_spec
     { reassembled_ok := hre.reassembled_ok
       core := hre.core
       outcome := ?_ }⟩
-  rcases hre.outcome with ⟨held, ⟨data⟩⟩ | ⟨done, ev, q', step, below, above, up, down, time, inv', _, sent4⟩
+  rcases hre.outcome with ⟨held, ⟨data⟩⟩ | ⟨done, ev, q', hsilent⟩
   · exact Or.inl ⟨held, ⟨{ toV6HeldStoredData := data, reasm6Inv := reasmV6Inv_filter hinv6 _ }⟩⟩
   · have noFragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
       intro t p group position field equal
+      have below := hsilent.below
       rw [equal] at below
       change [Whole.Below.input (.ipv6 p group)] = [] at below
       contradiction
     have liveAfter : ReasmV6Inv storedCfg q'.reasm :=
-      reasmV6Entries_of_step step noFragment hinv6
-    exact Or.inr ⟨done, ev, q', step, below, above, up, down, time, inv', liveAfter, sent4⟩
+      reasmV6Entries_of_step hsilent.step noFragment hinv6
+    exact Or.inr ⟨done, ev, q', { hsilent with table := liveAfter }⟩
 
 #print axioms v6_reassembled_stored_spec
 

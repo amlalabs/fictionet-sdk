@@ -1,4 +1,5 @@
 import IpLayer.Top.Multicast.WriteIgmpReportPacket
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # IPv4 IGMPv2 (RFC 2236) and IPv6 MLDv2 (RFC 3810) verification
 
@@ -101,8 +102,12 @@ theorem write_igmp_leave_packet_rfc (src group : U32) (out : Slice U8) :
           cases b2 with
           | false => exact absurd ⟨by omega, by omega⟩ hwr2.2
           | true =>
-            obtain ⟨_, _, hs3_len, _, d, hd_enc, _, _, _, _, _, _, _, _, hd_ttl, hd_proto,
-              hd_src, hd_dst, _, hd_pay⟩ := hwr2
+            obtain ⟨d, hde⟩ := Ipv4Write.HeaderWritten.of (out := s2) (out' := s3)
+              (o := { tos := 0#u8, identification := 0#u16, dont_fragment := true,
+                      ttl := 1#u8, protocol := igmp.PROTOCOL, source := src, destination := igmp.ALL_ROUTERS }) hwr2
+            have hs3_len := hde.length_eq
+            have hd_enc := hde.encodes; have hd_ttl := hde.ttl_eq; have hd_proto := hde.protocol_eq
+            have hd_src := hde.src_eq; have hd_dst := hde.dst_eq; have hd_pay := hde.payload_eq
             simp only [↓reduceIte, WP.spec_ok]
             set out2 := back1 s3
             have hout2_val : out2.val = out1.val.setSlice! 0 s3.val := by
@@ -277,18 +282,23 @@ theorem write_mld_report_packet_rfc (cfg : Ipv6Config) (src group : U128)
             | false =>
               exact absurd ⟨by omega, by omega, by scalar_tac⟩ hwr2.2
             | true =>
-              obtain ⟨_, _, _, hs3_len, _, _, _, _, _, _, _, _, _, hp_fn⟩ := hwr2
-              obtain ⟨p, hp_enc, _, _, _, hp_nh, hp_hl, hp_src, hp_dst, _, _, hp_body⟩ :=
-                hp_fn
+              have hw := IpLayerWire.Ipv6HeaderWritten.of (cfg := cfg) (out := s2) (out' := s3)
+                (h := { traffic_class := 0#u8, flow_label := 0#u32, next_header := ipv6.ICMPV6,
+                        hop_limit := 1#u8, source := src, destination := mld.ALL_MLDV2_ROUTERS }) hwr2
+              have hs3_len := hw.out_length
+              obtain ⟨p, hpe⟩ :=
+                hw.encoded
                   (Or.inl (by rw [k_ipv6_icmpv6]; rfl))
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
-                  (by rw [k_ipv6_icmpv6]; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+                  (by rw [k_ipv6_icmpv6]; dsimp only; decide)
+              have hp_enc := hpe.encodes; have hp_nh := hpe.next_header_eq; have hp_hl := hpe.hop_limit_eq
+              have hp_src := hpe.src_eq; have hp_dst := hpe.dst_eq; have hp_body := hpe.body_eq
               simp only [↓reduceIte, WP.spec_ok]
               set out2 := back1 s3
               have hout2_val : out2.val = out1.val.setSlice! 0 s3.val := by

@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
 import IpLayer.Lemmas.Runs
+import IpLayer.Lemmas.SpecFields.ReasmSlots
 
 /-! # A gathering slot that matches its entry is `Sound`
 
@@ -33,10 +34,9 @@ theorem ecn_code_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i :
     (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering) :
     ∃ code, ReassemblyEcn q.fragments code := by
   have hG := hm.gathering hg
-  have hfrags := hG.fragments_ok
   have hecn_fold := hG.ecn_eq
   have hecn_nmix := hG.ecn_no_mix
-  refine reassemblyEcn_available q.fragments (fun f hf => (hfrags f hf).2.2.2.1) ?_
+  refine reassemblyEcn_available q.fragments (fun f hf => (hG.fragment_ok hf).ecn_lt) ?_
   rintro ⟨h0, h3⟩
   have hn := (mark_ecn_bit_iff sl.ecn.val).mp hecn_nmix
   apply hn
@@ -53,7 +53,6 @@ theorem sound_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Na
   have hG := hm.gathering hg
   have htot := hG.total_last
   have hreach := hG.reach_eq
-  have hfrags := hG.fragments_ok
   have hlast : ∀ g ∈ q.fragments, ∀ n, q.last = some n → g.finish ≤ n := by
     intro g hgm n hn
     have hge : g.finish ≤ q.reach := le_foldr_max q.fragments g hgm
@@ -67,6 +66,6 @@ theorem sound_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Na
     · rw [hn_tot.2]; unfold Reassembly.reach at hge hreach; omega
   refine ⟨hecn, hlast, ?_⟩
   intro f hf hmore g hgm
-  exact hlast g hgm f.finish ((hfrags f hf).2.2.2.2 hmore)
+  exact hlast g hgm f.finish ((hG.fragment_ok hf).last_eq hmore)
 
 end IpLayerSound

@@ -1,5 +1,9 @@
 import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
+import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Lemmas.SpecFields.WireSpec
+import IpLayer.Lemmas.SpecFields.Storage
+import IpLayer.Lemmas.WireMut
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -48,6 +52,18 @@ theorem foldl_or_append_singleton (codes : List Nat) (c : Nat) :
       (codes.foldl (fun acc x => acc ||| 2 ^ x) 0) ||| 2 ^ c := by
   rw [List.foldl_append]; rfl
 
+/-- The completed datagram of key `k` is held: `s'` at time `t` holds it for `q1` with `k` held,
+and `q1` keeps `q`'s send and error logs. -/
+structure FinishHeld4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (q : Whole.State) (t : Nat) (k : FictionetSpec.Ip.Host.Key) (q1 : Whole.State)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  now_eq : s'.host.now.val = t
+  data : Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q1 with held := some k })
+  sent4_eq : q1.sent4 = q.sent4
+  errors6_eq : q1.errors6 = q.errors6
+
 /-- What the end of a fragment's arrival does once the fragment is stored in slot `atIdx` of
 `r_cur` (`q1` the reassemblies with it): the reassembly completes or not, ending in `a` and `s'`. -/
 structure FragmentFinish4Post
@@ -71,15 +87,8 @@ structure FragmentFinish4Post
   outcome : (a = .Done ∧ s'.host.now.val = t ∧
     ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
      ((∃ n z, Finished r_new n z) ∧ ∃ ev2 q2,
-       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q1 with held := some k } ev2 q2 ∧
-       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-       ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
-       IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q.errors6))) ∨
-   (a = .Held ∧ s'.host.now.val = t ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q1 with held := some k }) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6)
+       QuietStep mem c e4 e6 g4 g6 t q s' { q1 with held := some k } ev2 q2))) ∨
+   (a = .Held ∧ FinishHeld4 mem c e4 e6 g4 g6 q t k q1 s')
 
 /-- Shared tail of `v4.fragment`: once the slot matches `q1.reasm`, run `complete` and
 (when complete) `v4.reassembled`. -/
@@ -123,7 +132,7 @@ theorem v4_fragment_finish_spec
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
     { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+      pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
       groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
       last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
       reasm := hrinv_c,
@@ -135,21 +144,25 @@ theorem v4_fragment_finish_spec
         · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
           rw [hr0_eq]
           have hz_inv : ∀ z, r_new.zero = some z →
-              z.invoking.take (v4HeaderLen z.invoking) = z.header ∧
-              V4HeaderTrusted z.invoking ∧ v4FragmentOffset z.invoking = 0 ∧
-              v4MF z.invoking = true ∧ 20 ≤ v4HeaderLen z.invoking ∧ v4HeaderLen z.invoking ≤ 60 ∧
-              v4TotalLength z.invoking = z.invoking.length ∧
-              source4 z.invoking = natBytes 4 h.source.val ∧
-              destination4 z.invoking = natBytes 4 h.destination.val ∧
-              destined4 (hostOf c e4 e6 g4 g6) (destination4 z.invoking) = true ∧
-              v4Protocol z.invoking = h.protocol.val := by
+              ZeroExpirable4 c e4 e6 g4 g6 h.source h.destination h.protocol z := by
             intro z hz
             have hG_c := hmatch_c.gathering hgath_c
             have hzm := hG_c.zero_kept
             obtain ⟨_, _, _, hv4m⟩ := hzm z hz
             rw [hkey_c, hkv4] at hv4m
             obtain ⟨_, h20z, h60z, _, htz, _, htrz, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, _⟩ := hv4m
-            refine ⟨by rw [hhlz]; exact htz, htrz, hfoz, hmfz, by omega, by omega, htlz, ?_, ?_, hdestz, ?_⟩
+            refine {
+              header_take := by rw [hhlz]; exact htz
+              trusted := htrz
+              fragment_offset_zero := hfoz
+              more_fragments := hmfz
+              header_ge_20 := by omega
+              header_le_60 := by omega
+              total_eq_length := htlz
+              source_eq := ?_
+              destination_eq := ?_
+              destined := hdestz
+              protocol_eq := ?_ }
             · rw [hsz, hks_v, Nat.mod_eq_of_lt (u32_lt _)]
             · rw [hdz, hkd_v, Nat.mod_eq_of_lt (u32_lt _)]
             · rw [hprz, hkpr]
@@ -222,10 +235,15 @@ theorem v4_fragment_finish_spec
       run := by refine step_bind hcomp ?_; simp only [↓reduceIte]; exact hreasm_op,
       limit_last := hlim',
       outcome := ?_ }⟩
-    rcases hres' with ⟨rfl, hhd_d⟩ | ⟨rfl, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩
-    · exact Or.inr ⟨rfl, by rw [hnow']; exact heff_val, hhd_d, rfl, rfl⟩
+    rcases hres' with ⟨rfl, hhd_d⟩ | ⟨rfl, ev2, q2, hquiet⟩
+    · exact Or.inr ⟨rfl, {
+        now_eq := by rw [hnow']; exact heff_val
+        data := hhd_d
+        sent4_eq := rfl
+        errors6_eq := rfl }⟩
     · exact Or.inl ⟨rfl, by rw [hnow']; exact heff_val,
-        Or.inr ⟨⟨_, z_fin, hfin_c⟩, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩⟩
+        Or.inr ⟨⟨_, z_fin, hfin_c⟩, ev2, q2,
+          { hquiet with sent4_eq := hquiet.sent4_eq, errors6_eq := hquiet.errors6_eq }⟩⟩
 
 /-- What keeping the header of the offset-zero IPv4 fragment `p` (data `data`) in slot `atIdx`
 does: the reassembly `r5` after it, with slots `ss5` and memory `bs4`. -/
@@ -386,7 +404,7 @@ theorem v4_fragment_keep_zero_spec
     rw [hx, hxv]
   have hsl3_hd0 : (ss3.val[atIdx.val]'hvl3).head = 0#usize := by rw [hsl3_eq]; exact hhd0_u
   have htl_le : h.total_len.val ≤ p.length := by
-    rw [htl]; have := hwf.2.2.2.2.1; rw [wire_length] at this; exact this
+    rw [htl]; have := hwf.fields.total_le_len; rw [wire_length] at this; exact this
   obtain ⟨s2, hs2, hs2v, hs2l⟩ := ok_of_spec (show
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
         { «end» := h.header_len } ⦃ sl => sl.val = p.val.slice 0 h.header_len.val ∧ sl.length = h.header_len.val ⦄ by
@@ -394,7 +412,7 @@ theorem v4_fragment_keep_zero_spec
   have hhl_le60 : h.header_len.val ≤ 60 := by
     rw [hhl]; unfold v4HeaderLen v4Ihl; have : byteAt (wire p.val) 0 % 16 < 16 := Nat.mod_lt _ (by decide); omega
   have hhl_ge20 : 20 ≤ h.header_len.val := by
-    rw [hhl]; unfold v4HeaderLen; have := hwf.2.2.1; omega
+    rw [hhl]; unfold v4HeaderLen; have := hwf.fields.ihl_ge_5; omega
   have hgath3 : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots = ok ssx →
       ∀ (h0 : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h0).phase = .Gathering := by
     intro ssx hssx h0; rw [hss3, Result.ok.injEq] at hssx; subst hssx; rw [hsl3_eq]; exact hgath0
@@ -419,7 +437,8 @@ theorem v4_fragment_keep_zero_spec
     hkeep_rel ss3 bs3 ss4 bs4 hss3 hbs3 hss4 hbs4
   have hss4_val := hss4_set hvl3
   have hvl4 : atIdx.val < ss4.val.length := by simp only [Slice.length] at hss4_len; omega
-  obtain ⟨ss4_0, backS4, hss4_0, hmutS4, hbackS4⟩ := hwf4.laws.1 r4.slots
+  obtain ⟨ss4_0, backS4, hlaw4⟩ := hwf4.laws.1.fields_at r4.slots
+  have hss4_0 := hlaw4.ref_eq; have hmutS4 := hlaw4.mut_eq; have hbackS4 := hlaw4.back_ref
   rw [hss4, Result.ok.injEq] at hss4_0; subst hss4_0
   obtain ⟨⟨sl4, backIdx4⟩, hidxMut4, hsl4_eq, hbackIdx4⟩ := ok_of_spec
     (Slice.index_mut_usize_spec ss4 atIdx (by simpa [Slice.length] using hvl4))
@@ -428,9 +447,10 @@ theorem v4_fragment_keep_zero_spec
     dsimp only [qlenU]; split_ifs <;> rfl
   have hqlen_val : qlenU.val = min data.length 8 := by
     dsimp only [qlenU]; clear * -; split_ifs with hlt <;> scalar_tac
-  obtain ⟨⟨s4_zq, backZq⟩, hs4_zq, _, hs4_zql, hbackZq⟩ := ok_of_spec
-    (Array.index_mut_SliceIndexRangeToUsizeSlice sl4.zero_quote { «end» := qlenU }
-      (by change qlenU.val ≤ (8#usize : Usize).val; rw [hqlen_val]; exact Nat.min_le_right _ _))
+  obtain ⟨s4_zq, backZq, hs4_zq, hzq_win⟩ :=
+    array_to_mut_ok sl4.zero_quote { «end» := qlenU }
+      (by change qlenU.val ≤ (8#usize : Usize).val; rw [hqlen_val]; exact Nat.min_le_right _ _)
+  have hs4_zql := hzq_win.length_eq; have hbackZq := hzq_win.back_eq
   obtain ⟨s5_d, hs5_d, hs5_dv, hs5_dl⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := qlenU } data
       (by show qlenU.val ≤ data.length; rw [hqlen_val]; exact Nat.min_le_left _ _))
@@ -603,15 +623,19 @@ theorem v4_fragment_keep_zero_spec
       by show (datagram4 (wire p.val)).take sl4.head.val = _; rw [hsl4_hd]; exact htake_dg,
       by show wire (zq'.val.take (min data.length 8)) = ((datagram4 (wire p.val)).drop sl4.head.val).take (min data.length 8)
          rw [hzq'_take, hsl4_hd, hdrop_dg, wire_take],
-      ⟨hdg_wf.1, hdg_wf.2.1, hdg_wf.2.2.1,
-        by show v4HeaderLen (datagram4 (wire p.val)) ≤ (datagram4 (wire p.val)).length
-           rw [hdg_hl, hdg_len]; exact hwf.2.2.2.1,
-        hdg_wf.2.2.2.2.2⟩,
+      V4HeaderTrustedFields.spec {
+        len_ge_20 := hdg_wf.fields.len_ge_20
+        version_4 := hdg_wf.fields.version_4
+        ihl_ge_5 := hdg_wf.fields.ihl_ge_5
+        len_ge_header := by
+          show v4HeaderLen (datagram4 (wire p.val)) ≤ (datagram4 (wire p.val)).length
+          rw [hdg_hl, hdg_len]; exact hwf.fields.header_le_total
+        checksum_ok := hdg_wf.fields.checksum_ok },
       by show v4FragmentOffset (datagram4 (wire p.val)) = 0
          rw [hdg_fo, ← hfo, hfo0],
       by show v4MF (datagram4 (wire p.val)) = true
          unfold v4MF datagram4 byteAt
-         rw [List.getElem?_take_of_lt (by have := hwf.2.2.1; have := hwf.2.2.2.1; unfold v4HeaderLen at *; omega)]
+         rw [List.getElem?_take_of_lt (by have := hwf.fields.ihl_ge_5; have := hwf.fields.header_le_total; unfold v4HeaderLen at *; omega)]
          exact hmf.symm.trans hmf_t,
       by show v4HeaderLen (datagram4 (wire p.val)) = sl4.head.val
          rw [hdg_hl, ← hhl, hsl4_hd],
@@ -627,7 +651,7 @@ theorem v4_fragment_keep_zero_spec
          rw [hdg_pr, ← hpr, hkpr],
       by change byteAt (header4 (wire p.val)) 1 % 4 ∈ r_new.fragments.map Fragment.ecn
          have hb1h : byteAt (header4 (wire p.val)) 1 = byteAt (wire p.val) 1 := by
-           unfold header4 byteAt; rw [List.getElem?_take_of_lt (by have := hwf.2.2.1; omega)]
+           unfold header4 byteAt; rw [List.getElem?_take_of_lt (by have := hwf.fields.ihl_ge_5; omega)]
          rw [hb1h]; exact List.mem_map.mpr ⟨g, hg_mem, hg_ecn⟩⟩
   refine ⟨r5, ss5, bs4, {
     run := ?_,
@@ -666,6 +690,28 @@ theorem v4_fragment_keep_zero_spec
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     rw [hg5]; exact hmatch5_sl5
 
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a
+silent step from `q1` ends the datagram it completed. -/
+structure FragTaken4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
+  after : ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
+       (∃ ev2 q2, QuietStep mem c e4 e6 g4 g6 t q s' q1 ev2 q2))
+
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
+structure FragHeld4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
+  data : Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q1)
+  sent4_eq : q1.sent4 = q.sent4
+  errors6_eq : q1.errors6 = q.errors6
+
 /-- What the arrival of an IPv4 fragment does from the state `s`, `q` that remains once the reassembly of its key
 past its deadline has ended: it drops the fragment (`recv4` with no output), or takes it (`frag4`) with the
 datagram it may complete, or holds the completed datagram. -/
@@ -683,20 +729,9 @@ abbrev FragBody
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
-      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
-       (∃ ev2 q2,
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev2 q2 ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
-         IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q.errors6))) ∨
+    ∃ q1, FragTaken4 mem c e4 e6 g4 g6 t link p q s' q1) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
-    ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
-      Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q1) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6)
+    ∃ q1, FragHeld4 mem c e4 e6 g4 g6 t link p q s' q1)
 
 theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
     {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by

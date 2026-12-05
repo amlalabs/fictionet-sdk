@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Field.DecodeFragmentProps
+import IpLayer.Lemmas.SpecFields.Recv6
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -16,6 +17,18 @@ open scoped Classical
 
 /-! ## `v6.transport` and `v6.deliver` -/
 
+/-- The datagram `d` that `v6.transport` passes up for protocol `pr'`: the packet `p` up to its
+limit, as accepted. -/
+structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (at_ : Usize) (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (pr' : U8)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop where
+  packet_eq : wire d.packet.val = (wire p.val).take (limit6 (wire p.val))
+  link_eq : d.link = link
+  len_ge_40 : 40 ≤ d.packet.length
+  version_6 : byteAt (wire d.packet.val) 0 / 16 = 6
+  accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val
+  limit_le : limit6 (wire d.packet.val) ≤ U32.max
+
 /-- What `v6.transport` gives for a datagram to an upper layer: what goes up `u`,
 and the transport reception `rec6` it stands for. -/
 structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -29,13 +42,7 @@ structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   recv : Recv6 (hostOf c e4 e6 g4 g6) (wire p.val) (link != .Unicast) (.transport pr.val rec6)
   read_up : ReadUp6 u (.upward (.transport pr.val rec6))
   /-- The datagram that goes up is the packet up to its limit, as accepted. -/
-  delivered : (∀ pr' d, u = .Upward (.Transport pr' d) →
-        wire d.packet.val = (wire p.val).take (limit6 (wire p.val)) ∧
-        d.link = link ∧
-        40 ≤ d.packet.length ∧
-        byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-        Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val ∧
-        limit6 (wire d.packet.val) ≤ U32.max)
+  delivered : (∀ pr' d, u = .Upward (.Transport pr' d) → TransportDelivered c e4 e6 g4 g6 at_ link p pr' d)
 
 theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
@@ -118,8 +125,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   have hup6 : (hostOf c e4 e6 g4 g6).upper6 pr.val = true := by
     simp [hostOf, RfcFormIpReading.ipHostOf, hne58, hne5051.1, hne5051.2]
   have hrecv6 : Recv6 (hostOf c e4 e6 g4 g6) (wire p.val) (link != .Unicast) (.transport pr.val rec6) :=
-    ⟨at_.val, hacc, hne58, hne5051.1, hne5051.2, hup6,
-      some (destination6 (wire p.val)), ifaces, rfl, hifaces, rfl⟩
+    Recv6TransportFields.spec (position := at_.val)
+      { accepted := hacc, not_icmp := hne58, not_esp := hne5051.1, not_ah := hne5051.2, upper := hup6,
+        delivered := ⟨some (destination6 (wire p.val)), ifaces,
+          { spec_dest := rfl, interfaces_ok := hifaces, received_eq := rfl }⟩ }
   have hpkt_w : wire pkt.val = (wire p.val).take (limit6 (wire p.val)) := by
     rw [hpkt_v, hlim]; unfold List.slice; rw [List.drop_zero, Nat.sub_zero, wire_take]
   have h40_lim : 40 ≤ limit6 (wire p.val) := by unfold limit6; omega
@@ -136,7 +145,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       omega
     exact Nat.mod_eq_of_lt hlt
   have hread : ReadUp6 u (.upward (.transport pr.val rec6)) := by
-    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, rfl⟩
+    refine ⟨rfl, ReadDatagram6Fields.spec
+      { source_eq := ?_, destination_eq := ?_, specific_eq := ?_, bytes_eq := ?_, options_eq := ?_,
+        tos_eq := ?_, reply_allowed_eq := ?_, directed_broadcast_eq := rfl, link_eq := ?_,
+        source_directed_broadcast_eq := rfl, from_outside_eq := rfl, source_anycast_eq := rfl }⟩
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold source6 slice; rw [List.drop_take, List.take_take]
       simp [show min 16 (limit6 (wire p.val) - 8) = 16 by omega]
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold destination6 slice; rw [List.drop_take, List.take_take]
@@ -203,7 +215,6 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   simp only [u, fictionet_interface_datagrams.Up.Upward.injEq,
     fictionet_interface_datagrams.Upward.Transport.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
-  dsimp only
   set w := wire p.val
   set w' := w.take (limit6 w)
   have hw'_len : w'.length = limit6 w := by rw [List.length_take, Nat.min_eq_left hfitp]
@@ -280,8 +291,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr
     · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' (by omega) hfit_w' hw'_no_mj_ppl.1).upper pr.val at_.val hcw_w'
-  refine ⟨hpkt_w, rfl, (by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim),
-    (by rw [hpkt_w]; exact hw'_v6), (by rw [hpkt_w]; exact hacc_w'),
-    (by rw [hpkt_w, hlim_w', ← hlim]; exact hend32)⟩
+  exact
+    { packet_eq := hpkt_w, link_eq := rfl,
+      len_ge_40 := by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim,
+      version_6 := by rw [hpkt_w]; exact hw'_v6, accepted := by rw [hpkt_w]; exact hacc_w',
+      limit_le := by rw [hpkt_w, hlim_w', ← hlim]; exact hend32 }
 
 end IpLayerV6

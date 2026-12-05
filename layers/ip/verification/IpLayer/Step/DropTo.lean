@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Send.OwedFrame
 
 /-! # `Icmp::drop_to`: the owed messages to a next hop the link could not resolve are dropped
 
@@ -38,9 +39,10 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
       omega
     · have ipv4 : decide (packet.bytes.length ≥ 40 ∧ byteAt packet.bytes 0 / 16 = 6) = false := by
         simpa using ipv6
-      obtain ⟨⟨data, meaning, _, _, _⟩, _⟩ := valid.2.2.1 ipv4
+      obtain ⟨carried, _⟩ := valid.2.2.1 ipv4
+      obtain ⟨data, datagram⟩ := owed_ipv4 carried
       obtain ⟨source, destination, tos, key⟩ :=
-        key4_form packet.bytes (ipv4Meaning_len meaning)
+        key4_form packet.bytes (ipv4Meaning_len datagram.meaning)
       have old := (valid.2.2.2 st paths).1
       simp only [ipv4, Bool.false_eq_true, ↓reduceIte, key] at old
       obtain ⟨hop, chosen, same⟩ := owedHop4 c e4 before g4 g6 redir st paths
@@ -116,15 +118,16 @@ theorem revalidate_owed6_spec
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb), RevalidatedOwed6 mem host now addresses fs updated := by
-  obtain ⟨positive, start, len, arenaBound, size, full, ms, bs, hms, hbs,
-    messageRoom, byteRoom, slots⟩ := owed
+  obtain ⟨ms, bs, arenas⟩ := owed.slices
   have initial : Part mem host.icmp (0#usize).val [] fs :=
-    { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
-      size_le_u32 := size, pre_le := by simp, cursor_end := by simpa using full,
+    { count_pos := owed.count_pos, start_lt := owed.start_lt, len_le := owed.len_le,
+      arena_bound := owed.arena_bound, size_le_u32 := owed.size_le, pre_le := by simp,
+      cursor_end := by simpa using owed.frames_len,
       arenas := ⟨ms, bs,
-        { messages_ref := hms, bytes_ref := hbs, message_room := messageRoom, byte_room := byteRoom,
+        { messages_ref := arenas.queue_ref, bytes_ref := arenas.bytes_ref,
+          message_room := arenas.message_room, byte_room := arenas.byte_room,
           slots_pre := fun _ inside => by simp at inside,
-          slots_post := fun j inside => by simpa using slots j inside }⟩ }
+          slots_post := fun j inside => by simpa using arenas.slots j inside }⟩ }
   let effectiveNow := core.cmp.impls.OrdU64.max now host.now
   obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_spec mem laws
     addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
@@ -159,7 +162,7 @@ theorem unreachable_spec
   · unfold Ip.unreachable; rw [hi, bind_ok]
   · exact
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir,
         last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,

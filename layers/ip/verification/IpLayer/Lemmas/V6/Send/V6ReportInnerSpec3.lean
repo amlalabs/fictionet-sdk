@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Queue.LimitTake
 import IpLayer.Lemmas.V6.Send.V6SendSpec3
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # IPv6 ICMPv6 send, report, and Parameter Problem (`v6.send`, `v6.report`, `v6.parameter`)
 
@@ -201,13 +202,13 @@ theorem v6_report_inner_spec_3
       have hhop_s : hop = some (.V6 (core.num.U128.to_be_bytes nh)) := by rw [hhop_eq, hcase]; rfl
       by_cases hfull : host.icmp.len >= host.icmp.count
       · have hfull_eq : host.icmp.len.val = host.icmp.count.val := by
-          have := howes.2.2.1; have : host.icmp.count.val ≤ host.icmp.len.val := by scalar_tac
+          have := howes.len_le; have : host.icmp.count.val ≤ host.icmp.len.val := by scalar_tac
           omega
         refine ⟨host, none, ?_, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
           by simpa using hlim, Or.inr (Or.inr (Or.inl ⟨hfull_eq, rfl⟩))⟩
         exact v6_step_bind hnh6 (by rw [hhop_s]; simp [core.option.Option.is_none, hfull])
       · have hnot_full : host.icmp.len.val < host.icmp.count.val := by
-          have := howes.2.2.1; have : ¬ host.icmp.count.val ≤ host.icmp.len.val := by scalar_tac
+          have := howes.len_le; have : ¬ host.icmp.count.val ≤ host.icmp.len.val := by scalar_tac
           omega
         obtain ⟨b_lim, lim', htakePost⟩ := limit_take_spec host.limit q.errors6 now hlim hmono
         have htake_ok := htakePost.run; have hlim_t := htakePost.allowed_true
@@ -319,7 +320,12 @@ theorem v6_report_inner_spec_3
             · rw [hcase] at hnh_n; cases hnh_n
             · dsimp only at hf_eq; omega
           | some f =>
-            obtain ⟨_, hflen1280, hftos, hfsrc, hfdst, hftc6, howed_f, pk, henc_all, _, _, _, hpsrc, hpdst, hpexts, hptail, henc_i⟩ := hpost
+            have hsent := hpost
+            have hflen1280 := hsent.length_le; have hftos := hsent.tos_eq; have hfsrc := hsent.src_eq
+            have hfdst := hsent.dst_eq; have hftc6 := hsent.traffic_class_eq; have howed_f := hsent.owed_ok
+            obtain ⟨pk, hsentp⟩ := hsent.packet
+            have henc_all := hsentp.encodes; have hpsrc := hsentp.src_eq; have hpdst := hsentp.dst_eq
+            have hpexts := hsentp.exts_eq; have hptail := hsentp.tail_eq; have henc_i := hsentp.body_encodes
             obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.addrs6_ok ef hef_mem
             rw [hef_eq] at hf_nm hf_nz hf_nl
             have hsrc_bv : BitVec.ofNat 128 (v6Src f.bytes) = from_.bv := by
@@ -472,7 +478,8 @@ theorem v6_report_spec_3
     · change (wire inv0.val).length < 40 at hlt; rw [wire_length] at hlt; change inv0.length < 40 at hlt; omega
     · exact hbv.2 hv6
   | some fixed =>
-    obtain ⟨_, _, _, _, _, hsrc, hdst⟩ := hfix_spec
+    have hfx := Ipv6FixedFields.of hfix_spec
+    have hsrc := hfx.source_eq; have hdst := hfx.destination_eq
     change fixed.source.val = v6Src (wire inv0.val) at hsrc
     change fixed.destination.val = v6Dst (wire inv0.val) at hdst
     obtain ⟨bm_s, hbm_s, hbm_sv⟩ := ok_of_spec (multicast_spec fixed.source)

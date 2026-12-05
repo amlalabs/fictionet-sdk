@@ -176,7 +176,7 @@ theorem prepare_settle_part
       have h2 : h0.icmp.len = 0#usize := of_decide_eq_true (by simpa [bne] using h1)
       rw [h2]; rfl
     have hq : q.owed = [] := by
-      have := hinv0.owed.2.2.2.2.2.1
+      have := hinv0.owed.frames_len
       exact List.eq_nil_of_length_eq_zero (by change q.owed.length = h0.icmp.len.val at this; omega)
     exact ⟨h0, q, [],
         { run := by simp only [hz, Bool.false_eq_true, ↓reduceIte], inv := hinv0, runs := .nil rfl,
@@ -222,12 +222,7 @@ structure PrepareExpirePost
     activeSlots mem s2 < activeSlots mem s1
   runs : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q2
   /-- The expiry events take nothing, give nothing, and happen at the expiry time. -/
-  io : ∀ e ∈ es,
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max now.val s1.host.now.val)
+  io : ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e (max now.val s1.host.now.val)
   /-- Every reassembly that remains is not yet due. -/
   not_due : ∀ kr ∈ q2.reasm, max now.val s1.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4
     g6) kr.1
@@ -274,8 +269,8 @@ theorem prepare_expire_part
             progress := fun hle hlt hdl => hprog2 (by rw [heff_val]; exact hle) (by rw [heff_val]; exact hlt) hdl,
             runs := hruns2,
             io := (fun e he => by
-              obtain ⟨h1, h2, h3, h4, h5⟩ := hio2 e he
-              exact ⟨h1, h2, h3, h4, by rw [← heff_val]; exact h5⟩),
+              have hq := hio2 e he
+              exact { hq with time := by rw [← heff_val]; exact hq.time }),
             not_due := (fun kr hkr => by rw [← heff_val]; exact hndue2 kr hkr), grows := hgrow2 }⟩
     · have hlt_e : eff.val < s1.reasm.earliest.val := by
         have : ¬ s1.reasm.earliest.val ≤ eff.val := fun h => hdue (by scalar_tac)

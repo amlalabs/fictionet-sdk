@@ -1,6 +1,7 @@
 import IcmpWrite
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -111,6 +112,31 @@ theorem invokingProtocol_of_delivered6 {q : Bytes} {pr : Nat}
       · exact delivered
       · cases delivered
 
+/-- The invoking packet `q` quoted in an ICMPv6 error, whose upper-layer protocol `pr` at `up`
+`v6.quoted` does not pass up: excluded, or not eligible. -/
+structure V6QuotedRefused (q : Bytes) (pr up : Nat) : Prop where
+  len_ge_40 : 40 ≤ q.length
+  version_6 : v6Version q = 6
+  chain_upper : chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up)
+  invoking : invokingProtocol q = some pr
+  excluded : ((pr = 58 ∨ pr = 50 ∨ pr = 51) ∨ quotedTransportEligible q pr (40 + up) = false)
+
+/-- The invoking packet `q` quoted in an ICMPv6 error from `d`, whose upper-layer protocol `pr` at
+`up` `v6.quoted` passes up as `u`. -/
+structure V6QuotedUp (d : Slice U8) (at_ : Usize) (q : Bytes) (hadFrag : Bool)
+    (u : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) (pr up : Nat) : Prop where
+  len_ge_40 : 40 ≤ q.length
+  version_6 : v6Version q = 6
+  chain_upper : chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up)
+  invoking : invokingProtocol q = some pr
+  not_icmp : pr ≠ 58
+  not_esp : pr ≠ 50
+  not_ah : pr ≠ 51
+  eligible : quotedTransportEligible q pr (40 + up) = true
+  read : ReadUp6 u (.upward (.error pr (error6 (wire d.val) at_.val (some (destination6 (wire d.val))) q pr up hadFrag)))
+
 theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (fragments : Bool) (d : Slice U8)
     (h40 : 40 ≤ d.length) (hv6 : v6Version (wire d.val) = 6)
@@ -126,17 +152,8 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
       match ou with
       | none =>
         (invokingProtocol q = none ∧ deliveredQuotedProtocol6 q = none) ∨
-        (∃ pr up, 40 ≤ q.length ∧ v6Version q = 6 ∧
-          chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up) ∧
-          invokingProtocol q = some pr ∧
-          ((pr = 58 ∨ pr = 50 ∨ pr = 51) ∨ quotedTransportEligible q pr (40 + up) = false))
-      | some u =>
-        ∃ pr up, 40 ≤ q.length ∧ v6Version q = 6 ∧
-          chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up) ∧
-          invokingProtocol q = some pr ∧
-          pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧
-          quotedTransportEligible q pr (40 + up) = true ∧
-          ReadUp6 u (.upward (.error pr (error6 (wire d.val) at_.val (some (destination6 (wire d.val))) q pr up hadFrag))) := by
+        (∃ pr up, V6QuotedRefused q pr up)
+      | some u => ∃ pr up, V6QuotedUp d at_ q hadFrag u pr up := by
   let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
   let q := m.drop 8
   let hadFrag := if fragments then true else hasFragmentHeader6 (wire d.val)
@@ -179,7 +196,8 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
       unfold v6.quoted
       exact v6_step_bind hdiff_ok (by rw [v6_if_f hlt]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok rfl)))
     | some orig =>
-      obtain ⟨hq40, hqv6, _, hqnh, _, _, _⟩ := hfix_spec
+      have hfx := Ipv6FixedFields.of hfix_spec
+      have hq40 := hfx.len_ge_40; have hqv6 := hfx.version_6; have hqnh := hfx.next_header_eq
       have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
       have hqlen_eq : qsl.length = q.length := by rw [← hqsl_w, wire_length]
       obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper qsl orig.next_header v6.HEADER (qsl.length + 1) (by omega))
@@ -232,7 +250,9 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
             · exact Or.inl rfl
             · exact Or.inr (Or.inl rfl)
             · exact Or.inr (Or.inr rfl)
-          refine ⟨none, ?_, Or.inr ⟨pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, Or.inl hpr_in⟩⟩
+          refine ⟨none, ?_, Or.inr ⟨pr_u.val, up_u.val - 40,
+            { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,
+              excluded := Or.inl hpr_in }⟩⟩
           unfold v6.quoted
           exact v6_step_bind hdiff_ok (by
             rw [v6_if_f hlt]
@@ -257,7 +277,8 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
             · change (wire d.val).length < 40 at h1; rw [wire_length] at h1; change d.length < 40 at h1; omega
             · exact h2.2 hv6
           | some dfix =>
-            obtain ⟨_, _, _, hdfnh, hdhl, _, _⟩ := hdfix_spec
+            have hdfx := Ipv6FixedFields.of hdfix_spec
+            have hdfnh := hdfx.next_header_eq; have hdhl := hdfx.hop_limit_eq
             have hnot_gt32 : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX := by
               have hmax32 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
                 rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
@@ -395,15 +416,19 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
                 congr 1
                 · omega
                 · congr 1; omega
-              refine ⟨some u, by rw [hq_eq, v6_if_t qualified], pr_u.val, up_u.val - 40, hq40, hqv6,
-                hcu0, hinv_s, hne_pr.1, hne_pr.2.1, hne_pr.2.2, qualified, rfl, ?_⟩
+              refine ⟨some u, by rw [hq_eq, v6_if_t qualified], pr_u.val, up_u.val - 40,
+                { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,
+                  not_icmp := hne_pr.1, not_esp := hne_pr.2.1, not_ah := hne_pr.2.2, eligible := qualified,
+                  read := ⟨rfl, ?_⟩ }⟩
               unfold ReadError6 error6 control6
               dsimp only [u]
               rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
               exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
                 rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
             · exact ⟨none, by rw [hq_eq, v6_if_f qualified], Or.inr
-                ⟨pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, Or.inr (Bool.eq_false_iff.mpr qualified)⟩⟩
+                ⟨pr_u.val, up_u.val - 40,
+                  { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,
+                    excluded := Or.inr (Bool.eq_false_iff.mpr qualified) }⟩⟩
 
 /-! ## Pure IPv6 Echo Reply wire witness (arbitrary payload up to 4 GiB) -/
 
@@ -552,12 +577,18 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       intro cfg6
       have hspec6 := Ipv6Write.ipv6_header_write cfg6 out5 outg
       rw [hw6_ok, WP.spec_ok] at hspec6
-      obtain ⟨_, _, _, _, _, hv, htc, _, _, _, _, hsrc_w, hdst_w, henc_fn⟩ := hspec6
+      dsimp only at hspec6
+      have hw6 := IpLayerWire.Ipv6HeaderWritten.of hspec6
+      have hv := hw6.version_6; have htc := hw6.traffic_class_eq
+      have hsrc_w := hw6.src_eq; have hdst_w := hw6.dst_eq; have henc_fn := hw6.encoded
       have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6 nhIcmpv6; rfl
-      obtain ⟨pk, henc_pk, hptc, hpfl, _, _, hphl, hpsrc, hpdst, hpexts, hptail, hpbody⟩ :=
+      obtain ⟨pk, hpk⟩ :=
         henc_fn (Or.inl hicmp58) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
           (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
           (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
+      have henc_pk := hpk.encodes; have hptc := hpk.traffic_class_eq; have hpfl := hpk.flow_label_eq
+      have hphl := hpk.hop_limit_eq; have hpsrc := hpk.src_eq; have hpdst := hpk.dst_eq
+      have hpexts := hpk.exts_eq; have hptail := hpk.tail_eq; have hpbody := hpk.body_eq
       refine ⟨hv, htc, hsrc_w, hdst_w, pk, henc_pk,
         BitVec.eq_of_toNat_eq hptc, BitVec.eq_of_toNat_eq hpfl, hphl,
         BitVec.eq_of_toNat_eq (by rw [hpsrc]; rfl), BitVec.eq_of_toNat_eq (by rw [hpdst]; rfl),
@@ -567,7 +598,8 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
     have hnh58_f : v6NextHeader (wire out6.val) = nhIcmpv6 := by
       have hspec6 := Ipv6Write.ipv6_header_write Ipv6Walk.C out5 outg
       rw [hw6_ok, WP.spec_ok] at hspec6
-      simpa [wire, outg, v6.ICMP6, fictionet_proto_ip.ipv6.ICMPV6, nhIcmpv6] using hspec6.2.2.2.2.2.2.2.2.2.1
+      dsimp only at hspec6
+      simpa [wire, outg, v6.ICMP6, fictionet_proto_ip.ipv6.ICMPV6, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
     have henc_all : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk (wire out6.val) := by
       intro cfg6
       obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6

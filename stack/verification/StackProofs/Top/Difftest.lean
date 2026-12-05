@@ -2102,7 +2102,7 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
     · exact start.trans (congrArg fictionet_layer_ip.icmp.Icmp.start queue)
   · simp only [pending, ↓reduceIte] at queueRun
     have zero : s.ip.host.icmp.len.val = 0 := by simpa using pending
-    have empty : frames = [] := List.eq_nil_of_length_eq_zero (owed.2.2.2.2.2.1.trans zero)
+    have empty : frames = [] := List.eq_nil_of_length_eq_zero (owed.frames_len.trans zero)
     rw [empty, List.filterMap_nil, queueRun.2]
     exact ⟨by simpa only [empty] using owed, rfl, rfl, rfl⟩
 
@@ -2532,10 +2532,28 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       cfgEq := rfl
       cfgOk := valid
       pmax := by
-        have prior := inv.pmax
-        rw [shape]
-        simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
-        simpa only [sameMtu, inv.cfgEq] using prior
+        refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
+                 mtu6_floor := ?_, mtu6_le := ?_ }
+        · have prior := inv.pmax.payload4
+          rw [shape]
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simpa only [sameMtu, inv.cfgEq] using prior
+        · have prior := inv.pmax.payload6
+          rw [shape]
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simpa only [sameMtu, inv.cfgEq] using prior
+        · have prior := inv.pmax.mtu6_eq
+          rw [shape]
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simpa only [sameMtu, inv.cfgEq] using prior
+        · have prior := inv.pmax.mtu6_floor
+          rw [shape]
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simpa only [sameMtu, inv.cfgEq] using prior
+        · have prior := inv.pmax.mtu6_le
+          rw [shape]
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simpa only [sameMtu, inv.cfgEq] using prior
       addr4 := by rw [shape]; exact inv.addr4
       addr6 := ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
       groups4 := by rw [shape]; exact inv.groups4
@@ -3494,9 +3512,12 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           ∃ after, IpLayerSend.IpInv mem c e4 e6 g4 g6 ip after ∧ after.owed = rest ∧
             FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
               settledQ (.out (max (min emitNow.val (U64.max - 1)) ready.host.now.val) head) after := by
-  obtain ⟨o, settled, q', ds, es, run, settledInv, _, facts⟩ :=
+  obtain ⟨o, settled, q', ds, es, post⟩ :=
     IpLayerExpire.ip_prepare_spec mem c e4 e6 g4 g6 before q now inv inv6 unfinished
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, emptyNone, _, front, _⟩ := facts
+  have run := post.prepare_eq
+  have settledInv := post.inv
+  have emptyNone := post.owed_nil_none
+  have front := post.front
   rw [prepared, ok.injEq, Prod.mk.injEq] at run
   rcases run with ⟨rfl, rfl⟩
   cases owed : q'.owed with

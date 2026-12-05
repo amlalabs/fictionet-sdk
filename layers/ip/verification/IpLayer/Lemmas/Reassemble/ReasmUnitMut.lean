@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Reassemble.FreeSlices
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 
@@ -17,6 +18,32 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
+/-- The octets `bs'` of `r'` after a unit is written back into slot `idx` of `r` (octets `bs`): the same
+length, the slot's block marks and every other slot's octets unchanged. -/
+structure UnitMemoryKept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs bs' : Slice U8) : Prop where
+  memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs'
+  len_eq : bs'.length = bs.length
+  marks_same : ∀ b < r.data_max.val / 8,
+      bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
+        bs.val[slotBlocksOff r.data_max.val idx.val + b]?
+  others_same : ∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+      p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?
+
+/-- Writing the unit `u'` back into slot `idx` of `r` (octets `bs`) gives `r'`: well-formed, with the same
+slots, count, `data_max`, holding and deadline, the unit read back, and the other octets kept. -/
+structure UnitWrittenBack (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs : Slice U8) (u' : Slice U8)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  wf : ReasmWf mem r'
+  slots_eq : r'.slots = r.slots
+  count_eq : r'.count = r.count
+  data_max_eq : r'.data_max = r.data_max
+  holding_eq : r'.holding = r.holding
+  earliest_eq : r'.earliest = r.earliest
+  unit_eq : reasm.Reassembly.unit mem r' idx = ok u'
+  memory : ∃ bs', UnitMemoryKept mem r r' idx bs bs'
+
 /-- What `reasm.Reassembly.unit_mut` returns for slot `idx` (read as `sl`, its data `len` bytes long): the
 slot's unit `u`, and the `back` that writes a unit of the same length over it and leaves the rest. -/
 structure UnitMutPost
@@ -30,17 +57,7 @@ structure UnitMutPost
   /-- Writing a unit of the same length back changes only the slot's unit bytes. -/
   write_back : ∀ (u' : Slice U8), u'.length = u.length →
       let r' := back u'
-      ReasmWf mem r' ∧
-      r'.slots = r.slots ∧ r'.count = r.count ∧ r'.data_max = r.data_max ∧
-      r'.holding = r.holding ∧ r'.earliest = r.earliest ∧
-      reasm.Reassembly.unit mem r' idx = ok u' ∧
-      ∃ bs', mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' ∧
-        bs'.length = bs.length ∧
-        (∀ b < r.data_max.val / 8,
-          bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
-            bs.val[slotBlocksOff r.data_max.val idx.val + b]?) ∧
-        (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
-          p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?)
+      UnitWrittenBack mem r idx bs u' r'
 
 theorem reasm_unit_mut_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -218,7 +235,10 @@ theorem reasm_unit_mut_spec
           rw [← hlenU_val]; exact hget
         rw [List.getElem?_eq_getElem hk1] at hk1_eq
         exact Option.some.inj hk1_eq
-    exact ⟨hwf', rfl, rfl, rfl, rfl, rfl, hunit_eq, bs', hbs'_ref, hbs'_len, hblk_same, hother_mem⟩
+    exact { wf := hwf', slots_eq := rfl, count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
+            earliest_eq := rfl, unit_eq := hunit_eq,
+            memory := ⟨bs', { memory_ref := hbs'_ref, len_eq := hbs'_len, marks_same := hblk_same,
+                              others_same := hother_mem }⟩ }
 
 /-! ### `hold`, `held`, and `release` -/
 
@@ -408,9 +428,15 @@ private theorem reasm_hold_unheld_spec
       · rw [List.getElem_set_ne (Ne.symm heq)] at hact ⊢
         exact hact_qr i hi (by simp only [Slice.length] at *; omega) heq hact
     · intro k q hmem
-      obtain ⟨i, hicnt, hilen0, hine, hact, hm⟩ := hqr_act k q hmem
+      obtain ⟨i, hslot⟩ := other_slot_for (hqr_act k q hmem)
+      have hicnt := hslot.lt_count
+      have hilen0 := hslot.lt_len
+      have hine := hslot.ne_idx
+      have hact := hslot.active
+      have hm := hslot.slot_matches
       have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
-      refine ⟨i, hicnt, hilen', ?_, ?_⟩
+      refine ⟨i,
+          { lt_count := hicnt, lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
       · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hact
       · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hm
   · intro ss0 ss1 h0 h1 hl1 hl2
@@ -455,24 +481,11 @@ theorem reasm_hold_other_spec
     have huniq := hsl.keys_distinct
     obtain ⟨hidx_info, hact_qr, hqr_act⟩ := hother ss bs hss hbs
     let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with holding := r.count }
-    have hwf_slices : ∃ (ss0 : Slice reasm.Slot) (bs0 : Slice U8),
-        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0 ∧
-        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0 ∧
-        ∃ (hcnt0 : r0.count.val ≤ ss0.length),
-          r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length ∧
-          (∀ (i : Nat) (hi : i < r0.count.val),
-            SlotWf r0.data_max.val bs0 i (ss0.val[i]'(by simp only [Slice.length] at hcnt0; omega))) ∧
-          (∀ (i : Nat) (hi : i < r0.count.val), i ≠ r.holding.val →
-            ((ss0.val[i]'(by simp only [Slice.length] at hcnt0; omega)).phase = .Held ↔ i = r0.holding.val)) ∧
-          (∀ (i j : Nat) (hi : i < r0.count.val) (hj : j < r0.count.val),
-            i ≠ j →
-            (ss0.val[i]'(by simp only [Slice.length] at hcnt0; omega)).phase.isActive = true →
-            (ss0.val[j]'(by simp only [Slice.length] at hcnt0; omega)).phase.isActive = true →
-            (ss0.val[i]'(by simp only [Slice.length] at hcnt0; omega)).key ≠
-              (ss0.val[j]'(by simp only [Slice.length] at hcnt0; omega)).key) :=
-      ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs,
-        fun i hi hne => ⟨fun hh => absurd ((hheld_iff i hi).mp hh) hne, fun heq => by dsimp only [r0] at hi heq; omega⟩,
-        huniq⟩
+    have hwf_slices := FreeSlices.slices (mem := mem) (r := r0) (idx := r.holding)
+      { slots_ref := hss, memory_ref := hbs, count_le := hcnt, memory_fit := hblen, slot_wf := hswfs,
+        held_iff_other := fun i hi hne =>
+          ⟨fun hh => absurd ((hheld_iff i hi).mp hh) hne, fun heq => by dsimp only [r0] at hi heq; omega⟩,
+        keys_distinct := huniq }
     obtain ⟨r1, hfree_post⟩ :=
       reasm_free_wf_spec mem r0 r.holding hwf.laws hwf.dataMaxBound hwf.dataMaxAligned
         (le_refl _) hltv (by dsimp only [r0]; omega) hwf_slices
@@ -531,7 +544,12 @@ theorem reasm_hold_other_spec
             exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) hblen
           exact ⟨q, hmem, by rw [hdm1]; exact slotMatches_of_mem_eq hwf.dataMaxAligned hblen_i hbs1_len (hother_mem1 i hih) hm⟩
       · intro k q hmem
-        obtain ⟨i, hicnt, hilen0, hine, hact, hm⟩ := hqr_act k q hmem
+        obtain ⟨i, hslot⟩ := other_slot_for (hqr_act k q hmem)
+        have hicnt := hslot.lt_count
+        have hilen0 := hslot.lt_len
+        have hine := hslot.ne_idx
+        have hact := hslot.active
+        have hm := hslot.slot_matches
         have hih : i ≠ r.holding.val := by
           intro heq; subst heq
           have hh : (ss.val[r.holding.val]'hilen0).phase = .Held := (hheld_iff r.holding.val hltv).mpr rfl
@@ -540,7 +558,9 @@ theorem reasm_hold_other_spec
         have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
           simp only [Slice.length] at hblen
           exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) hblen
-        refine ⟨i, by rw [hcnt1]; exact hicnt, hilen1, hine, ?_, ?_⟩
+        refine OtherSlotFor.slot (i := i)
+            { lt_count := (by rw [hcnt1]; exact hicnt), lt_len := hilen1, ne_idx := hine, active := ?_,
+              slot_matches := ?_ }
         · simp only [hss1_val, List.getElem_set_ne (Ne.symm hih)]; exact hact
         · simp only [hss1_val, List.getElem_set_ne (Ne.symm hih), hdm1]
           exact slotMatches_of_mem_eq hwf.dataMaxAligned hblen_i hbs1_len (hother_mem1 i hih) hm
@@ -681,9 +701,14 @@ theorem reasm_hold_spec
           rw [List.mem_filter] at hmem'
           obtain ⟨hmem_qr, hkne⟩ := hmem'
           simp only [decide_eq_true_eq] at hkne
-          obtain ⟨i, hicnt, hilen, hacti, hmi⟩ := hqr_act k' q' hmem_qr
+          obtain ⟨i, hslot⟩ := hqr_act k' q' hmem_qr
+          have hicnt := hslot.lt_count
+          have hilen := hslot.lt_len
+          have hacti := hslot.active
+          have hmi := hslot.slot_matches
           have hine : i ≠ idx.val := by intro heq; subst heq; exact hkne hmi.keyEq
-          exact ⟨i, hicnt, hilen, hine, hacti, hmi⟩)
+          exact OtherSlotFor.slot (i := i)
+              { lt_count := hicnt, lt_len := hilen, ne_idx := hine, active := hacti, slot_matches := hmi })
   exact ⟨hidx_vl, r', { hhold_post with }⟩
 
 theorem reasm_held_spec
@@ -746,19 +771,29 @@ theorem reasm_release_spec
   let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with holding := r.count }
   have hfree := reasm_free_other_spec mem cfg r0 qr heldAt hheld.wf.laws hheld.wf.dataMaxBound
     hheld.wf.dataMaxAligned (le_refl _) hheld.heldLt (by dsimp only [r0]; have := hheld.heldLt; omega) hheld.pairwise
-    ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs,
-      fun i hi hne => ⟨fun hh => absurd ((hheld_iff i hi).mp hh) (by rw [hheld.holdingEq]; exact hne),
-        fun heq => by dsimp only [r0] at hi heq; omega⟩,
-      huniq,
-      fun i hi hilen _ hact => hact_qr i hi hilen hact,
-      fun k q hmem => by
-        obtain ⟨i, hicnt, hilen, hact, hm⟩ := hqr_act k q hmem
+    (FreeOtherSlices.slices
+      { slots_ref := hss,
+        memory_ref := hbs,
+        count_le := hcnt,
+        memory_fit := hblen,
+        slot_wf := hswfs,
+        held_iff_other := (fun i hi hne => ⟨fun hh => absurd ((hheld_iff i hi).mp hh) (by rw [hheld.holdingEq]; exact hne),
+        fun heq => by dsimp only [r0] at hi heq; omega⟩),
+        keys_distinct := huniq,
+        active_matches := (fun i hi hilen _ hact => hact_qr i hi hilen hact),
+        entry_slot := (fun k q hmem => by
+        obtain ⟨i, hslot⟩ := hqr_act k q hmem
+        have hicnt := hslot.lt_count
+        have hilen := hslot.lt_len
+        have hact := hslot.active
+        have hm := hslot.slot_matches
         have hine : i ≠ heldAt.val := by
           intro heq; subst heq
           have hh : (ss.val[heldAt.val]'hilen).phase = .Held :=
             (hheld_iff heldAt.val hheld.heldLt).mpr (congrArg UScalar.val hheld.holdingEq.symm)
           rw [hh] at hact; cases hact
-        exact ⟨i, hicnt, hilen, hine, hact, hm⟩⟩
+        exact OtherSlotFor.slot (i := i)
+            { lt_count := hicnt, lt_len := hilen, ne_idx := hine, active := hact, slot_matches := hm }) })
   obtain ⟨r', hfree_post⟩ := hfree
   refine ⟨r', { ok_eq := ?_, inv := hfree_post.inv, count_eq := hfree_post.count_eq,
                 data_max_eq := hfree_post.data_max_eq,
@@ -802,19 +837,29 @@ def V4SilentExpire (cfg : HostConfig) (paths : HostPaths)
         .reassemblyTimeout out x →
         ¬ ∃ hop, FirstHop cfg paths (Whole.key4Datagram out) hop))
 
+/-- The reply an IPv4 reassembly entry `r` expires with: frames `owe`, all satisfying `P`, that carry the
+time-exceeded datagram `out` (message `x`) about the offset-zero fragment `z`. -/
+structure V4ExpireReply (cfg : HostConfig) (paths : HostPaths)
+    (P : StackBoundary.Frame → Prop) (r : FictionetSpec.Ip.Host.Reassembly) : Type where
+  owe : List StackBoundary.Frame
+  z : FictionetSpec.Ip.Host.Zero
+  out : FictionetSpec.Ip.Ipv4Datagram
+  x : FictionetSpec.Ip.Icmp4Message
+  owe_ne : owe ≠ []
+  owe_ok : ∀ f ∈ owe, P f
+  zero_eq : r.zero = some z
+  not_abandoned : r.abandoned = false
+  carries : Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe
+  response : FictionetSpec.Ip.Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
+    ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+      broadcastTo4 cfg (destination4 z.header)⟩
+    .reassemblyTimeout out x
+
 /-- Condition under which an IPv4 reassembly entry can expire in `Whole.Step.expireReasm4`,
 either silently (`owe = []`) or emitting frames `owe ≠ []` all satisfying `P`. -/
 def V4ExpirableWith (cfg : HostConfig) (paths : HostPaths)
     (P : StackBoundary.Frame → Prop) (r : FictionetSpec.Ip.Host.Reassembly) : Prop :=
-  V4SilentExpire cfg paths r ∨
-  ∃ owe z out x,
-    owe ≠ [] ∧ (∀ f ∈ owe, P f) ∧
-    r.zero = some z ∧ r.abandoned = false ∧
-    Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe ∧
-    FictionetSpec.Ip.Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
-      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-        broadcastTo4 cfg (destination4 z.header)⟩
-      .reassemblyTimeout out x
+  V4SilentExpire cfg paths r ∨ Nonempty (V4ExpireReply cfg paths P r)
 
 end Engine
 

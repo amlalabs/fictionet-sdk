@@ -1,5 +1,9 @@
 import IpLayer.Lemmas.AnyIpOff
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.Send.Wrap4NoRoutes
+import IpLayer.Lemmas.SpecFields.MaySend
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -311,7 +315,7 @@ theorem header_spec_v4
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  have hpmax := hinv.pmax
+  have hpmax := hinv.pmax.frame rfl rfl rfl
   have huniq_cur : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q.sent4 :=
     id_unique_of_atomic _ (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 hinv.sent4Atomic
   have mkNever4Arg : ∀ (hbad : ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0
@@ -325,8 +329,11 @@ theorem header_spec_v4
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none := by
     intro hbad t
     refine ⟨.send4 t 0 (sendOf rq (List.replicate rq.payload.val 0)) .refused [] (.refused .arguments),
-      ⟨(by intro h; cases h), q.paths, ⟨rfl, fun ⟨_, dg, _, hs, _⟩ => hbad ⟨dg, hs.1⟩⟩, rfl,
-        Or.inl ⟨rfl, hbad⟩, by simpa using huniq_cur, by cases q; simp⟩,
+      Whole.StepSend4Facts.step (paths := q.paths)
+          { not_local_error := (by intro h; cases h),
+            send := ⟨rfl, fun ⟨_, dg, _, hs, _⟩ => hbad ⟨dg, hs.1⟩⟩, hands_link := rfl,
+            result_up := Or.inl ⟨rfl, hbad⟩, ident_unique := (by simpa using huniq_cur),
+            state_eq := (by cases q; simp) },
       rfl, rfl, rfl, rfl, rfl⟩
   cases hsrc_eq : rq.source with
   | V6 sa =>
@@ -352,12 +359,12 @@ theorem header_spec_v4
       | some h => right; simp [ttl, hhl]
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host dst32
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
-      rw [most4Value, hpmax.1]
+      rw [most4Value, hpmax.payload4]
       split
       · exact min_le_left _ _
       · exact Nat.le_refl _
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
-      rw [hinv.pmtu4.1, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.1]
+      rw [hinv.pmtu4.1, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
       split
       · rename_i live
         have member : IpLayerPmtu.pathSlot4 s.host dst32 ∈ s.host.pmtu4.val := by
@@ -392,7 +399,7 @@ theorem header_spec_v4
         have httl_v : dg.header.ttl.toNat = 0 := by
           have h1 : dg.header.ttl.toNat =
               (rq.hop_limit.map (·.val)).getD (hostOf c e4 e6 g4 g6).defaultTtl := by
-            simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.2.2.2.2.2.2.2.1
+            simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.fields.ttl_eq
           have h2 : (rq.hop_limit.map (·.val)).getD (hostOf c e4 e6 g4 g6).defaultTtl = ttl.val := by
             rcases httl_cases with ⟨hnone, hteq⟩ | hsome
             · rw [hnone, hteq]; rfl
@@ -441,7 +448,7 @@ theorem header_spec_v4
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_dst : dg.header.dst.toNat = dst32.val := by
               have h1 : dg.header.dst = addr4 (wire da.val) := by
-                simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.2.1
+                simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.fields.dst_eq
               rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
             have hntn := hb.destination_not_this_network
@@ -461,7 +468,7 @@ theorem header_spec_v4
             exact mkNever4Arg (fun ⟨dg, hb⟩ => by
               have hdg_dst : dg.header.dst.toNat = dst32.val := by
                 have h1 : dg.header.dst = addr4 (wire da.val) := by
-                  simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.2.1
+                  simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.fields.dst_eq
                 rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
                 exact congrArg BitVec.toNat h1
               have hnlb := hb.destination_not_loopback
@@ -486,9 +493,12 @@ theorem header_spec_v4
               simpa [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                 RfcFormIpReading.ipAddrOf, ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire] using hfh4
             refine ⟨.send4 t t (sendOf rq (List.replicate rq.payload.val 0)) .refused [] (.refused .noRoute),
-              ⟨(by intro h; cases h), q.paths, ⟨rfl, fun ⟨nh, _, _, hs, _⟩ =>
-                hno ⟨nh, hs.2.1⟩⟩, rfl,
-                Or.inr (Or.inl ⟨rfl, hno⟩), by simpa using huniq_cur, by cases q; simp⟩,
+              Whole.StepSend4Facts.step (paths := q.paths)
+                  { not_local_error := (by intro h; cases h),
+                    send := ⟨rfl, fun ⟨nh, _, _, hs, _⟩ =>
+                hno ⟨nh, hs.2.1⟩⟩,
+                    hands_link := rfl, result_up := Or.inr (Or.inl ⟨rfl, hno⟩),
+                    ident_unique := (by simpa using huniq_cur), state_eq := (by cases q; simp) },
               rfl, rfl, rfl, rfl, rfl⟩
           | some nh =>
             rw [hhop_case] at hhopAct hfh4
@@ -513,10 +523,10 @@ theorem header_spec_v4
                     (sendOf rq (List.replicate rq.payload.val 0)) := by
                 rintro ⟨_, dg', _, ⟨hbd', _⟩, hfit⟩
                 rw [currentLimit] at hfit
-                obtain ⟨b, henc'⟩ := hbd'.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                have hpay' := hbd'.2.2.2.2.2.2.2.2.2.2.2.1
+                obtain ⟨b, henc'⟩ := hbd'.fields.encodes
+                have hpay' := hbd'.fields.payload_eq
                 have hlen_ge : 20 + dg'.payload.length ≤ dg'.header.totalLength.toNat := by
-                  have hmd := henc'.2.2.2.2
+                  have hmd := henc'.fields.meaning
                   unfold ipv4Meaning at hmd
                   dsimp only at hmd
                   split at hmd
@@ -580,9 +590,11 @@ theorem header_spec_v4
                   rw [hdrop_buf] at hbuilt_buf
                   exact ⟨dg, hbuilt_buf⟩
               refine ⟨.send4 t 0 (sendOf rq (List.replicate rq.payload.val 0)) .refused [] (.refused .tooLarge),
-                ⟨(by intro h; cases h), q.paths, ⟨rfl, hno_fit⟩, rfl,
-                  Or.inr (Or.inr ⟨rfl, hbuilt_disj, ⟨natBytes 4 nh.val, hfh_key⟩⟩),
-                  by simpa using huniq_cur, by cases q; simp⟩,
+                Whole.StepSend4Facts.step (paths := q.paths)
+                    { not_local_error := (by intro h; cases h), send := ⟨rfl, hno_fit⟩,
+                      hands_link := rfl,
+                      result_up := Or.inr (Or.inr ⟨rfl, hbuilt_disj, ⟨natBytes 4 nh.val, hfh_key⟩⟩),
+                      ident_unique := (by simpa using huniq_cur), state_eq := (by cases q; simp) },
                 rfl, rfl, rfl, rfl, rfl⟩
             · have hle_pay : rq.payload.val ≤ c.mtu.val - 20 := by
                 have : rq.payload.val ≤ most4.val := by scalar_tac
@@ -673,17 +685,30 @@ theorem header_spec_v4
                 let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, dg)] }
                 have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                     (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' := by
-                  refine ⟨(by intro h; cases h), paths_fin, ⟨dg, hsendable, Or.inl ⟨hfit, rfl⟩⟩,
-                    ⟨rfl, by simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq]
-                             exact ⟨hnh_eq, hwb.encodes, by simp [fr, hostOf, RfcFormIpReading.ipHostOf, hwb.length_eq, hle_mtu],
-                               by simp [fr, hd, hwb.tos_eq]⟩⟩,
-                    rfl, huniq', rfl⟩
+                  refine Whole.StepSend4Facts.step (paths := paths_fin)
+                      { not_local_error := (by intro h; cases h),
+                        send := ⟨dg, hsendable, Or.inl ⟨hfit, rfl⟩⟩,
+                        hands_link := ⟨rfl, by
+                          simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq]
+                          exact ⟨hnh_eq, hwb.encodes, by simp [fr, hostOf, RfcFormIpReading.ipHostOf, hwb.length_eq, hle_mtu],
+                            by simp [fr, hd, hwb.tos_eq]⟩⟩,
+                        result_up := rfl, ident_unique := huniq', state_eq := rfl }
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
                   { hinv with
                     cfgEq := hw4.config.trans hinv.cfgEq,
                     pmax := by
-                      simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                        q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax,
+                      refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
+                               mtu6_floor := ?_, mtu6_le := ?_ }
+                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
+                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.payload4
+                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
+                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.payload6
+                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
+                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_eq
+                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
+                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_floor
+                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
+                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_le,
                     addr4 := by
                       obtain ⟨s4', hs4', hle4', heq4'⟩ := hinv.addr4
                       exact ⟨s4', by simp only [s', hw4.v4]; exact hs4',
@@ -776,7 +801,7 @@ theorem header_spec_v4
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_src : dg.header.src.toNat = src32.val := by
               have h1 : dg.header.src = addr4 (wire sa.val) := by
-                simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.1
+                simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.fields.src_eq
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
             have htn : v4IsThisNetwork dg.header.src := by unfold v4IsThisNetwork; rw [hdg_src]; omega
@@ -785,11 +810,11 @@ theorem header_spec_v4
             · have hdg_dst : dg.header.dst.toNat = dst32.val := by
                 have h1 : dg.header.dst = addr4 (wire da.val) := by
                   simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf,
-                    ipWire_eq_wire] using hb.2.2.2.2.1
+                    ipWire_eq_wire] using hb.fields.dst_eq
                 rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
                 exact congrArg BitVec.toNat h1
               have hproto : dg.header.protocol.toNat = rq.protocol.val := by
-                simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.2.2.2.2.2.1
+                simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.fields.protocol_eq
               unfold v4IsLimitedBroadcast at hlb
               apply hinit
               simp only [boot4, Bool.and_eq_true, decide_eq_true_eq]
@@ -836,7 +861,7 @@ theorem header_spec_v4
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_src : dg.header.src.toNat = src32.val := by
               have h1 : dg.header.src = addr4 (wire sa.val) := by
-                simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.1
+                simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.fields.src_eq
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
             rcases hb.may_send.2.1 with ⟨hown, _⟩ | ⟨_, hs00, _⟩
@@ -851,7 +876,10 @@ theorem header_spec_v4
 theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.Frame)
     (hbf : Ipv6Built cfg req fr) :
     40 + req.payload.length ≤ fr.bytes.length := by
-  obtain ⟨pk, off, henc', _, htail', _, _, _, _, _, _, hbody', _⟩ := hbf.2.2.2.2
+  obtain ⟨pk, off, hbf6⟩ := hbf.fields
+  have henc' := hbf6.encodes
+  have htail' := hbf6.tail_upper
+  have hbody' := hbf6.payload_eq
   have hmean := henc'.2.2.1
   have hbl := henc'.2.1
   have hoff_ge : 40 ≤ off :=

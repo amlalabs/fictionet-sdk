@@ -1,5 +1,9 @@
 import Ipv4Decode
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Lemmas.SpecFields.WireSpec
+import IpLayer.Lemmas.SpecFields.Ipv4Codec
+import IpLayer.Lemmas.SpecFields.Ipv4Decode
 
 /-! # IP layer proofs: V4 Base
 
@@ -333,27 +337,31 @@ private theorem options_ok_deliver_spec (p : Slice U8) (hl : Usize)
     · simp only [WP.spec_ok, Bool.false_eq_true, false_iff]
       intro h; have := hiff.mpr h; cases this
 
+/-- What `v4.taken p` gives when it accepts `p` with header `h`, by name. -/
+structure TakenPost (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header) : Prop where
+  well_formed : WellFormed4 (wire p.val)
+  clean : Clean4 (wire p.val)
+  trusted : V4HeaderTrusted (wire p.val)
+  meaning : (∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
+  header_len_eq : h.header_len.val = v4HeaderLen (wire p.val)
+  total_len_eq : h.total_len.val = v4TotalLength (wire p.val)
+  tos_eq : h.tos.val = v4Tos (wire p.val)
+  identification_eq : h.identification.val = v4Identification (wire p.val)
+  dont_fragment_eq : h.dont_fragment = v4DF (wire p.val)
+  more_fragments_eq : h.more_fragments = v4MF (wire p.val)
+  fragment_offset_eq : h.fragment_offset.val = v4FragmentOffset (wire p.val)
+  ttl_eq : h.ttl.val = v4Ttl (wire p.val)
+  protocol_eq : h.protocol.val = v4Protocol (wire p.val)
+  source_eq : h.source.val = v4Src (wire p.val)
+  destination_eq : h.destination.val = v4Dst (wire p.val)
+
 /-- `v4.taken p` accepts iff `WellFormed4 (wire p.val) ∧ Clean4 (wire p.val)`,
 returning every decoded IPv4 header field and `V4HeaderTrusted`. -/
 theorem taken_spec (p : Slice U8) :
     v4.taken p ⦃ r =>
       match r with
       | none => ¬ (WellFormed4 (wire p.val) ∧ Clean4 (wire p.val))
-      | some h =>
-          WellFormed4 (wire p.val) ∧ Clean4 (wire p.val) ∧
-          V4HeaderTrusted (wire p.val) ∧
-          (∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val)) ∧
-          h.header_len.val = v4HeaderLen (wire p.val) ∧
-          h.total_len.val = v4TotalLength (wire p.val) ∧
-          h.tos.val = v4Tos (wire p.val) ∧
-          h.identification.val = v4Identification (wire p.val) ∧
-          h.dont_fragment = v4DF (wire p.val) ∧
-          h.more_fragments = v4MF (wire p.val) ∧
-          h.fragment_offset.val = v4FragmentOffset (wire p.val) ∧
-          h.ttl.val = v4Ttl (wire p.val) ∧
-          h.protocol.val = v4Protocol (wire p.val) ∧
-          h.source.val = v4Src (wire p.val) ∧
-          h.destination.val = v4Dst (wire p.val) ⦄ := by
+      | some h => TakenPost p h ⦄ := by
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hmin : fictionet_proto_ip.ipv4.HEADER_MIN = 20#usize := by
     unfold fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -399,7 +407,7 @@ theorem taken_spec (p : Slice U8) :
   rw [hdec_step]
   by_cases h20 : Slice.len p < 20#usize
   · simp only [h20, ↓reduceIte, bind_ok, WP.spec_ok]
-    intro ⟨hw, _⟩; have := hw.1; rw [hlen] at this; scalar_tac
+    intro ⟨hw, _⟩; have := hw.fields.len_ge_20; rw [hlen] at this; scalar_tac
   simp only [h20, ↓reduceIte]
   have hp20 : 20 ≤ p.length := by scalar_tac
   obtain ⟨w0, hw0, hw0v⟩ := ok_of_spec (Ipv4Decode.be32_spec p 0#usize (by scalar_tac))
@@ -434,7 +442,7 @@ theorem taken_spec (p : Slice U8) :
     by_cases hv4 : ver != 4#u8
     · simp only [hv4, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨hw, _⟩
-      have h4 : ver = 4#u8 := UScalar.eq_of_val_eq (by rw [hverv, hw.2.1]; rfl)
+      have h4 : ver = 4#u8 := UScalar.eq_of_val_eq (by rw [hverv, hw.fields.version_4]; rfl)
       simp [h4] at hv4
     simp only [hv4, Bool.false_eq_true, ↓reduceIte]
     have hv4eq : byteAt (wire p.val) 0 / 16 = 4 := by
@@ -457,14 +465,14 @@ theorem taken_spec (p : Slice U8) :
       rw [hhlv]; unfold v4HeaderLen v4Ihl; omega
     by_cases hbad_ihl : hl < 20#usize
     · simp only [hbad_ihl, ↓reduceIte, bind_ok, WP.spec_ok]
-      intro ⟨hw, _⟩; have := hw.2.2.1; unfold v4HeaderLen at hhlv; scalar_tac
+      intro ⟨hw, _⟩; have := hw.fields.ihl_ge_5; unfold v4HeaderLen at hhlv; scalar_tac
     simp only [hbad_ihl, ↓reduceIte]
     have hhl20 : 20 ≤ hl.val := by scalar_tac
     have hihl5 : 5 ≤ v4Ihl (wire p.val) := by unfold v4HeaderLen at hhlv; omega
     by_cases htrunc_hl : Slice.len p < hl
     · simp only [htrunc_hl, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨hw, _⟩
-      have := hw.2.2.2.1; have := hw.2.2.2.2.1
+      have := hw.fields.header_le_total; have := hw.fields.total_le_len
       rw [hlen] at this; unfold v4HeaderLen at hhlv; scalar_tac
     simp only [htrunc_hl, ↓reduceIte]
     have hpl_hl : hl.val ≤ p.length := by scalar_tac
@@ -481,7 +489,7 @@ theorem taken_spec (p : Slice U8) :
     · simp only [hbad_ck, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨hw, _⟩
       have hck0 : ck = 0#u16 := UScalar.eq_of_val_eq (by
-        have := hck_spec.mpr (by change ChecksumVerifies (wire hdr.val); rw [hhdr_w]; exact hw.2.2.2.2.2)
+        have := hck_spec.mpr (by change ChecksumVerifies (wire hdr.val); rw [hhdr_w]; exact hw.fields.checksum_ok)
         rw [this]; rfl)
       simp [hck0] at hbad_ck
     simp only [hbad_ck, Bool.false_eq_true, ↓reduceIte]
@@ -497,46 +505,68 @@ theorem taken_spec (p : Slice U8) :
     by_cases hbad_tl : tl < hl
     · simp only [hbad_tl, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨hw, _⟩
-      have := hw.2.2.2.1; unfold v4HeaderLen at hhlv; scalar_tac
+      have := hw.fields.header_le_total; unfold v4HeaderLen at hhlv; scalar_tac
     simp only [hbad_tl, ↓reduceIte]
     have hhl_le_tl : v4Ihl (wire p.val) * 4 ≤ v4TotalLength (wire p.val) := by
       unfold v4HeaderLen at hhlv; scalar_tac
     by_cases htrunc_tl : Slice.len p < tl
     · simp only [htrunc_tl, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨hw, _⟩
-      have := hw.2.2.2.2.1; rw [hlen] at this; scalar_tac
+      have := hw.fields.total_le_len; rw [hlen] at this; scalar_tac
     simp only [htrunc_tl, ↓reduceIte]
     have htl_le_p : v4TotalLength (wire p.val) ≤ (wire p.val).length := by
       rw [hlen]; scalar_tac
-    have hwf : WellFormed4 (wire p.val) :=
-      ⟨by rw [hlen]; exact hp20, hv4eq, hihl5, hhl_le_tl, htl_le_p, hck_ok⟩
+    have hwf : WellFormed4 (wire p.val) := WellFormed4Fields.spec {
+      len_ge_20 := by rw [hlen]; exact hp20
+      version_4 := hv4eq
+      ihl_ge_5 := hihl5
+      header_le_total := hhl_le_tl
+      total_le_len := htl_le_p
+      checksum_ok := hck_ok }
     obtain ⟨optok, hoptok, hopt_iff⟩ := ok_of_spec (options_ok_deliver_spec p hl hhl20 hhl60 hpl_hl)
     rw [hoptok, bind_ok]
     rw [hhlv] at hopt_iff
     by_cases hopt : optok = true
     · simp only [hopt, ↓reduceIte]
       have hclean : Clean4 (wire p.val) := (options_fault_none_iff (wire p.val) hwf).mpr (hopt_iff.mp hopt)
-      obtain ⟨h, hh, hf1, hf2, hf⟩ := ok_of_spec (Ipv4Decode.fields_spec p hl tl hp20)
+      obtain ⟨h, hh, hread⟩ := Ipv4Decode.fields_read p hl tl hp20
       rw [hh, bind_ok, bind_ok, WP.spec_ok]
-      have htrust : V4HeaderTrusted (wire p.val) := ⟨hwf.1, hwf.2.1, hwf.2.2.1, by rw [← hhlv]; omega, hck_ok⟩
+      have htrust : V4HeaderTrusted (wire p.val) := V4HeaderTrustedFields.spec {
+        len_ge_20 := hwf.fields.len_ge_20
+        version_4 := hwf.fields.version_4
+        ihl_ge_5 := hwf.fields.ihl_ge_5
+        len_ge_header := by rw [← hhlv]; omega
+        checksum_ok := hck_ok }
       have hmean : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val) := by
         obtain ⟨herr, hall⟩ := hopt_iff.mp hopt
         have hhi : ∃ os, interpretAll (frameIpv4Options 20 (slice (wire p.val) 20 (v4HeaderLen (wire p.val) - 20))).items = .ok os := by
           exact (Ipv4Decode.interpret_iff _).mpr (fun pos o hmem => (hall pos o hmem).1)
         obtain ⟨os, hos⟩ := hhi
         unfold ipv4Meaning
-        have hcond : (wire p.val).length ≥ 20 ∧ v4Ihl (wire p.val) ≥ 5 ∧
-            v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) ∧
-            v4TotalLength (wire p.val) ≤ (wire p.val).length ∧
-            (frameIpv4Options 20 (slice (wire p.val) 20 (v4HeaderLen (wire p.val) - 20))).error = none :=
-          ⟨hwf.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, herr⟩
-        simp only [hcond, and_self, ↓reduceIte, hos]
+        have hlen20 : (wire p.val).length ≥ 20 := hwf.fields.len_ge_20
+        have hihl : v4Ihl (wire p.val) ≥ 5 := hwf.fields.ihl_ge_5
+        have hhdr : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total
+        have htot : v4TotalLength (wire p.val) ≤ (wire p.val).length := hwf.fields.total_le_len
+        simp only [hlen20, hihl, hhdr, htot, herr, and_self, ↓reduceIte, hos]
         refine ⟨_, rfl, ?_⟩
         rfl
-      obtain ⟨f1, f2, _, f4, f5, f6, f7, f8, _, f10, f11⟩ := hf
-      refine ⟨hwf, hclean, htrust, hmean, ?_, ?_, f1, f2, f4, f5, f6, f7, f8, f10, f11⟩
-      · rw [hf1, hhlv]
-      · rw [hf2, htlv]
+      have hf := hread.fields.fields
+      exact {
+        well_formed := hwf
+        clean := hclean
+        trusted := htrust
+        meaning := hmean
+        header_len_eq := by rw [hread.header_len_eq, hhlv]
+        total_len_eq := by rw [hread.total_len_eq, htlv]
+        tos_eq := hf.tos_eq
+        identification_eq := hf.identification_eq
+        dont_fragment_eq := hf.dont_fragment_eq
+        more_fragments_eq := hf.more_fragments_eq
+        fragment_offset_eq := hf.fragment_offset_eq
+        ttl_eq := hf.ttl_eq
+        protocol_eq := hf.protocol_eq
+        source_eq := hf.source_eq
+        destination_eq := hf.destination_eq }
     · simp only [hopt, Bool.false_eq_true, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨_, hclean⟩
       exact hopt (hopt_iff.mpr ((options_fault_none_iff (wire p.val) hwf).mp hclean))
@@ -554,14 +584,36 @@ theorem taken_spec (p : Slice U8) :
     cases r with
     | Ok h =>
       simp only [WP.spec_ok]
-      obtain ⟨_, htrust, hhl_tl, htl_len, ⟨d, hmd, hdp⟩, fhl, ftl, f1, f2, _, f4, f5, f6, f7, f8, _, f10, f11⟩ := hspec
-      have hwf : WellFormed4 (wire p.val) :=
-        ⟨htrust.1, htrust.2.1, htrust.2.2.1, hhl_tl, htl_len, htrust.2.2.2.2⟩
+      have hdec := Ipv4Decode.header_decode_ok hr
+      have htrust : V4HeaderTrusted (wire p.val) := hdec.trusted
+      obtain ⟨d, hmd, hdp⟩ := hdec.meaning
+      have hwf : WellFormed4 (wire p.val) := WellFormed4Fields.spec {
+        len_ge_20 := htrust.fields.len_ge_20
+        version_4 := htrust.fields.version_4
+        ihl_ge_5 := htrust.fields.ihl_ge_5
+        header_le_total := hdec.header_le_total
+        total_le_len := hdec.total_le_len
+        checksum_ok := htrust.fields.checksum_ok }
       have hclean : Clean4 (wire p.val) :=
         (options_fault_none_iff (wire p.val) hwf).mpr ⟨by rw [hframe_empty], fun _ _ hm => by rw [hframe_empty] at hm; cases hm⟩
       have hdp' : d.payload = payload4 (wire p.val) := by
-        rw [hdp, fhl, ftl]; rfl
-      exact ⟨hwf, hclean, htrust, ⟨d, hmd, hdp'⟩, fhl, ftl, f1, f2, f4, f5, f6, f7, f8, f10, f11⟩
+        rw [hdp, hdec.header_len_eq, hdec.total_len_eq]; rfl
+      exact {
+        well_formed := hwf
+        clean := hclean
+        trusted := htrust
+        meaning := ⟨d, hmd, hdp'⟩
+        header_len_eq := hdec.header_len_eq
+        total_len_eq := hdec.total_len_eq
+        tos_eq := hdec.tos_eq
+        identification_eq := hdec.identification_eq
+        dont_fragment_eq := hdec.dont_fragment_eq
+        more_fragments_eq := hdec.more_fragments_eq
+        fragment_offset_eq := hdec.fragment_offset_eq
+        ttl_eq := hdec.ttl_eq
+        protocol_eq := hdec.protocol_eq
+        source_eq := hdec.source_eq
+        destination_eq := hdec.destination_eq }
     | Err e =>
       simp only [WP.spec_ok]
       intro ⟨hwf, _⟩
@@ -571,22 +623,22 @@ theorem taken_spec (p : Slice U8) :
         change Ipv4HasError (wire p.val) .truncated at herr
         unfold Ipv4HasError at herr
         rcases herr with h1 | ⟨_, h2⟩ | ⟨_, h3⟩
-        · have := hwf.1; omega
-        · have := hwf.2.2.2.1; have := hwf.2.2.2.2.1; unfold v4HeaderLen at *; omega
-        · have := hwf.2.2.2.2.1; omega
+        · have := hwf.fields.len_ge_20; omega
+        · have := hwf.fields.header_le_total; have := hwf.fields.total_le_len; unfold v4HeaderLen at *; omega
+        · have := hwf.fields.total_le_len; omega
       | BadVersion =>
         change Ipv4HasError (wire p.val) .badVersion at herr
-        exact herr.2 hwf.2.1
+        exact herr.2 hwf.fields.version_4
       | BadIhl =>
         change Ipv4HasError (wire p.val) .badIhl at herr
-        have := herr.2; have := hwf.2.2.1; omega
+        have := herr.2; have := hwf.fields.ihl_ge_5; omega
       | BadChecksum =>
         change Ipv4HasError (wire p.val) .badChecksum at herr
-        have hck_w : ChecksumVerifies ((wire p.val).take (v4HeaderLen (wire p.val))) := hwf.2.2.2.2.2
+        have hck_w : ChecksumVerifies ((wire p.val).take (v4HeaderLen (wire p.val))) := hwf.fields.checksum_ok
         exact herr.2.2.2 hck_w
       | BadTotalLength =>
         change Ipv4HasError (wire p.val) .badTotalLength at herr
-        have := herr.2; have := hwf.2.2.2.1; unfold v4HeaderLen at *; omega
+        have := herr.2; have := hwf.fields.header_le_total; unfold v4HeaderLen at *; omega
       | Option =>
         obtain ⟨q, hq⟩ := herr
         rcases hq with h | h | h | h | h <;>

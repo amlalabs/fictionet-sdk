@@ -1,8 +1,11 @@
 import IpLayer.Lemmas.V4.Base.V4Send
+import IpLayer.Lemmas.SpecFields.Read4
+import IpLayer.Lemmas.SpecFields.Accept4
+import IpLayer.Lemmas.V4.Base.Icmp4Meaning
 
 /-! # IP layer proofs: V4 Base
 
-This file: `acquired_spec`, `unaddressed4_arrive_spec`, `datagram_spec`, `errorQuote4_icmp4Message_ne`, `icmp4Meaning_cases`, `delivered4_some`, and more. -/
+This file: `acquired_spec`, `unaddressed4_arrive_spec`, `datagram_spec`, `QuotedUp`, `quoted_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
@@ -55,15 +58,23 @@ theorem acquired_spec
   obtain ⟨r, run, valid⟩ := ok_of_spec (taken_spec p)
   rw [taken, Result.ok.injEq] at run
   subst r
-  obtain ⟨hw, clean, _, ⟨d, meaning, _⟩, headerLen, totalLen, _, _, _, mf, fo, _, pr, src, dst⟩ := valid
+  have hw := valid.well_formed
+  have clean := valid.clean
+  obtain ⟨d, meaning, _⟩ := valid.meaning
+  have headerLen := valid.header_len_eq
+  have totalLen := valid.total_len_eq
+  have mf := valid.more_fragments_eq
+  have fo := valid.fragment_offset_eq
+  have pr := valid.protocol_eq
+  have src := valid.source_eq
+  have dst := valid.destination_eq
   let w := wire p.val
   let cfg := hostOf c e4 e6 g4 g6
   change WellFormed4 w at hw
   change h.total_len.val = v4TotalLength w at totalLen
-  have gate := acquired4_gate mem host h link addresses read fits
   have accept := acquired4_accepted mem host h c e4 e6 g4 g6 addresses read fits list acquiring
     mode link w hw clean d meaning ordinary src dst pr mf fo
-  have ordinaryDrop : Recv4 cfg w (castOf link) .none true := fun a => ordinary a.1.2.2.1
+  have ordinaryDrop : Recv4 cfg w (castOf link) .none true := fun a => ordinary a.1.fields.addressed
   obtain ⟨yes, ran, accepted⟩ := ok_of_spec accept
   cases yes with
   | false =>
@@ -74,12 +85,13 @@ theorem acquired_spec
     · exact Bool.false_ne_true (accepted.mpr accepts.1)
   | true =>
     have takes := accepted.mp rfl
-    rw [ran, Result.ok.injEq] at gate
-    symm at gate
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', list] at gate
-    obtain ⟨⟨_, _, udp, _, _, validDest, _, _, _, _⟩, scanClear⟩ := gate
+    have gate := acquired4_gate_open mem host h link addresses read fits ran
+    have udp := gate.udp
+    have validDest := gate.dst_not_zero
+    have scanClear := gate.no_broadcast
+    rw [list] at scanClear
     simp only [List.any_eq_false, acquisitionBroadcast, decide_eq_true_eq] at scanClear
-    have slen : 20 ≤ w.length := hw.1
+    have slen : 20 ≤ w.length := hw.fields.len_ge_20
     have hdlen : (destination4 w).length = 4 := by simp [destination4, slice]; omega
     have hslen : (source4 w).length = 4 := by simp [source4, slice]; omega
     have hdBits : addr4 (destination4 w) = h.destination.bv := addr4_from_header w 16 h.destination dst
@@ -114,7 +126,7 @@ theorem acquired_spec
       step as ⟨sl, hsl, hsll⟩
       · change h.total_len.val ≤ p.length
         rw [totalLen]
-        exact hw.2.2.2.2.1.trans (wire_length p.val).le
+        exact hw.fields.total_le_len.trans (wire_length p.val).le
       · exact ⟨hsl, hsll⟩)
     have pktWire : wire pkt.val = datagram4 w := by
       rw [pktVal, totalLen]; unfold datagram4; simp [List.slice, w, wire_take]
@@ -130,7 +142,9 @@ theorem acquired_spec
     let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
     refine ⟨.Up (.Upward (.Transport h.protocol dg)), .transport 17 received, {
       run := ?_,
-      recv := Or.inr ⟨⟨takes, upper⟩, rfl, interfaces, ifaceOk, rfl⟩,
+      recv := Recv4AcquisitionFields.spec {
+        acquisition := ⟨takes, upper⟩, protocol_udp := rfl, interfaces := interfaces,
+        interface_addresses := ifaceOk, received := rfl },
       outcome := Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩ }⟩
     · unfold v4.acquired
       simp only [taken, bind_ok, ran, Bool.true_eq, ↓reduceIte]
@@ -139,13 +153,13 @@ theorem acquired_spec
       injection eq with eq
       injection eq with _ eq
       subst dat
-      have minLen : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
+      have minLen : 20 ≤ v4TotalLength w := by have := hw.fields.ihl_ge_5; have := hw.fields.header_le_total; omega
       rw [dgPkt]
       refine ⟨by omega, ?_⟩
       rw [pktWire]
       unfold datagram4 byteAt
       rw [List.getElem?_take_of_lt (by omega)]
-      exact hw.2.1
+      exact hw.fields.version_4
 
 /-- What `v4.arrive` does with a datagram addressed to no one here: its run, the step of the
 whole host it refines (receiving `u`), and its arrival `a`. -/
@@ -190,14 +204,14 @@ theorem unaddressed4_arrive_spec
   have receiveStep (u : FictionetSpec.Ip.Host.Upward)
       (recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) u true) :
       Whole.Step cfg ipChoices q (.recv4 w (castOf link) u) q :=
-    ⟨recv, fun icmp => ordinary icmp.2.2.2.1,
+    ⟨recv, fun icmp => ordinary icmp.2.fields.addressed,
       fun frag => absurd frag.2.2.1 ordinary, rfl⟩
   cases flag : s.host.acquiring4 with
   | No =>
     have modeOff : q.acquiring4 = false := by simpa only [flag] using mode
     have recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) .none true := by
       rw [modeOff, recv4WithAcquiring_disabled]
-      exact fun regular => ordinary regular.1.2.2.1
+      exact fun regular => ordinary regular.1.fields.addressed
     refine ⟨.Done, .none, { run := ?_, step := receiveStep .none recv, outcome := Or.inl ⟨rfl, rfl⟩ }⟩
     have unchanged : { s.host with acquiring4 := .No } = s.host := by rw [← flag]
     unfold v4.arrive
@@ -257,7 +271,7 @@ theorem datagram_spec
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
     ∃ dg, Datagram4Post mem c e4 e6 g4 g6 host h cast link pkt w dg := by
   have hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295 :=
-    fun e he hp => (hok.addrs4_ok e he).2.2.2.2.1 hp
+    fun e he hp => (hok.addrs4_ok e he).directed_ne_max hp
   have hgroup4_mc : ∀ d, IsGroup4 g4 d → d.val / 2 ^ 28 = 14 := by
     intro d hd; rcases hd with h1 | h2
     · omega
@@ -271,9 +285,9 @@ theorem datagram_spec
   have htos_w := readback.tos
   have hhl_u32 := readback.header_len
   have htl_u32 := readback.total_len
-  have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
-  have h20_le : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
-  have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
+  have htl_le : v4TotalLength w ≤ w.length := hw.fields.total_le_len
+  have h20_le : 20 ≤ v4TotalLength w := by have := hw.fields.ihl_ge_5; have := hw.fields.header_le_total; omega
+  have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.fields.header_le_total
   obtain ⟨mr, hmr, hmr_eq⟩ : ∃ mr, v4.may_report4 h.source cast link = ok mr ∧
       mr = mayReport4 (hostOf c e4 e6 g4 g6) w (castOf link) := by
     unfold v4.may_report4
@@ -296,11 +310,10 @@ theorem datagram_spec
         simp [List.getElem?_take, List.getElem?_drop]
       rw [hbe, Nat.mod_eq_of_lt (u32_lt h.destination)]
     have hsh : singleHost4 (hostOf c e4 e6 g4 g6) (source4 w) = (s24 != 0#u32) := by
-      have hvs := haddr.2.1
-      unfold validSource4 at hvs
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hvs
+      have hvs := validSource4_fields haddr.2.1
       unfold singleHost4
-      simp only [hvs.1.1.1.1, hvs.1.1.1.2, hvs.1.1.2, hvs.1.2, hvs.2, Bool.not_false, Bool.and_true]
+      simp only [hvs.not_limited, hvs.not_broadcast, hvs.not_multicast, hvs.not_loopback,
+        hvs.not_class_e, Bool.not_false, Bool.and_true]
       rw [hsrc_nb]
       have hb0 : byteAt (natBytes 4 h.source.val) 0 = h.source.val / 2 ^ 24 := by
         have := u32_lt h.source; simp [natBytes, byteAt]; omega
@@ -475,10 +488,7 @@ theorem datagram_spec
       simp only [Bool.false_eq_true, false_and, iff_false, not_or]
       exact ⟨fun h => hnb (Or.inr (Or.inr h)), fun h => hnb (Or.inr (Or.inl h))⟩
   have hsdb : (hostOf c e4 e6 g4 g6).broadcast4 (source4 w) = false := by
-    have hvs := haddr.2.1
-    unfold validSource4 at hvs
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hvs
-    exact hvs.1.1.1.2
+    exact (validSource4_fields haddr.2.1).not_broadcast
   have hifaces : InterfaceAddresses (hostOf c e4 e6 g4 g6) false (e4.map (fun e => natBytes 4 e.address.val)) := by
     intro a; simp only [Bool.false_eq_true, ↓reduceIte, hostOf_local4, List.any_eq_true, List.mem_map, beq_iff_eq]
     exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩
@@ -497,118 +507,22 @@ theorem datagram_spec
     | Acquiring => exact absurd rfl hcast_acq
     | Ours | Broadcast | Multicast =>
       simp only [bind_ok, lift, hsp, hmr, dg, isBc, Bool.false_eq_true, ↓reduceIte]
-  · unfold ReadDatagram4 received4; simp only [dg]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, trivial, ?_, trivial, trivial⟩
-    · rw [hpkt, hsrc_w]
-    · rw [hpkt, hdst_w]
-    · rw [hpkt, hdst_w]
-    · rw [hpkt, hhl_u32, htl_u32, hpay_w]
-    · rw [hpkt, hopt_w]
-    · rw [hpkt, htos_w]
-    · exact hmr_eq.symm
-    · exact hdir_eq
-    · exact hsdb
+  · apply ReadDatagram4Fields.spec
+    exact {
+      source_eq := by unfold received4; simp only [dg]; rw [hpkt, hsrc_w]
+      destination_eq := by unfold received4; simp only [dg]; rw [hpkt, hdst_w]
+      specific_eq := by unfold received4; simp only [dg]; rw [hpkt, hdst_w]
+      bytes_eq := by unfold received4; simp only [dg]; rw [hpkt, hhl_u32, htl_u32, hpay_w]
+      options_eq := by unfold received4; simp only [dg]; rw [hpkt, hopt_w]
+      tos_eq := by unfold received4; simp only [dg]; rw [hpkt, htos_w]
+      reply_allowed_eq := by unfold received4; simp only [dg]; exact hmr_eq.symm
+      directed_broadcast_eq := by unfold received4; simp only [dg]; exact hdir_eq
+      link_eq := by unfold received4; simp only [dg]
+      source_directed_broadcast_eq := by unfold received4; simp only [dg]; exact hsdb
+      from_outside_eq := by unfold received4; simp only [dg]
+      source_anycast_eq := by unfold received4; simp only [dg] }
 
-/-! ## `v4.message_of` and `v4.quoted` -/
-
-theorem errorQuote4_icmp4Message_ne (m : Bytes)
-    (h3 : byteAt m 0 ≠ 3) (h11 : byteAt m 0 ≠ 11) (h12 : byteAt m 0 ≠ 12) :
-    errorQuote4 (icmp4Message m) = none := by
-  unfold icmp4Message errorQuote4
-  generalize byteAt m 0 = t at h3 h11 h12 ⊢
-  match t with
-  | 0 | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 13 | 14 | 15 | 16 | _ + 17 => rfl
-  | 3 => exact absurd rfl h3
-  | 11 => exact absurd rfl h11
-  | 12 => exact absurd rfl h12
-
-theorem icmp4Meaning_cases (m : Bytes) (x : Icmp4Message) (h : icmp4Meaning m = some x) :
-    4 ≤ m.length ∧
-    match x with
-    | .echoReply c .. => 8 ≤ m.length ∧ byteAt m 0 = 0 ∧ c.toNat = byteAt m 1
-    | .destinationUnreachable c _ q => 8 ≤ m.length ∧ byteAt m 0 = 3 ∧ c.toNat = byteAt m 1 ∧ q = m.drop 8
-    | .sourceQuench c q => 8 ≤ m.length ∧ byteAt m 0 = 4 ∧ c.toNat = byteAt m 1 ∧ q = m.drop 8
-    | .redirect c g q => 8 ≤ m.length ∧ byteAt m 0 = 5 ∧ c.toNat = byteAt m 1 ∧ g = BitVec.ofNat 32 (be32 m 4) ∧ q = m.drop 8
-    | .echo c .. => 8 ≤ m.length ∧ byteAt m 0 = 8 ∧ c.toNat = byteAt m 1
-    | .timeExceeded c q => 8 ≤ m.length ∧ byteAt m 0 = 11 ∧ c.toNat = byteAt m 1 ∧ q = m.drop 8
-    | .parameterProblem c _ q => 8 ≤ m.length ∧ byteAt m 0 = 12 ∧ c.toNat = byteAt m 1 ∧ q = m.drop 8
-    | .timestamp .. => 8 ≤ m.length ∧ byteAt m 0 = 13
-    | .timestampReply .. => 8 ≤ m.length ∧ byteAt m 0 = 14
-    | .informationRequest .. => 8 ≤ m.length ∧ byteAt m 0 = 15
-    | .informationReply .. => 8 ≤ m.length ∧ byteAt m 0 = 16
-    | .unknown ty .. => ty.toNat = byteAt m 0 ∧ byteAt m 0 ≠ 0 ∧ byteAt m 0 ≠ 3 ∧ byteAt m 0 ≠ 4 ∧
-        byteAt m 0 ≠ 5 ∧ byteAt m 0 ≠ 8 ∧ byteAt m 0 ≠ 11 ∧ byteAt m 0 ≠ 12 ∧ byteAt m 0 ≠ 13 ∧
-        byteAt m 0 ≠ 14 ∧ byteAt m 0 ≠ 15 ∧ byteAt m 0 ≠ 16 := by
-  have hmin4 : 4 ≤ icmp4MinLength (icmpType m) := by
-    unfold icmp4MinLength; split <;> [omega; split <;> omega]
-  unfold icmp4Meaning at h
-  by_cases hlt : m.length < icmp4MinLength (icmpType m)
-  · simp [hlt] at h
-  simp only [hlt, ↓reduceIte] at h
-  have hge_min : icmp4MinLength (icmpType m) ≤ m.length := by omega
-  refine ⟨by omega, ?_⟩
-  have hcode : (BitVec.ofNat 8 (icmpCode m)).toNat = byteAt m 1 := by
-    unfold icmpCode; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Ipv4Decode.byteAt_lt m 1)]
-  have htype_b : (BitVec.ofNat 8 (icmpType m)).toNat = byteAt m 0 := by
-    unfold icmpType; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Ipv4Decode.byteAt_lt m 0)]
-  unfold icmpType at h hge_min
-  by_cases h0 : byteAt m 0 = 0
-  · simp only [h0, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h0] at hge_min; omega, h0, hcode⟩
-  simp only [h0, ↓reduceIte] at h
-  by_cases h3 : byteAt m 0 = 3
-  · simp only [h3, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h3] at hge_min; omega, h3, hcode, rfl⟩
-  simp only [h3, ↓reduceIte] at h
-  by_cases h4 : byteAt m 0 = 4
-  · simp only [h4, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h4] at hge_min; omega, h4, hcode, rfl⟩
-  simp only [h4, ↓reduceIte] at h
-  by_cases h5 : byteAt m 0 = 5
-  · simp only [h5, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h5] at hge_min; omega, h5, hcode, rfl, rfl⟩
-  simp only [h5, ↓reduceIte] at h
-  by_cases h8 : byteAt m 0 = 8
-  · simp only [h8, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h8] at hge_min; omega, h8, hcode⟩
-  simp only [h8, ↓reduceIte] at h
-  by_cases h11 : byteAt m 0 = 11
-  · simp only [h11, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h11] at hge_min; omega, h11, hcode, rfl⟩
-  simp only [h11, ↓reduceIte] at h
-  by_cases h12 : byteAt m 0 = 12
-  · simp only [h12, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h12] at hge_min; omega, h12, hcode, rfl⟩
-  simp only [h12, ↓reduceIte] at h
-  by_cases h13 : byteAt m 0 = 13
-  · simp only [h13, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h13] at hge_min; omega, h13⟩
-  simp only [h13, ↓reduceIte] at h
-  by_cases h14 : byteAt m 0 = 14
-  · simp only [h14, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h14] at hge_min; omega, h14⟩
-  simp only [h14, ↓reduceIte] at h
-  by_cases h15 : byteAt m 0 = 15
-  · simp only [h15, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h15] at hge_min; omega, h15⟩
-  simp only [h15, ↓reduceIte] at h
-  by_cases h16 : byteAt m 0 = 16
-  · simp only [h16, ↓reduceIte, Option.some.injEq] at h; cases h
-    exact ⟨by simp [icmp4MinLength, h16] at hge_min; omega, h16⟩
-  simp only [h16, ↓reduceIte, Option.some.injEq] at h; cases h
-  exact ⟨htype_b, h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩
-
-/-- A delivered IPv4 quote names its quoted protocol. -/
-theorem delivered4_some {q : Bytes} {pr : Nat} (h : deliveredQuotedProtocol4 q = some pr) :
-    quotedProtocol q = some pr := by
-  unfold deliveredQuotedProtocol4 at h
-  cases hq : quotedProtocol q with
-  | none => rw [hq] at h; cases h
-  | some p =>
-    rw [hq] at h
-    by_cases he : quotedTransportEligible q p (v4HeaderLen q) = true
-    · simp [Option.filter, he] at h; rw [h]
-    · simp [Option.filter, he] at h
+/-! ## `v4.quoted` -/
 
 /-- A quote whose transport part is eligible is delivered under its quoted protocol. -/
 private theorem delivered4_of_eligible {q : Bytes} {pr : Nat} (hq : quotedProtocol q = some pr)
@@ -645,6 +559,21 @@ private theorem delivered4_not_tcp {q : Bytes} {p : Nat}
   unfold quotedTransportEligible
   simp [hp]
 
+/-- What `v4.quoted` hands up for the quote `q` of the ICMP error `w`: the quoted protocol
+`pr`, the specific destination `spec` and the errored record `te`, by name. -/
+structure QuotedUp (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+    (g6 : List U128) (w q : List UInt8)
+    (up : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8)))
+    (pr : Nat) (spec : Option (List UInt8))
+    (te : fictionet_interface_datagrams.Errored (Slice U8)) : Prop where
+  delivered : deliveredQuotedProtocol4 q = some pr
+  not_icmp : pr ≠ 1
+  spec_dest : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec
+  up_eq : (∃ pr8 : U8, pr8.val = pr ∧ up = .Upward (.Error pr8 te))
+  read : ReadUp4 up (.upward (.error pr (error4 w spec q)))
+
 theorem quoted_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -668,19 +597,14 @@ theorem quoted_spec
       let q := (payload4 w).drop 8
       match r with
       | none => ∀ pr, deliveredQuotedProtocol4 q = some pr → pr = 1
-      | some up =>
-          ∃ pr spec te,
-            deliveredQuotedProtocol4 q = some pr ∧ pr ≠ 1 ∧
-            SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
-            (∃ pr8 : U8, pr8.val = pr ∧ up = .Upward (.Error pr8 te)) ∧
-            ReadUp4 up (.upward (.error pr (error4 w spec q))) ⦄ := by
+      | some up => ∃ pr spec te, QuotedUp c e4 e6 g4 g6 w q up pr spec te ⦄ := by
   have hgroup4_mc : ∀ x, IsGroup4 g4 x → x.val / 2 ^ 28 = 14 := by
     intro x hx; rcases hx with h1 | h2
     · omega
     · exact (hok.groups4_ok x h2).1
   have hdl : d.length = w.length := by rw [hw_eq, wire_length]
-  have hhl_tl : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
-  have htl_d : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
+  have hhl_tl : v4HeaderLen w ≤ v4TotalLength w := hw.fields.header_le_total
+  have htl_d : v4TotalLength w ≤ w.length := hw.fields.total_le_len
   have hpay_len : (payload4 w).length = v4TotalLength w - v4HeaderLen w := by
     unfold payload4 slice; simp; unfold v4HeaderLen at hhl_tl ⊢; omega
   have hhl8_le : h.header_len.val + 8 ≤ h.total_len.val := by omega
@@ -782,9 +706,9 @@ theorem quoted_spec
       have hlen_qs : (Slice.len qs).val = qs.length := rfl
       omega
   rw [hhdr_op, bind_ok]
-  have h20 : 20 ≤ w.length := hw.1
+  have h20 : 20 ≤ w.length := hw.fields.len_ge_20
   have hhl_ge20 : 20 ≤ h.header_len.val := by
-    rw [hhl]; unfold v4HeaderLen; have := hw.2.2.1; omega
+    rw [hhl]; unfold v4HeaderLen; have := hw.fields.ihl_ge_5; omega
   have htl_lt : h.total_len.val < 65536 := by
     rw [htl]; unfold v4TotalLength be16; exact beNat_lt w 2 2
   have hi2_le : i8.val + hdrU.val ≤ h.total_len.val := by omega
@@ -878,7 +802,7 @@ theorem quoted_spec
   have hdst_w' : destination4 (wire hs_pkt.val) = destination4 w := by
     rw [hpkt_w]; unfold destination4 slice; rw [List.drop_take, List.take_take]; congr 1; omega
   have hb0_w' : byteAt (wire hs_pkt.val) 0 / 16 = 4 := by
-    rw [hpkt_w]; unfold byteAt; rw [List.getElem?_take_of_lt (by omega)]; exact hw.2.1
+    rw [hpkt_w]; unfold byteAt; rw [List.getElem?_take_of_lt (by omega)]; exact hw.fields.version_4
   have hhdr_w' : slice (wire hs_pkt.val) 0 h.header_len.val = header4 w := by
     rw [hpkt_w]; unfold header4 slice; rw [List.drop_zero, List.take_take, hhl]
     unfold v4HeaderLen at hhl_tl ⊢; congr 1; omega
@@ -921,19 +845,23 @@ theorem quoted_spec
           (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)) :=
         .Upward (.Error proto te)
-      (∃ pr spec te',
-        deliveredQuotedProtocol4 ((payload4 w).drop 8) = some pr ∧ pr ≠ 1 ∧
-        SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
-        (∃ pr8 : U8, pr8.val = pr ∧ up = .Upward (.Error pr8 te')) ∧
-        ReadUp4 up (.upward (.error pr (error4 w spec ((payload4 w).drop 8))))) := by
+      (∃ pr spec te', QuotedUp c e4 e6 g4 g6 w ((payload4 w).drop 8) up pr spec te') := by
     intro sp' hsp' hdq
     subst hsp'
-    refine ⟨proto.val, specOf (destination4 w) sp', _, hdq, hp1_ne, hsp_ok, ⟨proto, rfl, rfl⟩, rfl, ?_⟩
-    unfold ReadError4 error4 control4
-    dsimp only
-    rw [hi1_v, hi3_v, hi4_v, hpkt_len, hsrc_w', hdst_w', hhdr_w', hpay_w', hoh_w', hqd_w']
-    exact ⟨hhl_ge20, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, httl.symm, rfl,
-      rfl, rfl, rfl, hproto_w, rfl, rfl, rfl⟩
+    refine ⟨proto.val, specOf (destination4 w) sp', _, {
+      delivered := hdq, not_icmp := hp1_ne, spec_dest := hsp_ok, up_eq := ⟨proto, rfl, rfl⟩,
+      read := ⟨rfl, ReadError4Fields.spec ?_⟩ }⟩
+    refine {
+      start_ge_20 := ?_, upper_ge := ?_, upper_le_end := ?_, end_eq_length := ?_,
+      version_4 := ?_, not_ipv6 := ?_, source_eq := ?_, destination_eq := ?_,
+      hop_limit_eq := ?_, fragment_header_eq := ?_, header_eq := ?_, spec_dest_eq := ?_,
+      bytes_eq := ?_, protocol_eq := ?_, original_header_eq := ?_, quoted_eq := ?_,
+      message_eq := ?_ }
+    all_goals
+      (try unfold error4 control4)
+      (try dsimp only)
+      (try simp only [hi1_v, hi3_v, hi4_v, hpkt_len, hsrc_w', hdst_w', hhdr_w', hpay_w', hoh_w', hqd_w'])
+    all_goals first | exact hhl_ge20 | omega
   have hp6 : (fictionet_proto_ip.ip.protocol.TCP : U8).val = 6 := by
     unfold fictionet_proto_ip.ip.protocol.TCP; rfl
   have hlq : (Slice.len qs).val = ((payload4 w).drop 8).length := by rw [hqs_wlen]; rfl

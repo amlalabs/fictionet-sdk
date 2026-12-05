@@ -120,7 +120,7 @@ theorem ip_prepare_out
   have hww1_gt := hwakePost.after_now; have hww1_clr := hwakePost.passed
   let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
+    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax.frame rfl rfl rfl,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -246,7 +246,7 @@ theorem ip_prepare_out
       have hfx : f ∈ x := by rw [← hx, hq2]; exact List.mem_cons_self
       have h1280 := hxs f hfx
       exact fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl hinv2.paths
-        (by omega) hinv2.pmax.2.2.2.1 hinv2.pmax.2.2.2.2
+        (by omega) hinv2.pmax.mtu6_floor hinv2.pmax.mtu6_le
     | cons f1 r1 =>
       rw [hq1o, List.cons_append, hq2] at hx
       injection hx with hf1 _
@@ -280,7 +280,7 @@ theorem ip_prepare_spec_at
   obtain ⟨rfl, rfl⟩ := hP
   exact ⟨P.q', P.ds, P.es, P.post⟩
 
-/-- `Ip.prepare` (the statement `net` and `stack` read; `ip_prepare_out` names its facts) from `s` and the records `q` at `now`, leaving `s'` and the
+/-- `Ip.prepare` (the statement `stack` reads) from `s` and the records `q` at `now`, leaving `s'` and the
 records `q'`. Its events are the drops `ds` (`outTooBig`, the longest outgrown
 prefix of `q.owed`) and then the reassembly expiry events `es`, all at
 `max (callNow now) s.host.now` and taking and giving nothing. It keeps the invariants,
@@ -297,51 +297,8 @@ theorem ip_prepare_spec
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :
     ∃ o s' q', ∃ ds : List StackBoundary.Frame, ∃ es : List Whole.Ev,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') ∧
-      IpInv mem c e4 e6 g4 g6 s' q' ∧
-      ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
-      s'.host.want_wake ≠ 0#u64 ∧
-      ((s.host.want_wake = 0#u64 ∨
-        (s.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s.host.want_wake.val)) →
-        s'.host.want_wake ≠ core.num.U64.MAX) ∧
-      wantWeight s'.host.want_wake ≤ wantWeight s.host.want_wake ∧
-      (max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 → max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val) ∧
-      (s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →
-        s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
-        s'.host.want_wake = core.num.U64.MAX) ∧
-      s'.host.icmp.count = s.host.icmp.count ∧
-      (ds = [] → es = [] → s'.host.now = s.host.now) ∧
-      (ds ≠ [] ∨ es ≠ [] → s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
-      activeSlots mem s' + es.length = activeSlots mem s ∧
-      s'.host.icmp.len.val + ds.length ≤ s.host.icmp.len.val + es.length ∧
-      (∀ kr ∈ q'.reasm, kr ∈ q.reasm) ∧
-      (max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 →
-        max (min now.val (U64.max - 1)) s.host.now.val < s'.reasm.earliest.val) ∧
-      (s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
-        max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
-        (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
-        activeSlots mem s' < activeSlots mem s) ∧
-      Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q' ∧
-      (∀ e ∈ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es,
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)) ∧
-      (o = none → q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) = []) ∧
-      (q'.owed = [] → o = none) ∧
-      (o = none → q'.owed = []) ∧
-      (∀ f rest, q'.owed = f :: rest →
-        ∃ hd, o = some hd ∧ hd.len.val = f.bytes.length ∧ hd.len.val ≤ c.mtu.val ∧
-          addrOf hd.requested.next_hop = f.nextHop ∧
-          hd.requested.bytes.val = f.bytes.length ∧
-          hd.requested.tos.val = f.tos ∧ hd.least.val = 0 ∧
-          (decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-            f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-              (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))) ∧
-      (∀ kr ∈ q'.reasm, max (min now.val (U64.max - 1)) s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
+      PreparePost mem c e4 e6 g4 g6 s q now o s' q' ds es := by
   obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
-  exact ⟨P.o, P.s', P.q', P.ds, P.es, P.post.prepare_eq, P.post.inv, P.post.v6_inv, P.post.want_ne_zero, P.post.want_arm, P.post.want_weight, P.post.want_gt, P.post.want_clear, P.post.count_eq, P.post.now_idle, P.post.now_moved, P.post.active_eq, P.post.owed_len_le, P.post.reasm_sub, P.post.earliest_gt, P.post.progress, P.post.runs, P.post.silent, P.post.none_outgrown, P.post.owed_nil_none, P.post.none_owed_nil, P.post.front, P.post.not_due⟩
+  exact ⟨P.o, P.s', P.q', P.ds, P.es, P.post⟩
 
 end IpLayerExpire

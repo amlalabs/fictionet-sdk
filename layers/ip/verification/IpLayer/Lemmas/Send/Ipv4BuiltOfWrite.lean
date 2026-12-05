@@ -1,5 +1,10 @@
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Lemmas.Reassemble.Drain
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Lemmas.SpecFields.HostState
+import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Lemmas.SpecFields.Whole
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -40,6 +45,32 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
 
+/-- The host's payload limits and its IPv6 link MTU: the IPv4 payload limit is the link MTU less
+the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most
+65,535; that MTU is the host's, between `min mtu 1280` and the link MTU. -/
+structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
+  payload4 : s.host.payload_max.1.val = c.mtu.val - 20
+  payload6 : s.host.payload_max.2.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535
+  mtu6_eq : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 s.host
+  mtu6_floor : min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+  mtu6_le : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val
+
+/-- `PayloadMax` reads the host only through its payload limits and its IPv6 link MTU, and the
+records only through their IPv6 MTU: a step that keeps those keeps it. -/
+theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+    {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    (h : PayloadMax c e4 e6 g4 g6 s q)
+    (payload : s'.host.payload_max = s.host.payload_max)
+    (hostMtu6 : IpLayerPmtu.hostMtu6 s'.host = IpLayerPmtu.hostMtu6 s.host)
+    (mtu6 : (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6) :
+    PayloadMax c e4 e6 g4 g6 s' q' :=
+  { payload4 := by rw [payload]; exact h.payload4
+    payload6 := by rw [payload, mtu6]; exact h.payload6
+    mtu6_eq := by rw [hostMtu6, mtu6]; exact h.mtu6_eq
+    mtu6_floor := by rw [mtu6]; exact h.mtu6_floor
+    mtu6_le := by rw [mtu6]; exact h.mtu6_le }
+
 /-- Core invariant linking an `Ip` state `s` to `RfcFormIpHost.Whole.State` `q`
 on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
 structure IpInv0
@@ -50,11 +81,7 @@ structure IpInv0
   memLaws : MemLaws mem
   cfgEq : s.host.config = c
   cfgOk : ConfigOk c e4 e6 g4 g6
-  pmax : s.host.payload_max.1.val = c.mtu.val - 20 ∧
-    s.host.payload_max.2.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535 ∧
-    (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 s.host ∧
-    min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ∧
-    (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val
+  pmax : PayloadMax c e4 e6 g4 g6 s q
   addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
@@ -204,8 +231,8 @@ theorem payload_max6_spec
   have hslot : IpLayerPmtu.slotOf (natBytes 16 d.val) = d.val % 61 :=
     IpLayerPmtu.slotOf_natBytes d.val (by have := d.hmax; simpa using this)
   simp only [hslot]
-  have hm2 := hinv.pmax.2.1
-  have floor := hinv.pmax.2.2.2.1
+  have hm2 := hinv.pmax.payload6
+  have floor := hinv.pmax.mtu6_floor
   by_cases h0 : (IpLayerPmtu.slot s.host.pmtu6.val (d.val % 61)).mtu.val = 0
   · simp only [h0, ↓reduceIte] at hrv ⊢
     omega
@@ -291,7 +318,9 @@ theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cid
   · have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true :=
       hd_eq.trans hdir
     let st' : HostPaths := { st with routes := [] }
-    refine ⟨st', ⟨rfl, rfl, rfl, (fun _ h => nomatch h), fun h => by rw [hdt] at h; exact Bool.noConfusion h⟩,
+    refine ⟨st', CacheAfterSendFields.spec
+        { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl, routes_from := (fun _ h => nomatch h),
+          route_cached := (fun h => by rw [hdt] at h; exact Bool.noConfusion h) },
       ⟨hf, hpa, (fun _ h => nomatch h), (fun _ _ _ _ h => nomatch h)⟩⟩
   · have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
       Bool.eq_false_iff.mpr hdir
@@ -301,9 +330,11 @@ theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cid
     · simp only [hg, ↓reduceIte, Option.some.injEq] at hhop
       subst hhop
       let st' : HostPaths := { st with routes := [⟨k, natBytes 4 c.gateway4.val⟩] }
-      refine ⟨st', ⟨rfl, rfl, rfl, fun e he => by
-          simp only [st', List.mem_singleton] at he; exact Or.inr he,
-          fun _ => by simp [st', HostPaths.route, k]⟩,
+      refine ⟨st', CacheAfterSendFields.spec
+          { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl,
+            routes_from := (fun e he => by
+          simp only [st', List.mem_singleton] at he; exact Or.inr he),
+            route_cached := (fun _ => by simp [st', HostPaths.route, k]) },
         ⟨hf, hpa, fun e he => by
           simp only [st', List.mem_singleton] at he; subst he
           exact ⟨fun h => by simp [k] at h, fun _ => Or.inr ⟨hg, rfl⟩⟩,
@@ -323,6 +354,19 @@ private structure DrainedOwed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   owed_nil : q'.owed = []
   reasm_nil : q'.reasm = []
   held_none : q'.held = none
+
+/-- Sending the first owed frame `f` (the rest `rest`) at `t`: a step to `q1` by `.out` or `.outTooBig` that
+keeps the drained state's invariants. -/
+private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (redir : Option (U32 × U32 × U8 × U32)) (t : Nat) (f : StackBoundary.Frame)
+    (rest : List StackBoundary.Frame) (q : Whole.State) (ev : Whole.Ev) (q1 : Whole.State) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
+  event_eq : ev = .out t f ∨ ev = .outTooBig t f
+  owed_eq : q1.owed = rest
+  reasm_nil : q1.reasm = []
+  held_none : q1.held = none
+  paths_inv : PathsInv c redir q1.paths
+  sent4_atomic : ∀ p ∈ q1.sent4, Ipv4Atomic p.2
 
 private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) :
@@ -345,23 +389,27 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     intro t l q hrun hlog hcons hreasm hheld hpaths hat hokfs
     obtain ⟨hflen, _, hfv4, hfhop⟩ := hokfs f List.mem_cons_self
     obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hpaths
-    have hstep_ex : ∃ ev q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1 ∧
-        (ev = .out t f ∨ ev = .outTooBig t f) ∧
-        q1.owed = rest ∧ q1.reasm = [] ∧ q1.held = none ∧ PathsInv c redir q1.paths ∧
-        (∀ p ∈ q1.sent4, Ipv4Atomic p.2) := by
+    have hstep_ex : ∃ ev q1, OwedStep c e4 e6 g4 g6 redir t f rest q ev q1 := by
       by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
       · by_cases hfit : f.bytes.length ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
           (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes))
         · let q1 : Whole.State :=
             { q with owed := rest, paths := paths',
                      sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
-          refine ⟨.out t f, q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, by simp [his6, q1]⟩,
-            Or.inl rfl, rfl, hreasm, hheld, hpaths', hat⟩
+          refine ⟨.out t f, q1,
+              { step := Whole.StepOutFacts.step (rest := rest) (paths := paths')
+                  { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
+                    next_state := (by simp [his6, q1]) },
+                event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
+                paths_inv := hpaths', sent4_atomic := hat }⟩
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_left _ _)
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_right _ _)
         · -- RFC 8201 4: the frame outgrew its path; it is dropped.
-          refine ⟨.outTooBig t f, { q with owed := rest }, ⟨rest, hcons, his6, by omega, rfl⟩,
-            Or.inr rfl, rfl, hreasm, hheld, hpaths, hat⟩
+          refine ⟨.outTooBig t f, { q with owed := rest },
+              { step := Whole.StepOutTooBigFacts.step (rest := rest)
+                  { owed_head := hcons, is_ipv6 := his6, too_big := (by omega), state_eq := rfl },
+                event_eq := Or.inr rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
+                paths_inv := hpaths, sent4_atomic := hat }⟩
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
@@ -370,8 +418,12 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         have huniq1 : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
           id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hat hdg_at
         let q1 : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
-        refine ⟨.out t f, q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, ?_⟩,
-          Or.inl rfl, rfl, hreasm, hheld, hpaths', ?_⟩
+        refine ⟨.out t f, q1,
+            { step := Whole.StepOutFacts.step (rest := rest) (paths := paths')
+                { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
+                  next_state := ?_ },
+              event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
+              paths_inv := hpaths', sent4_atomic := ?_ }⟩
         · simp [his6_f, hostOf, RfcFormIpReading.ipHostOf, hflen4]
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
           rw [sendLimit_cfg6_v4]; exact hflen4
@@ -382,7 +434,14 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           rcases hp with hm | rfl
           · exact hat p hm
           · exact hdg_at
-    obtain ⟨ev, q1, hstep, hev, ho1, hr1, hh1, hp1, hat1⟩ := hstep_ex
+    obtain ⟨ev, q1, hos⟩ := hstep_ex
+    have hstep := hos.step
+    have hev := hos.event_eq
+    have ho1 := hos.owed_eq
+    have hr1 := hos.reasm_nil
+    have hh1 := hos.held_none
+    have hp1 := hos.paths_inv
+    have hat1 := hos.sent4_atomic
     have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep
     have hlog1 : Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices
@@ -453,11 +512,13 @@ theorem recoverable_of_not_overdue
   have hdl : ∀ e ∈ q.reasm, t ≤ e.2.first + timeout (hostOf c e4 e6 g4 g6) e.1 := by
     intro e he
     by_contra hlt
-    exact hno ⟨e.1, e.2, he, hunf e he, by omega⟩
-  obtain ⟨T, ext1, added, q1, hdrain_post⟩ :=
+    exact hno (Whole.State.OverdueFields.spec (k := e.1) (r := e.2)
+      { mem := he, unfinished := hunf e he, past_deadline := by omega })
+  obtain ⟨D⟩ :=
     reasm_drain_recoverable_with_owe (hostOf c e4 e6 g4 g6) ipChoices
       (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) l q t hinv.heldNone hrun hlog hunf hdl
       (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths)
+  have hdrain_post := D.post
   have ht_le := hdrain_post.t_le
   have hrun1 := hdrain_post.runs
   have hlog1 := hdrain_post.on_time
@@ -468,25 +529,26 @@ theorem recoverable_of_not_overdue
   have hpaths1 := hdrain_post.paths_eq
   have hs4_1 := hdrain_post.sent4_eq
   have hheld1 := hdrain_post.held_none
-  have hok_all : ∀ f ∈ q1.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
+  have hok_all : ∀ f ∈ D.q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
     intro f hf
     rw [howed1, List.mem_append] at hf
     rcases hf with h1 | h2
     · exact hinv.owedOk f h1
     · exact hadded_ok f h2
   obtain ⟨ext2, q2, hd2⟩ :=
-    drain_owed c e4 e6 g4 g6 (redirOf s.host) q1.owed T (l ++ ext1) q1 hrun1 hlog1 rfl hreasm1 hheld1
+    drain_owed c e4 e6 g4 g6 (redirOf s.host) D.q'.owed D.T (l ++ D.ext) D.q' hrun1 hlog1 rfl hreasm1 hheld1
       (by rw [hpaths1]; exact hinv.paths) (by rw [hs4_1]; exact hinv.sent4Atomic) hok_all
-  refine ⟨ext1 ++ ext2, ?_, ?_, ⟨q2, by simpa [List.append_assoc] using hd2.runs, hd2.owed_nil, hd2.reasm_nil, hd2.held_none⟩,
-    by rw [← List.append_assoc]; exact hd2.on_time⟩
+  refine ⟨D.ext ++ ext2, ?_, ?_, Whole.WholeFinished.finished (q := q2)
+    { runs := by simpa [List.append_assoc] using hd2.runs, owed_nil := hd2.owed_nil,
+      reasm_nil := hd2.reasm_nil, held_none := hd2.held_none,
+      on_time := by rw [← List.append_assoc]; exact hd2.on_time }⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · obtain ⟨hb, ha, _, _, _⟩ := hio1 e h1
-      exact ⟨hb, ha⟩
+    · exact ⟨(hio1 e h1).below_nil, (hio1 e h1).above_nil⟩
     · exact hd2.own e h2
   · intro e he t0 ht0
     rcases List.mem_append.mp he with h1 | h2
-    · obtain ⟨_, _, _, _, te, htm, hle, _⟩ := hio1 e h1
+    · obtain ⟨te, htm, hle, _⟩ := (hio1 e h1).timed
       rw [htm, Option.some.injEq] at ht0
       omega
     · exact Nat.le_trans ht_le (hd2.time_ge e h2 t0 ht0)
@@ -501,9 +563,17 @@ theorem not_overdue_of_recoverable_sound (c : Config) (e4 : List Cidr4) (e6 : Li
     (hsound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r) (t : Nat)
     (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
     LogOnTime c e4 e6 g4 g6 l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t := by
-  obtain ⟨ext, _, hfrom, ⟨qf, hrunf, _, hreasmf, _⟩, hlogf⟩ := hrec
+  obtain ⟨ext, _, hfrom, hfin⟩ := hrec
+  obtain ⟨qf, hfin⟩ := Whole.whole_finished_fields hfin
+  have hrunf := hfin.runs
+  have hreasmf := hfin.reasm_nil
+  have hlogf := hfin.on_time
   refine ⟨IpLayerRuns.onTimeLog_prefix hlogf, ?_⟩
-  rintro ⟨k, r, hm, hun, hlate⟩
+  intro hov
+  obtain ⟨k, r, hov⟩ := hov.fields
+  have hm := hov.mem
+  have hun := hov.unfinished
+  have hlate := hov.past_deadline
   have hkey : ∀ (ex : List Whole.Ev), (∃ rest, ext = ex ++ rest) → ∀ q',
       Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ ex) q' →
       (k, r) ∈ q'.reasm := by
@@ -738,7 +808,9 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     cases rq.hop_limit <;> simp [hostOf, RfcFormIpReading.ipHostOf]
   have hmay : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) rq.initializing
       true false dg := by
-    refine ⟨by omega, ?_, ?_, ?_, fun h => Bool.noConfusion h⟩
+    refine Ipv4HostMaySendFields.spec
+        { ttl_ne := (by omega), source_ok := ?_, dest_not_this_network := ?_, loopback_off_network := ?_,
+          link_broadcast_ok := (fun h => Bool.noConfusion h) }
     · rcases hsrc_ok with ⟨_, hinit, hudp, hs0, hdmax⟩ | ⟨hsnz, hheld⟩
       · right
         refine ⟨hinit, by rw [hsrc_n]; exact hs0, ?_, by rw [hproto]; exact hudp⟩
@@ -748,7 +820,9 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         have hheld' : ∃ e ∈ e4, e.address = src32 := by
           simpa [List.any_eq_true, beq_iff_eq] using hheld
         obtain ⟨e, he, haddr⟩ := hheld'
-        obtain ⟨_, he0, he127, he224, _, henb⟩ := he4_ok e he
+        have he4 := he4_ok e he
+        have he0 := he4.net_ne_zero; have he127 := he4.net_ne_loopback
+        have he224 := he4.net_below_multicast; have henb := he4.not_directed
         have hloc : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 src32.val) = true := by
           rw [hostOf_local4]; simp only [List.any_eq_true, beq_iff_eq]
           exact ⟨e, he, by rw [haddr]⟩
@@ -776,27 +850,28 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         · have hheld' : ∃ e ∈ e4, e.address = src32 := by
             simpa [List.any_eq_true, beq_iff_eq] using hheld
           obtain ⟨e, he, haddr⟩ := hheld'
-          have h127 := (he4_ok e he).2.2.1
+          have h127 := (he4_ok e he).net_ne_loopback
           rw [haddr] at h127; omega
       · unfold v4IsLoopback; rw [hdst_n]; omega
   obtain ⟨time, horig⟩ := originatedOptions_nil (addr4 (wire s.val)) clockMs
   have hbuilt : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg := by
     have hs_len : (wire s.val).length = 4 := by rw [wire_length]; exact s.property
     have hd_len : (wire d.val).length = 4 := by rw [wire_length]; exact d.property
-    refine ⟨by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hd_len,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hdg_src,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hdg_dst,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hproto],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, htos],
-      by simp [sendOf, RfcFormIpReading.ipSendOf, httl', httl_eq],
-      fun _ => hdf, hmf, hfo,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hpay, wire_eq],
-      ⟨[], time, requestOptions4_nil,
+    refine Ipv4BuiltFields.spec
+        { ipv4 := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]),
+          source_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len),
+          destination_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hd_len),
+          src_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hdg_src),
+          dst_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hdg_dst),
+          protocol_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hproto]),
+          tos_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, htos]),
+          ttl_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, httl', httl_eq]),
+          df_honored := (fun _ => hdf), mf_clear := hmf, offset_zero := hfo,
+          payload_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hpay, wire_eq]),
+          options := ⟨[], time, requestOptions4_nil,
         by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, hopts]; exact horig⟩,
-      ⟨wire out'.val, henc⟩,
-      by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]; exact hmay⟩
+          encodes := ⟨wire out'.val, henc⟩,
+          may_send := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]; exact hmay) }
   exact ⟨out', dg,
     { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, encodes := henc, total_length := htot,
       tos_eq := htos, atomic := ⟨hdf, hmf, hfo⟩, built := hbuilt }⟩

@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Lemmas.WireMut
 
 /-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
 
@@ -20,6 +21,20 @@ the flat byte arena `bs` with stride `size`. -/
 def frameAt (m : icmp.Message) (bs : Slice U8) (size k : Nat) : StackBoundary.Frame :=
   ⟨addrOf m.hop, wire ((bs.val.drop (k * size)).take m.len.val), 0⟩
 
+/-- The arenas `ms`, `bs` of the ring `q` and the frames `fs` its active slots hold (the last
+part of `Owes`), by name. -/
+structure OwesSlices
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (ms : Slice icmp.Message) (bs : Slice U8) : Prop where
+  queue_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
+  bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
+  message_room : q.count.val ≤ ms.length
+  byte_room : q.count.val * q.size.val ≤ bs.length
+  slots : ∀ (i : Nat) (hi : i < fs.length),
+      ∃ m, ms.val[(q.start.val + i) % q.count.val]? = some m ∧
+        m.len.val ≤ q.size.val ∧ fs[i] = frameAt m bs q.size.val ((q.start.val + i) % q.count.val)
+
 /-- The ring `q` owes exactly the frames `fs`, in FIFO order, in memory `mem`:
 * `count > 0`, `start < count`, `len ≤ count`, `count * size ≤ Usize.max`,
   `size ≤ U32.max`;
@@ -27,19 +42,16 @@ def frameAt (m : icmp.Message) (bs : Slice U8) (size k : Nat) : StackBoundary.Fr
   `≥ count * size`;
 * each of the `len` active slots holds a message of length `≤ size` whose
   frame is `fs[i]`. -/
-def Owes
+structure Owes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) : Prop :=
-  0 < q.count.val ∧ q.start.val < q.count.val ∧ q.len.val ≤ q.count.val ∧
-  q.count.val * q.size.val ≤ Usize.max ∧ q.size.val ≤ U32.max ∧
-  fs.length = q.len.val ∧
-  ∃ (ms : Slice icmp.Message) (bs : Slice U8),
-    mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms ∧
-    mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs ∧
-    q.count.val ≤ ms.length ∧ q.count.val * q.size.val ≤ bs.length ∧
-    ∀ (i : Nat) (hi : i < fs.length),
-      ∃ m, ms.val[(q.start.val + i) % q.count.val]? = some m ∧
-        m.len.val ≤ q.size.val ∧ fs[i] = frameAt m bs q.size.val ((q.start.val + i) % q.count.val)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) : Prop where
+  count_pos : 0 < q.count.val
+  start_lt : q.start.val < q.count.val
+  len_le : q.len.val ≤ q.count.val
+  arena_bound : q.count.val * q.size.val ≤ Usize.max
+  size_le : q.size.val ≤ U32.max
+  frames_len : fs.length = q.len.val
+  slices : ∃ (ms : Slice icmp.Message) (bs : Slice U8), OwesSlices mem q fs ms bs
 
 theorem length_u32_ok (n : Usize) (h : n.val ≤ U32.max) :
     fictionet_interface_datagrams.length n = ok (UScalar.cast .U32 n) ∧
@@ -79,7 +91,11 @@ theorem front_spec
           addrOf hd.requested.next_hop = f.nextHop ∧
           hd.requested.bytes.val = f.bytes.length ∧
           hd.requested.tos.val = f.tos ∧ hd.least.val = 0 := by
-  obtain ⟨hc, hs, hl, _, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
+  have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
+  have hsz32 := h.size_le; have hlen := h.frames_len
+  obtain ⟨ms, bs, hsl⟩ := h.slices
+  have hms := hsl.queue_ref; have hbs := hsl.bytes_ref; have hmsl := hsl.message_room
+  have hbsl := hsl.byte_room; have hslot := hsl.slots
   unfold icmp.Icmp.front
   by_cases hz : q.len = 0#usize
   · refine ⟨none, by simp [hz], fun _ => rfl, ?_⟩
@@ -133,18 +149,30 @@ structure PopPost
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
 
+/-- What `Icmp.pop` keeps: the ring `q'` owes `rest`, with the same `count` and `size`. -/
+private structure PopKept
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (rest : List StackBoundary.Frame)
+    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  owes : Owes mem q' rest
+  count_eq : q'.count = q.count
+  size_eq : q'.size = q.size
+
 /-- `Icmp.pop` drops the head frame from `Owes`. -/
 theorem pop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
     ∃ q', PopPost mem q rest q' := by
-  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
+  have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
+  have hcs := h.arena_bound; have hsz32 := h.size_le; have hlen := h.frames_len
+  obtain ⟨ms, bs, hsl⟩ := h.slices
+  have hms := hsl.queue_ref; have hbs := hsl.bytes_ref; have hmsl := hsl.message_room
+  have hbsl := hsl.byte_room; have hslot := hsl.slots
   have hne : q.len ≠ 0#usize := by
     intro e; have : q.len.val = 0 := by rw [e]; rfl
     simp at hlen; omega
-  have hstep : icmp.Icmp.pop mem q ⦃ q' =>
-      Owes mem q' rest ∧ q'.count = q.count ∧ q'.size = q.size ⦄ := by
+  have hstep : icmp.Icmp.pop mem q ⦃ q' => PopKept mem q rest q' ⦄ := by
     unfold icmp.Icmp.pop
     simp only [hne, ↓reduceIte]
     step as ⟨s1, hs1⟩
@@ -160,9 +188,11 @@ theorem pop_spec
       dsimp only [nextStart]; split_ifs <;> rfl
     rw [hbranch]; simp only [bind_ok]
     step as ⟨l1, hl1⟩
-    refine ⟨hc, ?_, by show l1.val ≤ q.count.val; omega, hcs, hsz32,
-      by show rest.length = l1.val; simp only [List.length_cons] at hlen; omega,
-      ms, bs, hms, hbs, hmsl, hbsl, ?_⟩
+    refine { owes := { count_pos := hc, start_lt := ?_,
+                                       len_le := by show l1.val ≤ q.count.val; omega, arena_bound := hcs, size_le := hsz32,
+                                       frames_len := by show rest.length = l1.val; simp only [List.length_cons] at hlen; omega,
+                                       slices := ⟨ms, bs, { queue_ref := hms, bytes_ref := hbs, message_room := hmsl, byte_room := hbsl,
+                                                            slots := ?_ }⟩ }, count_eq := rfl, size_eq := rfl }
     · show nextStart.val < q.count.val
       rw [hns_val]; exact Nat.mod_lt _ hc
     · intro i hi
@@ -174,8 +204,8 @@ theorem pop_spec
         m.len.val ≤ q.size.val ∧ rest[i] = frameAt m bs q.size.val ((nextStart.val + i) % q.count.val)
       rw [hmod]
       exact ⟨m, hm, hml, by simpa using hfi⟩
-  obtain ⟨q', run, owes, count, size⟩ := ok_of_spec hstep
-  exact ⟨q', { run := run, owes := owes, count_eq := count, size_eq := size }⟩
+  obtain ⟨q', run, kept⟩ := ok_of_spec hstep
+  exact ⟨q', { run := run, owes := kept.owes, count_eq := kept.count_eq, size_eq := kept.size_eq }⟩
 
 /-- What `Icmp.pop_into` leaves: `out'` holds the head frame's octets and the ring `q'` owes
 `rest`, with the same `count` and `size`. -/
@@ -190,6 +220,13 @@ structure PopIntoPost
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
 
+/-- What `Icmp.pop_into` answers: the popped ring `q'` and the head frame's octets. -/
+private structure PopIntoKept (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame)
+    (res : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb × Slice U8) : Prop where
+  ring_eq : res.1 = q'
+  out_length : res.2.length = f.bytes.length
+  out_wire : wire res.2.val = f.bytes
+
 /-- `Icmp.pop_into` copies the head frame's octets into `out` (when `out.length = f.bytes.length`)
 and pops the ring. -/
 theorem pop_into_spec
@@ -200,7 +237,11 @@ theorem pop_into_spec
   obtain ⟨q', hpopPost⟩ := pop_spec mem q f rest h
   have hpop := hpopPost.run; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
   have hsz := hpopPost.size_eq
-  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
+  have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
+  have hcs := h.arena_bound; have hsz32 := h.size_le; have hlen := h.frames_len
+  obtain ⟨ms, bs, hsl⟩ := h.slices
+  have hms := hsl.queue_ref; have hbs := hsl.bytes_ref; have hmsl := hsl.message_room
+  have hbsl := hsl.byte_room; have hslot := hsl.slots
   have hne : q.len ≠ 0#usize := by
     intro e; have : q.len.val = 0 := by rw [e]; rfl
     simp at hlen; omega
@@ -226,8 +267,7 @@ theorem pop_into_spec
     omega
   have hlen_eq : Slice.len out = m.len := UScalar.eq_of_val_eq (by
     show out.length = m.len.val; omega)
-  have hstep : icmp.Icmp.pop_into mem q out ⦃ res =>
-      res.1 = q' ∧ res.2.length = f.bytes.length ∧ wire res.2.val = f.bytes ⦄ := by
+  have hstep : icmp.Icmp.pop_into mem q out ⦃ res => PopIntoKept q' f res ⦄ := by
     unfold icmp.Icmp.pop_into
     simp only [hne, ↓reduceIte, hms, bind_ok, hm]
     step as ⟨fr, hfr⟩
@@ -241,15 +281,17 @@ theorem pop_into_spec
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 out sl hcopy
       as ⟨out', hout'v⟩
     rw [hpop]; simp only [bind_ok, WP.spec_ok]
-    refine ⟨trivial, by rw [hout'v]; omega, ?_⟩
+    refine { ring_eq := rfl, out_length := by dsimp only; rw [hout'v]; omega, out_wire := ?_ }
     rw [hf0, frameAt, hout'v, hslv]
     have heq : bs.val.slice fr.val en.val = (bs.val.drop (q.start.val * q.size.val)).take m.len.val := by
       simp only [List.slice, hfr, hen, Nat.add_sub_cancel_left]
     rw [heq]
-  obtain ⟨⟨r1, r2⟩, hok, rfl, hlen', hwire⟩ := ok_of_spec hstep
+  obtain ⟨⟨r1, r2⟩, hok, kept⟩ := ok_of_spec hstep
+  have hr1 : r1 = q' := kept.ring_eq
+  subst hr1
   exact ⟨r1, r2,
-    { run := hok, out_length := hlen', out_wire := hwire, owes := howes', count_eq := hcnt,
-      size_eq := hsz }⟩
+    { run := hok, out_length := kept.out_length, out_wire := kept.out_wire, owes := howes',
+      count_eq := hcnt, size_eq := hsz }⟩
 
 /-- Read the octets of an occupied physical ring place. -/
 theorem message_bytes_spec
@@ -300,7 +342,10 @@ theorem first_bytes_spec
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
     ∃ sl, icmp.Icmp.first_bytes mem q = ok sl ∧ wire sl.val = f.bytes := by
-  obtain ⟨_, start, _, bound, _, _, ms, bs, hms, hbs, messages, bytes, slots⟩ := h
+  have start := h.start_lt; have bound := h.arena_bound
+  obtain ⟨ms, bs, hsl⟩ := h.slices
+  have hms := hsl.queue_ref; have hbs := hsl.bytes_ref; have messages := hsl.message_room
+  have bytes := hsl.byte_room; have slots := hsl.slots
   obtain ⟨m, read, size, frame⟩ := slots 0 (by simp)
   simp only [List.getElem_cons_zero, Nat.add_zero, Nat.mod_eq_of_lt start] at read frame
   obtain ⟨sl, actual, payload⟩ :=
@@ -456,7 +501,33 @@ theorem slot_full
   refine ⟨fun _ => q, ?_, fun _ => rfl⟩
   simp [hr, hrc]
 
-/-- What `Icmp.slot` hands out when the ring has room: a `q.size`-octet slice `sl` and a
+/-- What `Icmp.push` gives after the slot `s'` is written back: the ring `q'` owes `fs` and the
+new frame, with the same `count` and `size`. -/
+structure SlotPushed
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (s' : Slice U8)
+    (n : Usize) (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : icmp.Icmp.push mem (back (some s')) n hop = ok q'
+  owes : Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩])
+  count_eq : q'.count = q.count
+  size_eq : q'.size = q.size
+
+/-- Writing the slot `s'` back into the ring: it still owes `fs`, and `Icmp.push` appends the
+new frame. -/
+structure SlotWrittenBack
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (s' : Slice U8) : Prop where
+  owes : Owes mem (back (some s')) fs
+  count_eq : (back (some s')).count = q.count
+  size_eq : (back (some s')).size = q.size
+  start_eq : (back (some s')).start = q.start
+  len_eq : (back (some s')).len = q.len
+  push : ∀ (n : Usize) (hop : fictionet_core.addresses.Address), n.val ≤ q.size.val →
+          ∃ q', SlotPushed mem q fs back s' n hop q'
+
+/-- What `Icmp.slot` hands out when the ring has room: the slot `sl` and its
 write-back `back`; writing back keeps what the ring owes, and `Icmp.push` then appends the
 new frame. -/
 structure SlotPushPost
@@ -465,14 +536,7 @@ structure SlotPushPost
     (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
   run : icmp.Icmp.slot mem q = ok (some sl, back)
   slot_length : sl.length = q.size.val
-  write_back : ∀ (s' : Slice U8), s'.length = q.size.val →
-        Owes mem (back (some s')) fs ∧
-        (back (some s')).count = q.count ∧ (back (some s')).size = q.size ∧
-        (back (some s')).start = q.start ∧ (back (some s')).len = q.len ∧
-        ∀ (n : Usize) (hop : fictionet_core.addresses.Address), n.val ≤ q.size.val →
-          ∃ q', icmp.Icmp.push mem (back (some s')) n hop = ok q' ∧
-            Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩]) ∧
-            q'.count = q.count ∧ q'.size = q.size
+  write_back : ∀ (s' : Slice U8), s'.length = q.size.val → SlotWrittenBack mem q fs back s'
 
 /-- When the ring has room (`q.len < q.count`), `Icmp.slot` hands out a mutable
 `q.size`-octet slice, writing back into the ring and calling `Icmp.push` appends
@@ -484,7 +548,11 @@ theorem slot_push
     (hroom : q.len.val < q.count.val) :
     ∃ (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb),
       SlotPushPost mem q fs sl back := by
-  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
+  have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
+  have hcs := h.arena_bound; have hsz32 := h.size_le; have hlen := h.frames_len
+  obtain ⟨ms, bs, hsl⟩ := h.slices
+  have hms := hsl.queue_ref; have hbs := hsl.bytes_ref; have hmsl := hsl.message_room
+  have hbsl := hsl.byte_room; have hslot := hsl.slots
   obtain ⟨at', hat', _, hat_room⟩ := next_spec mem q hc hs hl hadd
   obtain ⟨hatv, hatlt⟩ := hat_room hroom
   have hat_ne : at' ≠ q.count := fun e => by
@@ -500,9 +568,10 @@ theorem slot_push
   obtain ⟨fr, hfr, hfrv⟩ := ok_of_spec (UScalar.mul_spec (x := at') (y := q.size) (by scalar_tac))
   obtain ⟨backB, hmutB, hrefB⟩ := ml.mutB q.bytes bs hbs
   obtain ⟨en, hen, henv⟩ := ok_of_spec (UScalar.add_spec (x := fr) (y := q.size) (by scalar_tac))
-  obtain ⟨⟨sl, idxBack⟩, hidxMut, hslv, hsll, hidxBack⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
-      { start := fr, «end» := en } bs (by scalar_tac) (by scalar_tac))
+  obtain ⟨sl, idxBack, hidxMut, hidx⟩ :=
+    range_index_mut_ok bs { start := fr, «end» := en } (by scalar_tac) (by scalar_tac)
+  have hslv := hidx.val_eq; have hsll := hidx.length_eq
+  have hidxBack := hidx.back_eq
   simp only [] at hsll
   have hsl_len : sl.length = q.size.val := by omega
   let slotBack : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb := fun o =>
@@ -528,7 +597,7 @@ theorem slot_push
   intro s' hs'len
   let bs' := idxBack s'
   have hbs'_val : bs'.val = bs.val.setSlice! fr.val s'.val := by
-    dsimp only [bs']; rw [hidxBack s', Slice.setSlice!_val]
+    dsimp only [bs']; rw [hidxBack s']
   have hbs'_len : bs'.length = bs.length := by
     simp only [Slice.length] at hbs'_val ⊢
     rw [hbs'_val, List.length_setSlice!]
@@ -605,7 +674,10 @@ theorem slot_push
       rw [Nat.mul_one, hmul] at hgec
       omega
   have howes_back : Owes mem (slotBack (some s')) fs := by
-    refine ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs', hms, hbs'_ref, hmsl, by rw [hbs'_len]; exact hbsl, ?_⟩
+    refine { count_pos := hc, start_lt := hs, len_le := hl, arena_bound := hcs,
+                             size_le := hsz32, frames_len := hlen,
+                             slices := ⟨ms, bs', { queue_ref := hms, bytes_ref := hbs'_ref, message_room := hmsl,
+                                                   byte_room := by rw [hbs'_len]; exact hbsl, slots := ?_ }⟩ }
     intro i hi
     obtain ⟨m, hm, hml, hfi⟩ := hslot i hi
     refine ⟨m, hm, hml, ?_⟩
@@ -613,7 +685,8 @@ theorem slot_push
     simp only [frameAt, slotBack]
     congr 2
     exact (htake_eq _ m.len.val (Nat.mod_lt _ hc) (hslot_ne i (by omega)) hml).symm
-  refine ⟨howes_back, rfl, rfl, rfl, rfl, ?_⟩
+  refine { owes := howes_back, count_eq := rfl, size_eq := rfl, start_eq := rfl, len_eq := rfl,
+           push := ?_ }
   intro n hop hn
   have hnext_back : icmp.Icmp.next mem (slotBack (some s')) = ok at' := by
     unfold icmp.Icmp.next at hat' ⊢
@@ -650,10 +723,13 @@ theorem slot_push
     rw [hupd]; simp only [bind_ok]
     rw [hl1]; simp only [bind_ok]
     rfl
-  refine ⟨q', hpush, ?_, rfl, rfl⟩
-  refine ⟨hc, hs, by show l1.val ≤ q.count.val; omega, hcs, hsz32,
-    by show (fs ++ [_]).length = l1.val; simp [hlen, hl1v'],
-    ms', bs', hms'_ref, hbs'_ref, by rw [hms'_len]; exact hmsl, by rw [hbs'_len]; exact hbsl, ?_⟩
+  refine ⟨q', { run := hpush, owes := ?_, count_eq := rfl, size_eq := rfl }⟩
+  refine { count_pos := hc, start_lt := hs, len_le := by show l1.val ≤ q.count.val; omega,
+                           arena_bound := hcs, size_le := hsz32,
+                           frames_len := by show (fs ++ [_]).length = l1.val; simp [hlen, hl1v'],
+                           slices := ⟨ms', bs', { queue_ref := hms'_ref, bytes_ref := hbs'_ref,
+                                                  message_room := by rw [hms'_len]; exact hmsl, byte_room := by rw [hbs'_len]; exact hbsl,
+                                                  slots := ?_ }⟩ }
   intro i hi
   simp only [List.length_append, List.length_singleton] at hi
   by_cases hilt : i < fs.length

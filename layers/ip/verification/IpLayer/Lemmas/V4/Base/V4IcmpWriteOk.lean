@@ -267,10 +267,11 @@ theorem addressed4_spec
     have hmax : core.num.U32.MAX.val = 4294967295 := by decide
     have hown_facts : ∀ e ∈ e4, e.address.val ≠ 4294967295 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 3758096385 := by
       intro e he
-      obtain ⟨_, h0, _, h224, _, _⟩ := hok.addrs4_ok e he
+      have h0 := (hok.addrs4_ok e he).net_ne_zero
+      have h224 := (hok.addrs4_ok e he).net_below_multicast
       omega
     have hdir_ne : ∀ e ∈ e4, ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat :=
-      fun e he f hf hp => (hok.addrs4_ok e he).2.2.2.2.2 f hf hp
+      fun e he f hf hp => (hok.addrs4_ok e he).not_directed f hf hp
     have hg4_14 : ∀ g ∈ g4, g.val / 268435456 = 14 := fun g hg => (hok.groups4_ok g hg).1
     have hrun : ∀ (c0 : v4.Cast4),
         (do
@@ -339,7 +340,7 @@ theorem addressed4_spec
           rintro (h | h | ⟨e, he, hp, h⟩)
           · omega
           · omega
-          · exact directed_not_mcast e (hok.addrs4_ok e he).2.2.2.1 hp (by omega)
+          · exact directed_not_mcast e (hok.addrs4_ok e he).net_below_multicast hp (by omega)
         have hgrp : IsGroup4 g4 d := Or.inl hdv
         rw [hr, foldl_classify4_keep e4 d .Multicast (by simp)]
         by_cases hsb' : ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
@@ -503,7 +504,9 @@ theorem local4_facts (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hok : ConfigOk c e4 e6 g4 g6) (d : U32) (hl : IsLocal4 e4 d) :
     ¬ IsBcast4 e4 d ∧ d.val / 268435456 < 14 ∧ d.val / 16777216 ≠ 0 ∧ d.val / 16777216 ≠ 127 := by
   obtain ⟨e, he, hv⟩ := hl
-  obtain ⟨_, h0, h127, h224, _, hnd⟩ := hok.addrs4_ok e he
+  have he4 := hok.addrs4_ok e he
+  have h0 := he4.net_ne_zero; have h127 := he4.net_ne_loopback
+  have h224 := he4.net_below_multicast; have hnd := he4.not_directed
   refine ⟨?_, by omega, by omega, by omega⟩
   rintro (h1 | h2 | ⟨f, hf, hp, hd⟩)
   · omega

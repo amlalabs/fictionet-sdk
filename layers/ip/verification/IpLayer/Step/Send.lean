@@ -1,4 +1,7 @@
 import IpLayer.Lemmas.Send.HeaderSpecV6
+import IpLayer.Lemmas.Send.OwedFrame
+import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Lemmas.SpecFields.Whole
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -32,7 +35,7 @@ theorem set_acquiring4_spec
     ∃ s' q', SetAcquiring4Post mem c e4 e6 g4 g6 s q acquiring s' q' := by
   let s' := { s with host := { s.host with acquiring4 := if acquiring then .OnLink else .No } }
   let q' := { q with acquiring4 := acquiring }
-  refine ⟨s', q', { set_eq := ?_, step := rfl, inv := { hinv with acquiring4 := ?_ } }⟩
+  refine ⟨s', q', { set_eq := ?_, step := rfl, inv := { hinv with pmax := hinv.pmax.frame rfl rfl rfl, acquiring4 := ?_ } }⟩
   · cases acquiring <;> rfl
   · cases acquiring <;> rfl
 
@@ -84,7 +87,8 @@ theorem link_parameters_inv
       omega
     refine ⟨host, q', { run := run, now_eq := by rw [shape], step := step, inv := ?_ }⟩
     rw [shape]
-    refine { inv with pmax := ⟨inv.pmax.1, limit, ?_, bound⟩ }
+    refine { inv with pmax := { payload4 := inv.pmax.payload4, payload6 := limit, mtu6_eq := ?_,
+                                mtu6_floor := bound.1, mtu6_le := bound.2 } }
     change (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 =
       (if host.link_mtu6 = 0#u32 then s.host.config.mtu.val else host.link_mtu6.val)
     rw [ite_eq_right nonzero]
@@ -136,7 +140,7 @@ theorem wake_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64, WakePost mem s q w := by
-  have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.2.2.2.2.2.1
+  have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨hrw, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -236,13 +240,15 @@ theorem emit_spec
       { q with owed := rest, paths := paths',
                sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q' := by
-      refine ⟨rest, paths', howed, ?_, ?_, hfh, hcache, ?_⟩
+      refine Whole.StepOutFacts.step (rest := rest) (paths := paths')
+        { owed_head := howed, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
+          next_state := ?_ }
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_left _ _)
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_right _ _)
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -259,14 +265,17 @@ theorem emit_spec
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
     have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
-    obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
-    have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
+    obtain ⟨dg, hdgOwed⟩ := owed_ipv4 (hfv4 his6_f).1
+    have hdg := hdgOwed.meaning; have hfo := hdgOwed.offset_zero
+    have hdg_at : Ipv4Atomic dg := ⟨hdgOwed.df, hdgOwed.mf, hfo⟩
     have huniq' : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
       id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hinv.sent4Atomic hdg_at
     let q' : Whole.State :=
       { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q' := by
-      refine ⟨rest, paths', howed, ?_, ?_, hfh, hcache, ?_⟩
+      refine Whole.StepOutFacts.step (rest := rest) (paths := paths')
+        { owed_head := howed, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
+          next_state := ?_ }
       · simp [his6_f, hostOf, RfcFormIpReading.ipHostOf, hflen4]
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         rw [sendLimit_cfg6_v4]; exact hflen4
@@ -274,7 +283,7 @@ theorem emit_spec
         exact ⟨dg, hdg, by simpa [hfo] using huniq', by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -337,7 +346,7 @@ theorem unsent_spec
     ⟨rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
     { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-      pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+      pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
       groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -376,7 +385,7 @@ theorem max_sizes4_spec
     rfl
   obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
-    (by rw [hcfg]; exact hinv.pmax.1) hrecv hsend
+    (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
     (hinv.pmtu4.2 _ (by unfold IpLayerPmtu.pathSlot4; exact List.getElem_mem _))
   refine ⟨ans, hans, ?_, rfl⟩
   rw [hinv.pmtu4.1]
@@ -436,7 +445,8 @@ theorem finished_of_nil
     (hlog : LogOnTime c e4 e6 g4 g6 l)
     (hnil : q.owed = []) (hreasm : q.reasm = []) (hheld : q.held = none) :
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Finished l :=
-  ⟨⟨q, hrun, hnil, hreasm, hheld⟩, hlog⟩
+  Whole.WholeFinished.finished
+    { runs := hrun, owed_nil := hnil, reasm_nil := hreasm, held_none := hheld, on_time := hlog }
 
 /-- A payload over the link limit is over any learned IPv4 path limit. -/
 theorem header_ipv4_oversize
@@ -551,7 +561,7 @@ theorem want_spec
   | Never _ => exact ⟨s, { want_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want; rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, now_eq := rfl, count_eq := rfl, reasm_eq := rfl, inv := hinv }⟩
   | Later =>
     have hinv_ww : ∀ (ww : U64), IpInv mem c e4 e6 g4 g6 { s with host := { s.host with want_wake := ww } } q := fun ww =>
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
+      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax.frame rfl rfl rfl,
         addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,

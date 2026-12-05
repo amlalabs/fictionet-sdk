@@ -427,6 +427,21 @@ theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} 
 
 /-! ### `keep_headers` -/
 
+/-- What `keep_headers` of `headers` in slot `idx` leaves of the slices `ss`/`bs` (now `ss'`/`bs'`): the
+same lengths, the slot's `head` set to the headers' length, the headers written into the slot's head area,
+and every other octet unchanged. -/
+structure KeptHeaders (dataMax : Nat) (idx : Usize) (headers : Slice U8) (ss : Slice reasm.Slot)
+    (bs : Slice U8) (ss' : Slice reasm.Slot) (bs' : Slice U8) : Prop where
+  slots_len : ss'.length = ss.length
+  memory_len : bs'.length = bs.length
+  slot_set : ∀ (h : idx.val < ss.val.length),
+      ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with head := Slice.len headers }
+  head_written : slotHeadBytes bs' dataMax idx.val headers.length = headers.val
+  data_same : ∀ p, slotBase dataMax idx.val + 128 ≤ p → p < slotBase dataMax (idx.val + 1) →
+      bs'.val[p]? = bs.val[p]?
+  others_same : ∀ j, j ≠ idx.val → ∀ p, slotBase dataMax j ≤ p →
+      p < slotBase dataMax (j + 1) → bs'.val[p]? = bs.val[p]?
+
 /-- What `reasm.Reassembly.keep_headers` returns: `r'` of the same size, holding, and `earliest`, whose
 slot `idx` keeps `headers` in its header area and every other byte as it was. -/
 structure KeepHeadersPost
@@ -444,14 +459,7 @@ structure KeepHeadersPost
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
-      ss'.length = ss.length ∧ bs'.length = bs.length ∧
-      (∀ (h : idx.val < ss.val.length),
-        ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with head := Slice.len headers }) ∧
-      slotHeadBytes bs' r.data_max.val idx.val headers.length = headers.val ∧
-      (∀ p, slotBase r.data_max.val idx.val + 128 ≤ p → p < slotBase r.data_max.val (idx.val + 1) →
-        bs'.val[p]? = bs.val[p]?) ∧
-      (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
-        p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?)
+      KeptHeaders r.data_max.val idx headers ss bs ss' bs'
 
 theorem reasm_keep_headers_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -641,7 +649,8 @@ theorem reasm_keep_headers_spec
     rw [hbs, Result.ok.injEq] at hb1; subst hb1
     rw [hss'_ref, Result.ok.injEq] at h1'; subst h1'
     rw [hbs'_ref, Result.ok.injEq] at hb1'; subst hb1'
-    refine ⟨hss'_len, hbs'_len, fun h => ?_, hhead_ok, htail_eq, hother_mem⟩
+    refine { slots_len := hss'_len, memory_len := hbs'_len, slot_set := (fun h => ?_), head_written := hhead_ok,
+             data_same := htail_eq, others_same := hother_mem }
     rw [hss'_val]; simp only [newSl, hslv]
 
 /-! ### `complete` -/
@@ -828,7 +837,8 @@ theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Sli
     (hnot : ¬ (sl.head.val ≠ 0 ∧ sl.total ≠ reasm.UNKNOWN ∧
       ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8)) :
     ¬ ∃ n z, Finished q n z := by
-  rintro ⟨n, z, hlast, ⟨n', hlast', hcov⟩, hz⟩
+  rintro ⟨n, z, hfin⟩
+  obtain ⟨hlast, ⟨n', hlast', hcov⟩, hz⟩ := hfin
   have hG := hm.gathering hg
   have htot_m := hG.total_last
   have hblks := hG.blocks_marked

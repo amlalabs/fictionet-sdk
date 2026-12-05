@@ -1,6 +1,8 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import IpLayer.Lemmas.V4.Route.SendEchoWithRouteLoop
+import IpLayer.Lemmas.WireMut
+import IpLayer.Lemmas.SpecFields.Write4
 
 /-! # IP layer proofs: V4 Echo
 
@@ -162,6 +164,35 @@ private structure RoutedEchoHdr (out3 : Slice U8) (hl_u i_c4 totU : Usize)
   destination_bytes : destination4 (wire out18.val) = natBytes 4 route.dst.val
   tos_byte : v4Tos (wire out18.val) = 0
 
+/-- What `v4.send_echo_with_route_loop` writes from hop `k`, by name. -/
+private structure RouteLoopOut (a : Std.Array U32 9#usize) (cnt k : Usize) (out out' : Slice U8) :
+    Prop where
+  length_eq : out'.length = out.length
+  head_kept : out'.val.take (23 + k.val * 4) = out.val.take (23 + k.val * 4)
+  tail_kept : out'.val.drop (23 + cnt.val * 4) = out.val.drop (23 + cnt.val * 4)
+  hops_written : out'.val.slice (23 + k.val * 4) (23 + cnt.val * 4) =
+    routeHopsBytes ((a.val.take cnt.val).drop k.val)
+
+/-- `send_echo_with_route_loop_spec`, read by name. -/
+private theorem route_loop_ok (a : Std.Array U32 9#usize) (cnt : Usize) (hcnt : cnt.val ≤ 9)
+    (n : Nat) (k : Usize) (out : Slice U8) (hn : cnt.val - k.val ≤ n)
+    (hlen : 23 + cnt.val * 4 ≤ out.length) :
+    ∃ out', v4.send_echo_with_route_loop a cnt out k = ok out' ∧ RouteLoopOut a cnt k out out' := by
+  obtain ⟨out', run, x_length_eq, x_head_kept, x_tail_kept, x_hops_written⟩ :=
+    ok_of_spec (send_echo_with_route_loop_spec a cnt hcnt n k out hn hlen)
+  exact ⟨out', run, x_length_eq, x_head_kept, x_tail_kept, x_hops_written⟩
+
+/-- Writing `bs` into the window `sl[a..b]`: the window and its write-back `w`, the copied
+window `s'` and the written slice `out'`, by name. -/
+private structure WindowWrite (sl : Slice U8) (a b : Usize) (bs : Slice U8)
+    (w : Slice U8 × (Slice U8 → Slice U8)) (s' out' : Slice U8) : Prop where
+  out_eq : out' = w.2 s'
+  index_mut : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
+    { start := a, «end» := b } = ok w
+  copy : core.slice.Slice.copy_from_slice core.marker.CopyU8 w.1 bs = ok s'
+  val_eq : out'.val = sl.val.setSlice! a.val bs.val
+  length_eq : out'.length = sl.length
+
 private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usize)
     (hop_limit : U8) (from_ : U32) (route : v4.ReturnRoute) (s6 : Slice U8)
     (hk_sr : route.opt_kind = 131#u8 ∨ route.opt_kind = 137#u8)
@@ -189,24 +220,18 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     simpa [z0, UScalar.val_or, hihl8v] using this
   have hwr_step : ∀ (sl : Slice U8) (a b : Usize) (bs : Slice U8)
       (h1 : a.val ≤ b.val) (h2 : b.val ≤ sl.length) (h3 : bs.length = b.val - a.val),
-      ∃ s bk s' out', out' = bk s' ∧
-        core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
-          { start := a, «end» := b } = ok (s, bk) ∧
-        core.slice.Slice.copy_from_slice core.marker.CopyU8 s bs = ok s' ∧
-        out'.val = sl.val.setSlice! a.val bs.val ∧ out'.length = sl.length := by
+      ∃ w s' out', WindowWrite sl a b bs w s' out' := by
     intro sl a b bs h1 h2 h3
-    obtain ⟨⟨s, bk⟩, hm, _, hsl, hbk⟩ := ok_of_spec (show
-        core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
-          { start := a, «end» := b } ⦃ r =>
-          r.1.val = sl.val.slice a.val b.val ∧ r.1.length = b.val - a.val ∧
-          ∀ t, (r.2 t).val = sl.val.setSlice! a.val t.val ⦄ by
-      step as ⟨s, hs, hsl, hbk⟩; exact ⟨hs, hsl, fun t => by rw [hbk t, Slice.setSlice!_val]⟩)
-    dsimp only at hsl
+    obtain ⟨s, bk, hm, hwin_s⟩ := slice_range_mut_ok sl { start := a, «end» := b } h1 h2
+    have hsl : s.length = b.val - a.val := hwin_s.length_eq
+    have hbk : ∀ t, (bk t).val = sl.val.setSlice! a.val t.val := hwin_s.back_eq
     have hlen_eq : s.length = bs.length := by omega
     obtain ⟨s', hc, hcv⟩ := ok_of_spec (show
         core.slice.Slice.copy_from_slice core.marker.CopyU8 s bs ⦃ r => r.val = bs.val ⦄ by
       step as ⟨r, hr⟩; exact congrArg Slice.val hr)
-    exact ⟨s, bk, s', bk s', rfl, hm, hc, by rw [hbk, hcv], by show (bk s').val.length = sl.val.length; rw [hbk, List.length_setSlice!]⟩
+    exact ⟨(s, bk), s', bk s', {
+      out_eq := rfl, index_mut := hm, copy := hc, val_eq := by rw [hbk, hcv]
+      length_eq := by show (bk s').val.length = sl.val.length; rw [hbk, List.length_setSlice!] }⟩
   have hset_step : ∀ (sl : Slice U8) (k : Usize) (v : U8), k.val < sl.length →
       ∃ sl', Slice.update sl k v = ok sl' ∧ sl'.val = sl.val.set k.val v ∧ sl'.length = sl.length := by
     intro sl k v hk
@@ -223,14 +248,44 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
   let tot16 : U16 := UScalar.cast .U16 totU
   have htot16v : tot16.val = totU.val := by
     rw [UScalar.cast_val_eq]; change totU.val % 65536 = totU.val; exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨_, bk6, s6', out6, rfl, hm6, hc6, hout6v, hlen6'⟩ := hwr_step out5 2#usize 4#usize (Array.to_slice (core.num.U16.to_be_bytes tot16)) (by decide) (by show 4 ≤ out5.length; omega) (hlen_u16 tot16)
-  obtain ⟨_, bk7, s7', out7, rfl, hm7, hc7, hout7v, hlen7'⟩ := hwr_step (bk6 s6') 4#usize 6#usize (Array.to_slice (core.num.U16.to_be_bytes 0#u16)) (by decide) (by show 6 ≤ (bk6 s6').length; omega) (hlen_u16 0#u16)
-  obtain ⟨_, bk8, s8', out8, rfl, hm8, hc8, hout8v, hlen8'⟩ := hwr_step (bk7 s7') 6#usize 8#usize (Array.to_slice (core.num.U16.to_be_bytes 16384#u16)) (by decide) (by show 8 ≤ (bk7 s7').length; omega) (hlen_u16 16384#u16)
+  obtain ⟨⟨_, bk6⟩, s6', out6, hww_bk6⟩ := hwr_step out5 2#usize 4#usize (Array.to_slice (core.num.U16.to_be_bytes tot16)) (by decide) (by show 4 ≤ out5.length; omega) (hlen_u16 tot16)
+  obtain rfl : out6 = bk6 s6' := hww_bk6.out_eq
+  have hm6 := hww_bk6.index_mut
+  have hc6 := hww_bk6.copy
+  have hout6v := hww_bk6.val_eq
+  have hlen6' := hww_bk6.length_eq
+  obtain ⟨⟨_, bk7⟩, s7', out7, hww_bk7⟩ := hwr_step (bk6 s6') 4#usize 6#usize (Array.to_slice (core.num.U16.to_be_bytes 0#u16)) (by decide) (by show 6 ≤ (bk6 s6').length; omega) (hlen_u16 0#u16)
+  obtain rfl : out7 = bk7 s7' := hww_bk7.out_eq
+  have hm7 := hww_bk7.index_mut
+  have hc7 := hww_bk7.copy
+  have hout7v := hww_bk7.val_eq
+  have hlen7' := hww_bk7.length_eq
+  obtain ⟨⟨_, bk8⟩, s8', out8, hww_bk8⟩ := hwr_step (bk7 s7') 6#usize 8#usize (Array.to_slice (core.num.U16.to_be_bytes 16384#u16)) (by decide) (by show 8 ≤ (bk7 s7').length; omega) (hlen_u16 16384#u16)
+  obtain rfl : out8 = bk8 s8' := hww_bk8.out_eq
+  have hm8 := hww_bk8.index_mut
+  have hc8 := hww_bk8.copy
+  have hout8v := hww_bk8.val_eq
+  have hlen8' := hww_bk8.length_eq
   obtain ⟨out9, hout9, hout9v, hlen9'⟩ := hset_step (bk8 s8') 8#usize hop_limit (by show 8 < (bk8 s8').length; omega)
   obtain ⟨out10, hout10, hout10v, hlen10'⟩ := hset_step out9 9#usize v4.ICMP (by show 9 < out9.length; omega)
-  obtain ⟨_, bk11, s11', out11, rfl, hm11, hc11, hout11v, hlen11'⟩ := hwr_step out10 10#usize 12#usize (Array.to_slice (core.num.U16.to_be_bytes 0#u16)) (by decide) (by show 12 ≤ out10.length; omega) (hlen_u16 0#u16)
-  obtain ⟨_, bk12, s12', out12, rfl, hm12, hc12, hout12v, hlen12'⟩ := hwr_step (bk11 s11') 12#usize 16#usize (Array.to_slice (core.num.U32.to_be_bytes from_)) (by decide) (by show 16 ≤ (bk11 s11').length; omega) (hlen_u32 from_)
-  obtain ⟨_, bk13, s13', out13, rfl, hm13, hc13, hout13v, hlen13'⟩ := hwr_step (bk12 s12') 16#usize 20#usize (Array.to_slice (core.num.U32.to_be_bytes route.dst)) (by decide) (by show 20 ≤ (bk12 s12').length; omega) (hlen_u32 route.dst)
+  obtain ⟨⟨_, bk11⟩, s11', out11, hww_bk11⟩ := hwr_step out10 10#usize 12#usize (Array.to_slice (core.num.U16.to_be_bytes 0#u16)) (by decide) (by show 12 ≤ out10.length; omega) (hlen_u16 0#u16)
+  obtain rfl : out11 = bk11 s11' := hww_bk11.out_eq
+  have hm11 := hww_bk11.index_mut
+  have hc11 := hww_bk11.copy
+  have hout11v := hww_bk11.val_eq
+  have hlen11' := hww_bk11.length_eq
+  obtain ⟨⟨_, bk12⟩, s12', out12, hww_bk12⟩ := hwr_step (bk11 s11') 12#usize 16#usize (Array.to_slice (core.num.U32.to_be_bytes from_)) (by decide) (by show 16 ≤ (bk11 s11').length; omega) (hlen_u32 from_)
+  obtain rfl : out12 = bk12 s12' := hww_bk12.out_eq
+  have hm12 := hww_bk12.index_mut
+  have hc12 := hww_bk12.copy
+  have hout12v := hww_bk12.val_eq
+  have hlen12' := hww_bk12.length_eq
+  obtain ⟨⟨_, bk13⟩, s13', out13, hww_bk13⟩ := hwr_step (bk12 s12') 16#usize 20#usize (Array.to_slice (core.num.U32.to_be_bytes route.dst)) (by decide) (by show 20 ≤ (bk12 s12').length; omega) (hlen_u32 route.dst)
+  obtain rfl : out13 = bk13 s13' := hww_bk13.out_eq
+  have hm13 := hww_bk13.index_mut
+  have hc13 := hww_bk13.copy
+  have hout13v := hww_bk13.val_eq
+  have hlen13' := hww_bk13.length_eq
   have hlen13 : (bk13 s13').length = totU.val := by omega
   obtain ⟨out14, hout14, hout14v, hlen14⟩ := hset_step (bk13 s13') 20#usize route.opt_kind (by show 20 < (bk13 s13').length; omega)
   obtain ⟨i11, hi11, hi11v⟩ := ok_of_spec (Usize.add_spec (x := 3#usize) (y := i_c4) (by
@@ -246,8 +301,11 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨out15, hout15, hout15v, hlen15⟩ := hset_step out14 21#usize opt_len8 (by show 21 < out14.length; omega)
   obtain ⟨s25, hs25, hs25v, hlen25⟩ := hset_step out15 22#usize 4#u8 (by show 22 < out15.length; omega)
-  obtain ⟨out16, hout16, hlen16, htk16, hdr16, hsl16⟩ := ok_of_spec
-    (send_echo_with_route_loop_spec route.hops route.count hcnt_le9 route.count.val 0#usize s25 (by simp) (by dsimp only [hdr_len] at hhl_eq'; omega))
+  obtain ⟨out16, hout16, hloop16⟩ := route_loop_ok route.hops route.count hcnt_le9 route.count.val 0#usize s25 (by simp) (by dsimp only [hdr_len] at hhl_eq'; omega)
+  have hlen16 := hloop16.length_eq
+  have htk16 := hloop16.head_kept
+  have hdr16 := hloop16.tail_kept
+  have hsl16 := hloop16.hops_written
   obtain ⟨i14, hi14, hi14v⟩ := ok_of_spec (Usize.add_spec (x := 23#usize) (y := i_c4) (by
     have : (23#usize).val + i_c4.val ≤ 59 := by rw [hi_c4v]; change 23 + route.count.val * 4 ≤ 59; omega
     scalar_tac))
@@ -350,8 +408,13 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     rw [hs26v, hout17_eq, List.slice, List.drop_zero, Nat.sub_zero, hhl_eq', ← hH0_len, List.take_left]
   obtain ⟨csum, hcsum, hcsum_v⟩ := ok_of_spec (CodecMeaning.internet_spec s26)
   rw [hs26_eq] at hcsum_v
-  obtain ⟨_, bk18, s18', _, rfl, hm18, hc18, hout18v, hlen18⟩ := hwr_step out17 10#usize 12#usize
+  obtain ⟨⟨_, bk18⟩, s18', out_bk18, hww_bk18⟩ := hwr_step out17 10#usize 12#usize
     (Array.to_slice (core.num.U16.to_be_bytes csum)) (by decide) (by show 12 ≤ out17.length; omega) (hlen_u16 csum)
+  obtain rfl : out_bk18 = bk18 s18' := hww_bk18.out_eq
+  have hm18 := hww_bk18.index_mut
+  have hc18 := hww_bk18.copy
+  have hout18v := hww_bk18.val_eq
+  have hlen18 := hww_bk18.length_eq
   let out18 := bk18 s18'
   let c0 : U8 := Wire.byte (csum.val / 256)
   let c1 : U8 := Wire.byte csum.val
@@ -619,6 +682,39 @@ private theorem send_echo_with_route_push_run
     refine step_bind hpush ?_
     rw [← hpm]
 
+/-- What `v4.send_echo_with_route` queued: the frame `f` carrying the Echo Reply `out` with
+data `pay_w` for the next hop `nh`, and the invariant after it, with its witnesses, by name. -/
+structure RouteEchoQueued
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
+    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Type where
+  nh : U32
+  f : StackBoundary.Frame
+  out : Ipv4Datagram
+  pay_w : Bytes
+  hop : hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = some nh
+  fits : f.bytes.length ≤ c.mtu.val
+  next_hop_eq : f.nextHop = natBytes 4 nh.val
+  carries : Carries4 out f
+  whole : Ipv4Whole out
+  ihl_eq : out.header.ihl.toNat = hdr_len / 4
+  tos_zero : out.header.tos.toNat = 0
+  total_length_eq : out.header.totalLength.toNat = hdr_len + 8 + pay_w.length
+  ttl_eq : out.header.ttl.toNat = c.hop_limit.val
+  protocol_icmp : out.header.protocol.toNat = 1
+  src_eq : out.header.src = from_.bv
+  dst_eq : out.header.dst = route.dst.bv
+  payload_encodes : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv pay_w) out.payload
+  data_fits : (if data.length ≤ room then pay_w = wire data.val
+               else pay_w <+: wire data.val ∧ pay_w.length = room)
+  route_option : (if route.opt_kind = 131#u8
+       then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
+       else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ out.header.options
+  owed_ok : OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f))
+
 /-- What `v4.send_echo_with_route` does: an ICMPv4 Echo Reply to `route.dst` through the reversed
 source route, with an IP header of `hdr_len` octets and at most `room` octets of data. -/
 structure RouteEchoPost
@@ -632,25 +728,7 @@ structure RouteEchoPost
   now_kept : h'.now = s.host.now
   outcome : (hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = none ∧ h' = s.host) ∨
    (s.host.icmp.len.val = s.host.icmp.count.val ∧ h' = s.host) ∨
-   (∃ nh f out pay_w,
-      hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = some nh ∧
-      f.bytes.length ≤ c.mtu.val ∧
-      f.nextHop = natBytes 4 nh.val ∧
-      Carries4 out f ∧ Ipv4Whole out ∧
-      out.header.ihl.toNat = hdr_len / 4 ∧
-      out.header.tos.toNat = 0 ∧
-      out.header.totalLength.toNat = hdr_len + 8 + pay_w.length ∧
-      out.header.ttl.toNat = c.hop_limit.val ∧
-      out.header.protocol.toNat = 1 ∧
-      out.header.src = from_.bv ∧ out.header.dst = route.dst.bv ∧
-      Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv pay_w) out.payload ∧
-      (if data.length ≤ room then pay_w = wire data.val
-       else pay_w <+: wire data.val ∧ pay_w.length = room) ∧
-      (if route.opt_kind = 131#u8
-       then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
-       else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ out.header.options ∧
-      OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f ∧
-      IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)))
+   Nonempty (RouteEchoQueued mem c e4 e6 g4 g6 s q from_ route request data hdr_len room h')
 
 theorem send_echo_with_route_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -691,7 +769,7 @@ theorem send_echo_with_route_spec
   | some nh =>
     rw [hhop_case] at hohop_eq; subst hohop_eq
     have hpmax1 : (UScalar.cast .Usize s.host.payload_max.1 : Usize).val = c.mtu.val - 20 := by
-      rw [UScalar.cast_val_eq, hinv.pmax.1]
+      rw [UScalar.cast_val_eq, hinv.pmax.payload4]
       have hnb : 65536 ≤ 2 ^ UScalarTy.Usize.numBits := by
         cases System.Platform.numBits_eq with
         | inl h => simp [UScalarTy.numBits, h]
@@ -758,25 +836,21 @@ theorem send_echo_with_route_spec
       rw [send_echo_with_route_full_run mem s.host from_ route request data hi_c4 hopt_len hhl_u hohop
         hmtu_cap hcap_op hhl8 hnot_lt_hl8 hi4 hroomU hpay_op htotU hslot_op, hback_eq]
     · have hlt_cnt : s.host.icmp.len.val < s.host.icmp.count.val := by
-        have := hinv.owed.2.2.1; omega
+        have := hinv.owed.len_le; omega
       obtain ⟨place, slot_back, hslotPost⟩ :=
         IpLayerQueue.slot_push mem hinv.memLaws s.host.icmp q.owed hinv.owed hinv.icmpCountHalf hlt_cnt
       have hslot_op := hslotPost.run; have hplen := hslotPost.slot_length
       have hback_all := hslotPost.write_back
       have hnot_gt_pl : ¬ (totU > Slice.len place) := by
         show ¬ (totU.val > place.length); omega
-      obtain ⟨⟨out0, back0⟩, hmut0, _, hout0_len, hback0⟩ := ok_of_spec (show
-          core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) place
-            { «end» := totU } ⦃ r =>
-            r.1.val = place.val.slice 0 totU.val ∧ r.1.length = totU.val ∧
-            ∀ s', (r.2 s').val = place.val.setSlice! 0 s'.val ⦄ by
-        step as ⟨s', hs', hsl', hbk⟩; exact ⟨hs', hsl', fun t => hbk t⟩)
-      obtain ⟨⟨s_pay, back1⟩, hmut1, _, hs_pay_len, hback1⟩ := ok_of_spec (show
-          core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out0
-            { start := hl8 } ⦃ r =>
-            r.1.val = out0.val.drop hl8.val ∧ r.1.length = out0.length - hl8.val ∧
-            ∀ s', (r.2 s').val = out0.val.setSlice! hl8.val s'.val ⦄ by
-        step as ⟨s', hs', hsl', hbk⟩; exact ⟨hs', hsl', fun t => hbk t⟩)
+      obtain ⟨out0, back0, hmut0, hwin_out0⟩ := slice_to_mut_ok place { «end» := totU }
+        (by dsimp only; scalar_tac)
+      have hout0_len : out0.length = totU.val := hwin_out0.length_eq
+      have hback0 : ∀ s', (back0 s').val = place.val.setSlice! 0 s'.val := hwin_out0.back_eq
+      obtain ⟨s_pay, back1, hmut1, hwin_s_pay⟩ := slice_from_mut_ok out0 { start := hl8 }
+        (by dsimp only; scalar_tac)
+      have hs_pay_len : s_pay.length = out0.length - hl8.val := hwin_s_pay.length_eq
+      have hback1 : ∀ s', (back1 s').val = out0.val.setSlice! hl8.val s'.val := hwin_s_pay.back_eq
       have hsp_eq_pay : s_pay.length = pay.length := by
         rw [hs_pay_len, hout0_len, htot_eq, hhl8v, hhl_eq]; omega
       obtain ⟨s_pay1, hcopy1, hs_pay1_v⟩ := ok_of_spec (show
@@ -790,12 +864,11 @@ theorem send_echo_with_route_spec
         have h1 : pay.val.length = totU.val - hl8.val := by simp [Slice.length] at htotUv ⊢; omega
         have h2 : out0.val.length = totU.val := hout0_len
         rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-      obtain ⟨⟨s2, back2⟩, hmut2, hs2_v, hs2_len, hback2⟩ := ok_of_spec (show
-          core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1
-            { start := hl_u } ⦃ r =>
-            r.1.val = out1.val.drop hl_u.val ∧ r.1.length = out1.length - hl_u.val ∧
-            ∀ s', (r.2 s').val = out1.val.setSlice! hl_u.val s'.val ⦄ by
-        step as ⟨s', hs', hsl', hbk⟩; exact ⟨hs', hsl', fun t => hbk t⟩)
+      obtain ⟨s2, back2, hmut2, hwin_s2⟩ := slice_from_mut_ok out1 { start := hl_u }
+        (by show hl_u.val ≤ out1.length; rw [hout1_len]; omega)
+      have hs2_v : s2.val = out1.val.drop hl_u.val := hwin_s2.val_eq
+      have hs2_len : s2.length = out1.length - hl_u.val := hwin_s2.length_eq
+      have hback2 : ∀ s', (back2 s').val = out1.val.setSlice! hl_u.val s'.val := hwin_s2.back_eq
       have hs2_len_eq : s2.length = 8 + pay.length := by rw [hs2_len, hout1_len, htot_eq, hhl_eq]; omega
       have hs2_drop8 : s2.val.drop 8 = pay.val := by
         rw [hs2_v, List.drop_drop, show hl_u.val + 8 = hl8.val by omega, hout1_drop_hl8]
@@ -804,7 +877,9 @@ theorem send_echo_with_route_spec
       have hr_w_ok : ∃ nw : Usize, r_w = .Ok nw ∧ nw.val = 8 ∧ s3.length = s2.length := by
         cases r_w with
         | Ok nw =>
-          obtain ⟨_, _, _, _, _, _, _, hnf, _, hs3l, _⟩ := hwrite_ok
+          obtain ⟨_, _, _, hwr⟩ := IcmpWrite.written _ s2 hiw
+          have hnf := hwr.length_eq_fields
+          have hs3l := hwr.length_eq
           refine ⟨nw, rfl, ?_, hs3l⟩
           simp [IcmpWrite.fieldsOf, Wire.beBytes] at hnf; exact hnf
         | Err err =>
@@ -815,7 +890,7 @@ theorem send_echo_with_route_spec
             simpa only [Result.ok.injEq] using hiw
           exact absurd (Prod.mk.inj heq).1 (fun h => by cases h)
       obtain ⟨nw, rfl, hnw8, hs3_len⟩ := hr_w_ok
-      obtain ⟨⟨ok_s, s6⟩, hseal, _, _, _⟩ := ok_of_spec (IcmpChecksum.icmp4_seal s3)
+      obtain ⟨ok_s, s6, hseal, _⟩ := IcmpChecksum.sealed4 s3
       have hws := IcmpWrite.icmp4_write_seal { checksum := 0#u16, message := .V4EchoReply request } s2 trivial
       rw [hiw, bind_ok] at hws
       change (do let (ok', o') ← fictionet_proto_ip.icmp.seal4 s3; ok (core.result.Result.Ok (nw, ok'), o')) ⦃ _ ⦄ at hws
@@ -827,12 +902,10 @@ theorem send_echo_with_route_spec
       let out2 := back2 s3
       have hout2_len : out2.length = totU.val := by
         show out2.val.length = totU.val; rw [hback2, List.length_setSlice!]; exact hout1_len
-      obtain ⟨⟨s5, back3⟩, hmut3, hs5_v, _, hback3⟩ := ok_of_spec (show
-          core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out2
-            { start := hl_u } ⦃ r =>
-            r.1.val = out2.val.drop hl_u.val ∧ r.1.length = out2.length - hl_u.val ∧
-            ∀ s', (r.2 s').val = out2.val.setSlice! hl_u.val s'.val ⦄ by
-        step as ⟨s', hs', hsl', hbk⟩; exact ⟨hs', hsl', fun t => hbk t⟩)
+      obtain ⟨s5, back3, hmut3, hwin_s5⟩ := slice_from_mut_ok out2 { start := hl_u }
+        (by show hl_u.val ≤ out2.length; rw [hout2_len]; omega)
+      have hs5_v : s5.val = out2.val.drop hl_u.val := hwin_s5.val_eq
+      have hback3 : ∀ s', (back3 s').val = out2.val.setSlice! hl_u.val s'.val := hwin_s5.back_eq
       have hs5_is_s3 : s5 = s3 := by
         apply Slice.ext s5 s3
         rw [hs5_v, hback2]
@@ -922,7 +995,7 @@ theorem send_echo_with_route_spec
       have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } }
           (q.owe q.paths (some f)) :=
         { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-          pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+          pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
           groups4 := hinv.groups4, groups6 := hinv.groups6,
           last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
           reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
@@ -946,10 +1019,14 @@ theorem send_echo_with_route_spec
         run := hrun_eq,
         limit_last := rfl,
         now_kept := rfl,
-        outcome := Or.inr (Or.inr ⟨nh, f, dg, wire pay.val, hhop_case,
-          hf_len.le.trans htot_le_mtu, rfl, ⟨henc4, by rw [htos4]⟩, ⟨hfo4, hmf4⟩, by rw [hihl4, hhl_eq],
-          htos4, by rw [htl4, htot_eq, wire_length],
-          by rw [httl4, hinv.cfgEq], hpr4, hsrc4, hdst4,
-          hx_enc, by simpa [wire_length] using hpay_rel, hopt_mem, howed_f, hinv'⟩) }⟩
+        outcome := Or.inr (Or.inr ⟨{
+          nh := nh, f := f, out := dg, pay_w := wire pay.val, hop := hhop_case, fits := hf_len.le.trans htot_le_mtu, next_hop_eq := rfl,
+          carries := ⟨henc4, by rw [htos4]⟩, whole := ⟨hfo4, hmf4⟩,
+          ihl_eq := by rw [hihl4, hhl_eq], tos_zero := htos4,
+          total_length_eq := by rw [htl4, htot_eq, wire_length],
+          ttl_eq := by rw [httl4, hinv.cfgEq], protocol_icmp := hpr4, src_eq := hsrc4,
+          dst_eq := hdst4, payload_encodes := hx_enc,
+          data_fits := by simpa [wire_length] using hpay_rel, route_option := hopt_mem,
+          owed_ok := howed_f, inv := hinv' }⟩) }⟩
 
 end IpLayerV4

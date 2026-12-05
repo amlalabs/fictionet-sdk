@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import Ip.Facts.Routing
+import IpLayer.Lemmas.SpecFields.Routing
 
 /-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
 
@@ -93,12 +94,19 @@ private theorem is_unicast6_spec (a : U128) :
 private def toRoute4 (r : routes.Route4) : StaticRoute4 :=
   ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
+/-- The best route `r` the IPv4 lookup loop has found so far, by name. -/
+private structure LpmBest4 (rs : List StaticRoute4) (dst : BitVec 32) (now : Nat)
+    (bestLen : U8) (bestGw : U32) (r : StaticRoute4) : Prop where
+  mem : r ∈ rs
+  route_matches : routeMatches4 now dst r
+  gateway_eq : r.gateway = bestGw.bv
+  prefix_len_eq : r.prefixLen = bestLen.val
+  longest : ∀ r' ∈ rs, routeMatches4 now dst r' → r'.prefixLen ≤ bestLen.val
+
 private def LpmInv4 (rs : List StaticRoute4) (dst : BitVec 32) (now : Nat)
     (found : Bool) (bestLen : U8) (bestGw : U32) : Prop :=
   (found = false → ∀ r ∈ rs, ¬ routeMatches4 now dst r) ∧
-  (found = true → ∃ r ∈ rs, routeMatches4 now dst r ∧ r.gateway = bestGw.bv ∧
-    r.prefixLen = bestLen.val ∧
-    ∀ r' ∈ rs, routeMatches4 now dst r' → r'.prefixLen ≤ bestLen.val)
+  (found = true → ∃ r, LpmBest4 rs dst now bestLen bestGw r)
 
 private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U64)
     (lim : Usize) (hlim : lim.val ≤ s.length) :
@@ -121,8 +129,11 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
     cases found with
     | false => exact hinv.1 rfl
     | true =>
-      obtain ⟨r, hr, hm, hgw, hpl, hmax⟩ := hinv.2 rfl
-      exact ⟨r, hr, hm, hgw, fun r' hr' hm' => by rw [hpl]; exact hmax r' hr' hm'⟩
+      obtain ⟨r, hbest⟩ := hinv.2 rfl
+      exact LongestPrefixRoute4Best.spec (r := r)
+          { mem := hbest.mem, route_matches := hbest.route_matches,
+            gateway_eq := hbest.gateway_eq,
+            longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
   | succ n ih =>
     intro k found bl bg hn hkle hinv
     rw [routes.lookup4_loop]
@@ -176,7 +187,9 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
             simp only [hm, ↓reduceIte]
             by_cases hbetter : ((¬ found) || (r.prefix_len > bl)) = true
             · simp only [hbetter, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
-              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute4 r, by simp, hrm, rfl, rfl, ?_⟩⟩
+              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute4 r,
+                  { mem := by simp, route_matches := hrm, gateway_eq := rfl,
+                    prefix_len_eq := rfl, longest := ?_ }⟩⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
@@ -188,8 +201,8 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
                     rcases hbetter with hnf | hgt'
                     · exact absurd trivial hnf
                     · scalar_tac
-                  obtain ⟨_, _, _, _, _, hmax⟩ := hinv.2 rfl
-                  have := hmax r' hprev hm'
+                  obtain ⟨_, hbest⟩ := hinv.2 rfl
+                  have := hbest.longest r' hprev hm'
                   omega
               · exact le_refl _
             · simp only [hbetter, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
@@ -202,12 +215,14 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
                 simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
                 scalar_tac
               refine ⟨fun hf => Bool.noConfusion (hft.symm.trans hf), fun _ => ?_⟩
-              obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 hft
-              refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+              obtain ⟨r0, hb0⟩ := hinv.2 hft
+              refine ⟨r0,
+                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
-              · exact hmax0 r' hprev hm'
+              · exact hb0.longest r' hprev hm'
               · exact hle_bl
           · have hnrm : ¬ routeMatches4 now.val dst.bv (toRoute4 r) :=
               fun h => hm (heq_iff.mpr h.2.2.2)
@@ -217,12 +232,14 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
               rcases hr' with hprev | rfl
               · exact hinv.1 hf r' hprev
               · exact hnrm
-            · obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 ht
-              refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+            · obtain ⟨r0, hb0⟩ := hinv.2 ht
+              refine ⟨r0,
+                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
-              · exact hmax0 r' hprev hm'
+              · exact hb0.longest r' hprev hm'
               · exact absurd hm' hnrm
         · have hnrm : ¬ routeMatches4 now.val dst.bv (toRoute4 r) := by
             intro h; exact hc (hcond.mpr ⟨h.1, h.2.1, h.2.2.1⟩)
@@ -232,12 +249,14 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
             rcases hr' with hprev | rfl
             · exact hinv.1 hf r' hprev
             · exact hnrm
-          · obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 ht
-            refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+          · obtain ⟨r0, hb0⟩ := hinv.2 ht
+            refine ⟨r0,
+                { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                  gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
             intro r' hr' hm'
             simp only [List.mem_append, List.mem_singleton] at hr'
             rcases hr' with hprev | rfl
-            · exact hmax0 r' hprev hm'
+            · exact hb0.longest r' hprev hm'
             · exact absurd hm' hnrm
       step with hstep as ⟨f1, bl1, bg1, hst⟩
       step as ⟨k1, hk1⟩
@@ -250,8 +269,11 @@ private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U
       cases found with
       | false => exact hinv.1 rfl
       | true =>
-        obtain ⟨r, hr, hm, hgw, hpl, hmax⟩ := hinv.2 rfl
-        exact ⟨r, hr, hm, hgw, fun r' hr' hm' => by rw [hpl]; exact hmax r' hr' hm'⟩
+        obtain ⟨r, hbest⟩ := hinv.2 rfl
+        exact LongestPrefixRoute4Best.spec (r := r)
+            { mem := hbest.mem, route_matches := hbest.route_matches,
+              gateway_eq := hbest.gateway_eq,
+              longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
 
 /-- RFC 1812 §5.2.4.3 & RFC 4632 §5.1: `routes.lookup4` finds a longest-prefix
 unexpired static IPv4 route, or `none` when no active route matches. -/
@@ -297,12 +319,19 @@ theorem lookup4_rfc (s : Slice routes.Route4) (len : Usize) (dst : U32) (now : U
 private def toRoute6 (r : routes.Route6) : StaticRoute6 :=
   ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
+/-- The best route `r` the IPv6 lookup loop has found so far, by name. -/
+private structure LpmBest6 (rs : List StaticRoute6) (dst : BitVec 128) (now : Nat)
+    (bestLen : U8) (bestGw : U128) (r : StaticRoute6) : Prop where
+  mem : r ∈ rs
+  route_matches : routeMatches6 now dst r
+  gateway_eq : r.gateway = bestGw.bv
+  prefix_len_eq : r.prefixLen = bestLen.val
+  longest : ∀ r' ∈ rs, routeMatches6 now dst r' → r'.prefixLen ≤ bestLen.val
+
 private def LpmInv6 (rs : List StaticRoute6) (dst : BitVec 128) (now : Nat)
     (found : Bool) (bestLen : U8) (bestGw : U128) : Prop :=
   (found = false → ∀ r ∈ rs, ¬ routeMatches6 now dst r) ∧
-  (found = true → ∃ r ∈ rs, routeMatches6 now dst r ∧ r.gateway = bestGw.bv ∧
-    r.prefixLen = bestLen.val ∧
-    ∀ r' ∈ rs, routeMatches6 now dst r' → r'.prefixLen ≤ bestLen.val)
+  (found = true → ∃ r, LpmBest6 rs dst now bestLen bestGw r)
 
 private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : U64)
     (lim : Usize) (hlim : lim.val ≤ s.length) :
@@ -325,8 +354,11 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
     cases found with
     | false => exact hinv.1 rfl
     | true =>
-      obtain ⟨r, hr, hm, hgw, hpl, hmax⟩ := hinv.2 rfl
-      exact ⟨r, hr, hm, hgw, fun r' hr' hm' => by rw [hpl]; exact hmax r' hr' hm'⟩
+      obtain ⟨r, hbest⟩ := hinv.2 rfl
+      exact LongestPrefixRoute6Best.spec (r := r)
+          { mem := hbest.mem, route_matches := hbest.route_matches,
+            gateway_eq := hbest.gateway_eq,
+            longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
   | succ n ih =>
     intro k found bl bg hn hkle hinv
     rw [routes.lookup6_loop]
@@ -380,7 +412,9 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
             simp only [hm, ↓reduceIte]
             by_cases hbetter : ((¬ found) || (r.prefix_len > bl)) = true
             · simp only [hbetter, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
-              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute6 r, by simp, hrm, rfl, rfl, ?_⟩⟩
+              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute6 r,
+                  { mem := by simp, route_matches := hrm, gateway_eq := rfl,
+                    prefix_len_eq := rfl, longest := ?_ }⟩⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
@@ -392,8 +426,8 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
                     rcases hbetter with hnf | hgt'
                     · exact absurd trivial hnf
                     · scalar_tac
-                  obtain ⟨_, _, _, _, _, hmax⟩ := hinv.2 rfl
-                  have := hmax r' hprev hm'
+                  obtain ⟨_, hbest⟩ := hinv.2 rfl
+                  have := hbest.longest r' hprev hm'
                   omega
               · exact le_refl _
             · simp only [hbetter, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
@@ -406,12 +440,14 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
                 simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
                 scalar_tac
               refine ⟨fun hf => Bool.noConfusion (hft.symm.trans hf), fun _ => ?_⟩
-              obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 hft
-              refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+              obtain ⟨r0, hb0⟩ := hinv.2 hft
+              refine ⟨r0,
+                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
-              · exact hmax0 r' hprev hm'
+              · exact hb0.longest r' hprev hm'
               · exact hle_bl
           · have hnrm : ¬ routeMatches6 now.val dst.bv (toRoute6 r) :=
               fun h => hm (heq_iff.mpr h.2.2.2)
@@ -421,12 +457,14 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
               rcases hr' with hprev | rfl
               · exact hinv.1 hf r' hprev
               · exact hnrm
-            · obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 ht
-              refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+            · obtain ⟨r0, hb0⟩ := hinv.2 ht
+              refine ⟨r0,
+                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
               intro r' hr' hm'
               simp only [List.mem_append, List.mem_singleton] at hr'
               rcases hr' with hprev | rfl
-              · exact hmax0 r' hprev hm'
+              · exact hb0.longest r' hprev hm'
               · exact absurd hm' hnrm
         · have hnrm : ¬ routeMatches6 now.val dst.bv (toRoute6 r) := by
             intro h; exact hc (hcond.mpr ⟨h.1, h.2.1, h.2.2.1⟩)
@@ -436,12 +474,14 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
             rcases hr' with hprev | rfl
             · exact hinv.1 hf r' hprev
             · exact hnrm
-          · obtain ⟨r0, hr0, hm0, hgw0, hpl0, hmax0⟩ := hinv.2 ht
-            refine ⟨r0, List.mem_append_left _ hr0, hm0, hgw0, hpl0, ?_⟩
+          · obtain ⟨r0, hb0⟩ := hinv.2 ht
+            refine ⟨r0,
+                { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
+                  gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
             intro r' hr' hm'
             simp only [List.mem_append, List.mem_singleton] at hr'
             rcases hr' with hprev | rfl
-            · exact hmax0 r' hprev hm'
+            · exact hb0.longest r' hprev hm'
             · exact absurd hm' hnrm
       step with hstep as ⟨f1, bl1, bg1, hst⟩
       step as ⟨k1, hk1⟩
@@ -454,8 +494,11 @@ private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : 
       cases found with
       | false => exact hinv.1 rfl
       | true =>
-        obtain ⟨r, hr, hm, hgw, hpl, hmax⟩ := hinv.2 rfl
-        exact ⟨r, hr, hm, hgw, fun r' hr' hm' => by rw [hpl]; exact hmax r' hr' hm'⟩
+        obtain ⟨r, hbest⟩ := hinv.2 rfl
+        exact LongestPrefixRoute6Best.spec (r := r)
+            { mem := hbest.mem, route_matches := hbest.route_matches,
+              gateway_eq := hbest.gateway_eq,
+              longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
 
 /-- RFC 4632 §5.1: `routes.lookup6` finds a longest-prefix unexpired static IPv6
 route, or `none` when no active route matches. -/
@@ -614,11 +657,11 @@ theorem any_ip_ours4_rfc
         rw [hres, bind_ok]
         cases res with
         | none =>
-          simp only [WP.spec_ok, AnyIpAccepts4]
-          refine ⟨fun hf => Bool.noConfusion hf, ?_⟩
-          rintro ⟨_, _, _, ⟨gw, hgw⟩, _⟩
-          obtain ⟨r, hr, hm, _, _⟩ := hgw
-          exact absurd hm (hlpm r hr)
+          simp only [WP.spec_ok]
+          refine AnyIpAccepts4Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
+          obtain ⟨gw, hgw⟩ := hq.routed
+          obtain ⟨r, hbest⟩ := hgw.best
+          exact absurd hbest.route_matches (hlpm r hbest.mem)
         | some gw =>
           unfold Host.holds4
           rw [hs4]
@@ -626,9 +669,10 @@ theorem any_ip_ours4_rfc
           apply WP.spec_mono (holds4_mem_loop h.v4_len gw s4 hle4 h.v4_len.val 0#usize (by simp))
           intro b hb
           simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hb
-          refine ⟨fun hbt => ⟨rfl, rfl, huni, gw.bv, hlpm, hb.mp hbt⟩, ?_⟩
-          rintro ⟨_, _, _, _, hall⟩
-          exact hb.mpr (hall gw.bv hlpm)
+          exact AnyIpAccepts4Fields.spec
+            ⟨fun hbt => { any_ip := rfl, not_link_broadcast := rfl, unicast := huni,
+                          routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
+             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
       · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts4]
         refine ⟨fun hf => False.elim hf, ?_⟩
         rintro ⟨_, _, huni, _⟩
@@ -672,11 +716,11 @@ theorem any_ip_ours6_rfc
         rw [hres, bind_ok]
         cases res with
         | none =>
-          simp only [WP.spec_ok, AnyIpAccepts6]
-          refine ⟨fun hf => Bool.noConfusion hf, ?_⟩
-          rintro ⟨_, _, ⟨gw, hgw⟩, _⟩
-          obtain ⟨r, hr, hm, _, _⟩ := hgw
-          exact absurd hm (hlpm r hr)
+          simp only [WP.spec_ok]
+          refine AnyIpAccepts6Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
+          obtain ⟨gw, hgw⟩ := hq.routed
+          obtain ⟨r, hbest⟩ := hgw.best
+          exact absurd hbest.route_matches (hlpm r hbest.mem)
         | some gw =>
           unfold v6.Host.own6
           rw [hs6]
@@ -684,9 +728,9 @@ theorem any_ip_ours6_rfc
           apply WP.spec_mono (own6_mem_loop h.v6_len gw s6 hle6 h.v6_len.val 0#usize (by simp))
           intro b hb
           simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hb
-          refine ⟨fun hbt => ⟨rfl, huni, gw.bv, hlpm, hb.mp hbt⟩, ?_⟩
-          rintro ⟨_, _, _, hall⟩
-          exact hb.mpr (hall gw.bv hlpm)
+          exact AnyIpAccepts6Fields.spec
+            ⟨fun hbt => { any_ip := rfl, unicast := huni, routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
+             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
       · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts6]
         refine ⟨fun hf => False.elim hf, ?_⟩
         rintro ⟨_, huni, _⟩

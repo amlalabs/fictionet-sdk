@@ -2,6 +2,7 @@ import FictionetLayerIp
 import RfcFormIpHost
 import StorageLaws
 import Ipv6Write
+import IpLayer.Lemmas.SpecFields.Storage
 
 /-! # Wire octets, boundary records and arena laws for `layers/ip`
 
@@ -333,8 +334,9 @@ theorem MemLaws.mut4
     ∃ back, mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
         mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law4 a
-  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+  obtain ⟨s0, back, law⟩ := h.law4.fields_at a
+  have hs := law.ref_eq
+  rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 theorem MemLaws.ref6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A6) :
@@ -347,8 +349,9 @@ theorem MemLaws.mut6
     ∃ back, mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
         mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law6 a
-  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+  obtain ⟨s0, back, law⟩ := h.law6.fields_at a
+  have hs := law.ref_eq
+  rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 theorem MemLaws.refSl
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Sl) :
@@ -371,8 +374,9 @@ theorem MemLaws.mutM
     ∃ back, mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
         mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.lawM a
-  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+  obtain ⟨s0, back, law⟩ := h.lawM.fields_at a
+  have hs := law.ref_eq
+  rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 theorem MemLaws.refB
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Mb) :
@@ -385,7 +389,8 @@ theorem MemLaws.mutB
     ∃ back, mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
         mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.lawB a
-  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+  obtain ⟨s0, back, law⟩ := h.lawB.fields_at a
+  have hs := law.ref_eq
+  rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 end IpLayerWire

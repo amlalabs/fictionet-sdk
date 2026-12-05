@@ -1,4 +1,7 @@
 import IpLayer.Lemmas.V4.Base.Taken
+import IpLayer.Lemmas.SpecFields.ReturnRoute
+import IpLayer.Lemmas.SpecFields.WireSpec
+import IpLayer.Lemmas.SpecFields.Ipv4Codec
 
 /-! # IP layer proofs: V4 Route
 
@@ -16,6 +19,19 @@ open scoped Classical
 
 /-! ## `v4.reverse_source_route`, `v4.send_echo_with_route`, and `v4.echo` -/
 
+/-- The first source route option the scan finds: at `p` with kind `t`, length `len` and data
+`d`, and the scan's result `res` (its position, kind and length), by name. -/
+private structure SourceRouteFound (opts : Slice U8) (p t len : Nat) (d : List UInt8)
+    (res : Usize × U8 × Usize) : Prop where
+  position_eq : res.1.val = p - 20
+  p_ge_20 : 20 ≤ p
+  position_lt : res.1.val < opts.length
+  kind_eq : res.2.1.val = t
+  length_eq : res.2.2.val = len
+  len_ge_2 : 2 ≤ len
+  end_le : res.1.val + len ≤ opts.length
+  data_eq : d = ((wire opts.val).drop (res.1.val + 2)).take (len - 2)
+
 private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : opts.length ≤ 40) :
     ∀ (n : Nat) (pos : Usize), opts.length - pos.val ≤ n →
       ∀ (fp : Usize) (fk : U8) (fl : Usize) (dn : Bool),
@@ -26,10 +42,7 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
             let items := (frameIpv4Options (20 + pos.val) ((wire opts.val).drop pos.val)).items
             match items.find? (fun x => match x.2 with | .tlv t _ _ => t = 131 ∨ t = 137 | _ => false) with
             | none => res = (fp, fk, fl)
-            | some (p, .tlv t len d) =>
-                res.1.val = p - 20 ∧ 20 ≤ p ∧ res.1.val < opts.length ∧
-                res.2.1.val = t ∧ res.2.2.val = len ∧ 2 ≤ len ∧ res.1.val + len ≤ opts.length ∧
-                d = ((wire opts.val).drop (res.1.val + 2)).take (len - 2)
+            | some (p, .tlv t len d) => SourceRouteFound opts p t len d res
             | some (_, .single _) => False ⦄) := by
   intro n
   induction n with
@@ -131,7 +144,9 @@ private theorem reverse_source_route_loop0_spec (opts : Slice U8) (hopts_len : o
                 have hpred : (decide (kind.val = 131 ∨ kind.val = 137)) = true := decide_eq_true hsr_v
                 simp only [List.find?_cons, hk_b, hpred, ↓reduceIte]
                 rw [hlb_b]
-                exact ⟨by omega, by omega, hpos_lt, trivial, rfl, hlen2, hend_le, trivial⟩
+                exact { position_eq := by dsimp only; omega, p_ge_20 := by omega, position_lt := hpos_lt,
+                        kind_eq := rfl, length_eq := rfl, len_ge_2 := hlen2, end_le := hend_le,
+                        data_eq := rfl }
               · simp only [hsr, Bool.false_eq_true, ↓reduceIte]
                 have hnsr : ¬ (kind.val = 131 ∨ kind.val = 137) := by
                   rintro (h | h)
@@ -396,6 +411,20 @@ private theorem returnSourceRoute_of_rev
     simp only [hne_bv, ↓reduceIte, ← hcons]
     rw [hst0, List.drop_zero] at hgw_rev; rw [hgw_rev]; exact hfin
 
+/-- The return route `v4.reverse_source_route` builds for the request `d_m`: the option kind,
+the first hop `dst` and the `count` hops after it, by name. -/
+structure ReverseRouteFound (d_m : Ipv4Datagram) (opt_kind : U8) (dst : U32)
+    (hops : Std.Array U32 9#usize) (count : Usize) : Prop where
+  kind_source_route : (opt_kind = 131#u8 ∨ opt_kind = 137#u8)
+  count_pos : 1 ≤ count.val
+  count_le : count.val ≤ 9
+  reply_target : v4ReplyTarget d_m = dst.bv
+  return_route : (let route' := (hops.val.take count.val).map UScalar.bv
+           ∀ out : Ipv4Datagram, out.header.dst = dst.bv →
+             (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 route'
+              else Ipv4Option.strictSourceRoute 4 route') ∈ out.header.options →
+             ReturnRouteRule d_m out)
+
 theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean : Clean4 w)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m)
     (src : U32) (hsrc : src.val = v4Src w)
@@ -405,15 +434,7 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
       | none =>
           v4ReplyTarget d_m = src.bv ∧
           (∀ out : Ipv4Datagram, out.header.dst = src.bv → ReturnRouteRule d_m out)
-      | some (opt_kind, dst, hops, count) =>
-          (opt_kind = 131#u8 ∨ opt_kind = 137#u8) ∧
-          1 ≤ count.val ∧ count.val ≤ 9 ∧
-          v4ReplyTarget d_m = dst.bv ∧
-          (let route' := (hops.val.take count.val).map UScalar.bv
-           ∀ out : Ipv4Datagram, out.header.dst = dst.bv →
-             (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 route'
-              else Ipv4Option.strictSourceRoute 4 route') ∈ out.header.options →
-             ReturnRouteRule d_m out) ⦄ := by
+      | some (opt_kind, dst, hops, count) => ReverseRouteFound d_m opt_kind dst hops count ⦄ := by
   have hopts_len : opts.length ≤ 40 := by
     have : opts.length = (wire opts.val).length := by rw [wire_length]
     rw [this, hopts]; unfold slice; simp only [List.length_take, List.length_drop]
@@ -464,7 +485,15 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
     | single _ => rw [hfi] at h0; exact False.elim h0
     | tlv t len d =>
       rw [hfi] at h0 hfind_int
-      obtain ⟨hfp1_eq, hp20, hfp1_lt, hfk_eq, hfl_eq, hlen2, hfp1_len, hd_eq⟩ := h0
+      have hfp1_eq := h0.position_eq
+      have hp20 := h0.p_ge_20
+      have hfp1_lt := h0.position_lt
+      have hfk_eq := h0.kind_eq
+      have hfl_eq := h0.length_eq
+      have hlen2 := h0.len_ge_2
+      have hfp1_len := h0.end_le
+      have hd_eq := h0.data_eq
+      dsimp only at hfp1_eq hfp1_lt hfk_eq hfl_eq hfp1_len hd_eq
       obtain ⟨ht_sr, hopterr, hos_find⟩ := hfind_int
       have hmem_raw : (p, RawOption.tlv t len d) ∈ (frameIpv4Options 20 (wire opts.val)).items :=
         List.mem_of_find?_eq_some hfi
@@ -513,8 +542,10 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
           unfold ReturnRouteRule; rw [hd_opts, hos_find, hsrc_dm]
           rcases ht_sr with rfl | rfl <;>
             (simp only [↓reduceIte, show ¬ (137 : Nat) = 131 by decide]
-             exact ⟨hptr_gt, src.bv, [],
-               by unfold ReturnSourceRoute; rw [hal_nil]; exact ⟨rfl, rfl⟩, hout, Or.inl rfl⟩)
+             exact ReturnRouteCaseFields.spec {
+               ptr_past := hptr_gt, dst' := src.bv, route' := [],
+               return_route := by unfold ReturnSourceRoute; rw [hal_nil]; exact ⟨rfl, rfl⟩,
+               dst_eq := hout, route_option := Or.inl rfl })
       · simp only [hn0, ↓reduceIte]
         have hn_pos : 1 ≤ n_all.val := by
           have : n_all.val ≠ 0 := fun h => hn0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
@@ -583,8 +614,10 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
             unfold ReturnRouteRule; rw [hd_opts, hos_find, hsrc_dm]
             rcases ht_sr with rfl | rfl <;>
               (simp only [↓reduceIte, show ¬ (137 : Nat) = 131 by decide]
-               exact ⟨hptr_gt, src.bv, [],
-                 by unfold ReturnSourceRoute; rw [hal_sing]; simp, hout, Or.inl rfl⟩)
+               exact ReturnRouteCaseFields.spec {
+                 ptr_past := hptr_gt, dst' := src.bv, route' := [],
+                 return_route := by unfold ReturnSourceRoute; rw [hal_sing]; simp,
+                 dst_eq := hout, route_option := Or.inl rfl })
         · simp only [hngw0, ↓reduceIte]
           have hngw_pos : 1 ≤ n_gw.val := by
             have : n_gw.val ≠ 0 := fun h => hngw0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
@@ -637,15 +670,20 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
               hn_all_le9 hn_pos hngw_pos hstU_val hst_sum hh0v
               (by rw [hdst]; congr 1; have := hi4.1; change i4.val = i3.val - 1 at this; omega)
               hrev1 (by simp [hrev2, Array.set, hi5])
-          refine ⟨hfk_or, hngw_pos, by omega, hv4rt, fun out hout hmem => ?_⟩
+          refine { kind_source_route := hfk_or, count_pos := hngw_pos, count_le := by omega,
+                   reply_target := hv4rt, return_route := fun out hout hmem => ?_ }
           unfold ReturnRouteRule; rw [hd_opts, hos_find, hsrc_dm]
           rcases ht_sr with rfl | rfl
           · have hfk131 : fk = 131#u8 := UScalar.eq_of_val_eq hfk_eq
             simp only [hfk131, ↓reduceIte] at hmem
-            exact ⟨hptr_gt, dst.bv, (rev2.val.take n_gw.val).map UScalar.bv, hret_sr, hout, Or.inr hmem⟩
+            exact ReturnRouteCaseFields.spec {
+              ptr_past := hptr_gt, dst' := dst.bv, route' := (rev2.val.take n_gw.val).map UScalar.bv,
+              return_route := hret_sr, dst_eq := hout, route_option := Or.inr hmem }
           · have hfk137 : fk = 137#u8 := UScalar.eq_of_val_eq hfk_eq
             simp only [hfk137, show ¬ (137#u8 : U8) = 131#u8 by decide, ↓reduceIte] at hmem
-            exact ⟨hptr_gt, dst.bv, (rev2.val.take n_gw.val).map UScalar.bv, hret_sr, hout, Or.inr hmem⟩
+            exact ReturnRouteCaseFields.spec {
+              ptr_past := hptr_gt, dst' := dst.bv, route' := (rev2.val.take n_gw.val).map UScalar.bv,
+              return_route := hret_sr, dst_eq := hout, route_option := Or.inr hmem }
 
 def routeHopsBytes (hops : List U32) : List U8 :=
   (hops.map (fun x => (core.num.U32.to_be_bytes x).val)).flatten
@@ -825,16 +863,26 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
         show ipv4OptionErrors (20 + (3 + hops.length * 4)) (.single 0) true true = [] from rfl,
         false_and, or_false, ↓reduceIte]
       decide
-  obtain ⟨d, henc, htos, hid, _, hdf, hmf, hfo, httl, hpr, hsrc, hdst, hpay⟩ :=
-    Ipv4Encode.encodes_of z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O
+  obtain ⟨d, hef⟩ :=
+    Ipv4Encode.encodes_of_fields z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O
       (wire payload_u8) true false 0 hs hd (by omega) (by omega) h0
       (by simpa [wire_length] using h2) (by decide) (by omega) (fun h => by cases h)
       hc (by change (frameIpv4Options 20 (wire O)).error = none; rw [hframe_eq])
       (by change ∀ k < (frameIpv4Options 20 (wire O)).padding.length, _; rw [hframe_eq]; intro k hk; simp at hk)
       hwalk_ok
+  have henc := hef.encodes
+  have htos := hef.tos_eq
+  have hid := hef.identification_eq
+  have hdf := hef.df_eq
+  have hmf := hef.mf_eq
+  have hfo := hef.offset_eq
+  have httl := hef.ttl_eq
+  have hpr := hef.protocol_eq
+  have hsrc := hef.src_eq
+  have hdst := hef.dst_eq
   have hmean_true : ipv4Meaning (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) true = some d := by
     change ipv4Meaning (IpCodecWire.octets _ ++ wire payload_u8) true = some d
-    exact henc.2.2.2.2
+    exact (henc.fields).meaning
   have hhl_eq : v4HeaderLen (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) = 20 + O.length := by
     unfold v4HeaderLen v4Ihl
     have hb0 : byteAt (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) 0 = z0.val := by
@@ -842,7 +890,7 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
     rw [hb0, h0]; omega
   have htl_eq : v4TotalLength (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) = 20 + O.length + payload_u8.length := by
     have h1 : v4TotalLength (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) =
-        (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8).length := henc.2.1.symm
+        (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8).length := (henc.fields).length_eq.symm
     rw [h1]
     simp only [List.length_append, wire_length, Ipv4Encode.hdrList, List.length_cons, List.length_nil, hs, hd]
   have hslice_O : slice (wire (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O) ++ wire payload_u8) 20 (20 + O.length - 20) = wire O := by
@@ -923,7 +971,7 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
     header_protocol := hpr,
     header_src := by rw [hsrc]; rfl,
     header_dst := by rw [hdst]; rfl,
-    payload := hpay.1,
+    payload := hef.payload_eq,
     route_option := hfields_extra.2.2 }⟩
 
 end IpLayerV4

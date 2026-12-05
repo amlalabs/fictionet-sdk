@@ -1,6 +1,7 @@
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Field.DecodeFragmentProps
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # IPv6 ICMPv6 send, report, and Parameter Problem (`v6.send`, `v6.report`, `v6.parameter`)
 
@@ -59,7 +60,9 @@ theorem v6_parameter_spec
     · change (wire p.val).length < 40 at hlt; rw [wire_length] at hlt; change p.length < 40 at hlt; omega
     · exact hbv.2 hv6
   | some fixed =>
-    obtain ⟨_, _, hfpl, hfnh, _, hfsrc, hfdst⟩ := hfix_spec
+    have hfx := Ipv6FixedFields.of hfix_spec
+    have hfpl := hfx.payload_length_eq; have hfnh := hfx.next_header_eq; have hfsrc := hfx.source_eq
+    have hfdst := hfx.destination_eq
     change fixed.payload_length.val = v6PayloadLength (wire p.val) at hfpl
     change fixed.next_header.val = v6NextHeader (wire p.val) at hfnh
     change fixed.source.val = v6Src (wire p.val) at hfsrc

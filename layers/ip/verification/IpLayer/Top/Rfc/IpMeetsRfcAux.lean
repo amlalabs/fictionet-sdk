@@ -1,4 +1,5 @@
 import IpLayer.Step.DropTo
+import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Step.Expire
 import IpLayer.Step.Prepare
 import IpLayer.Step.V4.Arrive
@@ -157,7 +158,7 @@ private theorem ip_progress_aux
     have hprog3 := P.post.progress
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
     have hs'_len0 : s'.host.icmp.len.val = 0 := by
-      have := hinv1.owed.2.2.2.2.2.1; rw [hq1_nil] at this; simpa using this.symm
+      have := hinv1.owed.frames_len; rw [hq1_nil] at this; simpa using this.symm
     by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
     · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
         hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
@@ -201,9 +202,9 @@ private theorem ip_progress_aux
       obtain ⟨rfl, _⟩ := hemit0
       have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
       have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-        have := hinv1.owed.2.2.2.2.2.1; rw [hq1] at this; simpa using this.symm
+        have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
       have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-        have := hinv2.owed.2.2.2.2.2.1; rw [howed2] at this; simpa using this.symm
+        have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
       unfold ipBurst; omega
   · -- (4b) `unsent` strictly decreases `ipBurst`
     intro s l h now hd s' why s'' hrel hprep hunsent
@@ -229,9 +230,9 @@ private theorem ip_progress_aux
       rw [hunsent, Result.ok.injEq] at hunsent0; subst hunsent0
       have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
       have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-        have := hinv1.owed.2.2.2.2.2.1; rw [hq1] at this; simpa using this.symm
+        have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
       have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-        have := hinv2.owed.2.2.2.2.2.1; rw [howed2] at this; simpa using this.symm
+        have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
       unfold ipBurst; omega
 
 theorem ip_meets_rfc_aux
@@ -280,7 +281,7 @@ theorem ip_meets_rfc_aux
     have hnow_eq := hrq.now_eq
     have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
       simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
-    have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.1
+    have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
     cases b with
     | Packet pkt =>
       cases pkt with
@@ -1024,7 +1025,10 @@ theorem ip_meets_rfc_aux
       · have hrec1 := onTime_of_runs mem c e4 e6 g4 g6 s P.s' l E q P.q' hrun hinv hrun1 hinv1 (r.clock l now) hat1 hrec
         obtain ⟨hlog1, _⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1 hinv1 _ hrec1
         refine recoverable_of_not_overdue mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1 hinv1.toIpInv0 hlog1 _ ?_
-        rintro ⟨k0, r0, hm0, _, hlt⟩
+        intro hov
+        obtain ⟨k0, r0, hov⟩ := hov.fields
+        have hm0 := hov.mem
+        have hlt := hov.past_deadline
         have := hndue1 (k0, r0) hm0
         rw [← hclk] at this
         dsimp only at this hlt
@@ -1055,7 +1059,9 @@ theorem ip_meets_rfc_aux
     have hov : q.Overdue (hostOf c e4 e6 g4 g6) t := by
       by_contra hno
       exact hnot (recoverable_of_not_overdue mem c e4 e6 g4 g6 s l q hrun hinv.toIpInv0 hlog t hno)
-    obtain ⟨k, r0, hm, _, hlt⟩ := hov
+    obtain ⟨k, r0, hov⟩ := hov.fields
+    have hm := hov.mem
+    have hlt := hov.past_deadline
     obtain ⟨hle, hlt_max⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s q hinv (k, r0) hm
     have hle' : s.reasm.earliest.val ≤ r0.first + timeout (hostOf c e4 e6 g4 g6) k := hle
     have hmax_pos : 0 < U64.max := by simp [U64.max, U64.numBits]

@@ -286,7 +286,7 @@ theorem reroute4_loop_spec
           len_eq := rfl, owes := ?_ }⟩
     · rw [icmp.Icmp.reroute4_loop]
       simp [hjlt]
-    · have hlen := hO.2.2.2.2.2.1
+    · have hlen := hO.frames_len
       rw [hjl, ← hlen, List.take_length, List.drop_length]
       simpa using hO
   intro n
