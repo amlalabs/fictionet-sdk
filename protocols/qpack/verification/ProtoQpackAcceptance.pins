@@ -54,7 +54,7 @@ spec Qpack.Spec.ProtoSpec Qpack.Limits.mk 12128804563901001017
 spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackEmitters QpackEmitters.decoder_instruction_emit_rfc.match_1 9245674264587472649
+own QpackProofs.Top.Emitters QpackEmitters.decoder_instruction_emit_rfc.match_1 9245674264587472649
 spec Qpack.Spec.ProtoSpec Qpack.DecoderInstr.encode.match_1 3859818686743006997
 
 theorem QpackEmitters.encoder_instruction_emit_rfc
@@ -128,9 +128,9 @@ spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_1 7095569780328505203
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackEmitters QpackEmitters.encoder_instruction_emit_rfc._sparseCasesOn_1 4672172744254394569
-own QpackEmitters QpackEmitters.encoder_instruction_emit_rfc.match_1 3709649176376971561
-own QpackEmitters QpackEmitters.encoder_instruction_emit_rfc.match_4 17039142841863718183
+own QpackProofs.Top.Emitters QpackEmitters.encoder_instruction_emit_rfc._sparseCasesOn_1 4672172744254394569
+own QpackProofs.Top.Emitters QpackEmitters.encoder_instruction_emit_rfc.match_1 3709649176376971561
+own QpackProofs.Top.Emitters QpackEmitters.encoder_instruction_emit_rfc.match_4 17039142841863718183
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -287,10 +287,10 @@ spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_1 7095569780328505203
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackEmitters QpackEmitters.section_emit_rfc._sparseCasesOn_1 16084405318449305401
-own QpackEmitters QpackEmitters.section_emit_rfc._sparseCasesOn_4 11635891612599247200
-own QpackEmitters QpackEmitters.section_emit_rfc.match_1 17573784048346114549
-own QpackEmitters QpackEmitters.section_emit_rfc.match_4 7854420231098779693
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc._sparseCasesOn_1 16084405318449305401
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc._sparseCasesOn_4 11635891612599247200
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc.match_1 17573784048346114549
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc.match_4 7854420231098779693
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -391,10 +391,10 @@ spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_1 7095569780328505203
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackEmitters QpackEmitters.section_emit_rfc._sparseCasesOn_1 16084405318449305401
-own QpackEmitters QpackEmitters.section_emit_rfc._sparseCasesOn_4 11635891612599247200
-own QpackEmitters QpackEmitters.section_emit_rfc.match_1 17573784048346114549
-own QpackEmitters QpackEmitters.section_emit_rfc.match_4 7854420231098779693
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc._sparseCasesOn_1 16084405318449305401
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc._sparseCasesOn_4 11635891612599247200
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc.match_1 17573784048346114549
+own QpackProofs.Top.Emitters QpackEmitters.section_emit_rfc.match_4 7854420231098779693
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -430,14 +430,14 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.readOctets.match_3 1942499381
 theorem QpackProtoRefines.base_of_spec
 statement 3322507702
 spec Qpack.Spec.ProtoSpec Qpack.decodeBase 5282401345984179667
-own QpackProtoRefines.Prefix QpackProtoRefines.required_insert_count_spec.match_1 11325273522616327885
+own QpackProofs.Lemmas.ProtoPrefix QpackProtoRefines.required_insert_count_spec.match_1 11325273522616327885
 
 theorem QpackProtoRefines.required_insert_count_spec
 statement 1525027893
 spec Qpack.Spec.ProtoSpec Qpack.decodeRequiredInsertCount 3453232121917527351
 spec Qpack.Spec.ProtoSpec Qpack.maxEntries 3997190260491994702
 spec Qpack.Spec.ProtoSpec Qpack.decodeRequiredInsertCount.match_1 11114646723335266861
-own QpackProtoRefines.Prefix QpackProtoRefines.required_insert_count_spec.match_1 11325273522616327885
+own QpackProofs.Lemmas.ProtoPrefix QpackProtoRefines.required_insert_count_spec.match_1 11325273522616327885
 
 theorem QpackRefines.decoder_errors_rfc
 statement 2448205636
@@ -791,8 +791,8 @@ spec Qpack.Spec.DecodeState Qpack.resolveFieldRef.resolveAbs 1294276387973146668
 spec Qpack.Spec.DecodeState Qpack.resolveRep.match_1 9443029275314191047
 spec Qpack.Spec.DecodeState Qpack.resolveRep.match_3 12243394981067258960
 spec Qpack.Spec.DecodeState Qpack.sectionFail.match_1 17795179887899624447
-own QpackRefines.Top QpackRefines.decoder_rfc.match_1 3311794428696587600
-own QpackRefines.Top QpackRefines.decoder_rfc.match_3 12720627138346407680
+own QpackProofs.Lemmas.Top QpackRefines.decoder_rfc.match_1 3311794428696587600
+own QpackProofs.Lemmas.Top QpackRefines.decoder_rfc.match_3 12720627138346407680
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
@@ -883,9 +883,9 @@ spec Qpack.Spec.ProtoSpec Qpack.Limits.mk 12128804563901001017
 spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackRefines.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
-own QpackRefines.Readers QpackRefines.read_feedback_rfc.match_1 10944076616879853979
-own QpackRefines.Readers QpackRefines.read_feedback_rfc.match_3 14733947623081368193
+own QpackProofs.Lemmas.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
+own QpackProofs.Lemmas.Readers QpackRefines.read_feedback_rfc.match_1 10944076616879853979
+own QpackProofs.Lemmas.Readers QpackRefines.read_feedback_rfc.match_3 14733947623081368193
 
 theorem QpackRefines.read_instruction_rfc
 statement 833827199
@@ -946,10 +946,10 @@ spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_1 7095569780328505203
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackRefines.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
-own QpackRefines.Readers QpackRefines.read_instruction_rfc.match_1 8347694102774160467
-own QpackRefines.Readers QpackRefines.read_instruction_rfc.match_3 1291661625981789088
-own QpackRefines.Readers QpackRefines.read_instruction_rfc.match_5 8724668912908056730
+own QpackProofs.Lemmas.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
+own QpackProofs.Lemmas.Readers QpackRefines.read_instruction_rfc.match_1 8347694102774160467
+own QpackProofs.Lemmas.Readers QpackRefines.read_instruction_rfc.match_3 1291661625981789088
+own QpackProofs.Lemmas.Readers QpackRefines.read_instruction_rfc.match_5 8724668912908056730
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -1041,10 +1041,10 @@ spec Qpack.Spec.ProtoSpec Qpack.readIntCont.match_1 8906286294664607030
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_1 7095569780328505203
 spec Qpack.Spec.ProtoSpec Qpack.readStr.match_3 1035436734260736863
 spec Qpack.Spec.ProtoSpec Qpack.readStr8.match_1 2754529061803877975
-own QpackRefines.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
-own QpackRefines.Readers QpackRefines.read_representation_rfc.match_1 12240529466014010643
-own QpackRefines.Readers QpackRefines.read_representation_rfc.match_3 18130672441730968247
-own QpackRefines.Readers QpackRefines.read_representation_rfc.match_5 13801321446424745700
+own QpackProofs.Lemmas.Readers QpackRefines.failOf_eq.match_1 12610452337565838296
+own QpackProofs.Lemmas.Readers QpackRefines.read_representation_rfc.match_1 12240529466014010643
+own QpackProofs.Lemmas.Readers QpackRefines.read_representation_rfc.match_3 18130672441730968247
+own QpackProofs.Lemmas.Readers QpackRefines.read_representation_rfc.match_5 13801321446424745700
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824

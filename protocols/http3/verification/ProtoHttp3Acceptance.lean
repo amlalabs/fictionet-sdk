@@ -78,7 +78,7 @@ type 0x00, which the spec reads as a whole header. -/
     obtain ⟨h, hoh, -⟩ := hm
     rw [ho] at hoh
     cases hoh)
-  (pin := 15313207626893525742)
+  (pin := 2729258505771973318)
 
 /-! ## The frame reader (Sections 7.1, 7.2, 7.2.4, 7.2.4.1)
 
@@ -107,7 +107,7 @@ claim needs an output for it, and that reader gives none. -/
       exact hnext.1.symm
     subst ho
     exact hm (by decide) (by decide))
-  (pin := 2972585102159426242)
+  (pin := 3493369643957430091)
 
 /-! ## A stream of frames (Section 7.1)
 
@@ -139,7 +139,7 @@ whole of the stream's split. -/
       exact hnext.1.symm
     subst ho
     exact hm (by decide) (by decide))
-  (pin := 3505891582321125977)
+  (pin := 14286512704211437538)
 
 /-! ## The frame reader on `PRIORITY_UPDATE` types (Sections 7.1, 7.2.8, 9)
 
@@ -219,7 +219,7 @@ def control : http3.StreamHeader := ⟨⟨0#u64, 1#u8⟩, none⟩
     obtain ⟨put, hput, -⟩ := claim control ⟨0, by decide, by decide⟩ (fun _ h => nomatch h)
       (by simp [control, Http3Spec.StreamType.push])
     simp at hput)
-  (pin := 14416307932495644992)
+  (pin := 958979413150527458)
 
 /-- The push stream type, 0x01, with no push ID. -/
 def pushBare : http3.StreamHeader := ⟨⟨1#u64, 1#u8⟩, none⟩
@@ -263,7 +263,7 @@ theorem emptyData_pri : (Http3Spec.Frame.data []).type ≠ 984832 ∧
       emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩ (by simp [emptyData])
       ⟨by decide, by decide, rfl, rfl⟩
     simp at hput)
-  (pin := 6047125491596601403)
+  (pin := 4574791803494213656)
 
 /-! ## Everything the frame writer writes (Sections 7.1, 7.2, 7.2.4, 7.2.4.1, 7.2.8, 10.8)
 

@@ -127,7 +127,7 @@ def start : asn1.GetHeader :=
       asn1.boolean_finish] at hr
     change ok (core.result.Result.Err asn1.Error.Boolean) = ok (core.result.Result.Ok ()) at hr
     simp at hr)
-  (pin := 9614165909531515547)
+  (pin := 14767361333536019187)
 
 #rfc_acceptance Asn1Time.time_decode_rfc
   (witness := ⟨.utcTime, Or.inl rfl, ⟨.Universal, false, 23#u32⟩, rfl, rfl,
@@ -147,7 +147,7 @@ def start : asn1.GetHeader :=
     change asn1.Check.time_finish _ .Der = _ at hr
     rw [Asn1Time.time_finish_eq _ true rfl (by decide) (by decide) (Or.inl rfl)] at hr
     simp [Asn1Time.full] at hr)
-  (pin := 9114376702002508256)
+  (pin := 13951311676848197688)
 
 #rfc_acceptance Asn1Utf8.utf8_decode_rfc
   (witness := ⟨.string .utf8, rfl, ⟨.Universal, false, 12#u32⟩, rfl, rfl, [65#u8],
@@ -168,7 +168,7 @@ def start : asn1.GetHeader :=
     rw [Asn1Utf8.text_finish_eq] at hr
     simp at hr
     exact hr' hr.symm)
-  (pin := 3171732685659080540)
+  (pin := 2792243594877183164)
 
 #rfc_acceptance Asn1SetOrder.set_order_rfc
   (witness := ⟨setFrame, ⟨.Universal, false, 1#u32⟩, ⟨.Universal, false, 2#u32⟩, set17_string,

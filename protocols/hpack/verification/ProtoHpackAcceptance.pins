@@ -102,7 +102,7 @@ spec HpackDecodeSpec Hpack.run.match_3 4730153222534372673
 spec HpackDecodeSpec Hpack.run.match_5 3054181251048622150
 spec HpackDecodeSpec Hpack.step.match_1 8170427379108208079
 spec HpackDecodeSpec Hpack.step.match_3 5910081001281466199
-own HpackRefines.Top HpackRefines.decoder_rfc.match_1 2572894084265217842
+own HpackProofs.Top.Top HpackRefines.decoder_rfc.match_1 2572894084265217842
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
@@ -184,9 +184,9 @@ spec HpackProtoSpec Hpack.Rep.literal 11036209299581702975
 spec HpackProtoSpec Hpack.Rep.rec 12256972887471993210
 spec HpackProtoSpec Hpack.Rep.sizeUpdate 231646406839446325
 spec HpackProtoSpec Hpack.RepWire.match_1 5872798940516667631
-own HpackRefines.Encode HpackRefines.encode_rfc.match_1 14470471313308574413
-own HpackRefines.Encode HpackRefines.litKindOf.match_1 269260049044713468
-own HpackRefines.Encode HpackRefines.literal_index_emits.match_1 16027402078747602454
+own HpackProofs.Lemmas.Encode HpackRefines.encode_rfc.match_1 14470471313308574413
+own HpackProofs.Lemmas.Encode HpackRefines.litKindOf.match_1 269260049044713468
+own HpackProofs.Lemmas.Encode HpackRefines.literal_index_emits.match_1 16027402078747602454
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
@@ -316,8 +316,8 @@ spec HpackDecodeSpec Hpack.run.match_3 4730153222534372673
 spec HpackDecodeSpec Hpack.run.match_5 3054181251048622150
 spec HpackDecodeSpec Hpack.step.match_1 8170427379108208079
 spec HpackDecodeSpec Hpack.step.match_3 5910081001281466199
-own HpackEncoderRfc HpackRefines.encoder_rfc.match_1 1389388970134785575
-own HpackEncoderRfc HpackRefines.encoder_rfc.match_3 5738384872990621888
+own HpackProofs.Top.EncoderRfc HpackRefines.encoder_rfc.match_1 1389388970134785575
+own HpackProofs.Top.EncoderRfc HpackRefines.encoder_rfc.match_3 5738384872990621888
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
@@ -392,7 +392,7 @@ spec HpackProtoSpec Hpack.IntUse.fieldIndex 17527606646569496688
 spec HpackProtoSpec Hpack.IntUse.maxSize 17527606646569496688
 spec HpackProtoSpec Hpack.IntUse.nameIndex 17527606646569496688
 spec HpackProtoSpec Hpack.IntUse.stringLength 17527606646569496688
-own HpackRefines.Encode HpackRefines.LitOut.match_1 7822263632651162417
+own HpackProofs.Lemmas.Encode HpackRefines.LitOut.match_1 7822263632651162417
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266

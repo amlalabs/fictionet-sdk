@@ -37,7 +37,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     have h := (claim true).octetCase 65#u8
     revert h
     decide +kernel)
-  (pin := 11585812773745085255)
+  (pin := 6701737240792039725)
 
 #rfc_acceptance DomainNameProofs.label_valid_spec
   (witness := ⟨ascii "A", trivial⟩)
@@ -229,7 +229,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     have hv : DomainNames.hostIdentity (ascii "192.0.2.1").val = .address := by decide +kernel
     rw [hv] at h
     cases h)
-  (pin := 1155381997686320891)
+  (pin := 11346126830132025853)
 
 #rfc_acceptance DomainNameRfc.sni_list_valid_rfc
   (witness := ⟨Slice.from [⟨0#u8, ascii "example.com"⟩] (by scalar_tac), trivial⟩)
@@ -249,7 +249,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     simp only [ok.injEq] at ha
     subst ha
     exact Bool.false_ne_true (hiff.mpr ⟨rfl, rfl, Or.inl (by decide +kernel)⟩))
-  (pin := 8878740227359274278)
+  (pin := 3588397108546327388)
 
 #rfc_acceptance DomainNameMatch.dns_id_match_spec
   (witness := ⟨ascii "WWW.Example.Com", ascii "www.example.com", trivial⟩)
@@ -271,7 +271,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     simp only [ok.injEq] at ha
     subst ha
     exact Bool.false_ne_true (hiff.mpr ⟨rfl, rfl, DomainNames.exact_dnsId_example⟩))
-  (pin := 16601665465675195529)
+  (pin := 4305027679979472100)
 
 #rfc_acceptance DomainNameUri.hex_spec
   (witness := ⟨97#u8, trivial⟩)

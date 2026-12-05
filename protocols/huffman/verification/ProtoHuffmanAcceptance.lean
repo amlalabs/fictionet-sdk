@@ -45,7 +45,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     subst hr
     obtain ⟨n, h1, -⟩ := hall [] (by simpa using empty_decodes) (by simp)
     cases h1)
-  (pin := 11608631136315368644)
+  (pin := 5342040129329348035)
 
 #rfc_acceptance decoded_len_rfc
   (witness := ⟨Slice.from [] (by simp), by simp, trivial⟩)
@@ -55,7 +55,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp only [ok.injEq] at hr
     subst hr
     exact empty_no_eos (by simpa using h))
-  (pin := 9458690581737595301)
+  (pin := 6429636108734009306)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨Slice.from [] (by simp), Slice.from [] (by simp), by simp, trivial⟩)
@@ -103,7 +103,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     obtain ⟨d0, hn, -⟩ := new_spec
     have h := ((claim.2 []).1 []).2 empty_decodes
     simp [hn, pure_tc_eq] at h)
-  (pin := 9732436428872574230)
+  (pin := 12336399086364756810)
 
 #rfc_coverage (spec := Huffman.Spec.ProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc

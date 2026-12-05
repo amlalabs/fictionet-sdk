@@ -26,7 +26,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 15951552173104904882)
+  (pin := 5337527698801921373)
 
 #rfc_acceptance CharsetsRepertoire.is_numeric_spec
   (witness := ⟨0#u32, trivial⟩)

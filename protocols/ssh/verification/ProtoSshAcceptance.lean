@@ -27,19 +27,19 @@ open fictionet_proto_ssh
   (witness := SshRfcCheck.open_witness)
   (mutant packet.open := @SshRfcCheck.openNever)
   (refutes := SshRfcCheck.open_refuted)
-  (pin := 17130810884871257768)
+  (pin := 1091021692757603733)
 
 #rfc_acceptance SshRfc.recv_client_ident_rfc
   (witness := SshRfcCheck.client_ident_witness)
   (mutant ident.recv_client_ident := SshRfcCheck.clientNever)
   (refutes := SshRfcCheck.client_ident_refuted)
-  (pin := 842801758885350954)
+  (pin := 5905719880681505984)
 
 #rfc_acceptance SshRfc.recv_server_ident_rfc
   (witness := SshRfcCheck.server_ident_witness)
   (mutant ident.recv_server_ident := SshRfcCheck.serverNever)
   (refutes := SshRfcCheck.server_ident_refuted)
-  (pin := 3989301882393621900)
+  (pin := 6439263685116876114)
 
 #rfc_acceptance SshRfc.ident_line_rfc
   (witness := SshRfcCheck.ident_line_witness)
@@ -51,7 +51,7 @@ open fictionet_proto_ssh
   (witness := SshRfcMessagesCheck.message_witness)
   (mutant ssh.Message.parse := SshRfcMessagesCheck.parseNever)
   (refutes := fun claim => SshRfcMessagesCheck.never_refutes _ (fun _ h => h) claim)
-  (pin := 6190463415976670005)
+  (pin := 1662228206628254863)
 
 #rfc_acceptance SshRfcMessages.check_mpint_rfc
   (witness := SshRfcMessagesCheck.mpint_witness)
@@ -63,20 +63,20 @@ open fictionet_proto_ssh
   (witness := SshRfcWriteCheck.write_witness)
   (mutant ssh.Message.write := SshRfcWriteCheck.writeNever)
   (refutes := fun claim => SshRfcWriteCheck.never_refuted _ (fun _ _ h => h) claim)
-  (pin := 1065530767456249382)
+  (pin := 6909935456263971246)
 
 #rfc_acceptance SshModes.check_modes_rfc
   (witness := SshModesCheck.modes_witness)
   (mutant ssh_connection.check_modes := SshModesCheck.modesAlways)
   (refutes := fun claim => SshModesCheck.modes_refuted _
     (fun _ h => match (h.1 _ rfl).1 with | ⟨l, e, hd, _⟩ => ⟨(l, e), hd⟩) claim)
-  (pin := 10458240975346178498)
+  (pin := 2262072525553961555)
 
 #rfc_acceptance SshAuthWrite.auth_write_rfc
   (witness := SshAuthWriteCheck.auth_witness)
   (mutant ssh.authentication.Message.write := SshAuthWriteCheck.authNever)
   (refutes := fun claim => SshAuthWriteCheck.never_refuted _ (fun _ _ h => h) claim)
-  (pin := 15059956704213665906)
+  (pin := 4207092153034390154)
 
 #rfc_acceptance SshGreeting.greeting_rfc
   (witness := SshGreeting.greeting_witness)
@@ -89,25 +89,25 @@ open fictionet_proto_ssh
   (witness := SshHostKeyCheck.parse_witness)
   (mutant ssh_host.RsaKey.parse := SshHostKeyCheck.keyNever)
   (refutes := fun claim => SshHostKeyCheck.key_parse_refuted _ (fun _ h => h) claim)
-  (pin := 15877239550110236806)
+  (pin := 15169812128086101060)
 
 #rfc_acceptance SshHostKey.rsa_key_write_rfc
   (witness := SshHostKeyCheck.write_key_witness)
   (mutant ssh_host.RsaKey.write := SshHostKeyCheck.keyWriteNever)
   (refutes := fun claim => SshHostKeyCheck.key_write_refuted _ (fun _ _ h => h) claim)
-  (pin := 4985531194348639977)
+  (pin := 3949531430747320211)
 
 #rfc_acceptance SshHostKey.rsa_signature_parse_rfc
   (witness := SshHostKeyCheck.parse_witness)
   (mutant ssh_host.RsaSignature.parse := SshHostKeyCheck.sigNever)
   (refutes := fun claim => SshHostKeyCheck.sig_parse_refuted _ (fun _ h => h) claim)
-  (pin := 11795767201591944454)
+  (pin := 14411080459194012116)
 
 #rfc_acceptance SshHostKey.rsa_signature_write_rfc
   (witness := SshHostKeyCheck.write_sig_witness)
   (mutant ssh_host.RsaSignature.write := SshHostKeyCheck.sigWriteNever)
   (refutes := fun claim => SshHostKeyCheck.sig_write_refuted _ (fun _ _ h => h) claim)
-  (pin := 18025402987891127632)
+  (pin := 9210052332009356086)
 
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc

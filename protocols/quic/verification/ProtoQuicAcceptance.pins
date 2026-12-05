@@ -2,7 +2,7 @@ theorem QuicCodecRfc.varint_new_rfc
 statement 982304545
 spec Quic.Spec.Core QuicSpec.varintMax 5301767498024549493
 spec Quic.Spec.Core QuicSpec.varintMinLen 6236763453055049517
-own QuicCodecRfc QuicCodecRfc.varint_new_rfc.match_1 7408091968841376420
+own QuicProofs.Lemmas.CodecRfc QuicCodecRfc.varint_new_rfc.match_1 7408091968841376420
 spec WireVarint Wire.Varint.max 13247074653140944755
 spec WireVarint Wire.Varint.minTag 13491939444433817586
 spec WireVarint Wire.Varint.minWidth 8090001226156823031
@@ -16,7 +16,7 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicCodecRfc QuicCodecRfc.varint_read_rfc.match_1 12282008572142988831
+own QuicProofs.Lemmas.CodecRfc QuicCodecRfc.varint_read_rfc.match_1 12282008572142988831
 spec WireVarint Wire.Octet.mk 12414026433445854518
 spec WireVarint Wire.Octet.toByte 17435288314204619971
 spec WireVarint Wire.Varint.Encodes 9862577643140832109
@@ -45,8 +45,8 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicFrameFields QuicFrameFields.frame_fields_rfc.match_1 9780340803925549596
-own QuicFrameFields QuicFrameFields.frame_fields_rfc.match_3 18440205426258094161
+own QuicProofs.Top.FrameFields QuicFrameFields.frame_fields_rfc.match_1 9780340803925549596
+own QuicProofs.Top.FrameFields QuicFrameFields.frame_fields_rfc.match_3 18440205426258094161
 spec Quic.Spec.Types QuicSpec.AckRange.gap 2381258696337547773
 spec Quic.Spec.Types QuicSpec.AckRange.len 6250551212505560024
 spec Quic.Spec.Types QuicSpec.AckRange.mk 17081676487912328800
@@ -192,8 +192,8 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicFrameRfc QuicFrameRfc.frame_read_rfc.match_1 9780340803925549596
-own QuicFrameRfc QuicFrameRfc.frame_read_rfc.match_3 18440205426258094161
+own QuicProofs.Top.FrameRfc QuicFrameRfc.frame_read_rfc.match_1 9780340803925549596
+own QuicProofs.Top.FrameRfc QuicFrameRfc.frame_read_rfc.match_3 18440205426258094161
 spec Quic.Spec.Types QuicSpec.AckRange.gap 2381258696337547773
 spec Quic.Spec.Types QuicSpec.AckRange.len 6250551212505560024
 spec Quic.Spec.Types QuicSpec.AckRange.mk 17081676487912328800
@@ -267,10 +267,10 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicFrameWriteRfc QuicFrameWriteRfc.NeedsEnd._sparseCasesOn_1 1889399233405888247
-own QuicFrameWriteRfc QuicFrameWriteRfc.NeedsEnd.match_1 3260518805535490019
-own QuicFrameWriteRfc QuicFrameWriteRfc.frame_write_rfc.match_1 9780340803925549596
-own QuicFrameWriteRfc QuicFrameWriteRfc.frame_write_rfc.match_3 16246630372871533345
+own QuicProofs.Top.FrameWriteRfc QuicFrameWriteRfc.NeedsEnd._sparseCasesOn_1 1889399233405888247
+own QuicProofs.Top.FrameWriteRfc QuicFrameWriteRfc.NeedsEnd.match_1 3260518805535490019
+own QuicProofs.Top.FrameWriteRfc QuicFrameWriteRfc.frame_write_rfc.match_1 9780340803925549596
+own QuicProofs.Top.FrameWriteRfc QuicFrameWriteRfc.frame_write_rfc.match_3 16246630372871533345
 spec Quic.Spec.Types QuicSpec.AckRange.gap 2381258696337547773
 spec Quic.Spec.Types QuicSpec.AckRange.len 6250551212505560024
 spec Quic.Spec.Types QuicSpec.AckRange.mk 17081676487912328800
@@ -329,10 +329,10 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetByte 10587659056802767291
-own QuicIntegerMeaning QuicIntegerMeaning.integer_meaning_rfc._sparseCasesOn_3 12290360579489131982
-own QuicIntegerMeaning QuicIntegerMeaning.integer_meaning_rfc._sparseCasesOn_4 17340659965222671324
-own QuicIntegerMeaning QuicIntegerMeaning.integer_meaning_rfc.match_1 15878734509694858499
-own QuicIntegerMeaning QuicIntegerMeaning.integer_meaning_rfc.match_3 16219526699238535813
+own QuicProofs.Top.IntegerMeaning QuicIntegerMeaning.integer_meaning_rfc._sparseCasesOn_3 12290360579489131982
+own QuicProofs.Top.IntegerMeaning QuicIntegerMeaning.integer_meaning_rfc._sparseCasesOn_4 17340659965222671324
+own QuicProofs.Top.IntegerMeaning QuicIntegerMeaning.integer_meaning_rfc.match_1 15878734509694858499
+own QuicProofs.Top.IntegerMeaning QuicIntegerMeaning.integer_meaning_rfc.match_3 16219526699238535813
 spec WireVarint Wire.Octet.mk 12414026433445854518
 spec WireVarint Wire.Octet.toByte 17435288314204619971
 spec WireVarint Wire.Varint.Partial 12830180094446905875
@@ -364,7 +364,7 @@ spec WirePrelude Wire.Bytes 17979300306582593795
 spec WireVarint Wire.Octet 16417317080982914206
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WireVarint Wire.instOctetByte 10587659056802767291
-own QuicIntegerRfc QuicIntegerRfc.mid_fold.match_1 13634153056897594107
+own QuicProofs.Top.IntegerRfc QuicIntegerRfc.mid_fold.match_1 13634153056897594107
 spec WireVarint Wire.Octet.mk 12414026433445854518
 spec WireVarint Wire.Octet.toByte 17435288314204619971
 spec WireVarint Wire.Varint.Partial 12830180094446905875
@@ -390,9 +390,9 @@ spec Quic.Spec.Core QuicSpec.Bytes 12941251537485941222
 spec Quic.Spec.Core QuicSpec.FixedBit 7950826824246528911
 spec Quic.Spec.Core QuicSpec.IsLong 9975924232479610725
 spec Quic.Spec.Core QuicSpec.byte0 2092567645561306167
-own QuicPacketBits QuicPacketBits.packet_bits_rfc._sparseCasesOn_1 720879952451189277
-own QuicPacketBits QuicPacketBits.packet_bits_rfc.match_1 6912324392925955895
-own QuicPacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc._sparseCasesOn_1 720879952451189277
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc.match_1 6912324392925955895
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
 
 theorem QuicPacketBits.packet_pn_rfc
 statement 1924159127
@@ -417,9 +417,9 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicPacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
-own QuicPacketBits QuicPacketBits.packet_pn_rfc._sparseCasesOn_1 13621337528649284053
-own QuicPacketBits QuicPacketBits.packet_pn_rfc.match_1 3862142406857896880
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_pn_rfc._sparseCasesOn_1 13621337528649284053
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_pn_rfc.match_1 3862142406857896880
 spec Quic.Spec.Core QuicSpec.LongType.casesOn 7381581243731391466
 spec Quic.Spec.Core QuicSpec.LongType.ctorIdx 9539453841739940052
 spec Quic.Spec.Core QuicSpec.LongType.handshake 14176074479089414065
@@ -458,9 +458,9 @@ spec Quic.Spec.Core QuicSpec.toWire 18338613096842409695
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
-own QuicPacketBits QuicPacketBits.packet_bits_rfc._sparseCasesOn_1 720879952451189277
-own QuicPacketBits QuicPacketBits.packet_bits_rfc.match_1 6912324392925955895
-own QuicPacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc._sparseCasesOn_1 720879952451189277
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc.match_1 6912324392925955895
+own QuicProofs.Top.PacketBits QuicPacketBits.packet_bits_rfc.match_4 15788368732673835448
 spec Quic.Spec.Version QuicSpec.Version.ofWire? 4032472919925017942
 spec Quic.Spec.Version QuicSpec.Version.v1 17707557975380584383
 spec Quic.Spec.Version QuicSpec.Version.v2 17707557975380584383
@@ -484,8 +484,8 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicPacketRfc QuicPacketRfc.packet_read_rfc.match_1 4607419217741194126
-own QuicPacketRfc QuicPacketRfc.packet_read_rfc.match_3 15788368732673835448
+own QuicProofs.Top.PacketRfc QuicPacketRfc.packet_read_rfc.match_1 4607419217741194126
+own QuicProofs.Top.PacketRfc QuicPacketRfc.packet_read_rfc.match_3 15788368732673835448
 spec Quic.Spec.Core QuicSpec.LongType.bits 1687368053910100342
 spec Quic.Spec.Core QuicSpec.LongType.casesOn 7381581243731391466
 spec Quic.Spec.Core QuicSpec.LongType.handshake 14176074479089414065
@@ -540,8 +540,8 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicPacketSplit QuicPacketSplit.packet_split_rfc.match_1 4607419217741194126
-own QuicPacketSplit QuicPacketSplit.packet_split_rfc.match_3 15788368732673835448
+own QuicProofs.Lemmas.PacketSplit QuicPacketSplit.packet_split_rfc.match_1 4607419217741194126
+own QuicProofs.Lemmas.PacketSplit QuicPacketSplit.packet_split_rfc.match_3 15788368732673835448
 spec Quic.Spec.Core QuicSpec.LongType.casesOn 7381581243731391466
 spec Quic.Spec.Core QuicSpec.LongType.ctorIdx 9539453841739940052
 spec Quic.Spec.Core QuicSpec.LongType.handshake 14176074479089414065
@@ -592,9 +592,9 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicPacketSplit QuicPacketSplit.vn_decode_rfc._sparseCasesOn_1 12290360579489131982
-own QuicPacketSplit QuicPacketSplit.vn_decode_rfc._sparseCasesOn_2 16928220621100526082
-own QuicPacketSplit QuicPacketSplit.vn_decode_rfc.match_1 3170027658347063978
+own QuicProofs.Lemmas.PacketSplit QuicPacketSplit.vn_decode_rfc._sparseCasesOn_1 12290360579489131982
+own QuicProofs.Lemmas.PacketSplit QuicPacketSplit.vn_decode_rfc._sparseCasesOn_2 16928220621100526082
+own QuicProofs.Lemmas.PacketSplit QuicPacketSplit.vn_decode_rfc.match_1 3170027658347063978
 spec Quic.Spec.Core QuicSpec.LongType.bits 1687368053910100342
 spec Quic.Spec.Core QuicSpec.LongType.casesOn 7381581243731391466
 spec Quic.Spec.Core QuicSpec.LongType.handshake 14176074479089414065
@@ -643,8 +643,8 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicParamRfc QuicParamRfc.param_read_rfc.match_1 7197717173557358807
-own QuicParamRfc QuicParamRfc.param_read_rfc.match_3 10745594608732438415
+own QuicProofs.Top.ParamRfc QuicParamRfc.param_read_rfc.match_1 7197717173557358807
+own QuicProofs.Top.ParamRfc QuicParamRfc.param_read_rfc.match_3 10745594608732438415
 spec Quic.Spec.Core QuicSpec.PreferredAddress.connectionId 1703349539354310264
 spec Quic.Spec.Core QuicSpec.PreferredAddress.ipv4 17102530738062610178
 spec Quic.Spec.Core QuicSpec.PreferredAddress.ipv4Port 3301144614709203219
@@ -679,8 +679,8 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicParamWriteRfc QuicParamWriteRfc.head_wrote.match_1 16246630372871533345
-own QuicParamWriteRfc QuicParamWriteRfc.param_write_rfc.match_1 7197717173557358807
+own QuicProofs.Top.ParamWriteRfc QuicParamWriteRfc.head_wrote.match_1 16246630372871533345
+own QuicProofs.Top.ParamWriteRfc QuicParamWriteRfc.param_write_rfc.match_1 7197717173557358807
 spec Quic.Spec.Core QuicSpec.PreferredAddress.connectionId 1703349539354310264
 spec Quic.Spec.Core QuicSpec.PreferredAddress.ipv4 17102530738062610178
 spec Quic.Spec.Core QuicSpec.PreferredAddress.ipv4Port 3301144614709203219
@@ -700,8 +700,8 @@ spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 
 theorem QuicRttRfc.ack_delay_used_rfc
 statement 60469315
-own QuicRttRfc QuicRttRfc.ack_delay_used_rfc._sparseCasesOn_1 7882911519041690427
-own QuicRttRfc QuicRttRfc.ack_delay_used_rfc.match_1 13558372134714471639
+own QuicProofs.Top.RttRfc QuicRttRfc.ack_delay_used_rfc._sparseCasesOn_1 7882911519041690427
+own QuicProofs.Top.RttRfc QuicRttRfc.ack_delay_used_rfc.match_1 13558372134714471639
 spec Quic.Spec.Recovery QuicSpec.Recovery.AckDelayUsedOk 14757868231967397263
 spec Quic.Spec.Recovery QuicSpec.Recovery.AckDelayUsedRecommended 17562209855230793107
 
@@ -721,10 +721,10 @@ theorem QuicRttRfc.pto_arm_rfc
 statement 3400035670
 spec Quic.Spec.Types QuicSpec.Role 8529885953089058601
 spec Quic.Spec.Core QuicSpec.Space 1719525021095502893
-own QuicRttRfc QuicRttRfc.pto_arm_rfc._sparseCasesOn_10 14001255542939281373
-own QuicRttRfc QuicRttRfc.pto_arm_rfc._sparseCasesOn_9 6659370951090924265
-own QuicRttRfc QuicRttRfc.pto_arm_rfc.match_7 11645598607974576048
-own QuicRttRfc QuicRttRfc.pto_arm_rfc.match_9 5174973102571502760
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_arm_rfc._sparseCasesOn_10 14001255542939281373
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_arm_rfc._sparseCasesOn_9 6659370951090924265
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_arm_rfc.match_7 11645598607974576048
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_arm_rfc.match_9 5174973102571502760
 spec Quic.Spec.Recovery QuicSpec.Recovery.PtoState 6284541095704087360
 spec Quic.Spec.Recovery QuicSpec.Recovery.PtoTimerValue 12276983373123251467
 spec Quic.Spec.Recovery QuicSpec.Recovery.RttEstimator 4940291943663297348
@@ -750,8 +750,8 @@ theorem QuicRttRfc.pto_backoff_rfc
 statement 3768267363
 spec Quic.Spec.Types QuicSpec.Role 8529885953089058601
 spec Quic.Spec.Core QuicSpec.Space 1719525021095502893
-own QuicRttRfc QuicRttRfc.pto_backoff_rfc.match_1 12930045258754685697
-own QuicRttRfc QuicRttRfc.pto_backoff_rfc.match_3 4125594669110968463
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_backoff_rfc.match_1 12930045258754685697
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_backoff_rfc.match_3 4125594669110968463
 spec Quic.Spec.Recovery QuicSpec.Recovery.PtoCountStep 2970579799654460226
 spec Quic.Spec.Recovery QuicSpec.Recovery.RttEstimator 4940291943663297348
 spec Quic.Spec.Recovery QuicSpec.Recovery.ptoPeriod 17851670997460776033
@@ -775,7 +775,7 @@ spec Quic.Spec.Recovery QuicSpec.Recovery.ptoPeriod.match_1 9469108767471879521
 theorem QuicRttRfc.pto_rfc
 statement 4255976830
 spec Quic.Spec.Core QuicSpec.Space 1719525021095502893
-own QuicRttRfc QuicRttRfc.pto_rfc.match_1 17382850064860642442
+own QuicProofs.Top.RttRfc QuicRttRfc.pto_rfc.match_1 17382850064860642442
 spec Quic.Spec.Recovery QuicSpec.Recovery.PtoPeriodOk 1353485757639271977
 spec Quic.Spec.Recovery QuicSpec.Recovery.RttEstimator 4940291943663297348
 spec Quic.Spec.Recovery QuicSpec.Recovery.ptoPeriod 17851670997460776033
@@ -798,9 +798,9 @@ spec Quic.Spec.Recovery QuicSpec.Recovery.MinRttAfterSample.match_1 603432585869
 
 theorem QuicRttRfc.rtt_sample_rfc
 statement 2680234988
-own QuicRttRfc QuicRttRfc.rtt_sample_rfc._sparseCasesOn_1 8851857118168864349
-own QuicRttRfc QuicRttRfc.rtt_sample_rfc._sparseCasesOn_2 1576280354988659586
-own QuicRttRfc QuicRttRfc.rtt_sample_rfc.match_1 8114653030269107960
+own QuicProofs.Top.RttRfc QuicRttRfc.rtt_sample_rfc._sparseCasesOn_1 8851857118168864349
+own QuicProofs.Top.RttRfc QuicRttRfc.rtt_sample_rfc._sparseCasesOn_2 1576280354988659586
+own QuicProofs.Top.RttRfc QuicRttRfc.rtt_sample_rfc.match_1 8114653030269107960
 spec Quic.Spec.Recovery QuicSpec.Recovery.RttSampleOk 9172884246583392056
 spec Quic.Spec.Recovery QuicSpec.Recovery.RttSampleRecommended 9172884246583392056
 spec Quic.Spec.Recovery QuicSpec.Recovery.latestRtt 6644557066154830490
@@ -818,7 +818,7 @@ spec WirePrelude Wire.beBytes 14046956635496442727
 spec WirePrelude Wire.beNat 8493352634812933380
 spec WirePrelude Wire.byte 9617695392611349491
 spec WireVarint Wire.instOctetUInt8 17764451190214475548
-own QuicWriterRfc QuicWriterRfc.varint_write_rfc.match_1 16246630372871533345
+own QuicProofs.Lemmas.WriterRfc QuicWriterRfc.varint_write_rfc.match_1 16246630372871533345
 spec WireVarint Wire.Octet.mk 12414026433445854518
 spec WireVarint Wire.Octet.ofByte 4786381625348843988
 spec WireVarint Wire.Octet.toByte 17435288314204619971

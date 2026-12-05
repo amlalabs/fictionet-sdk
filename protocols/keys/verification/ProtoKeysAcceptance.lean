@@ -217,7 +217,7 @@ def sp0 : fictionet_codec.parse.Span := ⟨0#usize, 0#usize⟩
       have := hiff.mp hrun.1.symm .privateKeyLength
       simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength] at this
     · intro g e; simp)
-  (pin := 15099421826613985488)
+  (pin := 12597357275506299976)
 
 /-- The RFC 8410 Section 10.3 example private key: `04 20` and the seed. -/
 def edKey : List UInt8 := 0x04 :: 0x20 :: seed
@@ -248,7 +248,7 @@ def edKey : List UInt8 := 0x04 :: 0x20 :: seed
       have := (hiff.mp hrun.1.symm).1
       exact this ((KeysChecks.oak_version_mismatch _ _).mpr ⟨rfl, by simp⟩)
     · intro g e; simp)
-  (pin := 13654605713286441296)
+  (pin := 13191285941712853122)
 /-- A P-256 private key of 32 octets. -/
 def ecPriv : List UInt8 := List.replicate 32 7
 
@@ -273,7 +273,7 @@ def ecPriv : List UInt8 := List.replicate 32 7
       have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
       simp [Keys.EcKeyMust] at this
     · intro g e; simp)
-  (pin := 13598445304191219669)
+  (pin := 9231586607993028076)
 
 /-- A two-prime RSAPrivateKey of version `v` whose INTEGERs are all 1. -/
 def rsaOnes (v : Int) : Keys.RsaPrivateKey := ⟨v, 1, 1, 1, 1, 1, 1, 1, 1, none⟩
@@ -307,7 +307,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
       have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
       simp [Keys.RsaKeyMust, rsaOnes] at this
     · intro g e; simp)
-  (pin := 13083430515879806446)
+  (pin := 13454881076285202568)
 
 #rfc_coverage (spec := Keys.Spec.ProtoSpec)
   Keys.CurveKeyMust => KeysParse.curve_private_key_rfc

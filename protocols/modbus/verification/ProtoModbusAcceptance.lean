@@ -24,7 +24,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     have := congrArg (fun f : Modbus.Frame => match f with | .needMore => true | _ => false) hv
     revert this
     decide)
-  (pin := 9093360241053018283)
+  (pin := 93770970972655608)
 
 #rfc_acceptance ModbusRfc.encode_adu_rfc
   (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
@@ -35,7 +35,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd (by unfold Modbus.Adu.WellFormed; decide) hm)
-  (pin := 6777656726806879521)
+  (pin := 15533801214995963202)
 
 #rfc_acceptance ModbusRfc.encode_exception_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -46,7 +46,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm (by decide))
-  (pin := 10670596854262269270)
+  (pin := 7365372350324433641)
 
 #rfc_acceptance ModbusRfc.encode_exception_complete_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -66,7 +66,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 17478056242191836879)
+  (pin := 8983006370901194140)
 
 #rfc_acceptance ModbusRfc.read_single_write_rfc
   (witness := ⟨.Register, sl [], trivial⟩)
@@ -77,7 +77,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 11346361747852599823)
+  (pin := 5784593724161947384)
 
 #rfc_acceptance ModbusRfc.read_empty_request_rfc
   (witness := ⟨.ReadExceptionStatus, sl [], trivial⟩)
@@ -88,7 +88,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 2587566448122760363)
+  (pin := 7896217088721091996)
 
 #rfc_acceptance ModbusRfc.read_fifo_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -99,7 +99,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 15960061153672124218)
+  (pin := 8106977625748371697)
 
 #rfc_acceptance ModbusRfc.read_mei_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -110,7 +110,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 5958968410018980714)
+  (pin := 3282229672604290619)
 
 #rfc_acceptance ModbusRfc.read_diagnostic_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -121,7 +121,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 9575551343457730011)
+  (pin := 15950713367529229513)
 
 #rfc_acceptance ModbusRfc.read_mask_write_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -132,7 +132,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 11985921752512990533)
+  (pin := 4566998642055927072)
 
 #rfc_acceptance ModbusRfc.read_multiple_write_rfc
   (witness := ⟨.Registers, sl [], trivial⟩)
@@ -143,7 +143,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 4791543195936963463)
+  (pin := 6690987821146984543)
 
 #rfc_acceptance ModbusRfc.read_read_write_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -155,7 +155,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 1232515182882954086)
+  (pin := 11231062485989996303)
 
 #rfc_acceptance ModbusRfc.read_file_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -166,7 +166,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 9327820499086577633)
+  (pin := 4384166583929156335)
 
 #rfc_acceptance ModbusRfc.encode_read_rfc
   (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
@@ -177,7 +177,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact hm ⟨Modbus.encodeRequest (.readCoils 0 1), by rfl⟩)
-  (pin := 13582421481020654371)
+  (pin := 5967255514053705541)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_rfc
   (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
@@ -197,7 +197,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 4872116361360869411)
+  (pin := 12148200093595169259)
 
 #rfc_acceptance ModbusRfc.encode_adu_encodes_rfc
   (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
@@ -208,7 +208,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact hm _ ⟨by unfold Modbus.Adu.WellFormed; decide, rfl⟩)
-  (pin := 17072189577307347286)
+  (pin := 13454669866591237719)
 
 #rfc_acceptance ModbusRfc.frame_encode_adu_rfc
   (witness := ⟨1#u16, 0#u16, 1#u8, sl [7#u8], sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8],
@@ -234,7 +234,7 @@ open fictionet_proto_modbus ModbusRfcCheck
         .adu ⟨1, 0, 1#u8, [7#u8]⟩ [] := by decide
     simp only [sl_val, Modbus.readStream_of_adu hd] at hv
     simp at hv)
-  (pin := 4760343933146428371)
+  (pin := 17568651224538096157)
 
 #rfc_acceptance ModbusRfc.encode_exception_request_code_rfc
   (witness := ⟨1, by unfold Modbus.RequestFunctionCode; decide, 0#u8, trivial⟩)
@@ -267,7 +267,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     subst ho
     have := hv.mpr (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide)
     simp at this)
-  (pin := 16602794519598830648)
+  (pin := 4370188335782631912)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_encodes_rfc
   (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
@@ -289,7 +289,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm.1 (by decide))
-  (pin := 14686228583237294164)
+  (pin := 6308851681617827187)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_response_rfc
   (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
@@ -359,7 +359,7 @@ Not covered, with the reason:
     apply hm
     simp [Modbus.Request.Valid, Modbus.Request.FieldsValid, Modbus.Request.staticAddressOk,
       Modbus.unpackBits, Modbus.bitsOfByte, Modbus.ceil8])
-  (pin := 16499886344026736163)
+  (pin := 14753499924750370722)
 
 #rfc_coverage (spec := Modbus.Spec.ProtoSpec)
   Modbus.decodeFrame => ModbusRfc.frame_rfc

@@ -102,7 +102,7 @@ theorem exL : 9 ≤ lim.octets_max.val ∧ lim.octets_max.val + 2 ≤ Usize.max 
     rw [exOctets_length] at hm
     have := hm.1.symm.trans b1_spec
     simp at this)
-  (pin := 9030235634348345428)
+  (pin := 1308096890453562707)
 
 /-! ## The readers (Sections 4.1, 4.3, 4.4 and 4.5.2 to 4.5.6)
 
@@ -125,7 +125,7 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
     subst hr
     revert hm
     decide +kernel)
-  (pin := 4625617490512926737)
+  (pin := 5662522729284114270)
 
 #rfc_acceptance read_instruction_rfc
   (witness := ⟨lim, lim_valid, wire [0x20#u8] (one_octet _), small_wire _ _ (by decide), 0#usize,
@@ -138,7 +138,7 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
     subst hr
     revert hm
     decide +kernel)
-  (pin := 16347272125748730600)
+  (pin := 8315642933184068090)
 
 #rfc_acceptance read_feedback_rfc
   (witness := ⟨lim, lim_valid, wire [0x80#u8] (one_octet _), 0#usize, here_zero _, trivial⟩)
@@ -149,7 +149,7 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
     subst hr
     revert hm
     decide +kernel)
-  (pin := 2927170086457177656)
+  (pin := 9034619105356984976)
 
 /-! ## The prefix arithmetic of `qpack.rs` (Sections 4.5.1.1 and 4.5.1.2) -/
 
@@ -161,7 +161,7 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
     simp only [ok.injEq] at hr
     subst hr
     simp [Qpack.decodeRequiredInsertCount] at hm)
-  (pin := 12863328665743634702)
+  (pin := 3635018355667212432)
 
 #rfc_acceptance QpackProtoRefines.base_of_spec
   (witness := ⟨0#u64, 0#u64, false, by scalar_tac, trivial⟩)
@@ -171,7 +171,7 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
     simp only [ok.injEq] at hr
     subst hr
     simp [Qpack.decodeBase] at hm)
-  (pin := 11656033651042064236)
+  (pin := 6216627829482527281)
 
 /-! ## The writers (Sections 4.3, 4.4 and 4.5)
 
@@ -190,7 +190,7 @@ open QpackEmitters in
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := (claim (.SectionAck 0#u64)).2 (fun k hk => by cases hk)
     simp at hput)
-  (pin := 10956950173249059886)
+  (pin := 12846844583663923279)
 
 open QpackEmitters in
 #rfc_acceptance encoder_instruction_emit_rfc
@@ -199,7 +199,7 @@ open QpackEmitters in
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim (.SetCapacity 0#u64) (wire [] empty_wire) false empty_room trivial
     simp at hput)
-  (pin := 7161435109858467465)
+  (pin := 13985570643987968892)
 
 open QpackEmitters in
 #rfc_acceptance section_emit_rfc
@@ -208,7 +208,7 @@ open QpackEmitters in
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim (.Indexed true 1#u64) (wire [] empty_wire) false empty_room trivial
     simp at hput)
-  (pin := 17642120991568982309)
+  (pin := 13275562438702937017)
 
 open QpackEmitters in
 #rfc_acceptance prefix_emit_rfc
@@ -228,7 +228,7 @@ open QpackEmitters in
     obtain ⟨p, hp, -⟩ := claim 0 0#u64 (by decide) ⟨0#u64, 0#u64⟩ (Or.inl rfl) (wire [] empty_wire) false
       empty_room [] (fun _ h => by cases h)
     simp at hp)
-  (pin := 3030021093382593432)
+  (pin := 1536084883942900748)
 
 /-! ## The error a failed field section allows (Sections 6 and 7.4)
 

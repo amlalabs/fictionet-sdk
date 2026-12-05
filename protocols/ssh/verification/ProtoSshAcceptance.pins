@@ -240,8 +240,8 @@ spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
 spec SshProtoSpec Ssh.validUtf8.match_1 16998027916297084744
 spec SshProtoSpec Ssh.validUtf8.match_4 7538573723094694427
 spec SshProtoSpec Ssh.validUtf8.match_6 12536048723380286213
-own SshAuthWrite SshAuthWrite.AuthPost.match_1 1422493645140428439
-own SshAuthWrite SshAuthWrite.AuthPost.match_3 10328663870153222054
+own SshProofs.Lemmas.AuthWrite SshAuthWrite.AuthPost.match_1 1422493645140428439
+own SshProofs.Lemmas.AuthWrite SshAuthWrite.AuthPost.match_3 10328663870153222054
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec SshProtoSpec Ssh.ChanReq.SendValid._sparseCasesOn_1 2031764899559123799
@@ -313,7 +313,7 @@ spec SshProtoSpec Ssh.HostKey.rsa 1653744281905397551
 spec SshProtoSpec Ssh.mpintMinimal.match_1 9356261616782819077
 spec SshProtoSpec Ssh.splitOnByte.match_3 5502726465098756457
 spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
-own SshHostKey SshHostKey.KeyPost.match_1 11520886967577796692
+own SshProofs.Lemmas.HostKey SshHostKey.KeyPost.match_1 11520886967577796692
 
 theorem SshHostKey.rsa_key_write_rfc
 statement 4036470630
@@ -357,7 +357,7 @@ spec SshProtoSpec Ssh.bitLenAux.match_1 9670613349213521216
 spec SshProtoSpec Ssh.mpintMinimal.match_1 9356261616782819077
 spec SshProtoSpec Ssh.splitOnByte.match_3 5502726465098756457
 spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
-own SshHostKey SshHostKey.AlgoRead.match_1 10328663870153222054
+own SshProofs.Lemmas.HostKey SshHostKey.AlgoRead.match_1 10328663870153222054
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
@@ -385,7 +385,7 @@ spec SshProtoSpec Ssh.DecodeError.trailing 5761189980707924907
 spec SshProtoSpec Ssh.DecodeError.truncated 5761189980707924907
 spec SshProtoSpec Ssh.Signature.format 13504474746490926355
 spec SshProtoSpec Ssh.Signature.mk 495332575435127538
-own SshHostKey SshHostKey.SigPost.match_1 6287860270150312429
+own SshProofs.Lemmas.HostKey SshHostKey.SigPost.match_1 6287860270150312429
 
 theorem SshHostKey.rsa_signature_write_rfc
 statement 3880095301
@@ -416,7 +416,7 @@ spec SshProtoSpec Ssh.DecodeError.truncated 5761189980707924907
 spec SshProtoSpec Ssh.Signature.blob 4858038244884182851
 spec SshProtoSpec Ssh.Signature.format 13504474746490926355
 spec SshProtoSpec Ssh.Signature.mk 495332575435127538
-own SshHostKey SshHostKey.AlgoRead.match_1 10328663870153222054
+own SshProofs.Lemmas.HostKey SshHostKey.AlgoRead.match_1 10328663870153222054
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
@@ -452,7 +452,7 @@ spec SshProtoSpec Ssh.decodeModes.match_3 12080022940797112271
 spec SshProtoSpec Ssh.encModePairs.match_1 3774909823358042314
 spec SshProtoSpec Ssh.splitOnByte.match_3 5502726465098756457
 spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
-own SshModes SshModes.stopOcts.match_1 17730957211275617979
+own SshProofs.Lemmas.Modes SshModes.stopOcts.match_1 17730957211275617979
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
@@ -488,7 +488,7 @@ spec SshProtoSpec Ssh.Framing.blockSize 9618119420777911888
 spec SshProtoSpec Ssh.Framing.mac 4372886117568626490
 spec SshProtoSpec Ssh.Framing.macLen 6481593342165316113
 spec SshProtoSpec Ssh.Framing.mk 4416173622759455140
-own SshRfc SshRfc.open_rfc.match_1 6878970780051425996
+own SshProofs.Top.Rfc SshRfc.open_rfc.match_1 6878970780051425996
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
@@ -539,10 +539,10 @@ spec SshProtoSpec Ssh.splitOnByte.match_1 16763984553994450870
 spec SshProtoSpec Ssh.splitOnByte.match_3 5502726465098756457
 spec SshProtoSpec Ssh.stripCR.match_1 14524834936317021999
 spec SshProtoSpec Ssh.takeIdentLine.match_1 668789704035529349
-own SshRfc SshRfc.recv_client_ident_rfc.match_1 5486016806788534843
-own SshRfc SshRfc.recv_client_ident_rfc.match_3 15600808385903317998
-own SshRfc SshRfc.recv_client_ident_rfc.match_5 10701004304852290929
-own SshRfc SshRfc.recv_client_ident_rfc.match_7 17047618347724880606
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_1 5486016806788534843
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_3 15600808385903317998
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_5 10701004304852290929
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_7 17047618347724880606
 
 theorem SshRfc.recv_server_ident_rfc
 statement 2667428801
@@ -595,9 +595,9 @@ spec SshProtoSpec Ssh.splitOnByte.match_1 16763984553994450870
 spec SshProtoSpec Ssh.splitOnByte.match_3 5502726465098756457
 spec SshProtoSpec Ssh.stripCR.match_1 14524834936317021999
 spec SshProtoSpec Ssh.takeIdentLine.match_1 668789704035529349
-own SshRfc SshRfc.recv_client_ident_rfc.match_1 5486016806788534843
-own SshRfc SshRfc.recv_client_ident_rfc.match_7 17047618347724880606
-own SshRfc SshRfc.recv_server_ident_rfc.match_1 259177966856900080
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_1 5486016806788534843
+own SshProofs.Top.Rfc SshRfc.recv_client_ident_rfc.match_7 17047618347724880606
+own SshProofs.Top.Rfc SshRfc.recv_server_ident_rfc.match_1 259177966856900080
 
 theorem SshRfc.seal_rfc
 statement 4243645501
@@ -849,8 +849,8 @@ spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
 spec SshProtoSpec Ssh.validUtf8.match_1 16998027916297084744
 spec SshProtoSpec Ssh.validUtf8.match_4 7538573723094694427
 spec SshProtoSpec Ssh.validUtf8.match_6 12536048723380286213
-own SshRfcMessages SshRfcMessages.MsgPost.match_1 15264412998999248385
-own SshRfcMessages SshRfcMessages.MsgPost.match_3 13229908535089610159
+own SshProofs.Lemmas.RfcMessages SshRfcMessages.MsgPost.match_1 15264412998999248385
+own SshProofs.Lemmas.RfcMessages SshRfcMessages.MsgPost.match_3 13229908535089610159
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec SshProtoSpec Ssh.ChanReq.SendValid._sparseCasesOn_1 2031764899559123799
@@ -1108,8 +1108,8 @@ spec SshProtoSpec Ssh.validUtf8._sparseCasesOn_1 8746243587509454602
 spec SshProtoSpec Ssh.validUtf8.match_1 16998027916297084744
 spec SshProtoSpec Ssh.validUtf8.match_4 7538573723094694427
 spec SshProtoSpec Ssh.validUtf8.match_6 12536048723380286213
-own SshRfcWrite SshRfcWrite.WPost.match_1 15264412998999248385
-own SshRfcWrite SshRfcWrite.WPost.match_3 10328663870153222054
+own SshProofs.Lemmas.RfcWrite SshRfcWrite.WPost.match_1 15264412998999248385
+own SshProofs.Lemmas.RfcWrite SshRfcWrite.WPost.match_3 10328663870153222054
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec SshProtoSpec Ssh.ChanReq.SendValid._sparseCasesOn_1 2031764899559123799

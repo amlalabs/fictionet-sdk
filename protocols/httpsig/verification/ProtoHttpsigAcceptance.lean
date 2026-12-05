@@ -77,7 +77,7 @@ theorem one_parses :
   (refutes := fun claim => by
     obtain ⟨_, _, _, run, _⟩ := (claim one three .item (by simp [one, three])).2 _ one_parses
     simp at run)
-  (pin := 8406553639383202612)
+  (pin := 10345865431518643100)
 
 #rfc_acceptance HttpsigInterface.byte_sequence_write_rfc
   (witness := ⟨empty, two, [':', ':'], by simp [empty, StructuredFields.serializeBare,
@@ -114,7 +114,7 @@ theorem one_within : StructuredFields.FieldWithin StructuredFields.rfcMinimum (.
     obtain ⟨_, _, run⟩ := claim StructuredFields.rfcMinimum StructuredFields.rfcMinimum_meets one three
       .item _ one_parses one_within (by simp [one, three])
     simp at run)
-  (pin := 13726119466319764188)
+  (pin := 10010099763807916914)
 
 #rfc_acceptance HttpsigInterface.round_decimal_rfc
   (witness := ⟨1#i64, 0#u32, trivial⟩)
@@ -148,7 +148,7 @@ def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
     simp only [ok.injEq, Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
     simp [oneOut] at counted)
-  (pin := 7819148583440440925)
+  (pin := 17768536723589324083)
 
 /-- The label `a`. -/
 def labelA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
@@ -200,7 +200,7 @@ def aSpan : sf.Span := ⟨0#usize, 1#usize⟩
     rw [parsed] at h
     obtain ⟨_, _, run, _⟩ := h
     simp at run)
-  (pin := 11295429434407705656)
+  (pin := 2846746976495674966)
 
 theorem a_form : SignatureBase.decodeFormOctets (labelA.val.map fun b => UInt8.ofNat b.val) = [97] := by
   decide +kernel
@@ -256,7 +256,7 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
     simp only [utf8] at h
     obtain ⟨_, _, run, _⟩ := h
     simp at run)
-  (pin := 7183996005069565416)
+  (pin := 18117604581658949303)
 
 /-- The value `A`. -/
 def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
@@ -272,7 +272,7 @@ def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
     obtain ⟨rfl, rfl⟩ := run
     revert chars
     decide +kernel)
-  (pin := 14083117557004099350)
+  (pin := 5730224651676349050)
 
 /-- No octets: the adapter's span for a request with no scheme. -/
 def noOctets : Slice U8 := Slice.from [] (fits _ (by simp))
@@ -331,7 +331,7 @@ def noFields : Slice signature.Field := Slice.from [] (fits _ (by simp))
     simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
     simp [StructuredFields.emitFieldLine] at omitted)
-  (pin := 7293132895945597453)
+  (pin := 3658473830187392408)
 
 /-- An empty span. -/
 def noSpan : sf.Span := ⟨0#usize, 0#usize⟩
@@ -361,7 +361,7 @@ def noScratch : signature.Scratch := ⟨empty, Slice.from [] (fits _ (by simp))�
       ⟨97#u8, by decide, by decide⟩ (by decide) (by decide) (by simp [noFieldContext, noFields])
       (by simp [noFieldContext, noFields])).1 .unavailable (by decide)
     simp at run)
-  (pin := 11492430762174579203)
+  (pin := 17453159321763950518)
 
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,

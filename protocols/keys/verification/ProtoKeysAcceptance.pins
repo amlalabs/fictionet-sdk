@@ -429,9 +429,9 @@ spec Keys.Spec.ProtoSpec Keys.Error.unsupportedDigest 16687860696902686679
 spec Keys.Spec.ProtoSpec Keys.Error.unsupportedPointFormat 16687860696902686679
 spec Keys.Spec.ProtoSpec Keys.Error.unsupportedVersion 16687860696902686679
 spec Keys.Spec.ProtoSpec Keys.Error.versionMismatch 16687860696902686679
-own KeysParse KeysParse.curve_private_key_rfc.match_1 6606573971717638417
-own KeysParse KeysParse.step.match_1 4196397865786897148
-own KeysParse KeysParse.step.match_3 17965253903627975337
+own KeysProofs.Top.Parse KeysParse.curve_private_key_rfc.match_1 6606573971717638417
+own KeysProofs.Top.Parse KeysParse.step.match_1 4196397865786897148
+own KeysProofs.Top.Parse KeysParse.step.match_3 17965253903627975337
 spec Keys.Spec.ProtoSpec Keys.instReprCurveAlg.repr.match_1 4907725674075734553
 
 theorem KeysParse.ec_private_key_rfc
@@ -637,11 +637,11 @@ spec Keys.Spec.ProtoSpec Keys.fieldPow._proof_1 7440951875035370332
 spec Keys.Spec.ProtoSpec Keys.keyPairMatches.match_1 12101438845573795015
 spec Keys.Spec.ProtoSpec Keys.montgomeryPublic.match_1 2510930728188733870
 spec Keys.Spec.ProtoSpec Keys.montgomeryStep.match_1 13453289627923865473
-own KeysParse KeysParse.ec_private_key_rfc.match_1 4147553544139393587
-own KeysParse KeysParse.ec_private_key_rfc.match_3 3660664789151438220
-own KeysParse KeysParse.specTag.match_1 3635105501251245741
-own KeysParse KeysParse.step.match_1 4196397865786897148
-own KeysParse KeysParse.step.match_3 17965253903627975337
+own KeysProofs.Top.Parse KeysParse.ec_private_key_rfc.match_1 4147553544139393587
+own KeysProofs.Top.Parse KeysParse.ec_private_key_rfc.match_3 3660664789151438220
+own KeysProofs.Top.Parse KeysParse.specTag.match_1 3635105501251245741
+own KeysProofs.Top.Parse KeysParse.step.match_1 4196397865786897148
+own KeysProofs.Top.Parse KeysParse.step.match_3 17965253903627975337
 spec Asn1.Spec.Ber Asn1Spec.Oid.valid._sparseCasesOn_1 8746243587509454602
 spec Asn1.Spec.Ber Asn1Spec.Oid.valid.match_1 11993046183937280153
 spec Keys.Spec.ProtoSpec Keys.ecMul._unary._proof_1 7440951875035370332
@@ -940,12 +940,12 @@ spec Keys.Spec.ProtoSpec Keys.curveOfParams._sparseCasesOn_2 1528055790902726122
 spec Keys.Spec.ProtoSpec Keys.curveOfParams._sparseCasesOn_3 5151628737176191925
 spec Keys.Spec.ProtoSpec Keys.curveOfParams.match_1 2859397548221568353
 spec Keys.Spec.ProtoSpec Keys.ecKeyParams.match_1 10839271733102023353
-own KeysParse KeysParse.one_asymmetric_key_rfc.match_1 15013341605324475464
-own KeysParse KeysParse.pubRule._sparseCasesOn_1 1827509069381799924
-own KeysParse KeysParse.pubRule.match_1 2847889166051428901
-own KeysParse KeysParse.specTag.match_1 3635105501251245741
-own KeysParse KeysParse.step.match_1 4196397865786897148
-own KeysParse KeysParse.step.match_3 17965253903627975337
+own KeysProofs.Top.Parse KeysParse.one_asymmetric_key_rfc.match_1 15013341605324475464
+own KeysProofs.Top.Parse KeysParse.pubRule._sparseCasesOn_1 1827509069381799924
+own KeysProofs.Top.Parse KeysParse.pubRule.match_1 2847889166051428901
+own KeysProofs.Top.Parse KeysParse.specTag.match_1 3635105501251245741
+own KeysProofs.Top.Parse KeysParse.step.match_1 4196397865786897148
+own KeysProofs.Top.Parse KeysParse.step.match_3 17965253903627975337
 spec Asn1.Spec.ProtoSpec Asn1Spec.Node.brecOn.go 9245672177020942138
 spec Asn1.Spec.ProtoSpec Asn1Spec.Node.brecOn_1.go 3726797758482230342
 spec Asn1.Spec.ProtoSpec Asn1Spec.Node.encode._f 11269720247271271216
@@ -1035,9 +1035,9 @@ spec Keys.Spec.ProtoSpec Keys.RsaPrivateKey.primes 8646651375966633929
 spec Keys.Spec.ProtoSpec Keys.RsaPrivateKey.privateExponent 2606023859176105687
 spec Keys.Spec.ProtoSpec Keys.RsaPrivateKey.publicExponent 9540156048751684373
 spec Keys.Spec.ProtoSpec Keys.RsaPrivateKey.version 13067638954791255316
-own KeysParse KeysParse.rsa_run._sparseCasesOn_1 7369533251414424285
-own KeysParse KeysParse.rsa_run._sparseCasesOn_2 6659370951090924265
-own KeysParse KeysParse.rsa_versions_rfc.match_1 689398809436643915
-own KeysParse KeysParse.rsa_versions_rfc.match_3 14671971306485072125
-own KeysParse KeysParse.step.match_1 4196397865786897148
-own KeysParse KeysParse.step.match_3 17965253903627975337
+own KeysProofs.Top.Parse KeysParse.rsa_run._sparseCasesOn_1 7369533251414424285
+own KeysProofs.Top.Parse KeysParse.rsa_run._sparseCasesOn_2 6659370951090924265
+own KeysProofs.Top.Parse KeysParse.rsa_versions_rfc.match_1 689398809436643915
+own KeysProofs.Top.Parse KeysParse.rsa_versions_rfc.match_3 14671971306485072125
+own KeysProofs.Top.Parse KeysParse.step.match_1 4196397865786897148
+own KeysProofs.Top.Parse KeysParse.step.match_3 17965253903627975337

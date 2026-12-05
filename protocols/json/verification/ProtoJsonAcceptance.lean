@@ -41,7 +41,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
       encode_f
     rw [spelled] at holds
     exact absurd holds.1 (by decide))
-  (pin := 1527457654529240929)
+  (pin := 5887865993514949358)
 
 #rfc_acceptance decode_rfc
   (witness := ⟨zgText, oneByte, trivial⟩)
@@ -54,7 +54,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
         some [102] := decode_zg
     rw [accepted] at holds
     cases holds.1)
-  (pin := 3301330868089534367)
+  (pin := 9096992020229655428)
 
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨none', none', none', by simp [none', encode_nil], by simp, trivial⟩)
@@ -75,7 +75,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨document, decoded⟩ := null_decode
     exact null_document_not_true (decode_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 12650052047482875837)
+  (pin := 7302758474079496418)
 
 #rfc_acceptance decode_canonical_ijson
   (witness := by
@@ -88,7 +88,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     exact null_document_not_true
       (decode_canonical_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 8015722396456757941)
+  (pin := 13993104930625820535)
 
 /- Rules not covered, and why:
 - `unpackIgnoring` is the decoder RFC 4648 §3.5 allows that ignores nonzero
@@ -123,7 +123,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨_, run, _⟩ := claim 4#usize nullText nullRoom .null null_ijson
       (null_within (fun n h => by simp [nullRoom] at h; omega)) (by decide) (by decide)
     simp at run)
-  (pin := 3519432693277610684)
+  (pin := 1024445216012302128)
 
 #rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc, JsonProtoSpec.Lexical,
     JsonProtoSpec.Grammar)

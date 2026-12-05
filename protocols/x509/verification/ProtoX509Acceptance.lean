@@ -302,7 +302,7 @@ open X509CodecFields in
     Or.inr ⟨X509CodecPemParse.begun_state, rfl⟩, rfl, rfl, rfl, rfl, 0#usize, trivial⟩)
   (mutant x509.PemBlocks.impl.boundary := fun s _ _ => ok (.Ok true, s))
   (refutes := fun claim => X509CodecPemParse.label_mutant_refuted claim)
-  (pin := 11479172107850147420)
+  (pin := 10993513286367192120)
 
 #rfc_coverage (spec := X509.Spec.ProtoSpec, X509.Spec.PemPart, X509.Spec.Crl)
   X509Spec.isIA5 => X509CodecNames.ia5_rfc

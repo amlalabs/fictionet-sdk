@@ -154,8 +154,8 @@ spec Http2.Spec.Core Http2.sizeScope._sparseCasesOn_1 3324354031249874144
 spec Http2.Spec.Core Http2.sizeScope.match_1 10050181006238095241
 spec Http2.Spec.Core Http2.splitFrame.match_1 381016892889893111
 spec Http2.Spec.Core Http2.streamIdViolations.match_1 11427206397540062893
-own ProtoHttp2Top ProtoHttp2.permitted_eq._sparseCasesOn_1 8707979598837193013
-own ProtoHttp2Top ProtoHttp2.permitted_eq.match_1 1204103665190766019
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq._sparseCasesOn_1 8707979598837193013
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq.match_1 1204103665190766019
 spec Http2.Spec.Core Http2.ErrorCode.ofNat.match_1 5024132050889765589
 spec Http2.Spec.Core Http2.FrameType.ofNat.match_1 5391189736292617604
 spec Http2.Spec.Core Http2.instReprFrameType.repr.match_1 7454191407987346101
@@ -328,12 +328,12 @@ spec Http2.Spec.Core Http2.padPrefix.match_1 5697539439175358802
 spec Http2.Spec.Core Http2.parseHeader._sparseCasesOn_1 8746243587509454602
 spec Http2.Spec.Core Http2.settingValueViolations._sparseCasesOn_1 16907297695403900351
 spec Http2.Spec.Core Http2.settingValueViolations.match_1 11882112279016232109
-own ProtoHttp2Top ProtoHttp2.meaning_eq.match_1 10420534060632278076
-own ProtoHttp2Top ProtoHttp2.sendRules_eq.match_1 9037579334677007038
-own ProtoHttp2Top ProtoHttp2.sendRules_eq.match_3 13621406812773141977
-own ProtoHttp2Top ProtoHttp2.sendRules_eq.match_5 15561689349087030037
-own ProtoHttp2Top ProtoHttp2.sendable_eq._sparseCasesOn_1 12365436064336060889
-own ProtoHttp2Top ProtoHttp2.sendable_eq.match_1 7380333644936706323
+own Http2Proofs.Top.Top ProtoHttp2.meaning_eq.match_1 10420534060632278076
+own Http2Proofs.Top.Top ProtoHttp2.sendRules_eq.match_1 9037579334677007038
+own Http2Proofs.Top.Top ProtoHttp2.sendRules_eq.match_3 13621406812773141977
+own Http2Proofs.Top.Top ProtoHttp2.sendRules_eq.match_5 15561689349087030037
+own Http2Proofs.Top.Top ProtoHttp2.sendable_eq._sparseCasesOn_1 12365436064336060889
+own Http2Proofs.Top.Top ProtoHttp2.sendable_eq.match_1 7380333644936706323
 spec Http2.Spec.Core Http2.ErrorCode.ofNat.match_1 5024132050889765589
 spec Http2.Spec.Core Http2.ErrorCode.valid._sparseCasesOn_1 13971391962531540316
 spec Http2.Spec.Core Http2.ErrorCode.valid.match_1 12688467964778744958
@@ -618,16 +618,16 @@ spec Http2.Spec.Core Http2.sizeScope.match_1 10050181006238095241
 spec Http2.Spec.Core Http2.splitFrame.match_1 381016892889893111
 spec Http2.Spec.Connection Http2.stateViolations.match_11 18431166383676095567
 spec Http2.Spec.Core Http2.streamIdViolations.match_1 11427206397540062893
-own ProtoHttp2Top ProtoHttp2.frame_reader_rfc._sparseCasesOn_1 6659370951090924265
-own ProtoHttp2Top ProtoHttp2.frame_reader_rfc._sparseCasesOn_2 17340659965222671324
-own ProtoHttp2Top ProtoHttp2.frame_reader_rfc.match_1 10625751491766596922
-own ProtoHttp2Top ProtoHttp2.frame_reader_rfc.match_5 11612970733105258942
-own ProtoHttp2Top ProtoHttp2.meaning_eq.match_1 10420534060632278076
-own ProtoHttp2Top ProtoHttp2.permitted_eq._sparseCasesOn_1 8707979598837193013
-own ProtoHttp2Top ProtoHttp2.permitted_eq._sparseCasesOn_4 9003770114411656568
-own ProtoHttp2Top ProtoHttp2.permitted_eq._sparseCasesOn_5 1131880169276022816
-own ProtoHttp2Top ProtoHttp2.permitted_eq.match_1 1204103665190766019
-own ProtoHttp2Top ProtoHttp2.permitted_eq.match_4 15102743013907230597
+own Http2Proofs.Top.Top ProtoHttp2.frame_reader_rfc._sparseCasesOn_1 6659370951090924265
+own Http2Proofs.Top.Top ProtoHttp2.frame_reader_rfc._sparseCasesOn_2 17340659965222671324
+own Http2Proofs.Top.Top ProtoHttp2.frame_reader_rfc.match_1 10625751491766596922
+own Http2Proofs.Top.Top ProtoHttp2.frame_reader_rfc.match_5 11612970733105258942
+own Http2Proofs.Top.Top ProtoHttp2.meaning_eq.match_1 10420534060632278076
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq._sparseCasesOn_1 8707979598837193013
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq._sparseCasesOn_4 9003770114411656568
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq._sparseCasesOn_5 1131880169276022816
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq.match_1 1204103665190766019
+own Http2Proofs.Top.Top ProtoHttp2.permitted_eq.match_4 15102743013907230597
 spec Http2.Spec.Core Http2.ErrorCode.ofNat.match_1 5024132050889765589
 spec Http2.Spec.Core Http2.FrameType.ofNat.match_1 5391189736292617604
 spec Http2.Spec.Core Http2.SettingId.ofNat.match_1 17693314358754509659
@@ -787,7 +787,7 @@ spec Http2.Spec.Core Http2.FrameType.unknown 10760554475305000846
 spec Http2.Spec.Core Http2.FrameType.windowUpdate 1848466142615408352
 spec Http2.Spec.Core Http2.beBytes._f 149688575954950893
 spec Http2.Spec.Core Http2.beBytes.match_1 12913354153694122248
-own ProtoHttp2Emit ProtoHttp2.header_emitter_rfc.match_1 4910043028825829619
+own Http2Proofs.Lemmas.Emit ProtoHttp2.header_emitter_rfc.match_1 4910043028825829619
 spec Http2.Spec.Core Http2.FrameHeader.sendValid.match_1 17855742350068796651
 spec Http2.Spec.Core Http2.FrameType.ofNat.match_1 5391189736292617604
 spec Http2.Spec.Core Http2.instReprFrameType.repr.match_1 7454191407987346101
@@ -811,8 +811,8 @@ theorem ProtoHttp2.preface_rfc
 statement 2862424182
 spec Http2.Spec.Core Http2.Bytes 12941251537485941222
 spec Http2.Spec.Core Http2.clientMagic 17366881391468801586
-own ProtoHttp2Small ProtoHttp2.preface_rfc._sparseCasesOn_1 2216400797921224311
-own ProtoHttp2Small ProtoHttp2.preface_rfc.match_1 6970415475228344118
+own Http2Proofs.Lemmas.Small ProtoHttp2.preface_rfc._sparseCasesOn_1 2216400797921224311
+own Http2Proofs.Lemmas.Small ProtoHttp2.preface_rfc.match_1 6970415475228344118
 
 theorem ProtoHttp2.setting_parse_rfc
 statement 3837941406
@@ -921,8 +921,8 @@ spec Http2.Spec.Core Http2.instDecidableEqRole._proof_2 11326674770733990820
 spec Http2.Spec.Core Http2.parseHeader._sparseCasesOn_1 8746243587509454602
 spec Http2.Spec.Core Http2.settingValueViolations._sparseCasesOn_1 16907297695403900351
 spec Http2.Spec.Core Http2.settingValueViolations.match_1 11882112279016232109
-own ProtoHttp2Small ProtoHttp2.setting_parse_rfc._sparseCasesOn_1 2197866968643280819
-own ProtoHttp2Small ProtoHttp2.setting_parse_rfc._sparseCasesOn_4 15636973808702833421
-own ProtoHttp2Small ProtoHttp2.setting_parse_rfc.match_1 16247418290974109812
-own ProtoHttp2Small ProtoHttp2.setting_parse_rfc.match_4 5956280351867972652
+own Http2Proofs.Lemmas.Small ProtoHttp2.setting_parse_rfc._sparseCasesOn_1 2197866968643280819
+own Http2Proofs.Lemmas.Small ProtoHttp2.setting_parse_rfc._sparseCasesOn_4 15636973808702833421
+own Http2Proofs.Lemmas.Small ProtoHttp2.setting_parse_rfc.match_1 16247418290974109812
+own Http2Proofs.Lemmas.Small ProtoHttp2.setting_parse_rfc.match_4 5956280351867972652
 spec Http2.Spec.Core Http2.SettingId.ofNat.match_1 17693314358754509659

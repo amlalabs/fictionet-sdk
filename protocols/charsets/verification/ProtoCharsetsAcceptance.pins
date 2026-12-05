@@ -5,7 +5,7 @@ spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
 spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
 spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
 spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
-own CharsetsRepertoire CharsetsRepertoire.in_ranges_rfc._proof_1 11194311305667078811
+own CharsetsProofs.Top.Repertoire CharsetsRepertoire.in_ranges_rfc._proof_1 11194311305667078811
 
 theorem CharsetsRepertoire.is_bmp_2000_spec
 statement 1677893293

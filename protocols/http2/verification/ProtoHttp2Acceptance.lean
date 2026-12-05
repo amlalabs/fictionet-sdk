@@ -34,7 +34,7 @@ def magic : List U8 :=
     subst hr
     revert hm
     decide)
-  (pin := 16316146273052660767)
+  (pin := 7417747170244858974)
 
 /-- SETTINGS_MAX_FRAME_SIZE = 16384, the smallest value §6.5.2 allows. -/
 def frameSize : List U8 := [0#u8, 5#u8, 0#u8, 0#u8, 64#u8, 0#u8]
@@ -48,7 +48,7 @@ def frameSize : List U8 := [0#u8, 5#u8, 0#u8, 0#u8, 64#u8, 0#u8]
     subst hr
     revert hm
     decide)
-  (pin := 17679170365040086579)
+  (pin := 3430108005534282507)
 
 /-- A SETTINGS frame header with an empty payload on stream 0. -/
 def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
@@ -62,7 +62,7 @@ def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
     subst hr
     revert hm
     decide)
-  (pin := 11241552146528623677)
+  (pin := 13209229924236993238)
 
 /-- An empty SETTINGS frame on stream 0, RFC 9113 §6.5: a whole frame. -/
 def emptySettings : List U8 := [0#u8, 0#u8, 0#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8]
@@ -94,7 +94,7 @@ a refusal for it, and that reader gives neither. -/
     obtain ⟨ho, -⟩ := hnext
     rw [← ho] at hm
     exact hm)
-  (pin := 13512640030767554699)
+  (pin := 2338628480111099917)
 
 /-- The first four octets of a SETTINGS frame header: its type is known, the
 frame is not complete. -/
@@ -134,7 +134,7 @@ octets, which a client may write: the claim needs it accepted. -/
     subst hr
     obtain ⟨e, he⟩ := hiff.mpr ⟨trivial, rfl, rfl, by decide, rfl, trivial⟩
     cases he)
-  (pin := 2007825443069377006)
+  (pin := 17223498038739011919)
 
 /-! The refutation is a reader that refuses on every octet: on the header of
 an empty SETTINGS frame on stream 0, which shows no rule broken, its
@@ -163,7 +163,7 @@ refusal has no rule behind it. -/
       simp at hv
     · rw [h2] at hv
       cases hv)
-  (pin := 10764335287565673549)
+  (pin := 6578054049832348577)
 
 end ProtoHttp2Acceptance
 

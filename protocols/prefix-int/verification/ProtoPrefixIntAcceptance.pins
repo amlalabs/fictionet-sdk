@@ -58,9 +58,9 @@ spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
 spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
 spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
 spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
-own Refines.Top PrefixIntRefines.decode_rfc._sparseCasesOn_1 17340659965222671324
-own Refines.Top PrefixIntRefines.decode_rfc._sparseCasesOn_2 12210265068522540084
-own Refines.Top PrefixIntRefines.decode_rfc.match_1 10832260506009626991
+own PrefixIntProofs.Lemmas.Top PrefixIntRefines.decode_rfc._sparseCasesOn_1 17340659965222671324
+own PrefixIntProofs.Lemmas.Top PrefixIntRefines.decode_rfc._sparseCasesOn_2 12210265068522540084
+own PrefixIntProofs.Lemmas.Top PrefixIntRefines.decode_rfc.match_1 10832260506009626991
 
 theorem PrefixIntRefines.encode_at_rfc
 statement 1015127652

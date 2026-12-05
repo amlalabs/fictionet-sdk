@@ -261,7 +261,7 @@ spec DomainNames.Spec.Part DomainNames.withoutRootDot 8072085333529708550
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.byte 9617695392611349491
-own DomainNameIdentity DomainNameIdentity.host_identity_spec.match_1 2129076177015251543
+own DomainNamesProofs.Lemmas.Identity DomainNameIdentity.host_identity_spec.match_1 2129076177015251543
 spec DomainNames.Spec.Part DomainNames.HostIdentity.address 8409352756568864062
 spec DomainNames.Spec.Part DomainNames.HostIdentity.casesOn 353008565694137530
 spec DomainNames.Spec.Part DomainNames.HostIdentity.name 8409352756568864062
@@ -352,8 +352,8 @@ spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.byte 9617695392611349491
-own DomainNameRfc DomainNameRfc.certificate_dns_name_rfc.match_1 11649627482022146804
-own DomainNameRfc DomainNameRfc.certificate_dns_name_rfc.match_3 2981033103454561128
+own DomainNamesProofs.Top.Rfc DomainNameRfc.certificate_dns_name_rfc.match_1 11649627482022146804
+own DomainNamesProofs.Top.Rfc DomainNameRfc.certificate_dns_name_rfc.match_3 2981033103454561128
 spec DomainNames.Spec.Part DomainNames.DnsIdentity.host 346235352698362416
 spec DomainNames.Spec.Part DomainNames.DnsIdentity.mailbox 346235352698362416
 spec DomainNames.Spec.Part DomainNames.SanEncoding.dnsName 2081386151254151947
@@ -393,7 +393,7 @@ spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.byte 9617695392611349491
-own DomainNameRfc DomainNameRfc.common_name_match_rfc.match_1 6290444380108379466
+own DomainNamesProofs.Top.Rfc DomainNameRfc.common_name_match_rfc.match_1 6290444380108379466
 spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.dnsId 686010308123539927
 spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.mk 13051473988998133654
 spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.srvId 10228397830020572728
@@ -476,9 +476,9 @@ spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.byte 9617695392611349491
-own DomainNameRfc DomainNameRfc.conforms_rfc.match_1 17948395149616435441
-own DomainNameRfc DomainNameRfc.conforms_rfc.match_3 4100611172159094608
-own DomainNameRfc DomainNameRfc.conforms_rfc.match_5 8771419956922281300
+own DomainNamesProofs.Top.Rfc DomainNameRfc.conforms_rfc.match_1 17948395149616435441
+own DomainNamesProofs.Top.Rfc DomainNameRfc.conforms_rfc.match_3 4100611172159094608
+own DomainNamesProofs.Top.Rfc DomainNameRfc.conforms_rfc.match_5 8771419956922281300
 spec DomainNames.Spec.Part DomainNames.Choices.certificateWildcard 5048998820817660165
 spec DomainNames.Spec.Part DomainNames.Choices.commonNameFallback 4250231729729229597
 spec DomainNames.Spec.Part DomainNames.Choices.mk 15092113040050297546

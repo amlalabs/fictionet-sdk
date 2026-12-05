@@ -1,6 +1,6 @@
 theorem HuffmanRefines.decode_into_rfc
 statement 2657508855
-own HuffmanRefines.Top HuffmanRefines.decode_into_rfc.match_1 2970681607007808710
+own HuffmanProofs.Top.Top HuffmanRefines.decode_into_rfc.match_1 2970681607007808710
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -30,7 +30,7 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407
 
 theorem HuffmanRefines.decoded_len_rfc
 statement 926961636
-own HuffmanRefines.Top HuffmanRefines.decoded_len_rfc.match_1 8767530735393977702
+own HuffmanProofs.Top.Top HuffmanRefines.decoded_len_rfc.match_1 8767530735393977702
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
@@ -60,12 +60,12 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407
 
 theorem HuffmanRefines.decoder_rfc
 statement 912400792
-own HuffmanRefines.Stream HuffmanRefines.decoder_rfc._sparseCasesOn_5 4971075994659307904
-own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_1 1743962750724702529
-own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_3 6273167681569226447
-own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_5 6314371988763540667
-own HuffmanRefines.Stream HuffmanRefines.runBody.match_3 3517022732021401177
-own HuffmanRefines.Stream HuffmanRefines.takeOk.match_1 4829146445359083275
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc._sparseCasesOn_5 4971075994659307904
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc.match_1 1743962750724702529
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc.match_3 6273167681569226447
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc.match_5 6314371988763540667
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.runBody.match_3 3517022732021401177
+own HuffmanProofs.Lemmas.Stream HuffmanRefines.takeOk.match_1 4829146445359083275
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecoderCorrect 972462738815884369

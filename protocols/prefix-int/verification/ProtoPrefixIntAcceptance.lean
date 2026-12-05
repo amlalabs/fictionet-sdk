@@ -32,7 +32,7 @@ theorem c11_not_needMore :
     simp only [ok.injEq, Prod.mk.injEq] at hnext
     obtain ⟨rfl, -⟩ := hnext
     exact c11_not_needMore hm)
-  (pin := 7963789050595004586)
+  (pin := 7179665948181468632)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨N5, 5#u8, rfl, 0#u8, 10#u64, trivial⟩)

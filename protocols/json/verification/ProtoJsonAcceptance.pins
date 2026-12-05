@@ -1,6 +1,6 @@
 theorem JsonBase64Rfc.decode_rfc
 statement 3854033330
-own JsonProofs.Base64Rfc JsonBase64Rfc.decode_rfc.match_1 17835041243821747691
+own JsonProofs.Top.Base64Rfc JsonBase64Rfc.decode_rfc.match_1 17835041243821747691
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.PadBits 4476520063546954801
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.decode 12819352450573242870
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.decodeWith 11425234415946491289
@@ -18,7 +18,7 @@ spec JsonProtoSpec.Base64 _private.JsonProtoSpec.Base64.0.JsonProtoSpec.Base64.u
 
 theorem JsonBase64Rfc.encode_rfc
 statement 4033364330
-own JsonProofs.Base64Rfc JsonBase64Rfc.encode_rfc.match_1 3118251132205299520
+own JsonProofs.Top.Base64Rfc JsonBase64Rfc.encode_rfc.match_1 3118251132205299520
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.encode 6470269368543128663
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.symbol 4754802406735288527
 spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.encode._f 26688457867754744
@@ -119,9 +119,9 @@ spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.number 6515012742107225661
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.object 17223444274932117189
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.rec 6032667046355290422
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.string 13762394658294248038
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
-own JsonProofs.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.codeUnit.match_1 10464548761360147323
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.fraction.match_1 6065386466558972277
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.generalExponent.match_1 2966921337907980751
@@ -264,10 +264,10 @@ spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.rec_1 12914890739103053211
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.rec_2 17720470757367114217
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.rec_3 18371207112880904712
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.string 13762394658294248038
-own JsonProofs.JsonRfc JsonRfc.decode_complete.match_1 7696603012120415161
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
-own JsonProofs.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
+own JsonProofs.Top.JsonRfc JsonRfc.decode_complete.match_1 7696603012120415161
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.codeUnit.match_1 10464548761360147323
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.fraction.match_1 6065386466558972277
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.generalExponent.match_1 2966921337907980751
@@ -414,9 +414,9 @@ spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.number 6515012742107225661
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.object 17223444274932117189
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.rec 6032667046355290422
 spec JsonProtoSpec.Grammar JsonProtoSpec.ValueOf.string 13762394658294248038
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
-own JsonProofs.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
-own JsonProofs.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_3 8149333604604675136
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson._proof_4 6666324901658561998
+own JsonProofs.Top.JsonRfc JsonRfc.decode_ijson.match_1 5282008493962025075
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.codeUnit.match_1 10464548761360147323
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.fraction.match_1 6065386466558972277
 spec JsonProtoSpec.Lexical _private.JsonProtoSpec.Lexical.0.JsonProtoSpec.generalExponent.match_1 2966921337907980751
