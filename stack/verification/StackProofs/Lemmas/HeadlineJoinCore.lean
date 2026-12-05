@@ -384,7 +384,7 @@ theorem iface_reach_joined_of_link_and_tcp
     -- Link RFC parameters
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     -- IP
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
@@ -525,7 +525,7 @@ theorem iface_reach_joined_of_link_and_tcp
     (startLink : ∃ Rel₁, Rel₁ s₀.lower.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -574,7 +574,7 @@ theorem iface_reach_joined_of_link_and_tcp
       (pairBackUp tcpBackUp (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -635,7 +635,7 @@ combining `IpLayerTop.ip_meets_rfc`, `UdpLayerTop.udp_meets_rfc`, any Link
 theorem stack_reach_joined_of_link_and_tcp
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -772,7 +772,7 @@ theorem stack_reach_joined_of_link_and_tcp
     (startLink : ∃ Rel₁, Rel₁ s₀.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -804,7 +804,7 @@ theorem stack_reach_joined_of_link_and_tcp
       (pairBackUp tcpBackUp (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -867,7 +867,7 @@ open scoped TcpLayerTop
 theorem iface_reach_joined_of_link_real
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -913,7 +913,7 @@ theorem iface_reach_joined_of_link_real
     (startLink : ∃ Rel₁, Rel₁ s₀.lower.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -969,7 +969,7 @@ theorem iface_reach_joined_of_link_real
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -998,7 +998,7 @@ theorem iface_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1014,7 +1014,7 @@ theorem iface_reach_joined_of_link_real
 theorem stack_reach_joined_of_link_real
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1060,7 +1060,7 @@ theorem stack_reach_joined_of_link_real
     (startLink : ∃ Rel₁, Rel₁ s₀.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -1102,7 +1102,7 @@ theorem stack_reach_joined_of_link_real
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -1131,7 +1131,7 @@ theorem stack_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1147,7 +1147,7 @@ theorem stack_reach_joined_of_link_real
 theorem iface_reach_joined_of_link_open_api
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1199,7 +1199,7 @@ theorem iface_reach_joined_of_link_open_api
     (startLink : ∃ Rel₁, Rel₁ s₀.lower.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -1247,7 +1247,7 @@ theorem iface_reach_joined_of_link_open_api
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -1276,7 +1276,7 @@ theorem iface_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)
@@ -1292,7 +1292,7 @@ theorem iface_reach_joined_of_link_open_api
 theorem stack_reach_joined_of_link_open_api
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1344,7 +1344,7 @@ theorem stack_reach_joined_of_link_open_api
     (startLink : ∃ Rel₁, Rel₁ s₀.lower [] [] ∧
       MeetsRfc linkTakes linkApi
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+          (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -1375,7 +1375,7 @@ theorem stack_reach_joined_of_link_open_api
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -1404,7 +1404,7 @@ theorem stack_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)

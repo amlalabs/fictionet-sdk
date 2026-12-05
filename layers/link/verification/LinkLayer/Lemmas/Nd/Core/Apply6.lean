@@ -2570,7 +2570,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.neighbours hs'_keep.now hs'_keep.keep_ms hq_f4 hqns_f.arp
       exact
-        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndSeed, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same [hs'_keep.address, hs'_keep.keep_ms, hs'_eq, hs5_eq, hs3_eq', hs2_eq, hs1_eq, hs'_nd, hs'_keep.now, hs'_keep.addresses_len, hs'_keep.addresses, hs'_keep.neighbours, hs'_keep.unheld_since, hs'_keep.arp_due, hs'_keep.owed_up_start, hs'_keep.owed_up_len, hs'_keep.owed_up, hsn])
           (by frame_same [hqns_f.arp, hqns_f.addrs4, hqns_f.owed_up, hqns_f.own, hqns_f.dups, hqns_f.started, hqns_f.dad_times, hqns_f.ns_times, hqns_f.retrans_changed_at, hqns_f.routers, hqns_f.dest, hqns_f.vars, hqns_f.enabled, hqns_f.rs, hqns_f.ras])
           (by
@@ -2635,6 +2635,8 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hqns_f.owed_up, hs'_keep.owed_up, hs'_keep.owed_up_start, hs'_keep.owed_up_len]; exact hs2_upeq
             case ipv6Enabled =>
               exact hqns_f.ipv6_enabled
+            case random =>
+              rw [hs'_nd]; exact inv.random
             case ownLenLe =>
               rw [hs'_nd]; exact inv.own_len_le
             case ownNonzero =>

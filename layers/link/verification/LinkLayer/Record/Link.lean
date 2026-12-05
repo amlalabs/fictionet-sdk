@@ -24,7 +24,7 @@ inductive Part where
   | now | due | unheldSince | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits | ndLoopback
-  | ndSolicitations | ndSolicitAt | ndSeed | ndGeneration | ndDests | ndEnabled
+  | ndSolicitations | ndSolicitAt | ndRandom | ndGeneration | ndDests | ndEnabled
   | ndEnabledAt | ndRsDelay | ndLastRs | ndNsUnheld | ndDestNext
   deriving DecidableEq, Repr
 
@@ -64,7 +64,7 @@ def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
   | .ndLoopback, s, s' => s'.nd.loopback = s.nd.loopback
   | .ndSolicitations, s, s' => s'.nd.solicitations = s.nd.solicitations
   | .ndSolicitAt, s, s' => s'.nd.solicit_at = s.nd.solicit_at
-  | .ndSeed, s, s' => s'.nd.seed = s.nd.seed
+  | .ndRandom, s, s' => s'.nd.random = s.nd.random
   | .ndGeneration, s, s' => s'.nd.generation = s.nd.generation
   | .ndDests, s, s' => s'.nd.dests = s.nd.dests
   | .ndEnabled, s, s' => s'.nd.enabled = s.nd.enabled

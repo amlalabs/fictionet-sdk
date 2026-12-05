@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Effect.Nd.Source
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Wire.NextDue
@@ -395,15 +396,15 @@ theorem link_meets_rfc_of_deps
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
-    (seed : Std.U64)
+    (source : fictionet_core.entropy.NdSource)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address seed = ok (some s₀))
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source = ok (some s₀))
     (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps c) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig address seed
+          (_root_.Link.Calls.linkLayerConfig address source
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -416,18 +417,17 @@ theorem link_meets_rfc_of_deps
   | Ip =>
     rw [linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨LinkLayerBareIp.BareIpRel _,
-      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address seed s₀ start,
+      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address source s₀ start,
       LinkLayerBareIp.bare_ip_meets_rfc _⟩
   | Ethernet =>
     obtain ⟨individual, -, hsol_max, hrm_fn, q₀, hrun₀, hkept₀, inv₀⟩ :=
-      new_ok_refines_eth config arenas address seed s₀ start
-    obtain ⟨rm, st', hsam, -⟩ := sample_from_spec (seed ||| 1#u64) nd.REACHABLE_TIME_MS
-      (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
+      new_ok_refines_eth config arenas address source s₀ start
+    obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
     have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
     have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val =
-        _root_.Link.Calls.linkLayerConfig address seed false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
+        _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
       rw [hrm_eq]
-      exact linkCfg_eq_linkLayerConfig address seed individual rm st' hsam
+      exact linkCfg_eq_linkLayerConfig address source individual rm st' hsam
     have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val) := by
       generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
       cases hrun₀ with
@@ -440,7 +440,7 @@ theorem link_meets_rfc_of_deps
     rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val),
       ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
-        new_resolution_capacity config arenas .Ethernet address seed s₀ start, hfresh₀⟩,
+        new_resolution_capacity config arenas .Ethernet address source s₀ start, hfresh₀⟩,
       link_meets_rfc_inner _ (hdeps _)⟩
 
 #print axioms link_meets_rfc_inner

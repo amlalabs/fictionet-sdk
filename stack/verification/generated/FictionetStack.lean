@@ -21,8 +21,7 @@ public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
 public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.key_of_seed_loop
-public import FictionetStack.Groups.next_random
+public import FictionetStack.Groups.ephemeral_port
 public import FictionetStack.Groups.select_source4_loop
 public import FictionetStack.Groups.select_source6
 public import FictionetStack.Groups.rotl64

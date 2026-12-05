@@ -18,8 +18,14 @@ use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory,
 
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
-    Link::new(&Config::DEFAULT, Arenas::arrays(), medium, address, seed)
-        .expect("the default layout")
+    Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        medium,
+        address,
+        super::nd_source(seed),
+    )
+    .expect("the default layout")
 }
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -548,7 +554,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         },
         Medium::Ethernet,
         OURS,
-        7,
+        super::nd_source(7),
     )
     .expect("the configured layout");
     install(&mut link, ME);
@@ -1718,7 +1724,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         },
         Medium::Ethernet,
         OURS,
-        7,
+        super::nd_source(7),
     )
     .expect("the configured layout");
     install(&mut link, ME);

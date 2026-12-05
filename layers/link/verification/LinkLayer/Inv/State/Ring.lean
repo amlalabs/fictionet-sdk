@@ -865,18 +865,24 @@ def linkCfg (address : Std.Array U8 6#usize)
   supportsLifetimes := false
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
-individual and `sample_from` returns `rm`. -/
-theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize) (seed : U64)
+individual and the first `sample_from` on the source's stream returns `rm`. -/
+theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize)
+    (source : fictionet_core.entropy.NdSource)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
-    (rm st' : U64)
-    (hsam : nd.sample_from (seed ||| 1#u64) nd.REACHABLE_TIME_MS = ok (rm, st')) :
+    (rm : U64) (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (hsam : (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) = ok (rm, st')) :
     linkCfg address individual rm.val =
-      _root_.Link.Calls.linkLayerConfig address seed false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
+      _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
   have hmac : _root_.Link.Calls.linkMacOrDefault address = macOf address :=
     _root_.Link.Calls.linkMacOrDefault_eq_of_individual address individual
   have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [KEEP_MS]
   unfold linkCfg _root_.Link.Calls.linkLayerConfig
-  simp only [hsam, Result.match, Bool.false_eq_true, ↓reduceIte, hkeep]
+  obtain ⟨r, hr⟩ : ∃ r, source.into_stream = ok r := by
+    cases h : source.into_stream with
+    | ret r => exact ⟨r, rfl⟩
+    | _ => simp [h] at hsam
+  simp only [hr, Std.bind_ok] at hsam
+  simp only [hr, bind_tc_ok, hsam, Result.match, Bool.false_eq_true, ↓reduceIte, hkeep]
   congr 1
   congr 1
   have hrec : ∀ (m : _root_.Link.Eth.Mac) (hm : _root_.Link.Eth.isGroup m = false),

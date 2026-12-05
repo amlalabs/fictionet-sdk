@@ -1,5 +1,3 @@
-import DhcpEngine.Effect.Client.Command
-import DhcpEngine.Effect.Client.Probe
 import DhcpEngine.Effect.Client.Receive
 import DhcpEngine.Effect.Client.Tick
 import DhcpEngine.Effect.Client.PumpLoop
@@ -250,17 +248,56 @@ theorem probe_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (addr : 
           | .Clear => Client.bind asRef cl inst c = ok c₁
           | .InUse => Client.decline asRef cl inst EInst c entropy = ok c₁) ∧
         Client.pump asRef cl inst EInst c₁ entropy = ok c') := by
-  cases (DhcpEffect.probe_effect asRef cl inst EInst c entropy addr r (a, c')).mp h with
-  | refused hw => exact Or.inl ⟨(fun h => nomatch h), rfl⟩
-  | other hw hk =>
-    refine Or.inr (Or.inl ⟨fun hx => ?_, rfl⟩)
-    rw [(DhcpEffect.probeChecks_iff c addr).mpr hx] at hk
-    cases hk
-  | busy hw hk hb => exact Or.inl ⟨(fun h => nomatch h), rfl⟩
-  | clear hw hk hb h1 hp =>
-    exact Or.inr (Or.inr ⟨rfl, hw, hb, (DhcpEffect.probeChecks_iff c addr).mp hk, _, h1, hp⟩)
-  | in_use hw hk hb h1 hp =>
-    exact Or.inr (Or.inr ⟨rfl, hw, hb, (DhcpEffect.probeChecks_iff c addr).mp hk, _, h1, hp⟩)
+  unfold Client.probe at h
+  obtain ⟨w, hw, h⟩ := bind_eq_ok _ _ _ h
+  cases w with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact Or.inl ⟨(fun h => nomatch h), rfl⟩
+  | true =>
+    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
+    obtain ⟨⟨o, checking⟩, hck, h⟩ := bind_eq_ok _ _ _ h
+    rw [uncurry_apply_pair] at h
+    have ho : o = c.candidate ∧
+        (checking = true ↔ ∃ l, c.candidate = some l ∧ l.configuration.address = addr) := by
+      cases hc : c.candidate with
+      | none =>
+        rw [hc] at hck
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hck
+        obtain ⟨rfl, rfl⟩ := hck
+        simp
+      | some l =>
+        rw [hc] at hck
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hck
+        obtain ⟨rfl, rfl⟩ := hck
+        simp
+    obtain ⟨ho, hchk⟩ := ho
+    have hself : { c with candidate := o } = c := by subst ho; rfl
+    rw [hself] at h
+    cases checking with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine Or.inr (Or.inl ⟨fun hx => ?_, rfl⟩)
+      have := hchk.2 hx
+      cases this
+    | true =>
+      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
+      obtain ⟨b1, hb1, h⟩ := bind_eq_ok _ _ _ h
+      cases b1 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Or.inl ⟨(fun h => nomatch h), rfl⟩
+      | true =>
+        rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
+        obtain ⟨c₁, hc₁, h⟩ := bind_eq_ok _ _ _ h
+        obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
+        simp only [Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine Or.inr (Or.inr ⟨rfl, hw, hb1, ⟨hchk.1 rfl, c₁, ?_, hp⟩⟩)
+        cases r <;> exact hc₁
 
 /-- `Client.apply` answers anything but `Consumed` only with the client
 unchanged. -/
@@ -282,16 +319,41 @@ theorem command_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (cmd :
       Client.output_room asRef cl inst c = ok true ∧
       ∃ c₁, Client.apply asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁) ∧
         Client.pump asRef cl inst EInst c₁ entropy = ok c') := by
-  cases (DhcpEffect.command_effect asRef cl inst EInst c entropy cmd (a, c')).mp h with
-  | outside hw => exact Or.inl ⟨(fun h => nomatch h), rfl⟩
-  | full hw hb => exact Or.inl ⟨(fun h => nomatch h), rfl⟩
-  | busy hw hb ha =>
-    exact Or.inl ⟨(fun h => nomatch h),
-      apply_untaken_spec asRef cl inst EInst entropy c _ cmd _ ha (fun h => nomatch h)⟩
-  | refused hw hb ha =>
-    exact Or.inl ⟨(fun h => nomatch h),
-      apply_untaken_spec asRef cl inst EInst entropy c _ cmd _ ha (fun h => nomatch h)⟩
-  | consumed hw hb ha hp => exact Or.inr ⟨rfl, hw, hb, ⟨_, ha, hp⟩⟩
+  unfold Client.command at h
+  obtain ⟨w, hw, h⟩ := bind_eq_ok _ _ _ h
+  cases w with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact Or.inl ⟨(fun h => nomatch h), rfl⟩
+  | true =>
+    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
+    obtain ⟨b1, hb1, h⟩ := bind_eq_ok _ _ _ h
+    cases b1 with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact Or.inl ⟨(fun h => nomatch h), rfl⟩
+    | true =>
+      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
+      obtain ⟨⟨ans, c₁⟩, happ, h⟩ := bind_eq_ok _ _ _ h
+      rw [uncurry_apply_pair] at h
+      cases ans with
+      | Consumed =>
+        obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
+        simp only [Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Or.inr ⟨rfl, hw, hb1, ⟨c₁, happ, hp⟩⟩
+      | Busy =>
+        simp only [Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Or.inl ⟨(fun h => nomatch h),
+          apply_untaken_spec asRef cl inst EInst entropy c c₁ cmd _ happ (fun h => nomatch h)⟩
+      | Refused =>
+        simp only [Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact Or.inl ⟨(fun h => nomatch h),
+          apply_untaken_spec asRef cl inst EInst entropy c c₁ cmd _ happ (fun h => nomatch h)⟩
 
 /-- `Queue.pop` finds nothing only in a queue that holds nothing, which it
 leaves as it was. -/

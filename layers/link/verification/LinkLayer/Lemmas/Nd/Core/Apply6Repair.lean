@@ -622,7 +622,7 @@ structure Apply6DiscoveryFields (s s1 s2 : ArrayLink) : Prop where
   loopback : s2.nd.loopback = s.nd.loopback
   solicitations : s2.nd.solicitations = s.nd.solicitations
   solicit_at : s2.nd.solicit_at = s.nd.solicit_at
-  seed : s2.nd.seed = s.nd.seed
+  random : s2.nd.random = s.nd.random
   enabled : s2.nd.enabled = s.nd.enabled
   enabled_at : s2.nd.enabled_at = s.nd.enabled_at
   rs_delay : s2.nd.rs_delay = s.nd.rs_delay

@@ -140,6 +140,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   let hop_new : U8 := if hop != 0#u8 then hop else s1.nd.cur_hop_limit
   let reachable : U64 := core.convert.num.FromU64U32.from reachable_time
   have hreach_val : reachable.val = reachable_time.val := fromU64U32_val reachable_time
+  have hs1_rand : LinkEffect.Nd.StreamOk s1.nd.random := by rw [hs1_eq]; exact inv.random
   have hreach_changed_spec :
       ∃ base_new reach_new seed_new,
         (if (reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms) then do
@@ -147,7 +148,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new } reachable
           ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
             n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
-            n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation,
+            n.loopback, n.solicitations, n.solicit_at, n.random, n.generation,
             n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs, n.ns_unheld,
             n.dest_next)
         else
@@ -155,7 +156,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             s1.nd.base_reachable_ms, s1.nd.reachable_ms,
             s1.nd.retrans_ms, hop_new, s1.nd.link_mtu, s1.nd.dad_transmits,
             s1.nd.loopback, s1.nd.solicitations, s1.nd.solicit_at,
-            s1.nd.seed, s1.nd.generation, s1.nd.dests, s1.nd.enabled,
+            s1.nd.random, s1.nd.generation, s1.nd.dests, s1.nd.enabled,
             s1.nd.enabled_at, s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld,
             s1.nd.dest_next)) =
         ok (s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers,
@@ -168,7 +169,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         base_new.val = (if reachable_time.val = 0 then s.nd.base_reachable_ms.val else reachable_time.val) ∧
         0 < reach_new.val ∧ base_new.val ≤ U32.max ∧
         _root_.Link.Nd.Host.ReachableTimeOk base_new.val reach_new.val ∧
-        (base_new.val = s.nd.base_reachable_ms.val → reach_new = s1.nd.reachable_ms) := by
+        (base_new.val = s.nd.base_reachable_ms.val → reach_new = s1.nd.reachable_ms) ∧
+        LinkEffect.Nd.StreamOk seed_new := by
     by_cases hrc : ((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) = true
     · simp only [hrc, ↓reduceIte]
       simp only [Bool.and_eq_true, bne_iff_ne] at hrc
@@ -176,21 +178,21 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have := reachable_time.hBounds
         simp [U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits] at this ⊢
         omega
-      obtain ⟨sam, sd', hsam_ok, hsam_ok_prop⟩ :=
-        sample_from_spec s1.nd.seed reachable (by rw [hreach_val]; exact hrt_le)
+      obtain ⟨sam, sd', hsr0, hsam_run⟩ := LinkEffect.Nd.sample_reachable_spec Mem
+        { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new } reachable
+        (by rw [hreach_val]; exact hrt_le) hs1_rand
+      have hsam_ok_prop := hsam_run.inRange
       have hsr : nd.Nd.sample_reachable Mem
           { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new } reachable =
-          ok (sam, { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new, seed := sd' }) := by
-        unfold nd.Nd.sample_reachable
-        rw [hsam_ok, Std.bind_ok]
-        rfl
+          ok (sam, { s1.nd with base_reachable_ms := reachable, cur_hop_limit := hop_new, random := sd' }) :=
+        hsr0
       rw [hsr, Std.bind_ok]
       have hrt_nz : reachable_time.val ≠ 0 := fun h => hrc.1 (UScalar.eq_of_val_eq (by rw [hreach_val, h]; rfl))
       have hsam_pos : 0 < sam.val := by
         unfold _root_.Link.Nd.Host.ReachableTimeOk at hsam_ok_prop
         omega
       refine ⟨reachable, sam, sd', rfl, by simp [hreach_val, hrt_nz], hsam_pos,
-        by rw [hreach_val]; exact hrt_le, hsam_ok_prop, ?_⟩
+        by rw [hreach_val]; exact hrt_le, hsam_ok_prop, ?_, hsam_run.ok⟩
       intro heq
       exfalso
       apply hrc.2
@@ -209,12 +211,13 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rcases hcase with h0 | heq
         · simp [h0]
         · simp [heq]
-      refine ⟨s1.nd.base_reachable_ms, s1.nd.reachable_ms, s1.nd.seed, rfl, hbase_eq,
+      refine ⟨s1.nd.base_reachable_ms, s1.nd.reachable_ms, s1.nd.random, rfl, hbase_eq,
         by rw [hs1_f.2.2.2.1]; exact inv.reachable_bounds.1,
         by rw [hs1_f.2.2.1]; exact inv.reachable_bounds.2.1,
         by rw [hs1_f.2.2.1, hs1_f.2.2.2.1]; exact inv.reachable_bounds.2.2,
-        fun _ => rfl⟩
-  obtain ⟨base_new, reach_new, seed_new, hreach_eq, hbase_val, hreach_pos, hbase_le, hreach_rok, hreach_same⟩ :=
+        fun _ => rfl, hs1_rand⟩
+  obtain ⟨base_new, reach_new, seed_new, hreach_eq, hbase_val, hreach_pos, hbase_le, hreach_rok, hreach_same,
+      hseed_ok⟩ :=
     hreach_changed_spec
   let retrans_new : U64 :=
     if retrans_timer != 0#u32 then core.convert.num.FromU64U32.from retrans_timer else s1.nd.retrans_ms
@@ -314,7 +317,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   let nd_vars : ArrayNd :=
     { s1.nd with
       base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := retrans_new,
-      cur_hop_limit := hop_new, link_mtu := mtu_new, seed := seed_new }
+      cur_hop_limit := hop_new, link_mtu := mtu_new, random := seed_new }
   let s1_vars : ArrayLink := { s1 with nd := nd_vars }
   have hparams_changed_iff :
       ((hop_new != s1.nd.cur_hop_limit) || (mtu_new != s1.nd.link_mtu)) = true ↔
@@ -525,7 +528,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
   have hs4_ok : (if lifetime != 0#u16 then ok { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else ok s3) = ok s4 := by
     by_cases h0 : (lifetime != 0#u16) = true <;> simp [s4, h0]
-  have hs4_fields : RouterRefreshFields s4 s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new ∧
+  have hs4_fields : RouterRefreshFields s4 s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new seed_new ∧
       s4.due = s1_rl.due ∧ s4.nd.own = s1_rl.nd.own ∧ s4.nd.cache = s1_rl.nd.cache := by
     by_cases h0 : (lifetime != 0#u16) = true <;>
       simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;>
@@ -571,7 +574,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
         StateInv c sf q_final := by
       intro sf hsf_eq hown_ref hcache_ref hdue_sf hcool
-      have hsf_f : RouterRefreshFields sf s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new := by
+      have hsf_f : RouterRefreshFields sf s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
         rw [hsf_eq]
         exact {
           medium := hs4_f.medium
@@ -606,7 +609,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           nd_rs_delay := hs4_f.nd_rs_delay
           nd_last_rs := hs4_f.nd_last_rs
           nd_ns_unheld := hs4_f.nd_ns_unheld
-          nd_dest_next := hs4_f.nd_dest_next }
+          nd_dest_next := hs4_f.nd_dest_next
+          nd_random := hs4_f.nd_random }
       have hown_get : ∀ j < 4, ∀ o', sf.nd.own.val[j]? = some o' →
           ∃ o, s1_rl.nd.own.val[j]? = some o ∧ o' = { o with deadline := o'.deadline } ∧
             (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative →
@@ -799,11 +803,13 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rw [heq]; exact ⟨rfl, rfl⟩
       have hnow_eq : sf.now = s.now := hsf_f.now.trans (by rw [hs1_rl_eq]; exact hs1_f.1)
       refine
-        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndSeed, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
+        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
           (by frame_same [hsf_f.address, hsf_f.keep_ms, hsf_f.nd_dad_transmits, hsf_f.now, hsf_f.addresses_len, hsf_f.addresses, hsf_f.neighbours, hsf_f.unheld_since, hsf_f.arp_due, hsf_eq, hsf_f.owed_start, hsf_f.owed_len, hsf_f.owed, hsf_f.owed_up_start, hsf_f.owed_up_len, hs1_rl_eq, hs2_eq, hsf_f.owed_up, hst_eq, hsf_f.nd_ns_unheld, hsf_f.nd_routers, hsf_f.nd_dests, hsf_f.nd_dest_next, hsf_f.nd_base_reachable_ms, hsf_f.nd_reachable_ms, hsf_f.nd_retrans_ms, hsf_f.nd_cur_hop_limit, hsf_f.nd_link_mtu, hsf_f.nd_enabled, hsf_f.nd_enabled_at, hsf_f.nd_solicitations, hsf_f.nd_rs_delay, hsf_f.nd_last_rs, hsf_f.nd_solicit_at, hs4_sol])
           (by frame_same [hq1_rl_eq, hq1_rd.2.2.2.1])
           (by
             state_frame_rest
+            case random =>
+              rw [hsf_f.nd_random]; exact hseed_ok
             case medium =>
               exact hsf_f.medium.trans inv1_rl.medium
             case stationBroadcasts =>
@@ -1189,10 +1195,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       let i15 ← if retrans_timer != 0#u32 then ok (core.convert.num.FromU64U32.from retrans_timer) else ok s1.nd.retrans_ms
       let i16 ← if (rd.mtu >= nd.MIN_LINK_MTU) && (rd.mtu <= nd.MAX_ETHERNET_MTU) then ok rd.mtu else ok s1.nd.link_mtu
       let self2 ← if (hop_new != s1.nd.cur_hop_limit) || (i16 != s1.nd.link_mtu) then do
-          let lp ← discovery.Link.parameters Mem { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, seed := seed_new } }
-          let (_, self3) ← fictionet_layer_link.Link.owe_up Mem { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, seed := seed_new } } (OwedUp.Parameters lp)
+          let lp ← discovery.Link.parameters Mem { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, random := seed_new } }
+          let (_, self3) ← fictionet_layer_link.Link.owe_up Mem { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, random := seed_new } } (OwedUp.Parameters lp)
           ok self3
-        else ok { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, seed := seed_new } }
+        else ok { s1 with nd := { s1.nd with base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := i15, cur_hop_limit := hop_new, link_mtu := i16, random := seed_new } }
       let self3 ← discovery.Link.router_lifetime Mem self2 s.now env.source lifetime
       let self4 ← if lifetime != 0#u16 then ok { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX } } else ok self3
       if ((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32) then do

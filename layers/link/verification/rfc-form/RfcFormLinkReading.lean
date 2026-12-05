@@ -4,6 +4,7 @@ import LayerRfc
 import FictionetInterfaceFrames
 import FictionetInterfacePackets
 import FictionetInterfaceDatagrams
+import FictionetCore
 
 /-! # Shared reading and configuration facts for `layers/link` over `rfc/link`
 
@@ -153,7 +154,7 @@ definition record: `rfc_optional` where the RFC makes the branch optional
 (the field's docstring quotes it), `rfc_from_config` where the value is the
 one the Rust constructor builds from its configuration.
 * `vars₀`: from the configuration (`ReachableTime` is drawn from the
-  constructor's seed); the other variables are RFC 4861 section 10's
+  stream of the constructor's `NdSource`); the other variables are RFC 4861 section 10's
   defaults and RFC 2464 section 2's MTU.
 * `transmits`: optional. 1 on Ethernet (the default); 0 on a bare IP medium,
   which carries no Neighbor Discovery: RFC 4862 sections 5.1 and 5.4 below.
@@ -202,11 +203,12 @@ RFC 1112, verbatim:
 /-- `Link.Calls.Config` determined purely from the link layer's constructor
 configuration (never from `s₀`). -/
 def linkLayerConfig (address : Std.Array Std.U8 6#usize)
-    (seed : Std.U64) (bareIp : Bool)
-    (sampleFn : Std.U64 → Std.U64 → Result (Std.U64 × Std.U64))
+    (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
+    (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
+      Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs : Std.U64) (reachableBase : Std.U64) : Link.Calls.Config :=
   let reachable : Nat :=
-    match (sampleFn (seed ||| 1#u64) reachableBase).match with
+    match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
     | _ => 30000
   { station :=
@@ -237,19 +239,23 @@ attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor
 Discovery. -/
 @[rfc_optional Link.Calls.Config.transmits]
-theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize) (seed : Std.U64)
-    (bareIp : Bool) (sampleFn : Std.U64 → Std.U64 → Result (Std.U64 × Std.U64))
+theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
+    (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
+    (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
+      Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs reachableBase : Std.U64) :
-    (linkLayerConfig address seed bareIp sampleFn keepMs reachableBase).transmits =
+    (linkLayerConfig address source bareIp sampleFn keepMs reachableBase).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
 frame to a group address. -/
 @[rfc_optional Link.Eth.Recognition.active]
-theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize) (seed : Std.U64)
-    (bareIp : Bool) (sampleFn : Std.U64 → Std.U64 → Result (Std.U64 × Std.U64))
+theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
+    (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
+    (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
+      Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs reachableBase : Std.U64) :
-    (linkLayerConfig address seed bareIp sampleFn keepMs reachableBase).station.recog.active =
+    (linkLayerConfig address source bareIp sampleFn keepMs reachableBase).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/

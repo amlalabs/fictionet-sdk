@@ -91,7 +91,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         s.ipv4_broadcasts s.neighbours s.keep_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
         s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
-        s.nd.seed s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+        s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
         s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
         s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.unheld_since s.arp_due
         due cache k = ok d ∧
@@ -163,7 +163,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
                   dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  seed := s.nd.seed, generation := s.nd.generation, dests := s.nd.dests,
+                  random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -208,7 +208,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
                   dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
                   solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-                  seed := s.nd.seed, generation := s.nd.generation, dests := s.nd.dests,
+                  random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
                   enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -490,7 +490,7 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
       s.ipv4_broadcasts s.neighbours s.keep_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
       s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
-      s.nd.seed s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
+      s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
       s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
       s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.unheld_since s.arp_due
       now count cache k = ok idx
@@ -531,7 +531,7 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
               cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
               dad_transmits := s.nd.dad_transmits, loopback := s.nd.loopback,
               solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-              seed := s.nd.seed, generation := s.nd.generation, dests := s.nd.dests,
+              random := s.nd.random, generation := s.nd.generation, dests := s.nd.dests,
               enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
               last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
           owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,

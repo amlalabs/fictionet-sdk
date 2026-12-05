@@ -42,7 +42,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     nd := {
       own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3, reachable_ms := i4,
       retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7, dad_transmits := i8, loopback := l,
-      solicitations := i9, solicit_at := i10, seed := i11, generation := i12, dests := a1, enabled := e,
+      solicitations := i9, solicit_at := i10, random := i11, generation := i12, dests := a1, enabled := e,
       enabled_at := i13, rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 },
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a2, owed_up_start := i18, owed_up_len := i19,
     now := i20, due := i21, unheld_since := w2, arp_due := i22 }

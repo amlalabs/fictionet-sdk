@@ -70,18 +70,18 @@ private theorem timers_loop2_pure :
             ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
               n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
               n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-              n1_.seed, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
+              n1_.random, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
               n1_.last_rs, n1_.ns_unheld, n1_.dest_next)
           else
             ok (nd0.own, nd0.own_len, nd0.cache, nd0.routers, nd0.base_reachable_ms,
               nd0.reachable_ms, nd0.retrans_ms, nd0.cur_hop_limit, nd0.link_mtu,
               nd0.dad_transmits, nd0.loopback, nd0.solicitations, nd0.solicit_at,
-              nd0.seed, nd0.generation, nd0.dests, nd0.enabled, nd0.enabled_at, nd0.rs_delay,
+              nd0.random, nd0.generation, nd0.dests, nd0.enabled, nd0.enabled_at, nd0.rs_delay,
               nd0.last_rs, nd0.ns_unheld, nd0.dest_next)) = ok
           (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms,
            n1.reachable_ms, n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu,
            n1.dad_transmits, n1.loopback, n1.solicitations, n1.solicit_at,
-           n1.seed, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
+           n1.random, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
            n1.last_rs, n1.ns_unheld, n1.dest_next) ∧
         n1.routers.val = nd0.routers.val.set r.val
           (if (rt.address != 0#u128) && decide (rt.since.val + rt.lifetime_ms.val ≤ now.val)
@@ -105,7 +105,7 @@ private theorem timers_loop2_pure :
           ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
             n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
             n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-            n1_.seed, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
+            n1_.random, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
             n1_.enabled, n1_.enabled_at, n1_.rs_delay, n1_.last_rs, n1_.ns_unheld,
             n1_.dest_next)) = _
         rw [hdrop, bind_tc_ok]

@@ -366,7 +366,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
                 link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
                 loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
-                solicit_at := s1.nd.solicit_at, seed := s1.nd.seed, generation := s1.nd.generation,
+                solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
                 dests := s1.nd.dests, enabled := .No, enabled_at := s1.nd.enabled_at,
                 rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
                 dest_next := s1.nd.dest_next },

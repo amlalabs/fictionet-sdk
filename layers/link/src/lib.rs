@@ -333,7 +333,7 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
     /// `address`, its random draws (Neighbor Discovery's delays and
-    /// `ReachableTime`) from `seed`, on the arenas `arenas`, every place of
+    /// `ReachableTime`) from `source`, on the arenas `arenas`, every place of
     /// which it empties; `None` when an arena is smaller than
     /// `layout(config)` says.
     #[must_use]
@@ -342,7 +342,7 @@ impl<M: Memory> Link<M> {
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        seed: u64,
+        source: fictionet_core::NdSource,
     ) -> Option<Self> {
         if !arenas.fit(&layout(config)) {
             return None;
@@ -370,7 +370,7 @@ impl<M: Memory> Link<M> {
             ipv4_broadcasts: [0; IPV4_BROADCASTS],
             neighbours,
             keep_ms: KEEP_MS,
-            nd: Nd::new(seed, own, neighbours6, routers6),
+            nd: Nd::new(source, own, neighbours6, routers6),
             owed,
             owed_start: 0,
             owed_len: 0,

@@ -16,6 +16,8 @@ mod dns_server;
 mod dns_server_transport;
 #[cfg(feature = "socket-dns")]
 mod dns_tcp_link;
+#[cfg(feature = "socket-dhcpv4")]
+mod entropy;
 #[cfg(feature = "socket-tcp-cubic")]
 mod goodput_recovery;
 mod http1_byte_stream;
@@ -31,3 +33,25 @@ mod tcp_endpoint_boundaries;
 mod udp_path_mtu;
 mod udp_smoltcp;
 mod v6;
+
+/// Interface settings with `hardware` and every entropy source seeded from
+/// the test number `seed` and its place, so a run repeats.
+pub fn config_of(
+    hardware: fictionet_net::wire::HardwareAddress,
+    seed: u64,
+) -> fictionet_net::iface::Config {
+    use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    let of = |place: u8| {
+        let mut bytes = [place; 32];
+        bytes[..8].copy_from_slice(&seed.to_le_bytes());
+        bytes
+    };
+    fictionet_net::iface::Config::with_sources(
+        hardware,
+        IsnKey::new(of(1)),
+        PortSource::new(of(2)),
+        NdSource::new(of(3)),
+        DhcpSource::new(of(4)),
+        DnsSource::new(of(5)),
+    )
+}

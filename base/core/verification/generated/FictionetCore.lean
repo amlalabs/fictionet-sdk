@@ -76,6 +76,11 @@ public import FictionetCore.Groups.entropy_unit_bits
 public import FictionetCore.Groups.entropy_Stream_random_below_loop_body
 public import FictionetCore.Groups.entropy_Stream_fork
 public import FictionetCore.Groups.entropy_Stream_position
+public import FictionetCore.Groups.entropy_IsnKey
+public import FictionetCore.Groups.entropy_PortSource
+public import FictionetCore.Groups.entropy_NdSource
+public import FictionetCore.Groups.entropy_DhcpSource
+public import FictionetCore.Groups.entropy_DnsSource
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCmpPartialEqStream_eq_loop_body
 public import FictionetCore.Groups.layer_call_time

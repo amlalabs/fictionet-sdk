@@ -661,7 +661,7 @@ abbrev LinkTuple39 :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
-    U8 × U32 × U8 × nd.Loopback × U8 × U64 × U64 × U64 × Std.Array nd.Dest6 8#usize ×
+    U8 × U32 × U8 × nd.Loopback × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × When × U64
 

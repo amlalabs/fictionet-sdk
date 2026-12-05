@@ -3,6 +3,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Top.Nd.Bridge
 import RfcFormLinkClassWitnesses
+import LinkLayer.Effect.Nd.Source
 
 /-! # RFC acceptance: the link layer
 
@@ -22,6 +23,15 @@ abbrev Mem := memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324Array
 abbrev ArrayLink := Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
   (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
   (Std.Array Owed 8#usize)
+
+/-- A ChaCha20 stream state for station X's Neighbor Discovery draws, which
+the examples below never read. -/
+def xRandom : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 :=
+  { generator := ()
+    seed := Std.Array.repeat 32#usize 0#u8
+    counter := 0#u64
+    block := Std.Array.repeat 64#usize 0#u8
+    used := 64#usize }
 
 /-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), every arena
 empty, Neighbor Discovery at its defaults. -/
@@ -47,7 +57,7 @@ def x : ArrayLink :=
         loopback := .No
         solicitations := 0#u8
         solicit_at := core.num.U64.MAX
-        seed := 1#u64
+        random := xRandom
         generation := 0#u64
         dests := Std.Array.repeat 8#usize nd.NO_DEST6
         enabled := .No
@@ -150,11 +160,14 @@ def defaultArenas : LinkLayerState.ArrayArenas where
 def defaultMac : Std.Array U8 6#usize :=
   Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
 
+/-- An ND source of 32 zero octets. -/
+def defaultSource : fictionet_core.entropy.NdSource := ⟨Std.Array.repeat 32#usize 0#u8⟩
+
 /-- Check B2 witness: `Link.new` accepts `memory.Config.DEFAULT` on Ethernet
 with default arenas and an individual MAC (closed configuration, proved on the
 foundations). -/
 theorem link_starts_net_default :
-    ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac 1#u64 =
+    ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource =
       ok (some s₀) := by
   unfold Link.new
   have hlay : memory.layout memory.Config.DEFAULT =
@@ -198,8 +211,9 @@ theorem link_starts_net_default :
   simp only [show (true && (((2#u8 &&& 1#u8) != 0#u8) ||
       decide ((((((2#u8 ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 1#u8) = 0#u8))) = false by decide,
     Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨rm, st', hsam, -⟩ := LinkLayerState.sample_from_spec (1#u64 ||| 1#u64) nd.REACHABLE_TIME_MS
-    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
+  obtain ⟨r0, hinto, hr0⟩ := LinkEffect.Nd.into_stream_spec defaultSource
+  obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
+    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits]) hr0
   obtain ⟨o1, ho1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone defaultArenas.own.to_slice nd.NO_OWN
       (LinkLayerState.own_clone_eq _))
@@ -226,7 +240,7 @@ theorem link_starts_net_default :
       loopback := .No
       solicitations := 0#u8
       solicit_at := core.num.U64.MAX
-      seed := st'
+      random := st'
       generation := 0#u64
       dests := Array.repeat 8#usize nd.NO_DEST6
       enabled := .No
@@ -235,23 +249,23 @@ theorem link_starts_net_default :
       last_rs := .Never
       ns_unheld := .Never
       dest_next := 0#usize }
-  have hnd : nd.Nd.new Mem 1#u64 defaultArenas.own defaultArenas.neighbours6 defaultArenas.routers6 =
+  have hnd : nd.Nd.new Mem defaultSource defaultArenas.own defaultArenas.neighbours6 defaultArenas.routers6 =
       ok nd₀ := by
     unfold nd.Nd.new
-    simp [lift, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
+    simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
   apply Exists.intro
   simp [hnd, LinkLayerState.array_as_mut_eq, hnb1]
   rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
-  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, 1#u64,
+  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSource,
     Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
   (mutant Link.call :=
     fun {M A N O N6 R6 W} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart⟩ := link_starts_net_default
     obtain ⟨Rel, hRel0, hMeets⟩ :=
-      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac 1#u64 s₀ hstart
+      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource s₀ hstart
     obtain ⟨ans, s1, es, hcall, hRel1, -, -⟩ :=
       hMeets.call 0#u64 fictionet_interface_packets.LinkCall.Parameters trivial hRel0
     change ok (fictionet_interface_packets.LinkAnswer.Done, s₀) = ok (ans, s1) at hcall
@@ -263,7 +277,7 @@ theorem link_starts_net_default :
     have hup := hkept.up
     simp only [List.nil_append, Machines.Calls.tookAbove, Machines.Calls.ups,
       List.filterMap, Machines.Calls.Ev.asUp, _root_.Link.Calls.linkReading] at habove hup
-    let c := _root_.Link.Calls.linkLayerConfig defaultMac 1#u64 false
+    let c := _root_.Link.Calls.linkLayerConfig defaultMac defaultSource false
       nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS
     have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
         es.flatMap (_root_.Link.Calls.rfc c).above := by
@@ -294,7 +308,7 @@ theorem link_starts_net_default :
 
 /--
 info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted
-constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, seed] builds s₀
+constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, source] builds s₀
 form: Machines.Calls.MeetsRfc
 starts: LinkLayerAcceptance.link_starts_net_default
 -/

@@ -465,14 +465,14 @@ theorem link_meets_rfc
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
-    (seed : Std.U64)
+    (source : fictionet_core.entropy.NdSource)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address seed = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig address seed
+          (_root_.Link.Calls.linkLayerConfig address source
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -481,6 +481,6 @@ theorem link_meets_rfc
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel
         _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown :=
-  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address seed s₀ start (fun _ => topDeps _)
+  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address source s₀ start (fun _ => topDeps _)
 
 end LinkLayerNdBridge

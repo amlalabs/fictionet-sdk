@@ -222,9 +222,9 @@ theorem linkReading_macro_eq : linkReading! = linkReading := by
 
 /-- When `config` exceeds the fixed `Arrays` arena capacities, `Link.new` returns `ok none`. -/
 theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (seed : U64)
+    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
     (hbad : ¬ validCfg! config) :
-    fictionet_layer_link.Link.new Mem config arenas .Ethernet address seed = ok none := by
+    fictionet_layer_link.Link.new Mem config arenas .Ethernet address source = ok none := by
   have halo : ∀ x : Usize, ∃ y, memory.at_least_one x = ok y ∧
       (x.val = 0 → y.val = 1) ∧ (x.val ≠ 0 → y = x) := by
     intro x

@@ -14,7 +14,7 @@ use fictionet_engine_dhcp::server::{
     Offer, Param, Pool, Restored, Server, Span, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{Codes, Duration, HostContext};
-use fictionet_net::iface::{Config, Interface, SocketSet, SocketStorage};
+use fictionet_net::iface::{Interface, SocketSet, SocketStorage};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dhcpv4::{Event, Socket as DhcpSocket};
 use fictionet_net::socket::dhcpv4_server::{Change, DhcpServer};
@@ -194,8 +194,7 @@ fn server_host<'s>(
     tx: Shared,
 ) -> (Host<'s>, fictionet_net::iface::SocketHandle) {
     let mut device = Pipe { rx, tx };
-    let mut cfg = Config::new(HardwareAddress::Ethernet(EthernetAddress(SERVER_MAC)));
-    cfg.random_seed = 7;
+    let cfg = super::config_of(HardwareAddress::Ethernet(EthernetAddress(SERVER_MAC)), 7);
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(SERVER_IP), 24)).unwrap();
@@ -268,8 +267,7 @@ fn the_stacks_client_gets_an_address_from_the_server() {
         rx: to_client.clone(),
         tx: to_server.clone(),
     };
-    let mut cfg = Config::new(HardwareAddress::Ethernet(EthernetAddress(CLIENT_MAC)));
-    cfg.random_seed = 11;
+    let cfg = super::config_of(HardwareAddress::Ethernet(EthernetAddress(CLIENT_MAC)), 11);
     let mut client_iface = Interface::new(cfg, &mut client_device, Instant::ZERO);
     let mut client_storage = [SocketStorage::EMPTY; 1];
     let mut client_sockets = SocketSet::new(&mut client_storage[..]);

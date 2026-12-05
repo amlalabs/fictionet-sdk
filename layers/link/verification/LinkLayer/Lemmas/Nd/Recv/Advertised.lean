@@ -399,10 +399,10 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   have hlen8 : s1.nd.dests.val.length = 8 := s1.nd.dests.property
   have inv' : StateInv c s' q' := by
     have hnd_f : LinkLayerNdCore.DestUpdateFields s1.nd nd' := by
-      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     refine
-      (LinkStateFrame.inv_frame inv1 [.ndSeed, .ndGeneration, .ndDests, .ndDestNext] [.ndDest]
-        (by frame_same [hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hf, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+      (LinkStateFrame.inv_frame inv1 [.ndGeneration, .ndDests, .ndDestNext] [.ndDest]
+        (by frame_same [hnd_f.random, hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hf, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
         (by frame_same)
         (by
           state_frame_rest
@@ -850,7 +850,8 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
     exact hri
 
 structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
-    (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32) : Prop where
+    (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32)
+    (random_new : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) : Prop where
   medium : sf.medium = s1_rl.medium
   address : sf.address = s1_rl.address
   addresses : sf.addresses = s1_rl.addresses
@@ -884,5 +885,6 @@ structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
   nd_last_rs : sf.nd.last_rs = s1_rl.nd.last_rs
   nd_ns_unheld : sf.nd.ns_unheld = s1_rl.nd.ns_unheld
   nd_dest_next : sf.nd.dest_next = s1_rl.nd.dest_next
+  nd_random : sf.nd.random = random_new
 
 end LinkLayerNdRecv

@@ -959,7 +959,7 @@ theorem timers_loop2_pure :
           retrans_ms := nd_dr.retrans_ms, cur_hop_limit := nd_dr.cur_hop_limit,
           link_mtu := nd_dr.link_mtu, dad_transmits := nd_dr.dad_transmits,
           loopback := nd_dr.loopback, solicitations := nd_dr.solicitations,
-          solicit_at := nd_dr.solicit_at, seed := nd_dr.seed,
+          solicit_at := nd_dr.solicit_at, random := nd_dr.random,
           generation := core.num.U64.wrapping_add nd_dr.generation 1#u64,
           dests := nd_dr.dests, enabled := nd_dr.enabled, enabled_at := nd_dr.enabled_at,
           rs_delay := nd_dr.rs_delay, last_rs := nd_dr.last_rs, ns_unheld := nd_dr.ns_unheld,

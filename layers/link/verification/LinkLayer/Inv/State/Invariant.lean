@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.DrawFrom
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -639,6 +640,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
+  -- 14. Neighbor Discovery's random stream is a well-formed ChaCha20 stream
+  random : LinkEffect.Nd.StreamOk s.nd.random
 
 /-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
 theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -768,60 +771,7 @@ def LinkRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link
     Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h ∧
     StateInv c s q
 
-/-! ## `draw_from`, `sample_from`, and `Link.new` -/
-
-theorem draw_from_spec (seed most : U64) :
-    ∃ r seed', nd.draw_from seed most = ok (r, seed') ∧ r.val ≤ most.val := by
-  have sp : nd.draw_from seed most ⦃ p => p.1.val ≤ most.val ⦄ := by
-    unfold nd.draw_from
-    step as ⟨i, _⟩
-    step as ⟨x, _⟩
-    step as ⟨i1, _⟩
-    step as ⟨x1, _⟩
-    step as ⟨i2, _⟩
-    step as ⟨x2, _⟩
-    split
-    · rename_i hmax
-      rw [hmax, u64_max_val]
-      have := x2.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-    · rename_i hne
-      have hnv : most.val ≠ U64.max := fun e => hne (UScalar.eq_of_val_eq (by rw [e, u64_max_val]))
-      have hlt : most.val < U64.max := by
-        have := most.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *
-        omega
-      step as ⟨i3, hi3⟩
-      step as ⟨x3, hx3⟩
-      have hmod : x2.val % i3.val < i3.val := Nat.mod_lt _ (by omega)
-      omega
-  obtain ⟨⟨r, seed'⟩, h, hv⟩ := LinkStationSend.ok_of_spec sp
-  exact ⟨r, seed', h, hv⟩
-
-theorem sample_from_spec (seed base : U64) (hb : base.val ≤ U32.max) :
-    ∃ sample seed', nd.sample_from seed base = ok (sample, seed') ∧
-      _root_.Link.Nd.Host.ReachableTimeOk base.val sample.val := by
-  have sp : nd.sample_from seed base ⦃ p => _root_.Link.Nd.Host.ReachableTimeOk base.val p.1.val ⦄ := by
-    unfold nd.sample_from
-    obtain ⟨least, hleast, hlb1, hlb2⟩ := LinkStationSend.ok_of_spec
-      (core.num.U64.div_ceil.spec_bounds base 2#u64 (by decide))
-    simp only [hleast, bind_tc_ok, Std.bind_ok]
-    step as ⟨i, hi⟩
-    simp only [lift, bind_tc_ok, Std.bind_ok]
-    have h2 : (2#u64).val = 2 := rfl
-    rw [h2] at hlb1 hlb2
-    have hu64 := u64_max_nat
-    have hu32 : U32.max = 4294967295 := by
-      simp [U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
-    have hmost : (core.num.U64.saturating_add i base).val = i.val + base.val := by
-      have h := u64_saturating_add_val i base
-      omega
-    step as ⟨i1, hi1⟩
-    obtain ⟨i2, seed1, hdraw, hdle⟩ := draw_from_spec seed i1
-    simp only [hdraw, bind_tc_ok, Std.bind_ok]
-    step as ⟨i3, hi3⟩
-    unfold _root_.Link.Nd.Host.ReachableTimeOk
-    omega
-  obtain ⟨⟨sample, seed'⟩, h, hv⟩ := LinkStationSend.ok_of_spec sp
-  exact ⟨sample, seed', h, hv⟩
+/-! ## Clones and `Link.new` -/
 
 theorem own_clone_eq (v : nd.Own) : nd.Own.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
   simp [nd.Own.Insts.CoreCloneClone, nd.Own.Insts.CoreCloneClone.clone,

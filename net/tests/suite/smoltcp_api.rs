@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -58,7 +58,7 @@ impl Device for Pipe {
 
 fn iface(device: &mut Pipe, last: u8) -> Interface {
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0x5eed + u64::from(last)),
+        super::config_of(HardwareAddress::Ip, 0x5eed + u64::from(last)),
         device,
         Instant::from_millis(0),
     );

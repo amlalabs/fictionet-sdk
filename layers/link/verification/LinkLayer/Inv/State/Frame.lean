@@ -160,7 +160,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         rs_len := h (.nd .rsLen)
         rs_last := h (.nd .rsLast)
         rs_solicit_at := h (.nd .rsSolicitAt)
-        due_bound := h (.nd .dueBoundFld) }
+        due_bound := h (.nd .dueBoundFld)
+        random := h (.nd .random) }
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}

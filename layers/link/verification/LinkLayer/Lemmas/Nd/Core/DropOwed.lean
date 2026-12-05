@@ -1257,6 +1257,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     obtain ⟨j', hj', rfl⟩ := List.getElem_of_mem hmem_s
     have hj'_lt : j' < s.nd.own_len.val := by rw [List.length_take] at hj'; omega
     exact ⟨j', hj'_lt, by rw [← List.getElem?_take_of_lt hj'_lt, List.getElem?_eq_getElem hj']⟩
+  have hs1_rand : LinkEffect.Nd.StreamOk s1.nd.random := by rw [hs1_nd_eq]; exact inv.random
   -- Step 2: optional IPv6 enablement (`enabled = .No` -> `.Yes`, with `1 ≤ rs_delay ≤ 1000`)
   have henable_step : ∃ s2 : ArrayLink,
       (∀ {α : Type} (K : ArrayLink → Result α),
@@ -1274,7 +1275,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           K self2) = K s2) ∧
       s2 = { s1 with
         nd := { s1.nd with
-          enabled := .Yes, enabled_at := s2.nd.enabled_at, seed := s2.nd.seed,
+          enabled := .Yes, enabled_at := s2.nd.enabled_at, random := s2.nd.random,
           solicitations := s2.nd.solicitations, solicit_at := s2.nd.solicit_at,
           rs_delay := s2.nd.rs_delay, last_rs := s2.nd.last_rs }
         due := s2.due } ∧
@@ -1284,15 +1285,17 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
        | .Yes => s2.nd.enabled_at = s1.nd.enabled_at ∧ s2.nd.solicitations = s1.nd.solicitations ∧
                  s2.nd.solicit_at = s1.nd.solicit_at ∧ s2.nd.rs_delay = s1.nd.rs_delay ∧ s2.nd.last_rs = s1.nd.last_rs) ∧
       s2.due.val ≤ s1.due.val ∧ s2.due.val ≤ s2.nd.solicit_at.val ∧
-      (s1.nd.enabled = .No → s2.nd.solicit_at.val = activeAt (s2.nd.enabled_at.val + s2.nd.rs_delay.val)) := by
+      (s1.nd.enabled = .No → s2.nd.solicit_at.val = activeAt (s2.nd.enabled_at.val + s2.nd.rs_delay.val)) ∧
+      LinkEffect.Nd.StreamOk s2.nd.random := by
     cases hen : s1.nd.enabled with
     | No =>
       have h999 : nd.MAX_RTR_SOLICITATION_DELAY_MS - 1#u64 = ok 999#u64 := by
         simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; rfl
-      obtain ⟨i2, seed', hdraw, hi2le⟩ := draw_from_spec s1.nd.seed 999#u64
+      obtain ⟨i2, random', hdraw, hrun⟩ := LinkEffect.Nd.draw_spec Mem
+        { s1.nd with enabled := .Yes, enabled_at := s.now } 999#u64 hs1_rand
+      have hi2le := hrun.le (by decide)
       have hdraw_nd : nd.Nd.draw Mem { s1.nd with enabled := .Yes, enabled_at := s.now } 999#u64 =
-          ok (i2, { s1.nd with enabled := .Yes, enabled_at := s.now, seed := seed' }) := by
-        unfold nd.Nd.draw; rw [hdraw, Std.bind_ok]; simp [uncurry_apply_pair]
+          ok (i2, { s1.nd with enabled := .Yes, enabled_at := s.now, random := random' }) := hdraw
       have hi2_le999 : i2.val ≤ 999 := by simpa using hi2le
       obtain ⟨delay, hdelay, hdelayv⟩ := LinkStationSend.ok_of_spec
         (U64.add_spec (x := 1#u64) (y := i2) (by have := u64_max_nat; have h1 : (1#u64).val = 1 := rfl; omega))
@@ -1301,7 +1304,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hsol_act : sol_at.val = activeAt (s.now.val + delay.val) := by
         rw [hsol_atv, u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
       let nd2 : ArrayNd := { s1.nd with
-        enabled := .Yes, enabled_at := s.now, seed := seed',
+        enabled := .Yes, enabled_at := s.now, random := random',
         solicitations := 0#u8, solicit_at := sol_at, rs_delay := delay, last_rs := When.Never }
       let s2_pre : ArrayLink := { s1 with medium := .Ethernet, nd := nd2 }
       have hsch := schedule_spec s2_pre sol_at
@@ -1312,7 +1315,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; have : sol_at.val < s1.due.val := h; omega
         · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s1.due.val ≤ sol_at.val := Nat.not_lt.mp h; omega
       refine ⟨s2, fun K => ?_, ?_, ⟨rfl, rfl, by dsimp only [s2, s2_pre, nd2]; omega, by dsimp only [s2, s2_pre, nd2]; omega, rfl⟩,
-        by omega, by change s2.due.val ≤ sol_at.val; omega, fun _ => hsol_act⟩
+        by omega, by change s2.due.val ≤ sol_at.val; omega, fun _ => hsol_act, hrun.ok⟩
       · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, ↓reduceIte, h999, hdraw_nd, hdelay, lift, hsol_at]
         exact (congrArg (fun r => r >>= K) hsch).trans (by simp [Std.bind_ok, s2, s2_pre, nd2])
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
@@ -1321,10 +1324,10 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         rcases s1 with ⟨med, a, addrs, al, bc, nb, km, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
-      refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, fun h => by cases h⟩
+      refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
       · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hs1_self]
       · rw [← hen]
-  obtain ⟨s2, hs2_exec, hs2_eq, hs2_en, hs2_due_le, hs2_due_sol, hs2_sol_act⟩ := henable_step
+  obtain ⟨s2, hs2_exec, hs2_eq, hs2_en, hs2_due_le, hs2_due_sol, hs2_sol_act, hs2_rand⟩ := henable_step
   have hs2_now : s2.now = s.now := by rw [hs2_eq]; exact hs1_now
   have hs2_med : s2.medium = .Ethernet := by rw [hs2_eq]; exact hs1_med
   have hs2_nd_keep : s2.nd.own = s1.nd.own ∧ s2.nd.own_len = s1.nd.own_len ∧ s2.nd.dad_transmits = s.nd.dad_transmits ∧
@@ -1575,7 +1578,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   -- Prove `StateInv c s' q'` from `inv`!
   have hs'_nd : s'.nd = { s.nd with
       own := t_own, own_len := len2, generation := gen2,
-      enabled := .Yes, enabled_at := s2.nd.enabled_at, seed := s2.nd.seed,
+      enabled := .Yes, enabled_at := s2.nd.enabled_at, random := s2.nd.random,
       solicitations := s2.nd.solicitations, solicit_at := s2.nd.solicit_at,
       rs_delay := s2.nd.rs_delay, last_rs := s2.nd.last_rs } := by
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
@@ -1892,7 +1895,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       exact cap.frame hs'_keep.neighbours (by rw [hs'_nd]) (by omega)
   refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_, keepsCapacity⟩
   exact
-    (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndSeed, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused]
+    (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused]
       (by frame_same [hs'_keep.medium, hs'_keep.address, hs'_keep.keep_ms, hs'_eq4, hs3_eq_due.1, hs2_eq, hs1_eq, hs'_nd, hs'_keep.now, hs'_keep.addresses_len, hs'_keep.addresses, hs'_keep.neighbours, hs'_keep.unheld_since, hs'_keep.arp_due, hs'_keep.owed_start, hs'_keep.owed_len, hs'_keep.owed, hs1a_arps, hs1_take, hs1_nd_eq, hs2_en.1, hs2_en.2.2.2.1, hs2_en.2.1, hs2_en.2.2.2.2, hs'_keep.due])
       (by frame_same [hqen])
       (by
@@ -1901,6 +1904,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.station_broadcasts
         case transmitsEq =>
           rw [hs'_nd]; exact inv.transmits_eq
+        case random =>
+          rw [hs'_nd]; exact hs2_rand
         case dadOne =>
           rw [hs'_nd]; exact inv.dad_one
         case loopbackS =>

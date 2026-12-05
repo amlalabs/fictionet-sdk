@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.Source
 import LinkLayer.Record.Clause.Calls
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
@@ -21,20 +22,20 @@ set_option linter.unusedVariables false
 namespace LinkLayerState
 
 /-- What `new_ok_refines_eth` gives about `individual`. -/
-structure NewOkRefinesEthPost (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink) (individual : _root_.Link.Eth.isGroup (macOf address) = false) : Prop where
+structure NewOkRefinesEthPost (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink) (individual : _root_.Link.Eth.isGroup (macOf address) = false) : Prop where
   reachable_ok : _root_.Link.Nd.Host.ReachableTimeOk 30000 s₀.nd.reachable_ms.val
   solicit_at_max : s₀.nd.solicit_at = core.num.U64.MAX
-  reachable_ms : (∀ rm st', nd.sample_from (seed ||| 1#u64) nd.REACHABLE_TIME_MS = ok (rm, st') →
-      s₀.nd.reachable_ms = rm)
+  reachable_ms : (∀ rm st', (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) =
+      ok (rm, st') → s₀.nd.reachable_ms = rm)
   rel : LinkRel (linkCfg address individual s₀.nd.reachable_ms.val) s₀ [] []
 
 /-- Extracting `individual`, `ReachableTimeOk`, `solicit_at = U64.MAX`,
 `reachable_ms = rm`, and `LinkRel` directly from a successful Ethernet
 `Link.new`. -/
 theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink)
-    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ethernet address seed = ok (some s₀)) :
-    ∃ (individual : _root_.Link.Eth.isGroup (macOf address) = false), NewOkRefinesEthPost address seed s₀ individual := by
+    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink)
+    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ethernet address source = ok (some s₀)) :
+    ∃ (individual : _root_.Link.Eth.isGroup (macOf address) = false), NewOkRefinesEthPost address source s₀ individual := by
   have hidx : ∀ (k : Nat) (hk : k < 6),
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
     intro k hk
@@ -83,8 +84,11 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
           have individual : _root_.Link.Eth.isGroup (macOf address) = false :=
             individual_of_and_one_zero address hi1_zero
           have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
-          obtain ⟨rm, st', hsam, hrok⟩ := sample_from_spec (seed ||| 1#u64) nd.REACHABLE_TIME_MS
+          obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec source
+          obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
             (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
+            hr0inv
+          have hrok := hrun.inRange
           have hrok' : _root_.Link.Nd.Host.ReachableTimeOk 30000 rm.val := by rwa [hrt] at hrok
           obtain ⟨o1, ho1, -, ho1v⟩ := LinkStationSend.ok_of_spec
             (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone arenas.own.to_slice nd.NO_OWN
@@ -116,7 +120,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               loopback := .No
               solicitations := 0#u8
               solicit_at := core.num.U64.MAX
-              seed := st'
+              random := st'
               generation := 0#u64
               dests := Array.repeat 8#usize nd.NO_DEST6
               enabled := .No
@@ -125,13 +129,13 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               last_rs := .Never
               ns_unheld := .Never
               dest_next := 0#usize }
-          have hnd : nd.Nd.new Mem seed arenas.own arenas.neighbours6 arenas.routers6 = ok nd₀ := by
+          have hnd : nd.Nd.new Mem source arenas.own arenas.neighbours6 arenas.routers6 = ok nd₀ := by
             unfold nd.Nd.new
-            simp [lift, hsam, mem_own_mut, mem_cache_mut, mem_routers_mut, array_as_mut_eq, ho1, hc1, hr1, nd₀]
+            simp [lift, hinto, hsam, mem_own_mut, mem_cache_mut, mem_routers_mut, array_as_mut_eq, ho1, hc1, hr1, nd₀]
           simp [hnd, mem_nb_mut, array_as_mut_eq, hnb1] at hnew
           subst hnew
           refine ⟨individual, hrok', rfl, fun rm' st'' hsam' => by
-            rw [hsam, ok.injEq, Prod.mk.injEq] at hsam'; exact hsam'.1,
+            rw [hinto, Std.bind_ok, hsam, ok.injEq, Prod.mk.injEq] at hsam'; exact hsam'.1,
             _root_.Link.Calls.State.initial _, .nil rfl, ⟨⟨_, .nil rfl⟩, rfl, rfl, .nil, .nil⟩, ?_⟩
           have hnbv : (arrayMutBack arenas.neighbours nb1).val = List.replicate 8 NO_NEIGHBOUR := by
             rw [arrayMutBack_val _ _ (by rw [hnb1v]; simp)]; simpa using hnb1v
@@ -354,7 +358,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                   exact absurd hno_nb6_addr hnz
                 · intro r hr hnz; change r ∈ (arrayMutBack arenas.routers6 r1).val at hr
                   rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
-                  exact absurd hno_r6_addr hnz }
+                  exact absurd hno_r6_addr hnz
+              random := hrun.ok }
 
 /-- Initial state facts for a newly constructed bare-IP `Link<Arrays>`. -/
 structure NewOkBareIpPost (s₀ : ArrayLink) : Prop where
@@ -382,8 +387,8 @@ structure NewOkBareIpPost (s₀ : ArrayLink) : Prop where
 
 /-- Extracting the initial state fields from a successful bare-IP `Link.new`. -/
 theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink)
-    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address seed = ok (some s₀)) :
+    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink)
+    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address source = ok (some s₀)) :
     NewOkBareIpPost s₀ := by
   have hidx : ∀ (k : Nat) (hk : k < 6),
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
@@ -419,8 +424,10 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
         rw [h0, Std.bind_ok, h1, Std.bind_ok, h2, Std.bind_ok, h3, Std.bind_ok, h4, Std.bind_ok,
           h5, Std.bind_ok] at hnew
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnew
-        obtain ⟨rm, st', hsam, -⟩ := sample_from_spec (seed ||| 1#u64) nd.REACHABLE_TIME_MS
+        obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec source
+        obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
           (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits])
+          hr0inv
         obtain ⟨o1, ho1, -, -⟩ := LinkStationSend.ok_of_spec
           (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone arenas.own.to_slice nd.NO_OWN (own_clone_eq _))
         obtain ⟨c1, hc1, -, hc1v⟩ := LinkStationSend.ok_of_spec
@@ -437,12 +444,12 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
             cache := arrayMutBack arenas.neighbours6 c1, routers := arrayMutBack arenas.routers6 r1,
             base_reachable_ms := nd.REACHABLE_TIME_MS, reachable_ms := rm, retrans_ms := nd.RETRANS_TIMER_MS,
             cur_hop_limit := 0#u8, link_mtu := nd.MAX_ETHERNET_MTU, dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
-            loopback := .No, solicitations := 0#u8, solicit_at := core.num.U64.MAX, seed := st',
+            loopback := .No, solicitations := 0#u8, solicit_at := core.num.U64.MAX, random := st',
             generation := 0#u64, dests := Array.repeat 8#usize nd.NO_DEST6, enabled := .No, enabled_at := 0#u64,
             rs_delay := 0#u64, last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
-        have hnd : nd.Nd.new Mem seed arenas.own arenas.neighbours6 arenas.routers6 = ok nd₀ := by
+        have hnd : nd.Nd.new Mem source arenas.own arenas.neighbours6 arenas.routers6 = ok nd₀ := by
           unfold nd.Nd.new
-          simp [lift, hsam, mem_own_mut, mem_cache_mut, mem_routers_mut, array_as_mut_eq, ho1, hc1, hr1, nd₀]
+          simp [lift, hinto, hsam, mem_own_mut, mem_cache_mut, mem_routers_mut, array_as_mut_eq, ho1, hc1, hr1, nd₀]
         simp [hnd, mem_nb_mut, array_as_mut_eq, hnb1] at hnew
         subst hnew
         have hnbv : (arrayMutBack arenas.neighbours nb1).val = List.replicate 8 NO_NEIGHBOUR := by
@@ -461,15 +468,15 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
 
 /-- A newly constructed Link has the entire upward ring available for notices. -/
 theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
-    (medium : Medium) (address : Std.Array U8 6#usize) (seed : U64) (s : ArrayLink)
-    (run : fictionet_layer_link.Link.new Mem config arenas medium address seed = ok (some s)) :
+    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s : ArrayLink)
+    (run : fictionet_layer_link.Link.new Mem config arenas medium address source = ok (some s)) :
     ResolutionCapacity s := by
   cases medium with
   | Ip =>
-    have empty := (new_ok_bare_ip config arenas address seed s run).owed_up_len
+    have empty := (new_ok_bare_ip config arenas address source s run).owed_up_len
     exact resolution_capacity_of_ordinary_length s (by rw [empty]; decide)
   | Ethernet =>
-    obtain ⟨individual, _, _, _, q, steps, _, inv⟩ := new_ok_refines_eth config arenas address seed s run
+    obtain ⟨individual, _, _, _, q, steps, _, inv⟩ := new_ok_refines_eth config arenas address source s run
     have initial : q = _root_.Link.Calls.State.initial (linkCfg address individual s.nd.reachable_ms.val) := by
       generalize trace : ([] : List _root_.Link.Calls.Ev) = events at steps
       cases steps with

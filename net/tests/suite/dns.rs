@@ -140,8 +140,7 @@ impl Host {
             rx: inbound.clone(),
             tx: outbound.clone(),
         };
-        let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        let cfg = super::config_of(HardwareAddress::Ip, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv4(addr), 24)).unwrap();
@@ -162,8 +161,7 @@ impl Host {
             rx: inbound.clone(),
             tx: outbound.clone(),
         };
-        let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        let cfg = super::config_of(HardwareAddress::Ip, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv6(addr), 64)).unwrap();
@@ -1121,8 +1119,7 @@ fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
         rx: inbound.clone(),
         tx: outbound.clone(),
     };
-    let mut cfg = Config::new(HardwareAddress::Ip);
-    cfg.random_seed = 0x5555_aaaa;
+    let cfg = super::config_of(HardwareAddress::Ip, 0x5555_aaaa);
     let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();

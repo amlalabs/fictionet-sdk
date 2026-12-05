@@ -677,6 +677,7 @@ structure DestUpdateFields (before after : ArrayNd) : Prop where
   rs_delay : after.rs_delay = before.rs_delay
   last_rs : after.last_rs = before.last_rs
   ns_unheld : after.ns_unheld = before.ns_unheld
+  random : after.random = before.random
 
 /-- What `set_dest_spec` gives about `nd'`, `es`, `q1`. -/
 structure SetDestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (dst : U128) (hop : U128) (nd' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
@@ -743,11 +744,11 @@ theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       StateInv c { s with nd := nd' } q' := by
     intro q' hq' hdeq
     have hnd_f : DestUpdateFields s.nd nd' := by
-      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rw [hq']
     exact
-      (LinkStateFrame.inv_frame inv [.ndSeed, .ndGeneration, .ndDests, .ndDestNext] [.ndDest]
-        (by frame_same [hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+      (LinkStateFrame.inv_frame inv [.ndGeneration, .ndDests, .ndDestNext] [.ndDest]
+        (by frame_same [hnd_f.random, hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
         (by frame_same)
         (by
           state_frame_rest

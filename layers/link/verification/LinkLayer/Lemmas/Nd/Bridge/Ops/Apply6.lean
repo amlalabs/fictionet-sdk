@@ -381,7 +381,7 @@ theorem timers_loop0_preserves_cache_now :
          y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.loopback, y.nd.solicitations, y.nd.solicit_at,
-         y.nd.seed, y.nd.generation, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
+         y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
          y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next,
          y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.unheld_since, y.arp_due) →

@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 
 use fictionet_engine_dhcp::Phase;
-use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet, SocketStorage};
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet, SocketStorage};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dhcpv4::{
     DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DhcpOption, Event as DhcpEvent, Socket as DhcpSocket,
@@ -194,8 +194,7 @@ impl<'a> Rig<'a> {
             rx: VecDeque::new(),
             tx: VecDeque::new(),
         };
-        let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
-        cfg.random_seed = seed;
+        let cfg = super::config_of(HardwareAddress::Ethernet(CLIENT_MAC), seed);
         let iface = Interface::new(cfg, &mut device, Instant::ZERO);
         let mut sockets = SocketSet::new(storage);
         let handle = sockets.add(sock);

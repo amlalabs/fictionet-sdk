@@ -85,7 +85,7 @@ public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
-public import FictionetLayerLink.Groups.nd_draw_from
+public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
 public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop

@@ -31,7 +31,7 @@ theorem iface_reach_joined_real
     (linkArenas : ArrayLinkArenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -75,7 +75,7 @@ theorem iface_reach_joined_real
     (udpArenas : fictionet_layer_udp.memory.Arenas XU MU PU RU ADU)
     {s₀ s}
     (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
-      linkSeed = ok (some s₀.lower.lower))
+      linkSource = ok (some s₀.lower.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
     (hTcpLen : s₀.upper.first.owed_len = 0#usize)
@@ -123,7 +123,7 @@ theorem iface_reach_joined_real
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -152,11 +152,11 @@ theorem iface_reach_joined_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_real
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
+    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSource
       s₀.lower.lower startLink)
     startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed startUdp run
 
@@ -168,7 +168,7 @@ theorem stack_reach_joined_real
     (linkArenas : ArrayLinkArenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -212,7 +212,7 @@ theorem stack_reach_joined_real
     (udpArenas : fictionet_layer_udp.memory.Arenas XU MU PU RU ADU)
     {s₀ s}
     (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
-      linkSeed = ok (some s₀.lower))
+      linkSource = ok (some s₀.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
     (hTcpLen : s₀.upper.upper.first.owed_len = 0#usize)
@@ -246,7 +246,7 @@ theorem stack_reach_joined_real
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -275,11 +275,11 @@ theorem stack_reach_joined_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_real
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
+    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSource
       s₀.lower startLink)
     startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed startUdp run
 
@@ -296,7 +296,7 @@ theorem iface_reach_joined_open_api
     (linkArenas : ArrayLinkArenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -346,7 +346,7 @@ theorem iface_reach_joined_open_api
     (udpArenas : fictionet_layer_udp.memory.Arenas XU MU PU RU ADU)
     {s₀ s}
     (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
-      linkSeed = ok (some s₀.lower.lower))
+      linkSource = ok (some s₀.lower.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey =
@@ -386,7 +386,7 @@ theorem iface_reach_joined_open_api
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -415,11 +415,11 @@ theorem iface_reach_joined_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_open_api
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
+    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSource
       s₀.lower.lower startLink)
     startIp startTcp startUdp run
 
@@ -432,7 +432,7 @@ theorem stack_reach_joined_open_api
     (linkArenas : ArrayLinkArenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
-    (linkSeed : U64)
+    (linkSource : fictionet_core.entropy.NdSource)
     {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -482,7 +482,7 @@ theorem stack_reach_joined_open_api
     (udpArenas : fictionet_layer_udp.memory.Arenas XU MU PU RU ADU)
     {s₀ s}
     (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
-      linkSeed = ok (some s₀.lower))
+      linkSource = ok (some s₀.lower))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey =
@@ -505,7 +505,7 @@ theorem stack_reach_joined_open_api
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
-      (_root_.Link.Calls.linkLayerConfig linkAddr linkSeed
+      (_root_.Link.Calls.linkLayerConfig linkAddr linkSource
         (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
@@ -534,11 +534,11 @@ theorem stack_reach_joined_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_open_api
-    medium linkAddr linkSeed
+    medium linkAddr linkSource
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
-    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
+    (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSource
       s₀.lower startLink)
     startIp startTcp startUdp run
 

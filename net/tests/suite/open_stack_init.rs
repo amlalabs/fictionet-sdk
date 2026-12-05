@@ -1,7 +1,7 @@
 //! The open-API stack built the way `NetOpenStackInit` (net/verification/NetTopCore.lean)
 //! says, on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
 //! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
-//! TCP's key from `key_of_seed`; `Tcp::new` and `Udp::new` on lawful storage.
+//! TCP's ISN key, its own secret; `Tcp::new` and `Udp::new` on lawful storage.
 //! Two such stacks then run a TCP connection (handshake, data both ways, close
 //! from each side) and a UDP exchange through the open API (`Tcp::host_call`,
 //! `Udp::call`), with every frame passing through `Stack`'s link and IP layers.
@@ -28,7 +28,7 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
 use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, UdpEthStep, Upper, key_of_seed,
+    IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
 };
 
 /// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/IpWireSpec.lean): the datagram
@@ -110,9 +110,17 @@ fn node(last: u8, seed: u64) -> Node {
     let address = [2, 0, 0, 0, 0, last];
     let ip = u32::from_be_bytes([10, 0, 0, last]);
 
-    // stack_new: `Stack.new medium address mtu seed 0 = ok (some st)`.
-    let mut stack =
-        Stack::new(Medium::Ethernet, address, MTU, seed, 0).expect("Stack::new succeeds");
+    // stack_new: `Stack.new medium address mtu nd 0 = ok (some st)`.
+    let mut nd = [3; 32];
+    nd[..8].copy_from_slice(&seed.to_le_bytes());
+    let mut stack = Stack::new(
+        Medium::Ethernet,
+        address,
+        MTU,
+        fictionet_core::NdSource::new(nd),
+        0,
+    )
+    .expect("Stack::new succeeds");
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ip,
@@ -132,10 +140,9 @@ fn node(last: u8, seed: u64) -> Node {
     assert!(IPV4_MIN_REASSEMBLY <= mtu);
     assert!(mtu <= MESSAGE_MAX);
 
-    // tcp_key: `key_of_seed seed = ok key`.
-    let key = key_of_seed(seed);
-    assert_eq!(&key[..8], &seed.to_le_bytes());
-    assert!(key[8..].iter().all(|&b| b == 0));
+    // key: TCP's ISN key, a secret of its own, not derived from `nd`.
+    let mut key = [1; 32];
+    key[..8].copy_from_slice(&seed.rotate_left(17).to_le_bytes());
 
     // tcp_new on lawful storage (tBuf, tRuns, tRows, tOwed).
     let config = TcpConfig {

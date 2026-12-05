@@ -492,7 +492,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
        s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers, s1.nd.base_reachable_ms,
        s1.nd.reachable_ms, s1.nd.retrans_ms, s1.nd.cur_hop_limit, s1.nd.link_mtu,
        s1.nd.dad_transmits, s1.nd.loopback, s1.nd.solicitations, s1.nd.solicit_at,
-       s1.nd.seed, s1.nd.generation, s1.nd.dests, s1.nd.enabled, s1.nd.enabled_at,
+       s1.nd.random, s1.nd.generation, s1.nd.dests, s1.nd.enabled, s1.nd.enabled_at,
        s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld, s1.nd.dest_next,
        s1.owed, s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
        s1.now, s1.due, s1.unheld_since, s1.arp_due) := hl0
@@ -509,7 +509,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
         link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
         loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
-        solicit_at := s1.nd.solicit_at, seed := s1.nd.seed, generation := s1.nd.generation,
+        solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
         dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
         rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
         dest_next := s1.nd.dest_next }
@@ -702,7 +702,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
           retrans_ms := s'.nd.retrans_ms, cur_hop_limit := s'.nd.cur_hop_limit,
           link_mtu := s'.nd.link_mtu, dad_transmits := s'.nd.dad_transmits,
           loopback := s'.nd.loopback, solicitations := s'.nd.solicitations,
-          solicit_at := s'.nd.solicit_at, seed := s'.nd.seed, generation := s'.nd.generation,
+          solicit_at := s'.nd.solicit_at, random := s'.nd.random, generation := s'.nd.generation,
           dests := s'.nd.dests, enabled := s'.nd.enabled, enabled_at := s'.nd.enabled_at,
           rs_delay := s'.nd.rs_delay, last_rs := s'.nd.last_rs, ns_unheld := s'.nd.ns_unheld,
           dest_next := s'.nd.dest_next }

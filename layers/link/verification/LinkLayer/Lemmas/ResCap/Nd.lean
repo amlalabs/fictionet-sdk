@@ -285,7 +285,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits, y.nd.loopback,
-         y.nd.solicitations, y.nd.solicit_at, y.nd.seed, y.nd.generation, y.nd.dests, y.nd.enabled,
+         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
          y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.now, y.due,
          y.unheld_since, y.arp_due) →
@@ -413,7 +413,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
     reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
     dad_transmits := i8, loopback := l, solicitations := i9, solicit_at := i10,
-    seed := i11, generation := i12, dests := a2, enabled := e, enabled_at := i13,
+    random := i11, generation := i12, dests := a2, enabled := e, enabled_at := i13,
     rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 }
   let s0 : ArrayLink := {
     medium := m, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,

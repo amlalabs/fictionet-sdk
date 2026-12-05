@@ -35,6 +35,15 @@ abbrev ArrayIp :=
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
 
+/-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
+the examples below never read. -/
+def baseRandom : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 :=
+  { generator := ()
+    seed := Std.Array.repeat 32#usize 0#u8
+    counter := 0#u64
+    block := Std.Array.repeat 64#usize 0#u8
+    used := 64#usize }
+
 def baseLink : ArrayLink :=
   { medium := .Ethernet
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
@@ -57,7 +66,7 @@ def baseLink : ArrayLink :=
         loopback := .No
         solicitations := 0#u8
         solicit_at := core.num.U64.MAX
-        seed := 1#u64
+        random := baseRandom
         generation := 0#u64
         dests := Std.Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6
         enabled := .No

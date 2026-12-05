@@ -21,7 +21,7 @@ namespace LinkStateFrame
 inductive NdFld where
   | routersNodup | routersEq | routersFields | destsNodup | destsNonmcast | destNextLt | destsEq
   | varsEq | mtuBounds | retransBounds | reachableBounds | enabledEq | enabledInv | rsLen
-  | rsLast | rsSolicitAt | dueBoundFld
+  | rsLast | rsSolicitAt | dueBoundFld | random
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -43,6 +43,7 @@ def NdFld.reads : NdFld → List Part
   | .rsLast => [.ndSolicitations, .ndLastRs, .now]
   | .rsSolicitAt => [.ndSolicitAt, .ndEnabled, .ndEnabledAt, .ndRsDelay]
   | .dueBoundFld => [.due, .ndSolicitAt, .ndOwnLen, .ndOwn, .ndCache, .ndRetransMs, .ndRouters]
+  | .random => [.ndRandom]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def NdFld.specReads : NdFld → List SpecPart
@@ -63,6 +64,7 @@ def NdFld.specReads : NdFld → List SpecPart
   | .rsLast => [.ndRs]
   | .rsSolicitAt => [.ndRs, .ndRas]
   | .dueBoundFld => []
+  | .random => []
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def NdFld.Touched (f : NdFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -111,6 +113,7 @@ def NdFld.holds (f : NdFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
         (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
         (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   | .dueBoundFld => dueBound s
+  | .random => LinkEffect.Nd.StreamOk s.nd.random
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
 theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -135,6 +138,7 @@ theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | rsLast => exact h.rs_last
   | rsSolicitAt => exact h.rs_solicit_at
   | dueBoundFld => exact h.due_bound
+  | random => exact h.random
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -259,6 +263,11 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     simp only [NdFld.holds] at h ⊢
     unfold dueBound at h ⊢
     simp only [e0, e1, e2, e3, e4, e5, e6]
+    exact h
+  | random =>
+    have e0 : s'.nd.random = s.nd.random := ha .ndRandom (by decide)
+    simp only [NdFld.holds] at h ⊢
+    simp only [e0]
     exact h
 
 end LinkStateFrame
