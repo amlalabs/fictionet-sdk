@@ -75,6 +75,105 @@ open TcpLayerTopDataGeneralGoAdvReact
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
+private abbrev peerFinRx {Bf Rn : Type} (c : conn.Conn Bf Rn) (bts : Bytes) (arv : Arrival)
+    (q : List UInt32) (sample : Option UInt32) : Rx :=
+  TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q sample
+
+private abbrev peerFinProcessedInc (inc : Inc Msg) (x : Rx) (m : RecvMore)
+    (rtt urgent : Option Nat) (congestion : Option CongestionVars) (emitCwndReduced : Bool)
+    (reactions : List (Entry Msg)) : Inc Msg :=
+  procInc inc (Entry.received x m :: (burstEs x.t rtt urgent congestion emitCwndReduced ++ reactions))
+
+/-- The receive witnesses and processed-row facts for the Go branch of peer FIN. -/
+structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s' : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (at_ : Usize)
+    (c c' : conn.Conn Bf Rn) (inc : Inc Msg) (net : Network) (bts : Bytes)
+    (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) where
+  q : List UInt32
+  sampled_timestamp : Option UInt32
+  rtt_report : Option Nat
+  urgent_offset : Option Nat
+  congestion : Option CongestionVars
+  emit_cwnd_reduced : Bool
+  reactions : List (Entry Msg)
+  rtt : ∀ ack tv, seq.lift_seq c.send.una sg.ack = ok ack →
+    conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+    rtt_report = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv
+  receive_queue :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    ReceiveQueueOk inc.agreed inc.proto x
+  timestamp_sample :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    ∀ sample, sampled_timestamp = some sample →
+    tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
+    ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
+      sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
+        arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2
+  crossing_ack :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    CrossingAckCompatible inc.agreed inc.proto x
+  urgent_valid :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    ∀ n, urgent_offset = some n →
+    phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
+    (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+    ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
+      (receivedStream (entries inc.log)).length < uOff ∧
+      (match rcvUpOffset inc.agreed inc.proto with
+       | none => true
+       | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+           decide (v < uOff)) = true ∧
+      n = uOff - (receivedStream (entries inc.log)).length
+  urgent_report :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
+    (peerFinSeq inc.agreed inc.proto).isNone = true →
+    ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
+      (receivedStream (entries inc.log)).length < uOff →
+      (match rcvUpOffset inc.agreed inc.proto with
+       | none => true
+       | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+           decide (v < uOff)) = true →
+      ∃ n, urgent_offset = some n ∧ n = uOff - (receivedStream (entries inc.log)).length
+  reaction :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      x m rtt_report urgent_offset congestion emit_cwnd_reduced
+  reaction_entries : ∀ e ∈ reactions, Reaction e ∧ e.time = c.now.val
+  reaction_step :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+      (entries inc.log ++ Entry.received x m ::
+        burstEs c.now.val rtt_report urgent_offset congestion emit_cwnd_reduced)
+      reactions
+  generation : c'.generation = c.generation
+  ends : c'.ends = c.ends
+  not_closed : c'.state ≠ .Closed
+  not_listen : c'.state ≠ .Listen
+  clock : c'.now = c.now
+  deferred_mask : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  negative_advice : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  pending_without_urgent : urgent_offset = none →
+    c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c
+  urgent_set : ∀ n, urgent_offset = some n → UrgentSet c c' n
+  row_ok :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    let rest := advRest (slotRecordId at_ c) x.t rtt_report urgent_offset congestion
+      emit_cwnd_reduced reactions
+    let inc' := peerFinProcessedInc inc x m rtt_report urgent_offset congestion emit_cwnd_reduced reactions
+    let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+  rto_estimate :
+    let x := peerFinRx c bts arv q sampled_timestamp
+    TcpLayerTopRowRecovery.RtoEst c'
+      (peerFinProcessedInc inc x m rtt_report urgent_offset congestion emit_cwnd_reduced reactions)
+  loss_sequence : ∀ t y, Entry.lossDetected t y ∈ reactions → y = UInt32.ofNat c'.send.una.val
+
 /-- Factored Phase 2 Go inputs for `PeerFinGoStep` (mirroring
 `TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`), supporting out-of-order
 receive queues `q` and urgent reports `optUrg` on all four open data states. -/
@@ -139,62 +238,7 @@ def PeerFinGoInputs : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
-    ∃ (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
-      (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
-      let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
-      let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      let rest : List (CallsEv Msg) :=
-        advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
-      let inc' := procInc inc (Entry.received x m :: es)
-      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-      (∀ ack tv, seq.lift_seq c.send.una sg.ack = ok ack →
-        conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-        optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) ∧
-      ReceiveQueueOk inc.agreed inc.proto x ∧
-      (∀ sample, samp = some sample →
-        tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
-        ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
-          sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
-            arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
-      CrossingAckCompatible inc.agreed inc.proto x ∧
-      (∀ n, optUrg = some n →
-        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
-        (peerFinSeq inc.agreed inc.proto).isNone = true ∧
-        ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
-          (receivedStream (entries inc.log)).length < uOff ∧
-          (match rcvUpOffset inc.agreed inc.proto with
-           | none => true
-           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
-               decide (v < uOff)) = true ∧
-          n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
-        (peerFinSeq inc.agreed inc.proto).isNone = true →
-        ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
-          (receivedStream (entries inc.log)).length < uOff →
-          (match rcvUpOffset inc.agreed inc.proto with
-           | none => true
-           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
-               decide (v < uOff)) = true →
-          ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m optRtt optUrg optCong emitCwndRed ∧
-      (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
-        rs ∧
-      c'.generation = c.generation ∧ c'.ends = c.ends ∧
-      c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now = c.now ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
-      (optUrg = none →
-        c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-      (∀ n, optUrg = some n → UrgentSet c c' n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
-      TcpLayerTopRowRecovery.RtoEst c' inc' ∧
-      (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
+    Nonempty (PeerFinGoResult mem laws config key s' l at_ c c' inc net bts arv m sg)
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
@@ -204,8 +248,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hlink, hrq, hsamp, hcompat,
-    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok, est, hloss⟩ :=
+  obtain ⟨result⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -214,11 +257,12 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
+  let x := peerFinRx c bts arv result.q result.sampled_timestamp
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
       hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
-      (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) q samp (hact _ _ _) hrq hsamp
+      (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) result.q result.sampled_timestamp
+      (hact _ _ _) result.receive_queue result.timestamp_sample
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     intro hla_true
     have h0 := (hmatch0.state_sync hft).2.2.1
@@ -240,11 +284,12 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
   obtain ⟨hreads, -⟩ := go_slice_reads_open_compatible config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hcompat hla
-    hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new
+    (bufLaw laws) (runsLaw laws) (optUrg := result.urgent_offset) (rs := result.reactions)
+    hR hcs_nm env hmatch0 result.crossing_ack hla
+    hnet hrecvx rfl hsyn hchallenge result.urgent_valid result.urgent_report
     (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
-    hdispatch hreact hrs hstep
+    hdispatch result.reaction result.reaction_entries result.reaction_step
   obtain ⟨ack, hlift, -, -⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
@@ -256,14 +301,19 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have hsg_syn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
   have hsg_ack : (Flags.ofNat sg.flags.val).ack = true := by rw [← hseg.flags]; exact hack
   obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
-    env hst hsg_rst hchecks.1 hchecks.2 hsg_syn hsg_ack hgo hrun hnc'
+    env hst hsg_rst hchecks.1 hchecks.2 hsg_syn hsg_ack hgo hrun result.not_closed
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
-    (by rw [s_agr]) (s_una ack hlift) (hlink ack tv hlift htv)
-  exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
-    procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
-      (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
+    (by rw [s_agr]) (s_una ack hlift) (result.rtt ack tv hlift htv)
+  exact ⟨arv.ce && ecnOn c, result.q, result.sampled_timestamp, _, _, result.urgent_offset,
+    procOut_of_adv (hloss := result.loss_sequence)
+      (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
+      (x := x) (m := m) (optRtt := result.rtt_report) (optUrg := result.urgent_offset)
+      (optCong := result.congestion) (emitCwndRed := result.emit_cwnd_reduced)
+      (rs := result.reactions) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh
+      result.reaction_entries hreads result.generation result.ends result.not_closed
+      result.not_listen result.clock result.deferred_mask result.negative_advice
+      result.pending_without_urgent result.urgent_set result.row_ok result.rto_estimate⟩
 
 #print axioms peerFinGoStep_of_inputs
 
