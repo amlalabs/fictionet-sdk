@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Lemmas.BareIp.Def
 import LinkLayer.Inv.State.Invariant
@@ -660,32 +661,28 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro s1
   obtain ⟨hadv, -, -, inv1⟩ := bare_tick inv now
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-  rw [hadv, Std.bind_ok]
-  have htm : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
-    split_ifs
-    · exact bare_timers_noop inv1
-    · rfl
-  have hpr : (if s1.owed_len > 0#usize then discovery.Link.prune_owed Mem s1 s1.now else ok s1) = ok s1 := by
-    rw [inv1.owed_len_zero]; simp
-  rw [htm, Std.bind_ok, hpr, Std.bind_ok, bare_ready_owed_zero inv1, Std.bind_ok,
-    ite_eq_left inv1.owed_len_zero.symm]
+  have htm : LinkEffect.PrepareTimers Mem s1 s1 := by
+    by_cases hge : s1.now ≥ s1.due
+    · exact .due hge (bare_timers_noop inv1)
+    · exact .early hge
+  have hpr : LinkEffect.PreparePrune Mem s1 s1.now s1 := .empty (by rw [inv1.owed_len_zero]; decide)
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 0#usize :=
+    { advance := hadv, timers := htm, prune := hpr, ready := bare_ready_owed_zero inv1 }
+  apply (LinkEffect.prepare_effect Mem s now none s1).mpr
+  have tail : LinkEffect.PrepareArp Mem s1.now s1 none s1 := by
+    by_cases ha : s1.now < s1.arp_due
+    · exact .quiet ha
+    · exact .request ha (bare_request_header_none inv1)
   by_cases hge : s1.now ≥ s1.due
-  · rw [ite_eq_left hge, bare_nd_ready_len_zero inv1, Std.bind_ok, ite_eq_right (show ¬ (0#usize > 0#usize) by decide),
-      bare_next_due_max inv1, Std.bind_ok]
-    have hs1_due : { s1 with due := core.num.U64.MAX } = s1 := by
+  · have hs1_due : { s1 with due := core.num.U64.MAX } = s1 := by
       have hd := inv1.due_max
       dsimp only [s1] at hd ⊢
       cases s; simp only at hd; subst hd; rfl
-    dsimp only [s1] at hs1_due ⊢
-    rw [hs1_due]
-    by_cases ha : s1.now < s1.arp_due
-    · rw [ite_eq_left ha]
-    · rw [ite_eq_right ha]; exact bare_request_header_none inv1
-  · rw [ite_eq_right hge]
-    by_cases ha : s1.now < s1.arp_due
-    · rw [ite_eq_left ha]
-    · rw [ite_eq_right ha]; exact bare_request_header_none inv1
+    have tail' : LinkEffect.PrepareArp Mem s1.now { s1 with due := core.num.U64.MAX } none s1 := by
+      rw [hs1_due]; exact tail
+    exact .due settle inv1.owed_len_zero.symm hge (bare_nd_ready_len_zero inv1) (by decide)
+      (bare_next_due_max inv1) tail'
+  · exact .idle settle inv1.owed_len_zero.symm hge tail
 
 theorem bare_wake_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :

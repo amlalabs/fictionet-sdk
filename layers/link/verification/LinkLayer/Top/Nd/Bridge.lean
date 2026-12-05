@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.MeetsRfc
@@ -48,30 +49,10 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hle1 : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle1
   have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
-  rw [advance_spec, Std.bind_ok] at hprep
-  change (do
-    let self2 ← if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
-    let self3 ← if self2.owed_len > 0#usize then discovery.Link.prune_owed Mem self2 s1.now else ok self2
-    let ready ← discovery.Link.ready_owed_offset Mem self3
-    if ready = self3.owed_len then
-      if s1.now >= self3.due then do
-        let len ← discovery.Link.nd_ready_len Mem self3 s1.now
-        if len > 0#usize then ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), self3)
-        else do
-          let i ← discovery.Link.next_due Mem self3
-          if s1.now < self3.arp_due then ok (none, { self3 with due := i })
-          else Link.request_header Mem { self3 with due := i }
-      else if s1.now < self3.arp_due then ok (none, self3) else Link.request_header Mem self3
-    else do
-      let sl ← Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
-      let idx ← ring_at self3.owed_start ready (Slice.len sl)
-      let o ← Slice.index_usize sl idx
-      let i1 ← Link.owed_len_of Mem o
-      ok (some ({ len := i1, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), self3)) = ok (none, s') at hprep
+  have run := (LinkEffect.prepare_effect Mem s now none s').mp hprep
   -- Step 1: `timers` on `s1`
   have hs2_ex : ∃ s2 q2,
-      (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
+      LinkEffect.PrepareTimers Mem s1 s2 ∧
       s2.now = s1.now ∧ s1.owed_up_len.val ≤ s2.owed_up_len.val ∧
       (s1.now.val < s1.due.val → s2 = s1) ∧
       (s1.due.val ≤ s1.now.val →
@@ -90,17 +71,16 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have htm := timers_post.run
       have hinv2 := timers_post.inv
       obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
-      exact ⟨s2, q2, by rw [ite_eq_left hge]; exact htm, hnow2, hup2,
+      exact ⟨s2, q2, .due hge htm, hnow2, hup2,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega,
         fun _ => ⟨qo2, fun n hn hnz => qc2 n hn hnz (Or.inr capacity1), qr2⟩, hinv2,
         capacity2 capacity1⟩
-    · exact ⟨s1, q.at now1.val, by rw [ite_eq_right hge], rfl, le_refl _, fun _ => rfl,
+    · exact ⟨s1, q.at now1.val, .early hge, rfl, le_refl _, fun _ => rfl,
         fun hle => by exfalso; exact hge hle, inv1, capacity1⟩
   obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hs2_lt, hs2_quiet, inv2, capacity2⟩ := hs2_ex
-  rw [hs2_exec, Std.bind_ok] at hprep
   -- Step 2: `prune_owed` on `s2`
   have hs3_ex : ∃ s3 q3,
-      (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s1.now else ok s2) = ok s3 ∧
+      LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
       s3.now = s1.now ∧ s2.owed_up_len.val ≤ s3.owed_up_len.val ∧
       ((∀ i < s3.nd.own_len.val, ∀ o, s3.nd.own.val[i]? = some o → o.state = .Tentative →
           o.dad.sent.val = 0 ∨ s3.now.val < o.last.val + s3.nd.retrans_ms.val) ∧
@@ -118,7 +98,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hpr := prune_owed_post.run
       have inv3 := prune_owed_post.inv
       obtain ⟨hnow3, -, -, -, -, -, hup3, -, -, -, hlt3, hge3, -, -⟩ := prune_owed_rank_post inv2 hpr
-      refine ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hnow3.trans hs2_now, hup3, ?_, inv3⟩
+      refine ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hnow3.trans hs2_now, hup3, ?_, inv3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
       · obtain ⟨qo, qc, qr, -⟩ := hge3 hd2
         exact ⟨qo, fun n hn hnz live => let ⟨_, c2, c3, c4⟩ := qc n hn hnz (Or.inr capacity2) live; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
@@ -162,7 +142,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hdb := inv2.due_bound.2.2.2 r hr hnz
           have hdl := (inv2.routers_fields r hr hnz).2
           rw [hdl] at hdb; unfold activeAt at hdb; omega
-    · refine ⟨s2, q2, by rw [ite_eq_right hpos], hs2_now, le_refl _, ?_, inv2⟩
+    · refine ⟨s2, q2, .empty hpos, hs2_now, le_refl _, ?_, inv2⟩
       by_cases hd1 : s1.due.val ≤ s1.now.val
       · obtain ⟨qo, qc, qr⟩ := hs2_quiet hd1
         exact ⟨qo, fun n hn hnz live => let ⟨_, c2, c3, c4⟩ := qc n hn hnz live; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
@@ -200,16 +180,15 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hdl := (inv2.routers_fields r hr hnz).2
           rw [hdl] at hdb; unfold activeAt at hdb; omega
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ := hs3_ex
-  rw [hs3_exec, Std.bind_ok] at hprep
   -- Step 3: `ready_owed_offset` on `s3`
   obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
   have hready := ready_owed_offset_post.run
   have hready_le := ready_owed_offset_post.le
   have hready_res := ready_owed_offset_post.ready_all
-  rw [hready, Std.bind_ok] at hprep
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
+    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec, ready := hready }
   by_cases hreq_len : ready = s3.owed_len
-  · rw [ite_eq_left hreq_len] at hprep
-    have howed_s3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
+  · have howed_s3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
         out.target_link = .Resolve := by
       intro out hout
       obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hout
@@ -225,36 +204,31 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (s3.due.val ≤ s3.now.val → discovery.Link.nd_ready_len Mem s3 s1.now = ok 0#usize) := by
       have hreq_branch : ∀ (t : ArrayLink) (invt : StateInv c t q3),
           t = { s3 with due := t.due } →
-          (if s1.now < s3.arp_due then ok (none, t) else Link.request_header Mem t) = ok (none, s') →
+          LinkEffect.PrepareArp Mem s1.now t none s' →
           s' = { s3 with
             neighbours := s'.neighbours, owed_up := s'.owed_up, owed_up_len := s'.owed_up_len,
             due := t.due, arp_due := s'.arp_due } := by
-        intro t invt ht hbr
-        by_cases ha : s1.now < s3.arp_due
-        · rw [ite_eq_left ha, ok.injEq, Prod.mk.injEq] at hbr
-          rw [← hbr.2, ht]
-        · rw [ite_eq_right ha] at hbr
-          have h1 := (request_header_none_exact invt hbr).fields
+        intro t invt ht tail
+        cases tail with
+        | quiet _ => rw [ht]
+        | request _ hrequest =>
+          have h1 := (request_header_none_exact invt hrequest).fields
           rw [h1, ht]
       by_cases hge3 : s1.now >= s3.due
-      · rw [ite_eq_left hge3] at hprep
-        obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
         have hlen_ok := nd_ready_len_post.len_run
-        rw [hlen_ok, Std.bind_ok] at hprep
         by_cases hpos_l : len > 0#usize
-        · rw [ite_eq_left hpos_l, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        · rw [ite_eq_right hpos_l] at hprep
-          have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
+        · cases (run.nd_of settle hreq_len hge3 hlen_ok hpos_l).1
+        · have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
           obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
-          rw [hd, Std.bind_ok] at hprep
           have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
-          have hs'_d := hreq_branch { s3 with due := d } inv3d rfl hprep
+          have hs'_d := hreq_branch { s3 with due := d } inv3d rfl
+            (run.due_of settle hreq_len hge3 hlen_ok hpos_l hd)
           have hdue_eq : s'.due = d := by rw [hs'_d]
           exact ⟨by rw [← hdue_eq] at hs'_d; exact hs'_d,
             fun hlt => by exfalso; rw [hs3_now] at hlt; have : s3.due.val ≤ s1.now.val := hge3; omega,
             fun _ => hlen0 ▸ hlen_ok⟩
-      · rw [ite_eq_right hge3] at hprep
-        have hs'_d := hreq_branch s3 inv3 rfl hprep
+      · have hs'_d := hreq_branch s3 inv3 rfl (run.idle_of settle hreq_len hge3)
         have hdue_eq : s'.due = s3.due := by rw [hs'_d]
         exact ⟨by rw [← hdue_eq] at hs'_d; exact hs'_d, fun _ => hdue_eq,
           fun hle => by exfalso; apply hge3; rw [← hs3_now]; exact hle⟩
@@ -343,7 +317,6 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         exact qr r hr hnz
   · -- `ready ≠ s3.owed_len`: `prepare` returns `some _`, contradicting `none`!
     exfalso
-    rw [ite_eq_right hreq_len] at hprep
     have hlen8 : s3.owed.to_slice.len = 8#usize := by
       apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     have hready_lt : ready.val < s3.owed_len.val := by
@@ -357,8 +330,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    simp only [array_as_ref_eq, hlen8, hidx, ho, holen, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hprep
-    cases hprep.1
+    cases (run.owed_of settle hreq_len (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen).1
 
 end LinkLayerWakeProgress
 

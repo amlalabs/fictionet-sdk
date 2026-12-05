@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -734,77 +735,58 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     change ¬ clock.val ≥ s.due.val
     rw [clockVal]
     omega
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at run
-  rw [advance_spec, Std.bind_ok] at run
-  change (do
-    let timed ← if advanced.now >= advanced.due then discovery.Link.timers Mem advanced advanced.now else ok advanced
-    let pruned ← if timed.owed_len > 0#usize then discovery.Link.prune_owed Mem timed advanced.now else ok timed
-    let ready ← discovery.Link.ready_owed_offset Mem pruned
-    if ready = pruned.owed_len then
-      if advanced.now >= pruned.due then do
-        let len ← discovery.Link.nd_ready_len Mem pruned advanced.now
-        if len > 0#usize then ok (some { len, requested := (), least := 0#usize }, pruned)
-        else do
-          let due ← discovery.Link.next_due Mem pruned
-          if advanced.now < pruned.arp_due then ok (none, { pruned with due := due })
-          else Link.request_header Mem { pruned with due := due }
-      else if advanced.now < pruned.arp_due then ok (none, pruned) else Link.request_header Mem pruned
-    else do
-      let ring ← Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref pruned.owed
-      let idx ← ring_at pruned.owed_start ready (Slice.len ring)
-      let item ← Slice.index_usize ring idx
-      let len ← Link.owed_len_of Mem item
-      ok (some { len, requested := (), least := 0#usize }, pruned)) = ok (result, next) at run
-  rw [ite_eq_right notDue, Std.bind_ok] at run
-  obtain ⟨pruned, prune, run⟩ := LinkLayerState.bind_success run
-  have retained : pruned.owed_up_len = s.owed_up_len := by
-    change pruned.owed_up_len = advanced.owed_up_len
-    split at prune
-    · exact prune_owed_up_eq_before_due advancedInv (by
-        change clock.val < s.due.val
-        rwa [clockVal]) prune
-    · obtain rfl := Result.ok_injective prune
-      rfl
-  obtain ⟨ready, ready_eq, run⟩ := LinkLayerState.bind_success run
-  split at run
-  · rename_i allUnready
-    have quietReady : discovery.Link.ready_owed_offset Mem pruned = ok pruned.owed_len := by
-      rwa [allUnready] at ready_eq
-    have prunedArp : pruned.arp_due = s.arp_due := by
-      split at prune
-      · obtain ⟨s', _, _, prune_owed_post⟩ := prune_owed_spec advancedInv
+  have prep := (LinkEffect.prepare_effect Mem s now result next).mp run
+  -- The prefix every answer shares: the clock step, no timers (not due), maybe a prune.
+  have settled : ∀ {s1 s2 s3 : ArrayLink} {ready : Usize},
+      LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready →
+      s1 = advanced ∧ s3.owed_up_len = s.owed_up_len ∧ s3.arp_due = s.arp_due ∧
+        discovery.Link.ready_owed_offset Mem s3 = ok ready := by
+    intro s1 s2 s3 ready settle
+    have clockStep : s1 = advanced := Result.ok_injective (settle.advance.symm.trans (advance_spec s now))
+    have readRun := settle.ready
+    have timers := settle.timers
+    have prune := settle.prune
+    rw [clockStep] at timers prune
+    refine ⟨clockStep, ?_⟩
+    cases timers with
+    | due due _ => exact absurd due notDue
+    | early _ =>
+      cases prune with
+      | owed _ prune =>
+        have retained : s3.owed_up_len = advanced.owed_up_len :=
+          prune_owed_up_eq_before_due advancedInv (by
+            change clock.val < s.due.val
+            rwa [clockVal]) prune
+        obtain ⟨s', _, _, prune_owed_post⟩ := prune_owed_spec advancedInv
         have hpr := prune_owed_post.run
         obtain ⟨-, -, -, -, had, -⟩ := prune_owed_post.fields_kept
         rw [hpr] at prune
         obtain rfl := Result.ok_injective prune
-        exact had
-      · obtain rfl := Result.ok_injective prune
-        rfl
-    have arpQuiet : ∀ (base : ArrayLink), base = { pruned with due := base.due } →
-        advanced.now < base.arp_due := by
-      intro base same
-      rw [same]
-      change clock.val < pruned.arp_due.val
-      rw [prunedArp, clockVal]; exact arpEarly
-    split at run
-    · obtain ⟨len, len_eq, run⟩ := LinkLayerState.bind_success run
-      split at run
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-        exact ⟨retained, fun h => by cases h⟩
-      · obtain ⟨due, due_eq, run⟩ := LinkLayerState.bind_success run
-        split at run
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-          exact ⟨retained, fun _ => quietReady⟩
-        · rename_i late
-          exact absurd (arpQuiet { pruned with due := due } rfl) late
-    · split at run
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-        exact ⟨retained, fun _ => quietReady⟩
-      · rename_i late
-        exact absurd (arpQuiet pruned rfl) late
-  · repeat' obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+        exact ⟨retained, had, readRun⟩
+      | empty _ => exact ⟨rfl, rfl, readRun⟩
+  have arpQuiet : ∀ (base : ArrayLink), base.arp_due = s.arp_due → advanced.now < base.arp_due := by
+    intro base same
+    change clock.val < base.arp_due.val
+    rw [same, clockVal]; exact arpEarly
+  cases prep with
+  | owed settle =>
+    obtain ⟨-, retained, -, -⟩ := settled settle
     exact ⟨retained, fun h => by cases h⟩
+  | nd settle =>
+    obtain ⟨-, retained, -, -⟩ := settled settle
+    exact ⟨retained, fun h => by cases h⟩
+  | due settle allUnready _ _ _ _ tail =>
+    obtain ⟨clockStep, retained, prunedArp, readRun⟩ := settled settle
+    rw [clockStep] at tail
+    obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
+    rw [allUnready] at readRun
+    exact ⟨retained, fun _ => readRun⟩
+  | idle settle allUnready _ tail =>
+    obtain ⟨clockStep, retained, prunedArp, readRun⟩ := settled settle
+    rw [clockStep] at tail
+    obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
+    rw [allUnready] at readRun
+    exact ⟨retained, fun _ => readRun⟩
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)

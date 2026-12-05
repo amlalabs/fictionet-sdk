@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -415,87 +416,54 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     · rfl
   have inv1 := inv.tick now1 clock
   have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at run
-  rw [advance_spec, Std.bind_ok] at run
-  change (do
-    let self2 ← if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
-    let self3 ← if self2.owed_len > 0#usize then discovery.Link.prune_owed Mem self2 s1.now else ok self2
-    let ready ← discovery.Link.ready_owed_offset Mem self3
-    if ready = self3.owed_len then
-      if s1.now >= self3.due then do
-        let len ← discovery.Link.nd_ready_len Mem self3 s1.now
-        if len > 0#usize then
-          ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), self3)
-        else do
-          let due ← discovery.Link.next_due Mem self3
-          if s1.now < self3.arp_due then ok (none, { self3 with due := due }) else Link.request_header Mem { self3 with due := due }
-      else if s1.now < self3.arp_due then ok (none, self3) else Link.request_header Mem self3
-    else do
-      let sl ← Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
-      let index ← ring_at self3.owed_start ready (Slice.len sl)
-      let item ← Slice.index_usize sl index
-      let len ← Link.owed_len_of Mem item
-      ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), self3)) =
-      ok (output, s') at run
+  have prep := (LinkEffect.prepare_effect Mem s now output s').mp run
   obtain ⟨s2, q2, timerRun, clock2, inv2, capacity2⟩ :
-      ∃ s2 q2, (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
+      ∃ s2 q2, LinkEffect.PrepareTimers Mem s1 s2 ∧
         s2.now = s1.now ∧ StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases due : s1.due ≤ s1.now
     · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 due
       have timers := timers_post.run
       have clock2 := timers_post.now_eq
       have inv2 := timers_post.inv
-      exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, clock2, inv2,
+      exact ⟨s2, q2, .due due timers, clock2, inv2,
         timers_preserves_resolution_capacity inv1 due timers capacity1⟩
-    · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], rfl, inv1, capacity1⟩
-  rw [timerRun, Std.bind_ok] at run
+    · exact ⟨s1, q.at now1.val, .early due, rfl, inv1, capacity1⟩
   obtain ⟨s3, q3, pruneRun, inv3, capacity3⟩ :
-      ∃ s3 q3, (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s1.now else ok s2) = ok s3 ∧
+      ∃ s3 q3, LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
         StateInv c s3 q3 ∧ ResolutionCapacity s3 := by
     by_cases work : s2.owed_len > 0#usize
     · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
       have prune := prune_owed_post.run
       have inv3 := prune_owed_post.inv
-      exact ⟨s3, q3, by rw [ite_eq_left work, ← clock2]; exact prune, inv3,
+      exact ⟨s3, q3, .owed work (by rw [← clock2]; exact prune), inv3,
         prune_owed_preserves_resolution_capacity inv2 prune capacity2⟩
-    · exact ⟨s2, q2, by rw [ite_eq_right work], inv2, capacity2⟩
-  rw [pruneRun, Std.bind_ok] at run
+    · exact ⟨s2, q2, .empty work, inv2, capacity2⟩
   have finishHeader (candidate : ArrayLink) (valid : StateInv c candidate q3)
       (frame : candidate = { s3 with due := candidate.due })
-      (result : (if s1.now < s3.arp_due then ok (none, candidate) else Link.request_header Mem candidate) =
-        ok (output, s')) : ResolutionCapacity s' := by
+      (result : LinkEffect.PrepareArp Mem s1.now candidate output s') : ResolutionCapacity s' := by
     have available : ResolutionCapacity candidate := capacity3.frame (by rw [frame]) (by rw [frame]) (by rw [frame])
-    by_cases early : s1.now < s3.arp_due
-    · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at result
-      rw [← result.2]
-      exact available
-    · rw [ite_eq_right early] at result
-      exact request_header_preserves_resolution_capacity valid result available
+    cases result with
+    | quiet _ => exact available
+    | request _ result => exact request_header_preserves_resolution_capacity valid result available
   obtain ⟨ready, ready_owed_offset_post⟩ :=
     LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
   have readReady := ready_owed_offset_post.run
   have readyBound := ready_owed_offset_post.le
-  rw [readReady, Std.bind_ok] at run
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
+    { advance := advance_spec s now, timers := timerRun, prune := pruneRun, ready := readReady }
   by_cases allWaiting : ready = s3.owed_len
-  · rw [ite_eq_left allWaiting] at run
-    by_cases due : s3.due ≤ s1.now
-    · rw [ite_eq_left due] at run
-      obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
+  · by_cases due : s3.due ≤ s1.now
+    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
         LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
       have lengthRead := nd_ready_len_post.len_run
-      rw [lengthRead, Std.bind_ok] at run
       by_cases readyNd : len > 0#usize
-      · rw [ite_eq_left readyNd, ok.injEq, Prod.mk.injEq] at run
-        rw [← run.2]
+      · rw [← (prep.nd_of settle allWaiting due lengthRead readyNd).2]
         exact capacity3
-      · rw [ite_eq_right readyNd] at run
-        obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
-        rw [next, Std.bind_ok] at run
-        exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl run
-    · rw [ite_eq_right due] at run
-      exact finishHeader s3 inv3 rfl run
-  · rw [ite_eq_right allWaiting] at run
-    have length : s3.owed.to_slice.len = 8#usize := by
+      · obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
+        exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl
+          (prep.due_of settle allWaiting due lengthRead readyNd next)
+    · exact finishHeader s3 inv3 rfl (prep.idle_of settle allWaiting due)
+  · have length : s3.owed.to_slice.len = 8#usize := by
       apply UScalar.eq_of_val_eq
       simp [Slice.len, Array.val_to_slice]
     have notEnd : ready.val ≠ s3.owed_len.val := fun equal => allWaiting (UScalar.eq_of_val_eq equal)
@@ -508,8 +476,8 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     obtain ⟨item, readItem, _⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice index (by simp [Slice.length, Array.val_to_slice]; exact indexSmall))
     obtain ⟨_, readLength, _⟩ := LinkLayerNdWire.owed_len_of_spec item
-    simp only [array_as_ref_eq, length, readIndex, readItem, readLength, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
-    rw [← run.2]
+    rw [← (prep.owed_of settle allWaiting (mem_owed_ref s3.owed) (by rw [length]; exact readIndex)
+      readItem readLength).2]
     exact capacity3
 
 #print axioms prepare_preserves_resolution_capacity

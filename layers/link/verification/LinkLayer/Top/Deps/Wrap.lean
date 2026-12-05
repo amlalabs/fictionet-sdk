@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -195,45 +196,43 @@ local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
     ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).owed.val ≤ 8)
 
+/-- The clock after `prepare`'s timers and prune: the clock `advance` set. -/
+private theorem settle_now {s₀ s1 s2 s3 : ArrayLink} {now : U64} {ready : Usize}
+    (settle : LinkEffect.PrepareSettle Mem s₀ now s1 s2 s3 ready) :
+    s3.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
+  have hadv := settle.advance
+  have hnow1 : s1.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
+    rw [advance_spec, ok.injEq] at hadv; rw [← hadv]
+    exact advance_now_val s₀ now
+  have h2 : s2.now = s1.now := by
+    have timers := settle.timers
+    cases timers with
+    | due _ run => exact (timers_now_solicit run).1
+    | early _ => rfl
+  have h3 : s3.now = s2.now := by
+    have prune := settle.prune
+    cases prune with
+    | owed _ run => exact (prune_owed_now_solicit run).1
+    | empty _ => rfl
+  rw [h3, h2]; exact hnow1
+
 private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : linkLayer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ now = ok (o, s) at h
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at h
-  obtain ⟨s1, hadv, h⟩ := bind_ok_elim h
-  have hnow1 : s1.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
-    rw [advance_spec, ok.injEq] at hadv; rw [← hadv]
-    exact advance_now_val s₀ now
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h2 : s2.now = s1.now := by
-    split at hs2
-    · exact (timers_now_solicit hs2).1
-    · rw [ok.injEq] at hs2; rw [← hs2]
-  obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-  have h3 : s3.now = s2.now := by
-    split at hs3
-    · exact (prune_owed_now_solicit hs3).1
-    · rw [ok.injEq] at hs3; rw [← hs3]
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  have h4 : s.now = s3.now := by
-    split at h
-    · split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          · have := request_header_now_eq h; exact this
-      · split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        · exact request_header_now_eq h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-  rw [h4, h3, h2]; exact hnow1
+  cases (LinkEffect.prepare_effect Mem s₀ now o s).mp h with
+  | owed settle => exact settle_now settle
+  | nd settle => exact settle_now settle
+  | due settle _ _ _ _ _ tail =>
+    have clock := settle_now settle
+    cases tail with
+    | quiet _ => exact clock
+    | request _ header => rw [request_header_now_eq header]; exact clock
+  | idle settle _ _ tail =>
+    have clock := settle_now settle
+    cases tail with
+    | quiet _ => exact clock
+    | request _ header => rw [request_header_now_eq header]; exact clock
 
 theorem prepare_now_ge {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
@@ -251,9 +250,7 @@ theorem prepare_at_output_now {s₀ s : ArrayLink} {now : U64}
     rw [advance_now_val, advance_now_val, heq_now]
     omega
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ s.now = ok (o, s)
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ now = ok (o, s) at h
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at h ⊢
-  rw [hadv_eq]
+  rw [LinkEffect.prepare_advance_congr Mem s₀ now s.now hadv_eq]
   exact h
 
 private def v6DummyState (q : _root_.Link.Calls.State) (t : Nat) (hop dst : _root_.Link.Nd.Ip6) (m0 : Bool) :

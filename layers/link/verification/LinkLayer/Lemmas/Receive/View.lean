@@ -1,3 +1,4 @@
+import LinkLayer.Effect.SetIpv4Broadcasts
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -701,13 +702,10 @@ theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Stati
     (broadcasts : Std.Array U32 5#usize)
     (run : fictionet_layer_link.Link.set_ipv4_broadcasts Mem s broadcasts = ok next) :
     ArpBroadcastsAgree next { cfg with ipv4Broadcasts := broadcasts.val.map bytes4 } := by
-  unfold fictionet_layer_link.Link.set_ipv4_broadcasts at run
-  obtain ⟨_, -, run⟩ := bind_eq_ok_iff run
-  obtain ⟨_, -, run⟩ := bind_eq_ok_iff run
-  have frame := Result.ok_injective run
+  obtain ⟨_, effect⟩ := (LinkEffect.set_ipv4_broadcasts_effect Mem s broadcasts next).mp run
   apply arpBroadcastsAgree_of_read
   unfold readArpBroadcasts
-  rw [← frame]
+  rw [effect.outEq]
 
 theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   simp only [ok.injEq] at h; exact h

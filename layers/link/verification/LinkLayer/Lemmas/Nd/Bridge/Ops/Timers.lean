@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
@@ -340,45 +341,36 @@ theorem prepare_none_no_all_expired_probes {s₀ s : ArrayLink}
     HasHole s.nd.cache ∨ HasInc s.nd.cache ∨
     ∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n → NotExpiredProbe s.now s.nd.retrans_ms n := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ s.now = ok (none, s) at hprep
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
-  rw [advance_spec, Std.bind_ok] at hprep
+  have run := (LinkEffect.prepare_effect Mem s₀ s.now none s).mp hprep
   set s1 : ArrayLink := { s₀ with now := if callNow s.now > s₀.now then callNow s.now else s₀.now }
-  obtain ⟨s2, hs2, hprep⟩ := result_bind_eq_ok hprep
-  obtain ⟨s3, hs3, hprep⟩ := result_bind_eq_ok hprep
-  obtain ⟨ready, -, hprep⟩ := result_bind_eq_ok hprep
-  have hs3_end : s.nd = s3.nd ∧ s.now = s3.now ∧ (s1.now < s3.due → s.due = s3.due) := by
-    by_cases hreq : ready = s3.owed_len
-    · rw [ite_eq_left hreq] at hprep
-      by_cases hge : s1.now ≥ s3.due
-      · rw [ite_eq_left hge] at hprep
-        obtain ⟨len, -, hprep⟩ := result_bind_eq_ok hprep
-        by_cases hpos : len > 0#usize
-        · rw [ite_eq_left hpos, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        · rw [ite_eq_right hpos] at hprep
-          obtain ⟨d4, -, hprep⟩ := result_bind_eq_ok hprep
-          have hfin : s.nd = s3.nd ∧ s.now = s3.now := by
-            by_cases harp : s1.now < s3.arp_due
-            · rw [ite_eq_left harp, ok.injEq, Prod.mk.injEq] at hprep; rw [← hprep.2]; exact ⟨rfl, rfl⟩
-            · rw [ite_eq_right harp] at hprep
-              have hr := request_header_none_nd_now_due hprep; exact ⟨hr.1, hr.2.1⟩
-          exact ⟨hfin.1, hfin.2, fun hlt => absurd hge (by scalar_tac)⟩
-      · rw [ite_eq_right hge] at hprep
-        by_cases harp : s1.now < s3.arp_due
-        · rw [ite_eq_left harp, ok.injEq, Prod.mk.injEq] at hprep; rw [← hprep.2]; exact ⟨rfl, rfl, fun _ => rfl⟩
-        · rw [ite_eq_right harp] at hprep
-          have hr := request_header_none_nd_now_due hprep; exact ⟨hr.1, hr.2.1, fun _ => hr.2.2⟩
-    · rw [ite_eq_right hreq] at hprep
-      obtain ⟨_, -, hprep⟩ := result_bind_eq_ok hprep
-      obtain ⟨_, -, hprep⟩ := result_bind_eq_ok hprep
-      obtain ⟨_, -, hprep⟩ := result_bind_eq_ok hprep
-      obtain ⟨_, -, hprep⟩ := result_bind_eq_ok hprep
-      rw [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
+  have hfin : ∀ {t : ArrayLink}, LinkEffect.PrepareArp Mem s1.now t none s →
+      s.nd = t.nd ∧ s.now = t.now ∧ s.due = t.due := by
+    intro t tail
+    cases tail with
+    | quiet _ => exact ⟨rfl, rfl, rfl⟩
+    | request _ hreq =>
+      have hr := request_header_none_nd_now_due hreq
+      exact ⟨hr.1, hr.2.1, hr.2.2⟩
+  obtain ⟨s2, s3, hs2, hs3, hs3_end⟩ : ∃ s2 s3, LinkEffect.PrepareTimers Mem s1 s2 ∧
+      LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
+      (s.nd = s3.nd ∧ s.now = s3.now ∧ (s1.now < s3.due → s.due = s3.due)) := by
+    cases run with
+    | due settle _ hge _ _ _ tail =>
+      have clockStep : _ = s1 := Result.ok_injective (settle.advance.symm.trans (advance_spec s₀ s.now))
+      rw [clockStep] at settle hge tail
+      have h := hfin tail
+      exact ⟨_, _, settle.timers, settle.prune, h.1, h.2.1, fun hlt => absurd hge (by scalar_tac)⟩
+    | idle settle _ _ tail =>
+      have clockStep : _ = s1 := Result.ok_injective (settle.advance.symm.trans (advance_spec s₀ s.now))
+      rw [clockStep] at settle tail
+      have h := hfin tail
+      exact ⟨_, _, settle.timers, settle.prune, h.1, h.2.1, fun _ => h.2.2⟩
   have hprune_p : s3.now = s2.now ∧ s3.nd.retrans_ms = s2.nd.retrans_ms ∧
       ((s3.nd.cache = s2.nd.cache ∧ s3.due = s2.due) ∨
        (s2.due ≤ s1.now ∧ (0 < s2.nd.retrans_ms.val → HasHole s3.nd.cache ∨ ∀ j < 8, ∀ n, s3.nd.cache.val[j]? = some n → NotExpiredProbe s1.now s2.nd.retrans_ms n)) ∨
        HasHole s3.nd.cache ∨ HasInc s3.nd.cache) := by
     by_cases hpos : s2.owed_len > 0#usize
-    · rw [ite_eq_left hpos] at hs3
+    · replace hs3 := hs3.run_of hpos
       unfold discovery.Link.prune_owed at hs3
       obtain ⟨t1, ht1, hs3⟩ := result_bind_eq_ok hs3
       obtain ⟨t2, ht2, hs3⟩ := result_bind_eq_ok hs3
@@ -414,10 +406,10 @@ theorem prepare_none_no_all_expired_probes {s₀ s : ArrayLink}
         · exact Or.inl ⟨by dsimp only; rw [hc0, hexp.1], hd0.trans hexp.2.2⟩
         · exact Or.inr (Or.inr (Or.inl hh0))
         · exact Or.inr (Or.inr (Or.inr hi0))
-    · rw [ite_eq_right hpos, ok.injEq] at hs3; subst hs3
+    · have hs3 := hs3.eq_of hpos; subst hs3
       exact ⟨rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   by_cases hge1 : s1.now ≥ s1.due
-  · rw [ite_eq_left hge1] at hs2
+  · replace hs2 := hs2.run_of hge1
     obtain ⟨hs2_now, hs2_ret, hs2_ne⟩ := timers_no_expired hs2
     have hnow_eq : s.now = s1.now := hs3_end.2.1.trans (hprune_p.1.trans hs2_now)
     have hret_eq : s.nd.retrans_ms = s1.nd.retrans_ms := by rw [hs3_end.1, hprune_p.2.1, hs2_ret]
@@ -429,7 +421,7 @@ theorem prepare_none_no_all_expired_probes {s₀ s : ArrayLink}
       exact (hne3 (hs2_ret ▸ hret1)).imp id (fun h => Or.inr h)
     · exact Or.inl (by rw [hs3_end.1]; exact hh3)
     · exact Or.inr (Or.inl (by rw [hs3_end.1]; exact hi3))
-  · rw [ite_eq_right hge1, ok.injEq] at hs2; subst hs2
+  · have hs2 := hs2.eq_of hge1; subst hs2
     have hnow_eq : s.now = s1.now := hs3_end.2.1.trans hprune_p.1
     rcases hprune_p.2.2 with ⟨_, hd3⟩ | ⟨hge2, _⟩ | hh3 | hi3
     · exfalso

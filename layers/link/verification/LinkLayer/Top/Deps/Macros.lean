@@ -1,3 +1,4 @@
+import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -275,8 +276,8 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
             · have h6 : ¬ n4.val ≤ 8 := fun hle =>
                 hbad_l ⟨by omega, by omega, by omega, by omega, by omega, hle⟩
               simp [h1, h2, h3, h4, h5, h6]
-  unfold fictionet_layer_link.Link.new
-  simp only [hlay, hfit_false, bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source none).mpr
+    (.unfit hlay hfit_false)
 
 /-! ## Section 2: Core `Runs`, `Kept`, `Clock`, `CleanAt`, `TopExtra`, and `TopRel` lemmas -/
 

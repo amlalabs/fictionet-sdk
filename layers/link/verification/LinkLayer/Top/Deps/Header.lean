@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -382,27 +383,24 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now, hnow1_val]; exact le_max_right _ _
         rw [prepare_eq_at_now s' now hnow_le_s'] at hprep
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s' s'.now = _ at hprep
-        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
-        rw [advance_spec, Std.bind_ok] at hprep
+        have run := (LinkEffect.prepare_effect Mem s' s'.now none s'').mp hprep
         have hnot_gt : ¬ (callNow s'.now > s'.now) := not_callNow_gt (Nat.min_le_left _ _)
-        simp only [hnot_gt, ↓reduceIte] at hprep
+        have hadv' : fictionet_layer_link.Link.advance Mem s' s'.now = ok s' := by
+          rw [advance_spec]; simp only [hnot_gt, ↓reduceIte]
         obtain ⟨s2, q2, htm, inv2, h2_arp, h2_up⟩ : ∃ s2 q2,
-            (if s'.now >= s'.due then discovery.Link.timers Mem s' s'.now else ok s') = ok s2 ∧
+            LinkEffect.PrepareTimers Mem s' s2 ∧
             StateInv c s2 q2 ∧
             (s2.now = s'.now ∧ s2.addresses_len = s'.addresses_len ∧
              s2.neighbours = s'.neighbours ∧ s2.unheld_since = s'.unheld_since ∧
              s2.keep_ms = s'.keep_ms ∧ s2.arp_due = s'.arp_due) ∧
             s'.owed_up_len.val ≤ s2.owed_up_len.val := by
           by_cases hge : s'.now >= s'.due
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
-            obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, h1, h2, h3, h4, h5, h6, up, -⟩ :=
+          · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, h1, h2, h3, h4, h5, h6, up, -⟩ :=
               deps.timers_spec inv' hge
-            exact ⟨s2, q2, htm, inv2, ⟨h1, h2, h3, h4, h5, h6⟩, up⟩
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
-            exact ⟨s', q.at now1.val, rfl, inv', ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _⟩
-        rw [htm, Std.bind_ok] at hprep
+            exact ⟨s2, q2, .due hge htm, inv2, ⟨h1, h2, h3, h4, h5, h6⟩, up⟩
+          · exact ⟨s', q.at now1.val, .early hge, inv', ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _⟩
         obtain ⟨s3, q3, hpr, inv3, h3_arp, h3_up⟩ : ∃ s3 q3,
-            (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s'.now else ok s2) = ok s3 ∧
+            LinkEffect.PreparePrune Mem s2 s'.now s3 ∧
             StateInv c s3 q3 ∧
             (s3.now = s'.now ∧ s3.addresses_len = s'.addresses_len ∧
              s3.neighbours = s'.neighbours ∧ s3.unheld_since = s'.unheld_since ∧
@@ -410,44 +408,35 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             s'.owed_up_len.val ≤ s3.owed_up_len.val := by
           by_cases hpos_o : s2.owed_len > 0#usize
           · have h2n : s'.now = s2.now := h2_arp.1.symm
-            rw [ite_eq_left_of_eq_true _ _ (eq_true hpos_o), h2n]
+            rw [h2n]
             obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, h1, h2, h3, h4, h5, h6, up, -, -⟩ :=
               deps.prune_owed_spec inv2
-            exact ⟨s3, q3, hpr, inv3, ⟨h1, h2.trans h2_arp.2.1,
+            exact ⟨s3, q3, .owed hpos_o hpr, inv3, ⟨h1, h2.trans h2_arp.2.1,
               h3.trans h2_arp.2.2.1, h4.trans h2_arp.2.2.2.1,
               h5.trans h2_arp.2.2.2.2.1, h6.trans h2_arp.2.2.2.2.2⟩, h2_up.trans up⟩
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false hpos_o)]
-            exact ⟨s2, q2, rfl, inv2, h2_arp, h2_up⟩
-        rw [hpr, Std.bind_ok] at hprep
+          · exact ⟨s2, q2, .empty hpos_o, inv2, h2_arp, h2_up⟩
         obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
         have hready := ready_owed_offset_post.off_run
-        rw [hready, Std.bind_ok] at hprep
+        have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 ready :=
+          { advance := hadv', timers := htm, prune := hpr, ready := hready }
         obtain ⟨s3d, inv3d, h3d_arp, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
               s3d.neighbours = s'.neighbours ∧ s3d.unheld_since = s'.unheld_since ∧
               s3d.keep_ms = s'.keep_ms ∧ s3d.arp_due = s'.arp_due) ∧
             s'.owed_up_len.val ≤ s3d.owed_up_len.val ∧
-            (if s'.now < s3d.arp_due then ok (none, s3d)
-              else fictionet_layer_link.Link.request_header Mem s3d) = ok (none, s'') := by
+            LinkEffect.PrepareArp Mem s'.now s3d none s'' := by
           by_cases hreq_eq : ready = s3.owed_len
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true hreq_eq)] at hprep
-            by_cases hgd : s'.now >= s3.due
-            · rw [ite_eq_left_of_eq_true _ _ (eq_true hgd)] at hprep
-              obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
+          · by_cases hgd : s'.now >= s3.due
+            · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
                 LinkLayerNdWire.nd_ready_len_spec s3 s'.now inv3.own_len_le
               have hrl := nd_ready_len_post.len_run
-              rw [hrl, Std.bind_ok] at hprep
               by_cases hlpos : len > 0#usize
-              · rw [ite_eq_left_of_eq_true _ _ (eq_true hlpos), ok.injEq, Prod.mk.injEq] at hprep
-                cases hprep.1
-              · rw [ite_eq_right_of_eq_false _ _ (eq_false hlpos)] at hprep
-                obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-                rw [hd_ok, Std.bind_ok] at hprep
-                exact ⟨{ s3 with due := d }, inv3.with_due hd_bound, h3_arp, h3_up, hprep⟩
-            · rw [ite_eq_right_of_eq_false _ _ (eq_false hgd)] at hprep
-              exact ⟨s3, inv3, h3_arp, h3_up, hprep⟩
+              · cases (run.nd_of settle hreq_eq hgd hrl hlpos).1
+              · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+                exact ⟨{ s3 with due := d }, inv3.with_due hd_bound, h3_arp, h3_up,
+                  run.due_of settle hreq_eq hgd hrl hlpos hd_ok⟩
+            · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hreq_eq hgd⟩
           · exfalso
-            rw [ite_eq_right_of_eq_false _ _ (eq_false hreq_eq), array_as_ref_eq, Std.bind_ok] at hprep
             have hlt_r : ready.val < s3.owed_len.val := by
               obtain ⟨r', ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
               have hr' := ready_owed_offset_post.off_run
@@ -476,21 +465,17 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                   have : ¬ (8 ≤ s_add.val) := fun h => hc h
                   omega
                 exact ⟨s_add, rfl, hlt8⟩
-            rw [hidx, Std.bind_ok] at hprep
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
-            rw [hitem, Std.bind_ok] at hprep
             obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
             have hn := owed_len_of_post.run
-            rw [hn, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hprep
-            cases hprep.1
+            cases (run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hidx hitem hn).1
         by_cases hlt_a : s'.now < s3d.arp_due
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_a), ok.injEq, Prod.mk.injEq] at hreq_or_lt
-          obtain ⟨-, rfl⟩ := hreq_or_lt
+        · obtain ⟨-, rfl⟩ := hreq_or_lt.quiet_of hlt_a
           apply hwake_of_arp s3d inv3d.owed_start_lt inv3d.owed_len_le
           exact progress.elim (fun upper => Or.inr (upper.trans_le h3d_up))
             (fun scheduled => Or.inl (by rw [h3d_arp.2.2.2.2.2]; exact scheduled.1))
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt_a)] at hreq_or_lt
+        · have hreq_or_lt := hreq_or_lt.request_of hlt_a
           by_cases upper : 0 < s'.owed_up_len.val
           · have retained := request_header_upward_length_le inv3d hreq_or_lt
             obtain ⟨_, _, _, _, request_header_post⟩ := request_header_spec inv3d

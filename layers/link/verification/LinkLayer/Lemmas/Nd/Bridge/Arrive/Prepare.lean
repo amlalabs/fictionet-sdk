@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -162,34 +163,12 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
   have hready := ready_owed_offset_post.off_run
   have hready_le := ready_owed_offset_post.le
   have hall_res := ready_owed_offset_post.ready_all
-  have hprep_prefix :
-      linkTakes.LayerInst.prepare s now =
-      (if ready = s_p'.owed_len then
-        if s1.now ≥ s_p'.due then do
-          let len ← discovery.Link.nd_ready_len Mem s_p' s1.now
-          if len > 0#usize then
-            ok (some ({ len, requested := (), least := 0#usize } :
-              fictionet_core.layer.Header fictionet_interface_frames.Device), s_p')
-          else do
-            let due ← discovery.Link.next_due Mem s_p'
-            if s1.now < s_p'.arp_due then ok (none, { s_p' with due := due })
-            else Link.request_header Mem { s_p' with due := due }
-        else if s1.now < s_p'.arp_due then ok (none, s_p')
-        else Link.request_header Mem s_p'
-      else do
-        let sl ← Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s_p'.owed
-        let index ← ring_at s_p'.owed_start ready (Slice.len sl)
-        let item ← Slice.index_usize sl index
-        let len ← Link.owed_len_of Mem item
-        ok (some ({ len, requested := (), least := 0#usize } :
-          fictionet_core.layer.Header fictionet_interface_frames.Device), s_p')) := by
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = _
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    rw [advance_spec, Std.bind_ok]
-    have ht_rw : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t' := ht'
-    have hpr_rw : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t' s1.now else ok s_t') = ok s_p' := hpr'
-    simp only [s1, now1] at ht_rw hpr_rw ⊢
-    rw [ht_rw, Std.bind_ok, hpr_rw, Std.bind_ok, hready, Std.bind_ok]
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s_t' s_p' ready :=
+    { advance := advance_spec s now, timers := LinkEffect.timers_of_ite Mem (s1 := s1) ht'
+      prune := LinkEffect.prune_of_ite Mem (s2 := s_t') (now := s1.now) hpr', ready := hready }
+  have prepared : ∀ {header s'}, LinkEffect.PrepareRun Mem s now header s' →
+      linkTakes.LayerInst.prepare s now = ok (header, s') := fun run =>
+    (LinkEffect.prepare_effect Mem s now _ _).mpr run
   have howes_of_ready_ne : ready ≠ s_p'.owed_len → Machines.Calls.OwesPrepare linkTakes s now := by
     intro hready_ne
     have hready_lt8 : ready.val < 8 := by
@@ -203,8 +182,7 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
       (Slice.index_usize_spec s_p'.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; exact hidx8))
     obtain ⟨len, hlen⟩ := owed_len_of_ok o
     refine ⟨{ len := len, requested := (), least := 0#usize }, s_p', ?_⟩
-    rw [hprep_prefix, ite_eq_right hready_ne, mem_owed_ref, Std.bind_ok,
-      hlen8, hidx, Std.bind_ok, ho, Std.bind_ok, hlen, Std.bind_ok]
+    exact prepared (.owed settle hready_ne (mem_owed_ref s_p'.owed) (by rw [hlen8]; exact hidx) ho hlen)
   by_cases hready_eq : ready = s_p'.owed_len
   · rcases hready_branch with ⟨r, hr, hr_lt⟩ | ⟨o, ho_mem, ho_rdy⟩ | ⟨len, hdue, hlen_ok, hlen_pos⟩ | ⟨hd, s_req, harp, hreq⟩
     · rw [hready, ok.injEq] at hr; subst hr
@@ -216,8 +194,8 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
       have hge := List.getElem?_eq_getElem hj
       rw [hout, Option.some.injEq] at hge; rw [← hge] at ho_rdy; simp [hres] at ho_rdy
     · have hlen_gt : len > 0#usize := hlen_pos
-      refine ⟨{ len := len, requested := (), least := 0#usize }, s_p', ?_⟩
-      rw [hprep_prefix, ite_eq_left hready_eq, ite_eq_left hdue, hlen_ok, Std.bind_ok, ite_eq_left hlen_gt]
+      exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
+        prepared (.nd settle hready_eq hdue hlen_ok hlen_gt)⟩
     · have hnot_lt_arp : ¬ (s1.now < s_p'.arp_due) := by
         intro hlt
         have h1 : s1.now.val < s_p'.arp_due.val := hlt
@@ -226,22 +204,20 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
       by_cases hdue : s1.now ≥ s_p'.due
       · obtain ⟨len, _, _, _, _, _, _, _, _, hlen_ok, -⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
         by_cases hpos : len > 0#usize
-        · refine ⟨{ len := len, requested := (), least := 0#usize }, s_p', ?_⟩
-          rw [hprep_prefix, ite_eq_left hready_eq, ite_eq_left hdue, hlen_ok, Std.bind_ok, ite_eq_left hpos]
+        · exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
+            prepared (.nd settle hready_eq hdue hlen_ok hpos)⟩
         · obtain ⟨due, hdue_ok, -, -⟩ := LinkLayerNdCore.next_due_spec s_p' inv_p.own_len_le
           have hreq' : Link.request_header Mem { s_p' with due := due } = ok (some hd, s_req) := by
             dsimp only at hreq
             rw [ite_eq_left hdue, hdue_ok, Std.bind_ok] at hreq
             exact hreq
-          refine ⟨hd, s_req, ?_⟩
-          rw [hprep_prefix, ite_eq_left hready_eq, ite_eq_left hdue, hlen_ok, Std.bind_ok,
-            ite_eq_right hpos, hdue_ok, Std.bind_ok, ite_eq_right hnot_lt_arp, hreq']
+          exact ⟨hd, s_req,
+            prepared (.due settle hready_eq hdue hlen_ok hpos hdue_ok (.request hnot_lt_arp hreq'))⟩
       · have hreq' : Link.request_header Mem s_p' = ok (some hd, s_req) := by
           dsimp only at hreq
           rw [ite_eq_right hdue] at hreq
           exact hreq
-        refine ⟨hd, s_req, ?_⟩
-        rw [hprep_prefix, ite_eq_left hready_eq, ite_eq_right hdue, ite_eq_right hnot_lt_arp, hreq']
+        exact ⟨hd, s_req, prepared (.idle settle hready_eq hdue (.request hnot_lt_arp hreq'))⟩
   · exact howes_of_ready_ne hready_eq
 
 /-- What `reclaim_unready_owed_spec` gives about `admitted`, `s'`, `es`, `q'`. -/

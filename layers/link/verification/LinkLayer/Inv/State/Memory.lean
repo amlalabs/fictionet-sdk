@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Advance
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkRfc
@@ -491,10 +492,8 @@ theorem up_capacity_spec : UP_CAPACITY = ok 32#usize := by
 
 theorem advance_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.advance Mem s now =
-      ok { s with now := if callNow now > s.now then callNow now else s.now } := by
-  unfold fictionet_layer_link.Link.advance
-  rw [call_time_eq, Std.bind_ok]
-  split <;> rfl
+      ok { s with now := if callNow now > s.now then callNow now else s.now } :=
+  LinkEffect.advance_eq Mem s now
 
 /-- `Link::wrapping6` first advances the clock, so a call at the time `call_time` gave is the same call. -/
 theorem wrapping6_callNow (s : ArrayLink) (now : U64) (hop : U128) (out : Slice U8) :

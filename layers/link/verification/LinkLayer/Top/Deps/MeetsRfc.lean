@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -246,43 +247,35 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
     have hrk1 : deps.rank s1 ≤ deps.rank s := deps.rank_advance_le s now1 hle
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = _ at hprep
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
-    rw [advance_spec, Std.bind_ok] at hprep
+    have run := (LinkEffect.prepare_effect Mem s now none s').mp hprep
     obtain ⟨s2, q2, htm, inv2, hs2_now, hrk2⟩ : ∃ s2 q2,
-        (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
+        LinkEffect.PrepareTimers Mem s1 s2 ∧
         StateInv c s2 q2 ∧ s2.now = now1 ∧ deps.rank s2 ≤ deps.rank s1 := by
       by_cases hge : s1.now >= s1.due
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
-        obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, -, hrk2⟩ :=
+      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, -, hrk2⟩ :=
           deps.timers_spec inv1 hge
-        exact ⟨s2, q2, htm, inv2, hs2n, hrk2⟩
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
-        exact ⟨s1, q.at now1.val, rfl, inv1, rfl, le_refl _⟩
-    change (do let self2 ← (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1); _) = _ at hprep
-    simp only [htm, bind_tc_ok, Std.bind_ok] at hprep
+        exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
+      · exact ⟨s1, q.at now1.val, .early hge, inv1, rfl, le_refl _⟩
     obtain ⟨s3, q3, hpr, inv3, hrk3_fn⟩ : ∃ s3 q3,
-        (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s1.now else ok s2) = ok s3 ∧
+        LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
         StateInv c s3 q3 ∧
         ((∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
           out.target_link = .Resolve) → deps.rank s3 ≤ deps.rank s2) := by
       by_cases hpos : s2.owed_len > 0#usize
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hpos)]
-        have : s1.now = s2.now := hs2_now.symm; rw [this]
+      · have : s1.now = s2.now := hs2_now.symm; rw [this]
         obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, -, -, -, -, -, -, -, hrk3, -⟩ :=
           deps.prune_owed_spec inv2
-        exact ⟨s3, q3, hpr, inv3, hrk3⟩
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hpos)]
-        exact ⟨s2, q2, rfl, inv2, fun _ => le_refl _⟩
-    rw [hpr, Std.bind_ok] at hprep
+        exact ⟨s3, q3, .owed hpos hpr, inv3, hrk3⟩
+      · exact ⟨s2, q2, .empty hpos, inv2, fun _ => le_refl _⟩
     obtain ⟨ready, ready_owed_offset_post⟩ :=
       LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
     have hready := ready_owed_offset_post.off_run
     have hready_le := ready_owed_offset_post.le
     have hready_prev := ready_owed_offset_post.ready_all
-    rw [hready, Std.bind_ok] at hprep
+    have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
+      { advance := advance_spec s now, timers := htm, prune := hpr, ready := hready }
     have hready_eq_len : ready = s3.owed_len := by
       by_contra hne
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hne), array_as_ref_eq, Std.bind_ok] at hprep
       have hlt_r : ready.val < s3.owed_len.val := by
         have : ready.val ≠ s3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e); omega
       have h8 : s3.owed.to_slice.len = 8#usize :=
@@ -297,13 +290,11 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
           obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := sa) (y := 8#usize) (by scalar_tac))
           exact ⟨d, hd, by scalar_tac⟩
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨sa, rfl, by scalar_tac⟩
-      rw [hidx, Std.bind_ok] at hprep
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
-      rw [hitem, Std.bind_ok] at hprep
       obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
       have hn := owed_len_of_post.run
-      rw [hn, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
+      cases (run.owed_of settle hne (mem_owed_ref s3.owed) hidx hitem hn).1
     have hall_res : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
         out.target_link = .Resolve := by
       intro out hout
@@ -316,30 +307,23 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     have hrk3 : deps.rank s3 ≤ deps.rank s2 := hrk3_fn hall_res
     obtain ⟨s3d, inv3d, hrk3d, hreq_branch⟩ : ∃ s3d, StateInv c s3d q3 ∧
         deps.rank s3d ≤ deps.rank s3 ∧
-        (if s1.now < s3d.arp_due then ok (none, s3d)
-          else fictionet_layer_link.Link.request_header Mem s3d) = ok (none, s') := by
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hready_eq_len)] at hprep
+        LinkEffect.PrepareArp Mem s1.now s3d none s' := by
       by_cases hge : s1.now >= s3.due
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)] at hprep
-        obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
+      · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
           LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
         have hrl := nd_ready_len_post.len_run
-        rw [hrl, Std.bind_ok] at hprep
         by_cases hpos : len > 0#usize
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hpos), ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hpos)] at hprep
-          obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-          rw [hd_ok, Std.bind_ok] at hprep
+        · cases (run.nd_of settle hready_eq_len hge hrl hpos).1
+        · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
           exact ⟨{ s3 with due := d }, inv3.with_due hd_bound,
-            deps.rank_next_due_le inv3.own_len_le hd_ok, hprep⟩
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)] at hprep
-        exact ⟨s3, inv3, le_refl _, hprep⟩
-    by_cases hlt_a : s1.now < s3d.arp_due
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_a), ok.injEq, Prod.mk.injEq] at hreq_branch
-      obtain ⟨-, rfl⟩ := hreq_branch
+            deps.rank_next_due_le inv3.own_len_le hd_ok,
+            run.due_of settle hready_eq_len hge hrl hpos hd_ok⟩
+      · exact ⟨s3, inv3, le_refl _, run.idle_of settle hready_eq_len hge⟩
+    cases hreq_branch with
+    | quiet _ =>
       exact Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt_a)] at hreq_branch
-      exact Nat.le_trans (deps.rank_request_header_none_le inv3d hreq_branch)
+    | request _ hrequest =>
+      exact Nat.le_trans (deps.rank_request_header_none_le inv3d hrequest)
         (Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)))
   · -- Clause 4: polling at finite wake `w` makes progress
     intro s l h now s' s'' w hrel hprep hpull hwake hw_ne hhalf

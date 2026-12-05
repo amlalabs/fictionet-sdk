@@ -1,0 +1,174 @@
+import FictionetLayerLink
+
+/-! # `nd::Nd::new`, the one place proofs read it
+
+Effect relation characterizing every callee result and initial field value
+produced by `nd.Nd.new`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace LinkEffect
+
+private theorem bind_ok_elim {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
+    (h : (do let x ← m; f x) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
+  cases m with
+  | ret a => exact ⟨a, rfl, by simpa only [Std.bind_ok] using h⟩
+  | vis _ _ => simp at h
+  | div => simp at h
+
+/-- Witness data produced by `nd::Nd::new`. -/
+structure NdNewWitness (O N6 R6 : Type _) where
+  stream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
+  reachableMs : U64
+  nextStream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
+  ownSlice : Slice nd.Own
+  ownFilled : Slice nd.Own
+  ownBack : Slice nd.Own → O
+  cacheSlice : Slice nd.Neighbour6
+  cacheFilled : Slice nd.Neighbour6
+  cacheBack : Slice nd.Neighbour6 → N6
+  routersSlice : Slice nd.Router6
+  routersFilled : Slice nd.Router6
+  routersBack : Slice nd.Router6 → R6
+
+/-- Pure effect relation of `nd::Nd::new`. -/
+structure NdNewRun
+    {M A N O N6 R6 Ow : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow)
+    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
+    (out : nd.Nd M A N O N6 R6 Ow) (w : NdNewWitness O N6 R6) : Prop where
+  intoStream : fictionet_core.entropy.NdSource.into_stream source = ok w.stream
+  sampleCall : nd.sample_from w.stream nd.REACHABLE_TIME_MS = ok (w.reachableMs, w.nextStream)
+  ownMut : mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own = ok (w.ownSlice, w.ownBack)
+  ownFill : core.slice.Slice.fill nd.Own.Insts.CoreCloneClone w.ownSlice nd.NO_OWN = ok w.ownFilled
+  cacheMut : mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut cache =
+    ok (w.cacheSlice, w.cacheBack)
+  cacheFill : core.slice.Slice.fill nd.Neighbour6.Insts.CoreCloneClone w.cacheSlice nd.NO_NEIGHBOUR6 =
+    ok w.cacheFilled
+  routersMut : mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut routers =
+    ok (w.routersSlice, w.routersBack)
+  routersFill : core.slice.Slice.fill nd.Router6.Insts.CoreCloneClone w.routersSlice nd.NO_ROUTER6 =
+    ok w.routersFilled
+  ownEq : out.own = w.ownBack w.ownFilled
+  ownLenEq : out.own_len = 0#usize
+  cacheEq : out.cache = w.cacheBack w.cacheFilled
+  routersEq : out.routers = w.routersBack w.routersFilled
+  baseReachableEq : out.base_reachable_ms = nd.REACHABLE_TIME_MS
+  reachableEq : out.reachable_ms = w.reachableMs
+  retransEq : out.retrans_ms = nd.RETRANS_TIMER_MS
+  curHopLimitEq : out.cur_hop_limit = 0#u8
+  linkMtuEq : out.link_mtu = nd.MAX_ETHERNET_MTU
+  dadTransmitsEq : out.dad_transmits = nd.DUP_ADDR_DETECT_TRANSMITS
+  loopbackEq : out.loopback = nd.Loopback.No
+  solicitationsEq : out.solicitations = 0#u8
+  solicitAtEq : out.solicit_at = core.num.U64.MAX
+  randomEq : out.random = w.nextStream
+  generationEq : out.generation = 0#u64
+  destsEq : out.dests = Std.Array.repeat 8#usize nd.NO_DEST6
+  enabledEq : out.enabled = nd.Enabled.No
+  enabledAtEq : out.enabled_at = 0#u64
+  rsDelayEq : out.rs_delay = 0#u64
+  lastRsEq : out.last_rs = When.Never
+  nsUnheldEq : out.ns_unheld = When.Never
+  destNextEq : out.dest_next = 0#usize
+
+theorem nd_new_to_run
+    {M A N O N6 R6 Ow : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow)
+    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
+    (out : nd.Nd M A N O N6 R6 Ow)
+    (h : nd.Nd.new mem source own cache routers = ok out) :
+    ∃ w, NdNewRun mem source own cache routers out w := by
+  unfold nd.Nd.new at h
+  obtain ⟨stream, hinto, h⟩ := bind_ok_elim h
+  obtain ⟨⟨reachableMs, nextStream⟩, hsample, h⟩ := bind_ok_elim h
+  obtain ⟨⟨ownSlice, ownBack⟩, hownMut, h⟩ := bind_ok_elim h
+  obtain ⟨ownFilled, hownFill, h⟩ := bind_ok_elim h
+  obtain ⟨⟨cacheSlice, cacheBack⟩, hcacheMut, h⟩ := bind_ok_elim h
+  obtain ⟨cacheFilled, hcacheFill, h⟩ := bind_ok_elim h
+  obtain ⟨⟨routersSlice, routersBack⟩, hroutersMut, h⟩ := bind_ok_elim h
+  obtain ⟨routersFilled, hroutersFill, h⟩ := bind_ok_elim h
+  obtain rfl := Result.ok_injective h
+  exact ⟨{
+    stream := stream
+    reachableMs := reachableMs
+    nextStream := nextStream
+    ownSlice := ownSlice
+    ownFilled := ownFilled
+    ownBack := ownBack
+    cacheSlice := cacheSlice
+    cacheFilled := cacheFilled
+    cacheBack := cacheBack
+    routersSlice := routersSlice
+    routersFilled := routersFilled
+    routersBack := routersBack
+  }, {
+    intoStream := hinto
+    sampleCall := hsample
+    ownMut := hownMut
+    ownFill := hownFill
+    cacheMut := hcacheMut
+    cacheFill := hcacheFill
+    routersMut := hroutersMut
+    routersFill := hroutersFill
+    ownEq := rfl
+    ownLenEq := rfl
+    cacheEq := rfl
+    routersEq := rfl
+    baseReachableEq := rfl
+    reachableEq := rfl
+    retransEq := rfl
+    curHopLimitEq := rfl
+    linkMtuEq := rfl
+    dadTransmitsEq := rfl
+    loopbackEq := rfl
+    solicitationsEq := rfl
+    solicitAtEq := rfl
+    randomEq := rfl
+    generationEq := rfl
+    destsEq := rfl
+    enabledEq := rfl
+    enabledAtEq := rfl
+    rsDelayEq := rfl
+    lastRsEq := rfl
+    nsUnheldEq := rfl
+    destNextEq := rfl
+  }⟩
+
+theorem nd_new_of_run
+    {M A N O N6 R6 Ow : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow)
+    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
+    (out : nd.Nd M A N O N6 R6 Ow) {w : NdNewWitness O N6 R6}
+    (r : NdNewRun mem source own cache routers out w) :
+    nd.Nd.new mem source own cache routers = ok out := by
+  unfold nd.Nd.new
+  simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.ownMut, r.ownFill,
+    r.cacheMut, r.cacheFill, r.routersMut, r.routersFill, Std.uncurry_apply_pair, ok.injEq]
+  cases out
+  have h1 := r.ownEq; have h2 := r.ownLenEq; have h3 := r.cacheEq; have h4 := r.routersEq
+  have h5 := r.baseReachableEq; have h6 := r.reachableEq; have h7 := r.retransEq
+  have h8 := r.curHopLimitEq; have h9 := r.linkMtuEq; have h10 := r.dadTransmitsEq
+  have h11 := r.loopbackEq; have h12 := r.solicitationsEq; have h13 := r.solicitAtEq
+  have h14 := r.randomEq; have h15 := r.generationEq; have h16 := r.destsEq
+  have h17 := r.enabledEq; have h18 := r.enabledAtEq; have h19 := r.rsDelayEq
+  have h20 := r.lastRsEq; have h21 := r.nsUnheldEq; have h22 := r.destNextEq
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+  rfl
+
+/-- Characterization of `nd::Nd::new` in terms of `NdNewRun`. -/
+theorem nd_new_effect
+    {M A N O N6 R6 Ow : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow)
+    (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
+    (out : nd.Nd M A N O N6 R6 Ow) :
+    nd.Nd.new mem source own cache routers = ok out ↔
+      ∃ w, NdNewRun mem source own cache routers out w :=
+  ⟨nd_new_to_run mem source own cache routers out,
+   fun ⟨_, r⟩ => nd_new_of_run mem source own cache routers out r⟩
+
+end LinkEffect

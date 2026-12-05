@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -14,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.Nd.Core.Schedule
+import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
@@ -166,54 +168,49 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
     (hprep : linkLayer.prepare s s.now = ok (none, s'')) :
     ∃ w : U64, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s s.now = ok (none, s'') at hprep
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
-  rw [advance_spec, Std.bind_ok] at hprep
+  have run := (LinkEffect.prepare_effect Mem s s.now none s'').mp hprep
   have hng : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
-  have hs_id : ({ s with now := if callNow s.now > s.now then callNow s.now else s.now } : ArrayLink) = s := by
-    simp only [hng, ↓reduceIte]
-  rw [hs_id] at hprep
+  have hadv : fictionet_layer_link.Link.advance Mem s s.now = ok s := by
+    rw [advance_spec]; simp only [hng, ↓reduceIte]
   -- Phase 1: `timers`
   have hphase1 : ∃ s2 q2,
-      (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s2 ∧
+      LinkEffect.PrepareTimers Mem s s2 ∧
       s2.now = s.now ∧ StateInv c s2 q2 ∧ HasActiveOrTentative s2 := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s2, _, q2, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
       have htim := timers_post.run
       have hs2_now := timers_post.now_eq
       have inv2 := timers_post.inv
-      exact ⟨s2, q2, by rw [ite_eq_left hdue]; exact htim, hs2_now, inv2,
+      exact ⟨s2, q2, .due hdue htim, hs2_now, inv2,
         timers_preserves_hasActiveOrTentative inv hdue htim hhat⟩
-    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hhat⟩
+    · exact ⟨s, q, .early hdue, rfl, inv, hhat⟩
   obtain ⟨s2, q2, hs2_exec, hs2_now, inv2, hhat2⟩ := hphase1
-  rw [hs2_exec, Std.bind_ok] at hprep
   -- Phase 2: `prune_owed`
   have hphase2 : ∃ s3 q3,
-      (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s.now else ok s2) = ok s3 ∧
+      LinkEffect.PreparePrune Mem s2 s.now s3 ∧
       s3.now = s.now ∧ StateInv c s3 q3 ∧ HasActiveOrTentative s3 := by
     by_cases hpos : s2.owed_len > 0#usize
     · obtain ⟨s3, _, q3, prune_owed_post⟩ := LinkLayerNdCore.prune_owed_spec inv2
       have hpr := prune_owed_post.run
       have hs3_now := prune_owed_post.now_eq
       have inv3 := prune_owed_post.inv
-      exact ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hs3_now.trans hs2_now, inv3,
+      exact ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hs3_now.trans hs2_now, inv3,
         prune_owed_preserves_hasActiveOrTentative inv2 hpr hhat2⟩
-    · exact ⟨s2, q2, by rw [ite_eq_right hpos], hs2_now, inv2, hhat2⟩
+    · exact ⟨s2, q2, .empty hpos, hs2_now, inv2, hhat2⟩
   obtain ⟨s3, q3, hs3_exec, hs3_now, inv3, hhat3⟩ := hphase2
-  rw [hs3_exec, Std.bind_ok] at hprep
   obtain ⟨ready, hready, -⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  rw [hready, Std.bind_ok] at hprep
+  have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 ready :=
+    { advance := hadv, timers := hs2_exec, prune := hs3_exec, ready := hready }
   by_cases hreq_eq : ready = s3.owed_len
-  · rw [ite_eq_left hreq_eq] at hprep
-    -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
+  · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
     -- Helper: finishing from any `s4` with `StateInv c s4 q3` and `HasActiveOrTentative s4`
     have hfinish : ∀ (s4 : ArrayLink), StateInv c s4 q3 → HasActiveOrTentative s4 →
-        (if s.now < s4.arp_due then ok (none, s4) else Link.request_header Mem s4) = ok (none, s'') →
+        LinkEffect.PrepareArp Mem s.now s4 none s'' →
         ∃ w : U64, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max := by
       intro s4 inv4 hhat4 htail
       by_cases harp : s.now < s4.arp_due
-      · rw [ite_eq_left harp, ok.injEq, Prod.mk.injEq] at htail
-        obtain ⟨-, rfl⟩ := htail; exact wake_ne_max_of_hasActiveOrTentative inv4 hhat4
-      · rw [ite_eq_right harp] at htail
+      · obtain ⟨-, rfl⟩ := htail.quiet_of harp; exact wake_ne_max_of_hasActiveOrTentative inv4 hhat4
+      · have htail := htail.request_of harp
         have hreq_none := request_header_none_exact inv4 htail
         have hs''_eq := hreq_none.fields
         have hquiet_s'' := hreq_none.quiet
@@ -275,26 +272,18 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
           have hlt_due : s4.due.val < U64.max := hs4_due_lt.elim (fun h => by omega) id
           rw [hdue_eq]; omega
     by_cases hdue3 : s.now ≥ s3.due
-    · rw [ite_eq_left hdue3] at hprep
-      obtain ⟨len, hlen, hprep⟩ := result_bind_eq_ok hprep
+    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s.now inv3.own_len_le
+      have hlen := nd_ready_len_post.len_run
       by_cases hpos : len > 0#usize
-      · rw [ite_eq_left hpos, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
-      · rw [ite_eq_right hpos] at hprep
-        obtain ⟨d4, hd4, hd4_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-        rw [hd4, Std.bind_ok] at hprep
+      · cases (run.nd_of settle hreq_eq hdue3 hlen hpos).1
+      · obtain ⟨d4, hd4, hd4_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         let s4 : ArrayLink := { s3 with due := d4 }
         have inv4 : StateInv c s4 q3 :=
           inv3.with_due hd4_bound
-        exact hfinish s4 inv4 hhat3 hprep
-    · rw [ite_eq_right hdue3] at hprep
-      exact hfinish s3 inv3 hhat3 hprep
-  · rw [ite_eq_right hreq_eq] at hprep
-    -- `else` branch always returns `ok (some _, _)` (or error), never `ok (none, _)`!
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, bind_tc_ok] at hprep
-    obtain ⟨idx, -, hprep⟩ := result_bind_eq_ok hprep
-    obtain ⟨o, -, hprep⟩ := result_bind_eq_ok hprep
-    obtain ⟨l, -, hprep⟩ := result_bind_eq_ok hprep
-    rw [ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
+        exact hfinish s4 inv4 hhat3 (run.due_of settle hreq_eq hdue3 hlen hpos hd4)
+    · exact hfinish s3 inv3 hhat3 (run.idle_of settle hreq_eq hdue3)
+  · -- The owed-frame branch answers a header, never `none`.
+    exact absurd (run.ready_of_none settle) hreq_eq
 
 /-- Helper: `has_tentative` returns `ok true` iff some own address `< own_len` is `.Tentative`. -/
 theorem has_tentative_true_iff (n : ArrayNd) (hown : n.own_len.val ≤ 4) :

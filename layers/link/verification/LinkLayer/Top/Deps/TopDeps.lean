@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -390,7 +391,7 @@ theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : min now.val (U64.ma
     linkLayer.prepare s now = linkLayer.prepare s s.now := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s s.now
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+  apply LinkEffect.prepare_advance_congr
   rw [advance_spec, advance_spec]
   have h1 : ¬ (callNow now > s.now) := not_callNow_gt hle
   have h2 : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
