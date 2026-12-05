@@ -67,6 +67,7 @@ mod sack_blocks_before_established;
 mod sack_board_full;
 mod sack_first_block_newest;
 mod sack_straddle_una;
+mod seat_and_unseat;
 mod send_ceiling_boundary;
 mod send_data_past_limit;
 mod send_room_in_loss_recovery;
