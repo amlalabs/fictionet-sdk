@@ -38,33 +38,62 @@ def upRel : Up' → Udp.Host.Up Msg → Prop
   | .answer a, u => answerUp a u
   | _, _ => False
 
+/-- What UDP hands IP as a datagram it built (`.unit`, with its octets) stands for this IP send. -/
+structure UnitSend (rq : Rd) (octets : List U8) (o : Udp.Host.IpSend) : Prop where
+  /-- IPv6 exactly when the destination is. -/
+  ipv6 : o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true)
+  /-- The source address. -/
+  source : o.source = addrOcts rq.source
+  /-- The destination address. -/
+  destination : o.destination = addrOcts rq.destination
+  /-- The protocol number. -/
+  protocol : o.protocol = rq.protocol.val
+  /-- The type of service. -/
+  tos : o.tos = rq.tos.val
+  /-- The hop limit, if one was asked for. -/
+  hop_limit : o.hopLimit = rq.hop_limit.map (·.val)
+  /-- Whether IP may fragment it. -/
+  dont_fragment : o.dontFragment = rq.dont_fragment
+  /-- Whether it is an initialization send. -/
+  initializing : o.initializing = rq.initializing
+  /-- No receiver limit. -/
+  receiver_limit : o.receiverLimit = none
+  /-- No IP options. -/
+  options : o.options = []
+  /-- The payload is the octets. -/
+  payload : o.payload = octs octets
+  /-- The length asked for is theirs. -/
+  length : rq.payload.val = octets.length
+
+/-- What UDP asks of IP (`.request`) stands for this IP send. -/
+structure RequestSend (rq : Rd) (o : Udp.Host.IpSend) : Prop where
+  /-- IPv6 exactly when the destination is. -/
+  ipv6 : o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true)
+  /-- The source address. -/
+  source : o.source = addrOcts rq.source
+  /-- The destination address. -/
+  destination : o.destination = addrOcts rq.destination
+  /-- The protocol number. -/
+  protocol : o.protocol = rq.protocol.val
+  /-- The type of service. -/
+  tos : o.tos = rq.tos.val
+  /-- The hop limit, if one was asked for. -/
+  hop_limit : o.hopLimit = rq.hop_limit.map (·.val)
+  /-- Whether IP may fragment it. -/
+  dont_fragment : o.dontFragment = rq.dont_fragment
+  /-- Whether it is an initialization send. -/
+  initializing : o.initializing = rq.initializing
+  /-- No receiver limit. -/
+  receiver_limit : o.receiverLimit = none
+  /-- No IP options. -/
+  options : o.options = []
+  /-- The length asked for is the payload's. -/
+  length : rq.payload.val = o.payload.length
+
 /-- What UDP hands down stands for this `rfc/udp` `ToIp`. -/
 def downRel : Item Rd Rf → Udp.Host.ToIp → Prop
-  | .unit rq octets, .send o =>
-      o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true) ∧
-      o.source = addrOcts rq.source ∧
-      o.destination = addrOcts rq.destination ∧
-      o.protocol = rq.protocol.val ∧
-      o.tos = rq.tos.val ∧
-      o.hopLimit = rq.hop_limit.map (·.val) ∧
-      o.dontFragment = rq.dont_fragment ∧
-      o.initializing = rq.initializing ∧
-      o.receiverLimit = none ∧
-      o.options = [] ∧
-      o.payload = octs octets ∧
-      rq.payload.val = octets.length
-  | .request rq, .send o =>
-      o.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true) ∧
-      o.source = addrOcts rq.source ∧
-      o.destination = addrOcts rq.destination ∧
-      o.protocol = rq.protocol.val ∧
-      o.tos = rq.tos.val ∧
-      o.hopLimit = rq.hop_limit.map (·.val) ∧
-      o.dontFragment = rq.dont_fragment ∧
-      o.initializing = rq.initializing ∧
-      o.receiverLimit = none ∧
-      o.options = [] ∧
-      rq.payload.val = o.payload.length
+  | .unit rq octets, .send o => UnitSend rq octets o
+  | .request rq, .send o => RequestSend rq o
   | .refusal pu, .portUnreachable a => a = arrivalOf pu.datagram
   | _, _ => False
 

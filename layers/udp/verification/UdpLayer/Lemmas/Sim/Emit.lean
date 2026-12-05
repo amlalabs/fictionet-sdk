@@ -178,12 +178,18 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     rw [heffF]; exact hssrc
   refine ⟨o, ?_, ?_, ?_⟩
   · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend hA hsrcOk hsfits
-  · refine ⟨hipv6, toAddress_octets' m.local, by simp only [o]; rw [← hdest, toAddress_octets'],
-      hproto, htos.symm, hhl_map, hdf.symm, hinit_val, rfl, rfl, by show l.val = outBytes.length; omega⟩
+  · exact {
+      ipv6 := hipv6, source := toAddress_octets' m.local,
+      destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
+      tos := htos.symm, hop_limit := hhl_map, dont_fragment := hdf.symm, initializing := hinit_val,
+      receiver_limit := rfl, options := rfl, length := (by show l.val = outBytes.length; omega) }
   · intro raw hraw
-    refine ⟨hipv6, toAddress_octets' m.local, by simp only [o]; rw [← hdest, toAddress_octets'],
-      hproto, htos.symm, hhl_map, hdf.symm, hinit_val, rfl, rfl, hraw.symm,
-      by show l.val = raw.length; rw [← octs_length, hraw]; omega⟩
+    exact {
+      ipv6 := hipv6, source := toAddress_octets' m.local,
+      destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
+      tos := htos.symm, hop_limit := hhl_map, dont_fragment := hdf.symm, initializing := hinit_val,
+      receiver_limit := rfl, options := rfl, payload := hraw.symm,
+      length := (by show l.val = raw.length; rw [← octs_length, hraw]; omega) }
 
 /-- Every entry satisfying `SendOf` that fits is allowed by `rfc/udp` an IP
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap

@@ -199,13 +199,25 @@ theorem sendable_spec
   obtain ⟨b, hb⟩ := hex
   exact ⟨b, hb, sendable_iff mem self m b hb⟩
 
+/-- Row `j` of `t`, among the first `n`, holds socket `s`, bound to `port`
+(not zero) and holding the bootstrap permission. -/
+structure AcqAt (t : R) (n : Usize) (port : U16) (j : Usize) (s : Socket M P) : Prop where
+  /-- Among the first `n` rows. -/
+  below : j.val < n.val
+  /-- The row holds the socket. -/
+  row : rowsI.row t j = ok (some s)
+  /-- Bound to `port`. -/
+  port_eq : s.port = port
+  /-- The port is not zero. -/
+  port_ne : port ≠ 0#u16
+  /-- It holds the bootstrap permission. -/
+  acquiring : s.bootstrap = .Acquiring
+
 /-- A socket among the first `n` rows of `t`, bound to `port` (not zero),
-holds the bootstrap permission. Kept a chain: `send_rfc`'s statement spells
-it out. -/
+holds the bootstrap permission. -/
 def AcqRow (t : R) (n : Usize)
     (port : U16) : Prop :=
-  ∃ j s, j.val < n.val ∧ rowsI.row t j = ok (some s) ∧ s.port = port ∧ port ≠ 0#u16 ∧
-    s.bootstrap = .Acquiring
+  ∃ j s, AcqAt rowsI t n port j s
 
 /-- `find_acquiring`'s loop from `at'` answered row `j`: at or after `at'`,
 below `count`, a socket bound to `port` (not zero) holding the permission. -/
@@ -301,12 +313,12 @@ theorem find_acquiring_spec
     refine ⟨r, by unfold Udp.find_acquiring; simp [acquiring, acquiringOf, hn, hr], ?_, ?_⟩
     · rcases r with _ | j
       · simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
-        rintro ⟨j, s, hj, hrow⟩
-        exact hm j (by simp) hj s hrow.1 hrow.2
+        rintro ⟨j, s, hat⟩
+        exact hm j (by simp) hat.below s hat.row ⟨hat.port_eq, hat.port_ne, hat.acquiring⟩
       · simp only [Option.isSome_some, acquiringOf, true_and, true_iff]
         obtain ⟨s, hs, hT⟩ := hm.acquiring
-        refine ⟨j, s, hm.below, ?_⟩
-        exact ⟨hs, hT⟩
+        obtain ⟨hpe, hpn, hac⟩ := hT
+        exact ⟨j, s, { below := hm.below, row := hs, port_eq := hpe, port_ne := hpn, acquiring := hac }⟩
     · intro j hj
       subst hj
       exact ⟨hm.below, hm.acquiring⟩

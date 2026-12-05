@@ -204,13 +204,21 @@ theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
     cases o with
     | send s =>
       simp only [Udp.Host.udpReading, downRel]
-      cases rq.source <;> cases rq.destination <;> rfl
+      rw [udpAddrOcts_eq, udpAddrOcts_eq]
+      exact ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ =>
+            ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩,
+          fun h => ⟨h.ipv6, h.source, h.destination, h.protocol, h.tos, h.hop_limit, h.dont_fragment,
+            h.initializing, h.receiver_limit, h.options, h.payload, h.length⟩⟩
     | _ => simp [Udp.Host.udpReading, downRel]
   | request rq =>
     cases o with
     | send s =>
       simp only [Udp.Host.udpReading, downRel]
-      cases rq.source <;> cases rq.destination <;> rfl
+      rw [udpAddrOcts_eq, udpAddrOcts_eq]
+      exact ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ =>
+            ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩,
+          fun h => ⟨h.ipv6, h.source, h.destination, h.protocol, h.tos, h.hop_limit, h.dont_fragment,
+            h.initializing, h.receiver_limit, h.options, h.length⟩⟩
     | _ => simp [Udp.Host.udpReading, downRel]
   | refusal pu =>
     cases o with

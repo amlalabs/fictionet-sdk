@@ -130,13 +130,14 @@ theorem bootstrap_of_bootsNow
     (hbn : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m) (hsend : SendOf c pay m (req, rep))
     (ports : List Udp.Host.ReceivePort) :
     (sendFactsOf c ports q.host.bootstrap req).bootstrap = true := by
-  obtain ⟨-, j, sj, hj, hsj, hp, hp0, hb⟩ := hbn
+  obtain ⟨-, j, sj, hat⟩ := hbn
+  have hp := hat.port_eq
   obtain ⟨o, ho⟩ := hsend.outbound
   have hcb : c.boot = .Acquiring := by
     have h := hs.boot.1.symm.trans hB
     rw [Result.ok.injEq] at h; exact h
   simp only [sendFactsOf, List.any_eq_true, beq_iff_eq]
-  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, { lt := hj, row := hsj, bound := (by rw [hp]; exact hp0), acquiring := hb, boot := hcb }, rfl⟩, ?_⟩
+  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, { lt := hat.below, row := hat.row, bound := (by rw [hp]; exact hat.port_ne), acquiring := hat.acquiring, boot := hcb }, rfl⟩, ?_⟩
   simp [portOfSock, hp, ho.entry, portOfEntry, ho.src_port]
 
 /-- `boots` of an entry without the mark, or in a memory whose sockets may
