@@ -201,4 +201,26 @@ theorem udp_route_effect (s : Dns L S A C Q P X) (slot : Usize) (all_in : Bool) 
     tick.Dns.udp_route s slot all_in id port = ok r ↔ UdpRouteRun s slot all_in id port r :=
   ⟨run_of_udp_route, udp_route_of_run⟩
 
+/-! ## res-rest -/
+
+/-- A run that finds server `i`, for a port no lookup holds under any key on
+that port: the key is the one the body builds. -/
+theorem udp_route_found {s : Dns L S A C Q P X} {slot : Usize} {all_in : Bool} {id port : U16}
+    {row : Pending S A} {n i : Usize} {route : Route}
+    (use : Config.usable_port s.config port = ok true)
+    (free : ∀ key : table.PortTaken, key.port = port →
+      slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
+        (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending S A) s.lookups key = ok false)
+    (read : Array.index_usize s.lookups.rows slot = ok row)
+    (count : lookup.server_count row.request = ok n) (below : i.val < n.val)
+    (next : lookup.is_next row i s.config.retry_limit all_in = ok true)
+    (ready : lookup.ready row i s.now = ok true)
+    (src : tick.Dns.udp_source s slot i id port = ok (some route))
+    (before : ∀ j : Usize, j.val < i.val → UdpRouteSkip s slot row all_in id port j) :
+    tick.Dns.udp_route s slot all_in id port = ok (some (i, route)) := by
+  unfold tick.Dns.udp_route
+  simp only [use, bind_ok, ↓reduceIte, free, Bool.false_eq_true, read, count]
+  rw [udp_route_loop_iff s slot _ read]
+  exact .hit (Nat.zero_le _) below (fun j _ hj => before j hj) (.mk next ready src)
+
 end DnsEffect.Tick

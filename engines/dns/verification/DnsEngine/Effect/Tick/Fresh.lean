@@ -52,4 +52,18 @@ theorem fresh_effect (s : Dns L S A C Q P X) (route : Route) (id : U16) (b : Boo
     tick.Dns.fresh s route id = ok b ↔ FreshRun s route id b :=
   ⟨run_of_fresh, fresh_of_run⟩
 
+/-! ## res-rest -/
+
+/-- `fresh` answers the opposite of what `Slots::any` answers for every
+transmission key on the route with the ID: the key is the one the body builds. -/
+theorem fresh_of_any {s : Dns L S A C Q P X} {route : Route} {id : U16} {found : Bool}
+    (any : ∀ t : table.Transmission, t.route = route → t.id = id →
+      slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
+        (table.Transmission.Insts.Fictionet_engine_dnsTableTestPending S A) s.lookups t =
+          ok found) :
+    tick.Dns.fresh s route id = ok (!found) := by
+  unfold tick.Dns.fresh
+  simp only [any, bind_ok, bind_tc_ok]
+  cases found <;> rfl
+
 end DnsEffect.Tick
