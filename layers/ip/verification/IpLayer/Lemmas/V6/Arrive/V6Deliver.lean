@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
+import IpLayer.Lemmas.V6.Icmp.V6Icmp
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 

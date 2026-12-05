@@ -1,6 +1,6 @@
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
-import IpLayer.Lemmas.V6.Send.V6SendSpec3
+import IpLayer.Lemmas.V6.Send.HostSameCore
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
 
 /-! # A Packet Too Big lowers the PMTU of its path (`v6.too_big`, RFC 8201 4)

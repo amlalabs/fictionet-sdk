@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V4.Deliver.V4Deliver
+import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.Ipv4Codec
 import IpLayer.Lemmas.SpecFields.Deliver4

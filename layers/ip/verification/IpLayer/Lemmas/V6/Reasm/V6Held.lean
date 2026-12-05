@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V6.Icmp.V6Icmp
+import IpLayer.Lemmas.V6.Icmp.V6MessageOf
 import IpLayer.Lemmas.V6.Icmp.V6Transport
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3

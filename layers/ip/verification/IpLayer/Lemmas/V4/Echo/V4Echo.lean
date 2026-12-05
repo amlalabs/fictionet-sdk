@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.V4.Base.V4Send
-import IpLayer.Lemmas.V4.Echo.WriteRoutedEchoHdr
+import IpLayer.Lemmas.V4.Echo.SendEchoWithRoute
 import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.ProtoReply

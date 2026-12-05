@@ -1,6 +1,7 @@
-import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
+import IpLayer.Lemmas.V6.Reasm.V6HeldData
 import IpLayer.Step.V4.Reasm
-import IpLayer.Top.Rfc.IpRefusedV6
+import IpLayer.Top.Rfc.IpReadingBridge
+import IpLayer.Top.Rfc.IpRelCore
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
