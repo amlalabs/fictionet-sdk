@@ -17,7 +17,7 @@ use std::io::{self, Error, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::git;
 
@@ -46,7 +46,9 @@ pub const USAGE: &str = "cargo xtask land\n\
         every one of those stacked commits at the same time; moves both branches to the last\n\
         commit of the longest run of passes from the first; and fails the first request whose\n\
         verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
-        after it wait for the next round. A request for the same worktree and HEAD as an\n\
+        after it wait for the next round. A verify that gave no verdict ($XTASK_REMOTE exited 2,\n\
+        75 or 255: the build machine or its connection; or the checkout changed) answers no one:\n\
+        that request and those after it wait for the next round. A request for the same worktree and HEAD as an\n\
         earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
         waiting pid has exited are dropped; one that does not read as a request is set aside\n\
         as <request>.bad and reported (and appended to the board LAND_BOARD names, under its .lock).";
@@ -57,6 +59,22 @@ const MAIN: &str = "refs/heads/main";
 
 /// The lines of a failing verify's log that its answer repeats.
 const LOG_TAIL: usize = 80;
+
+/// How a verify of one stacked commit ended.
+enum Verdict {
+    Passed,
+    /// Its checks failed: the log's end.
+    Failed(String),
+    /// It never gave a verdict (the build machine could not be reached or
+    /// the connection dropped, or the checkout changed): why. The request
+    /// waits for the next round.
+    NotRun(String),
+}
+
+/// The exit codes of `$XTASK_REMOTE` that mean verify gave no verdict: ssh's
+/// own failure (255), the wrapper's (2: the commit could not be sent or
+/// checked out; 75: the server could not be started).
+const NOT_RUN: [i32; 3] = [2, 75, 255];
 
 /// One worktree to land, and its answer once it has one.
 struct Request {
@@ -142,6 +160,12 @@ fn serve(root: &Path, file: &Path) -> io::Result<()> {
     land(root, &mut batch, Some(&queue.join("logs")), verifies);
     for (twin, first) in &mut twins {
         twin.outcome.clone_from(&batch[*first].outcome);
+    }
+    if batch.iter().all(|request| request.outcome.is_none()) {
+        // No verdict this round (the build machine unreachable): wait a
+        // little before the next, rather than retrying at once.
+        say("no request answered this round; the next starts in 30 s")?;
+        thread::sleep(Duration::from_secs(30));
     }
     write_answers(
         batch
@@ -342,7 +366,7 @@ fn round(
     let verdicts = verify_all(root, &slots, &chain, logs)?;
     let passed = verdicts
         .iter()
-        .take_while(|verdict| verdict.is_ok())
+        .take_while(|verdict| matches!(verdict, Verdict::Passed))
         .count();
     if passed > 0 {
         let top = &chain[passed - 1].1;
@@ -366,18 +390,29 @@ fn round(
     }
     if let Some((index, head)) = chain.get(passed) {
         let below = passed.checked_sub(1).map_or(&base, |last| &chain[last].1);
-        if let Some(Err(failure)) = verdicts.get(passed) {
-            batch[*index].outcome = Some(Err(format!(
-                "{failure}\nnothing landed; the worktree is on the rebased commits, at {} on {}",
-                short(head),
-                short(below)
-            )));
+        match &verdicts[passed] {
+            Verdict::Failed(failure) => {
+                batch[*index].outcome = Some(Err(format!(
+                    "{failure}\nnothing landed; the worktree is on the rebased commits, at {} on {}",
+                    short(head),
+                    short(below)
+                )));
+                say(&format!(
+                    "{} requests after it wait for the next round",
+                    chain.len() - passed - 1
+                ))?;
+                back(batch, &chain[passed + 1..])?;
+            }
+            Verdict::NotRun(why) => {
+                say(&format!(
+                    "the verify of {} gave no verdict ({why}); it and the {} after it wait for the next round",
+                    short(head),
+                    chain.len() - passed - 1
+                ))?;
+                back(batch, &chain[passed..])?;
+            }
+            Verdict::Passed => {}
         }
-        say(&format!(
-            "{} requests after it wait for the next round",
-            chain.len() - passed - 1
-        ))?;
-        back(batch, &chain[passed + 1..])?;
     }
     Ok(())
 }
@@ -420,22 +455,22 @@ fn verify_all(
     slots: &Path,
     chain: &[(usize, String)],
     logs: Option<&Path>,
-) -> io::Result<Vec<Result<(), String>>> {
+) -> io::Result<Vec<Verdict>> {
     let mut checkouts = Vec::new();
     for (number, (_, head)) in chain.iter().enumerate() {
         let slot = slots.join(format!("land-slot-{}", number + 1));
         checkout(root, &slot, head)?;
         checkouts.push((slot, head));
     }
-    let results: Vec<io::Result<Result<(), String>>> = thread::scope(|scope| {
+    let results: Vec<io::Result<Verdict>> = thread::scope(|scope| {
         let mut runs = Vec::new();
         for (slot, head) in &checkouts {
             runs.push(scope.spawn(move || {
                 let verdict = verify(slot, head, logs)?;
-                at(slot, head).map_err(|changed| {
-                    Error::other(format!("{changed} while it was verified; nothing landed"))
-                })?;
-                Ok(verdict)
+                Ok(match at(slot, head) {
+                    Ok(()) => verdict,
+                    Err(changed) => Verdict::NotRun(format!("{changed} while it was verified")),
+                })
             }));
         }
         runs.into_iter()
@@ -571,24 +606,32 @@ fn rebase(request: &Request, base: &str) -> io::Result<Result<String, String>> {
 /// `cargo xtask verify` on the worktree's commit `head`: here, or through
 /// `XTASK_REMOTE`. With `logs`, its output goes to a log there, whose end a
 /// failure repeats; without, to this command's output.
-fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Result<(), String>> {
-    let mut command =
-        if let Some(remote) = env::var_os("XTASK_REMOTE").filter(|value| !value.is_empty()) {
-            let mut command = Command::new(remote);
-            command.arg(worktree).arg("cargo");
-            command
-        } else {
-            let mut command = Command::new("cargo");
-            command.current_dir(worktree);
-            command
-        };
+fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Verdict> {
+    let remote = env::var_os("XTASK_REMOTE").filter(|value| !value.is_empty());
+    let not_run = |status: std::process::ExitStatus| {
+        remote.is_some() && status.code().is_some_and(|code| NOT_RUN.contains(&code))
+    };
+    let mut command = if let Some(remote) = &remote {
+        let mut command = Command::new(remote);
+        command.arg(worktree).arg("cargo");
+        command
+    } else {
+        let mut command = Command::new("cargo");
+        command.current_dir(worktree);
+        command
+    };
     command.args(["xtask", "verify"]).stdin(Stdio::null());
     let Some(logs) = logs else {
         let status = command.status()?;
         return Ok(if status.success() {
-            Ok(())
+            Verdict::Passed
+        } else if not_run(status) {
+            Verdict::NotRun(format!(
+                "{} exited {status}",
+                remote.unwrap_or_default().display()
+            ))
         } else {
-            Err(format!("verify failed ({status})"))
+            Verdict::Failed(format!("verify failed ({status})"))
         });
     };
     fs::create_dir_all(logs)?;
@@ -607,7 +650,18 @@ fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Result
             short(head),
             path.display()
         ))?;
-        return Ok(Ok(()));
+        return Ok(Verdict::Passed);
+    }
+    if not_run(status) {
+        say(&format!(
+            "verify of {} gave no verdict ({status}) after {minutes} min; log {}",
+            short(head),
+            path.display()
+        ))?;
+        return Ok(Verdict::NotRun(format!(
+            "{status}, the build machine's connection or the wrapper; log {}",
+            path.display()
+        )));
     }
     say(&format!(
         "verify of {} failed in {minutes} min; log {}",
@@ -616,7 +670,7 @@ fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Result
     ))?;
     let text = fs::read_to_string(&path)?;
     let lines: Vec<_> = text.lines().collect();
-    Ok(Err(format!(
+    Ok(Verdict::Failed(format!(
         "verify of {} failed ({status}); its log is {}, which ends:\n{}",
         short(head),
         path.display(),
