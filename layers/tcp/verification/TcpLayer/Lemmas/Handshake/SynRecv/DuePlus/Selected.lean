@@ -282,8 +282,8 @@ theorem arrive_synRecv_due_selected_plus
   | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
     have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
       hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0
-    exact finish_synRecv_due_listen_case_of_control rel prepare hofferRead haddr hnet hbytes hdec hsg
-      hsy hign hign_sg hunicast hcontrol hs0_clk_eq hs0_owed hs0_owed_len hfind_s0
+    exact finish_synRecv_due_listen_case_of_control prepare haddr hnet hbytes hdec hsg
+      hsy hign hign_sg hunicast hcontrol hs0_clk_eq hs0_owed_len hfind_s0
       htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
   | timeWait _ htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar =>
     have hfour_tw : HasFourTuple current.state := by rw [htw]; trivial
