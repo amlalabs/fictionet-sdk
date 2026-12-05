@@ -15,6 +15,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -339,59 +340,12 @@ def SameRows (mem : memory.Memory M Bf Rn Rw Ow) (t1 t2 : Rw) : Prop :=
   ∀ j : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t1 j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 j
 
-theorem find_for_loop_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
-    {t1 t2 : Rw} (hsame : SameRows mem t1 t2)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
-    ∀ (k : Nat) (listener at_ : Usize) (res : Option Usize), count.val - at_.val ≤ k →
-      Tcp.find_for_loop mem t2 net sp dp count listener at_ = ok res →
-      Tcp.find_for_loop mem t1 net sp dp count listener at_ = ok res
-  | 0, listener, at_, res, hk, h => by
-    unfold Tcp.find_for_loop at h ⊢
-    have hge : ¬ at_ < count := fun hlt => by have : at_.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h ⊢; exact h
-  | k + 1, listener, at_, res, hk, h => by
-    unfold Tcp.find_for_loop at h ⊢
-    by_cases hlt : at_ < count
-    · simp only [hlt, ↓reduceIte] at h ⊢
-      obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [hsame.2 at_, ho, bind_ok]
-      cases o with
-      | none =>
-        dsimp only at h ⊢
-        obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-        have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-        rw [hat1, bind_ok]
-        exact find_for_loop_congr_ok mem hsame net sp dp count k listener at1 res (by omega) h
-      | some r =>
-        dsimp only at h ⊢
-        obtain ⟨m, hm, h⟩ := bind_ok_inv h
-        rw [hm, bind_ok]
-        cases m with
-        | Connection => exact h
-        | Listener =>
-          dsimp only at h ⊢
-          obtain ⟨l1, hl1, h⟩ := bind_ok_inv h
-          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-          have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-          rw [hl1, bind_ok, hat1, bind_ok]
-          exact find_for_loop_congr_ok mem hsame net sp dp count k l1 at1 res (by omega) h
-        | No =>
-          dsimp only at h ⊢
-          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-          have h1 : at1.val = at_.val + 1 := TcpLayerScoreboard.add_ok at_ 1#usize at1 hat1
-          rw [hat1, bind_ok]
-          exact find_for_loop_congr_ok mem hsame net sp dp count k listener at1 res (by omega) h
-    · simp only [hlt, ↓reduceIte] at h ⊢; exact h
-
 theorem find_for_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
     {s1 s2 : Tcp M Bf Rn Rw Ow} (hsame : SameRows mem s1.rows s2.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) {res : Option Usize}
     (h : Tcp.find_for mem s2 net sp dp = ok res) :
-    Tcp.find_for mem s1 net sp dp = ok res := by
-  unfold Tcp.find_for at h ⊢
-  obtain ⟨n, hn, hloop⟩ := bind_ok_inv h
-  rw [hsame.1, hn, bind_ok]
-  exact find_for_loop_congr_ok mem hsame net sp dp n n.val n 0#usize res (by simp) hloop
+    Tcp.find_for mem s1 net sp dp = ok res :=
+  TcpLayerFindFor.find_for_congr_answers hsame.1 (TcpLayerFindFor.answers_of_rows hsame.2) h
 
 def NetMatches (rn net : fictionet_proto_tcp.segment.Network) : Prop :=
   match rn, net with

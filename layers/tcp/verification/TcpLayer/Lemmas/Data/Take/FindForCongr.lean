@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -274,68 +275,7 @@ theorem find_for_congr
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j)
     (r : Option Usize)
     (h1 : Tcp.find_for mem s1 net sp dp = ok r) :
-    Tcp.find_for mem s2 net sp dp = ok r := by
-  have hloop : ∀ (count listener at_ : Usize) (res : Option Usize),
-      Tcp.find_for_loop mem s1.rows net sp dp count listener at_ = ok res →
-      Tcp.find_for_loop mem s2.rows net sp dp count listener at_ = ok res := by
-    intro count
-    suffices ∀ (fuel : Nat) (listener at_ : Usize) (res : Option Usize),
-        count.val - at_.val ≤ fuel →
-        Tcp.find_for_loop mem s1.rows net sp dp count listener at_ = ok res →
-        Tcp.find_for_loop mem s2.rows net sp dp count listener at_ = ok res by
-      intro listener at_ res h; exact this (count.val - at_.val) listener at_ res (Nat.le_refl _) h
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro listener at_ res hfuel h
-      unfold Tcp.find_for_loop at h ⊢
-      have hge : ¬ (at_ < count) := fun hlt => by have : at_.val < count.val := hlt; omega
-      simp only [hge, ↓reduceIte] at h ⊢; exact h
-    | succ fuel ih =>
-      intro listener at_ res hfuel h
-      unfold Tcp.find_for_loop at h ⊢
-      by_cases hlt : at_ < count
-      · have hltv : at_.val < count.val := hlt
-        simp only [hlt, ↓reduceIte] at h ⊢
-        rw [hrow at_]
-        obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        rw [ho, bind_ok]
-        cases o with
-        | none =>
-          dsimp only at h ⊢
-          obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-          rw [hat1, bind_ok]
-          have hat1v := add_ok _ _ _ hat1
-          exact ih listener at1 res (by have : (1#usize).val = 1 := rfl; omega) h
-        | some row =>
-          dsimp only at h ⊢
-          obtain ⟨m, hm, h⟩ := bind_ok_inv h
-          rw [hm, bind_ok]
-          cases m with
-          | Connection => exact h
-          | Listener =>
-            dsimp only at h ⊢
-            obtain ⟨l1, hl1, h⟩ := bind_ok_inv h
-            rw [hl1, bind_ok]
-            obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-            rw [hat1, bind_ok]
-            have hat1v := add_ok _ _ _ hat1
-            exact ih l1 at1 res (by have : (1#usize).val = 1 := rfl; omega) h
-          | No =>
-            dsimp only at h ⊢
-            obtain ⟨at1, hat1, h⟩ := bind_ok_inv h
-            rw [hat1, bind_ok]
-            have hat1v := add_ok _ _ _ hat1
-            exact ih listener at1 res (by have : (1#usize).val = 1 := rfl; omega) h
-      · simp only [hlt, ↓reduceIte] at h ⊢; exact h
-  unfold Tcp.find_for at h1 ⊢
-  obtain ⟨count, hcount, h1⟩ := bind_ok_inv h1
-  rw [hcnt, hcount, bind_ok]
-  exact hloop count count 0#usize r h1
+    Tcp.find_for mem s2 net sp dp = ok r :=
+  TcpLayerFindFor.find_for_congr_answers hcnt (TcpLayerFindFor.answers_of_rows hrow) h1
 
-#print axioms decode_received_ok_bounds
-#print axioms ends_of_spec
-#print axioms conn_tx_tos_spec
-#print axioms tcp_owe_with_ts_spec
-#print axioms find_for_congr
 end TcpLayerTopDataTake
