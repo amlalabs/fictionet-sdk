@@ -179,9 +179,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if abort { Effect::Abort } else { Effect::Kept }
     }
 
-    pub(crate) const fn hard_icmp_close(&mut self) -> bool {
-        let passive = matches!(self.incarnation.opened, Opened::Passive);
-        if passive {
+    pub(crate) const fn hard_icmp_close(&mut self) {
+        if matches!(self.incarnation.opened, Opened::Passive) {
             self.listen_again();
         } else {
             self.close_row();
@@ -190,7 +189,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.early.clear();
         }
         self.refresh_cold_mask();
-        passive
     }
 
     /// The path's MTU reported as `mtu`: `Eff.snd.MSS = min(SendMSS + 20,

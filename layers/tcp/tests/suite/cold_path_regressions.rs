@@ -7047,7 +7047,8 @@ fn r2_expiry_in_syn_received_returns_to_listen_beside_another_listener() {
 fn two_listeners_on_one_port_take_two_handshakes() {
     let mut srv = make_host(2, RESETS, 271);
     srv.listen(0, 80, Bound::Any).expect("first listener");
-    srv.listen(1, 80, Bound::Any).expect("second listener on the same port");
+    srv.listen(1, 80, Bound::Any)
+        .expect("second listener on the same port");
     let net_ba = Network::V4 {
         source: B_IP,
         destination: A_IP,
