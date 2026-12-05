@@ -227,6 +227,55 @@ def Receives (st : Station) (tbl : Table) (p : Packet) (tbl' : Table)
     (out : Option Reply) : Prop :=
   ∃ chk, receive st chk tbl p = (tbl', out)
 
+/-- Whether an ARP packet is a gratuitous ARP announcement: its sender and
+target protocol addresses are equal (Linux `arp_process` `is_garp`). -/
+def isGratuitous (p : Packet) : Bool := p.spa == p.tpa
+
+/-- A translation table entry paired with the time (in milliseconds) it was
+last updated. -/
+abbrev TimedTable := List (Entry × Nat)
+
+/-- Whether an existing entry last updated at `updated` may have its hardware
+address replaced by `p` at time `now` under a lock window of `lockMs`
+milliseconds (Linux `arp_process`: same hardware address, elapsed past
+`lockMs`, or a gratuitous ARP announcement). -/
+def mergeOverrides (lockMs now updated : Nat) (existingSha : Bytes) (p : Packet) : Bool :=
+  existingSha == p.sha || decide (updated + lockMs ≤ now) || isGratuitous p
+
+/-- Profile clause for ARP reception with a merge lock time `lockMs` and the
+gratuitous-ARP override (`rfc/link/DEVIATIONS.md`, Departs from RFC 826's
+unconditional merge). With `lockMs = 0` and monotonic timestamps, the table
+entries and reply match `receive`. When an entry exists and `mergeOverrides`
+is false, its hardware address and timestamp stay unchanged while `Merge_flag`
+is still set so no duplicate entry is added. -/
+def receiveWithLock (lockMs now : Nat) (st : Station) (chk : OptionalChecks)
+    (tbl : TimedTable) (p : Packet) : TimedTable × Option Reply :=
+  if p.hrd ≠ st.hrd then (tbl, none) else
+  if chk.hln ∧ p.sha.length ≠ st.hw.length then (tbl, none) else
+  match st.addrs.find? (·.1 == p.pro) with
+  | none => (tbl, none)
+  | some (_, myAddr) =>
+    if chk.pln ∧ p.spa.length ≠ myAddr.length then (tbl, none) else
+    let merge := tbl.any fun ea => ea.1.pro == p.pro && ea.1.spa == p.spa
+    let tbl1 := tbl.map fun ea =>
+      if ea.1.pro == p.pro && ea.1.spa == p.spa then
+        if mergeOverrides lockMs now ea.2 ea.1.sha p then
+          ({ ea.1 with sha := p.sha }, now)
+        else ea
+      else ea
+    if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
+    let tbl2 := if merge || !chk.adds then tbl1 else tbl1 ++ [(⟨p.pro, p.spa, p.sha⟩, now)]
+    if p.op ≠ opRequest then (tbl2, none) else
+    (tbl2, some { toHw := p.sha,
+                  packet := { p with op := opReply,
+                                     sha := st.hw, spa := p.tpa,
+                                     tha := p.sha, tpa := p.spa } })
+
+/-- What a receiver may do under the merge lock-time profile clause. -/
+def ReceivesWithLock (lockMs now : Nat) (st : Station) (tbl : TimedTable)
+    (p : Packet) (tbl' : TimedTable) (out : Option Reply) : Prop :=
+  ∃ chk, receiveWithLock lockMs now st chk tbl p = (tbl', out)
+
 /-- The requests a station may generate to resolve `target` in protocol
 `pro` ("Packet Generation"): ar$hrd its hardware type, ar$pro the protocol,
 ar$hln its hardware address length, ar$pln the protocol address length,

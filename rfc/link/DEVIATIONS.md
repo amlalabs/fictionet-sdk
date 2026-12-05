@@ -46,3 +46,21 @@ is, why, and whether it is meant to go away. Kinds are as in
   RFC 826 or RFC 1122 rule, whereas holding back every ARP request for the full
   cache timeout stops outbound resolution under peer churn.
 - **Goes away:** no.
+
+## ARP merge lock time with gratuitous-ARP override
+
+- **Does:** within `LOCK_MS` (1,000 ms) of a held neighbor entry's last update,
+  an ARP packet carrying a different hardware address does not replace the
+  cached hardware address unless the packet is a gratuitous ARP (sender
+  protocol address equal to target protocol address). After `LOCK_MS`, on a
+  matching hardware address, or on a gratuitous ARP, the merge updates the
+  entry and refreshes its timestamp (`Arp.receiveWithLock`).
+- **RFC 826 (Packet Reception):** "if an entry already exists for the
+  `<protocol type, sender protocol address>` pair, then the new hardware
+  address supersedes the old one" (no lock time).
+- **Kind:** Departs.
+- **Why:** Linux `arp_process` (`net/ipv4/arp.c`:
+  `override = time_after(jiffies, n->updated + locktime) || is_garp`). Stops
+  two answers racing for one address from flipping the entry while still
+  accepting failover announcements (VRRP, moved VMs) immediately.
+- **Goes away:** no.

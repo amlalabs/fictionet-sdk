@@ -113,6 +113,33 @@ theorem must_hand_up (data : Bytes) :
     Eth.HandsUpClient] at h
   cases h
 
+/-! ### ARP merge lock time with gratuitous-ARP override -/
+
+private def yEntry : Arp.Entry := ⟨0x0800, Examples.yIp, yMac.toList⟩
+private def yMoved : Arp.Entry := ⟨0x0800, Examples.yIp, zMac.toList⟩
+private def yNewMacReply : Arp.Packet :=
+  ⟨1, 0x0800, 2, zMac.toList, Examples.yIp, xMac.toList, Examples.xIp⟩
+private def yGarpMoved : Arp.Packet :=
+  ⟨1, 0x0800, 1, zMac.toList, Examples.yIp, List.replicate 6 0, Examples.yIp⟩
+private def ySameMacReply : Arp.Packet :=
+  ⟨1, 0x0800, 2, yMac.toList, Examples.yIp, xMac.toList, Examples.xIp⟩
+
+/-- Inside the 1 s lock window, a non-gratuitous ARP carrying a different
+hardware address does not replace the cached entry (while RFC 826's `receive`
+replaces it). At 1,000 ms, on a gratuitous ARP inside the window, or on the
+same hardware address, the entry updates. -/
+example :
+    Arp.receive station ⟨true, true, true⟩ [yEntry] yNewMacReply = ([yMoved], none) ∧
+    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [(yEntry, 0)] yNewMacReply =
+      ([(yEntry, 0)], none) ∧
+    Arp.receiveWithLock 1000 1000 station ⟨true, true, true⟩ [(yEntry, 0)] yNewMacReply =
+      ([(yMoved, 1000)], none) ∧
+    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [(yEntry, 0)] yGarpMoved =
+      ([(yMoved, 999)], none) ∧
+    Arp.receiveWithLock 1000 500 station ⟨true, true, true⟩ [(yEntry, 0)] ySameMacReply =
+      ([(yEntry, 500)], none) := by
+  decide
+
 end Link.HostModel
 
 end

@@ -6,6 +6,83 @@ section
 
 namespace Link
 namespace Arp
+
+private theorem map_fst_lock_zero (now : Nat) (p : Packet) (tbl : TimedTable)
+    (hmono : ∀ ea ∈ tbl, ea.2 ≤ now) :
+    (tbl.map fun ea =>
+      if ea.1.pro == p.pro && ea.1.spa == p.spa then
+        if mergeOverrides 0 now ea.2 ea.1.sha p then
+          ({ ea.1 with sha := p.sha }, now)
+        else ea
+      else ea).map Prod.fst =
+    (tbl.map Prod.fst).map fun e =>
+      if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e := by
+  induction tbl with
+  | nil => rfl
+  | cons ea rest ih =>
+    have hhead : ea.2 ≤ now := hmono ea (by simp)
+    have htail : ∀ x ∈ rest, x.2 ≤ now := fun x hx => hmono x (by simp [hx])
+    have hov : mergeOverrides 0 now ea.2 ea.1.sha p = true := by
+      unfold mergeOverrides
+      simp [hhead]
+    simp only [List.map_cons, hov, ↓reduceIte]
+    congr 1
+    · by_cases h : (ea.1.pro == p.pro && ea.1.spa == p.spa) = true <;> simp [h]
+    · exact ih htail
+
+private theorem any_map_fst (p : Packet) (tbl : TimedTable) :
+    (tbl.any fun ea => ea.1.pro == p.pro && ea.1.spa == p.spa) =
+    ((tbl.map Prod.fst).any fun e => e.pro == p.pro && e.spa == p.spa) := by
+  induction tbl with
+  | nil => rfl
+  | cons ea rest ih => simp only [List.map_cons, List.any_cons, ih]
+
+/-- With a zero lock time and monotonic timestamps, the lock-time profile
+clause produces the same table entries and reply as RFC 826's `receive`. -/
+theorem receiveWithLock_zero (now : Nat) (st : Station) (chk : OptionalChecks)
+    (tbl : TimedTable) (p : Packet) (hmono : ∀ ea ∈ tbl, ea.2 ≤ now) :
+    ((receiveWithLock 0 now st chk tbl p).1.map Prod.fst,
+     (receiveWithLock 0 now st chk tbl p).2) =
+    receive st chk (tbl.map Prod.fst) p := by
+  unfold receiveWithLock receive
+  by_cases h1 : p.hrd ≠ st.hrd
+  · simp [h1]
+  simp only [h1, ↓reduceIte]
+  by_cases h2 : chk.hln ∧ p.sha.length ≠ st.hw.length
+  · simp [h2]
+  simp only [h2, ↓reduceIte]
+  cases hf : st.addrs.find? (·.1 == p.pro) with
+  | none => rfl
+  | some pair =>
+    rcases pair with ⟨_, myAddr⟩
+    dsimp only
+    by_cases h3 : chk.pln ∧ p.spa.length ≠ myAddr.length
+    · simp [h3]
+    simp only [h3, ↓reduceIte]
+    have htbl1 := map_fst_lock_zero now p tbl hmono
+    have hmerge := any_map_fst p tbl
+    cases h4 : st.addrs.contains (p.pro, p.tpa) with
+    | false =>
+      simp only [Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
+      exact congrArg (fun t => (t, none)) htbl1
+    | true =>
+      simp only [eq_self, not_true_eq_false, ↓reduceIte]
+      by_cases h5 : p.op ≠ opRequest
+      · simp only [ne_eq, h5, not_false_eq_true, ↓reduceIte]
+        rw [← hmerge]
+        cases (tbl.any fun ea => ea.1.pro == p.pro && ea.1.spa == p.spa) || !chk.adds
+        · simp only [Bool.false_eq_true, ↓reduceIte, List.map_append, List.map_cons, List.map_nil]
+          exact congrArg (fun t => (t ++ [⟨p.pro, p.spa, p.sha⟩], none)) htbl1
+        · simp only [eq_self, ↓reduceIte]
+          exact congrArg (fun t => (t, none)) htbl1
+      · simp only [h5, ↓reduceIte]
+        rw [← hmerge]
+        cases (tbl.any fun ea => ea.1.pro == p.pro && ea.1.spa == p.spa) || !chk.adds
+        · simp only [Bool.false_eq_true, ↓reduceIte, List.map_append, List.map_cons, List.map_nil]
+          exact congrArg (fun t => (t ++ [⟨p.pro, p.spa, p.sha⟩], some _)) htbl1
+        · simp only [eq_self, ↓reduceIte]
+          exact congrArg (fun t => (t, some _)) htbl1
+
 end Arp
 namespace Eth
 /-- a) The station's individual address is recognized. -/
