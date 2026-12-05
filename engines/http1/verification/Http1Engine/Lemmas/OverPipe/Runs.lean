@@ -191,65 +191,78 @@ variable (aR) (aM : core.convert.AsMut B (Slice U8))
 
 /-! ## What each call is made of -/
 
+/-- Postcondition of a single-event step from below as a run of the engine's own steps. -/
+structure FedRunPost
+    (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (ev : fictionet_interface_byte_stream.Event B)
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) : Prop where
+  run : Run (RS aR aM cB hH kK cC) u l u₁
+  up : upOf aR l = dataOct aR ev
+  ws : wsOf aR l = []
+  ev_eq : ∀ y ∈ l, y.1 = 1 → y.2.1.ev = ev
+  no_down : ∀ y ∈ l, y.1 ≠ 5
+
 /-- A step from below with one event that it took: a run in which that
 event is taken once and nothing is given down. -/
 theorem fed_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
     (ev : fictionet_interface_byte_stream.Event B) (x : Option fictionet_core.Time)
     (h : Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC (Streams.Over.one B) u
       now (some ev : One B) = ok (x, u₁, (none : One B))) :
-    ∃ l, Run (RS aR aM cB hH kK cC) u l u₁ ∧ upOf aR l = dataOct aR ev ∧ wsOf aR l = [] ∧
-      (∀ y ∈ l, y.1 = 1 → y.2.1.ev = ev) ∧ (∀ y ∈ l, y.1 ≠ 5) := by
-  obtain ⟨L, st, kind, tm, evs, did, h0, hL, hrun, hitems⟩ := one_step aR aM cB hH kK cC u u₁ now ev x h
-  let pay : Nat → Pay B H := fun i => ⟨tm i, evs i, .Close, did i, none, none⟩
-  have hk : ∀ i < L, kind i ≤ 2 := by
+    ∃ l, FedRunPost aR aM cB hH kK cC u u₁ ev l := by
+  obtain ⟨d, hp⟩ := one_step aR aM cB hH kK cC u u₁ now ev x h
+  let pay : Nat → Pay B H := fun i =>
+    { now := d.tm i, ev := d.evs i, cmd := .Close, did := d.did i, up := none, down := none }
+  have hk : ∀ i < d.len, d.kind i ≤ 2 := by
     intro i hi
-    have := hrun i hi
-    match hki : kind i, this with
+    have := hp.steps i hi
+    match hki : d.kind i, this with
     | 0, _ => omega
     | 1, _ => omega
     | 2, _ => omega
     | k + 3, h' => exact h'.elim
-  have hrs : ∀ i < L, RS aR aM cB hH kK cC (st i) (kind i) (pay i) (st (i + 1)) := by
+  have hrs : ∀ i < d.len, RS aR aM cB hH kK cC (d.st i) (d.kind i) (pay i) (d.st (i + 1)) := by
     intro i hi
-    have := hrun i hi
-    match hki : kind i, this with
+    have := hp.steps i hi
+    match hki : d.kind i, this with
     | 0, h' => exact h'
     | 1, h' => exact h'
     | 2, h' => exact h'
     | k + 3, h' => exact h'.elim
-  have hr := run_of_fn L st kind pay hrs
-  rw [h0, hL] at hr
-  refine ⟨_, hr, ?_, ?_, ?_, ?_⟩
+  have hr := run_of_fn d.len d.st d.kind pay hrs
+  rw [hp.st0, hp.stL] at hr
+  refine ⟨_, { run := hr, up := ?_, ws := ?_, ev_eq := ?_, no_down := ?_ }⟩
   · simp only [upOf, List.flatMap_map]
-    rw [flatMap_ite (fun i => kind i = 1) (fun i => dataOct aR (pay i).ev)]
-    have : ((List.range L).filter fun i => decide (kind i = 1)).flatMap (fun i => dataOct aR (pay i).ev) =
-        (((List.range L).filter fun i => decide (kind i = 1)).map evs).flatMap (dataOct aR) := by
+    rw [flatMap_ite (fun i => d.kind i = 1) (fun i => dataOct aR (pay i).ev)]
+    have : ((List.range d.len).filter fun i => decide (d.kind i = 1)).flatMap
+          (fun i => dataOct aR (pay i).ev) =
+        (((List.range d.len).filter fun i => decide (d.kind i = 1)).map d.evs).flatMap (dataOct aR) := by
       rw [List.flatMap_map]
-    rw [this, hitems]
+    rw [this, hp.taken]
     simp
   · simp only [wsOf, List.filterMap_map, List.filterMap_eq_nil_iff, List.mem_range, Function.comp_apply]
     intro i hi
     have := hk i hi
-    simp only [show kind i ≠ 5 by omega, ↓reduceIte]
+    simp only [show d.kind i ≠ 5 by omega, ↓reduceIte]
   · intro y hy hy1
     simp only [List.mem_map, List.mem_range] at hy
     obtain ⟨i, hi, rfl⟩ := hy
-    have hmem : evs i ∈ ((List.range L).filter fun i => decide (kind i = 1)).map evs :=
+    have hmem : d.evs i ∈ ((List.range d.len).filter fun i => decide (d.kind i = 1)).map d.evs :=
       List.mem_map_of_mem (List.mem_filter.mpr ⟨List.mem_range.mpr hi, by simpa using hy1⟩)
-    rw [hitems] at hmem
+    rw [hp.taken] at hmem
     simpa using hmem
   · intro y hy
     simp only [List.mem_map, List.mem_range] at hy
     obtain ⟨i, hi, rfl⟩ := hy
     have := hk i hi
-    show kind i ≠ 5
+    show d.kind i ≠ 5
     omega
 
 /-- One command given down, or none. -/
 theorem gave_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (d : Option (fictionet_interface_byte_stream.Command B))
     (h : Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC u = ok (d, u₁)) :
-    Run (RS aR aM cB hH kK cC) u [(5, ⟨0#u64, .Closed, .Close, false, none, d⟩, u₁)] u₁ :=
+    Run (RS aR aM cB hH kK cC) u
+      [(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := d }, u₁)] u₁ :=
   .cons h (.nil _)
 
 /-- A step from above: the engine's own steps, taking no event and giving
@@ -261,34 +274,34 @@ theorem above_run {J : Type}
     (h : Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst s t src
       = ok (w, s', src')) :
     ∃ l, Run (RS aR aM cB hH kK cC) s l s' ∧ (∀ y ∈ l, y.1 ≠ 1 ∧ y.1 ≠ 5) := by
-  obtain ⟨L, st, kind, tm, cmd, did, -, -, -, h0, hL, -, -, hrun, -⟩ :=
-    entry_above aR aM cB hH kK cC s s' t J inst src src' w h
-  let pay : Nat → Pay B H := fun i => ⟨tm i, .Closed, cmd i, did i, none, none⟩
-  have hk : ∀ i < L, kind i = 0 ∨ kind i = 2 ∨ kind i = 3 := by
+  obtain ⟨d, hp⟩ := entry_above_post aR aM cB hH kK cC s s' t J inst src src' w h
+  let pay : Nat → Pay B H := fun i =>
+    { now := d.now i, ev := .Closed, cmd := d.cmd i, did := d.did i, up := none, down := none }
+  have hk : ∀ i < d.len, d.kind i = 0 ∨ d.kind i = 2 ∨ d.kind i = 3 := by
     intro i hi
-    have := hrun i hi
-    match hki : kind i, this with
+    have := hp.steps i hi
+    match hki : d.kind i, this with
     | 0, _ => omega
     | 1, h' => exact h'.elim
     | 2, _ => omega
     | 3, _ => omega
     | k + 4, h' => exact h'.elim
-  have hrs : ∀ i < L, RS aR aM cB hH kK cC (st i) (kind i) (pay i) (st (i + 1)) := by
+  have hrs : ∀ i < d.len, RS aR aM cB hH kK cC (d.st i) (d.kind i) (pay i) (d.st (i + 1)) := by
     intro i hi
-    have := hrun i hi
-    match hki : kind i, this with
+    have := hp.steps i hi
+    match hki : d.kind i, this with
     | 0, h' => exact h'
     | 1, h' => exact h'.elim
     | 2, h' => exact h'
     | 3, h' => exact h'
     | k + 4, h' => exact h'.elim
-  have hr := run_of_fn L st kind pay hrs
-  rw [h0, hL] at hr
+  have hr := run_of_fn d.len d.st d.kind pay hrs
+  rw [hp.st0, hp.stL] at hr
   refine ⟨_, hr, fun y hy => ?_⟩
   simp only [List.mem_map, List.mem_range] at hy
   obtain ⟨i, hi, rfl⟩ := hy
   have := hk i hi
-  show kind i ≠ 1 ∧ kind i ≠ 5
+  show d.kind i ≠ 1 ∧ d.kind i ≠ 5
   omega
 
 /-- The events and commands one poll moved, as a run of the engine's own
@@ -311,15 +324,15 @@ theorem acts_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
     · cases hw; exact ⟨rfl, by simp [WriteReads]⟩
   | @fed u u₁ u' acts ev now x hroom hstep _ ih =>
     obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    obtain ⟨l₁, hr₁, hup₁, hws₁, hev₁, hk₁⟩ := fed_run aR aM cB hH kK cC u u₁ now ev x hstep
-    refine ⟨l₁ ++ l₂, hr₁.append hr₂, fun os hd => ?_, fun ws hw => ?_⟩
-    · rw [upOf_append, hup₁]
+    obtain ⟨l₁, hfed⟩ := fed_run aR aM cB hH kK cC u u₁ now ev x hstep
+    refine ⟨l₁ ++ l₂, hfed.run.append hr₂, fun os hd => ?_, fun ws hw => ?_⟩
+    · rw [upOf_append, hfed.up]
       cases hd with
       | @data sp w os' _ hrd hd' =>
         obtain ⟨hu, hra⟩ := hd₂ os' hd'
         obtain ⟨s, hs, rfl⟩ := hrd
         refine ⟨by simp [dataOct, hs, hu], DataReads.append (fun y hy hy1 sp' he => ?_) hra⟩
-        rw [hev₁ y hy hy1] at he
+        rw [hfed.ev_eq y hy hy1] at he
         cases he
         exact ⟨s, hs⟩
       | other hne hd' =>
@@ -330,16 +343,16 @@ theorem acts_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
             | Data sp => exact absurd rfl (hne sp)
             | _ => rfl
           rw [this, hu]; rfl
-        · rw [hev₁ y hy hy1] at he
+        · rw [hfed.ev_eq y hy hy1] at he
           exact absurd (by rw [he]) (hne sp')
-    · rw [wsOf_append, hws₁, List.nil_append]
+    · rw [wsOf_append, hfed.ws, List.nil_append]
       cases hw with
       | other _ hw' =>
         obtain ⟨hw, hra⟩ := hw₂ _ hw'
-        exact ⟨hw, WriteReads.append (fun y hy hy5 => absurd hy5 (hk₁ y hy)) hra⟩
+        exact ⟨hw, WriteReads.append (fun y hy hy5 => absurd hy5 (hfed.no_down y hy)) hra⟩
   | @gave u u₁ u' acts cmd hn _ ih =>
     obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    refine ⟨(5, ⟨0#u64, .Closed, .Close, false, none, some cmd⟩, u₁) :: l₂,
+    refine ⟨(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := some cmd }, u₁) :: l₂,
       .cons (gave_run aR aM cB hH kK cC u u₁ (some cmd) hn |> fun h => by cases h; assumption) hr₂,
       fun os hd => ?_, fun ws hw => ?_⟩
     · cases hd with
@@ -372,7 +385,7 @@ theorem acts_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
         · exact hra y hy hy5 sp' he
   | @idle u u₁ u' acts hn _ ih =>
     obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    refine ⟨(5, ⟨0#u64, .Closed, .Close, false, none, none⟩, u₁) :: l₂,
+    refine ⟨(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }, u₁) :: l₂,
       .cons (gave_run aR aM cB hH kK cC u u₁ none hn |> fun h => by cases h; assumption) hr₂,
       fun os hd => ?_, fun ws hw => ?_⟩
     · cases hd with
@@ -393,7 +406,8 @@ theorem acts_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
 /-- One event pulled up. -/
 theorem pull_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (up : Option (Event B))
     (h : Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok (up, s')) :
-    Run (RS aR aM cB hH kK cC) s [(4, ⟨0#u64, .Closed, .Close, false, up, none⟩, s')] s' :=
+    Run (RS aR aM cB hH kK cC) s
+      [(4, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := up, down := none }, s')] s' :=
   .cons h (.nil _)
 
 end Http1EngineOverPipe

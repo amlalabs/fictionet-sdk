@@ -38,16 +38,6 @@ variable {B H K C M : Type} {HEAD LINES PENDING USER WIRE N : Usize}
 
 /-! ## Facts about logs -/
 
-/-- `Over`'s reading of STATUS's end is the pipe's. -/
-theorem ends_eq : Streams.Over.Ends pipe.Status.Insts.Fictionet_interface_streamsOverEnding =
-    Streams.Pipe.Ends := by
-  funext info
-  apply propext
-  unfold Streams.Over.Ends Streams.Pipe.Ends
-  show pipe.Status.Insts.Fictionet_interface_streamsOverEnding.ended info = ok true ↔ _
-  unfold pipe.Status.Insts.Fictionet_interface_streamsOverEnding.ended
-  cases info.ending <;> simp
-
 /-- An end is stopped: it gave CLOSE, or some end gave ABORT. -/
 def Stopped (e : pipe.End) (log : List (Side × Op)) : Prop :=
   Closed (atEnd (Streams.Pipe.side e) log) ∨ ∃ y, (y, Op.abort) ∈ log
@@ -83,19 +73,6 @@ theorem atEnd_other {Δ : List (Side × Op)} {e e' : Side} (h : ∀ x ∈ Δ, x.
 
 theorem side_ne {e e' : pipe.End} (h : e' ≠ e) : Streams.Pipe.side e' ≠ Streams.Pipe.side e :=
   fun h' => h (Streams.Pipe.side_inj h')
-
-/-- What the adapter SENT, while no write was dropped, is a prefix of what
-was written. -/
-theorem sendInv_prefix {aR : core.convert.AsRef B (Slice U8)} {o : over.Over pipe.End B}
-    {sent : List U8} {ws : List (List U8)} (h : Streams.Over.SendInv aR o sent ws false) :
-    sent <+: ws.flatten := by
-  unfold Streams.Over.SendInv at h
-  split at h
-  · rw [h.2 rfl]
-  · obtain ⟨-, ws₀, s₀, w, -, rfl, -, -, rfl, h₀⟩ := h
-    rw [h₀ rfl]
-    simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil]
-    exact (List.prefix_append_right_inj _).mpr (List.take_prefix _ _)
 
 /-! ## Runs that pass every joint state -/
 
@@ -278,10 +255,26 @@ theorem EndInv.sent_prefix {i : Nat} {e : pipe.End} {log : List (Side × Op)}
   rw [← wsOf_flatten]
   obtain ⟨d, hinv, hd⟩ := h.send
   cases d with
-  | false => exact sendInv_prefix hinv
+  | false => exact sendInv_prefix aR hinv
   | true => exact (hd rfl).2
 
 variable {mk pp}
+
+/-- Postcondition of one `Over::poll` step for the polling end. -/
+structure PollStepPost
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (pp : Nat → pipe.Pipe N) (ov : Nat → pipe.End → over.Over pipe.End B)
+    (eng : Nat → pipe.End → Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (i : Nat) (e : pipe.End) (log : List (Side × Op))
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) (ix : Nat → Nat)
+    (Δ : List (Side × Op)) (seg : List (Step B H K C HEAD LINES PENDING USER WIRE)) : Prop where
+  reached : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
+    Streams.Pipe.Ends (pp 0) (pp (i + 1)) (log ++ Δ)
+  side : ∀ x ∈ Δ, x.1 = Streams.Pipe.side e
+  inv : EndInv aR aM cB hH kK cC ov eng (i + 1) e (log ++ Δ) (l ++ seg)
+    (fun k => if k ≤ i then ix k else (l ++ seg).length)
 
 /-- The end that polls: its engine's run grows by the events and commands
 the poll moved, and its end of the pipe by the poll's calls. -/
@@ -301,49 +294,52 @@ theorem EndInv.poll (h₀ : pipe.Pipe.new N = ok (pp 0)) (hmk : Streams.Over.Mak
       (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
       pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk
       (ov i e) (eng i e) (pp i) m t = ok (tk, ov (i + 1) e, eng (i + 1) e, pp (i + 1), m')) :
-    ∃ Δ seg, Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
-        Streams.Pipe.Ends (pp 0) (pp (i + 1)) (log ++ Δ) ∧
-      (∀ x ∈ Δ, x.1 = Streams.Pipe.side e) ∧
-      EndInv aR aM cB hH kK cC ov eng (i + 1) e (log ++ Δ) (l ++ seg)
-        (fun k => if k ≤ i then ix k else (l ++ seg).length) := by
-  have hr' : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
-      (Streams.Over.Ends pipe.Status.Insts.Fictionet_interface_streamsOverEnding) (pp 0) (pp i) log := by
-    rw [ends_eq]; exact hr
-  obtain ⟨hslot, Δ, acts, hrΔ, hΔ, hacts, hdata, -, -, -, -, ⟨ws', hws'⟩, hsend⟩ :=
-    Streams.Over.poll_run (room_law aR aM cB hH kK cC) hmk hr' hp
-  rw [ends_eq] at hrΔ
+    ∃ Δ seg, PollStepPost aR aM cB hH kK cC pp ov eng i e log l ix Δ seg := by
+  obtain ⟨Δ, acts, ws', hps⟩ := poll_summary aR aM cB hH kK cC
+    (room_law aR aM cB hH kK cC) hmk hr hp
+  have hslot := hps.slot
+  have hrΔ := hps.reached
+  have hΔ := hps.side
+  have hdata := hps.data
+  have hsend := hps.send
   rw [h.slot] at hΔ hdata hsend
-  obtain ⟨seg, hseg, hD, hW⟩ := acts_run aR aM cB hH kK cC hacts
+  obtain ⟨seg, hseg, hD, hW⟩ := acts_run aR aM cB hH kK cC hps.acts_ok
   obtain ⟨hup, hdr⟩ := hD _ hdata
-  obtain ⟨hws, hwr⟩ := hW _ hws'
-  refine ⟨Δ, seg, hrΔ, hΔ, ⟨h.aligned.extend hseg, h.dreads.append hdr, h.wreads.append hwr,
-    by rw [hslot]; exact h.slot, ?_, ?_⟩⟩
-  · rw [upOf_append, hup, h.up, atEnd_append, received_append]
-  · obtain ⟨d, hinv, hd⟩ := h.send
-    obtain ⟨d', hinv', hd'⟩ := hsend (wsOf aR l) d hinv ws' hws'
-    rw [wsOf_append, hws]
-    cases d with
-    | false =>
-      refine ⟨d', by simpa using hinv', fun hd1 => ?_⟩
-      obtain ⟨href, hpre⟩ := hd' (by simpa using hd1)
-      refine ⟨?_, hpre rfl⟩
-      -- The SEND refused, or answered gone, came after a CLOSE or an ABORT.
-      obtain ⟨q₀, q, pre, t', n, x, c, q', fr, fr', back, hpre', hq₀, hw, hl, hn, rfl, hc, hne⟩ := href
-      rw [ends_eq] at hq₀
-      have hst : Stopped e (log ++ Streams.Over.tagged (Streams.Pipe.side e) pre) :=
-        Streams.Pipe.refused_stopped h₀ hq₀ hw hl hn hc hne
-      refine hst.mono ?_
-      rw [← tagged_atEnd hΔ]
-      refine (List.prefix_append_right_inj log).mpr ?_
-      simp only [Streams.Over.tagged]
-      exact hpre'.map _
-    | true =>
-      refine ⟨true, by simpa using hinv', fun _ => ?_⟩
-      obtain ⟨hst, hpre⟩ := hd rfl
-      have hz := Streams.Pipe.stopped_sent h₀ hrΔ hst
-      refine ⟨hst.mono (List.prefix_append _ _), ?_⟩
-      rw [atEnd_append, sent_append, hz, List.append_nil, List.flatten_append]
-      exact hpre.trans (List.prefix_append _ _)
+  obtain ⟨hws, hwr⟩ := hW _ hps.writes
+  refine ⟨Δ, seg, {
+    reached := hrΔ
+    side := hΔ
+    inv := {
+      aligned := h.aligned.extend hseg
+      dreads := h.dreads.append hdr
+      wreads := h.wreads.append hwr
+      slot := by rw [hslot]; exact h.slot
+      up := by rw [upOf_append, hup, h.up, atEnd_append, received_append]
+      send := ?_
+    }
+  }⟩
+  obtain ⟨d, hinv, hd⟩ := h.send
+  obtain ⟨d', hinv', hd'⟩ := hsend (wsOf aR l) d hinv
+  rw [wsOf_append, hws]
+  cases d with
+  | false =>
+    refine ⟨d', by simpa using hinv', fun hd1 => ?_⟩
+    obtain ⟨href, hpre⟩ := hd' (by simpa using hd1)
+    refine ⟨?_, hpre rfl⟩
+    -- The SEND refused, or answered gone, came after a CLOSE or an ABORT.
+    obtain ⟨pre, hpre', hst⟩ := refused_stopped_prefix h₀ href
+    refine Stopped.mono hst ?_
+    rw [← tagged_atEnd hΔ]
+    refine (List.prefix_append_right_inj log).mpr ?_
+    simp only [Streams.Over.tagged]
+    exact hpre'.map _
+  | true =>
+    refine ⟨true, by simpa using hinv', fun _ => ?_⟩
+    obtain ⟨hst, hpre⟩ := hd rfl
+    have hz := Streams.Pipe.stopped_sent h₀ hrΔ hst
+    refine ⟨hst.mono (List.prefix_append _ _), ?_⟩
+    rw [atEnd_append, sent_append, hz, List.append_nil, List.flatten_append]
+    exact hpre.trans (List.prefix_append _ _)
 
 variable (aR aM cB hH kK cC mk pp ov eng)
 
@@ -355,9 +351,15 @@ theorem joint_inv (h₀ : pipe.Pipe.new N = ok (pp 0)) (hmk : Streams.Over.MakeL
   intro i hi
   induction i with
   | zero =>
-    refine ⟨[], .start, fun e => ⟨[], fun _ => 0, ⟨Aligned.start _ _, by simp [DataReads],
-      by simp [WriteReads], (ho e).1, by simp, ⟨false, ?_, by simp⟩⟩⟩⟩
-    simpa using Streams.Over.SendInv.start (asRef := aR) (ov 0 e) (ho e).2
+    refine ⟨[], .start, fun e => ⟨[], fun _ => 0, {
+      aligned := Aligned.start _ _
+      dreads := by simp [DataReads]
+      wreads := by simp [WriteReads]
+      slot := (ho e).1
+      up := by simp
+      send := ⟨false, by simpa using Streams.Over.SendInv.start (asRef := aR) (ov 0 e) (ho e).2,
+        by simp⟩
+    }⟩⟩
   | succ i ih =>
     obtain ⟨log, hr, hends⟩ := ih (by omega)
     obtain ⟨hother, hact⟩ := hrun i (by omega)
@@ -372,11 +374,11 @@ theorem joint_inv (h₀ : pipe.Pipe.new N = ok (pp 0)) (hmk : Streams.Over.MakeL
     split at hact
     · -- A poll at `who i`.
       obtain ⟨l, ix, hinv⟩ := hends (who i)
-      obtain ⟨Δ, seg, hrΔ, hΔ, hinv'⟩ := hinv.poll h₀ hmk hr hact
-      refine ⟨log ++ Δ, hrΔ, fun e => ?_⟩
+      obtain ⟨Δ, seg, hps⟩ := hinv.poll h₀ hmk hr hact
+      refine ⟨log ++ Δ, hps.reached, fun e => ?_⟩
       by_cases he : e = who i
-      · subst he; exact ⟨_, _, hinv'⟩
-      · exact still Δ e he (atEnd_other hΔ (side_ne he))
+      · subst he; exact ⟨_, _, hps.inv⟩
+      · exact still Δ e he (atEnd_other hps.side (side_ne he))
     · -- A step from above at `who i`.
       obtain ⟨hstep, ho', hpp, -⟩ := hact
       refine ⟨log ++ [], by rw [hpp, List.append_nil]; exact hr, fun e => ?_⟩
@@ -395,6 +397,49 @@ theorem joint_inv (h₀ : pipe.Pipe.new N = ok (pp 0)) (hmk : Streams.Over.MakeL
         exact ⟨_, _, hinv.quiet ho' (pull_run aR aM cB hH kK cC _ _ _ hnext) (by simp) rfl⟩
       · exact still [] e he rfl
 
+/-- Witness runs of the two engines and pipe log at the end of a joint run. -/
+structure PipeRuns (B H K C : Type) (HEAD LINES PENDING USER WIRE : Usize) where
+  log : List (Side × Op)
+  lA : List (Step B H K C HEAD LINES PENDING USER WIRE)
+  lB : List (Step B H K C HEAD LINES PENDING USER WIRE)
+  ixA : Nat → Nat
+  ixB : Nat → Nat
+
+/-- Postcondition of `over_pipe` on the two ends' runs. -/
+structure OverPipePost (T : Nat)
+    (r : PipeRuns B H K C HEAD LINES PENDING USER WIRE) : Prop where
+  invA : EndInv aR aM cB hH kK cC ov eng T .A r.log r.lA r.ixA
+  invB : EndInv aR aM cB hH kK cC ov eng T .B r.log r.lB r.ixB
+  ab : upOf aR r.lA <+: downOf aR r.lB
+  ba : upOf aR r.lB <+: downOf aR r.lA
+
+/-- What one engine meets over a pipe log's calls at its end. -/
+structure ReachedEnd (aR : core.convert.AsRef B (Slice U8))
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) (ops : List Op) : Prop where
+  up : upOf aR l = received ops
+  down : sent ops <+: downOf aR l
+
+/-- What one engine keeps against the other end of a pipe log. -/
+structure OkEnd (aR : core.convert.AsRef B (Slice U8)) (e : Side)
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) (lg : List (Side × Op)) : Prop where
+  recv_prefix : upOf aR l <+: sent (atEnd e.other lg)
+  sent_prefix : sent (atEnd e lg) <+: downOf aR l
+
+/-- Witness that both engines' runs sit over a reached pipe log at step `j.1`. -/
+structure JointRunOk
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (pp : Nat → pipe.Pipe N) (ov : Nat → pipe.End → over.Over pipe.End B)
+    (eng : Nat → pipe.End → Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (j : Nat × List (Step B H K C HEAD LINES PENDING USER WIRE) ×
+      List (Step B H K C HEAD LINES PENDING USER WIRE))
+    (log : List (Side × Op)) (ixA ixB : Nat → Nat) : Prop where
+  reached : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N)
+    Streams.Pipe.side Streams.Pipe.Ends (pp 0) (pp j.1) log
+  invA : EndInv aR aM cB hH kK cC ov eng j.1 .A log j.2.1 ixA
+  invB : EndInv aR aM cB hH kK cC ov eng j.1 .B log j.2.2 ixB
+
 /-- **The two engines over the pipe.** In the joint run's last state, each
 end's engine has a run of its own steps through every state the joint run
 gave it, and the octets each took from below are a prefix of the octets the
@@ -403,39 +448,39 @@ joined with the pipe's by `Machines.Streams.over_both`. -/
 theorem over_pipe (h₀ : pipe.Pipe.new N = ok (pp 0)) (hmk : Streams.Over.MakeLaw aR mk)
     (ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none) {T : Nat}
     (hrun : ∀ i < T, JStep aR aM cB hH kK cC mk inst pp ov eng mw who act now taken asrc asrc' wake up i) :
-    ∃ (log : List (Side × Op)) (lA lB : List (Step B H K C HEAD LINES PENDING USER WIRE))
-      (ixA ixB : Nat → Nat),
-      EndInv aR aM cB hH kK cC ov eng T .A log lA ixA ∧ EndInv aR aM cB hH kK cC ov eng T .B log lB ixB ∧
-      upOf aR lA <+: downOf aR lB ∧ upOf aR lB <+: downOf aR lA := by
-  -- What each engine meets over any stream that keeps the promise.
-  let ReachedE : List (Step B H K C HEAD LINES PENDING USER WIRE) → List Op → Prop :=
-    fun l ops => upOf aR l = received ops ∧ sent ops <+: downOf aR l
-  let OkE (e : Side) : List (Step B H K C HEAD LINES PENDING USER WIRE) → List (Side × Op) → Prop :=
-    fun l lg => upOf aR l <+: sent (atEnd e.other lg) ∧ sent (atEnd e lg) <+: downOf aR l
-  have meets : ∀ e : Side, MeetsOver e ReachedE (OkE e) := by
+    ∃ r : PipeRuns B H K C HEAD LINES PENDING USER WIRE,
+      OverPipePost aR aM cB hH kK cC ov eng T r := by
+  have meets : ∀ e : Side,
+      MeetsOver (E := List (Step B H K C HEAD LINES PENDING USER WIRE)) e
+        (ReachedEnd aR) (OkEnd aR e) := by
     intro e l ops hR lg hops hd₁ _
     subst hops
-    exact ⟨hR.1 ▸ hd₁.received_prefix, hR.2⟩
-  -- The joint states: a step with both engines' runs, over a log the pipe reached.
+    exact { recv_prefix := hR.up ▸ hd₁.received_prefix, sent_prefix := hR.down }
   let RunJ : Nat × List (Step B H K C HEAD LINES PENDING USER WIRE) ×
       List (Step B H K C HEAD LINES PENDING USER WIRE) → Prop :=
-    fun j => ∃ log ixA ixB, Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N)
-      Streams.Pipe.side Streams.Pipe.Ends (pp 0) (pp j.1) log ∧
-      EndInv aR aM cB hH kK cC ov eng j.1 .A log j.2.1 ixA ∧
-      EndInv aR aM cB hH kK cC ov eng j.1 .B log j.2.2 ixB
+    fun j => ∃ log ixA ixB, JointRunOk aR aM cB hH kK cC pp ov eng j log ixA ixB
   have joined : ∀ j, RunJ j → ∃ log, Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N)
       Streams.Pipe.side Streams.Pipe.Ends (pp 0) (pp j.1) log ∧
-      ReachedE j.2.1 (atEnd .a log) ∧ ReachedE j.2.2 (atEnd .b log) := by
-    rintro j ⟨log, ixA, ixB, hr, hA, hB⟩
-    exact ⟨log, hr, ⟨hA.up, hA.sent_prefix⟩, ⟨hB.up, hB.sent_prefix⟩⟩
+      ReachedEnd aR j.2.1 (atEnd .a log) ∧ ReachedEnd aR j.2.2 (atEnd .b log) := by
+    rintro j ⟨log, ixA, ixB, hj⟩
+    exact ⟨log, hj.reached, { up := hj.invA.up, down := hj.invA.sent_prefix },
+      { up := hj.invB.up, down := hj.invB.sent_prefix }⟩
   have both := over_both (prov := fun j => pp j.1) (eng₁ := fun j => j.2.1) (eng₂ := fun j => j.2.2)
     (RunJ := RunJ) (meets .a) (meets .b) (Streams.Pipe.pipe_keeps N (pp 0) h₀) joined
   obtain ⟨log, hr, hends⟩ := joint_inv aR aM cB hH kK cC mk inst pp ov eng mw who act now taken asrc
     asrc' wake up h₀ hmk ho hrun T le_rfl
   obtain ⟨lA, ixA, hA⟩ := hends .A
   obtain ⟨lB, ixB, hB⟩ := hends .B
-  obtain ⟨log', -, ⟨hA₁, hA₂⟩, ⟨hB₁, hB₂⟩, -, -⟩ := both (T, lA, lB) ⟨log, ixA, ixB, hr, hA, hB⟩
-  exact ⟨log, lA, lB, ixA, ixB, hA, hB, hA₁.trans hB₂, hB₁.trans hA₂⟩
+  have hb := both (T, lA, lB) ⟨log, ixA, ixB, { reached := hr, invA := hA, invB := hB }⟩
+  revert hb
+  simp only [forall_exists_index, and_imp]
+  intro _ _ hokA hokB _ _
+  exact ⟨{ log := log, lA := lA, lB := lB, ixA := ixA, ixB := ixB }, {
+    invA := hA
+    invB := hB
+    ab := hokA.recv_prefix.trans hokB.sent_prefix
+    ba := hokB.recv_prefix.trans hokA.sent_prefix
+  }⟩
 
 end Joint
 

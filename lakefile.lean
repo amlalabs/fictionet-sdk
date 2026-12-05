@@ -262,6 +262,7 @@ input_file engineDnsAcceptancePins where
   srcDir := "engines/http1/verification"
   roots := #[`Http1Engine, `Http1EngineRuns.Rfc]
   globs := #[.submodules `Http1Engine, `Http1EngineRuns.Rfc]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file engineHttp1AcceptancePins where

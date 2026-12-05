@@ -3,13 +3,12 @@ public import Http1Engine.Lemmas.LengthBody.ReceiveServer
 public import Http1Engine.Lemmas.LengthBody.Commands
 @[expose] public section
 
-/-! # The rules that read (client side): what each keeps, moves and queues
+/-! # The rules that read (client side)
 
-One theorem per function on the reading path (the rule for a decoder
-event, the ends of a message, the end of the stream). Each says, for every
-`ok` result: which fields of the reading state it kept (`Fr`), where `read`
-went, and the events it queued, up to the room the application queue had
-(a push onto a full queue queues nothing, and nothing after it). -/
+Client-side reading postconditions (`ClQs`, `ClientEndedPost`, `ClientFinalPost`,
+`ResponseHeadOutcome`, `client_eof_spec`, `client_rejected_spec`, `extra_spec`,
+`gave_up_spec`, `response_head_spec`) proved from the pure effect lemmas in
+`Effect/Http1/{ReadClient,ReadBody}`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 
@@ -20,23 +19,18 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-
-
 /-! ## Kept fields and queued events -/
 
 theorem cl_fr_refl (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Fr s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  Fr.refl s
 
 theorem cl_fr_trans {s s1 s2 : Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h1 : Fr s s1) (h2 : Fr s1 s2) : Fr s s2 := by
-  obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := h1
-  obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := h2
-  exact ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1, e2.trans e1, f2.trans f1,
-    g2.trans g1⟩
+    (h1 : Fr s s1) (h2 : Fr s1 s2) : Fr s s2 :=
+  h1.trans h2
 
 theorem cl_calm_fr {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {es : List (Event B)}
     (h : Calm s s' es) : Fr s s' :=
-  ⟨h.config, h.server, h.carry, h.segment, h.decoder, h.reading, h.below⟩
+  Calm.fr h
 
 /-- A call kept the fields `Fr` names and queued only events meeting `P`. -/
 def ClQs (P : Event B → Prop) (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop :=
@@ -85,461 +79,334 @@ theorem Pushed.cl_full {T : Type _} {N : Usize} {q q' : fictionet_core.queue.Que
 
 /-! ## The end of the stream and the calls that close -/
 
-theorem cl_client_eof_loop_spec :
-    ∀ (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : U64) (left : Usize),
-      Ok (rules.Http1.client_eof_loop aR aM cB hH kK cC s number left) fun s' =>
-        s'.read = s.read ∧
-        ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s s' := by
-  apply rules.Http1.client_eof_loop.fixpoint_induct aR aM cB hH kK cC
-    (motive := fun f => ∀ s number left, Ok (f s number left) fun s' =>
-        s'.read = s.read ∧
-        ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s s')
-  · exact Ok.admissible3 (fun s _ _ s' => s'.read = s.read ∧
-        ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s s')
-  · intro f ih s number left s' h
-    dsimp only at h
-    split at h
-    · ok_simp h
-      obtain ⟨s1, h1, n1, -, l1, -, h⟩ := h
-      obtain ⟨hc, hr, -⟩ := emit_spec aR aM cB hH kK cC s _ s1 h1
-      have q1 : ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s s1 := by
-        rcases hc with ⟨c, -⟩ | ⟨c, -⟩
-        · exact ⟨cl_calm_fr c, _, c.user, by simp⟩
-        · exact ⟨cl_calm_fr c, _, c.user, by simp⟩
-      obtain ⟨hr2, q2⟩ := ih _ _ _ s' h
-      exact ⟨hr2.trans hr, q1.trans q2⟩
-    · ok_simp h; subst h; exact ⟨rfl, ClQs.refl _ _⟩
+/-- Postcondition for a client close that ends reading with events satisfying `P`. -/
+structure ClientEndedPost (P : Event B → Prop)
+    (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (es : List (Event B)) : Prop where
+  fr : Fr s s'
+  read : s'.read = Read.Ended
+  user : Pushed s.user s'.user es
+  events : ∀ e ∈ es, P e
 
 /-- `clientEof`: the requests still waiting are reported incomplete, then
 the client closes. -/
 theorem client_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.client_eof aR aM cB hH kK cC s) fun s' =>
-      Fr s s' ∧ s'.read = Read.Ended ∧
-      ∃ es, Pushed s.user s'.user es ∧
-        ∀ e ∈ es, Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete := by
-  unfold rules.Http1.client_eof
+      ∃ es, ClientEndedPost (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s s' es := by
   intro s' h
-  ok_simp h
-  obtain ⟨number, -, left, -, s1, h1, h⟩ := h
-  obtain ⟨-, q1⟩ := cl_client_eof_loop_spec aR aM cB hH kK cC _ _ _ s1 h1
-  obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC s1 s' h
-  have q0 : ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s
-      { s with connection := { s.connection with peer_ended := true } } :=
-    ClQs.same (cl_fr_refl s) rfl
-  obtain ⟨f, es, p, b⟩ := q0.trans (q1.trans (q2.clqs.mono fun e he => Or.inl he))
-  exact ⟨f, hr, es, p, b⟩
+  obtain ⟨heof⟩ := Http1EngineRuns.client_eof_effect aR aM cB hH kK cC s s' h
+  obtain ⟨es1, hp1, hb1⟩ := heof.user_push
+  obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC heof.mid s' heof.close
+  have q1 : ClQs (fun e => Benign e ∨ ∃ k, e = Event.Error k Error.Incomplete) s heof.mid :=
+    ⟨(Fr.of_rfl).trans (fr_of_sameCore heof.core), es1, hp1, fun e he => Or.inr (hb1 e he)⟩
+  obtain ⟨f, es, p, b⟩ := q1.trans (q2.clqs.mono fun e he => Or.inl he)
+  exact ⟨es, { fr := f, read := hr, user := p, events := b }⟩
 
 theorem client_rejected_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (framing : Option fictionet_proto_http1.http1.head.FramingError) :
     Ok (rules.Http1.client_rejected aR aM cB hH kK cC s framing) fun s' =>
-      Fr s s' ∧ s'.read = Read.Ended ∧ ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Benign e := by
-  unfold rules.Http1.client_rejected
+      ∃ es, ClientEndedPost Benign s s' es := by
   intro s' h
-  ok_simp h
-  obtain ⟨i, -, s1, h1, h⟩ := h
-  have q1 : Quiet s s1 := by
-    split at h1
-    · ok_simp h1
-      obtain ⟨i1, -, e, he, h1⟩ := h1
-      have hb : Benign (Event.Error i1 e : Event B) := by
-        unfold rules.response_error at he
-        split at he
-        · ok_simp he; subst he; simp [Benign]
-        · split at he <;> (ok_simp he; subst he; simp [Benign])
-      exact (emit_quiet aR aM cB hH kK cC s _ hb s1 h1).1
-    · ok_simp h1; subst h1; exact Quiet.refl _
-  obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC s1 s' h
-  obtain ⟨f, es, p, b⟩ := (q1.trans q2).clqs
-  exact ⟨f, hr, es, p, b⟩
+  obtain ⟨hcr⟩ := Http1EngineRuns.client_rejected_effect aR aM cB hH kK cC s s' framing h
+  obtain ⟨es1, hp1, hb1⟩ := hcr.user_benign
+  obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC hcr.pre.mid s' hcr.pre.close
+  have q1 : ClQs Benign s hcr.pre.mid := ⟨fr_of_sameCore hcr.pre.core, es1, hp1, hb1⟩
+  obtain ⟨f, es, p, b⟩ := q1.trans q2.clqs
+  exact ⟨es, { fr := f, read := hr, user := p, events := b }⟩
 
 theorem extra_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.extra aR aM cB hH kK cC s) fun s' =>
-      Fr s s' ∧ s'.read = Read.Ended ∧ ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Benign e := by
-  unfold rules.Http1.extra
+      ∃ es, ClientEndedPost Benign s s' es := by
   intro s' h
-  obtain ⟨q, hr, -⟩ := close_quiet aR aM cB hH kK cC s s' h
+  have hcl := Http1EngineRuns.extra_effect aR aM cB hH kK cC s s' h
+  obtain ⟨q, hr, -⟩ := close_quiet aR aM cB hH kK cC s s' hcl
   obtain ⟨f, es, p, b⟩ := q.clqs
-  exact ⟨f, hr, es, p, b⟩
+  exact ⟨es, { fr := f, read := hr, user := p, events := b }⟩
 
 theorem gave_up_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.gave_up aR aM cB hH kK cC s) fun s' =>
-      Fr s s' ∧ (s'.read = s.read ∧ Pushed s.user s'.user [] ∨
-        (s'.read = Read.Discard ∨ s'.read = Read.Ended) ∧
-        ∃ es, Pushed s.user s'.user es ∧ NoHead es) := by
-  unfold rules.Http1.gave_up
+      (Fr s s' ∧ s'.read = s.read ∧ Pushed s.user s'.user []) ∨
+      ∃ es, ReceiveStopNoHead s s' es := by
   intro s' h
-  split at h
-  · ok_simp h; subst h
-    exact ⟨cl_fr_refl s, Or.inl ⟨rfl, Pushed.refl _⟩⟩
-  · split at h
-    · obtain ⟨f, hr, es, p, b⟩ := client_rejected_spec aR aM cB hH kK cC s none s' h
-      exact ⟨f, Or.inr ⟨Or.inr hr, es, p, fun e he => cl_benign_nohead (b e he)⟩⟩
-    · rename_i rd _
-      obtain ⟨f, hr, a, b, c, p, hac, hb, -⟩ :=
-        fail_body_spec aR aM cB hH kK cC s rd _ _ s' h
-      refine ⟨f, Or.inr ⟨hr, _, p, ?_⟩⟩
-      intro e he m hh
-      simp only [List.mem_append] at he
-      rcases he with (he | he) | he
-      · exact cl_benign_nohead (hac e (List.mem_append_left _ he)) m hh
-      · rcases hb with rfl | rfl
-        · simp at he
-        · simp at he; subst he; simp [HeadOf] at hh
-      · exact cl_benign_nohead (hac e (List.mem_append_right _ he)) m hh
-    all_goals (ok_simp h; subst h; exact ⟨cl_fr_refl s, Or.inl ⟨rfl, Pushed.refl _⟩⟩)
+  cases Http1EngineRuns.gave_up_effect aR aM cB hH kK cC s s' h with
+  | serverNoop _ eq =>
+    subst eq
+    exact Or.inl ⟨{ config := rfl, server := rfl, carry := rfl, segment := rfl,
+                    decoder := rfl, reading := rfl, below := rfl }, rfl, Pushed.refl _⟩
+  | clientOther _ _ eq => subst eq; exact Or.inl ⟨cl_fr_refl _, rfl, Pushed.refl _⟩
+  | clientHead _ _ hrej =>
+    obtain ⟨es, hcr⟩ := client_rejected_spec aR aM cB hH kK cC s none s' hrej
+    exact Or.inr ⟨es, {
+      fr := hcr.fr, stopped := Or.inr hcr.read, user := hcr.user
+      no_head := fun e he => cl_benign_nohead (hcr.events e he)
+    }⟩
+  | clientBody _ rd _ hfb =>
+    obtain ⟨a, b, c, hf⟩ := fail_body_spec aR aM cB hH kK cC s rd _ _ s' hfb
+    refine Or.inr ⟨a ++ b ++ c, {
+      fr := hf.fr, stopped := hf.stopped, user := hf.user, no_head := ?_
+    }⟩
+    intro e he m hh
+    simp only [List.mem_append] at he
+    rcases he with (he | he) | he
+    · exact cl_benign_nohead (hf.benign e (List.mem_append_left _ he)) m hh
+    · rcases hf.incomplete with rfl | rfl
+      · simp at he
+      · simp at he; subst he; simp [HeadOf] at hh
+    · exact cl_benign_nohead (hf.benign e (List.mem_append_right _ he)) m hh
 
+/-! ## Response heads -/
 
-/-! ## The calls a response head makes -/
+/-- A response body opened by `client_final`. -/
+structure ClientOpenedBody (s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (number : U64) (kind : fictionet_proto_http1.http1.head.BodyKind) (rd : Receiving) : Prop where
+  read : s'.read = Read.Body rd
+  number_eq : rd.number = number
+  to_close_iff : rd.to_close = true ↔ kind = .UntilClose
+  not_discard : rd.discard = false
 
-theorem cl_stop_body_still (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.stop_body aR aM cB hH kK cC s) (Still s) := by
-  unfold rules.Http1.stop_body
-  intro s' h
-  ok_simp h
-  obtain ⟨s1, h1, h⟩ := h
-  have q1 := cancel_requests_quiet aR aM cB hH kK cC s s1 h1
-  split at h
-  · ok_simp h; subst h; exact q1
-  · ok_simp h
-    obtain ⟨s2, h2, h⟩ := h
-    have q2 := send_quiet aR aM cB hH kK cC _ _ s2 h2
-    have q3 := emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s' h
-    exact q1.trans ((Still.trans (by still_rfl) q2).trans q3)
-  · ok_simp h; subst h; exact q1
-
-/-- `clientInterim`: an interim response; no head is queued, and `read`
-stays unless the connection closes. -/
-theorem cl_client_interim_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (status : U16)
-    (modern close faulty : Bool) (after : fictionet_proto_http1.http1.head.After) :
-    Ok (rules.Http1.client_interim aR aM cB hH kK cC s status modern close faulty after) fun s' =>
-      (s'.read = s.read ∨ s'.read = Read.Ended) ∧ ClQs (fun e => ∀ m, ¬ HeadOf m e) s s' := by
-  unfold rules.Http1.client_interim
-  intro s' h
-  ok_simp h
-  obtain ⟨ends, -, number, -, s1, h1, s2, h2, r, -, i, -, s3, h3, h⟩ := h
-  have q1 : Still s s1 := by
-    split at h1
-    · split at h1
-      · ok_simp h1; subst h1; exact Still.refl _
-      · split at h1
-        · exact Still.trans (by still_rfl)
-            (emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s1 h1)
-        · ok_simp h1; subst h1; exact Still.refl _
-      · ok_simp h1; subst h1; exact Still.refl _
-    · ok_simp h1; subst h1; exact Still.refl _
-  have q2 := active_quiet aR aM cB hH kK cC s1 s2 h2
-  have q3 := emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s3 h3
-  have q13 : Quiet s s3 :=
-    q1.1.trans (q2.1.trans (Quiet.trans (by quiet_rfl) q3.1))
-  have r13 : s3.read = s.read := q3.2.1.trans (q2.2.1.trans q1.2.1)
-  have n13 : ClQs (fun e => ∀ m, ¬ HeadOf m e) s s3 :=
-    q13.clqs.mono fun e he => cl_benign_nohead he
-  split at h
-  · ok_simp h
-    obtain ⟨s4, h4, h⟩ := h
-    obtain ⟨hc, -, -⟩ := emit_spec aR aM cB hH kK cC _ _ s4 h4
-    have n4 : ClQs (fun e => ∀ m, ¬ HeadOf m e)
-        { s3 with history := { s3.history with last_complete_closed := close } } s4 := by
-      rcases hc with ⟨c, -⟩ | ⟨c, -⟩
-      · refine ⟨cl_calm_fr c, _, c.user, ?_⟩
-        simp [HeadOf]
-      · exact ⟨cl_calm_fr c, _, c.user, by simp⟩
-    replace n4 := ClQs.trans (ClQs.same (cl_fr_refl _) rfl) n4
-    obtain ⟨q5, hr, -⟩ := close_quiet aR aM cB hH kK cC s4 s' h
-    exact ⟨Or.inr hr, n13.trans (n4.trans (q5.clqs.mono fun e he => cl_benign_nohead he))⟩
-  · ok_simp h; subst h
-    exact ⟨Or.inl r13, n13⟩
-
-theorem cl_client_upgrade_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.client_upgrade aR aM cB hH kK cC s) fun s' =>
-      s'.read = Read.Paused ∧ ClQs Benign s s' := by
-  unfold rules.Http1.client_upgrade
-  intro s' h
-  ok_simp h
-  obtain ⟨number, -, r, -, s1, h1, s2, h2, w, b, hw, h⟩ := h
-  have q0 : Still s { s with rules := r } := by still_rfl
-  have q1 := q0.trans (drop_oldest_quiet aR aM cB hH kK cC _ s1 h1)
-  have q2 := emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s2 h2
-  have q12 : ClQs Benign s s2 := (q1.trans q2).1.clqs
-  split at h
-  · obtain ⟨q3, hr, -⟩ := hand_over_quiet aR aM cB hH kK cC _ _ s' h
-    exact ⟨hr, q12.trans (ClQs.trans (ClQs.same (cl_fr_refl _) rfl) q3.clqs)⟩
-  · ok_simp h; subst h
-    exact ⟨rfl, q12.trans (ClQs.same (cl_fr_refl _) rfl)⟩
-
-theorem cl_client_invalid_upgrade_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.client_invalid_upgrade aR aM cB hH kK cC s) fun s' =>
-      s'.read = Read.Ended ∧ ClQs Benign s s' := by
-  unfold rules.Http1.client_invalid_upgrade
-  intro s' h
-  ok_simp h
-  obtain ⟨i, -, s1, h1, h⟩ := h
-  have q1 := emit_quiet aR aM cB hH kK cC _ _ (by simp [Benign]) s1 h1
-  obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC s1 s' h
-  exact ⟨hr, (q1.1.trans q2).clqs⟩
-
-theorem cl_client_tunnel_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (status : U16) :
-    Ok (rules.Http1.client_tunnel aR aM cB hH kK cC s status) fun s' =>
-      s'.read = Read.Paused ∧ ClQs (fun e => ∀ m, HeadOf m e → m = s.rules.first) s s' := by
-  unfold rules.Http1.client_tunnel
-  intro s' h
-  ok_simp h
-  obtain ⟨number, hnum, r, -, s1, h1, s2, h2, h⟩ := h
-  simp only [connection.Rules.impl.first, ok_eq_ok] at hnum
-  subst hnum
-  have q0 : Still s { s with rules := r } := by still_rfl
-  have q1 := q0.trans (drop_oldest_quiet aR aM cB hH kK cC _ s1 h1)
-  obtain ⟨hc, hr2, -⟩ := emit_spec aR aM cB hH kK cC _ _ s2 h2
-  have n2 : ClQs (fun e => ∀ m, HeadOf m e → m = s.rules.first) { s1 with read := Read.Paused } s2 := by
-    rcases hc with ⟨c, -⟩ | ⟨c, -⟩
-    · refine ⟨cl_calm_fr c, _, c.user, ?_⟩
-      simp only [List.mem_singleton]
-      rintro e rfl m hm
-      simp only [HeadOf] at hm
-      exact hm.symm
-    · exact ⟨cl_calm_fr c, _, c.user, by simp⟩
-  obtain ⟨q3, hr, -⟩ := hand_over_quiet aR aM cB hH kK cC _ _ s' h
-  refine ⟨hr.trans hr2, ?_⟩
-  have m1 : ClQs (fun e => ∀ m, HeadOf m e → m = s.rules.first) s s1 :=
-    q1.1.clqs.mono fun e he m hm => absurd hm (cl_benign_nohead he m)
-  exact m1.trans ((ClQs.same (cl_fr_refl _) rfl).trans (n2.trans
-    (q3.clqs.mono fun e he m hm => absurd hm (cl_benign_nohead he m))))
-
-
-
-theorem cl_empty_body {kind : fictionet_proto_http1.http1.head.BodyKind} {b : Bool}
-    (h : rules.empty_body kind = ok b) :
-    (b = true ↔ (kind = .None ∨ kind = .Length 0#u64)) := by
-  cases kind <;> (simp only [rules.empty_body, ok_eq_ok] at h; subst h; simp)
-
-theorem cl_client_final_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (exchange : connection.Info)
+/-- Postcondition of `client_final` (and the final-response branch of `response_head`). -/
+structure ClientFinalPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (status : U16) (kind : fictionet_proto_http1.http1.head.BodyKind)
-    (modern closes explicit : Bool) :
-    Ok (rules.Http1.client_final aR aM cB hH kK cC s exchange status kind modern closes explicit)
-      fun s' =>
-        Fr s s' ∧ ∃ a eff b, Pushed s.user s'.user (a ++ b) ∧ (∀ e ∈ a, Benign e) ∧
-          (b = [] ∨ ∃ b', b = Event.ResponseHead s.rules.first status eff :: b' ∧
-            ∀ e ∈ b', Benign e ∨ e = Event.EndMessage s.rules.first 0#usize) ∧
-          ((kind = .None ∨ kind = .Length 0#u64) → ∀ r, s'.read ≠ Read.Body r) ∧
-          (¬ (kind = .None ∨ kind = .Length 0#u64) →
-            (∀ e ∈ b, ∀ t, e ≠ Event.EndMessage s.rules.first t) ∧
-            ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.rules.first ∧
-              (rd.to_close = true ↔ kind = .UntilClose) ∧ rd.discard = false) := by
-  unfold rules.Http1.client_final
-  intro s' h
-  ok_simp h
-  obtain ⟨number, hnum, to_close, hto, r, -, s1, h1, s2, h2, s3, h3, i, -, s4, h4, s5, h5, b, hb, h⟩ :=
-    h
-  simp only [connection.Rules.impl.first, ok_eq_ok] at hnum
-  subst hnum
-  have hto' : to_close = true ↔ kind = .UntilClose := by
-    cases kind <;> (simp only [ok_eq_ok] at hto; subst hto; simp)
-  have hbk := cl_empty_body hb
-  -- before the head: benign events only
-  have q0 : Still s { s with rules := r } := by still_rfl
-  have q1 := q0.trans (drop_oldest_quiet aR aM cB hH kK cC _ s1 h1)
-  have q2 := active_quiet aR aM cB hH kK cC _ s2 h2
-  have q3 : Still s2 s3 := by
-    split at h3
-    · exact cl_stop_body_still aR aM cB hH kK cC s2 s3 h3
-    · ok_simp h3; subst h3; exact Still.refl _
-  obtain ⟨f3, a, pa, ba⟩ := (q1.1.trans (Quiet.trans (by quiet_rfl) (q2.1.trans q3.1))).clqs
-  -- the head
-  obtain ⟨hc4, -, -⟩ := emit_spec aR aM cB hH kK cC s3 _ s4 h4
-  obtain ⟨c4, k4, hc4⟩ : ∃ c4, Calm s3 s4 c4 ∧
-      (c4 = [Event.ResponseHead s.rules.first status i] ∨ (c4 = [] ∧ USER.val ≤ s3.user.len.val)) := by
-    rcases hc4 with ⟨c, -⟩ | ⟨c, hl⟩
-    · exact ⟨_, c, Or.inl rfl⟩
-    · exact ⟨_, c, Or.inr ⟨rfl, hl⟩⟩
-  -- `RepeatWithoutExpect`
-  obtain ⟨c5, k5, b5, n5⟩ : ∃ c5, Calm s4 s5 c5 ∧ (∀ e ∈ c5, Benign e) ∧
-      (USER.val ≤ s4.user.len.val → c5 = []) := by
-    split at h5
-    · obtain ⟨hc, -, -⟩ := emit_spec aR aM cB hH kK cC s4 _ s5 h5
-      rcases hc with ⟨c, hl⟩ | ⟨c, -⟩
-      · exact ⟨_, c, by simp [Benign], fun h => by omega⟩
-      · exact ⟨_, c, by simp, fun _ => rfl⟩
-    · ok_simp h5; subst h5; exact ⟨[], Calm.refl _, by simp, fun _ => rfl⟩
-  -- the end of the message, or the body opened
-  obtain ⟨c6, f6, p6, b6, e6, n6⟩ : ∃ c6, Fr s5 s' ∧ Pushed s5.user s'.user c6 ∧
-      (∀ e ∈ c6, Benign e ∨ e = Event.EndMessage s.rules.first 0#usize) ∧
-      (b = true → ∀ r, s'.read ≠ Read.Body r) ∧
-      (b = false → c6 = [] ∧ ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.rules.first ∧
-        (rd.to_close = true ↔ kind = .UntilClose) ∧ rd.discard = false) := by
-    split at h
-    · rename_i hbt
-      obtain ⟨f, hr, es0, es1, p, b1, h0, -⟩ :=
-        finish_receive_spec aR aM cB hH kK cC s5 _ _ s' h
-      refine ⟨es0 ++ es1, f, p, ?_, fun _ => hr, fun hf => by simp_all⟩
-      intro e he
-      rcases List.mem_append.mp he with he | he
-      · rcases h0 with rfl | ⟨-, rfl⟩
-        · simp at he
-        · simp at he; exact Or.inr he
-      · exact Or.inl (b1 e he)
-    · ok_simp h; subst h
-      refine ⟨[], cl_fr_refl _, Pushed.refl _, by simp, fun hbt => by simp_all, fun _ =>
-        ⟨rfl, _, rfl, rfl, hto', rfl⟩⟩
-  refine ⟨cl_fr_trans f3 (cl_fr_trans (cl_calm_fr k4) (cl_fr_trans (cl_calm_fr k5) f6)),
-    a, i, c4 ++ c5 ++ c6, ?_, ba, ?_, ?_, ?_⟩
-  · have := pa.trans (k4.user.trans (k5.user.trans p6))
-    simpa [List.append_assoc] using this
-  · rcases hc4 with rfl | ⟨rfl, hl⟩
-    · exact Or.inr ⟨c5 ++ c6, rfl, fun e he => by
-        rcases List.mem_append.mp he with he | he
-        · exact Or.inl (b5 e he)
-        · exact b6 e he⟩
-    · left
-      have e4 := k4.user.nil
-      have hc5 := n5 (by rw [e4]; exact hl)
-      subst hc5
-      have e5 := k5.user.nil
-      have hc6 := p6.cl_full (by rw [e5, e4]; exact hl)
-      subst hc6
-      rfl
-  · intro hk; exact e6 (hbk.mpr hk)
-  · intro hk
-    have hbf : b = false := by
-      cases b
-      · rfl
-      · exact absurd (hbk.mp rfl) hk
-    obtain ⟨hc6, hrd⟩ := n6 hbf
-    subst hc6
-    refine ⟨?_, hrd⟩
-    intro e he t het
-    subst het
-    simp only [List.append_nil, List.mem_append] at he
-    rcases he with he | he
-    · rcases hc4 with rfl | ⟨rfl, -⟩
-      · simp at he
-      · simp at he
-    · exact b5 _ he
+    (a : List (Event B)) (eff : U16) (b : List (Event B)) : Prop where
+  fr : Fr s s'
+  user : Pushed s.user s'.user (a ++ b)
+  before_benign : ∀ e ∈ a, Benign e
+  head_and_after : b = [] ∨ ∃ b', b = Event.ResponseHead s.rules.first status eff :: b' ∧
+    ∀ e ∈ b', Benign e ∨ e = Event.EndMessage s.rules.first 0#usize
+  when_empty : (kind = .None ∨ kind = .Length 0#u64) → ∀ r, s'.read ≠ Read.Body r
+  when_body : ¬ (kind = .None ∨ kind = .Length 0#u64) →
+    (∀ e ∈ b, ∀ t, e ≠ Event.EndMessage s.rules.first t) ∧
+    ∃ rd, ClientOpenedBody s' s.rules.first kind rd
 
-theorem cl_interim_test {st : U16} {b : Bool}
-    (h : (if 100#u16 ≤ st then (if st ≤ 199#u16 then ok true else ok false) else ok false) = ok b) :
-    (b = true ↔ (100 ≤ st.val ∧ st.val ≤ 199)) := by
-  have e1 : (100#u16 ≤ st) ↔ 100 ≤ st.val := by simp [UScalar.le_equiv]
-  have e2 : (st ≤ 199#u16) ↔ st.val ≤ 199 := by simp [UScalar.le_equiv]
-  split at h
-  · rename_i h1
-    split at h
-    · rename_i h2; ok_simp h; subst h; simp only [true_iff]; exact ⟨e1.mp h1, e2.mp h2⟩
-    · rename_i h2; ok_simp h; subst h; simp only [Bool.false_eq_true, false_iff, not_and]
-      intro _ h3; exact h2 (e2.mpr h3)
-  · rename_i h1; ok_simp h; subst h; simp only [Bool.false_eq_true, false_iff, not_and]
-    intro h3; exact absurd (e1.mpr h3) h1
+/-- Postcondition of the tail branch of `client_final`. -/
+private structure ClientFinalTail (s5 s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (first : U64) (kind : fictionet_proto_http1.http1.head.BodyKind) (b : Bool)
+    (c6 : List (Event B)) : Prop where
+  fr : Fr s5 s'
+  user : Pushed s5.user s'.user c6
+  events : ∀ e ∈ c6, Benign e ∨ e = Event.EndMessage first 0#usize
+  when_true : b = true → ∀ r, s'.read ≠ Read.Body r
+  when_false : b = false → c6 = [] ∧ ∃ rd, ClientOpenedBody s' first kind rd
+
+/-- Read state produced by an interim or upgrade response head. -/
+inductive InterimRead (a b : Read) : Prop where
+  | same (h : b = a)
+  | paused (h : b = Read.Paused)
+  | ended (h : b = Read.Ended)
+
+/-- Outcomes of `response_head`. -/
+inductive ResponseHeadOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
+  | idle (hr : s'.read = s.read) (hp : Pushed s.user s'.user [])
+  | interim (hlo : 100 ≤ s.decoder.response.status.val)
+      (hhi : s.decoder.response.status.val ≤ 199)
+      (hr : InterimRead s.read s'.read)
+      (es : List (Event B)) (hp : Pushed s.user s'.user es) (hn : NoHead es)
+  | tunnel (hk : s.decoder.response.kind = .Tunnel)
+      (hr : s'.read = Read.Paused)
+      (es : List (Event B)) (hp : Pushed s.user s'.user es)
+      (hhead : ∀ e ∈ es, ∀ m, HeadOf m e → m = s.rules.first)
+      (hnoreq : ∀ e ∈ es, ∀ k, e ≠ Event.RequestHead k)
+  | final (hnt : s.decoder.response.kind ≠ .Tunnel)
+      (hni : ¬ (100 ≤ s.decoder.response.status.val ∧ s.decoder.response.status.val ≤ 199))
+      (a : List (Event B)) (eff : U16) (b : List (Event B))
+      (hpost : ClientFinalPost s s' s.decoder.response.status s.decoder.response.kind a eff b)
 
 /-- The rule for a response head (`response_head`): the branches the reading
-cares about. `st` and `k` are the status and the body kind the decoder read. -/
+cares about. -/
 theorem response_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.response_head aR aM cB hH kK cC s) fun s' =>
-      Fr s s' ∧
-      (let st := s.decoder.response.status
-       let k := s.decoder.response.kind
-       -- no exchange waits for a response: nothing happens
-       (s'.read = s.read ∧ Pushed s.user s'.user []) ∨
-       -- 1xx (101 included): no head, `read` stays or the connection closes
-       (100 ≤ st.val ∧ st.val ≤ 199 ∧ (s'.read = s.read ∨ s'.read = Read.Paused ∨
-          s'.read = Read.Ended) ∧ ∃ es, Pushed s.user s'.user es ∧ NoHead es) ∨
-       -- a tunnel
-       (k = .Tunnel ∧ s'.read = Read.Paused ∧ ∃ es, Pushed s.user s'.user es ∧
-          ∀ e ∈ es, ∀ m, HeadOf m e → m = s.rules.first) ∨
-       -- the final response to the oldest request
-       (k ≠ .Tunnel ∧ ¬ (100 ≤ st.val ∧ st.val ≤ 199) ∧
-        ∃ a eff b, Pushed s.user s'.user (a ++ b) ∧ (∀ e ∈ a, Benign e) ∧
-          (b = [] ∨ ∃ b', b = Event.ResponseHead s.rules.first st eff :: b' ∧
-            ∀ e ∈ b', Benign e ∨ e = Event.EndMessage s.rules.first 0#usize) ∧
-          ((k = .None ∨ k = .Length 0#u64) → ∀ r, s'.read ≠ Read.Body r) ∧
-          (¬ (k = .None ∨ k = .Length 0#u64) →
-            (∀ e ∈ b, ∀ t, e ≠ Event.EndMessage s.rules.first t) ∧
-            ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.rules.first ∧
-              (rd.to_close = true ↔ k = .UntilClose) ∧ rd.discard = false))) := by
-  unfold rules.Http1.response_head
+      Fr s s' ∧ ResponseHeadOutcome s s' := by
   intro s' h
-  ok_simp h
-  obtain ⟨head, hhead, o, -, h⟩ := h
-  simp only [fictionet_proto_http1.http1.decoder.Decoder.response_head, ok_eq_ok] at hhead
-  subst hhead
-  dsimp only
-  split at h
-  · ok_simp h; subst h; exact ⟨cl_fr_refl s, Or.inl ⟨rfl, Pushed.refl _⟩⟩
-  · rename_i exchange
-    ok_simp h
-    obtain ⟨modern, -, faulty, -, h⟩ := h
-    split at h
-    · rename_i h101
+  cases Http1EngineRuns.client_response_head_general aR aM cB hH kK cC s s' h with
+  | idle _ eq => subst eq; exact ⟨cl_fr_refl _, .idle rfl (Pushed.refl _)⟩
+  | handled info _ out =>
+    cases out with
+    | upgrade hu =>
+      have hst : s.decoder.response.status.val = 101 := by rw [hu.status_101]; rfl
+      have hdm := Http1EngineRuns.drop_oldest_meta aR aM cB hH kK cC _ hu.s1 hu.drop
+      have hq1 : ClQs Benign s hu.s2 :=
+        ⟨(Fr.refl s).trans (({
+          config := hdm.config, server := hdm.server, carry := hdm.carry,
+          segment := hdm.segment, decoder := hdm.decoder, reading := hdm.reading,
+          below := hdm.below
+        } : Fr s hu.s1).trans (fr_of_sameCore hu.core12)),
+         hu.push12.es, hdm.user ▸ hu.push12.pushed, hu.push12_benign⟩
+      cases hu.tail with
+      | handOver hand hho =>
+        obtain ⟨q3, hr, -⟩ := hand_over_quiet aR aM cB hH kK cC _ hand s' hho
+        obtain ⟨f, es, p, be⟩ := hq1.trans (ClQs.trans (ClQs.same (Fr.of_rfl (s' := { hu.s2 with read := .Paused })) rfl) q3.clqs)
+        exact ⟨f, .interim (by omega) (by omega) (.paused hr) es p
+          (fun e he => cl_benign_nohead (be e he))⟩
+      | pending hand eq =>
+        rw [eq]
+        obtain ⟨f, es, p, be⟩ := hq1.trans (ClQs.same (Fr.of_rfl (s' := { hu.s2 with read := .Paused, pending_handoff := some hand })) rfl)
+        exact ⟨f, .interim (by omega) (by omega) (.paused rfl) es p
+          (fun e he => cl_benign_nohead (be e he))⟩
+    | invalidUpgrade h101 s1 sc1 hcl hup =>
       have hst : s.decoder.response.status.val = 101 := by rw [h101]; rfl
-      ok_simp h
-      obtain ⟨b, -, h⟩ := h
-      split at h
-      · obtain ⟨hr, f, es, p, be⟩ := cl_client_upgrade_spec aR aM cB hH kK cC s s' h
-        exact ⟨f, Or.inr (Or.inl ⟨by omega, by omega, Or.inr (Or.inl hr), es, p,
-          fun e he => cl_benign_nohead (be e he)⟩)⟩
-      · obtain ⟨hr, f, es, p, be⟩ := cl_client_invalid_upgrade_spec aR aM cB hH kK cC s s' h
-        exact ⟨f, Or.inr (Or.inl ⟨by omega, by omega, Or.inr (Or.inr hr), es, p,
-          fun e he => cl_benign_nohead (be e he)⟩)⟩
-    · ok_simp h
-      obtain ⟨b, hb, h⟩ := h
-      have hbi := cl_interim_test hb
-      split at h
-      · rename_i hbt
-        obtain ⟨h1, h2⟩ := hbi.mp hbt
-        obtain ⟨hr, f, es, p, be⟩ := cl_client_interim_spec aR aM cB hH kK cC s _ _ _ _ _ s' h
-        refine ⟨f, Or.inr (Or.inl ⟨h1, h2, ?_, es, p, be⟩)⟩
-        rcases hr with hr | hr
-        · exact Or.inl hr
-        · exact Or.inr (Or.inr hr)
-      · rename_i hbf
-        have hni : ¬ (100 ≤ s.decoder.response.status.val ∧ s.decoder.response.status.val ≤ 199) :=
-          fun hh => hbf (hbi.mpr hh)
-        ok_simp h
-        obtain ⟨bk, b1, hbk, h⟩ := h
-        have hk : bk = s.decoder.response.kind ∧
-            (b1 = true ↔ s.decoder.response.kind = .Tunnel) := by
-          split at hbk <;>
-            (rename_i hkd; ok_simp hbk; simp only [Prod.mk.injEq] at hbk
-             obtain ⟨rfl, rfl⟩ := hbk; simp [hkd])
-        obtain ⟨rfl, hkt⟩ := hk
-        split at h
-        · rename_i hb1
-          obtain ⟨hr, f, es, p, be⟩ := cl_client_tunnel_spec aR aM cB hH kK cC s _ s' h
-          exact ⟨f, Or.inr (Or.inr (Or.inl ⟨hkt.mp hb1, hr, es, p, be⟩))⟩
-        · rename_i hb1
-          ok_simp h
-          obtain ⟨b2, -, h⟩ := h
-          obtain ⟨f, rest⟩ := cl_client_final_spec aR aM cB hH kK cC s _ _ _ _ _ _ s' h
-          exact ⟨f, Or.inr (Or.inr (Or.inr ⟨fun ht => hb1 (hkt.mpr ht), hni, rest⟩))⟩
+      obtain ⟨es1, hp1, hb1⟩ := hup
+      obtain ⟨q2, hr, -⟩ := close_quiet aR aM cB hH kK cC s1 s' hcl
+      have q1 : ClQs Benign s s1 := ⟨fr_of_sameCore sc1, es1, hp1, fun e he => (hb1 e he).2⟩
+      obtain ⟨f, es, p, be⟩ := q1.trans q2.clqs
+      exact ⟨f, .interim (by omega) (by omega) (.ended hr) es p
+        (fun e he => cl_benign_nohead (be e he))⟩
+    | interim hi =>
+      have q3 : ClQs (fun e => ∀ m, ¬ HeadOf m e) s hi.s3 :=
+        ⟨(Fr.of_rfl).trans (fr_of_sameCore hi.core_s3), hi.push_s3.es, hi.push_s3.pushed,
+         fun e he => cl_benign_nohead (hi.push_s3_benign e he)⟩
+      cases hfc : (hi.faulty || s.decoder.response.connection_close) with
+      | true =>
+        obtain ⟨hpre⟩ := hi.on_close hfc
+        obtain ⟨es4, hp4, hnh4⟩ := hpre.user_non_head
+        obtain ⟨q5, hr, -⟩ := close_quiet aR aM cB hH kK cC hpre.mid s' hpre.close
+        have q4 : ClQs (fun e => ∀ m, ¬ HeadOf m e) hi.s3 hpre.mid :=
+          ⟨fr_of_sameCore hpre.core, es4, hp4, fun e he m => by
+            rcases hnh4 e he with hb | ⟨n, rfl⟩
+            · exact cl_benign_nohead hb m
+            · exact incomplete_nohead n m⟩
+        obtain ⟨f, es, p, hn⟩ := q3.trans (q4.trans (q5.clqs.mono fun e he => cl_benign_nohead he))
+        exact ⟨f, .interim hi.status_1xx.1 hi.status_1xx.2 (.ended hr) es p hn⟩
+      | false =>
+        have eq := hi.on_stay hfc
+        rw [eq]
+        obtain ⟨f, es, p, hn⟩ := q3
+        exact ⟨f, .interim hi.status_1xx.1 hi.status_1xx.2 (.same hi.core_s3.read) es p hn⟩
+    | tunnel ht =>
+      have hdm := Http1EngineRuns.drop_oldest_meta aR aM cB hH kK cC _ ht.s1 ht.drop
+      have fr1 : Fr s ht.s1 := {
+        config := hdm.config, server := hdm.server, carry := hdm.carry
+        segment := hdm.segment, decoder := hdm.decoder, reading := hdm.reading, below := hdm.below
+      }
+      have q2 : ClQs (fun e => (∀ m, HeadOf m e → m = s.rules.first) ∧
+          (∀ k, e ≠ Event.RequestHead k)) s ht.s2 := by
+        refine ⟨fr1.trans ((Fr.of_rfl).trans (fr_of_sameCore ht.core12)), ht.push12.es, hdm.user ▸ ht.push12.pushed, ?_⟩
+        intro e he
+        rcases ht.push12_exact with hnil | hsing
+        · rw [hnil] at he; simp at he
+        · rw [hsing] at he; simp only [List.mem_singleton] at he; subst he
+          exact ⟨fun m hm => by simp only [HeadOf] at hm; exact hm.symm, fun _ hk => by cases hk⟩
+      obtain ⟨q3, hr, -⟩ := hand_over_quiet aR aM cB hH kK cC ht.s2 ht.hand s' ht.hand_over
+      obtain ⟨f, es, p, hh⟩ := q2.trans (q3.clqs.mono fun e he =>
+        ⟨fun m hm => absurd hm (cl_benign_nohead he m),
+         fun k hk => by subst hk; simp [Benign] at he⟩)
+      exact ⟨f, .tunnel ht.kind_tunnel (hr.trans ht.core12.read) es p
+        (fun e he => (hh e he).1) (fun e he => (hh e he).2)⟩
+    | final hfin =>
+      have hdm := Http1EngineRuns.drop_oldest_meta aR aM cB hH kK cC _ hfin.s1 hfin.drop
+      have fr15 : Fr s hfin.s5 := {
+        config := hfin.core15.config.trans hdm.config
+        server := hfin.core15.server.trans hdm.server
+        carry := hfin.core15.carry.trans hdm.carry
+        segment := hfin.core15.segment.trans hdm.segment
+        decoder := hfin.core15.decoder.trans hdm.decoder
+        reading := hfin.core15.reading.trans hdm.reading
+        below := hfin.core15.below.trans hdm.below
+      }
+      have hbk := empty_body_iff hfin.empty_body
+      have hto' : hfin.to_cl = true ↔ s.decoder.response.kind = .UntilClose := by
+        rw [hfin.to_cl_eq]; cases s.decoder.response.kind <;> simp
+      obtain ⟨c6, htail⟩ : ∃ c6, ClientFinalTail hfin.s5 s' s.rules.first
+          s.decoder.response.kind hfin.emp c6 := by
+        cases hemp : hfin.emp with
+        | true =>
+          obtain ⟨he⟩ := hfin.on_empty hemp
+          obtain ⟨es0, es1, hf⟩ := finish_receive_spec aR aM cB hH kK cC hfin.s5 he.rd 0#usize s' he.finish
+          refine ⟨es0 ++ es1, {
+            fr := hf.fr, user := hf.user, when_true := fun _ => hf.not_body
+            when_false := fun h => by simp at h, events := ?_
+          }⟩
+          intro e hev
+          rcases List.mem_append.mp hev with h1 | h2
+          · rcases hf.events with rfl | ⟨-, rfl⟩
+            · simp at h1
+            · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr (by rw [he.number_eq])
+          · exact Or.inl (hf.benign e h2)
+        | false =>
+          obtain ⟨hb⟩ := hfin.on_body hemp
+          have hs' := hb.eq
+          exact ⟨[], {
+            fr := Eq.subst (motive := fun x => Fr hfin.s5 x) hs'.symm Fr.of_rfl
+            user := Eq.subst (motive := fun x => Pushed hfin.s5.user x.user []) hs'.symm
+              (Pushed.refl hfin.s5.user)
+            events := by simp
+            when_true := fun h => by simp at h
+            when_false := fun _ => ⟨rfl, hb.rd, {
+              read := congrArg Http1.read hs', number_eq := hb.number_eq
+              to_close_iff := by rw [hb.to_close_eq]; exact hto', not_discard := hb.discard_eq
+            }⟩
+          }⟩
+      have hpush_all : Pushed s.user s'.user (hfin.es_pre ++ (hfin.es_head ++ hfin.es_post ++ c6)) := by
+        have h1 := hdm.user ▸ hfin.push15.pushed
+        rw [hfin.push15_split] at h1
+        have h2 := h1.trans htail.user
+        simpa [List.append_assoc] using h2
+      refine ⟨fr15.trans htail.fr, .final hfin.kind_ne_tunnel hfin.not_1xx hfin.es_pre hfin.eff
+        (hfin.es_head ++ hfin.es_post ++ c6) {
+          fr := fr15.trans htail.fr
+          user := hpush_all
+          before_benign := fun e he => (hfin.pre_quiet e he).1
+          head_and_after := ?_
+          when_empty := fun hk => htail.when_true (hbk.mpr hk)
+          when_body := ?_
+        }⟩
+      · rcases hfin.head_cases with ⟨-, hhd⟩ | ⟨hge, hhd⟩
+        · rw [hhd]
+          exact Or.inr ⟨hfin.es_post ++ c6, by simp, fun e he => by
+            rcases List.mem_append.mp he with he | he
+            · exact Or.inl (hfin.post_quiet e he).1
+            · exact htail.events e he⟩
+        · left
+          rw [hhd, List.nil_append]
+          rcases hpush_all.fits with hnil | ⟨-, hlen⟩
+          · rw [hhd, List.nil_append, List.append_eq_nil_iff] at hnil
+            exact hnil.2
+          · rw [hhd, List.nil_append, List.length_append] at hlen
+            have h0 : (hfin.es_post ++ c6).length = 0 := by omega
+            exact List.eq_nil_of_length_eq_zero h0
+      · intro hk
+        have hbf : hfin.emp = false := by
+          cases h : hfin.emp
+          · rfl
+          · exact absurd (hbk.mp h) hk
+        obtain ⟨hc6, hrd⟩ := htail.when_false hbf
+        subst hc6
+        refine ⟨?_, hrd⟩
+        intro e he t het
+        subst het
+        simp only [List.append_nil, List.mem_append] at he
+        rcases he with he | he
+        · rcases hfin.head_cases with ⟨-, hhd⟩ | ⟨-, hhd⟩ <;> rw [hhd] at he <;> simp at he
+        · exact (hfin.post_quiet _ he).1
 
 /-- `response_head` on a client: the statement of `response_head_spec` for
 a state with `server = false`; `response_head_spec` holds on every state. -/
 theorem cl_response_head_client_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (_hs : s.server = false) :
     Ok (rules.Http1.response_head aR aM cB hH kK cC s) fun s' =>
-      Fr s s' ∧
-      (let st := s.decoder.response.status
-       let k := s.decoder.response.kind
-       (s'.read = s.read ∧ Pushed s.user s'.user []) ∨
-       (100 ≤ st.val ∧ st.val ≤ 199 ∧ (s'.read = s.read ∨ s'.read = Read.Paused ∨
-          s'.read = Read.Ended) ∧ ∃ es, Pushed s.user s'.user es ∧ NoHead es) ∨
-       (k = .Tunnel ∧ s'.read = Read.Paused ∧ ∃ es, Pushed s.user s'.user es ∧
-          ∀ e ∈ es, ∀ m, HeadOf m e → m = s.rules.first) ∨
-       (k ≠ .Tunnel ∧ ¬ (100 ≤ st.val ∧ st.val ≤ 199) ∧
-        ∃ a eff b, Pushed s.user s'.user (a ++ b) ∧ (∀ e ∈ a, Benign e) ∧
-          (b = [] ∨ ∃ b', b = Event.ResponseHead s.rules.first st eff :: b' ∧
-            ∀ e ∈ b', Benign e ∨ e = Event.EndMessage s.rules.first 0#usize) ∧
-          ((k = .None ∨ k = .Length 0#u64) → ∀ r, s'.read ≠ Read.Body r) ∧
-          (¬ (k = .None ∨ k = .Length 0#u64) →
-            (∀ e ∈ b, ∀ t, e ≠ Event.EndMessage s.rules.first t) ∧
-            ∃ rd, s'.read = Read.Body rd ∧ rd.number = s.rules.first ∧
-              (rd.to_close = true ↔ k = .UntilClose) ∧ rd.discard = false))) :=
+      Fr s s' ∧ ResponseHeadOutcome s s' :=
   fun s' h => response_head_spec aR aM cB hH kK cC s s' h
 
-end Http1EngineLengthBody
+/-- `response_head` never queues a `RequestHead`. -/
+theorem response_head_noreq_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.response_head aR aM cB hH kK cC s)
+      (ClQs (fun e => ∀ k, e ≠ Event.RequestHead k) s) := by
+  intro s' h
+  obtain ⟨fr, hout⟩ := response_head_spec aR aM cB hH kK cC s s' h
+  cases hout with
+  | idle _ hp => exact ⟨fr, [], hp, by simp⟩
+  | interim _ _ _ es hp hn =>
+    exact ⟨fr, es, hp, fun e he k hk => by subst hk; exact hn _ he k (by simp [HeadOf])⟩
+  | tunnel _ _ es hp _ hnoreq => exact ⟨fr, es, hp, hnoreq⟩
+  | final _ _ a eff b hpost =>
+    refine ⟨hpost.fr, a ++ b, hpost.user, fun e he k hk => ?_⟩
+    subst hk
+    rcases List.mem_append.mp he with ha | hb
+    · exact cl_benign_nohead (hpost.before_benign _ ha) k (by simp [HeadOf])
+    · rcases hpost.head_and_after with rfl | ⟨b', rfl, hb'⟩
+      · simp at hb
+      · rcases List.mem_cons.mp hb with h1 | h2
+        · cases h1
+        · rcases hb' _ h2 with hben | hend
+          · exact cl_benign_nohead hben k (by simp [HeadOf])
+          · cases hend
 
-#print axioms Http1EngineLengthBody.client_eof_spec
-#print axioms Http1EngineLengthBody.client_rejected_spec
-#print axioms Http1EngineLengthBody.extra_spec
-#print axioms Http1EngineLengthBody.gave_up_spec
-#print axioms Http1EngineLengthBody.response_head_spec
-#print axioms Http1EngineLengthBody.cl_response_head_client_spec
+end Http1EngineLengthBody

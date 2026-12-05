@@ -6,25 +6,38 @@ import Http1Engine.Lemmas.Rules.ClientBasics
 
 `ClientInv ch retry r log` says what the rule state `connection::Rules` is for
 the events `log` of `Http1Spec.ClientEvent` so far: the outstanding requests in
-the order sent (RFC 9112 9.2), what each was sent with, and the stop flags.
-Each method of `Rules` a client event goes through is proved here: when the
-engine calls it as it does, the event meets `Http1Spec.ClientStepOk` after
-`log` (`ClientTraceOk` one event at a time: `clientTraceOk_snoc`), and the state
-after it is the state for `log` with the event added.
-
-A response is logged with the method of the first outstanding request
-(`outstandingMethods`): that is the association RFC 9112 9.2 requires; the
-engine frames the response by that request's method (`asked`), which a row
-ties to the method sent.
-
-The engine is a persistent client (`persistent = true`); `retry` is the
-connection's `failed_pipeline` (RFC 9112 9.3.2). -/
+the order sent (RFC 9112 9.2), what each was sent with, and the stop flags. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 Http1Spec
 
 namespace Http1EngineRules
 
 set_option autoImplicit false
+
+/-- Named fields for constructing `ClientStepOk`. -/
+structure ClientStepSpec (ch : Choices) (retry persistent : Bool) (pre : List ClientEvent)
+    (e : ClientEvent) : Prop where
+  not_closed : ClientEvent.close ∉ pre
+  after_switch : (∃ m s v fs t, ClientEvent.recvResponse m s v fs t ∈ pre ∧
+    (s = 101 ∨ (m = str "CONNECT" ∧ isSuccessful s = true))) → e = .close
+  on_send : ∀ m c, e = .sendRequest m c →
+    (∀ m', ¬ (ClientEvent.sendRequest m' true ∈ pre)) ∧
+    (∀ m' s v fs t, ClientEvent.recvResponse m' s v fs t ∈ pre → ¬ responseEnds ch v fs t) ∧
+    (retry = true → sends pre ≥ 1 → finals pre ≥ 1) ∧
+    (persistent = false → c = true)
+  not_unsolicited : e = .deliverUnsolicited → False
+  on_recv : ∀ m s v fs t, e = .recvResponse m s v fs t → (outstandingMethods pre).head? = some m
+  after_closeDue : ClientEvent.closeDue ch pre → e = .close
+
+theorem ClientStepSpec.to_stepOk {ch : Choices} {retry persistent : Bool} {pre : List ClientEvent}
+    {e : ClientEvent} (h : ClientStepSpec ch retry persistent pre e) :
+    ClientStepOk ch retry persistent pre e := by
+  constructor; · exact h.not_closed
+  constructor; · exact h.after_switch
+  constructor; · exact h.on_send
+  constructor; · exact h.not_unsolicited
+  constructor; · exact h.on_recv
+  · exact h.after_closeDue
 
 /-- How a request's method frames its response (`asked`). -/
 def AskedOf (m : Bytes) (a : fictionet_proto_http1.http1.head.Asked) : Prop :=
@@ -45,14 +58,24 @@ def ClientEvent.switches : ClientEvent → Prop
   | .recvResponse m s _ _ _ => s = 101 ∨ (m = str "CONNECT" ∧ isSuccessful s = true)
   | _ => False
 
+/-- Named row witness at pending offset `k` for a live client. -/
+structure ClientRowAtData {P : Usize} (r : connection.Rules P) (log : List ClientEvent) (k : Nat) where
+  info : connection.Info
+  m : Bytes
+  at_k : crowAt r k = some info
+  mem : (outstandingMethods log)[k]? = some m
+  row_ok : ClientRow m info
+
+abbrev ClientRowAt {P : Usize} (r : connection.Rules P) (log : List ClientEvent) (k : Nat) : Prop :=
+  Nonempty (ClientRowAtData r log k)
+
 /-- While HTTP/1.1 goes on (no close, no switch): the outstanding requests. -/
 structure ClientLive {P : Usize} (r : connection.Rules P) (log : List ClientEvent) : Prop where
   pending : r.pending.val = (outstandingMethods log).length
   count : sends log = finals log + r.pending.val
   first : r.first.val = finals log % 2 ^ 64
   next : r.next_number.val = sends log % 2 ^ 64
-  rows : ∀ k < r.pending.val, ∃ info m, crowAt r k = some info ∧
-    (outstandingMethods log)[k]? = some m ∧ ClientRow m info
+  rows : ∀ k < r.pending.val, ClientRowAt r log k
   unrepeatable : r.unrepeatable.val = ((List.range r.pending.val).filter fun k =>
     match crowAt r k with | some info => !info.traits.idempotent | none => false).length
   /-- A request with "close" is the last sent; its row says so. -/
@@ -111,25 +134,32 @@ theorem count_cons (f : Nat → Bool) (n : Nat) :
 theorem ClientLive.of_rows {r r' : connection.Rules P} {log : List ClientEvent}
     (h : ClientLive r log) (hp : r'.pending = r.pending) (hf : r'.first = r.first)
     (hn : r'.next_number = r.next_number) (hu : r'.unrepeatable = r.unrepeatable)
-    (hrow : ∀ k, (crowAt r' k).map rowKey = (crowAt r k).map rowKey) : ClientLive r' log := by
-  refine ⟨hp ▸ h.pending, hp ▸ h.count, hf ▸ h.first, hn ▸ h.next, ?_, ?_, ?_⟩
-  · intro k hk
+    (hrow : ∀ k, (crowAt r' k).map rowKey = (crowAt r k).map rowKey) : ClientLive r' log where
+  pending := hp ▸ h.pending
+  count := hp ▸ h.count
+  first := hf ▸ h.first
+  next := hn ▸ h.next
+  rows k hk := by
     rw [hp] at hk
-    obtain ⟨info, m, hc, hm, hr⟩ := h.rows k hk
+    obtain ⟨hrowk⟩ := h.rows k hk
     have := hrow k
-    rw [hc] at this
+    rw [hrowk.at_k] at this
     cases hc' : crowAt r' k with
     | none => rw [hc'] at this; cases this
     | some info' =>
       rw [hc'] at this
       simp only [Option.map_some, Option.some.injEq, rowKey, Prod.mk.injEq] at this
-      exact ⟨info', m, rfl, hm, ⟨this.1 ▸ hr.asked, this.2.1 ▸ hr.idempotent⟩⟩
-  · rw [hu, hp, h.unrepeatable]
+      exact ⟨{
+        info := info', m := hrowk.m, at_k := hc', mem := hrowk.mem
+        row_ok := { asked := this.1 ▸ hrowk.row_ok.asked, idempotent := this.2.1 ▸ hrowk.row_ok.idempotent }
+      }⟩
+  unrepeatable := by
+    rw [hu, hp, h.unrepeatable]
     congr 1
     apply List.filter_congr
     intro k _
     exact (unrepAt_key (hrow k)).symm
-  · intro m hm hpos
+  closeLast m hm hpos := by
     rw [hp] at hpos ⊢
     obtain ⟨info, hc, hcl⟩ := h.closeLast m hm hpos
     have := hrow (r.pending.val - 1)
@@ -172,8 +202,10 @@ theorem crow_remove {r r' : connection.Rules P} (hR : client_Removed r r') (k : 
 
 theorem noSwitch {log : List ClientEvent} (hsw : ¬ ∃ e ∈ log, ClientEvent.switches e) :
     ¬ ∃ m s v fs t, ClientEvent.recvResponse m s v fs t ∈ log ∧
-      (s = 101 ∨ (m = str "CONNECT" ∧ isSuccessful s = true)) :=
-  fun ⟨_, _, _, _, _, hm, hs⟩ => hsw ⟨_, hm, hs⟩
+      (s = 101 ∨ (m = str "CONNECT" ∧ isSuccessful s = true)) := by
+  simp only [not_exists, not_and]
+  intro m s v fs t hm hs
+  exact hsw ⟨_, hm, hs⟩
 
 theorem noSwitch_snoc {log : List ClientEvent} {e : ClientEvent}
     (hsw : ¬ ∃ x ∈ log, ClientEvent.switches x) (he : ¬ ClientEvent.switches e) :
@@ -191,14 +223,18 @@ theorem recv_step (ch : Choices) (retry : Bool) {log : List ClientEvent}
     (hclosed : ClientEvent.close ∉ log) (hsw : ¬ ∃ e ∈ log, ClientEvent.switches e)
     (hdue : ¬ ClientEvent.closeDue ch log) {m : Bytes}
     (hm : (outstandingMethods log).head? = some m) (s : Nat) (v : Version) (fs : List Field)
-    (t : Bool) : ClientStepOk ch retry true log (.recvResponse m s v fs t) := by
-  refine ⟨hclosed, fun h => absurd h (noSwitch hsw), ?_, ?_, ?_, fun h => absurd h hdue⟩
-  · intro _ _ h; cases h
-  · intro h; cases h
-  · intro m' s' v' fs' t' h
-    injection h with h1
-    subst h1
-    exact hm
+    (t : Bool) : ClientStepOk ch retry true log (.recvResponse m s v fs t) :=
+  ClientStepSpec.to_stepOk {
+    not_closed := hclosed
+    after_switch := fun h => absurd h (noSwitch hsw)
+    on_send := fun _ _ h => by cases h
+    not_unsolicited := fun h => by cases h
+    on_recv := fun m' s' v' fs' t' h => by
+      injection h with h1
+      subst h1
+      exact hm
+    after_closeDue := fun h => absurd h hdue
+  }
 
 theorem ite_t {α : Sort _} {c : Prop} [Decidable c] {a b : α} (h : c) :
     (if c then a else b) = a := by simp [h]
@@ -221,14 +257,24 @@ variable {P : Usize} (ch : Choices) (retry : Bool)
 /-- A new connection's rule state is the state for no events. -/
 theorem client_new_inv (hP : 0 < P.val) (r : connection.Rules P)
     (h : connection.Rules.new P retry = ok r) : ClientInv retry ch r [] := by
-  unfold connection.Rules.new at h
-  simp only [Result.ok.injEq] at h
-  subst h
-  refine ⟨hP, by simpa using hP, by simp, fun _ _ => ?_, fun _ => ?_, fun _ _ => by simp [finals],
-    fun hg => Or.inl hg⟩
-  · exact ⟨by simp [outstandingMethods], by simp [sends, finals], by simp [finals],
-      by simp [sends], fun k hk => by simp at hk, by simp, fun m hm => by simp at hm⟩
-  · exact ⟨by simp, by simp, by simp, by simp⟩
+  have hn := rules_new_post h
+  refine {
+    pos := hP
+    start := by rw [hn.start]; simpa using hP
+    pend := by rw [hn.pending]; simp
+    live := fun _ _ => {
+      pending := by rw [hn.pending]; simp [outstandingMethods]
+      count := by rw [hn.pending]; simp [sends, finals]
+      first := by rw [hn.first]; simp [finals]
+      next := by rw [hn.next_number]; simp [sends]
+      rows := fun k hk => by rw [hn.pending] at hk; simp at hk
+      unrepeatable := by rw [hn.unrepeatable, hn.pending]; simp
+      closeLast := fun m hm => by simp at hm
+    }
+    open_ := fun _ => ⟨by simp, by simp, by simp, by simp⟩
+    gate := fun _ _ => by simp [finals]
+    gateOpen := fun hg => Or.inl (by rw [← hn.recovery_gate]; exact hg)
+  }
 
 /-- `sendRequest`: a request the engine sends after `request_allowed`; `c` is
 whether it carries "close", and the row records it. -/
@@ -245,9 +291,16 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
   have hL := hI.live hcl hsw
   obtain ⟨hp1, r1, hins, hp2⟩ := send_request_ok hI.start hpP h
   refine ⟨hp1, ?_, ?_⟩
-  · refine ⟨hcl, fun h' => absurd h' (noSwitch hsw), ?_, fun h' => (by cases h'), ?_, ?_⟩
-    · intro m' c' _
-      refine ⟨hnoclose, hnoend, ?_, fun h' => (by cases h')⟩
+  · apply ClientStepSpec.to_stepOk
+    refine {
+      not_closed := hcl
+      after_switch := fun h' => absurd h' (noSwitch hsw)
+      on_send := fun m' c' _ => ?_
+      not_unsolicited := fun h' => by cases h'
+      on_recv := fun m' s' v' fs' t' h' => by cases h'
+      after_closeDue := ?_
+    }
+    · refine ⟨hnoclose, hnoend, ?_, fun h' => (by cases h')⟩
       intro hretry hs1
       cases hgv : r.recovery_gate
       · rcases hI.gateOpen hgv with h' | h'
@@ -260,8 +313,10 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
           · rw [hg] at hgv; cases hgv
           · exact hg
         omega
-    · intro m' s' v' fs' t' h'; cases h'
-    · rintro ⟨pre, m', s', v', fs', t', hlog, hd⟩
+    · intro hdue
+      revert hdue
+      simp only [ClientEvent.closeDue, forall_exists_index, and_imp]
+      intro pre m' s' v' fs' t' hlog hd
       exfalso
       rcases hd with hd | ⟨⟨m'', hm''⟩, -, -⟩
       · exact hnoend m' s' v' fs' t' (by rw [hlog]; simp) hd.ends
@@ -272,25 +327,31 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
     have hfin := finals_send log m c
     have hom := om_send log m c
     have hcrow := crow_insert hins hI.start hpP
-    have hL1 : ClientLive r1 (log ++ [.sendRequest m c]) := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hpe, hom, List.length_append, hL.pending]; simp
-      · have := hL.count; omega
-      · rw [hins.first, hfin]; exact hL.first
-      · rw [hins.next, hL.next, hsend, Nat.mod_add_mod]
-      · intro k hk
+    have hL1 : ClientLive r1 (log ++ [.sendRequest m c]) := {
+      pending := by rw [hpe, hom, List.length_append, hL.pending]; simp
+      count := by have := hL.count; omega
+      first := by rw [hins.first, hfin]; exact hL.first
+      next := by rw [hins.next, hL.next, hsend, Nat.mod_add_mod]
+      rows := fun k hk => by
         rw [hpe] at hk
         rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
-        · rw [hcrow k hk.le, ite_f hk.ne]
-          obtain ⟨info', m', hc, hm', hr⟩ := hL.rows k hk
-          refine ⟨info', m', hc, ?_, hr⟩
-          rw [hom, List.getElem?_append_left (by rw [← hL.pending]; exact hk)]
-          exact hm'
-        · rw [hcrow _ le_rfl, ite_t rfl]
-          refine ⟨info, m, rfl, ?_, hrow⟩
-          rw [hom, hL.pending, List.getElem?_append_right le_rfl]
-          simp
-      · have e1 : ((List.range r.pending.val).filter fun k => unrepAt (crowAt r1 k)).length =
+        · obtain ⟨hrowk⟩ := hL.rows k hk
+          exact ⟨{
+            info := hrowk.info, m := hrowk.m
+            at_k := by rw [hcrow k hk.le, ite_f hk.ne]; exact hrowk.at_k
+            mem := by
+              rw [hom, List.getElem?_append_left (by rw [← hL.pending]; exact hk)]
+              exact hrowk.mem
+            row_ok := hrowk.row_ok
+          }⟩
+        · exact ⟨{
+            info := info, m := m
+            at_k := by rw [hcrow _ le_rfl, ite_t rfl]
+            mem := by rw [hom, hL.pending, List.getElem?_append_right le_rfl]; simp
+            row_ok := hrow
+          }⟩
+      unrepeatable := by
+        have e1 : ((List.range r.pending.val).filter fun k => unrepAt (crowAt r1 k)).length =
             r.unrepeatable.val := by
           rw [hL.unrepeatable]
           congr 1
@@ -306,40 +367,42 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
           ((List.range r1.pending.val).filter fun k => unrepAt (crowAt r1 k)).length
         rw [hins.unrep, hpe, count_snoc, e1, e2, hunrep0]
         cases info.traits.idempotent <;> simp
-      · intro m' hm' _
+      closeLast := fun m' hm' _ => by
         rw [List.mem_append, List.mem_singleton] at hm'
         rcases hm' with hm' | hm'
         · exact absurd hm' (hnoclose m')
         · injection hm' with _ hc
           refine ⟨info, ?_, hclose.trans hc.symm⟩
           rw [hpe, Nat.add_sub_cancel, hcrow _ le_rfl, ite_t rfl]
+    }
     have hgate' : r1.recovery_gate = r.recovery_gate := hins.gate
-    refine ⟨hI.pos, ?_, ?_, fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl), ?_, ?_, ?_⟩
-    · show r1.start.val < P.val
-      rw [hins.start]; exact hI.start
-    · show r1.pending.val ≤ P.val
-      omega
-    · intro hc'
-      have hcf : c = false := hclose ▸ hc'
-      refine ⟨by simpa using hcl, noSwitch_snoc hsw (fun h' => h'), ?_, ?_⟩
-      · intro m'
-        rw [List.mem_append, List.mem_singleton]
-        rintro (h' | h')
-        · exact hnoclose m' h'
-        · injection h' with _ h2
-          rw [hcf] at h2
-          cases h2
-      · intro m' s' v' fs' t' hm'
-        rw [List.mem_append, List.mem_singleton] at hm'
-        rcases hm' with hm' | hm'
-        · exact hnoend _ _ _ _ _ hm'
-        · cases hm'
-    · intro hg _
-      rw [hfin]
-      exact hI.gate (by rw [← hgate']; exact hg) hstop
-    · intro hg
-      rw [hfin]
-      exact hI.gateOpen (by rw [← hgate']; exact hg)
+    refine {
+      pos := hI.pos
+      start := by show r1.start.val < P.val; rw [hins.start]; exact hI.start
+      pend := by show r1.pending.val ≤ P.val; omega
+      live := fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl)
+      open_ := fun hc' => by
+        have hcf : c = false := hclose ▸ hc'
+        refine ⟨by simpa using hcl, noSwitch_snoc hsw (fun h' => h'), ?_, ?_⟩
+        · intro m'
+          rw [List.mem_append, List.mem_singleton]
+          rintro (h' | h')
+          · exact hnoclose m' h'
+          · injection h' with _ h2
+            rw [hcf] at h2
+            cases h2
+        · intro m' s' v' fs' t' hm'
+          rw [List.mem_append, List.mem_singleton] at hm'
+          rcases hm' with hm' | hm'
+          · exact hnoend _ _ _ _ _ hm'
+          · cases hm'
+      gate := fun hg _ => by
+        rw [hfin]
+        exact hI.gate (by rw [← hgate']; exact hg) hstop
+      gateOpen := fun hg => by
+        rw [hfin]
+        exact hI.gateOpen (by rw [← hgate']; exact hg)
+    }
 
 /-- The content of an outstanding request is all sent: no event. -/
 theorem request_sent_spec {r : connection.Rules P} {log : List ClientEvent}
@@ -348,7 +411,8 @@ theorem request_sent_spec {r : connection.Rules P} {log : List ClientEvent}
   rcases request_sent_ok h with rfl | ⟨j, x, hx, rfl⟩
   · exact hI
   · have hrow : ∀ k, (crowAt { r with
-        rows := (Aeneas.Std.Array.set r.rows j { x with received := true }) } k).map rowKey = (crowAt r k).map rowKey := by
+        rows := (Aeneas.Std.Array.set r.rows j { x with received := true }) } k).map rowKey =
+        (crowAt r k).map rowKey := by
       intro k
       unfold crowAt
       simp only [Aeneas.Std.Array.set_val_eq]
@@ -358,14 +422,18 @@ theorem request_sent_spec {r : connection.Rules P} {log : List ClientEvent}
           exact this.1), hx]
         rfl
       · rw [List.getElem?_set_ne hk]
-    exact ⟨hI.pos, hI.start, hI.pend, fun a b => (hI.live a b).of_rows rfl rfl rfl rfl hrow,
-      hI.open_, hI.gate, hI.gateOpen⟩
+    exact {
+      pos := hI.pos
+      start := hI.start
+      pend := hI.pend
+      live := fun a b => (hI.live a b).of_rows rfl rfl rfl rfl hrow
+      open_ := hI.open_
+      gate := hI.gate
+      gateOpen := hI.gateOpen
+    }
 
 /-- `recvResponse` of an interim response (not 101) to the first outstanding
-request. `stops`: the engine stops requests when the response ends the
-connection (RFC 9112 9.3: "until it ... receives an HTTP/1.0 response without
-a "keep-alive" connection option"). The engine reads it only while no close is
-due, nothing closed and nothing switched. -/
+request. -/
 theorem interim_received_spec {r : connection.Rules P} {log : List ClientEvent}
     (hI : ClientInv retry ch r log) (hclosed : ClientEvent.close ∉ log)
     (hsw : ¬ ∃ e ∈ log, ClientEvent.switches e) (hdue : ¬ ClientEvent.closeDue ch log)
@@ -376,7 +444,7 @@ theorem interim_received_spec {r : connection.Rules P} {log : List ClientEvent}
     (r' : connection.Rules P) (h : connection.Rules.interim_received r stops = ok r') :
     ClientStepOk ch retry true log (.recvResponse m s v fs false) ∧
       ClientInv retry ch r' (log ++ [.recvResponse m s v fs false]) := by
-  unfold connection.Rules.interim_received at h
+  rw [rules_interim_received_eq] at h
   simp only [Result.ok.injEq] at h
   subst h
   refine ⟨recv_step ch retry hclosed hsw hdue hm s v fs false, ?_⟩
@@ -388,38 +456,44 @@ theorem interim_received_spec {r : connection.Rules P} {log : List ClientEvent}
     rintro (h' | ⟨-, h'⟩)
     · exact h101 h'
     · rw [not_successful_of_informational h1xx] at h'; cases h'
-  have hL1 : ClientLive r (log ++ [.recvResponse m s v fs false]) :=
-    ⟨by rw [hom]; exact hL.pending, by rw [hsn, hfn]; exact hL.count,
-      by rw [hfn]; exact hL.first, by rw [hsn]; exact hL.next,
-      fun k hk => by rw [hom]; exact hL.rows k hk, hL.unrepeatable,
-      fun m' hm' hp => hL.closeLast m' (by simpa using hm') hp⟩
-  refine ⟨hI.pos, hI.start, hI.pend, fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl),
-    ?_, ?_, ?_⟩
-  · intro hst
-    have hst' : r.stop_requests = false ∧ stops = false := by simpa using hst
-    obtain ⟨h1, h2, h3, h4⟩ := hI.open_ hst'.1
-    refine ⟨by simpa using h1, noSwitch_snoc h2 hnsw, fun m' => by simpa using h3 m', ?_⟩
-    intro m' s' v' fs' t' hm'
-    rw [List.mem_append, List.mem_singleton] at hm'
-    rcases hm' with hm' | hm'
-    · exact h4 _ _ _ _ _ hm'
-    · cases hm'
-      intro he
-      have := hstops he
-      rw [hst'.2] at this
-      cases this
-  · intro hg hst
-    have hst' : r.stop_requests = false ∧ stops = false := by simpa using hst
-    rw [hfn]
-    exact hI.gate hg hst'.1
-  · intro hg
-    rw [hfn]
-    exact hI.gateOpen hg
+  have hL1 : ClientLive r (log ++ [.recvResponse m s v fs false]) := {
+    pending := by rw [hom]; exact hL.pending
+    count := by rw [hsn, hfn]; exact hL.count
+    first := by rw [hfn]; exact hL.first
+    next := by rw [hsn]; exact hL.next
+    rows := fun k hk => by obtain ⟨rk⟩ := hL.rows k hk; exact ⟨{ rk with mem := by rw [hom]; exact rk.mem }⟩
+    unrepeatable := hL.unrepeatable
+    closeLast := fun m' hm' hp => hL.closeLast m' (by simpa using hm') hp
+  }
+  exact {
+    pos := hI.pos
+    start := hI.start
+    pend := hI.pend
+    live := fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl)
+    open_ := fun hst => by
+      have hst' : r.stop_requests = false ∧ stops = false := by simpa using hst
+      obtain ⟨h1, h2, h3, h4⟩ := hI.open_ hst'.1
+      refine ⟨by simpa using h1, noSwitch_snoc h2 hnsw, fun m' => by simpa using h3 m', ?_⟩
+      intro m' s' v' fs' t' hm'
+      rw [List.mem_append, List.mem_singleton] at hm'
+      rcases hm' with hm' | hm'
+      · exact h4 _ _ _ _ _ hm'
+      · cases hm'
+        intro he
+        have := hstops he
+        rw [hst'.2] at this
+        cases this
+    gate := fun hg hst => by
+      have hst' : r.stop_requests = false ∧ stops = false := by simpa using hst
+      rw [hfn]
+      exact hI.gate hg hst'.1
+    gateOpen := fun hg => by
+      rw [hfn]
+      exact hI.gateOpen hg
+  }
 
 /-- `recvResponse` of the final response to the first outstanding request
-(not a tunnel). `closes`: the engine closes after it when the response or the
-request says so (RFC 9112 6.1, 9.3, 9.6). The proof does not read `_hreq`:
-requests stopped when the request with "close" was sent. -/
+(not a tunnel). -/
 theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
     (hI : ClientInv retry ch r log) (hclosed : ClientEvent.close ∉ log)
     (hsw : ¬ ∃ e ∈ log, ClientEvent.switches e) (hdue : ¬ ClientEvent.closeDue ch log)
@@ -433,10 +507,7 @@ theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
     (r' : connection.Rules P) (h : connection.Rules.final_received r closes = ok r') :
     ClientStepOk ch retry true log (.recvResponse m s v fs t) ∧
       ClientInv retry ch r' (log ++ [.recvResponse m s v fs t]) := by
-  unfold connection.Rules.final_received at h
-  ok_simp h
-  obtain ⟨r1, hr1, h⟩ := h
-  subst h
+  obtain ⟨r1, hr1, rfl⟩ := rules_final_received_ok h
   refine ⟨recv_step ch retry hclosed hsw hdue hm s v fs t, ?_⟩
   have hL := hI.live hclosed hsw
   have hpos := pending_pos hL hm
@@ -448,19 +519,22 @@ theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
     rintro (h' | h')
     · subst h'; rw [informational_101] at hfinal; cases hfinal
     · exact htunnel h'
-  have hL1 : ClientLive r1 (log ++ [.recvResponse m s v fs t]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hR.pending, hom, List.length_drop, hL.pending]
-    · rw [hsn, hfn, hR.pending]; have := hL.count; omega
-    · rw [hR.first, hfn, hL.first, Nat.mod_add_mod]
-    · rw [hR.next, hsn]; exact hL.next
-    · intro k hk
+  have hL1 : ClientLive r1 (log ++ [.recvResponse m s v fs t]) := {
+    pending := by rw [hR.pending, hom, List.length_drop, hL.pending]
+    count := by rw [hsn, hfn, hR.pending]; have := hL.count; omega
+    first := by rw [hR.first, hfn, hL.first, Nat.mod_add_mod]
+    next := by rw [hR.next, hsn]; exact hL.next
+    rows := fun k hk => by
       rw [hR.pending] at hk
-      obtain ⟨info, m', hc, hm', hr⟩ := hL.rows (k + 1) (by omega)
-      refine ⟨info, m', by rw [crow_remove hR]; exact hc, ?_, hr⟩
-      rw [hom, List.getElem?_drop, Nat.add_comm]
-      exact hm'
-    · obtain ⟨x, hx, hu⟩ := hR.unrep
+      obtain ⟨hrowk⟩ := hL.rows (k + 1) (by omega)
+      exact ⟨{
+        info := hrowk.info, m := hrowk.m
+        at_k := by rw [crow_remove hR]; exact hrowk.at_k
+        mem := by rw [hom, List.getElem?_drop, Nat.add_comm]; exact hrowk.mem
+        row_ok := hrowk.row_ok
+      }⟩
+    unrepeatable := by
+      obtain ⟨x, hx, hu⟩ := hR.unrep
       have hcount := hL.unrepeatable
       have hp1 : r.pending.val = (r.pending.val - 1) + 1 := by omega
       rw [hp1, count_cons] at hcount
@@ -494,29 +568,32 @@ theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
         rw [ite_f (fun h => by cases h.1)]
         simp at hcount
         omega
-    · intro m' hm' hp'
+    closeLast := fun m' hm' hp' => by
       have := hR.pending
       rw [hR.pending, crow_remove hR, show r.pending.val - 1 - 1 + 1 = r.pending.val - 1 by omega]
       exact hL.closeLast m' (by simpa using hm') hpos
-  refine ⟨hI.pos, ?_, ?_, fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl), ?_,
-    fun hg => (by cases hg), fun _ => Or.inr (by rw [hfn]; omega)⟩
-  · show r1.start.val < P.val
-    rw [hR.start]; exact Nat.mod_lt _ hI.pos
-  · show r1.pending.val ≤ P.val
-    rw [hR.pending]; have := hI.pend; omega
-  · intro hst
-    have hst' : r1.stop_requests = false ∧ closes = false := by simpa using hst
-    obtain ⟨h1, h2, h3, h4⟩ := hI.open_ (by rw [← hR.stop]; exact hst'.1)
-    refine ⟨by simpa using h1, noSwitch_snoc h2 hnsw, fun m' => by simpa using h3 m', ?_⟩
-    intro m' s' v' fs' t' hm'
-    rw [List.mem_append, List.mem_singleton] at hm'
-    rcases hm' with hm' | hm'
-    · exact h4 _ _ _ _ _ hm'
-    · cases hm'
-      intro he
-      have := hcloses he
-      rw [hst'.2] at this
-      cases this
+  }
+  exact {
+    pos := hI.pos
+    start := by show r1.start.val < P.val; rw [hR.start]; exact Nat.mod_lt _ hI.pos
+    pend := by show r1.pending.val ≤ P.val; rw [hR.pending]; have := hI.pend; omega
+    live := fun _ _ => hL1.of_rows rfl rfl rfl rfl (fun _ => rfl)
+    open_ := fun hst => by
+      have hst' : r1.stop_requests = false ∧ closes = false := by simpa using hst
+      obtain ⟨h1, h2, h3, h4⟩ := hI.open_ (by rw [← hR.stop]; exact hst'.1)
+      refine ⟨by simpa using h1, noSwitch_snoc h2 hnsw, fun m' => by simpa using h3 m', ?_⟩
+      intro m' s' v' fs' t' hm'
+      rw [List.mem_append, List.mem_singleton] at hm'
+      rcases hm' with hm' | hm'
+      · exact h4 _ _ _ _ _ hm'
+      · cases hm'
+        intro he
+        have := hcloses he
+        rw [hst'.2] at this
+        cases this
+    gate := fun hg => by cases hg
+    gateOpen := fun _ => Or.inr (by rw [hfn]; omega)
+  }
 
 /-- A response that hands the connection over (a 101 the request asked for, or
 a 2xx to CONNECT), after which HTTP/1.1 on it is over. -/
@@ -529,25 +606,23 @@ theorem switch_received_spec {r : connection.Rules P} {log : List ClientEvent}
     (r' : connection.Rules P) (h : connection.Rules.switched r = ok r') :
     ClientStepOk ch retry true log (.recvResponse m s v fs t) ∧
       ClientInv retry ch r' (log ++ [.recvResponse m s v fs t]) := by
-  unfold connection.Rules.switched at h
-  ok_simp h
-  obtain ⟨r1, hr1, h⟩ := h
-  subst h
+  obtain ⟨r1, hr1, rfl⟩ := rules_switched_ok h
   refine ⟨recv_step ch retry hclosed hsw hdue hm s v fs t, ?_⟩
   have hL := hI.live hclosed hsw
   have hpos := pending_pos hL hm
   have hR := client_remove_oldest_ok hI.start hpos hr1
-  refine ⟨hI.pos, ?_, ?_,
-    fun _ hsw' => absurd ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hs⟩ hsw',
-    fun h' => (by cases h'), fun _ h' => (by cases h'), ?_⟩
-  · show r1.start.val < P.val
-    rw [hR.start]; exact Nat.mod_lt _ hI.pos
-  · show r1.pending.val ≤ P.val
-    rw [hR.pending]; have := hI.pend; omega
-  · intro hg
-    rcases hI.gateOpen (by rw [← hR.gate]; exact hg) with h' | h'
-    · exact Or.inl h'
-    · exact Or.inr (le_trans h' (finals_le log _))
+  exact {
+    pos := hI.pos
+    start := by show r1.start.val < P.val; rw [hR.start]; exact Nat.mod_lt _ hI.pos
+    pend := by show r1.pending.val ≤ P.val; rw [hR.pending]; have := hI.pend; omega
+    live := fun _ hsw' => absurd ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hs⟩ hsw'
+    open_ := fun h' => by cases h'
+    gate := fun _ h' => by cases h'
+    gateOpen := fun hg => by
+      rcases hI.gateOpen (by rw [← hR.gate]; exact hg) with h' | h'
+      · exact Or.inl h'
+      · exact Or.inr (le_trans h' (finals_le log _))
+  }
 
 /-- Data with no request outstanding (RFC 9112 9.2): it is not delivered. -/
 theorem unsolicited_spec {r : connection.Rules P} {log : List ClientEvent}
@@ -555,44 +630,72 @@ theorem unsolicited_spec {r : connection.Rules P} {log : List ClientEvent}
     (hsw : ¬ ∃ e ∈ log, ClientEvent.switches e) (hdue : ¬ ClientEvent.closeDue ch log) :
     ClientStepOk ch retry true log .recvUnsolicited ∧
       ClientInv retry ch r (log ++ [.recvUnsolicited]) := by
-  refine ⟨⟨hclosed, fun h => absurd h (noSwitch hsw), fun _ _ h => (by cases h), fun h => (by cases h),
-    fun _ _ _ _ _ h => (by cases h), fun h => absurd h hdue⟩, ?_⟩
+  refine ⟨ClientStepSpec.to_stepOk {
+    not_closed := hclosed
+    after_switch := fun h => absurd h (noSwitch hsw)
+    on_send := fun _ _ h => by cases h
+    not_unsolicited := fun h => by cases h
+    on_recv := fun _ _ _ _ _ h => by cases h
+    after_closeDue := fun h => absurd h hdue
+  }, ?_⟩
   have hL := hI.live hclosed hsw
-  refine ⟨hI.pos, hI.start, hI.pend, fun _ _ => ?_, ?_, ?_, ?_⟩
-  · exact ⟨by rw [om_unsolicited]; exact hL.pending,
-      by rw [sends_unsolicited, finals_unsolicited]; exact hL.count,
-      by rw [finals_unsolicited]; exact hL.first, by rw [sends_unsolicited]; exact hL.next,
-      fun k hk => by rw [om_unsolicited]; exact hL.rows k hk, hL.unrepeatable,
-      fun m hm hp => hL.closeLast m (by simpa using hm) hp⟩
-  · intro hst
-    obtain ⟨h1, h2, h3, h4⟩ := hI.open_ hst
-    exact ⟨by simpa using h1, noSwitch_snoc h2 (fun h => h), fun m => by simpa using h3 m,
-      fun m s v fs t hm => h4 m s v fs t (by simpa using hm)⟩
-  · intro hg hst
-    rw [finals_unsolicited]
-    exact hI.gate hg hst
-  · intro hg
-    rw [finals_unsolicited]
-    exact hI.gateOpen hg
+  exact {
+    pos := hI.pos
+    start := hI.start
+    pend := hI.pend
+    live := fun _ _ => {
+      pending := by rw [om_unsolicited]; exact hL.pending
+      count := by rw [sends_unsolicited, finals_unsolicited]; exact hL.count
+      first := by rw [finals_unsolicited]; exact hL.first
+      next := by rw [sends_unsolicited]; exact hL.next
+      rows := fun k hk => by obtain ⟨rk⟩ := hL.rows k hk; exact ⟨{ rk with mem := by rw [om_unsolicited]; exact rk.mem }⟩
+      unrepeatable := hL.unrepeatable
+      closeLast := fun m hm hp => hL.closeLast m (by simpa using hm) hp
+    }
+    open_ := fun hst => by
+      obtain ⟨h1, h2, h3, h4⟩ := hI.open_ hst
+      exact ⟨by simpa using h1, noSwitch_snoc h2 (fun h => h), fun m => by simpa using h3 m,
+        fun m s v fs t hm => h4 m s v fs t (by simpa using hm)⟩
+    gate := fun hg hst => by
+      rw [finals_unsolicited]
+      exact hI.gate hg hst
+    gateOpen := fun hg => by
+      rw [finals_unsolicited]
+      exact hI.gateOpen hg
+  }
 
 /-- Requests stop, or HTTP ends: no event. -/
 theorem client_end_requests_spec {r : connection.Rules P} {log : List ClientEvent}
     (hI : ClientInv retry ch r log) (r' : connection.Rules P)
     (h : connection.Rules.end_requests r = ok r') : ClientInv retry ch r' log := by
-  unfold connection.Rules.end_requests at h
+  rw [rules_end_requests_eq] at h
   simp only [Result.ok.injEq] at h
   subst h
-  exact ⟨hI.pos, hI.start, hI.pend, fun a b => (hI.live a b).of_rows rfl rfl rfl rfl (fun _ => rfl),
-    fun h => (by cases h), fun _ h => (by cases h), hI.gateOpen⟩
+  exact {
+    pos := hI.pos
+    start := hI.start
+    pend := hI.pend
+    live := fun a b => (hI.live a b).of_rows rfl rfl rfl rfl (fun _ => rfl)
+    open_ := fun h => by cases h
+    gate := fun _ h => by cases h
+    gateOpen := hI.gateOpen
+  }
 
 theorem client_close_spec {r : connection.Rules P} {log : List ClientEvent}
     (hI : ClientInv retry ch r log) (r' : connection.Rules P)
     (h : connection.Rules.close r = ok r') : ClientInv retry ch r' log := by
-  unfold connection.Rules.close at h
+  rw [rules_close_eq] at h
   simp only [Result.ok.injEq] at h
   subst h
-  exact ⟨hI.pos, hI.start, hI.pend, fun a b => (hI.live a b).of_rows rfl rfl rfl rfl (fun _ => rfl),
-    fun h => (by cases h), fun _ h => (by cases h), hI.gateOpen⟩
+  exact {
+    pos := hI.pos
+    start := hI.start
+    pend := hI.pend
+    live := fun a b => (hI.live a b).of_rows rfl rfl rfl rfl (fun _ => rfl)
+    open_ := fun h => by cases h
+    gate := fun _ h => by cases h
+    gateOpen := hI.gateOpen
+  }
 
 /-- The `close` event: the client closes the connection or hands it over, once,
 with requests stopped. -/
@@ -600,22 +703,21 @@ theorem client_close_event {r : connection.Rules P} {log : List ClientEvent}
     (hI : ClientInv retry ch r log) (hstop : r.stop_requests = true)
     (hnot : ClientEvent.close ∉ log) :
     ClientStepOk ch retry true log .close ∧ ClientInv retry ch r (log ++ [.close]) := by
-  refine ⟨⟨hnot, fun _ => rfl, fun _ _ h => (by cases h), fun h => (by cases h),
-    fun _ _ _ _ _ h => (by cases h), fun _ => rfl⟩, ?_⟩
-  exact ⟨hI.pos, hI.start, hI.pend,
-    fun hc => absurd (List.mem_append_right _ (List.mem_singleton_self _)) hc,
-    fun h => (by rw [hstop] at h; cases h), fun _ h => (by rw [hstop] at h; cases h),
-    fun hg => by rw [finals_close]; exact hI.gateOpen hg⟩
+  refine ⟨ClientStepSpec.to_stepOk {
+    not_closed := hnot
+    after_switch := fun _ => rfl
+    on_send := fun _ _ h => by cases h
+    not_unsolicited := fun h => by cases h
+    on_recv := fun _ _ _ _ _ h => by cases h
+    after_closeDue := fun _ => rfl
+  }, {
+    pos := hI.pos
+    start := hI.start
+    pend := hI.pend
+    live := fun hc => absurd (List.mem_append_right _ (List.mem_singleton_self _)) hc
+    open_ := fun h => by rw [hstop] at h; cases h
+    gate := fun _ h => by rw [hstop] at h; cases h
+    gateOpen := fun hg => by rw [finals_close]; exact hI.gateOpen hg
+  }⟩
 
 end Http1EngineRules
-
-#print axioms Http1EngineRules.client_new_inv
-#print axioms Http1EngineRules.send_request_spec
-#print axioms Http1EngineRules.request_sent_spec
-#print axioms Http1EngineRules.interim_received_spec
-#print axioms Http1EngineRules.final_received_spec
-#print axioms Http1EngineRules.switch_received_spec
-#print axioms Http1EngineRules.unsolicited_spec
-#print axioms Http1EngineRules.client_end_requests_spec
-#print axioms Http1EngineRules.client_close_spec
-#print axioms Http1EngineRules.client_close_event

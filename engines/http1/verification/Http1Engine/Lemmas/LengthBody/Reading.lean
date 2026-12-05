@@ -48,9 +48,17 @@ def Acct (n e : Nat) (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop :=
     ∀ sp, s.carry = some sp → ∃ held, s.segment = some held ∧
       sp.start.val ≤ sp.«end».val ∧ sp.«end».val ≤ olen held.bytes
 
+/-- `s` is reading message `m`'s non-discarded, non-close-delimited body `rd`. -/
+structure ReadsBody (m : U64) (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (rd : Receiving) : Prop where
+  read : s.read = Read.Body rd
+  number : rd.number = m
+  to_close : rd.to_close = false
+  discard : rd.discard = false
+
 /-- The engine reads the body of message `m`, `n` octets long, `e` of them queued. -/
 structure Reads (m : U64) (n e : Nat) (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
-  body : ∃ rd, s.read = Read.Body rd ∧ rd.number = m ∧ rd.to_close = false ∧ rd.discard = false
+  body : ∃ rd, ReadsBody m s rd
   started : s.reading.started = true
   acct : s.connection.live = true → Acct n e s
 
@@ -93,14 +101,31 @@ def Tmo (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop :=
   s.connection.live = true ∧ s.below ≠ Below.Failed ∧
     rules.Http1.own_work aR aM cB hH kK cC s = ok (some rules.Own.Timeout)
 
+/-- Events allowed after `EndMessage` for message `m` within the same step. -/
+inductive AfterEvent (m : U64) (e : Event B) : Prop where
+  | other (h : Other m e)
+  | incomplete (h : IncompleteOf m e)
+  | endMsg (h : EndOf m e)
+
+/-- A stop that completed message `m` with `EndMessage`. -/
+structure StopEnded (m : U64) (n e : Nat) (tmo : Prop) (es : List (Event B))
+    (a : List (Event B)) (t : Usize) (b : List (Event B)) : Prop where
+  complete : e = n
+  no_tmo : ¬ tmo
+  split : es = a ++ Event.EndMessage m t :: b
+  before_other : ∀ ev ∈ a, Other m ev
+  after_ok : ∀ ev ∈ b, AfterEvent m ev
+
 /-- How a step that stops reading message `m` may end it: what it queued about
 `m`, given whether it acted on the end of the stream (`flip`) or timed out
 (`tmo`). -/
-def Stops (m : U64) (n e : Nat) (flip tmo : Prop) (es : List (Event B)) : Prop :=
-  (¬ flip ∧ ¬ tmo ∧ ∀ ev ∈ es, Other m ev) ∨
-  (∃ a b, es = a ++ Event.Error m Error.Incomplete :: b ∧ ∀ ev ∈ a ++ b, Other m ev) ∨
-  (e = n ∧ ¬ tmo ∧ ∃ a t b, es = a ++ Event.EndMessage m t :: b ∧ (∀ ev ∈ a, Other m ev) ∧
-    ∀ ev ∈ b, Other m ev ∨ IncompleteOf m ev ∨ EndOf m ev)
+inductive Stops (m : U64) (n e : Nat) (flip tmo : Prop) (es : List (Event B)) : Prop where
+  | other (hnf : ¬ flip) (hnt : ¬ tmo) (ho : ∀ ev ∈ es, Other m ev)
+  | incomplete (a b : List (Event B))
+      (hsplit : es = a ++ Event.Error m Error.Incomplete :: b)
+      (ho : ∀ ev ∈ a ++ b, Other m ev)
+  | ended (a : List (Event B)) (t : Usize) (b : List (Event B))
+      (hse : StopEnded m n e tmo es a t b)
 
 /-- A step from a state reading message `m` to `s'`, queuing `es`: it keeps
 reading, having queued only content of `m` and acted on no end and no
@@ -113,10 +138,17 @@ def ReadStepOut (m : U64) (n e : Nat) (flip tmo : Prop)
 
 /-- A step that queued the head of message `m`, declaring `n` octets: the
 events it queued after that head, and where reading `m` stands. -/
+structure OpenedHead (m : U64) (n : Nat) (s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (es a : List (Event B)) (h : Event B) (b : List (Event B)) : Prop where
+  split : es = a ++ h :: b
+  is_head : HeadOf m h
+  before_no_head : ∀ ev ∈ a, ¬ HeadOf m ev
+  after : (0 < n ∧ Reads m n 0 s' ∧ ∀ ev ∈ b, Other m ev) ∨
+    (¬ ReadingM m s' ∧ Stops m n 0 False False b)
+
+/-- A step that queued the head of message `m`, declaring `n` octets. -/
 def Opens (m : U64) (n : Nat) (s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (es : List (Event B)) : Prop :=
-  ∃ a h b, es = a ++ h :: b ∧ HeadOf m h ∧ (∀ ev ∈ a, ¬ HeadOf m ev) ∧
-    ((0 < n ∧ Reads m n 0 s' ∧ ∀ ev ∈ b, Other m ev) ∨
-     (¬ ReadingM m s' ∧ Stops m n 0 False False b))
+  ∃ a h b, OpenedHead m n s' es a h b
 
 end Http1EngineLengthBody

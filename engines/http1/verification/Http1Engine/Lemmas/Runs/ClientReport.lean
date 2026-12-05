@@ -81,6 +81,12 @@ theorem after_close_of_toClose {ch : Choices} {bytes : Slice U8}
   · rfl
   · cases kind <;> simp_all [toClose, Http1Bridge.Head.afterShape]
 
+/-- Reasons a decoded response head requires the client to close or stop requests. -/
+inductive ClientStopReason (read : fictionet_proto_http1.http1.head.ResponseHead) : Prop where
+  | afterClose (h : read.after = .Close)
+  | connClose (h : read.connection_close = true)
+  | faulty (hte : read.transfer_encoding = true) (h10 : read.version.minor.val = 0)
+
 /-- An interim response (framed with no body) after which the connection does
 not persist makes `client_interim`'s decision to stop requests true:
 `close | ends | faulty`, with `ends` the decoder's `after` being `Close`. -/
@@ -89,12 +95,12 @@ theorem interim_stops {ch : Choices} {bytes : Slice U8}
     {rows : Slice fictionet_proto_http1.http1.lines.Row} {sl : StatusLine} {fs : List Field}
     {kind : BodyKind} (hR : Http1Rfc.ResponseHeadReads ch bytes read rows sl fs kind)
     (hk : kind = .none) (h : responseEnds ch sl.version fs false) :
-    read.connection_close = true ∨ read.after = .Close ∨
-      (read.transfer_encoding = true ∧ read.version.minor.val = 0) := by
+    ClientStopReason read := by
   rcases h with h | h | h
   · cases h
-  · exact Or.inr (Or.inl (after_close_of_not_persists hR (by rw [hk]; simp) (by rw [hk]; simp) h))
-  · exact Or.inr (Or.inr (faulty_of_reuse hR h))
+  · exact .afterClose (after_close_of_not_persists hR (by rw [hk]; simp) (by rw [hk]; simp) h)
+  · have hf := faulty_of_reuse hR h
+    exact .faulty hf.1 hf.2
 
 /-- A final response, framed as neither a tunnel nor a switch, after which the
 connection does not persist (with `toClose` of its framing) makes
@@ -106,12 +112,12 @@ theorem final_closes {ch : Choices} {bytes : Slice U8}
     {kind : BodyKind} (hR : Http1Rfc.ResponseHeadReads ch bytes read rows sl fs kind)
     (htn : kind ≠ .tunnel) (hsw : kind ≠ .switched)
     (h : responseEnds ch sl.version fs (toClose kind)) :
-    read.after = .Close ∨ read.connection_close = true ∨
-      (read.transfer_encoding = true ∧ read.version.minor.val = 0) := by
+    ClientStopReason read := by
   rcases h with h | h | h
-  · exact Or.inl (after_close_of_toClose hR h)
-  · exact Or.inl (after_close_of_not_persists hR htn hsw h)
-  · exact Or.inr (Or.inr (faulty_of_reuse hR h))
+  · exact .afterClose (after_close_of_toClose hR h)
+  · exact .afterClose (after_close_of_not_persists hR htn hsw h)
+  · have hf := faulty_of_reuse hR h
+    exact .faulty hf.1 hf.2
 
 end Http1EngineRuns
 

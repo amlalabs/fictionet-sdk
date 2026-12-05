@@ -234,29 +234,25 @@ theorem http1_over_pipe
           else []) := by
   refine ⟨fun e => (length_body_rfc aR aM cB hH kK cC (config e) (server e) (knowledge e) (clock e)
     (eng 0 e) (hnew e)).1, ?_⟩
-  have ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none := by
-    intro e
-    have h := hover e
-    unfold over.Over.new at h
-    rw [← Result.ok_injective h]
-    exact ⟨rfl, rfl⟩
-  obtain ⟨log, lA, lB, ixA, ixB, hA, hB, hAB, hBA⟩ :=
+  have ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none := fun e =>
+    over_new_post aR cB e (segment e) (ov 0 e) (hover e)
+  obtain ⟨r, hop⟩ :=
     over_pipe aR aM cB hH kK cC mk inst pp ov eng mw who act now taken asrc asrc' wake up hpipe
       makeLaw ho hrun
   let lr : pipe.End → List (Step B H K C HEAD LINES PENDING USER WIRE) := fun e =>
     match e with
-    | .A => lA
-    | .B => lB
+    | .A => r.lA
+    | .B => r.lB
   let lx : pipe.End → Nat → Nat := fun e =>
     match e with
-    | .A => ixA
-    | .B => ixB
-  have hE : ∀ e, EndInv aR aM cB hH kK cC ov eng T e log (lr e) (lx e) := by
+    | .A => r.ixA
+    | .B => r.ixB
+  have hE : ∀ e, EndInv aR aM cB hH kK cC ov eng T e r.log (lr e) (lx e) := by
     intro e; cases e
-    · exact hA
-    · exact hB
+    · exact hop.invA
+    · exact hop.invB
   let d0 : pipe.End → Step B H K C HEAD LINES PENDING USER WIRE := fun e =>
-    (0, ⟨0#u64, .Closed, .Close, false, none, none⟩, eng 0 e)
+    (0, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }, eng 0 e)
   have hup : ∀ e, ((List.range (lr e).length).flatMap fun j =>
       if (nth (d0 e) (lr e) j).1 = 1 then dataOct aR (nth (d0 e) (lr e) j).2.1.ev else []) =
       upOf aR (lr e) := fun e =>
@@ -265,21 +261,33 @@ theorem http1_over_pipe
       if (nth (d0 e) (lr e) j).1 = 5 then writeOct aR (nth (d0 e) (lr e) j).2.1.down else []) =
       downOf aR (lr e) := fun e =>
     range_flatMap (d0 e) (fun x => if x.1 = 5 then writeOct aR x.2.1.down else []) (lr e)
-  refine ⟨fun e => (lr e).length, lx, fun e => stOf (eng 0 e) (lr e),
-    fun e j => (nth (d0 e) (lr e) j).1, fun e j => (nth (d0 e) (lr e) j).2.1.now,
-    fun e j => (nth (d0 e) (lr e) j).2.1.ev, fun e j => (nth (d0 e) (lr e) j).2.1.cmd,
-    fun e j => (nth (d0 e) (lr e) j).2.1.did, fun e j => (nth (d0 e) (lr e) j).2.1.up,
-    fun e j => (nth (d0 e) (lr e) j).2.1.down, fun e => ?_, fun e e' hne => ?_⟩
-  · have hal := (hE e).aligned
+  refine Exists.intro (fun e => (lr e).length) <| Exists.intro lx <|
+    Exists.intro (fun e => stOf (eng 0 e) (lr e)) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).1) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.now) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.ev) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.cmd) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.did) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.up) <|
+    Exists.intro (fun e j => (nth (d0 e) (lr e) j).2.1.down) ?_
+  constructor
+  · intro e
+    have hal := (hE e).aligned
     obtain ⟨hsteps, -⟩ := hal.run.steps (d0 e)
-    refine ⟨stOf_zero _ _, hal.at0, hal.atI, hal.mono, hal.pass, fun j hj => hsteps j hj,
-      fun j hj hk sp hsp => (hE e).dreads _ (mem_nth _ _ _ hj) hk sp hsp,
-      fun j hj hk sp hsp => (hE e).wreads _ (mem_nth _ _ _ hj) hk sp hsp⟩
-  · have key : upOf aR (lr e) <+: downOf aR (lr e') := by
+    constructor; · exact stOf_zero _ _
+    constructor; · exact hal.at0
+    constructor; · exact hal.atI
+    constructor; · exact hal.mono
+    constructor; · exact hal.pass
+    constructor; · exact fun j hj => hsteps j hj
+    constructor; · exact fun j hj hk sp hsp => (hE e).dreads _ (mem_nth _ _ _ hj) hk sp hsp
+    · exact fun j hj hk sp hsp => (hE e).wreads _ (mem_nth _ _ _ hj) hk sp hsp
+  · intro e e' hne
+    have key : upOf aR (lr e) <+: downOf aR (lr e') := by
       cases e <;> cases e'
       · exact absurd rfl hne
-      · exact hAB
-      · exact hBA
+      · exact hop.ab
+      · exact hop.ba
       · exact absurd rfl hne
     rw [← hup e, ← hdown e'] at key
     exact key

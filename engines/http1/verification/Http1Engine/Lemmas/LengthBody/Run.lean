@@ -253,7 +253,7 @@ theorem reads_others {m : U64} {es : List (Event B)} (h : ∀ ev ∈ es, Other m
     rfl
 
 theorem reads_others_incompletes {m : U64} {es : List (Event B)}
-    (h : ∀ ev ∈ es, Other m ev ∨ IncompleteOf m ev ∨ EndOf m ev) :
+    (h : ∀ ev ∈ es, AfterEvent m ev) :
     ∀ ev ∈ es.flatMap (readEv aR m), ev = .incomplete ∨ ev = .complete := by
   induction es with
   | nil => simp
@@ -261,45 +261,54 @@ theorem reads_others_incompletes {m : U64} {es : List (Event B)}
     intro ev hev
     rw [List.flatMap_cons] at hev
     rcases List.mem_append.mp hev with h1 | h1
-    · rcases h a (by simp) with ho | hi | ⟨t', he⟩
-      · rw [readEv_other aR ho] at h1; simp at h1
-      · rw [hi, readEv_incomplete] at h1; simp at h1; exact Or.inl h1
-      · rw [he, readEv_end] at h1; simp at h1; exact Or.inr h1
+    · cases h a (by simp) with
+      | other ho => rw [readEv_other aR ho] at h1; simp at h1
+      | incomplete hi => rw [hi, readEv_incomplete] at h1; simp at h1; exact Or.inl h1
+      | endMsg he => obtain ⟨t', he⟩ := he; rw [he, readEv_end] at h1; simp at h1; exact Or.inr h1
     · exact ih (fun ev hev => h ev (List.mem_cons_of_mem _ hev)) ev h1
+
+/-- Possible party marks emitted on an advance step. -/
+inductive PartyMark (flip tmo : Prop) (x : List LengthBodyEvent) : Prop where
+  | senderClosed (hx : x = [.senderClosed]) (hflip : flip)
+  | timedOut (hx : x = [.timedOut]) (htmo : tmo)
+  | none (hx : x = []) (hnf : ¬ flip) (hnt : ¬ tmo)
 
 /-- How a step that stopped reading `m` reads, with its mark. -/
 theorem stops_reads {m : U64} {n e : Nat} {flip tmo : Prop} {es : List (Event B)}
     {x : List LengthBodyEvent} (hs : Stops m n e flip tmo es)
-    (hx : (x = [] ∨ x = [.senderClosed] ∨ x = [.timedOut]) ∧
-      (x = [.senderClosed] → flip) ∧ (x = [.timedOut] → tmo)) :
+    (hx : PartyMark flip tmo x) :
     Stop n e (x ++ es.flatMap (readEv aR m)) := by
-  obtain ⟨hx, hsc, hto⟩ := hx
-  rcases hs with ⟨nf, nt, ho⟩ | ⟨a, b, rfl, ho⟩ | ⟨he, nt, a, t, b, rfl, ha, hb⟩
-  · rw [reads_others aR ho, List.append_nil]
-    rcases hx with rfl | rfl | rfl
-    · exact .quiet
-    · exact absurd (hsc rfl) nf
-    · exact absurd (hto rfl) nt
-  · have r : (a ++ Event.Error m Error.Incomplete :: b).flatMap (readEv aR m) = [.incomplete] := by
+  cases hs with
+  | other nf nt ho =>
+    rw [reads_others aR ho, List.append_nil]
+    cases hx with
+    | none hx _ _ => rw [hx]; exact .quiet
+    | senderClosed _ hf => exact absurd hf nf
+    | timedOut _ ht => exact absurd ht nt
+  | incomplete a b hsp ho =>
+    rw [hsp]
+    have r : (a ++ Event.Error m Error.Incomplete :: b).flatMap (readEv aR m) = [.incomplete] := by
       rw [List.flatMap_append, List.flatMap_cons, readEv_incomplete,
         reads_others aR (fun ev hev => ho ev (by simp [hev])),
         reads_others aR (fun ev hev => ho ev (by simp [hev]))]
       rfl
     rw [r]
-    rcases hx with rfl | rfl | rfl
-    · exact .abandon
-    · exact .cut _ (Or.inl rfl)
-    · exact .cut _ (Or.inr rfl)
-  · have r : (a ++ Event.EndMessage m t :: b).flatMap (readEv aR m) =
+    cases hx with
+    | none hx _ _ => rw [hx]; exact .abandon
+    | senderClosed hx _ => rw [hx]; exact .cut _ (Or.inl rfl)
+    | timedOut hx _ => rw [hx]; exact .cut _ (Or.inr rfl)
+  | ended a t b hse =>
+    rw [hse.split]
+    have r : (a ++ Event.EndMessage m t :: b).flatMap (readEv aR m) =
         .complete :: b.flatMap (readEv aR m) := by
-      rw [List.flatMap_append, List.flatMap_cons, readEv_end, reads_others aR ha]
+      rw [List.flatMap_append, List.flatMap_cons, readEv_end, reads_others aR hse.before_other]
       rfl
     rw [r]
-    have hpost := reads_others_incompletes aR hb
-    rcases hx with rfl | rfl | rfl
-    · exact .done [] _ he (Or.inl rfl) hpost
-    · exact .done [.senderClosed] _ he (Or.inr rfl) hpost
-    · exact absurd (hto rfl) nt
+    have hpost := reads_others_incompletes aR hse.after_ok
+    cases hx with
+    | none hx _ _ => rw [hx]; exact .done [] _ hse.complete (Or.inl rfl) hpost
+    | senderClosed hx _ => rw [hx]; exact .done [.senderClosed] _ hse.complete (Or.inr rfl) hpost
+    | timedOut _ ht => exact absurd ht hse.no_tmo
 
 /-! ## One step of the fold -/
 
@@ -340,23 +349,23 @@ theorem readingB_iff {m : U64} {s : Http1 B H K C HEAD LINES PENDING USER WIRE} 
 
 theorem Reads.reading {m : U64} {n e : Nat} {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
     (h : Reads m n e s) : readingB m s = true := by
-  obtain ⟨rd, hrd, hm, -⟩ := h.body
-  exact readingB_iff.mpr ⟨rd, hrd, hm⟩
+  obtain ⟨rd, hrb⟩ := h.body
+  exact readingB_iff.mpr ⟨rd, hrb.read, hrb.number⟩
 
 /-- What the statement reads at an `advance` from a state reading `m`. -/
 theorem party_value {m : U64} {n e : Nat} {i : Nat} (hk : kind i = 2)
     (hr : Reads m n e (st i)) :
-    (party aR aM cB hH kK cC st kind m i = [.senderClosed] ∧ Flip (st i) (st (i + 1))) ∨
-    (party aR aM cB hH kK cC st kind m i = [.timedOut] ∧ Tmo aR aM cB hH kK cC (st i)) ∨
-    (party aR aM cB hH kK cC st kind m i = [] ∧ ¬ Flip (st i) (st (i + 1)) ∧
-      ¬ Tmo aR aM cB hH kK cC (st i)) := by
-  obtain ⟨rd, hrd, hm, -⟩ := hr.body
+    PartyMark (Flip (st i) (st (i + 1))) (Tmo aR aM cB hH kK cC (st i))
+      (party aR aM cB hH kK cC st kind m i) := by
+  obtain ⟨rd, hrb⟩ := hr.body
+  have hrd := hrb.read
+  have hm := hrb.number
   unfold party
   simp only [hk, ↓reduceIte]; rw [hrd]
   simp only [hm, ↓reduceIte]
   by_cases hf : (st i).reading.settled = false ∧ (st (i + 1)).reading.settled = true
   · simp only [hf, and_self, ↓reduceIte]
-    exact Or.inl ⟨trivial, hf⟩
+    exact .senderClosed rfl hf
   · simp only [hf, ↓reduceIte]
     have key : ∀ (l : Bool) (b : Below) (w : MatchResult (Option rules.Own)),
         ((match l, b, w with
@@ -374,9 +383,9 @@ theorem party_value {m : U64} {n e : Nat} {i : Nat} (hk : kind i = 2)
     rcases key (st i).connection.live (st i).below
         (rules.Http1.own_work aR aM cB hH kK cC (st i)).match with ⟨h0, hn⟩ | ⟨h1, hl, hb, hw⟩
     · rw [h0]
-      refine Or.inr (Or.inr ⟨rfl, hf, fun ⟨hl, hb, hw⟩ => hn ⟨hl, hb, match_ok_iff.mpr hw⟩⟩)
+      exact .none rfl hf (fun ⟨hl, hb, hw⟩ => hn ⟨hl, hb, match_ok_iff.mpr hw⟩)
     · rw [h1]
-      exact Or.inr (Or.inl ⟨rfl, hl, hb, match_ok_iff.mp hw⟩)
+      exact .timedOut rfl ⟨hl, hb, match_ok_iff.mp hw⟩
 
 theorem party_ne {m : U64} {i : Nat} (hk : kind i ≠ 2) :
     party aR aM cB hH kK cC st kind m i = [] := by
@@ -426,17 +435,17 @@ theorem phase1_step {m : U64} {n e : Nat} {es : List LengthBodyEvent} {i : Nat}
   · rename_i hk
     exact keeps (by omega) (by omega) (take_below_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2)
   · rename_i hk
-    obtain ⟨g', es0, hp, -, hro⟩ := advance_step aR aM cB hH kK cC _ g _ hs
-    have hm : made st kind i = es0 := made_eq (by omega) hp
+    obtain ⟨es0, hadv⟩ := advance_step aR aM cB hH kK cC _ g _ hs
+    have hm : made st kind i = es0 := made_eq (by omega) hadv.user
     have hc : closes kind down i = [] := closes_ne (by omega)
-    refine ⟨g', ?_⟩
+    refine ⟨hadv.good, ?_⟩
     simp only [es', hm, hc, List.append_nil]
-    rcases hro m n e hr with ⟨hr', hno, nf, nt⟩ | ⟨hnr, hst⟩
+    rcases hadv.reads m n e hr with ⟨hr', hno, nf, nt⟩ | ⟨hnr, hst⟩
     · have hpv : party aR aM cB hH kK cC st kind m i = [] := by
-        rcases party_value aR aM cB hH kK cC hk hr with ⟨-, h⟩ | ⟨-, h⟩ | ⟨h, -⟩
-        · exact absurd h nf
-        · exact absurd h nt
-        · exact h
+        cases party_value aR aM cB hH kK cC hk hr with
+        | senderClosed _ h => exact absurd h nf
+        | timedOut _ h => exact absurd h nt
+        | none h _ _ => exact h
       refine Or.inl ⟨by simp [ph, hr'.reading], _, hr', ?_⟩
       rw [hpv, List.append_nil]
       obtain ⟨h1, h2⟩ := reads_content aR hno
@@ -448,18 +457,15 @@ theorem phase1_step {m : U64} {n e : Nat} {es : List LengthBodyEvent} {i : Nat}
           | false => rfl
           | true => exact absurd (readingB_iff.mp h) hnr], ?_⟩
       rw [List.append_assoc]
-      apply hes.settle
-      apply stops_reads aR hst
-      rcases party_value aR aM cB hH kK cC hk hr with ⟨h, hf⟩ | ⟨h, ht⟩ | ⟨h, -, -⟩ <;>
-        rw [h] <;> simp_all
+      exact hes.settle (stops_reads aR hst (party_value aR aM cB hH kK cC hk hr))
   · rename_i hk
-    obtain ⟨g', es0, hp, -, hro⟩ := command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2
-    have hm : made st kind i = es0 := made_eq (by omega) hp
+    obtain ⟨es0, hcmd⟩ := command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2
+    have hm : made st kind i = es0 := made_eq (by omega) hcmd.user
     have hc : closes kind down i = [] := closes_ne (by omega)
     have hpv : party aR aM cB hH kK cC st kind m i = [] := party_ne aR aM cB hH kK cC (by omega)
-    refine ⟨g', ?_⟩
+    refine ⟨hcmd.good, ?_⟩
     simp only [es', hm, hc, hpv, List.append_nil]
-    rcases hro m n e hr with ⟨hr', hno, -, -⟩ | ⟨hnr, hst⟩
+    rcases hcmd.reads m n e hr with ⟨hr', hno, -, -⟩ | ⟨hnr, hst⟩
     · refine Or.inl ⟨by simp [ph, hr'.reading], _, hr', ?_⟩
       obtain ⟨h1, h2⟩ := reads_content aR hno
       have := hes.extend h1
@@ -470,7 +476,7 @@ theorem phase1_step {m : U64} {n e : Nat} {es : List LengthBodyEvent} {i : Nat}
           | false => rfl
           | true => exact absurd (readingB_iff.mp h) hnr], ?_⟩
       apply hes.settle
-      have := stops_reads aR (x := []) hst (by simp)
+      have := stops_reads aR (x := []) hst (.none rfl id id)
       simpa using this
   · rename_i hk
     obtain ⟨g', hrr⟩ := pull_step aR aM cB hH kK cC _ g _ hs
@@ -537,14 +543,14 @@ theorem open_step {m len : U64} {i : Nat}
   split at hs
   · exact (none_made (made_eq hk4 (time_step aR aM cB hH kK cC _ _ g _ hs).2.1)).elim
   · exact (none_made (made_eq hk4 (take_below_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2).2.1)).elim
-  · obtain ⟨-, es0, hp, hop, -⟩ := advance_step aR aM cB hH kK cC _ g _ hs
-    have hm : made st kind i = es0 := made_eq hk4 hp
+  · obtain ⟨es0, hadv⟩ := advance_step aR aM cB hH kK cC _ g _ hs
+    have hm : made st kind i = es0 := made_eq hk4 hadv.user
     rw [hm] at hocc
-    obtain ⟨a, h, b, hes0, hh, ha, hcase⟩ := hop m len hocc
+    obtain ⟨a, h, b, hop⟩ := hadv.opens m len hocc
     have hdrop : ((made st kind i).dropWhile (notHead m)).drop 1 = b := by
-      rw [hm, hes0]; exact dropWhile_head ha hh
+      rw [hm, hop.split]; exact dropWhile_head hop.before_no_head hop.is_head
     simp only [es', hdrop]
-    rcases hcase with ⟨-, hr', hb⟩ | ⟨hnr, hst⟩
+    rcases hop.after with ⟨-, hr', hb⟩ | ⟨hnr, hst⟩
     · refine Or.inl ⟨by simp [ph, hr'.reading], 0, hr', ?_⟩
       rw [reads_others aR hb]
       exact reading_start _
@@ -553,23 +559,23 @@ theorem open_step {m len : U64} {i : Nat}
           | false => rfl
           | true => exact absurd (readingB_iff.mp h) hnr], ?_⟩
       apply opening_settle
-      have := stops_reads aR (x := []) hst (by simp)
+      have := stops_reads aR (x := []) hst (.none rfl id id)
       simpa using this
-  · obtain ⟨-, es0, hp, hnh, -⟩ := command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2
+  · obtain ⟨es0, hcmd⟩ := command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2
     obtain ⟨h, hm, hh⟩ := hhead
-    rw [made_eq hk4 hp] at hm
-    exact absurd hh (hnh h hm m)
+    rw [made_eq hk4 hcmd.user] at hm
+    exact absurd hh (hcmd.no_head h hm m)
   · exact absurd ‹kind i = 4› hk4
   · exact (none_made (made_eq hk4 (give_down_step aR aM cB hH kK cC _ g _ hs).2.1)).elim
 
 /-! ## The whole run -/
 
 /-- The phases of a message's trace through the fold. -/
-def Phase (m : U64) (n : Nat) (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (acc : List LengthBodyEvent × Nat) : Prop :=
-  (acc.2 = 1 ∧ ∃ e, Reads m n e s ∧ Reading n e acc.1) ∨
-  (acc.2 = 2 ∧ Settled n acc.1) ∨
-  (acc.2 = 3 ∧ LengthBodyTraceOk n acc.1)
+inductive Phase (m : U64) (n : Nat) (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (acc : List LengthBodyEvent × Nat) : Prop where
+  | reading (hph : acc.2 = 1) (e : Nat) (hr : Reads m n e s) (hrd : Reading n e acc.1)
+  | settled (hph : acc.2 = 2) (hset : Settled n acc.1)
+  | closed (hph : acc.2 = 3) (hok : LengthBodyTraceOk n acc.1)
 
 theorem foldl_range_succ {α : Type _} (f : α → Nat → α) (init : α) (k : Nat) :
     (List.range (k + 1)).foldl f init = f ((List.range k).foldl f init) k := by
@@ -611,8 +617,8 @@ theorem run_trace_ok (config : Config) (server : Bool) (knowledge : K) (clock : 
       split at hs
       · exact (time_step aR aM cB hH kK cC _ _ g _ hs).1
       · exact (take_below_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2).1
-      · exact (advance_step aR aM cB hH kK cC _ g _ hs).1
-      · exact (command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2).1
+      · exact (advance_step aR aM cB hH kK cC _ g _ hs).choose_spec.good
+      · exact (command_step aR aM cB hH kK cC _ _ g hs.1 _ hs.2).choose_spec.good
       · exact (pull_step aR aM cB hH kK cC _ g _ hs).1
       · exact (give_down_step aR aM cB hH kK cC _ g _ hs).1
   set F := foldStep aR aM cB hH kK cC st kind down i0 m len with hF
@@ -643,23 +649,26 @@ theorem run_trace_ok (config : Config) (server : Bool) (knowledge : K) (clock : 
           have hop := open_step aR aM cB hH kK cC g hs hk4 hocc
           simp only [hF, foldStep, h2, ↓reduceIte, foldStep_open_eq]
           rcases hop with ⟨hph, e, hr, hrd⟩ | ⟨hph, hset⟩
-          · exact Or.inl ⟨hph, e, hr, hrd⟩
-          · exact Or.inr (Or.inl ⟨hph, hset⟩)
-        · rcases ih1 hgt with ⟨h1, e, hr, hrd⟩ | ⟨h2, hset⟩ | ⟨h3, hok⟩
-          · have hst := phase1_step aR aM cB hH kK cC g hs hr hrd
+          · exact .reading hph e hr hrd
+          · exact .settled hph hset
+        · cases ih1 hgt with
+          | reading h1 e hr hrd =>
+            have hst := phase1_step aR aM cB hH kK cC g hs hr hrd
             simp only [hF, foldStep, h1]
             rcases hst.2 with ⟨hph, e', hr', hrd'⟩ | ⟨hph, hset⟩
-            · exact Or.inl ⟨hph, e', hr', hrd'⟩
-            · exact Or.inr (Or.inl ⟨hph, hset⟩)
-          · simp only [hF, foldStep, h2]
+            · exact .reading hph e' hr' hrd'
+            · exact .settled hph hset
+          | settled h2 hset =>
+            simp only [hF, foldStep, h2]
             rcases closes_cases (kind := kind) (down := down) k with hc | hc
-            · rw [hc]; exact Or.inr (Or.inl ⟨h2, hset⟩)
-            · rw [hc]; exact Or.inr (Or.inr ⟨rfl, hset.close⟩)
-          · simp only [hF, foldStep, h3]
-            exact Or.inr (Or.inr ⟨h3, hok⟩)
-  rcases (key N (Nat.le_refl _)).2 hi0 with ⟨-, e, -, hrd⟩ | ⟨-, hset⟩ | ⟨-, hok⟩
-  · exact hrd.traceOk
-  · exact hset.1
-  · exact hok
+            · rw [hc]; exact .settled h2 hset
+            · rw [hc]; exact .closed rfl hset.close
+          | closed h3 hok =>
+            simp only [hF, foldStep, h3]
+            exact .closed h3 hok
+  cases (key N (Nat.le_refl _)).2 hi0 with
+  | reading _ _ _ hrd => exact hrd.traceOk
+  | settled _ hset => exact hset.1
+  | closed _ hok => exact hok
 
 end Http1EngineLengthBody

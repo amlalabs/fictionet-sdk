@@ -1,0 +1,126 @@
+module
+public import Http1Engine.Effect.Http1.Shared
+public import Http1Engine.Effect.Core.Octets
+@[expose] public section
+
+/-! # Effect lemma for `rules.Http1.take_below` -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_http1
+open Http1EngineLengthBody (ok_eq_ok olen octets_len)
+
+namespace Http1EngineRuns
+
+set_option autoImplicit false
+
+variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+  (cB : core.clone.Clone B) (hH : fields.Head H)
+  (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+
+/-- Exact run relation of `rules.Http1.take_below`. -/
+inductive TakeBelowRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (ev : fictionet_interface_byte_stream.Event B) : Prop where
+  | dataOverrun (span : fictionet_core.byte_stream.octets.Octets B)
+      (hev : ev = .Data span) (len blen : Usize)
+      (hlen : fictionet_core.byte_stream.octets.Octets.len aR span = ok len)
+      (hblen : fictionet_core.byte_stream.octets.Octets.backing_len aR span = ok blen)
+      (hbad : ((core.option.Option.is_some s.segment || decide (len > s.config.stream_segment)) ||
+        decide (blen > s.config.stream_backing)) = true)
+      (hs' : s' = { s with below := .Failed, overrun := true })
+  | dataLoaded (span : fictionet_core.byte_stream.octets.Octets B)
+      (hev : ev = .Data span) (len blen : Usize)
+      (hlen : fictionet_core.byte_stream.octets.Octets.len aR span = ok len)
+      (hblen : fictionet_core.byte_stream.octets.Octets.backing_len aR span = ok blen)
+      (hok : ((core.option.Option.is_some s.segment || decide (len > s.config.stream_segment)) ||
+        decide (blen > s.config.stream_backing)) = false)
+      (held : Held B) (hbytes : held.bytes = span) (hat : held.«at» = 0#usize)
+      (hs' : s' = { s with segment := some held })
+  | endedOpen (ending : fictionet_interface_byte_stream.ReceiveEnd) (hev : ev = .Ended ending)
+      (hopen : s.below = .Open) (hs' : s' = { s with below := .Ended ending })
+  | endedOther (ending : fictionet_interface_byte_stream.ReceiveEnd) (hev : ev = .Ended ending)
+      (hnopen : s.below ≠ .Open) (hs' : s' = s)
+  | readFailed (err : fictionet_interface_byte_stream.Failure) (hev : ev = .ReadFailed err)
+      (hs' : s' = { s with below := .Failed })
+  | writeFailed (err : fictionet_interface_byte_stream.Failure) (hev : ev = .WriteFailed err)
+      (hs' : s' = { s with below := .Failed })
+  | failed (err : fictionet_interface_byte_stream.Failure) (hev : ev = .Failed err)
+      (hs' : s' = { s with below := .Failed })
+  | writeFinished (hev : ev = .WriteFinished) (hs' : s' = s)
+  | closed (hev : ev = .Closed) (hs' : s' = s)
+
+/-- Two-way effect lemma for `rules.Http1.take_below`. -/
+theorem http1_take_below_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (ev : fictionet_interface_byte_stream.Event B) :
+    rules.Http1.take_below aR aM cB hH kK cC s ev = ok s' ↔
+      TakeBelowRun aR s s' ev := by
+  unfold rules.Http1.take_below
+  constructor
+  · intro h
+    cases ev with
+    | Data span =>
+      ok_simp h
+      obtain ⟨len, hlen, h⟩ := h
+      obtain ⟨blen, hblen, h⟩ := h
+      split at h
+      · rename_i hbad
+        exact .dataOverrun span rfl len blen hlen hblen hbad (ok_eq_ok.mp h).symm
+      · rename_i hok
+        exact .dataLoaded span rfl len blen hlen hblen (by simpa using hok) _ rfl rfl (ok_eq_ok.mp h).symm
+    | Ended ending =>
+      cases hb : s.below with
+      | Open =>
+        rw [hb] at h; simp at h
+        exact .endedOpen ending rfl hb h.symm
+      | Ended _ | Failed =>
+        rw [hb] at h; simp at h
+        have hseq : ({ s with below := s.below } : Http1 B H K C HEAD LINES PENDING USER WIRE) = s := rfl
+        rw [← hb, hseq] at h
+        exact .endedOther ending rfl (by rw [hb]; simp) h.symm
+    | ReadFailed err => exact .readFailed err rfl (ok_eq_ok.mp h).symm
+    | WriteFailed err => exact .writeFailed err rfl (ok_eq_ok.mp h).symm
+    | Failed err => exact .failed err rfl (ok_eq_ok.mp h).symm
+    | WriteFinished => exact .writeFinished rfl (ok_eq_ok.mp h).symm
+    | Closed => exact .closed rfl (ok_eq_ok.mp h).symm
+  · intro h
+    cases h with
+    | dataOverrun span hev len blen hlen hblen hbad hs' =>
+      rw [hev]; simp only [hlen, bind_ok, hblen, hbad, ↓reduceIte, hs']
+    | dataLoaded span hev len blen hlen hblen hok held hbytes hat hs' =>
+      cases held; simp only at hbytes hat; subst hbytes hat
+      rw [hev]; simp only [hlen, bind_ok, hblen, hok, Bool.false_eq_true, ↓reduceIte, hs']
+    | endedOpen ending hev hopen hs' => simp [hev, hopen, hs']
+    | endedOther ending hev hnopen hs' =>
+      cases hb : s.below with
+      | Open => exact absurd hb hnopen
+      | Ended _ | Failed => simp [hev, hs']; rw [← hb]
+    | readFailed err hev hs' => simp [hev, hs']
+    | writeFailed err hev hs' => simp [hev, hs']
+    | failed err hev hs' => simp [hev, hs']
+    | writeFinished hev hs' => simp [hev, hs']
+    | closed hev hs' => simp [hev, hs']
+
+/-- Postcondition of `rules.Http1.take_below`. -/
+inductive TakeBelowOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
+  | sameCore (h : SameCore { s with below := s'.below } s') (hu : s'.user = s.user)
+  | loaded (held : Held B)
+      (hle : olen held.bytes ≤ s.config.stream_segment.val)
+      (eq : s' = { s with segment := some held })
+
+theorem http1_take_below_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (ev : fictionet_interface_byte_stream.Event B)
+    (h : rules.Http1.take_below aR aM cB hH kK cC s ev = ok s') :
+    TakeBelowOutcome s s' := by
+  cases (http1_take_below_iff aR aM cB hH kK cC s s' ev).mp h with
+  | dataLoaded span _ len _ hlen _ hok held hbytes _ hs' =>
+    have hle : olen held.bytes ≤ s.config.stream_segment.val := by
+      rw [hbytes]
+      have h1 : len.val ≤ s.config.stream_segment.val := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, UScalar.lt_equiv] at hok; omega
+      have := octets_len aR span len hlen
+      omega
+    exact .loaded held hle hs'
+  | dataOverrun _ _ _ _ _ _ _ hs' | endedOpen _ _ _ hs' | endedOther _ _ _ hs'
+  | readFailed _ _ hs' | writeFailed _ _ hs' | failed _ _ hs' | writeFinished _ hs' | closed _ hs' =>
+    subst hs'; exact .sameCore SameCore.of_rfl rfl
+
+end Http1EngineRuns

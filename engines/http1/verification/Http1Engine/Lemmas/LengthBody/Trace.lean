@@ -246,7 +246,7 @@ theorem Reading.settle {n e : Nat} {es t : List LengthBodyEvent} (h : Reading n 
   have ok := h.traceOk
   have ha := h.answered
   have hne := h.ne_nil
-  have hr := h.2.2
+  have ⟨_, _, hr⟩ := h
   cases hs with
   | quiet =>
     simp only [List.append_nil]
