@@ -69,3 +69,19 @@ theorem again_over_tcp_effect (s : Dns L S A C Q P X) (pos slot server : Usize) 
   ⟨run_of_again_over_tcp, again_over_tcp_of_run⟩
 
 end DnsEffect.Reply
+
+namespace DnsEffect.Reply
+
+variable {L S A C Q P X : Usize}
+
+/-- At a server of the lookup, `again_over_tcp` is `retry_tcp` there. -/
+theorem again_over_tcp_inside (s : Dns L S A C Q P X) (pos slot server : Usize)
+    {row : Pending S A} {n : Usize} (read : Array.index_usize s.lookups.rows slot = ok row)
+    (count : lookup.server_count row.request = ok n) (inside : server < n) :
+    reply.Dns.again_over_tcp s pos slot server =
+      (do let s' ← retry.Dns.retry_tcp s slot server; ok (reply.Taken.Again, s')) := by
+  have out : ¬ n ≤ server := by scalar_tac
+  unfold reply.Dns.again_over_tcp
+  simp only [read, count, ge_iff_le, out, bind_ok, bind_tc_ok, ↓reduceIte]
+
+end DnsEffect.Reply

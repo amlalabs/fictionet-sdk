@@ -36,9 +36,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       route = .Tcp key → srcOf s (.Tcp key) = some (serverOf p.request srv.val hs)) :
     Ok (tick.Dns.send s slot srv route id delay all_in) (Inv2 m tr) := by
   intro s' h'
-  cases (DnsEffect.Tick.send_effect _ _ _ _ _ _ _ _).mp h' with
-  | outside _ => exact h
-  | @sent p p2 p3 att _ s1 _ question _ hp attempt hrec _ htouch hq hp3 h' =>
+  match (DnsEffect.Tick.send_effect _ _ _ _ _ _ _ _).mp h' with
+  | .outside .. => exact h
+  | .sent (row := p) (row' := p2) (row1 := p3) (att := att) (s1 := s1) (q := question) (read := hp) (attempt := attempt) (record := hrec) (touch := htouch) (ask := hq) (reread := hp3) (enqueue := h') .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     obtain ⟨hsS, hudp, htcp⟩ := hrow p hp
@@ -67,12 +67,12 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       have hcast : UScalar.cast .Usize (UScalar.cast .U16 slot) = slot := by
         apply UScalar.eq_of_val_eq
         scalar_tac
-      cases (DnsEffect.Lib.question_effect _ _ _).mp hq with
-      | root out _ _ _ =>
+      match (DnsEffect.Lib.question_effect _ _ _).mp hq with
+      | .root (out := out) .. =>
         exfalso
         have : (UScalar.cast .U16 slot).val = slot.val := by scalar_tac
         omega
-      | row read =>
+      | .row (read := read) .. =>
         rw [hcast] at read
         change Array.index_usize s1.lookups.rows slot = ok _ at read
         rw [hrows1, DnsEngineTakeReplyRetry.index_set _ slot p3 hsL, ok_eq_ok] at read

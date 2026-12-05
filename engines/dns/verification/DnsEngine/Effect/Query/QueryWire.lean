@@ -290,4 +290,50 @@ theorem query_wire_effect (id : U16) (question : Question) (opt : Option U16)
       QueryWireRun id question opt scratch out res :=
   ⟨query_wire_run_of, query_wire_of_run⟩
 
+/-- The emitter step of `query_wire` ends when it ends, with what comes after
+it, on every message meeting `P`, and the code's message meets `P`. -/
+private theorem query_wire_emitter_ends {β : Type} {M : fictionet_proto_dns.dns_message.Message}
+    {qb : Slice U8} {sc : fictionet_proto_dns.dns_message.Scratch}
+    {f : core.result.Result fictionet_proto_dns.dns_message.WriteMessage
+      fictionet_proto_dns.dns_message.Error × fictionet_proto_dns.dns_message.Scratch → Result β}
+    {P : fictionet_proto_dns.dns_message.Message → Prop} (hM : P M)
+    (ends : ∀ m, P m → ∃ r, fictionet_proto_dns.dns_message.Message.emitter m qb sc = ok r ∧
+      ∃ y, f r = ok y) :
+    ∃ y, (fictionet_proto_dns.dns_message.Message.emitter M qb sc >>= f) = ok y := by
+  obtain ⟨r, hr, y, hy⟩ := ends M hM
+  exact ⟨y, by rw [hr, bind_tc_ok, hy]⟩
+
+/-- With a valid name, `query_wire` ends when, on every message it can build
+(`QueryWireMessage`), the emitter ends and, when it takes the message, the
+writer ends. -/
+theorem query_wire_ends {id : U16} {question : Question} {opt : Option U16}
+    {scratch : fictionet_proto_dns.dns_message.Scratch} {out : Slice U8}
+    {qb : Slice U8} {last : Usize} {size : U16} {count : Usize}
+    (valid : names.Name.valid question.name = ok true)
+    (bytes : names.Name.bytes question.name = ok qb)
+    (sub : Slice.len qb - 1#usize = ok last) (offered : query.offered opt = ok size)
+    (opts : query.opt_count opt = ok count)
+    (ends : ∀ m, QueryWireMessage id question qb last size count m →
+      ∃ r scratch1, fictionet_proto_dns.dns_message.Message.emitter m qb scratch =
+          ok (r, scratch1) ∧
+        ∀ wm, r = core.result.Result.Ok wm → ∃ x,
+          fictionet_proto_dns.dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit wm out =
+            ok x) :
+    ∃ res, query.query_wire id question opt scratch out = ok res := by
+  have hc := query_wire_count_le opts
+  unfold query.query_wire
+  simp only [valid, bytes, sub, offered, opts, bind_ok, lift, ↓reduceIte,
+    query_wire_take _ _ hc, query_wire_take _ 0#usize (by decide)]
+  refine query_wire_emitter_ends (P := QueryWireMessage id question qb last size count)
+    (by query_wire_message) (fun m hm => ?_)
+  obtain ⟨r, scratch1, emitter, hw⟩ := ends m hm
+  refine ⟨(r, scratch1), emitter, ?_⟩
+  simp only [uncurry_apply_pair]
+  cases r with
+  | Err e => exact ⟨_, rfl⟩
+  | Ok wm =>
+    obtain ⟨⟨⟨len, done⟩, wm1, out1⟩, emit⟩ := hw wm rfl
+    simp only [emit, bind_ok, bind_tc_ok]
+    cases done <;> exact ⟨_, rfl⟩
+
 end DnsEffect.Query

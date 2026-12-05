@@ -2,6 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.RoundPlace
 import DnsEngine.Effect.Lookup.AllInRound
 import DnsEngine.Effect.Slots.ShiftDown
+import DnsEngine.Record.Resolver
 
 /-! # `lookup::rotate`
 
@@ -243,5 +244,31 @@ theorem Rotate.keeps {p p' : Pending S A} {server : Usize} {retry : U32} {allIn 
   cases run with
   | placed => cases allIn <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | @unplaced _ b _ _ _ => cases b <;> cases allIn <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+open DnsResolverRecord in
+/-- `rotate` changes the round only. -/
+theorem Rotate.same {p p' : Pending S A} {server : Usize} {retry : U32} {allIn : Bool}
+    (run : Rotate p server retry allIn p') :
+    ∀ k, k ∉ [PendingPart.round, PendingPart.round_count] → k.Same p p' := by
+  have hr : ∀ k, k ∉ [PendingPart.round, PendingPart.round_count] →
+      k.Same p (restarted p allIn) := by
+    unfold restarted
+    split
+    · pending_same
+    · exact fun k _ => PendingPart.Same.refl k p
+  have hc : ∀ (q : Pending S A) (c : Usize), ∀ k,
+      k ∉ [PendingPart.round, PendingPart.round_count] → k.Same q { q with round_count := c } := by
+    intro q c; pending_same
+  have hb : ∀ (q : Pending S A) (r : Array U8 S) (c : Usize), ∀ k,
+      k ∉ [PendingPart.round, PendingPart.round_count] →
+        k.Same q { q with round := r, round_count := c } := by
+    intro q r c; pending_same
+  intro k hk
+  cases run with
+  | placed => exact (hr k hk).trans (hb _ _ _ k hk)
+  | unplaced =>
+    split
+    · exact (hr k hk).trans (hc _ _ k hk)
+    · exact hr k hk
 
 end DnsEffect.Lookup

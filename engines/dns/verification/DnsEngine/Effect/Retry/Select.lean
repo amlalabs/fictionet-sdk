@@ -4,6 +4,15 @@ import DnsEngine.Effect.Names
 import Dns.Witnesses.Fixtures
 import Dns.Spec.Resolver
 import Dns.Facts.ProtoSpec
+import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.EndpointSame
+import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Lookup.Valid
+import DnsEngine.Effect.Lookup.FirstNext
+import DnsEngine.Effect.Lookup.AllInRound
+import DnsEngine.Effect.Rtt.SoleSend
+import DnsEngine.Effect.Rtt.Tally
+import DnsEngine.Effect.Table.Any
 
 /-! # DNS engine server selection, RTT sampling, port/ID freshness and work bounds
 
@@ -49,61 +58,12 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-private theorem bind_eq_ok {α : Type u} {β : Type v} {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
 private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max) :
     ∃ z : Std.Usize, a + b = ok z ∧ z.val = a.val + b.val := by
   obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
   exact ⟨z, hz, by simpa using hzv⟩
 
 /-! ## `lookup.valid` -/
-
-private theorem servers_valid_loop_sound (servers : Array Endpoint S)
-    (count : Std.Usize) (_hc : count.val ≤ S.val) :
-    ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = count.val →
-      lookup.servers_valid_loop servers count at_ = ok true →
-      ∀ i (hi : i < S.val), at_.val ≤ i → i < count.val →
-        Dns.Endpoint.Valid epOf(servers.val[i]'(by rw [servers.property]; exact hi)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ hk _ i _ h1 h2; omega
-  | succ k ih =>
-    intro at_ hk hok i hi h1 h2
-    have hlt : at_ < count := by scalar_tac
-    have hltS : at_ < S := by scalar_tac
-    have hltSv : at_.val < S.val := by scalar_tac
-    have hidx : Array.index_usize servers at_ = ok (servers.val[at_.val]'(by rw [servers.property]; exact hltSv)) := by
-      simp [Array.index_usize, Slice.index_usize,
-        List.getElem?_eq_getElem (by rw [servers.property]; exact hltSv)]
-    obtain ⟨bv, hbv, hbv_iff⟩ := DnsEngineConfig.endpoint_valid_rfc
-      (servers.val[at_.val]'(by rw [servers.property]; exact hltSv))
-    unfold lookup.servers_valid_loop at hok
-    simp only [hlt, hltS, ↓reduceIte, hidx, bind_ok, hbv] at hok
-    cases bv with
-    | false => simp at hok
-    | true =>
-      simp only [↓reduceIte] at hok
-      obtain ⟨bdup, hdup, hok⟩ := bind_eq_ok hok
-      cases bdup with
-      | true => simp at hok
-      | false =>
-        obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-        simp only [↓reduceIte, hat1, bind_ok] at hok
-        by_cases hia : i = at_.val
-        · subst hia; exact hbv_iff.mp rfl
-        · exact ih at1 (by simp at hat1v; omega) hok i hi (by simp at hat1v; omega) h2
 
 /-- RFC 1035 2.3.4, 4.2.1 and RFC 791/8200: `lookup::valid` accepts a request
 only when its QNAME is `Dns.Name.Valid`, it is never AXFR (so
@@ -120,162 +80,41 @@ theorem lookup_valid_rfc (req : Lookup S)
     (∀ i (hi : i < S.val), i < min req.server_count.val S.val →
       Dns.Endpoint.Valid epOf(req.servers.val[i]'(by rw [req.servers.property]; exact hi))) := by
   obtain ⟨bn, hbn, hbn_iff⟩ := DnsEngineNames.name_valid_rfc req.question.name
-  unfold lookup.valid at hok
-  simp only [hbn, bind_ok] at hok
-  cases bn with
-  | false => simp at hok
-  | true =>
-    simp only [↓reduceIte] at hok
-    split at hok
-    · simp at hok
-    rename_i hnotaxfr
-    simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hnotaxfr
-    have hcount_eq : lookup.server_count req =
-        ok (if req.server_count < S then req.server_count else S) := by
-      unfold lookup.server_count; split <;> rfl
-    set cnt := if req.server_count < S then req.server_count else S
-    have hcnt_val : cnt.val = min req.server_count.val S.val := by
-      by_cases hlt : req.server_count < S
-      · have hltv : req.server_count.val < S.val := by scalar_tac
-        simp [cnt, hlt, Nat.min_eq_left (Nat.le_of_lt hltv)]
-      · have hgev : S.val ≤ req.server_count.val := by scalar_tac
-        simp [cnt, hlt, Nat.min_eq_right hgev]
-    simp only [hcount_eq, bind_ok] at hok
-    split at hok
-    · simp at hok
-    rename_i hnz
-    have hcnt_pos : 0 < min req.server_count.val S.val := by
-      rw [← hcnt_val]
-      have : cnt.val ≠ 0 := fun h => hnz (UScalar.eq_of_val_eq h)
-      omega
-    have hsv := servers_valid_loop_sound req.servers cnt (by omega) cnt.val 0#usize (by simp) hok
-    refine ⟨hbn_iff.mp rfl, ?_, hcnt_pos, fun i hi hlt => hsv i hi (Nat.zero_le _) (by omega)⟩
-    intro m qn hmq hqt hax
+  have hv : ∀ e : Endpoint, ∃ b, Endpoint.valid e = ok b ∧
+      (b = true ↔ Dns.Endpoint.Valid epOf(e)) := fun e => DnsEngineConfig.endpoint_valid_rfc e
+  have heq := DnsEffect.Lookup.valid_eq req bn hbn (fun e => Classical.choose (hv e))
+    DnsEffect.Lib.endpointSame (fun e _ => (Classical.choose_spec (hv e)).1)
+    (fun a _ b _ => DnsEffect.Lib.endpoint_same_eq a b)
+  rw [hok] at heq
+  have hall := (DnsEffect.Lib.ok_inj heq).symm
+  simp only [Bool.and_eq_true] at hall
+  obtain ⟨⟨⟨hbn_t, htr⟩, hnz⟩, hok_s⟩ := hall
+  have hcv := DnsEffect.Lookup.serverCount_val req
+  have hnz' : (DnsEffect.Lookup.serverCount req).val ≠ 0 := of_decide_eq_true hnz
+  refine ⟨hbn_iff.mp hbn_t, ?_, by omega, ?_⟩
+  · intro m qn hmq hqt hax
     obtain ⟨q', hq', hq'ax⟩ := hax
     rw [hmq, List.mem_singleton] at hq'
     subst hq'
     have h252 : req.question.qtype = 252#u16 :=
       UScalar.eq_of_val_eq (by rw [← hqt, hq'ax]; rfl)
-    exact False.elim (hnotaxfr.2 (decide_eq_true h252))
+    have htt : DnsEffect.Lookup.transferType req = true := by
+      simp [DnsEffect.Lookup.transferType, h252]
+    rw [htt] at htr
+    exact absurd htr (by decide)
+  · intro i hi hlt
+    unfold DnsEffect.Lookup.serversOk at hok_s
+    rw [List.all_eq_true] at hok_s
+    have hok_i := hok_s i (List.mem_range.mpr (by omega))
+    unfold DnsEffect.Lookup.serverOk at hok_i
+    have hval := ((Bool.and_eq_true _ _).mp hok_i).1
+    have hl : i < req.servers.val.length := by rw [req.servers.property]; exact hi
+    have hget : req.servers.val.getD i Endpoint.ZERO = req.servers.val[i]'hl := by
+      simp [List.getD, List.getElem?_eq_getElem hl]
+    rw [hget] at hval
+    exact (Classical.choose_spec (hv _)).2.mp hval
 
 /-! ## `lookup.first_next` -> `Dns.Resolver.NextAddressRecommended` -/
-
-private theorem round_place_loop_spec (p : Pending S A) (srv : Std.Usize)
-    (hrc : p.round_count.val ≤ S.val) :
-    ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = p.round_count.val →
-      ∃ pos, lookup.round_place_loop p srv at_ = ok pos ∧
-        (pos.val < p.round_count.val ↔
-          ∃ (j : Nat) (hj : j < S.val), at_.val ≤ j ∧ j < p.round_count.val ∧
-            (p.round.val[j]'(by rw [p.round.property]; exact hj)).val = srv.val) := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ hk
-    have hge : ¬ (at_ < p.round_count) := by scalar_tac
-    refine ⟨p.round_count, by unfold lookup.round_place_loop; simp [hge], ?_⟩
-    constructor
-    · intro h; omega
-    · rintro ⟨j, _, h1, ⟨h2, -⟩⟩; omega
-  | succ k ih =>
-    intro at_ hk
-    have hlt : at_ < p.round_count := by scalar_tac
-    have hltS : at_ < S := by scalar_tac
-    have hltSv : at_.val < S.val := by scalar_tac
-    have hidx : Array.index_usize p.round at_ = ok (p.round.val[at_.val]'(by rw [p.round.property]; exact hltSv)) := by
-      simp [Array.index_usize, Slice.index_usize,
-        List.getElem?_eq_getElem (by rw [p.round.property]; exact hltSv)]
-    have hcast : (UScalar.cast .Usize (p.round.val[at_.val]'(by rw [p.round.property]; exact hltSv))).val =
-        (p.round.val[at_.val]'(by rw [p.round.property]; exact hltSv)).val := by scalar_tac
-    by_cases heq : UScalar.cast .Usize (p.round.val[at_.val]'(by rw [p.round.property]; exact hltSv)) = srv
-    · refine ⟨at_, ?_, ?_⟩
-      · unfold lookup.round_place_loop; simp [hlt, hltS, hidx, lift, bind_ok, heq]
-      · constructor
-        · intro _
-          exact ⟨at_.val, hltSv, le_refl _, ⟨by omega, by rw [← hcast, heq]⟩⟩
-        · intro _; omega
-    · obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-      obtain ⟨pos, hpos, hiff⟩ := ih at1 (by simp at hat1v; omega)
-      refine ⟨pos, ?_, ?_⟩
-      · unfold lookup.round_place_loop; simp [hlt, hltS, hidx, lift, bind_ok, heq, hat1, hpos]
-      · rw [hiff]
-        constructor
-        · rintro ⟨j, hj, h1, ⟨h2, hv⟩⟩
-          exact ⟨j, hj, by simp at hat1v; omega, ⟨h2, hv⟩⟩
-        · rintro ⟨j, hj, h1, ⟨h2, hv⟩⟩
-          by_cases hja : j = at_.val
-          · subst hja
-            exact absurd (UScalar.eq_of_val_eq (by rw [hcast, hv])) heq
-          · exact ⟨j, hj, by simp at hat1v; omega, ⟨h2, hv⟩⟩
-
-private theorem first_next_loop_sound (p : Pending S A) (retry : Std.U32)
-    (all_in : Bool) (count : Std.Usize) (_hc : count.val ≤ S.val) :
-    ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
-      ∀ res, lookup.first_next_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
-        p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry all_in count srv = ok res →
-      res.val < count.val →
-      srv.val ≤ res.val ∧ lookup.is_next p res retry all_in = ok true := by
-  intro k
-  induction k with
-  | zero =>
-    intro srv hk res hres hlt
-    have hge : ¬ (srv < count) := by scalar_tac
-    unfold lookup.first_next_loop at hres
-    simp [hge] at hres
-    subst hres; omega
-  | succ k ih =>
-    intro srv hk res hres hlt
-    have hlt_s : srv < count := by scalar_tac
-    unfold lookup.first_next_loop at hres
-    simp only [hlt_s, ↓reduceIte] at hres
-    obtain ⟨b, his, hres⟩ := bind_eq_ok hres
-    cases b with
-    | true =>
-      simp at hres; subst hres
-      exact ⟨le_refl _, his⟩
-    | false =>
-      obtain ⟨srv1, hsrv1, hsrv1v⟩ := usize_add_ok srv 1#usize (by scalar_tac)
-      simp only [↓reduceIte, hsrv1, bind_ok] at hres
-      obtain ⟨hge, hok⟩ := ih srv1 (by simp at hsrv1v; omega) res hres hlt
-      exact ⟨by simp at hsrv1v; omega, hok⟩
-
-private theorem all_in_round_loop_sound (p : Pending S A) (retry : Std.U32)
-    (count : Std.Usize) (_hc : count.val ≤ S.val) :
-    ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
-      lookup.all_in_round_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
-        p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry count srv = ok true →
-      ∀ s : Std.Usize, srv.val ≤ s.val → s.val < count.val →
-        lookup.eligible p s retry = ok true → lookup.in_round p s = ok true := by
-  intro k
-  induction k with
-  | zero =>
-    intro srv hk _ s h1 h2; omega
-  | succ k ih =>
-    intro srv hk hall s h1 h2 hel
-    have hlt_s : srv < count := by scalar_tac
-    unfold lookup.all_in_round_loop at hall
-    simp only [hlt_s, ↓reduceIte] at hall
-    obtain ⟨be, he, hall⟩ := bind_eq_ok hall
-    obtain ⟨srv1, hsrv1, hsrv1v⟩ := usize_add_ok srv 1#usize (by scalar_tac)
-    cases be with
-    | false =>
-      simp only [↓reduceIte, hsrv1, bind_ok] at hall
-      by_cases hs : s.val = srv.val
-      · have hs' : s = srv := UScalar.eq_of_val_eq hs
-        subst hs'; rw [he, ok.injEq] at hel; cases hel
-      · exact ih srv1 (by simp at hsrv1v; omega) hall s (by simp at hsrv1v; omega) h2 hel
-    | true =>
-      simp only [↓reduceIte] at hall
-      obtain ⟨bi, hi, hall⟩ := bind_eq_ok hall
-      cases bi with
-      | false => simp at hall
-      | true =>
-        simp only [↓reduceIte, hsrv1, bind_ok] at hall
-        by_cases hs : s.val = srv.val
-        · have hs' : s = srv := UScalar.eq_of_val_eq hs
-          subst hs'; exact hi
-        · exact ih srv1 (by simp at hsrv1v; omega) hall s (by simp at hsrv1v; omega) h2 hel
 
 /-- RFC 1035 7.2: when `lookup::first_next` selects a server (with no TCP
 preference and `all_in` from `lookup::all_in_round`), that server's endpoint
@@ -306,137 +145,130 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
       ((p.round.val.take p.round_count.val).map
           (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)))
       (match p.request.servers.val[srv.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) := by
-  have hcnt : lookup.server_count p.request =
-      ok (if p.request.server_count < S then p.request.server_count else S) := by
-    unfold lookup.server_count; split <;> rfl
-  set cnt := if p.request.server_count < S then p.request.server_count else S
-  have hcnt_val : cnt.val = min p.request.server_count.val S.val := by
-    by_cases h : p.request.server_count < S
-    · have hltv : p.request.server_count.val < S.val := by scalar_tac
-      simp [cnt, h, Nat.min_eq_left (Nat.le_of_lt hltv)]
-    · have hgev : S.val ≤ p.request.server_count.val := by scalar_tac
-      simp [cnt, h, Nat.min_eq_right hgev]
-  unfold lookup.first_next at hfirst
-  simp only [hcnt, bind_ok] at hfirst
-  obtain ⟨-, his⟩ := first_next_loop_sound p retry all_in cnt (by omega) cnt.val 0#usize
-    (by simp) srv hfirst (by omega)
-  unfold lookup.is_next at his
-  obtain ⟨be, hel, his⟩ := bind_eq_ok his
-  cases be with
-  | false => simp at his
-  | true =>
-    simp only [↓reduceIte, hpref] at his
-    have hin_mem : ∀ (i : Nat) (hi : i < min p.request.server_count.val S.val),
-        (match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ∈
-          (p.round.val.take p.round_count.val).map
-            (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ↔
-        lookup.in_round p (UScalar.ofNatCore i (by have := S.hBounds; omega)) = ok true := by
-      intro i hi
+  have hcv := DnsEffect.Lookup.serverCount_val p.request
+  have hsv : srv.val = DnsEffect.Lookup.firstNext p retry all_in :=
+    (DnsEffect.Lookup.first_next_effect _ _ _ _).mp hfirst
+  have his : DnsEffect.Lookup.isNextAt p srv.val retry all_in = true := by
+    rw [hsv]; exact DnsEffect.Lookup.firstNext_isNext _ _ _ (by rw [← hsv]; omega)
+  simp only [DnsEffect.Lookup.isNextAt, hpref, Bool.and_eq_true] at his
+  obtain ⟨hel_b, his⟩ := his
+  have hel : lookup.eligible p srv retry = ok true := by
+    rw [DnsEffect.Lookup.eligible_eq, hel_b]
+  have hin_mem : ∀ (i : Nat) (hi : i < min p.request.server_count.val S.val),
+      (match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ∈
+        (p.round.val.take p.round_count.val).map
+          (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ↔
+      DnsEffect.Lookup.inRound p i = true := by
+    intro i hi
+    have hiS : i < S.val := by omega
+    rw [DnsEffect.Lookup.inRound_iff]
+    constructor
+    · intro hmem
+      rw [List.mem_map] at hmem
+      obtain ⟨idx, hidx_mem, hidx_eq⟩ := hmem
+      rw [List.mem_iff_getElem] at hidx_mem
+      obtain ⟨j, hj, hj_eq⟩ := hidx_mem
+      simp only [List.length_take, p.round.property] at hj
+      have hjrc : j < p.round_count.val := by omega
+      have hjS : j < S.val := by omega
+      simp only [List.getElem_take] at hj_eq
+      have hidx_lt : idx.val < min p.request.server_count.val S.val := by
+        rw [← hj_eq]; exact hround_lt j hjS hjrc
+      have hidxS : idx.val < S.val := by omega
+      rw [List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hidxS),
+        List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hiS)] at hidx_eq
+      have heq_i := hdistinct idx.val i hidxS hiS hidx_lt hi hidx_eq
+      have hl : j < p.round.val.length := by rw [p.round.property]; exact hjS
+      have hgetD : p.round.val.getD j 0#u8 = p.round.val[j]'hl := by
+        simp [List.getD, List.getElem?_eq_getElem hl]
+      refine ⟨j, hjrc, ?_⟩
+      unfold DnsEffect.Lookup.roundHit
+      rw [decide_eq_true_iff]
+      exact ⟨hjS, by rw [hgetD, hj_eq]; exact heq_i⟩
+    · rintro ⟨j, hjrc, hhit⟩
+      unfold DnsEffect.Lookup.roundHit at hhit
+      rw [decide_eq_true_iff] at hhit
+      obtain ⟨hjS, hjeq⟩ := hhit
+      have hl : j < p.round.val.length := by rw [p.round.property]; exact hjS
+      have hgetD : p.round.val.getD j 0#u8 = p.round.val[j]'hl := by
+        simp [List.getD, List.getElem?_eq_getElem hl]
+      rw [hgetD] at hjeq
+      rw [List.mem_map]
+      refine ⟨p.round.val[j]'hl, ?_, ?_⟩
+      · rw [List.mem_iff_getElem]
+        exact ⟨j, by simp [List.length_take, p.round.property]; omega, by simp [List.getElem_take]⟩
+      · rw [hjeq]
+  have hsrv_eq : UScalar.ofNatCore srv.val (by have := S.hBounds; omega) = srv :=
+    UScalar.eq_of_val_eq rfl
+  have hsrvS : srv.val < S.val := by omega
+  constructor
+  · rw [List.mem_map]
+    refine ⟨srv.val, ?_, rfl⟩
+    rw [List.mem_filter, List.mem_range]
+    exact ⟨hlt, by simp [hsrvS, hsrv_eq, hel, Option.ofResult]⟩
+  · cases all_in with
+    | false =>
+      left
+      intro hm
+      have ht := (hin_mem srv.val hlt).mp hm
+      rw [ht] at his
+      exact absurd his (by decide)
+    | true =>
+      right
+      have hallb : DnsEffect.Lookup.allInRound p retry = true :=
+        DnsEffect.Lib.ok_inj ((DnsEffect.Lookup.all_in_round_eq p retry).symm.trans hall)
+      rw [DnsEffect.Lookup.allInRound_iff] at hallb
+      intro ep hep
+      rw [List.mem_map] at hep
+      obtain ⟨i, hi_f, rfl⟩ := hep
+      rw [List.mem_filter, List.mem_range] at hi_f
+      obtain ⟨hi_lt, hi_el⟩ := hi_f
       have hiS : i < S.val := by omega
       set iU : Std.Usize := UScalar.ofNatCore i (by have := S.hBounds; omega)
-      obtain ⟨pos, hpos, hpos_iff⟩ := round_place_loop_spec p iU hrc p.round_count.val 0#usize (by simp)
-      have hir : lookup.in_round p iU = ok (decide (pos < p.round_count)) := by
-        unfold lookup.in_round lookup.round_place; simp [hpos]
-      rw [hir, ok.injEq, decide_eq_true_eq]
-      have hlt_iff : (pos < p.round_count) ↔ pos.val < p.round_count.val := by
-        constructor <;> intro h <;> scalar_tac
-      rw [hlt_iff, hpos_iff]
-      constructor
-      · intro hmem
-        rw [List.mem_map] at hmem
-        obtain ⟨idx, hidx_mem, hidx_eq⟩ := hmem
-        rw [List.mem_iff_getElem] at hidx_mem
-        obtain ⟨j, hj, hj_eq⟩ := hidx_mem
-        simp only [List.length_take, p.round.property] at hj
-        have hjrc : j < p.round_count.val := by omega
-        have hjS : j < S.val := by omega
-        simp only [List.getElem_take] at hj_eq
-        have hidx_lt : idx.val < min p.request.server_count.val S.val := by
-          rw [← hj_eq]; exact hround_lt j hjS hjrc
-        have hidxS : idx.val < S.val := by omega
-        rw [List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hidxS),
-          List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hiS)] at hidx_eq
-        have heq_i := hdistinct idx.val i hidxS hiS hidx_lt hi hidx_eq
-        exact ⟨j, hjS, Nat.zero_le _, ⟨hjrc, by rw [hj_eq, heq_i]; rfl⟩⟩
-      · rintro ⟨j, hjS, _, ⟨hjrc, hjeq⟩⟩
-        rw [List.mem_map]
-        refine ⟨p.round.val[j]'(by rw [p.round.property]; exact hjS), ?_, ?_⟩
-        · rw [List.mem_iff_getElem]
-          exact ⟨j, by simp [List.length_take, p.round.property]; omega, by simp [List.getElem_take]⟩
-        · have hjeq' : (p.round.val[j]'(by rw [p.round.property]; exact hjS)).val = i := hjeq
-          rw [hjeq']
-    have hsrv_eq : UScalar.ofNatCore srv.val (by have := S.hBounds; omega) = srv :=
-      UScalar.eq_of_val_eq rfl
-    have hsrvS : srv.val < S.val := by omega
-    constructor
-    · rw [List.mem_map]
-      refine ⟨srv.val, ?_, rfl⟩
-      rw [List.mem_filter, List.mem_range]
-      exact ⟨hlt, by simp [hsrvS, hsrv_eq, hel, Option.ofResult]⟩
-    · cases all_in with
-      | false =>
-        left
-        simp only [Bool.false_eq_true, ↓reduceIte] at his
-        obtain ⟨bi, hir, his⟩ := bind_eq_ok his
-        simp only [ok.injEq] at his
-        cases bi with
-        | true => simp at his
-        | false =>
-          intro hm
-          have ht := (hin_mem srv.val hlt).mp hm
-          rw [hsrv_eq, hir, ok.injEq] at ht; cases ht
-      | true =>
-        right
-        unfold lookup.all_in_round at hall
-        simp only [hcnt, bind_ok] at hall
-        have hall_s := all_in_round_loop_sound p retry cnt (by omega) cnt.val 0#usize (by simp) hall
-        intro ep hep
-        rw [List.mem_map] at hep
-        obtain ⟨i, hi_f, rfl⟩ := hep
-        rw [List.mem_filter, List.mem_range] at hi_f
-        obtain ⟨hi_lt, hi_el⟩ := hi_f
-        have hiS : i < S.val := by omega
-        set iU : Std.Usize := UScalar.ofNatCore i (by have := S.hBounds; omega)
-        have hel_i : lookup.eligible p iU retry = ok true := by
-          simp only [hiS, ↓reduceDIte] at hi_el
-          cases h : lookup.eligible p iU retry with
-          | ret b =>
-            rw [h] at hi_el
-            cases b with
-            | true => rfl
-            | false => simp [Option.ofResult] at hi_el
-          | vis _ _ => rw [h] at hi_el; simp [Option.ofResult] at hi_el
-          | div => rw [h] at hi_el; simp [Option.ofResult] at hi_el
-        exact (hin_mem i hi_lt).mpr (hall_s iU (Nat.zero_le _) (by change i < cnt.val; omega) hel_i)
+      have hel_i : lookup.eligible p iU retry = ok true := by
+        simp only [hiS, ↓reduceDIte] at hi_el
+        cases h : lookup.eligible p iU retry with
+        | ret b =>
+          rw [h] at hi_el
+          cases b with
+          | true => rfl
+          | false => simp [Option.ofResult] at hi_el
+        | vis _ _ => rw [h] at hi_el; simp [Option.ofResult] at hi_el
+        | div => rw [h] at hi_el; simp [Option.ofResult] at hi_el
+      have helb : DnsEffect.Lookup.eligibleAt p i retry = true :=
+        DnsEffect.Lib.ok_inj ((DnsEffect.Lookup.eligible_eq p iU retry).symm.trans hel_i)
+      have hdone := hallb i (by omega)
+      unfold DnsEffect.Lookup.doneInRound at hdone
+      rw [helb] at hdone
+      have hin : DnsEffect.Lookup.inRound p i = true := by simpa using hdone
+      exact (hin_mem i hi_lt).mpr hin
 
 /-! ## `rtt.sole_send` -> `Dns.Resolver.RttSampleOk` -/
 
-theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b := by
-  cases r1 <;> cases r2
-  · rename_i l1 rem1 l2 rem2
-    obtain ⟨b1, hb1, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc l1 l2
-    obtain ⟨b2, hb2, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc rem1 rem2
-    unfold Route.same Endpoint.same
-    by_cases hp1 : l1.port = l2.port <;> by_cases hp2 : rem1.port = rem2.port <;>
-      simp [hp1, hp2, hb1, hb2]
-    cases b1 <;> simp
-  · exact ⟨false, by unfold Route.same; rfl⟩
-  · exact ⟨false, by unfold Route.same Route.is_tcp; rfl⟩
-  · exact ⟨_, by unfold Route.same Route.is_tcp; rfl⟩
+theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b :=
+  ⟨_, DnsEffect.Lib.route_same_eq r1 r2⟩
 
-private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
+/-- Transmission `j`, sent at `sent`, is the only one on `route` among the
+first `at_` of the row. -/
+private structure SoleBefore (p : Pending S A) (route : Route) (at_ : Nat) (sent : Std.U64)
+    (j : Nat) : Prop where
+  inA : j < A.val
+  before : j < at_
+  same : Route.same (p.attempts.val[j]'(by rw [p.attempts.property]; exact inA)).route route = ok true
+  sent_eq : (p.attempts.val[j]'(by rw [p.attempts.property]; exact inA)).sent = sent
+  unique : ∀ j' (hj' : j' < A.val), j' < at_ →
+    Route.same (p.attempts.val[j']'(by rw [p.attempts.property]; exact hj')).route route = ok true →
+      j' = j
+
+private theorem sole_send_scan_spec (p : Pending S A) (route : Route)
     (hac : p.attempt_count.val ≤ A.val) :
     ∀ (k : Nat) (at_ found : Std.Usize) (sent : Std.U64),
       at_.val + k = p.attempt_count.val →
       found.val ≤ at_.val →
-      (found.val = 1 → ∃ (j : Nat) (hj : j < A.val), j < at_.val ∧
-        Route.same (p.attempts.val[j]'(by rw [p.attempts.property]; exact hj)).route route = ok true ∧
-        (p.attempts.val[j]'(by rw [p.attempts.property]; exact hj)).sent = sent ∧
-        ∀ j' (hj' : j' < A.val), j' < at_.val →
-          Route.same (p.attempts.val[j']'(by rw [p.attempts.property]; exact hj')).route route = ok true → j' = j) →
+      (found.val = 1 → ∃ j, SoleBefore p route at_.val sent j) →
       (found.val = 0 → ∀ j (hj : j < A.val), j < at_.val →
         Route.same (p.attempts.val[j]'(by rw [p.attempts.property]; exact hj)).route route = ok false) →
-      ∃ res, rtt.sole_send_loop p route found sent at_ = ok res ∧
+      ∃ res, DnsEffect.Rtt.SoleSendScan p route found sent at_ res ∧
         (res.1.val = 1 →
           ((p.attempts.val.take p.attempt_count.val).filter
             (fun a => match Option.ofResult (Route.same a.route route) with
@@ -447,9 +279,11 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
   | zero =>
     intro at_ found sent hk hle h1 h0
     have hge : ¬ (at_ < p.attempt_count) := by scalar_tac
-    refine ⟨(found, sent), by unfold rtt.sole_send_loop; simp [hge], ?_⟩
+    refine ⟨(found, sent), .done hge, ?_⟩
     intro hf1
-    obtain ⟨j, hjA, hj, _hr2⟩ := h1 hf1; obtain ⟨hsame, hjsent, huniq⟩ := _hr2
+    obtain ⟨j, sb⟩ := h1 hf1
+    have hj := sb.before; have hsame := sb.same; have hjsent := sb.sent_eq
+    have huniq := sb.unique
     have hfilt : ∀ (l : List Attempt) (off : Nat),
         (∀ m (hm : m < l.length) (hmo : off + m < A.val),
           l[m]'hm = p.attempts.val[off + m]'(by rw [p.attempts.property]; exact hmo)) →
@@ -501,9 +335,7 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
     intro at_ found sent hk hle h1 h0
     have hlt : at_ < p.attempt_count := by scalar_tac
     have hltAv : at_.val < A.val := by omega
-    have hidx : Array.index_usize p.attempts at_ = ok (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)) := by
-      simp [Array.index_usize, Slice.index_usize,
-        List.getElem?_eq_getElem (by rw [p.attempts.property]; exact hltAv)]
+    have hidx := DnsEffect.Table.index_live p.attempts at_ hltAv
     obtain ⟨bs, hbs⟩ := route_same_total (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)).route route
     obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
     cases bs with
@@ -511,18 +343,22 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
       obtain ⟨res, hres, hspec⟩ := ih at1 found sent (by simp at hat1v; omega)
         (by simp at hat1v; omega)
         (fun hf1 => by
-          obtain ⟨j, hjA, hj, _hr1⟩ := h1 hf1; obtain ⟨hs, hjs, hu⟩ := _hr1
-          refine ⟨j, hjA, by simp at hat1v; omega, ⟨hs, hjs, fun j' hj'A hj' hs' => ?_⟩⟩
+          obtain ⟨j, sb⟩ := h1 hf1
+          refine ⟨j, {
+            inA := sb.inA
+            before := by have := sb.before; simp at hat1v; omega
+            same := sb.same
+            sent_eq := sb.sent_eq
+            unique := fun j' hj'A hj' hs' => ?_ }⟩
           by_cases hje : j' = at_.val
           · subst hje; rw [hbs, ok.injEq] at hs'; cases hs'
-          · exact hu j' hj'A (by simp at hat1v; omega) hs')
+          · exact sb.unique j' hj'A (by simp at hat1v; omega) hs')
         (fun hf0 j hjA hj => by
           by_cases hje : j = at_.val
           · subst hje; exact hbs
           · exact h0 hf0 j hjA (by simp at hat1v; omega))
-      refine ⟨res, ?_, hspec⟩
-      unfold rtt.sole_send_loop rtt.tally
-      simp [hlt, hidx, hbs, hat1, hres]
+      exact ⟨res, .next hlt hidx ((DnsEffect.Rtt.tally_effect _ _ _ _ _).mpr (.skipped hbs)) hat1 hres,
+        hspec⟩
     | true =>
       obtain ⟨found1, hfound1, hfound1v⟩ := usize_add_ok found 1#usize (by scalar_tac)
       obtain ⟨res, hres, hspec⟩ := ih at1 found1
@@ -531,15 +367,19 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
         (by simp at hat1v hfound1v; omega)
         (fun hf1 => by
           have hf0 : found.val = 0 := by simp at hfound1v; omega
-          refine ⟨at_.val, hltAv, by simp at hat1v; omega, ⟨hbs, rfl, fun j' hj'A hj' hs' => ?_⟩⟩
+          refine ⟨at_.val, {
+            inA := hltAv
+            before := by simp at hat1v; omega
+            same := hbs
+            sent_eq := rfl
+            unique := fun j' hj'A hj' hs' => ?_ }⟩
           by_cases hje : j' = at_.val
           · exact hje
           · have := h0 hf0 j' hj'A (by simp at hat1v; omega)
             rw [this, ok.injEq] at hs'; cases hs')
         (fun hf0 => by simp at hfound1v; omega)
-      refine ⟨res, ?_, hspec⟩
-      unfold rtt.sole_send_loop rtt.tally
-      simp [hlt, hidx, hbs, hfound1, hat1, hres]
+      exact ⟨res, .next hlt hidx ((DnsEffect.Rtt.tally_effect _ _ _ _ _).mpr (.counted hbs hfound1))
+        hat1 hres, hspec⟩
 
 /-- RFC 1035 7.3: `rtt::sole_send` produces an RTT sample `now - sent` only
 when there is a single transmission on `route` (never from an ambiguous
@@ -554,19 +394,17 @@ theorem sole_send_rtt_rfc (p : Pending S A) (route : Route)
             (fun a => a.sent.val))
         none now.val
         (opt.map fun s => now.val - s.val) := by
-  obtain ⟨⟨found, sent⟩, hloop, hspec⟩ := sole_send_loop_spec p route hac
+  obtain ⟨⟨found, sent⟩, hscan, hspec⟩ := sole_send_scan_spec p route hac
     p.attempt_count.val 0#usize 0#usize 0#u64 (by simp) (by simp)
     (fun h => by simp at h) (fun _ j _ hj => by simp at hj)
   by_cases hf : found = 1#usize
-  · refine ⟨some sent, ?_, ?_⟩
-    · unfold rtt.sole_send; simp [hloop, hf]
-    · intro s hs
-      simp only [Option.map_some, Option.some.injEq] at hs
-      right
-      refine ⟨sent.val, hspec (by rw [hf]; rfl), hs.symm⟩
-  · refine ⟨none, ?_, ?_⟩
-    · unfold rtt.sole_send; simp [hloop, hf]
-    · intro s hs; cases hs
-
+  · subst hf
+    refine ⟨some sent, (DnsEffect.Rtt.sole_send_effect _ _ _).mpr (.sole hscan), ?_⟩
+    intro s hs
+    simp only [Option.map_some, Option.some.injEq] at hs
+    right
+    exact ⟨sent.val, hspec rfl, hs.symm⟩
+  · refine ⟨none, (DnsEffect.Rtt.sole_send_effect _ _ _).mpr (.notSole hscan hf), ?_⟩
+    intro s hs; cases hs
 
 end DnsEngineRetry

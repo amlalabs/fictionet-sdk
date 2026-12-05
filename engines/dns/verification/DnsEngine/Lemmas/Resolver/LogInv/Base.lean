@@ -6,6 +6,7 @@ import DnsEngine.Effect.Tick.Finish
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Reply.ConnectionRemote
 import DnsEngine.Effect.Tick.Touch
+import DnsEngine.Effect.Table.DropWhere
 
 /-! # `Inv2` through the engine's functions
 
@@ -156,6 +157,15 @@ theorem countP_qTcp_nonquery (s : Dns L S A C Q P X) (hh : U64)
 
 /-! ## A lookup ends -/
 
+/-- The queue after `finish`: the old one, holding `xs`, without the lookup's
+queries, then `zs`, which holds no query and only the lookup's failure. -/
+structure FinishQueue (old : fictionet_core.queue.Queue Queued Q) (ys xs zs : List Queued)
+    (handle : U64) (why : Failure) : Prop where
+  held : QueueProofs.Holds old xs
+  split : ys = (xs.filter fun x => !queryOf x handle) ++ zs
+  noQuery : ∀ z ∈ zs, isQuery z = false
+  failed : ∀ z ∈ zs, z = Queued.Failed handle why
+
 /-- `finish`: the lookup at position `at_` leaves the live rows, its queued
 queries leave the queue and its result is queued. -/
 theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
@@ -165,9 +175,9 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       FailReason s.config tr p.request.handle why s.now.val) :
     Ok (tick.Dns.finish s at_ why) (Inv2 m tr) := by
   intro s' h'
-  cases (DnsEffect.Tick.finish_effect _ _ _ _).mp h' with
-  | outside _ _ => exact h
-  | @failed slot p _ _ sl q _ hslot _ hp _ hsl _ hq h' =>
+  match (DnsEffect.Tick.finish_effect _ _ _ _).mp h' with
+  | .outside .. => exact h
+  | .failed (slot := slot) (row := p) (lookups := sl) (q := q) (find := hslot) (read := hp) (remove := hsl) (drop := hq) (enqueue := h') .. =>
     obtain ⟨o, _, _, _hr36⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨-, hrow⟩ := _hr36
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     have hpl : (live s.lookups)[at_.val]? = some
@@ -180,34 +190,35 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     have hpush : fictionet_core.queue.Queue.push q (Queued.Failed p.request.handle why) =
         ok (res, q2) := hpush
     -- the queue: the old one without the lookup's queries, and its result
-    have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs, QueueProofs.Holds s.output xs ∧
-        ∃ zs, ys = (xs.filter fun x => !queryOf x p.request.handle) ++ zs ∧
-          (∀ z ∈ zs, isQuery z = false) ∧ ∀ z ∈ zs, z = Queued.Failed p.request.handle why := by
+    have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs zs,
+        FinishQueue s.output ys xs zs p.request.handle why := by
       intro ys hys
       obtain ⟨xs, hxs⟩ := hQ
-      obtain ⟨q', hq', hh'⟩ := DnsEngineCancel.drop_where_spec
-        table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle
-        (fun x => queryOf x p.request.handle) (DnsEngineCancel.queryOf_test p.request.handle)
-        s.output xs hxs
-      rw [hq, ok_eq_ok] at hq'
-      subst hq'
-      refine ⟨xs, hxs, ?_⟩
+      have hh' : QueueProofs.Holds q (xs.filter fun x => !queryOf x p.request.handle) :=
+        DnsEffect.Table.DropWalk.holds ((DnsEffect.Table.drop_where_effect _ _ _ _).mp hq) hxs
+          (fun x _ => DnsEngineCancel.queryOf_test p.request.handle x)
       obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec q _ hh'
         (Queued.Failed p.request.handle why)
       rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
       obtain ⟨-, rfl⟩ := hpush'
       rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
-      · exact ⟨[Queued.Failed p.request.handle why], QueueProofs.holds_unique _ _ _ hys h3,
-          (fun z hz => by simp at hz; subst hz; rfl), (fun z hz => by simpa using hz)⟩
+      · exact ⟨xs, [Queued.Failed p.request.handle why],
+          { held := hxs, split := QueueProofs.holds_unique _ _ _ hys h3,
+            noQuery := fun z hz => (by simp at hz; subst hz; rfl),
+            failed := fun z hz => by simpa using hz }⟩
       · subst h3
-        exact ⟨[], by simpa using QueueProofs.holds_unique _ _ _ hys hh', (fun z hz => by cases hz),
-          (fun z hz => by cases hz)⟩
+        exact ⟨xs, [],
+          { held := hxs, split := (by simpa using QueueProofs.holds_unique _ _ _ hys hh'),
+            noQuery := fun z hz => (by cases hz), failed := fun z hz => (by cases hz) }⟩
     -- each server's record: the old one, without the queued queries of the lookup
     have hrec' : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs, QueueProofs.Holds s.output xs ∧
         ∀ hh d, recordOfServer tr ys s.now.val hh d = if hh = p.request.handle then
           (lifeOf tr hh).filterMap (bevOf hh d) else recordOfServer tr xs s.now.val hh d := by
       intro ys hys
-      obtain ⟨xs, hxs, zs, _hr35⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr35
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       refine ⟨xs, hxs, fun hh d => ?_⟩
       unfold recordOfServer
       have : zs.filterMap (qsendOf hh d s.now.val) = [] := by
@@ -226,7 +237,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         ∀ hh, workOf tr ys hh = if hh = p.request.handle then
           (lifeOf tr hh).countP (LEv.worksFor hh) else workOf tr xs hh := by
       intro ys hys
-      obtain ⟨xs, hxs, zs, _hr34⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr34
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       refine ⟨xs, hxs, fun hh => ?_⟩
       unfold workOf
       rw [List.countP_append, countP_nonquery hh zs hzs, countP_drop_query]
@@ -245,7 +259,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         OptAll (lifeOf tr x.request.handle) x.request.handle ∧
           ∀ r id q opt, Queued.Query x.request.handle r id q opt ∈ ys → opt.isSome := by
       intro ys hys x hx hreq
-      obtain ⟨xs, hxs, zs, _hr33⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr33
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       obtain ⟨h1, h2⟩ := h.optOk xs hxs x (List.mem_of_mem_eraseIdx (hlive ▸ hx)) hreq
       refine ⟨h1, fun r id qq opt hm => ?_⟩
       rcases List.mem_append.mp hm with hm | hm
@@ -254,7 +271,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     have hFL : ∀ ys, QueueProofs.Holds q2 ys → ∀ hh w, Queued.Failed hh w ∈ ys →
         FailReason s.config tr hh w s.now.val := by
       intro ys hys hh w hm
-      obtain ⟨xs, hxs, zs, _hr32⟩ := hq2 ys hys; obtain ⟨rfl, -, hzf⟩ := _hr32
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzf := fq.failed
       rcases List.mem_append.mp hm with hm | hm
       · exact h.fails xs hxs hh w (List.mem_filter.mp hm).1
       · have := hzf _ hm
@@ -266,7 +286,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
           tcpSends (lifeOf tr x.request.handle) x.request.handle (serverOf x.request j hj) +
             ys.countP (qTcpTo s x.request.handle (serverOf x.request j hj)) := by
       intro ys hys x hx j hj hjc
-      obtain ⟨xs, hxs, zs, _hr31⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr31
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       rw [hlive] at hx
       rw [List.countP_append, countP_qTcp_nonquery s _ _ zs hzs, Nat.add_zero,
         countP_qTcp_drop s _ _ _ xs (hnot x hx)]
@@ -283,7 +306,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       exact h.servers x (List.mem_of_mem_eraseIdx hx)
     | queries =>
       intro ys hys hh route id qq opt hm
-      obtain ⟨xs, hxs, zs, _hr30⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr30
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       rcases List.mem_append.mp hm with hm | hm
       · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
         obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
@@ -297,7 +323,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       · exact absurd (hzs _ hm) (by simp [isQuery])
     | backoff =>
       intro ys hys hh d
-      obtain ⟨xs, hxs, zs, _hr28⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr28
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       have hb := h.backoff xs hxs hh d
       unfold recordOfServer at hb ⊢
       have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
@@ -317,7 +346,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       · exact hb
     | armed =>
       intro ys hys x hx j hj hjc t0 ht0
-      obtain ⟨xs, hxs, zs, _hr27⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr27
+      obtain ⟨xs, zs, fq⟩ := hq2 ys hys
+      have hxs := fq.held
+      obtain rfl := fq.split
+      have hzs := fq.noQuery
       simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       have hne := key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
         h.handles hpl hx

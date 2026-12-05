@@ -81,10 +81,14 @@ theorem covered_ns {r : Dns.RR} (h : r.type.val = Dns.RRType.ns) : r.covered = n
 
 /-- Two NS RRs of one owner and CLASS are of one RRSet. -/
 theorem sameSet_ns {a b : Dns.RR} (ha : a.type.val = Dns.RRType.ns) (hb : b.type.val = Dns.RRType.ns)
-    (hn : Dns.Name.Equiv a.name b.name) (hc : a.rclass = b.rclass) : Dns.SameRRSet a b :=
-  ⟨hn, hc, Fin.ext (by rw [ha, hb]), ⟨by rw [covered_ns ha, covered_ns hb], fun h => absurd h (by rw [ha, ns_eq]; omega)⟩⟩
+    (hn : Dns.Name.Equiv a.name b.name) (hc : a.rclass = b.rclass) : Dns.SameRRSet a b := by
+  have rest : a.covered = b.covered ∧ (a.type.val = 30 → a.rdata = b.rdata) :=
+    ⟨by rw [covered_ns ha, covered_ns hb], fun h => absurd h (by rw [ha, ns_eq]; omega)⟩
+  exact ⟨hn, hc, Fin.ext (by rw [ha, hb]), rest⟩
 
-theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, ⟨rfl, fun _ => rfl⟩⟩, rfl⟩
+theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := by
+  have rest : a.covered = a.covered ∧ (a.type.val = 30 → a.rdata = a.rdata) := ⟨rfl, fun _ => rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rest⟩, rfl⟩
 
 theorem mem_ite {c : Prop} [Decidable c] {x y : Dns.RR} :
     y ∈ (if c then [x] else []) ↔ c ∧ y = x := by

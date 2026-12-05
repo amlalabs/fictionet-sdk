@@ -2,6 +2,13 @@ import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Responder.Read
 import DnsEngine.Effect.Responder.Error
+import DnsEngine.Effect.Responder.Read.Opcode
+import DnsEngine.Effect.Responder.Read.Version
+import DnsEngine.Effect.Responder.Names.Octet
+import DnsEngine.Effect.Responder.Write.Empty
+import DnsEngine.Effect.Responder.Write.Rcodes
+import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Resolve.Malformed
 
 /-! # A standard query with more than one question, against `rfc/dns`
 
@@ -90,27 +97,18 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
   cases m <;> simp_all
 
 theorem opcode_spec (q : responder.read.Query) :
-    ∃ o, responder.read.Query.opcode q = ok o ∧ o.val = q.flags.val / 2048 % 16 := by
-  unfold responder.read.Query.opcode
-  obtain ⟨sh, hshr, hshv0, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := q.flags) (y := 11#i32) (by decide) (by decide))
-  have hv : sh.val = q.flags.val / 2048 := by
-    simpa [Nat.shiftRight_eq_div_pow] using hshv0
-  refine ⟨sh &&& 15#u16, by simp [hshr], ?_⟩
-  rw [UScalar.val_and, show (15#u16).val = 15 from rfl, hv,
-    show (15 : Nat) = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    ∃ o, responder.read.Query.opcode q = ok o ∧ o.val = q.flags.val / 2048 % 16 :=
+  ok_of_spec (DnsEffect.Responder.Read.opcode_spec q)
 
 theorem version_ok (o : responder.read.Opt) : ∃ v, responder.read.Opt.version o = ok v := by
-  unfold responder.read.Opt.version
-  obtain ⟨sh, hshr, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := o.ttl) (y := 16#i32) (by decide) (by decide))
-  exact ⟨sh &&& 255#u32, by simp [hshr]⟩
+  obtain ⟨v, hv, -⟩ := ok_of_spec (DnsEffect.Responder.Read.version_spec o)
+  exact ⟨v, hv⟩
 
 /-- RFC 9619 4: a query of at least a header's octets with QR clear, read as
 `Q`, with OPCODE 0 and QDCOUNT above 1, is answered by `finish` with a FORMERR
 reply that has no question and no records (OPT when the query had one), whether
 the reader took the whole query or refused it, and before the EDNS version or
-the question is looked at. -/
+the question is looked at (`Resolve.Answer.Run.count`, `Resolve.Answer.Run.malformed`). -/
 theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (Q : responder.read.Query)
@@ -118,36 +116,54 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 = 0)
     (hqd : 1 < Q.qdcount.val) :
     ∃ b r0, responder.write.Reply.empty b = ok r0 ∧
-      responder.resolve.Server.answer MI self on query out ask =
-        responder.write.Server.finish MI self Q { r0 with rcode := responder.write.FORMERR } on out := by
-  have hlt2 : 2 < query.val.length := by omega
-  have hoct : responder.names.octet query 2#usize = ok (query.val[2]'hlt2) := by
-    unfold responder.names.octet
-    have hl : 2#usize < Slice.len query := by scalar_tac
-    simp [hl, Slice.index_usize, List.getElem?_eq_getElem hlt2]
-  have hc : ¬ (query.val.length < 12 ∨ 128 ≤ (query.val[2]'hlt2).val) := by omega
-  obtain ⟨o, ho, hov⟩ := opcode_spec Q
-  have ho0 : o = 0#u16 := by apply UScalar.eq_of_val_eq; rw [hov, hop]; rfl
-  subst ho0
-  have hq0 : Q.qdcount.val ≠ 0 := by omega
-  have hq1 : Q.qdcount.val ≠ 1 := by omega
+      ∀ res, responder.write.Server.finish MI self Q
+          { r0 with rcode := responder.write.FORMERR } on out = ok res →
+        responder.resolve.Server.answer MI self on query out ask = ok res := by
+  have hlt2 : 2 < query.length := by change 2 < query.val.length; omega
+  have hoct : responder.names.octet query 2#usize = ok (query.val[2]'hlt2) :=
+    DnsEffect.Responder.Names.octet_of_lt (x := query) (at_ := 2#usize) hlt2
+  have hkept : DnsEffect.Responder.Resolve.shortB query (query.val[2]'hlt2) = false := by
+    have h1 : ¬ (Slice.len query < 12#usize) := by scalar_tac
+    have hqr2 : (query.val[2]'hlt2).val < 128 := hqr
+    have h2 : ¬ ((query.val[2]'hlt2) >= 128#u8) := by scalar_tac
+    unfold DnsEffect.Responder.Resolve.shortB
+    rw [Bool.or_eq_false_iff]
+    exact ⟨decide_eq_false h1, decide_eq_false h2⟩
+  have head : DnsEffect.Responder.Resolve.Answer.Head query (query.val[2]'hlt2) Q :=
+    { octet := hoct, kept := hkept, read := hread }
+  have hopc : responder.read.Query.opcode Q = ok 0#u16 :=
+    (DnsEffect.Responder.Read.opcode_effect Q 0#u16).mpr (by rw [hop]; rfl)
+  have hq0 : Q.qdcount ≠ 0#u16 := by intro h; rw [h] at hqd; scalar_tac
+  have hq1 : Q.qdcount ≠ 1#u16 := by intro h; rw [h] at hqd; scalar_tac
   cases hQ : Q.whole with
   | true =>
-    refine ⟨Q.opt.isSome, _, rfl, ?_⟩
-    unfold responder.resolve.Server.answer
+    obtain ⟨r0, hr0, -⟩ := ok_of_spec
+      (DnsEffect.Responder.Write.empty_spec (core.option.Option.is_some Q.opt))
+    refine ⟨_, r0, hr0, fun res hfin => ?_⟩
+    have hcount : ∀ vok, DnsEffect.Responder.Resolve.countRcode Q.qdcount vok =
+        responder.write.FORMERR := fun vok => by
+      unfold DnsEffect.Responder.Resolve.countRcode
+      split
+      · contradiction
+      · rfl
+    apply DnsEffect.Responder.Resolve.Answer.of_run
     cases hopt : Q.opt with
     | none =>
-      simp [hoct, hc, hread, ho, hq0, hq1, hQ, hopt, responder.write.Reply.empty]
-      congr 1; cases Q; simp_all
+      have hQo : { Q with opt := none } = Q := by cases Q; simp_all
+      exact .count { head, opcode := hopc, isQuery := rfl, whole := hQ, version := .none hopt }
+        hq1 hr0 (by rw [hQo, hcount]; exact hfin)
     | some op =>
       obtain ⟨v, hv⟩ := version_ok op
-      simp [hoct, hc, hread, ho, hq0, hq1, hQ, hopt, hv, responder.write.Reply.empty]
-      congr 1; cases Q; simp_all
+      have hQo : { Q with opt := Q.opt } = Q := rfl
+      exact .count { head, opcode := hopc, isQuery := rfl, whole := hQ, version := .some hopt hv }
+        hq1 hr0 (by rw [hQo, hcount]; exact hfin)
   | false =>
-    refine ⟨Q.opt_present, _, rfl, ?_⟩
-    unfold responder.resolve.Server.answer responder.resolve.Server.malformed
-    simp [hoct, hc, hread, ho, hq1, hQ, lift, bind_ok, responder.write.Reply.empty]
-    congr 1; cases Q; simp_all
+    obtain ⟨r0, hr0, -⟩ := ok_of_spec (DnsEffect.Responder.Write.empty_spec Q.opt_present)
+    refine ⟨_, r0, hr0, fun res hfin => ?_⟩
+    have hecho : DnsEffect.Responder.Resolve.echoB Q 0#u16 = false := by
+      unfold DnsEffect.Responder.Resolve.echoB; simp [hq1]
+    exact DnsEffect.Responder.Resolve.Answer.of_run (.malformed head hopc rfl hQ
+      (DnsEffect.Responder.Resolve.Malformed.of_run (.plain hr0 hopc hecho hfin)))
 
 theorem be16_octets (x : List U8) (i : Nat) (h : i + 2 ≤ x.length) :
     Dns.be16 (x.map (fun b : U8 => UInt8.ofBitVec b.bv)) i =
@@ -192,7 +208,8 @@ theorem overflow_query_reads (query : Slice U8) (hmax : query.val.length + 65600
     have : ¬ ((query.val[2]'(by omega)).val / 128 % 2 = 1) := by
       intro h1; simp [h1] at h
     omega
-  refine ⟨h12, hqr', Q, ⟨hread, ?_, ?_, ?_⟩⟩
+  refine ⟨h12, hqr', Q, ?_⟩
+  refine ⟨hread, ?_, ?_, ?_⟩
   · have h : qm.header.opcode.val = (query.val[2]'(by omega)).val / 8 % 16 := by
       rw [hhdr]; simp [Dns.decodeHeader, Dns.bits, ho2]
     have hop : qm.header.opcode.val = 0 := hov.1
@@ -250,7 +267,7 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
   obtain ⟨h12, hb2, Q, _hr7⟩ := overflow_query_reads query hmax qm hdec hqr hov
   obtain ⟨hread, hop, hqd, hid⟩ := _hr7
   obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
-  have hform : responder.write.FORMERR.val = 1 := by unfold responder.write.FORMERR; rfl
+  have hform := DnsEffect.Responder.Write.FORMERR_val
   obtain ⟨hz, hr', hb, hrest⟩ := hlaw
   obtain ⟨ho, hs, hx⟩ := hrest
   have hml : DnsResponderArena.MemoryLawful MI :=
@@ -260,10 +277,13 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
   obtain ⟨hfin, r, hr, _hr2⟩ := _hr1; obtain ⟨hrc, hqr', hid', _hr3⟩ := _hr2
   obtain ⟨_, _, _, _hr4⟩ := _hr3; obtain ⟨_, _, hq, _hr5⟩ := _hr4; obtain ⟨_, _, _, _hr6⟩ := _hr5
   obtain ⟨hsr, -, -, -⟩ := _hr6
-  refine ⟨length, self', out', ⟨by rw [hans]; exact hfin, r, hr, ⟨?_, hqr', ?_, ⟨hq, hsr⟩⟩⟩⟩
+  refine ⟨length, self', out', ?_⟩
+  refine ⟨hans _ hfin, r, hr, ?_⟩
+  refine ⟨?_, hqr', ?_, ?_⟩
   · intro _
     rw [hrc, hform]; rfl
   · apply Fin.ext
     rw [hid', hid]
+  · exact ⟨hq, hsr⟩
 
 end DnsResponderOverflow

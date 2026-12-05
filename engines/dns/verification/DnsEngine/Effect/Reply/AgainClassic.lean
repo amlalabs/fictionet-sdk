@@ -86,3 +86,26 @@ theorem again_classic_effect (s : Dns L S A C Q P X) (pos slot server : Usize) (
   ⟨run_of_again_classic, again_classic_of_run⟩
 
 end DnsEffect.Reply
+
+namespace DnsEffect.Reply
+
+variable {L S A C Q P X : Usize}
+
+/-- `again_classic` is `retry_classic` then `replied` when the lookup sent OPT
+and may go on without it, and `finish` with `EdnsUnavailable` otherwise. -/
+theorem again_classic_split (s : Dns L S A C Q P X) (pos slot server : Usize)
+    {row : Pending S A} (read : Array.index_usize s.lookups.rows slot = ok row) :
+    (row.edns = true → row.request.edns = .Optional →
+      reply.Dns.again_classic s pos slot server =
+        (do let s1 ← retry.Dns.retry_classic s slot
+            let s2 ← reply.Dns.replied s1 slot server
+            ok (reply.Taken.Again, s2))) ∧
+    (¬ (row.edns = true ∧ row.request.edns = .Optional) →
+      reply.Dns.again_classic s pos slot server =
+        (do let s1 ← tick.Dns.finish s pos Failure.EdnsUnavailable
+            ok (reply.Taken.Ended, s1))) := by
+  unfold reply.Dns.again_classic
+  simp only [read, bind_ok, bind_tc_ok]
+  cases hm : row.request.edns <;> cases he : row.edns <;> simp
+
+end DnsEffect.Reply

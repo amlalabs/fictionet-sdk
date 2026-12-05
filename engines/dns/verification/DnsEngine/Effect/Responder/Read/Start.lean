@@ -73,3 +73,16 @@ theorem start_effect (q : Slice Std.U8) (Q : responder.read.Query) :
     simp_all
 
 end DnsEffect.Responder.Read
+
+namespace DnsEffect.Responder.Read
+
+/-- `start` answers once the three header words are read. -/
+theorem start_answers (q : Slice Std.U8) {i f c : Std.U16}
+    (id : responder.read.be16 q 0#usize = ok i) (flags : responder.read.be16 q 2#usize = ok f)
+    (qdcount : responder.read.be16 q 4#usize = ok c) :
+    ∃ Q, responder.read.start q = ok Q := by
+  unfold responder.read.start
+  rw [id, bind_ok, flags, bind_ok, qdcount, bind_ok]
+  exact ⟨_, rfl⟩
+
+end DnsEffect.Responder.Read

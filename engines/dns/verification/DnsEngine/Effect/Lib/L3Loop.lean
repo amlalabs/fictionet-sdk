@@ -151,3 +151,18 @@ theorem loopIndex_ok {α : Type _} {N : Usize} (a : Std.Array α N) (i : Usize)
   exact ⟨a.val[i.val], by simp [Std.Array.index_usize, List.getElem?_eq_getElem hl]⟩
 
 end DnsEffect.Lib
+
+namespace DnsEffect.Lib
+
+/-- An index that reads answers the array's element there. -/
+theorem loopIndex_get {α : Type _} {N : Usize} {a : Std.Array α N} {i : Usize} {x : α}
+    (h : Std.Array.index_usize a i = ok x) :
+    ∃ hi : i.val < N.val, x = a.val[i.val]'(by rw [a.property]; exact hi) := by
+  have hi := loopIndex_lt h
+  have hl : i.val < a.val.length := by rw [a.property]; exact hi
+  have hidx : Std.Array.index_usize a i = ok (a.val[i.val]'hl) := by
+    simp [Std.Array.index_usize, List.getElem?_eq_getElem hl]
+  rw [hidx] at h
+  exact ⟨hi, (ok_inj h).symm⟩
+
+end DnsEffect.Lib

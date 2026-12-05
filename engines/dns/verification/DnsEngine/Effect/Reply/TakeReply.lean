@@ -187,3 +187,32 @@ theorem take_reply_effect (octInst : message.Octets B) (s : Dns L S A C Q P X) (
   ⟨run_of_take_reply, take_reply_of_run⟩
 
 end DnsEffect.Reply
+
+namespace DnsEffect.Reply
+
+variable {B : Type} {L S A C Q P X R : Usize}
+
+/-- The dispatch of `take_reply` on the header's decision, once the reads
+every run makes (`TakeReplyPick`) are known. -/
+theorem take_reply_dispatch {octInst : message.Octets B} {s : Dns L S A C Q P X}
+    {pos : Usize} {route : Route} {msg : message.Message B R} {slot server : Usize}
+    {row : Pending S A} {act : reply.HeaderAction}
+    (pick : TakeReplyPick octInst s pos route msg slot server row act) :
+    reply.Dns.take_reply octInst s pos route msg =
+      (match (generalizing := false) act with
+      | reply.HeaderAction.Truncated => do
+        let self1 ← tick.Dns.finish s pos Failure.Truncated
+        ok (reply.Taken.Ended, self1)
+      | reply.HeaderAction.Tcp => reply.Dns.again_over_tcp s pos slot server
+      | reply.HeaderAction.EdnsFailure => reply.Dns.again_classic s pos slot server
+      | reply.HeaderAction.ServerFault => do
+        let i ← message.Message.id octInst msg
+        let self1 ← retry.Dns.server_fault s pos slot server route i
+        if self1.lookups.count = s.lookups.count then ok (reply.Taken.Again, self1)
+        else ok (reply.Taken.Ended, self1)
+      | reply.HeaderAction.Answer => do
+        let self1 ← rtt.Dns.record_rtt s slot route
+        ok (reply.Taken.Answer, self1)) :=
+  take_reply_pick pick
+
+end DnsEffect.Reply

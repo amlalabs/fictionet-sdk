@@ -1,6 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Reply
 import Dns.Facts.ProtoSpec
+import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Table.Any
+import DnsEngine.Effect.Message.Octet
+import DnsEngine.Effect.Message.Response
+import DnsEngine.Effect.Message.Opcode
+import DnsEngine.Effect.Message.Id
+import DnsEngine.Effect.Message.Size
+import DnsEngine.Effect.Reply.AnswersTest
+import DnsEngine.Effect.Reply.Answered
+import DnsEngine.Effect.Reply.FirstAnswered
+import DnsEngine.Effect.Reply.ReplyLookup
 
 /-! # Which lookup a reply answers: `reply::Dns::reply_lookup` against `rfc/dns`
 
@@ -35,35 +47,11 @@ local macro "epOf(" e:term ")" : term =>
 
 local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
-private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max) :
-    ∃ z : Std.Usize, a + b = ok z ∧ z.val = a.val + b.val := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv⟩
-
 /-! ## The header fields (RFC 1035 4.1.1) -/
 
 theorem octet2_spec (bytes : Slice Std.U8) (h2lt : 2 < bytes.val.length) :
-    message.octet bytes 2#usize = ok (bytes.val[2]'h2lt) := by
-  unfold message.octet
-  have hlt : 2#usize < Slice.len bytes := by scalar_tac
-  simp [hlt, Slice.index_usize, List.getElem?_eq_getElem (by simpa using h2lt)]
+    message.octet bytes 2#usize = ok (bytes.val[2]'h2lt) :=
+  DnsEffect.Message.octet_of_lt (by change 2 < bytes.val.length; exact h2lt)
 
 /-- QR, as `Dns.decodeHeader` reads it: bit 7 of octet 2. -/
 theorem response_spec (octInst : message.Octets B)
@@ -72,22 +60,21 @@ theorem response_spec (octInst : message.Octets B)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
     message.Message.response octInst msg = ok r.header.qr := by
   have h2lt : 2 < bytes.val.length := by change 2 < bytes.length; omega
+  rw [DnsEffect.Message.response_eq octInst msg hoct, List.getElem?_eq_getElem h2lt,
+    Option.getD_some]
   set b2 := bytes.val[2]'h2lt with hb2
   have hqr : r.header.qr = ((b2.val / 128) % 2 == 1) := by
     rw [hdec]
     simp [Dns.decodeHeader, Dns.octet, List.getD,
       List.getElem?_map, List.getElem?_eq_getElem h2lt, b2]
   have hb : b2.val < 256 := by scalar_tac
-  unfold message.Message.response
-  simp only [hoct, bind_ok, bind_tc_ok, octet2_spec bytes h2lt, ← hb2]
   rw [hqr]
   rcases Nat.lt_or_ge b2.val 128 with h | h
-  · have h1 : ¬ (b2 ≥ 128#u8) := by scalar_tac
+  · have h1 : ¬ (128 ≤ b2.val) := by omega
     have h2 : b2.val / 128 % 2 = 0 := by omega
     simp [h1, h2]
-  · have h1 : b2 ≥ 128#u8 := by scalar_tac
-    have h2 : b2.val / 128 % 2 = 1 := by omega
-    simp [h1, h2]
+  · have h2 : b2.val / 128 % 2 = 1 := by omega
+    simp [h, h2]
 
 /-- OPCODE, as `Dns.decodeHeader` reads it: bits 3 to 6 of octet 2. -/
 theorem opcode_spec (octInst : message.Octets B)
@@ -96,21 +83,14 @@ theorem opcode_spec (octInst : message.Octets B)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
     ∃ o, message.Message.opcode octInst msg = ok o ∧ o.val = r.header.opcode.val := by
   have h2lt : 2 < bytes.val.length := by change 2 < bytes.length; omega
-  set b2 := bytes.val[2]'h2lt with hb2
-  have hop : r.header.opcode.val = b2.val / 8 % 16 := by
+  have hop : r.header.opcode.val = (bytes.val[2]'h2lt).val / 8 % 16 := by
     rw [hdec]
     simp [Dns.decodeHeader, Dns.bits, Dns.octet, List.getD,
-      List.getElem?_map, List.getElem?_eq_getElem h2lt, b2]
-  obtain ⟨sh, hshr, hshv0, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := b2) (y := 3#i32) (by decide) (by decide))
-  have hshv : sh.val = b2.val / 8 := by
-    simpa [Nat.shiftRight_eq_div_pow] using hshv0
-  refine ⟨sh &&& 15#u8, ?_, ?_⟩
-  · unfold message.Message.opcode
-    simp only [hoct, bind_ok, bind_tc_ok, octet2_spec bytes h2lt, ← hb2, hshr]
-  · rw [UScalar.val_and, show (15#u8).val = 15 from rfl, hshv, hop]
-    have h := Nat.and_two_pow_sub_one_eq_mod (b2.val / 8) 4
-    simpa using h
+      List.getElem?_map, List.getElem?_eq_getElem h2lt]
+  obtain ⟨o, ho, hov⟩ :=
+    DnsEffect.Lib.ok_of_spec (DnsEffect.Message.opcode_spec octInst msg hoct)
+  refine ⟨o, ho, ?_⟩
+  rw [hov, List.getElem?_eq_getElem h2lt, Option.getD_some, hop]
 
 /-- ID, as `Dns.decodeHeader` reads it: octets 0 and 1. -/
 theorem id_spec (octInst : message.Octets B)
@@ -118,62 +98,55 @@ theorem id_spec (octInst : message.Octets B)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
     ∃ v, message.Message.id octInst msg = ok v ∧ v.val = r.header.id.val := by
-  have h0 : (0#usize : Std.Usize).val = 0 := rfl
-  obtain ⟨v, hv, hvv⟩ := DnsEngineReply.message_be16_eq bytes 0#usize (by rw [h0]; omega)
-  have h01 : (0#usize : Std.Usize) + 1#usize = ok 1#usize := by
-    obtain ⟨z, hz, hzv⟩ := usize_add_ok 0#usize 1#usize (by scalar_tac)
-    have : z = 1#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rw [this] at hz; exact hz
-  have hid : message.Message.id octInst msg = message.be16 bytes 0#usize := by
-    unfold message.Message.id message.be16
-    simp only [hoct, bind_ok, bind_tc_ok, h01]
+  have h0lt : 0 < bytes.val.length := by change 0 < bytes.length; omega
+  have h1lt : 1 < bytes.val.length := by change 1 < bytes.length; omega
+  obtain ⟨v, hv, hvv⟩ := DnsEffect.Lib.ok_of_spec (DnsEffect.Message.id_spec octInst msg hoct)
+  refine ⟨v, hv, ?_⟩
+  have hbe := DnsEngineReply.be16_wire bytes 0 h1lt
   have hlt : v.val < 2 ^ 16 := by scalar_tac
-  refine ⟨v, hid ▸ hv, ?_⟩
   have hfn : DnsEngineReply.u8ToByte = (fun b : Std.U8 => UInt8.ofBitVec b.bv) := rfl
-  rw [hfn, h0] at hvv
+  rw [hfn] at hbe
+  rw [List.getElem?_eq_getElem h0lt, List.getElem?_eq_getElem h1lt, Option.getD_some,
+    Option.getD_some] at hvv
+  simp only [Nat.zero_add] at hbe
   rw [hdec]
   simp only [Dns.decodeHeader, Dns.bits]
-  rw [← hvv]
+  rw [hbe, ← hvv]
   exact (Nat.mod_eq_of_lt hlt).symm
 
-/-! ## Partial specs of the matching loops -/
+/-! ## The test of a reply against one transmission -/
 
-/-- `table::any` returns true only on a row among the first `count` that its
-test takes. -/
-theorem any_loop_true {T K : Type} {N : Std.Usize} (inst : table.Test K T)
-    (rows : Array T N) (count : Std.Usize) (test : K) :
-    ∀ (n : Nat) (at_ : Std.Usize), count.val - at_.val ≤ n →
-      table.any_loop inst rows count test at_ = ok true →
-      ∃ (i : Nat) (hi : i < N.val), at_.val ≤ i ∧ i < count.val ∧
-        inst.test test (rows.val[i]'(by rw [rows.property]; exact hi)) = ok true := by
-  intro n
-  induction n with
-  | zero =>
-    intro at_ hn h
-    have hge : ¬ (at_ < count) := by scalar_tac
-    unfold table.any_loop at h
-    simp [hge] at h
-  | succ n ih =>
-    intro at_ hn h
-    unfold table.any_loop at h
-    by_cases hlt : at_ < count
-    · obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-      by_cases hltN : at_ < N
-      · have hltNv : at_.val < rows.val.length := by rw [rows.property]; scalar_tac
-        have hrow : Array.index_usize rows at_ = ok (rows.val[at_.val]'hltNv) := by
-          simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hltNv]
-        simp only [hlt, hltN, ↓reduceIte, hrow, bind_ok, bind_tc_ok] at h
-        obtain ⟨b, hb, h⟩ := bind_eq_ok h
-        cases b with
-        | true => exact ⟨at_.val, by scalar_tac, le_refl _, ⟨by scalar_tac, hb⟩⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-          obtain ⟨i, hi, h1, _hr7⟩ := ih at1 (by simp at hat1v; omega) h; obtain ⟨h2, h3⟩ := _hr7
-          exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, h3⟩⟩
-      · simp only [hlt, hltN, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-        obtain ⟨i, hi, h1, _hr6⟩ := ih at1 (by simp at hat1v; omega) h; obtain ⟨h2, h3⟩ := _hr6
-        exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, h3⟩⟩
-    · simp [hlt] at h
+/-- What `Answers`'s test answers on transmission `row`: same ID, same route,
+and a size the route allows. -/
+private def answersOf (t : reply.Answers) (row : Attempt) : Bool :=
+  if row.id = t.id then
+    DnsEffect.Lib.routeSame row.route t.route && DnsEffect.Reply.answersSizeFits t row
+  else false
+
+private theorem answers_of_eq (t : reply.Answers) (row : Attempt) :
+    reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test t row = ok (answersOf t row) := by
+  rw [DnsEffect.Reply.answers_test_effect]
+  unfold answersOf
+  split
+  · rename_i hid
+    cases hs : DnsEffect.Lib.routeSame row.route t.route with
+    | true => exact .matched hid (by rw [DnsEffect.Lib.route_same_eq, hs])
+    | false => exact .other_route hid (by rw [DnsEffect.Lib.route_same_eq, hs])
+  · rename_i hid
+    exact .other_id hid
+
+/-- A transmission the test takes has the reply's ID. -/
+private theorem answers_id {t : reply.Answers} {row : Attempt}
+    (h : reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test t row = ok true) :
+    row.id = t.id := by
+  obtain ⟨b, hbt, run⟩ : ∃ b, b = true ∧ DnsEffect.Reply.AnswersTestRun t row b :=
+    ⟨_, rfl, (DnsEffect.Reply.answers_test_effect t row true).mp h⟩
+  cases run with
+  | other_id _ => cases hbt
+  | other_route _ _ => cases hbt
+  | matched id _ => exact id
+
+/-! ## Partial specs of the matching steps -/
 
 /-- `reply::answered` holds only for a lookup within its deadline, with a
 transmission the test takes, whose question the reply fits. -/
@@ -186,70 +159,19 @@ theorem answered_true (octInst : message.Octets B)
       reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test test
         (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true) ∧
     reply.question_fits octInst msg route p = ok true := by
-  unfold reply.answered at h
-  by_cases hdl : p.request.deadline <= now
-  · simp [hdl] at h
-  · simp only [hdl, ↓reduceIte] at h
-    obtain ⟨b, hb, h⟩ := bind_eq_ok h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      unfold table.any at hb
-      obtain ⟨i, hi, _, _hr5⟩ := any_loop_true _ p.attempts p.attempt_count test
-        p.attempt_count.val 0#usize (by simp) hb
-      obtain ⟨h2, h3⟩ := _hr5
-      exact ⟨by scalar_tac, ⟨i, hi, h2, h3⟩, h⟩
-
-/-- `reply::first_answered` returns a position below the count only where
-`reply::answered` holds for the lookup in that position's slot. -/
-theorem first_answered_loop_lt
-    (octInst : message.Octets B) (lookups : slots.Slots (Pending S A) L) (now : Std.U64)
-    (route : Route) (msg : message.Message B R) (test : reply.Answers) :
-    ∀ (n : Nat) (at_ res : Std.Usize), lookups.count.val - at_.val ≤ n →
-      reply.first_answered_loop octInst lookups.rows lookups.order lookups.count now route msg
-        test lookups.count at_ = ok res →
-      res.val < lookups.count.val →
-      ∃ (slot : Std.Usize) (hs : slot.val < L.val),
-        slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) lookups res = ok slot ∧
-        reply.answered octInst (lookups.rows.val[slot.val]'(by rw [lookups.rows.property]; exact hs))
-          now route msg test = ok true := by
-  intro n
-  induction n with
-  | zero =>
-    intro at_ res hn h hres
-    have hge : ¬ (at_ < lookups.count) := by scalar_tac
-    unfold reply.first_answered_loop at h
-    simp only [hge, ↓reduceIte, ok.injEq] at h
-    subst h; omega
-  | succ n ih =>
-    intro at_ res hn h hres
-    unfold reply.first_answered_loop at h
-    by_cases hlt : at_ < lookups.count
-    · obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-      simp only [hlt, ↓reduceIte] at h
-      obtain ⟨slot, hslot, h⟩ := bind_eq_ok h
-      have hslot' : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) lookups at_ = ok slot := hslot
-      by_cases hsl : slot < L
-      · have hslv : slot.val < L.val := by scalar_tac
-        have hidx : Array.index_usize lookups.rows slot =
-            ok (lookups.rows.val[slot.val]'(by rw [lookups.rows.property]; exact hslv)) := by
-          simp [Array.index_usize, Slice.index_usize,
-            List.getElem?_eq_getElem (by rw [lookups.rows.property]; exact hslv)]
-        simp only [hsl, ↓reduceIte, hidx, bind_ok, bind_tc_ok] at h
-        obtain ⟨b, hb, h⟩ := bind_eq_ok h
-        cases b with
-        | true =>
-          simp only [↓reduceIte, ok.injEq] at h
-          subst h
-          exact ⟨slot, hslv, hslot', hb⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-          exact ih at1 res (by simp at hat1v; omega) h hres
-      · simp only [hsl, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-        exact ih at1 res (by simp at hat1v; omega) h hres
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h; omega
+  cases (DnsEffect.Reply.answered_effect octInst p now route msg test true).mp h with
+  | sent live hsome fits =>
+    have hany := DnsEffect.Table.any_eq reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt
+      p.attempts p.attempt_count test (answersOf test)
+      (fun a _ => answers_of_eq test a)
+    have htrue := DnsEffect.Lib.ok_inj (hsome.symm.trans hany)
+    obtain ⟨a, ha, hpa⟩ := List.any_eq_true.mp htrue.symm
+    obtain ⟨i, hi, hget⟩ := List.getElem_of_mem ha
+    have hlen : p.attempts.val.length = A.val := p.attempts.property
+    simp only [DnsEffect.Table.live, List.length_take, hlen] at hi
+    simp only [DnsEffect.Table.live, List.getElem_take] at hget
+    refine ⟨by scalar_tac, ⟨i, by omega, by omega, ?_⟩, fits⟩
+    rw [answers_of_eq, hget, hpa]
 
 /-! ## Top theorems -/
 
@@ -285,66 +207,52 @@ theorem reply_lookup_rfc
   have hresp := response_spec octInst msg bytes r hoct hlen hdec
   obtain ⟨o, hop, hov⟩ := opcode_spec octInst msg bytes r hoct hlen hdec
   obtain ⟨v, hid, hidv⟩ := id_spec octInst msg bytes r hoct hlen hdec
-  have hsize : message.Message.size octInst msg = ok (Slice.len bytes) := by
-    unfold message.Message.size
-    simp only [hoct, bind_ok, bind_tc_ok]
+  have hsize := DnsEffect.Message.size_eq octInst msg hoct
   refine ⟨?_, ?_, ?_⟩
   · intro hqr
-    unfold reply.Dns.reply_lookup
     rw [hqr] at hresp
-    simp only [hresp, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+    exact (DnsEffect.Reply.reply_lookup_effect octInst self route msg _).mpr (.query hresp)
   · intro hne
-    unfold reply.Dns.reply_lookup
-    have hone : (o != 0#u8) = true := by
-      simp only [bne_iff_ne, ne_eq]
-      intro h0; apply hne; rw [← hov, h0]; rfl
+    have hone : o ≠ 0#u8 := fun h0 => hne (by rw [← hov, h0]; rfl)
     cases hq : r.header.qr with
     | false =>
       rw [hq] at hresp
-      simp only [hresp, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+      exact (DnsEffect.Reply.reply_lookup_effect octInst self route msg _).mpr (.query hresp)
     | true =>
       rw [hq] at hresp
-      simp only [hresp, bind_ok, bind_tc_ok, ↓reduceIte, hop, hone]
+      exact (DnsEffect.Reply.reply_lookup_effect octInst self route msg _).mpr
+        (.other_opcode hresp hop hone)
   · intro at_ h hat
-    unfold reply.Dns.reply_lookup at h
-    rw [hresp] at h
-    cases hq : r.header.qr with
-    | false =>
-      rw [hq] at h
-      simp only [bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-      subst h; omega
-    | true =>
-      rw [hq] at h
-      simp only [bind_ok, bind_tc_ok, ↓reduceIte, hop] at h
-      by_cases ho : o = 0#u8
-      · have hone : (o != 0#u8) = false := by simp [ho]
-        simp only [hone, Bool.false_eq_true, ↓reduceIte] at h
-        refine ⟨rfl, by rw [← hov, ho]; rfl, ?_⟩
-        obtain ⟨conn, hconn, h⟩ := bind_eq_ok h
-        cases conn with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-          subst h; omega
-        | true =>
-          simp only [↓reduceIte, hid, hsize, bind_ok, bind_tc_ok] at h
-          unfold reply.first_answered at h
-          obtain ⟨slot, hs, hslot, hans⟩ := first_answered_loop_lt octInst self.lookups self.now
-            route msg _ self.lookups.count.val 0#usize at_ (by simp) h hat
-          obtain ⟨hdl, ⟨i, hi, hic, htest⟩, hfits⟩ :=
-            answered_true octInst _ self.now route msg _ hans
-          set p := self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hs)
-            with hp
-          set a := p.attempts.val[i]'(by rw [p.attempts.property]; exact hi) with ha
-          have hidEq : a.id = v := by
-            unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test at htest
-            by_contra hne
-            have hb : (a.id != v) = true := by simp [bne_iff_ne, hne]
-            simp [hb] at htest
-          refine ⟨slot, p, hslot, ⟨List.getElem?_eq_getElem _, hdl, hfits, ⟨i, a, hic, ⟨List.getElem?_eq_getElem _, by rw [hidEq, hidv], ?_⟩⟩⟩⟩
-          rw [hidEq]; exact htest
-      · have hone : (o != 0#u8) = true := by simp [bne_iff_ne, ho]
-        simp only [hone, ↓reduceIte, ok.injEq] at h
-        subst h; omega
+    cases (DnsEffect.Reply.reply_lookup_effect octInst self route msg at_).mp h with
+    | query _ => omega
+    | other_opcode _ _ _ => omega
+    | closed _ _ _ _ => omega
+    | @searched id size _ test resp opcode _ readId readSize testRoute testId testSize first =>
+      have hqr : r.header.qr = true := DnsEffect.Lib.ok_inj (hresp.symm.trans resp)
+      have ho : o = 0#u8 := DnsEffect.Lib.ok_inj (hop.symm.trans opcode)
+      have hv : v = id := DnsEffect.Lib.ok_inj (hid.symm.trans readId)
+      have hsz : Slice.len bytes = size := DnsEffect.Lib.ok_inj (hsize.symm.trans readSize)
+      refine ⟨hqr, by rw [← hov, ho]; rfl, ?_⟩
+      cases (DnsEffect.Reply.first_answered_effect octInst self.lookups self.now route msg test
+          at_).mp first with
+      | none _ => omega
+      | @found _ sl p _ _ slot inL read yes =>
+        obtain ⟨hdl, hsent, hfits⟩ := answered_true octInst p self.now route msg test yes
+        obtain ⟨i, hi, hic, htest⟩ := hsent
+        have hsl : sl.val < L.val := by scalar_tac
+        have hp : p = self.lookups.rows.val[sl.val]'(by rw [self.lookups.rows.property]; exact hsl) :=
+          DnsEffect.Lib.ok_inj (read.symm.trans (DnsEffect.Table.index_live self.lookups.rows sl hsl))
+        set a := p.attempts.val[i]'(by rw [p.attempts.property]; exact hi) with ha
+        have hidEq : a.id = test.id := answers_id htest
+        refine ⟨sl, p, slot, ?_⟩
+        refine ⟨by rw [hp]; exact List.getElem?_eq_getElem _, hdl, hfits, ?_⟩
+        refine ⟨i, a, hic, ?_⟩
+        refine ⟨List.getElem?_eq_getElem _, by rw [hidEq, testId, ← hv, hidv], ?_⟩
+        obtain ⟨troute, tid, tsize⟩ := test
+        simp only at testRoute testSize hidEq
+        have e3 : tsize = Slice.len bytes := testSize.trans hsz.symm
+        rw [testRoute, ← hidEq, e3] at htest
+        exact htest
 
 /-- RFC 1035 7.3 and RFC 5452 9.1 over UDP. `reply::Dns::reply_lookup` takes
 no lookup for a message with QR clear ("Discard datagrams which are queries
@@ -392,15 +300,25 @@ theorem reply_lookup_udp_rfc
   intro at_ h hat
   obtain ⟨hqr, _, slot, _hr1⟩ := hmatch at_ h hat; obtain ⟨p, hslot, hrow, _hr2⟩ := _hr1
   obtain ⟨_, hfits, i, _hr3⟩ := _hr2; obtain ⟨a, hic, ha, _hr4⟩ := _hr3; obtain ⟨hid, htest⟩ := _hr4
-  refine ⟨slot, p, hslot, ⟨hrow, ?_⟩⟩
-  obtain ⟨route, aid, opt, sent⟩ := a
+  refine ⟨slot, p, hslot, ?_⟩
+  refine ⟨hrow, ?_⟩
+  rcases hadef : a with ⟨route, aid, opt, sent⟩
+  rw [hadef] at htest
   cases route with
   | Tcp key =>
     exfalso
-    unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test at htest
-    simp [Route.same, Route.is_tcp] at htest
+    obtain ⟨b, hbt, run⟩ : ∃ b, b = true ∧ DnsEffect.Reply.AnswersTestRun _ _ b :=
+      ⟨_, rfl, (DnsEffect.Reply.answers_test_effect _ _ true).mp htest⟩
+    cases run with
+    | other_id _ => cases hbt
+    | other_route _ _ => cases hbt
+    | matched _ same =>
+      rw [DnsEffect.Lib.route_same_eq] at same
+      simp [DnsEffect.Lib.routeSame, DnsEffect.Lib.routeIsTcp] at same
   | Udp qLocal qRemote =>
-    refine ⟨i, _, qLocal, ⟨qRemote, hic, ha, ⟨rfl, ?_⟩⟩⟩
+    refine ⟨i, a, qLocal, ?_⟩
+    refine ⟨qRemote, hic, ha, ?_⟩
+    refine ⟨by rw [hadef], ?_⟩
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
       aid aid opt sent (Slice.len bytes)
@@ -419,7 +337,8 @@ theorem reply_lookup_udp_rfc
     have hrAddr : (epOf(rRemote)).addr = (epOf(qRemote)).addr := congrArg Dns.Endpoint.addr hr.symm
     have hlAddr : (epOf(rLocal)).addr = (epOf(qLocal)).addr := congrArg Dns.Endpoint.addr hl.symm
     have hlPort : (epOf(rLocal)).port = (epOf(qLocal)).port := congrArg Dns.Endpoint.port hl.symm
-    exact ⟨⟨hqqr, hqr, hrAddr, ⟨hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩⟩,
-      ⟨hqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
+    refine ⟨?_, ⟨hqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
+    refine ⟨hqqr, hqr, hrAddr, ?_⟩
+    exact ⟨hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩
 
 end DnsEngineReplyLookup

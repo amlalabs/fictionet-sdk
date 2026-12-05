@@ -94,3 +94,21 @@ theorem udp_reply_effect (local_ remote : Endpoint) (addresses : Slice Address)
       rw [found, bind_ok]
 
 end DnsEffect.Responder.Udp
+
+namespace DnsEffect.Responder.Udp
+
+/-- `udp_reply` answers once `own` and `same_family` do. -/
+theorem udp_reply_answers (local_ remote : Endpoint) (addresses : Slice Address) {b : Bool}
+    {o : Option Address} (owned : responder.udp.own local_ addresses = ok b)
+    (found : responder.udp.same_family local_ addresses = ok o) :
+    ∃ r, responder.udp.udp_reply local_ remote addresses = ok r := by
+  unfold responder.udp.udp_reply
+  rw [owned, bind_ok]
+  cases b with
+  | true => exact ⟨_, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [found, bind_ok]
+    cases o <;> exact ⟨_, rfl⟩
+
+end DnsEffect.Responder.Udp

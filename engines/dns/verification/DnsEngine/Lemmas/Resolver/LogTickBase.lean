@@ -120,13 +120,12 @@ theorem source_to_spec (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.v
         (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
         (r.sources.val[j]'(by rw [r.sources.property]; exact hj)) = ok true) ∧
     (cfg.source_count.val ≤ v.val ↔ Unreach cfg r j hj) := by
-  have run := (DnsEffect.Tick.source_to_effect cfg _ _ v).mp h
-  cases run with
-  | found below read fit before =>
+  match (DnsEffect.Tick.source_to_effect cfg _ _ v).mp h with
+  | .found (below := below) (read := read) (fit := fit) (before := before) .. =>
     obtain ⟨hi, rfl⟩ := source_read read
     exact ⟨fun _ => ⟨hi, fit⟩, fun hge => absurd below (by omega),
       fun hu => absurd fit (hu _ hi below)⟩
-  | none all =>
+  | .none (all := all) .. =>
     refine ⟨fun hlt => absurd hlt (lt_irrefl _), fun _ => ?_, fun _ => le_refl _⟩
     intro k hk hkc hfit
     obtain ⟨i, rfl⟩ : ∃ i : Usize, i.val = k :=

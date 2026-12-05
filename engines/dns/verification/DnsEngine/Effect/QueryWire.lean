@@ -3,6 +3,11 @@ import Dns.Facts.ProtoSpec
 import Dns.Facts.Wire
 import DnsEncoder
 import DnsEngine.Effect.Names
+import DnsEngine.Effect.Names.NameBytes
+import DnsEngine.Effect.Query.Constants
+import DnsEngine.Effect.Query.QueryWire
+import DnsEngine.Effect.Codec.Span
+import DnsEngine.Effect.Lib.Bind
 
 /-! # The client's query octets against `rfc/dns`
 
@@ -99,20 +104,21 @@ theorem queryMessage_fits (id : Std.U16) (n : Dns.Name) (hv : Dns.Name.Valid n)
   have _hqh := queryMessage_header id n qtype qclass opt
   have hrc := _hqh.rcode; have hz := _hqh.z
   constructor
-  · refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩
+  · refine ⟨?_, ?_, ?_, ?_⟩
     · intro q hq; simp [queryMessage] at hq; subst hq; exact hv
     · intro r hr; simp [queryMessage] at hr
     · intro r hr; simp [queryMessage] at hr
-    · intro a ha
-      cases opt with
-      | none => simp [queryMessage, queryOpt] at ha
-      | some s =>
-        simp [queryMessage, queryOpt] at ha; subst ha
-        simp [Dns.Wire.AddFits, Dns.Wire.OptFits]
-    · cases opt <;> simp [queryMessage, queryOpt, Dns.optCount]
-    · cases opt <;> simp [Dns.CountsFit, queryMessage, queryOpt]
+    · refine ⟨?_, ?_, ?_⟩
+      · intro a ha
+        cases opt with
+        | none => simp [queryMessage, queryOpt] at ha
+        | some s =>
+          simp [queryMessage, queryOpt] at ha; subst ha
+          simp [Dns.Wire.AddFits, Dns.Wire.OptFits]
+      · cases opt <;> simp [queryMessage, queryOpt, Dns.optCount]
+      · cases opt <;> simp [Dns.CountsFit, queryMessage, queryOpt]
   · cases opt
-    all_goals refine ⟨by omega, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩
+    all_goals (refine ⟨by omega, ?_⟩; and_intros)
     all_goals simp_all [queryMessage, queryOpt, Dns.Message.rcode, Dns.Message.opt?,
       Dns.Message.records, Dns.Message.additionalRRs, Dns.Rcode.baseLimit, Dns.isTsigOrSig0]
     intro pre x post h hx
@@ -132,57 +138,24 @@ theorem encode_length (id : Std.U16) (n : Dns.Name) (qtype qclass : Std.U16)
 
 theorem bytes_spec (nm : names.Name) :
     ∃ s, names.Name.bytes nm = ok s ∧ s.val = nm.wire.val.take nm.len.val ∧
-      s.length = nm.len.val := by
-  have hlen : (UScalar.cast .Usize nm.len).val = nm.len.val := by scalar_tac
-  have hle : (UScalar.cast .Usize nm.len).val ≤ nm.wire.to_slice.length := by
-    have : nm.len.val ≤ 255 := by scalar_tac
-    simp [Array.to_slice]; omega
-  obtain ⟨s, hs, hsv, hsl⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-      { «end» := UScalar.cast .Usize nm.len } nm.wire.to_slice hle)
-  refine ⟨s, ?_, ?_, by rw [hsl, hlen]⟩
-  · unfold names.Name.bytes
-    simp only [lift, bind_ok, Array.index_SliceIndexRangeToUsizeSlice]
-    exact hs
-  · rw [hsv]; simp [Array.to_slice, List.slice, hlen]
-
-theorem index_to {T : Type} (a : Array T 1#usize) (k : Std.Usize) (hk : k.val ≤ 1) :
-    ∃ s, core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice T)) a { «end» := k } =
-        ok s ∧ s.val = a.val.take k.val := by
-  obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := k }
-      a.to_slice (by simp [Array.to_slice]; omega))
-  refine ⟨s, by rw [Array.index_SliceIndexRangeToUsizeSlice]; exact hs, ?_⟩
-  rw [hsv]; simp [Array.to_slice, List.slice]
+      s.length = nm.len.val :=
+  ⟨_, DnsEffect.Names.name_bytes_eq nm, DnsEffect.Names.nameBytes_val nm,
+    DnsEffect.Names.nameBytes_length nm⟩
 
 /-- `Scratch::new` ends: the encoder's scratch area with no chains. -/
 theorem scratch_new_ok : ∃ sc, fictionet_proto_dns.dns_message.Scratch.new = ok sc := by
   unfold fictionet_proto_dns.dns_message.Scratch.new fictionet_proto_dns.dns_message.Chains.empty
   simp
 
-/-- One step of a `do` block on a value with a pair inside: when the value is
-`ok (a, c)` with `P a c`, and the rest of the block ends for every such
-pair, the block ends. -/
-private theorem emit_step {α γ δ ε : Type} {x : Result (α × γ)}
-    {k : α × γ → Result (δ × γ × ε)} {P : α → γ → Prop} {Q : δ → γ → ε → Prop}
-    (hx : ∃ a c, x = ok (a, c) ∧ P a c)
-    (hk : ∀ a c, P a c → ∃ d c' e, k (a, c) = ok (d, c', e) ∧ Q d c' e) :
-    ∃ d c' e, (x >>= k) = ok (d, c', e) ∧ Q d c' e := by
-  obtain ⟨a, c, hx, hp⟩ := hx
-  rw [hx]
-  simp only [bind_tc_ok]
-  exact hk a c hp
+theorem flags_val : query.FLAGS_RD.val = 256 := DnsEffect.Query.flags_rd_val
 
-theorem flags_val : query.FLAGS_RD.val = 256 := by unfold query.FLAGS_RD; rfl
-
-theorem opt_val : query.OPT.val = 41 := by unfold query.OPT; rfl
+theorem opt_val : query.OPT.val = 41 := DnsEffect.Query.opt_val
 
 theorem empty_start : fictionet_codec.parse.Span.EMPTY.start.val = 0 := by
-  unfold fictionet_codec.parse.Span.EMPTY; rfl
+  rw [DnsEffect.Codec.span_empty_start]; rfl
 
 theorem empty_end : fictionet_codec.parse.Span.EMPTY.end.val = 0 := by
-  unfold fictionet_codec.parse.Span.EMPTY; rfl
+  rw [DnsEffect.Codec.span_empty_end]; rfl
 
 theorem root_valid : Dns.Name.Valid ([] : Dns.Name) := by
   simp [Dns.Name.Valid, Dns.Name.wireLength]
@@ -207,7 +180,8 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
   obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.name_valid_rfc question.name
   cases b with
   | false =>
-    refine ⟨none, scratch, out, ⟨by simp [query.query_wire, hb], ?_⟩⟩
+    refine ⟨none, scratch, out, ?_⟩
+    refine ⟨(DnsEffect.Query.query_wire_effect id question opt scratch out _).mpr (.invalid hb), ?_⟩
     intro h; exact absurd (hbiff.mpr h) (by decide)
   | true =>
     obtain ⟨n, hv, hflat⟩ := hbiff.mp rfl
@@ -249,44 +223,104 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
         simp [Dns.Name.flat]
       rw [ht, hl]
     have hfs := queryMessage_fits id n hv question.qtype question.qclass opt
-    -- The code's own question, OPT record and message: named from the translation.
-    unfold query.query_wire
-    simp only [hb, ↓reduceIte, hqb, bind_ok, hi, hoff, hcnt, lift]
-    generalize hra : Array.make 1#usize [(_ : fictionet_proto_dns.dns_message.Record)] _ = ra
-    have hrv := congrArg (fun a : Array fictionet_proto_dns.dns_message.Record 1#usize => a.val) hra
-    simp only [Array.make_val] at hrv
-    obtain ⟨s1, hs1, hs1v⟩ := index_to ra 0#usize (by simp)
-    obtain ⟨s2, hs2, hs2v⟩ := index_to ra c (by rw [hc]; cases opt <;> simp)
-    rw [hs1, hs2]
-    simp only [bind_ok]
-    refine emit_step (DnsEncoder.emitter_rfc _ qb scratch m ?_ ?_ ?_ ?_ ?_ ?_) ?_
-    · have := qb.property; scalar_tac
-    · simp only [m, queryMessage]; rw [flags_val]
-    · refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
-      exact ⟨by simp, hqdec, rfl, rfl⟩
-    · rw [hs1v]; exact List.Forall₂.nil
-    · rw [hs1v]; exact List.Forall₂.nil
-    · rw [hs2v, hc, ← hrv]
-      cases opt with
-      | none => exact List.Forall₂.nil
-      | some sz =>
+    -- The encoder on every message `query_wire` can build (`QueryWireMessage`).
+    have hemits : ∀ msg, DnsEffect.Query.QueryWireMessage id question qb i o1 c msg →
+        ∃ res sc', fictionet_proto_dns.dns_message.Message.emitter msg qb scratch =
+            ok (res, sc') ∧
+          match res with
+          | .Ok w => Dns.Wire.MessageFits m ∧ Dns.SenderRules m ∧
+            ∀ out : Slice Std.U8, (Dns.Encode.message m).length ≤ out.length →
+              out.length + 65600 ≤ Usize.max →
+              ∃ (k : Std.Usize) (w' : fictionet_proto_dns.dns_message.WriteMessage)
+                (out' : Slice Std.U8),
+                fictionet_proto_dns.dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
+                  w out = ok ((k, true), w', out') ∧
+                k.val = (Dns.Encode.message m).length ∧
+                (wire(out'.val)).take k.val = Dns.Encode.message m ∧
+                Dns.Encodes m ((wire(out'.val)).take k.val) ∧
+                out'.length = out.length
+          | .Err _ => ¬ (Dns.Wire.MessageFits m ∧ Dns.SenderRules m) := by
+      intro msg hm
+      obtain ⟨q, hq, hqf⟩ := hm.questions
+      obtain ⟨r, hr, hrf⟩ := hm.additionals
+      refine DnsEncoder.emitter_rfc msg qb scratch m ?_ ?_ ?_ ?_ ?_ ?_
+      · have := qb.property; scalar_tac
+      · simp only [m, queryMessage]; rw [hm.id, hm.flags, flags_val]
+      · rw [hq]
         refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
-        refine ⟨opt_val, by simp, hodec, ⟨by simp [ho1, u16Fin], ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩ <;>
-          simp [empty_start, empty_end, decodeOptions_empty]
-    · intro res sc' hres
-      cases res with
-      | Err e => exact absurd hfs hres
-      | Ok w =>
-        obtain ⟨-, -, hwrite⟩ := hres
+        refine ⟨by rw [hqf.stop]; simp, by rw [hqf.stop, hqf.start]; exact hqdec, ?_, ?_⟩
+        · rw [hqf.kind]; rfl
+        · rw [hqf.cls]; rfl
+      · rw [hm.answers]; exact List.Forall₂.nil
+      · rw [hm.authorities]; exact List.Forall₂.nil
+      · rw [hr, hc]
+        cases opt with
+        | none => exact List.Forall₂.nil
+        | some sz =>
+          refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
+          refine ⟨by rw [hrf.kind]; exact opt_val, by rw [hrf.stop]; simp,
+            by rw [hrf.stop, hrf.start]; exact hodec, ?_⟩
+          and_intros <;> simp [hrf.cls, hrf.ttl, hrf.data, ho1, u16Fin, empty_start, empty_end,
+            decodeOptions_empty]
+    obtain ⟨res, hres⟩ := DnsEffect.Query.query_wire_ends (scratch := scratch) (out := out)
+      hb hqb hi hoff hcnt (fun msg hm => by
+        obtain ⟨r, sc', hem, hr⟩ := hemits msg hm
+        refine ⟨r, sc', hem, fun w hw => ?_⟩
+        subst hw
         have hlenm : (Dns.Encode.message m).length ≤ 282 := by
           simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
-        obtain ⟨k, w', out', _hr3⟩ := hwrite out (by omega) hmax
-        obtain ⟨hemit, hk, htake, _hr4⟩ := _hr3
-        obtain ⟨henc, -⟩ := _hr4
-        refine ⟨some k, sc', out', ⟨?_, n, hv, ⟨hflat, htake, henc, ?_⟩⟩⟩
-        · simp [hemit]
-        · left
-          rw [htake]; omega
+        obtain ⟨k, w', out', hwr⟩ := hr.2.2 out (by omega) hmax
+        exact ⟨_, hwr.1⟩)
+    have hlenm : (Dns.Encode.message m).length ≤ 282 := by
+      simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
+    -- What `query_wire` built: the message `msg` from the octets `qb`.
+    have hsame : ∀ {qb' : Slice Std.U8} {last : Std.Usize} {size : Std.U16} {count : Std.Usize}
+        {msg : fictionet_proto_dns.dns_message.Message},
+        DnsEffect.Query.QueryWireBuilt id question opt qb' last size count msg →
+        DnsEffect.Query.QueryWireMessage id question qb i o1 c msg := by
+      intro qb' last size count msg built
+      have e1 : qb' = qb := DnsEffect.Lib.ok_inj (built.bytes.symm.trans hqb)
+      subst e1
+      have e2 : last = i := DnsEffect.Lib.ok_inj (built.sub.symm.trans hi)
+      have e3 : size = o1 := DnsEffect.Lib.ok_inj (built.offered.symm.trans hoff)
+      have e4 : count = c := DnsEffect.Lib.ok_inj (built.opts.symm.trans hcnt)
+      subst e2 e3 e4
+      exact built.message
+    cases (DnsEffect.Query.query_wire_effect id question opt scratch out res).mp hres with
+    | invalid valid => exact absurd (DnsEffect.Lib.ok_inj (hb.symm.trans valid)) (by decide)
+    | refused built emitter =>
+      have e0 := DnsEffect.Lib.ok_inj (built.bytes.symm.trans hqb)
+      subst e0
+      obtain ⟨r, sc', hem, hr⟩ := hemits _ (hsame built)
+      rw [emitter, ok.injEq, Prod.mk.injEq] at hem
+      obtain ⟨rfl, rfl⟩ := hem
+      exact absurd hfs hr
+    | written built emitter emit =>
+      have e0 := DnsEffect.Lib.ok_inj (built.bytes.symm.trans hqb)
+      subst e0
+      obtain ⟨r, sc', hem, hr⟩ := hemits _ (hsame built)
+      rw [emitter, ok.injEq, Prod.mk.injEq] at hem
+      obtain ⟨rfl, rfl⟩ := hem
+      obtain ⟨k, w', out', hwr⟩ := hr.2.2 out (by omega) hmax
+      obtain ⟨hemit, hk, htake, hrest⟩ := hwr
+      obtain ⟨henc, -⟩ := hrest
+      have h2 := emit.symm.trans hemit
+      simp only [ok.injEq, Prod.mk.injEq] at h2
+      obtain ⟨⟨rfl, -⟩, -, rfl⟩ := h2
+      refine ⟨_, _, _, And.intro hres ?_⟩
+      refine ⟨n, hv, hflat, ?_⟩
+      refine ⟨htake, henc, ?_⟩
+      left
+      rw [htake]; omega
+    | cut built emitter emit =>
+      have e0 := DnsEffect.Lib.ok_inj (built.bytes.symm.trans hqb)
+      subst e0
+      obtain ⟨r, sc', hem, hr⟩ := hemits _ (hsame built)
+      rw [emitter, ok.injEq, Prod.mk.injEq] at hem
+      obtain ⟨rfl, rfl⟩ := hem
+      obtain ⟨k, w', out', hwr⟩ := hr.2.2 out (by omega) hmax
+      have h2 := emit.symm.trans hwr.1
+      simp at h2
 
 /-- RFC 1035 4.2.1, RFC 6891 6.2.4: every query the client writes for UDP fits
 a UDP request with no responder payload size learned (`Dns.UdpRequestFits
@@ -308,13 +342,16 @@ theorem query_wire_fits_rfc (id : Std.U16) (question : Question) (opt : Option S
         wire(question.name.wire.val.take question.name.len.val) = Dns.Name.flat n) := by
   obtain ⟨res, scratch', out', _hr2⟩ := query_wire_rfc id question opt scratch out hout hmax
   obtain ⟨hq, hres⟩ := _hr2
-  refine ⟨res, scratch', out', ⟨hq, ?_, ?_⟩⟩
+  refine ⟨res, scratch', out', ?_⟩
+  refine ⟨hq, ?_, ?_⟩
   · intro len hlen
     subst hlen
     obtain ⟨n, _, _, _hr1⟩ := hres; obtain ⟨-, henc, hfits⟩ := _hr1
     have _hqh := queryMessage_header id n question.qtype question.qclass opt
     have hqr := _hqh.qr; have hop := _hqh.opcode; have hrd := _hqh.rd
-    refine ⟨hfits, queryMessage id n question.qtype question.qclass opt, henc, ⟨hqr, hop, hrd, ⟨by simp [queryMessage], by simp [queryMessage], by simp [queryMessage], ?_⟩⟩⟩
+    refine ⟨hfits, queryMessage id n question.qtype question.qclass opt, henc, ?_⟩
+    refine ⟨hqr, hop, hrd, ?_⟩
+    refine ⟨by simp [queryMessage], by simp [queryMessage], by simp [queryMessage], ?_⟩
     cases opt <;> simp [queryMessage, queryOpt]
   · intro hnone
     subst hnone

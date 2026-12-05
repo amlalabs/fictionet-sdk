@@ -161,3 +161,39 @@ theorem take_effect (q : responder.read.Query) (ev : fictionet_proto_dns.dns_mes
         simp only [bind_ok, Bool.true_and, hk, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 end DnsEffect.Responder.Read
+
+namespace DnsEffect.Responder.Read
+
+/-- `take` answers whenever both of its counters can grow by one. -/
+theorem take_total (q : responder.read.Query) (ev : fictionet_proto_dns.dns_message.Event)
+    (hq : q.questions.val + 1 ≤ Usize.max) (ho : q.opts.val + 1 ≤ Usize.max) :
+    ∃ q', responder.read.take q ev = ok q' := by
+  obtain ⟨n, hn, -⟩ := ok_of_spec (UScalar.add_spec (x := q.questions) (y := 1#usize) (by scalar_tac))
+  obtain ⟨m, hm, -⟩ := ok_of_spec (UScalar.add_spec (x := q.opts) (y := 1#usize) (by scalar_tac))
+  unfold responder.read.take
+  cases ev with
+  | Header _ => exact ⟨_, rfl⟩
+  | Question asked =>
+    by_cases h0 : q.questions = 0#usize
+    · have hn' := hn
+      rw [h0] at hn'
+      simp only [h0, ↓reduceIte, bind_ok, hn']
+      exact ⟨_, rfl⟩
+    · simp only [h0, ↓reduceIte, bind_ok, hn]
+      exact ⟨_, rfl⟩
+  | Record sec record =>
+    cases sec with
+    | Answer => simp
+    | Authority => simp
+    | Additional =>
+      by_cases hk : record.kind = 41#u16
+      · by_cases h0 : q.opts = 0#usize
+        · have hm' := hm
+          rw [h0] at hm'
+          simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hm']
+          exact ⟨_, rfl⟩
+        · simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hm]
+          exact ⟨_, rfl⟩
+      · simp [hk]
+
+end DnsEffect.Responder.Read

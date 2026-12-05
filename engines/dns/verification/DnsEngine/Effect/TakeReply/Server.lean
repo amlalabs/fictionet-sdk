@@ -4,12 +4,25 @@ import Dns.Facts.ProtoSpec
 import Queue
 import DnsEngine.Effect.TakeReply.Retry
 import DnsEngine.Effect.TakeReply.Fault
+import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Effect.Lib.EndpointSame
+import DnsEngine.Effect.Table.Any
+import DnsEngine.Effect.Lookup.ServerCount
+import DnsEngine.Effect.Reply.ServerAt
+import DnsEngine.Effect.Reply.ConnectionRemote
+import DnsEngine.Effect.Reply.RouteServer
+import DnsEngine.Effect.Reply.TakeReply
+import DnsEngine.Effect.Reply.AgainOverTcp
+import DnsEngine.Effect.Reply.AgainClassic
+import DnsEngine.Effect.Reply.Replied
+import DnsEngine.Effect.Retry.ServerFault
 
 /-! # Which server a reply came from, and the reply step's three rewrites
 
 * `endpoint_same_iff`: `Endpoint::same` is equality of the endpoints `rfc/dns`
   reads (address octets of the family, port);
-* `server_at_spec`, `connection_remote_loop_spec`, `route_server_spec`: the
+* `server_at_spec`, `route_server_spec`: the
   server of the lookup a reply on a route came from: the first configured
   server equal to the UDP route's remote end, or to the remote end of the
   connection a TCP route names;
@@ -36,118 +49,101 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max) :
-    ∃ z : Std.Usize, a + b = ok z ∧ z.val = a.val + b.val := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv⟩
-
 theorem endpoint_same_iff (x y : Endpoint) :
     ∃ r, Endpoint.same x y = ok r ∧ (r = true ↔ epOf(x) = epOf(y)) := by
   obtain ⟨ra, hra, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc x y
+  rw [DnsEffect.Lib.endpoint_same_addr_eq] at hra
+  refine ⟨_, DnsEffect.Lib.endpoint_same_eq x y, ?_⟩
+  unfold DnsEffect.Lib.endpointSame
+  rw [DnsEffect.Lib.ok_inj hra]
   by_cases hp : x.port = y.port
-  · refine ⟨ra, ?_, ?_⟩
-    · unfold Endpoint.same; simp [hp, hra]
-    · rw [hiff]
-      constructor
-      · intro ha
-        have hfin : (Fin.mk x.port.bv.toNat x.port.bv.isLt : Fin (2 ^ 16)) =
-            Fin.mk y.port.bv.toNat y.port.bv.isLt := by
-          apply Fin.ext; exact congrArg UScalar.val hp
-        exact congrArg₂ Dns.Endpoint.mk ha hfin
-      · intro heq; exact congrArg Dns.Endpoint.addr heq
-  · refine ⟨false, ?_, ?_⟩
-    · unfold Endpoint.same; simp [bne_iff_ne, hp]
-    · constructor
-      · intro hf; cases hf
-      · intro heq
-        have hport := congrArg (fun e : Dns.Endpoint => e.port.val) heq
-        exact absurd (UScalar.eq_of_val_eq hport) hp
+  · rw [decide_eq_true hp, Bool.true_and, hiff]
+    constructor
+    · intro ha
+      have hfin : (Fin.mk x.port.bv.toNat x.port.bv.isLt : Fin (2 ^ 16)) =
+          Fin.mk y.port.bv.toNat y.port.bv.isLt := by
+        apply Fin.ext; exact congrArg UScalar.val hp
+      exact congrArg₂ Dns.Endpoint.mk ha hfin
+    · intro heq; exact congrArg Dns.Endpoint.addr heq
+  · rw [decide_eq_false hp, Bool.false_and]
+    constructor
+    · intro hf; cases hf
+    · intro heq
+      have hport := congrArg (fun e : Dns.Endpoint => e.port.val) heq
+      exact absurd (UScalar.eq_of_val_eq hport) hp
 
 /-- The server count a lookup uses. -/
 theorem server_count_spec (l : Lookup S) :
-    lookup.server_count l = ok (if l.server_count < S then l.server_count else S) := by
-  unfold lookup.server_count; split <;> rfl
+    lookup.server_count l = ok (if l.server_count < S then l.server_count else S) :=
+  DnsEffect.Lookup.server_count_eq l
 
-/-- `server_at_loop` from `server` on: the first index from there whose
-server equals `remote`, once none was found before. -/
-structure ServerAtLoopSpec (l : Lookup S) (remote : Endpoint) (count server k : Std.Usize) : Prop where
-  ok_eq : reply.server_at_loop l remote count count server = ok k
-  bound : k = count ∨ (server.val ≤ k.val ∧ k.val < count.val)
-  ne_before : ∀ j (hj : j < S.val), server.val ≤ j → j < k.val →
-    epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)
-  eq_found : ∀ (hk : k.val < S.val), k.val < count.val →
-    epOf(l.servers.val[k.val]'(by rw [l.servers.property]; exact hk)) = epOf(remote)
-  ne_all : k = count → ∀ j (hj : j < S.val), server.val ≤ j → j < count.val →
-    epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)
+/-- A server not the same as `remote`: `server_at` passes it over. -/
+private theorem miss_of_ne (l : Lookup S) (remote : Endpoint) (j : Std.Usize) (hj : j.val < S.val)
+    (hne : epOf(l.servers.val[j.val]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)) :
+    DnsEffect.Reply.ServerAtMiss l remote j := by
+  obtain ⟨r, hr, hiff⟩ := endpoint_same_iff (l.servers.val[j.val]'(by rw [l.servers.property]; exact hj))
+    remote
+  cases r with
+  | true => exact absurd (hiff.mp rfl) hne
+  | false => exact .miss (DnsEffect.Table.index_live l.servers j hj) hr
 
-theorem server_at_loop_spec (l : Lookup S) (remote : Endpoint)
-    (count : Std.Usize) (hc : count.val ≤ S.val) :
-    ∀ (n : Nat) (server : Std.Usize), count.val - server.val = n →
-      ∃ k, ServerAtLoopSpec l remote count server k := by
-  intro n
-  induction n with
+/-- What `server_at` answered, as `server_at_spec` reads it. -/
+private structure ServerAtFacts (p : Pending S A) (remote : Endpoint) (n k : Std.Usize) : Prop where
+  run : DnsEffect.Reply.ServerAtRun p remote k
+  bound : k = n ∨ k.val < n.val
+  ne_before : ∀ j (hj : j < S.val), j < k.val →
+    epOf(p.request.servers.val[j]'(by rw [p.request.servers.property]; exact hj)) ≠ epOf(remote)
+  eq_found : ∀ (hk : k.val < S.val), k.val < n.val →
+    epOf(p.request.servers.val[k.val]'(by rw [p.request.servers.property]; exact hk)) =
+      epOf(remote)
+
+/-- A run of `server_at` from `pos` on, once no server before `pos` was the same. -/
+private theorem server_at_walk (p : Pending S A) (remote : Endpoint) (n : Std.Usize)
+    (hn : n.val ≤ S.val) (hcount : lookup.server_count p.request = ok n) :
+    ∀ (m : Nat) (pos : Std.Usize), n.val - pos.val = m → pos.val ≤ n.val →
+      (∀ j (hj : j < S.val), j < pos.val →
+        epOf(p.request.servers.val[j]'(by rw [p.request.servers.property]; exact hj)) ≠
+          epOf(remote)) →
+      ∃ k, ServerAtFacts p remote n k := by
+  intro m
+  induction m with
   | zero =>
-    intro server hn
-    have hge : ¬ (server < count) := by scalar_tac
-    refine ⟨count, {
-      ok_eq := by unfold reply.server_at_loop; simp [hge],
-      bound := Or.inl rfl, ne_before := fun j _ h1 h2 => by omega,
-      eq_found := fun _ h => by omega, ne_all := fun _ j _ h1 h2 => by omega }⟩
-  | succ n ih =>
-    intro server hn
-    have hlt : server < count := by scalar_tac
-    have hS : server < S := by scalar_tac
-    have hsl : server.val < l.servers.val.length := by rw [l.servers.property]; scalar_tac
-    have hidx : Array.index_usize l.servers server = ok (l.servers.val[server.val]'hsl) := by
-      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hsl]
-    obtain ⟨s1, hs1, hs1v⟩ := usize_add_ok server 1#usize (by scalar_tac)
-    obtain ⟨b, hb, hbiff⟩ := endpoint_same_iff (l.servers.val[server.val]'hsl) remote
-    cases b with
+    intro pos hm hle hpre
+    have hpv : pos.val = n.val := by omega
+    have hall : ∀ j : Std.Usize, j < n → j < S → DnsEffect.Reply.ServerAtMiss p.request remote j :=
+      fun j hj hjS => miss_of_ne p.request remote j (by scalar_tac)
+        (hpre j.val (by scalar_tac) (by scalar_tac))
+    exact ⟨n, {
+      run := .none hcount hall
+      bound := Or.inl rfl
+      ne_before := fun j hj h => hpre j hj (by omega)
+      eq_found := fun _ h => absurd h (lt_irrefl _) }⟩
+  | succ m ih =>
+    intro pos hm hle hpre
+    have hlt : pos.val < n.val := by omega
+    have hS : pos.val < S.val := by omega
+    obtain ⟨r, hr, hiff⟩ := endpoint_same_iff
+      (p.request.servers.val[pos.val]'(by rw [p.request.servers.property]; exact hS)) remote
+    cases r with
     | true =>
-      -- found here: the loop goes on with `found = server`, which is never `count` again
-      have hrest : ∀ (m : Nat) (sv : Std.Usize), count.val - sv.val = m →
-          reply.server_at_loop l remote count server sv = ok server := by
-        intro m
-        induction m with
-        | zero =>
-          intro sv hm
-          have hge : ¬ (sv < count) := by scalar_tac
-          unfold reply.server_at_loop; simp [hge]
-        | succ m ihm =>
-          intro sv hm
-          have hlt' : sv < count := by scalar_tac
-          have hne : ¬ (server = count) := by intro h; rw [h] at hlt; exact absurd hlt (by scalar_tac)
-          obtain ⟨s2, hs2, hs2v⟩ := usize_add_ok sv 1#usize (by scalar_tac)
-          unfold reply.server_at_loop
-          simp [hlt', hne, hs2, ihm s2 (by simp at hs2v; omega)]
-      refine ⟨server, {
-        ok_eq := ?_, bound := Or.inr ⟨le_refl _, by scalar_tac⟩,
-        ne_before := fun j _ h1 h2 => by omega, eq_found := fun hk _ => hbiff.mp rfl,
-        ne_all := fun h => absurd h (by intro he; rw [he] at hlt; scalar_tac) }⟩
-      unfold reply.server_at_loop
-      simp [hlt, hS, hidx, hb, hs1, hrest _ s1 rfl]
+      have hbefore : ∀ j : Std.Usize, j < pos → DnsEffect.Reply.ServerAtMiss p.request remote j :=
+        fun j hj => miss_of_ne p.request remote j (by scalar_tac)
+          (hpre j.val (by scalar_tac) (by scalar_tac))
+      have hpn : pos < n := by scalar_tac
+      have hpS : pos < S := by scalar_tac
+      exact ⟨pos, {
+        run := .found hcount hpn hpS (DnsEffect.Table.index_live _ pos hS) hr hbefore
+        bound := Or.inr hlt
+        ne_before := hpre
+        eq_found := fun _ _ => hiff.mp rfl }⟩
     | false =>
-      obtain ⟨k, _hsat⟩ := ih s1 (by simp at hs1v; omega)
-      have hk := _hsat.ok_eq; have hkr := _hsat.bound; have hbefore := _hsat.ne_before
-      have hat := _hsat.eq_found; have hnone := _hsat.ne_all
-      have hsv : s1.val = server.val + 1 := by simpa using hs1v
-      refine ⟨k, {
-        ok_eq := ?_, bound := ?_, ne_before := ?_, eq_found := hat, ne_all := ?_ }⟩
-      · unfold reply.server_at_loop
-        simp [hlt, hS, hidx, hb, hs1, hk]
-      · rcases hkr with h | h
-        · exact Or.inl h
-        · exact Or.inr ⟨by omega, h.2⟩
-      · intro j hj h1 h2
-        by_cases hjs : j = server.val
-        · subst hjs
-          intro heq; exact absurd (hbiff.mpr heq) (by simp)
-        · exact hbefore j hj (by omega) h2
-      · intro hkc j hj h1 h2
-        by_cases hjs : j = server.val
-        · subst hjs
-          intro heq; exact absurd (hbiff.mpr heq) (by simp)
-        · exact hnone hkc j hj (by omega) h2
+      obtain ⟨pos1, -, hv⟩ := DnsEffect.Lib.ok_of_spec
+        (UScalar.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
+      have hv' : pos1.val = pos.val + 1 := by simpa using hv
+      exact ih pos1 (by omega) (by omega) (fun j hj h => by
+        by_cases hjp : j = pos.val
+        · subst hjp; intro heq; exact absurd (hiff.mpr heq) (by simp)
+        · exact hpre j hj (by omega))
 
 /-- `server_at`: the first of the lookup's servers equal to `remote`, or the
 server count when none is. -/
@@ -162,70 +158,11 @@ theorem server_at_spec (p : Pending S A) (remote : Endpoint) :
         k.val < (if p.request.server_count < S then p.request.server_count else S).val →
         epOf(p.request.servers.val[k.val]'(by rw [p.request.servers.property]; exact hk)) =
           epOf(remote)) := by
-  have hc : (if p.request.server_count < S then p.request.server_count else S).val ≤ S.val := by
-    split <;> scalar_tac
-  obtain ⟨k, _hsat⟩ := server_at_loop_spec p.request remote
-    (if p.request.server_count < S then p.request.server_count else S) hc _ 0#usize rfl
-  have hk := _hsat.ok_eq; have hkr := _hsat.bound; have hbefore := _hsat.ne_before; have hat := _hsat.eq_found
-  refine ⟨k, ?_, ?_, ⟨fun j hj h2 => hbefore j hj (by simp) h2, hat⟩⟩
-  · unfold reply.server_at
-    simp only [server_count_spec, bind_ok, bind_tc_ok, hk]
-  · rcases hkr with h | h
-    · exact Or.inl h
-    · exact Or.inr h.2
-
-/-- `connection_remote`: the remote end of a live connection with `key` (the
-last one, if several have it), or none when no live connection has it. -/
-theorem connection_remote_loop_spec (conns : Array Connection C)
-    (count : Std.Usize) (key : Std.U64) :
-    ∀ (n : Nat) (found : Option Endpoint) (at_ : Std.Usize), count.val - at_.val = n →
-      ∃ o, reply.connection_remote_loop conns count key found at_ = ok o ∧
-        (∀ e, o = some e → (found = some e ∨ ∃ i, ∃ (hi : i < C.val), at_.val ≤ i ∧ i < count.val ∧
-          (conns.val[i]'(by rw [conns.property]; exact hi)).key = key ∧
-          (conns.val[i]'(by rw [conns.property]; exact hi)).remote = e)) ∧
-        (o = none → found = none) := by
-  intro n
-  induction n with
-  | zero =>
-    intro found at_ hn
-    have hge : ¬ (at_ < count) := by scalar_tac
-    exact ⟨found, by unfold reply.connection_remote_loop; simp only [hge, ↓reduceIte],
-      fun e he => Or.inl he, fun h => h⟩
-  | succ n ih =>
-    intro found at_ hn
-    have hlt : at_ < count := by scalar_tac
-    obtain ⟨a1, ha1, ha1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-    have ha1' : a1.val = at_.val + 1 := by simpa using ha1v
-    by_cases hC : at_ < C
-    · have hl : at_.val < conns.val.length := by rw [conns.property]; scalar_tac
-      have hidx : Array.index_usize conns at_ = ok (conns.val[at_.val]'hl) := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
-      by_cases hkey : (conns.val[at_.val]'hl).key = key
-      · obtain ⟨o, ho, h1, h2⟩ := ih (some (conns.val[at_.val]'hl).remote) a1 (by omega)
-        refine ⟨o, ?_, ?_, fun h => by cases h2 h⟩
-        · unfold reply.connection_remote_loop
-          simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, ha1, ho]
-        · intro e he
-          rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
-          · cases h
-            exact Or.inr ⟨at_.val, by scalar_tac, le_refl _, ⟨by scalar_tac, hkey, rfl⟩⟩
-          · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
-      · obtain ⟨o, ho, h1, h2⟩ := ih found a1 (by omega)
-        refine ⟨o, ?_, ?_, h2⟩
-        · unfold reply.connection_remote_loop
-          simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, ha1, ho]
-        · intro e he
-          rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
-          · exact Or.inl h
-          · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
-    · obtain ⟨o, ho, h1, h2⟩ := ih found a1 (by omega)
-      refine ⟨o, ?_, ?_, h2⟩
-      · unfold reply.connection_remote_loop
-        simp only [hlt, hC, ↓reduceIte, bind_ok, bind_tc_ok, ha1, ho]
-      · intro e he
-        rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
-        · exact Or.inl h
-        · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
+  obtain ⟨k, f⟩ := server_at_walk p remote _ (DnsEffect.Lookup.serverCount_le _)
+    (DnsEffect.Lookup.server_count_eq p.request) _ 0#usize rfl (by simp)
+    (fun j _ h => by simp at h)
+  refine ⟨k, (DnsEffect.Reply.server_at_effect _ _ _).mpr f.run, ?_⟩
+  exact ⟨f.bound, f.ne_before, f.eq_found⟩
 
 /-- The server of the lookup in slot `slot` a reply on `route` came from:
 over UDP the first server equal to the remote end; over TCP the first server
@@ -245,71 +182,34 @@ theorem route_server_spec (self : Dns L S A C Q P X)
     ∃ k, reply.Dns.route_server self slot route = ok k ∧ reply.server_at p peer = ok k := by
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
   obtain ⟨k, hk, -⟩ := server_at_spec p peer
-  refine ⟨k, ?_, hk⟩
-  unfold reply.Dns.route_server
+  refine ⟨k, (DnsEffect.Reply.route_server_effect _ _ _ _).mpr ?_, hk⟩
   cases route with
   | Udp loc rem =>
     have hrp : rem = peer := hpeer
     subst hrp
-    simp only [hidx, bind_ok, bind_tc_ok, hk]
+    exact .udp hidx hk
   | Tcp key =>
     obtain ⟨⟨i, hi, hic, hik⟩, hall⟩ := hpeer
-    obtain ⟨o, ho, h1, h2⟩ := connection_remote_loop_spec self.connections
-      self.connection_count key _ none 0#usize rfl
-    cases o with
+    have hconn := DnsEffect.Reply.connection_remote_eq self.connections self.connection_count key
+    cases ho : DnsEffect.Reply.connectionRemoteOf self.connections self.connection_count key with
     | none =>
+      -- a live connection has the key, so the remote end is found
       exfalso
-      -- a live connection has the key, so the walk found one
-      have : ∀ (n : Nat) (found : Option Endpoint) (at_ : Std.Usize),
-          self.connection_count.val - at_.val = n → at_.val ≤ i → ∀ o,
-          reply.connection_remote_loop self.connections self.connection_count key found at_ = ok o →
-          o ≠ none := by
-        intro n
-        induction n with
-        | zero => intro found at_ hn hat; omega
-        | succ n ih =>
-          intro found at_ hn hat o ho'
-          have hlt : at_ < self.connection_count := by scalar_tac
-          obtain ⟨a1, ha1, ha1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
-          have ha1' : a1.val = at_.val + 1 := by simpa using ha1v
-          by_cases hai : at_.val = i
-          · have hC : at_ < C := by scalar_tac
-            have hl : at_.val < self.connections.val.length := by
-              rw [self.connections.property]; scalar_tac
-            have hidx2 : Array.index_usize self.connections at_ =
-                ok (self.connections.val[at_.val]'hl) := by
-              simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
-            have hkey : (self.connections.val[at_.val]'hl).key = key := by
-              subst hai; exact hik
-            obtain ⟨o2, ho2, -, h22⟩ := connection_remote_loop_spec self.connections
-              self.connection_count key _ (some (self.connections.val[at_.val]'hl).remote) a1 rfl
-            unfold reply.connection_remote_loop at ho'
-            simp only [hlt, hC, ↓reduceIte, hidx2, hkey, bind_ok, bind_tc_ok, ha1, ho2,
-              ok.injEq] at ho'
-            subst ho'
-            intro hn'; cases h22 hn'
-          · unfold reply.connection_remote_loop at ho'
-            by_cases hC : at_ < C
-            · have hl : at_.val < self.connections.val.length := by
-                rw [self.connections.property]; scalar_tac
-              have hidx2 : Array.index_usize self.connections at_ =
-                  ok (self.connections.val[at_.val]'hl) := by
-                simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
-              by_cases hkey : (self.connections.val[at_.val]'hl).key = key
-              · simp only [hlt, hC, ↓reduceIte, hidx2, hkey, bind_ok, bind_tc_ok, ha1] at ho'
-                exact ih _ a1 (by omega) (by omega) o ho'
-              · simp only [hlt, hC, ↓reduceIte, hidx2, hkey, bind_ok, bind_tc_ok, ha1] at ho'
-                exact ih _ a1 (by omega) (by omega) o ho'
-            · simp only [hlt, hC, ↓reduceIte, bind_ok, bind_tc_ok, ha1] at ho'
-              exact ih _ a1 (by omega) (by omega) o ho'
-      exact this _ none 0#usize rfl (by simp) none ho rfl
+      have hno := (DnsEffect.Reply.connectionRemoteOf_none _ _ _).mp ho
+      exact hno (self.connections.val[i]'(by rw [self.connections.property]; exact hi))
+        (List.mem_iff_getElem.mpr ⟨i, by simp [self.connections.property]; omega, by simp⟩) hik
     | some e =>
-      have he : e = peer := by
-        rcases h1 e rfl with h | ⟨j, hj, -, ⟨hj2, hj3, hj4⟩⟩
-        · cases h
-        · rw [← hj4]; exact hall j hj hj2 hj3
-      subst he
-      simp only [hidx, bind_ok, bind_tc_ok, reply.connection_remote, ho, hk]
+      obtain ⟨c, hc, hck, hce⟩ := DnsEffect.Reply.connectionRemoteOf_some _ _ _ e ho
+      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
+      have hjc : j < self.connection_count.val := by simp at hj; omega
+      have hjC : j < C.val := by simp [self.connections.property] at hj; omega
+      have hget : (self.connections.val.take self.connection_count.val)[j]'hj =
+          self.connections.val[j]'(by rw [self.connections.property]; exact hjC) := by simp
+      rw [hget] at hck hce
+      have he : e = peer := by rw [← hce]; exact hall j hjC hjc hck
+      rw [he] at ho
+      refine .tcp hidx ?_ hk
+      rw [hconn, ho]
 
 /-- The dispatch of `take_reply` on the lookup at position `at_` in slot
 `slot`, the reply's server `k` and the header's decision `act`. -/
@@ -336,10 +236,10 @@ theorem take_reply_unfold
           let s ← rtt.Dns.record_rtt self slot route
           ok (reply.Taken.Answer, s)) := by
   obtain ⟨hsl, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  have hge : ¬ (at_ >= self.lookups.count) := by scalar_tac
-  have hgeL : ¬ (slot >= L) := by scalar_tac
-  unfold reply.Dns.take_reply
-  simp only [hge, ↓reduceIte, hslot, hgeL, hrs, hidx, hcls, bind_ok, bind_tc_ok]
+  have pick : DnsEffect.Reply.TakeReplyPick octInst self at_ route msg slot k p act :=
+    { listed := by scalar_tac, slot_eq := hslot, inL := by scalar_tac, server_eq := hrs,
+      read := hidx, header := hcls }
+  rw [DnsEffect.Reply.take_reply_dispatch pick]
   cases act <;> rfl
 
 /-- `again_over_tcp` at a server of the lookup: `retryTcp` there. -/
@@ -350,11 +250,9 @@ theorem again_over_tcp_spec (self : Dns L S A C Q P X)
     reply.Dns.again_over_tcp self at_ slot k =
       (do let s ← retry.Dns.retry_tcp self slot k; ok (reply.Taken.Again, s)) := by
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  have hn : ¬ (k >= (if p.request.server_count < S then p.request.server_count else S)) := by
-    scalar_tac
-  unfold reply.Dns.again_over_tcp
-  simp only [hidx, bind_ok, bind_tc_ok, DnsEngineTakeReplyServer.server_count_spec, hn,
-    ↓reduceIte]
+  exact DnsEffect.Reply.again_over_tcp_inside self at_ slot k hidx
+    (DnsEffect.Lookup.server_count_eq p.request)
+    (show k < DnsEffect.Lookup.serverCount p.request from hk)
 
 /-- Writing a row back as it is leaves the rows as they are. -/
 theorem set_same (rows : Aeneas.Std.Array (Pending S A) L) (slot : Std.Usize)
@@ -377,22 +275,16 @@ theorem replied_spec (self : Dns L S A C Q P X)
           rows := Aeneas.Std.Array.set self.lookups.rows slot { p with server_next := sn } } } ∧
       (k.val < S.val → sn.val = p.server_next.val.set k.val self.now) ∧
       (¬ k.val < S.val → sn = p.server_next) := by
-  unfold reply.Dns.replied
+  obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
   by_cases hk : k < S
   · have hkv : k.val < S.val := by scalar_tac
-    obtain ⟨hsl, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-    have hmut : Array.index_mut_usize self.lookups.rows slot =
-        ok (p, Aeneas.Std.Array.set self.lookups.rows slot) := by
-      unfold Array.index_mut_usize
-      simp only [hidx, bind_ok, bind_tc_ok]
     obtain ⟨sn, hsn, hsnv⟩ := ok_of_spec
       (Array.update_spec p.server_next k self.now (by scalar_tac))
-    refine ⟨sn, ?_, fun _ => by rw [hsnv]; simp [Aeneas.Std.Array.set], fun h => absurd hkv h⟩
-    simp only [hk, ↓reduceIte, hmut, hsn, bind_ok, bind_tc_ok, Aeneas.Std.uncurry_apply_pair]
+    exact ⟨sn, (DnsEffect.Reply.replied_effect _ _ _ _).mpr (.stamped hk hidx hsn),
+      fun _ => by rw [hsnv]; simp [Aeneas.Std.Array.set], fun h => absurd hkv h⟩
   · refine ⟨p.server_next, ?_, fun h => absurd h (by scalar_tac), fun _ => rfl⟩
-    simp only [hk, ↓reduceIte]
-    have : ({ p with server_next := p.server_next } : Pending S A) = p := rfl
-    rw [this, set_same _ slot p hrow]
+    rw [(DnsEffect.Reply.replied_effect _ _ _ _).mpr (.skipped hk)]
+    exact congrArg ok (DnsEffect.Lib.withRow_self self slot p hidx).symm
 
 /-- `again_classic`: `retryClassic` when the lookup sent OPT and may go on
 without it, and the server `k` that replied may be asked at once
@@ -407,11 +299,9 @@ theorem again_classic_spec (self : Dns L S A C Q P X)
             ok (reply.Taken.Again, s2))) ∧
     (¬ (p.edns = true ∧ p.request.edns = .Optional) →
       reply.Dns.again_classic self at_ slot k =
-        (do let s ← tick.Dns.finish self at_ Failure.EdnsUnavailable; ok (reply.Taken.Ended, s))) := by
-  obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  unfold reply.Dns.again_classic
-  simp only [hidx, bind_ok, bind_tc_ok]
-  cases hm : p.request.edns <;> cases he : p.edns <;> simp
+        (do let s ← tick.Dns.finish self at_ Failure.EdnsUnavailable; ok (reply.Taken.Ended, s))) :=
+  DnsEffect.Reply.again_classic_split self at_ slot k
+    (DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow).2
 
 /-- `server_fault` for server `k`: with another live server, the server is
 removed and the answered transmission leaves the row, the lookup stays in
@@ -444,29 +334,26 @@ theorem server_fault_spec (self : Dns L S A C Q P X)
   obtain ⟨hlive, hnone⟩ := DnsEngineTakeReplyFault.remove_server_spec self at_ slot k p hrow hk hrc
     (fun h => by omega)
   refine ⟨fun hex => ?_, fun hnot => ?_⟩
-  · obtain ⟨mask, round, rc, _hr1⟩ := hlive hex; obtain ⟨rem, cred, hrm, _hr2⟩ := _hr1
-    obtain ⟨hmask, -, -⟩ := _hr2
+  · obtain ⟨r⟩ := hlive hex
     let p1 : Pending S A := { p with
-      removed := mask, round := round, round_count := rc, next := self.now,
-      preferred := none, remaining := rem }
+      removed := r.mask, round := r.round, round_count := r.rc, next := self.now,
+      preferred := none, remaining := r.rem }
     have hrow1 := DnsEngineTakeReplyRetry.set_get self.lookups.rows slot p p1 hrow
     let s1 : Dns L S A C Q P X := { self with
-      client_credits := cred,
+      client_credits := r.cred,
       lookups := { self.lookups with rows := Aeneas.Std.Array.set self.lookups.rows slot p1 } }
     obtain ⟨cnt, arr, hca⟩ := DnsEngineTakeReplyFault.consume_attempt_spec s1 slot route id p1 hrow1
-    refine ⟨mask, round, rc, ⟨rem, cred, arr, ⟨cnt, ?_, hmask⟩⟩⟩
-    unfold retry.Dns.server_fault
-    have hrm' : retry.Dns.remove_server self at_ slot k = ok s1 := hrm
-    have hc : s1.lookups.count = self.lookups.count := rfl
-    simp only [hrm', bind_ok, bind_tc_ok, hc, ↓reduceIte, hca, s1, p1,
-      DnsEngineTakeReplyRetry.set_set]
+    refine ⟨r.mask, r.round, r.rc, ?_⟩
+    refine ⟨r.rem, r.cred, arr, ?_⟩
+    refine ⟨cnt, ?_, r.mask_eq⟩
+    rw [(DnsEffect.Retry.server_fault_effect _ _ _ _ _ _ _).mpr (.kept r.ok_eq rfl hca)]
+    simp only [s1, p1, DnsEngineTakeReplyRetry.set_set]
+    try rfl
   · obtain ⟨self', _hfin⟩ := DnsEngineTakeReplyRetry.finish_spec self at_
       slot Failure.NoServers p xs hslot hrow hat hcnt hout hcred
-    have hfin := _hfin.ok_eq; have hc' := _hfin.count_pred
-    refine ⟨self', ?_, hc'⟩
-    have hne : ¬ (self'.lookups.count = self.lookups.count) := by
-      intro h; have := congrArg UScalar.val h; omega
-    unfold retry.Dns.server_fault
-    simp only [hnone hnot, hfin, bind_ok, bind_tc_ok, hne, ↓reduceIte]
+    have hne : self'.lookups.count ≠ self.lookups.count := by
+      intro h; have := congrArg UScalar.val h; have := _hfin.count_pred; omega
+    exact ⟨self', (DnsEffect.Retry.server_fault_effect _ _ _ _ _ _ _).mpr
+      (.ended ((hnone hnot).trans _hfin.ok_eq) hne), _hfin.count_pred⟩
 
 end DnsEngineTakeReplyServer

@@ -253,4 +253,14 @@ theorem DropWalk.total (inst : table.Test K T) (test : K) {q : fictionet_core.qu
   walk_total inst test p xs.length q.len q xs hh.1 (le_refl _) hh
     (by rw [List.take_length]; exact htest)
 
+
+/-- `drop_where` puts back only items it took out, whatever the test answers. -/
+theorem drop_where_sub (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
+    (xs : List T) (hh : QueueProofs.Holds q xs) (q' : fictionet_core.queue.Queue T N)
+    (h : table.drop_where inst q test = ok q') :
+    ∃ ys, QueueProofs.Holds q' ys ∧ ∀ y ∈ ys, y ∈ xs := by
+  have w := (drop_where_effect inst q test q').mp h
+  obtain ⟨p, htest⟩ := w.tests hh
+  exact ⟨_, w.holds hh htest, fun y hy => (List.mem_filter.mp hy).1⟩
+
 end DnsEffect.Table

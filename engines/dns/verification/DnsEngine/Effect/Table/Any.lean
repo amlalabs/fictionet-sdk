@@ -14,7 +14,7 @@ set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Table
 
-variable {T K : Type} {N : Usize}
+variable {T K : Type _} {N : Usize}
 
 /-- The rows a table's `count` names: the first `count`, at most all `N`. -/
 def live (rows : Array T N) (count : Usize) : List T := rows.val.take count.val

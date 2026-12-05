@@ -126,3 +126,17 @@ theorem removeServerRow_same (row : Pending S A) (tried : Bool) (now : U64) :
   cases tried <;> (unfold removeServerRow; simp only [Bool.false_eq_true, ↓reduceIte]; pending_same)
 
 end DnsEffect.Retry
+
+namespace DnsEffect.Retry
+
+variable {L S A C Q P X : Usize}
+
+/-- With no other live server, `remove_server` is `finish` with `NoServers`. -/
+theorem remove_server_no_servers (s : Dns L S A C Q P X) (at_ slot server : Usize)
+    {p : Pending S A} (read : Array.index_usize s.lookups.rows slot = ok p)
+    (live : lookup.others_live p server = ok false) :
+    retry.Dns.remove_server s at_ slot server = tick.Dns.finish s at_ Failure.NoServers := by
+  unfold retry.Dns.remove_server
+  simp only [read, bind_ok, bind_tc_ok, live, Bool.false_eq_true, ↓reduceIte]
+
+end DnsEffect.Retry

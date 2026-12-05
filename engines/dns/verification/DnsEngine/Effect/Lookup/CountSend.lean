@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Record.Resolver
 
 /-! # `lookup::count_send`
 
@@ -142,5 +143,14 @@ theorem CountSend.counts {p p' : Pending S A} {server : Usize} (run : CountSend 
         simp [Aeneas.Std.Array.set_val_eq, hn, hv, udp]
       · simp [Aeneas.Std.Array.set_val_eq, List.getElem_set_ne (Ne.symm hjs), hjs]
     · simp only [udp, Bool.false_eq_true, and_false, ↓reduceIte, Nat.add_zero]
+
+open DnsResolverRecord in
+/-- `count_send` changes the send counts only. -/
+theorem CountSend.same {p p' : Pending S A} {server : Usize} (run : CountSend p server p') :
+    ∀ k, k ∉ [PendingPart.udp_sends, PendingPart.tcp_sends] → k.Same p p' := by
+  cases run with
+  | outside => exact fun k _ => PendingPart.Same.refl k p
+  | tcp => pending_same
+  | udp => pending_same
 
 end DnsEffect.Lookup

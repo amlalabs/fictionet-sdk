@@ -379,4 +379,82 @@ theorem emit_frame {s : responder.Server M Z R B O S X} {query : responder.read.
   | refused => exact ⟨_, rfl⟩
   | encoded => exact ⟨_, rfl⟩
 
+/-- Each step of a `do` block ends when the first step ends with a value
+meeting `P` and the rest ends for every such value. -/
+private theorem bind_ends {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop}
+    (hm : ∃ x, m = ok x ∧ P x) (hf : ∀ x, P x → ∃ y, f x = ok y) :
+    ∃ y, Aeneas.Std.bind m f = ok y := by
+  obtain ⟨x, hx, hp⟩ := hm
+  obtain ⟨y, hy⟩ := hf x hp
+  exact ⟨y, by rw [hx, bind_ok, hy]⟩
+
+/-- `emit` ends when the stage and section views are read, the sizes fit, the
+flag word is `f`, and on every message it can hand the encoder (questions
+`Questions`, sections `Sections`, the staged octets) the encoder ends and,
+when it takes the message, the writer ends. -/
+theorem emit_ends {s : responder.Server M Z R B O S X} {query : responder.read.Query}
+    {reply : responder.write.Reply} {tc : Bool} {count : Std.Usize} {out : Slice Std.U8}
+    {stage : Slice Std.U8} {rows : Slice fictionet_proto_dns.dns_message.Record} {f : Std.U16}
+    (stageView : mem.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok stage)
+    (rowsView : mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections =
+      ok rows)
+    (rowsFit : count.val ≤ rows.length) (stageFit : reply.staged.val ≤ stage.length)
+    (sectionsFit : reply.answers.val + reply.authorities.val ≤ count.val)
+    (flags : responder.write.Server.flags mem query reply tc = ok f)
+    (ends : ∀ (qs : Slice fictionet_proto_dns.dns_message.Question)
+      (msg : fictionet_proto_dns.dns_message.Message) (staged : Slice Std.U8),
+      Questions reply qs → Sections query f qs rows reply count msg →
+      staged.val = stage.val.slice 0 reply.staged.val →
+      ∃ r scratch, fictionet_proto_dns.dns_message.Message.emitter msg staged s.scratch =
+          ok (r, scratch) ∧
+        ∀ w, r = .Ok w → ∃ x,
+          fictionet_proto_dns.dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out =
+            ok x) :
+    ∃ y, responder.write.Server.emit mem s query reply tc count out = ok y := by
+  obtain ⟨n, hn, hnv⟩ := ok_of_spec
+    (UScalar.add_spec (x := reply.answers) (y := reply.authorities) (by scalar_tac))
+  have sum : n.val = reply.answers.val + reply.authorities.val := by simpa using hnv
+  unfold responder.write.Server.emit
+  refine bind_ends (P := Questions reply) ?_ (fun qs hQ => ?_)
+  · cases hecho : reply.echo with
+    | true =>
+      simp only [↓reduceIte]
+      exact ⟨_, rfl, .echoed hecho rfl
+        { nameStart := rfl, nameEnd := rfl, kind := rfl, klass := rfl }⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Array.index_SliceIndexRangeToUsizeSlice]
+      refine ⟨_, (to_exists _ 0#usize
+        (by rw [show (0#usize : Std.Usize).val = 0 from rfl]; exact Nat.zero_le _)).choose_spec, .silent hecho ?_⟩
+      rw [to_val (to_exists _ 0#usize _).choose_spec]
+      · simp [List.slice]
+      · rw [show (0#usize : Std.Usize).val = 0 from rfl]; exact Nat.zero_le _
+  rw [stageView, bind_ok, rowsView, bind_ok, (add_iff _ _ _).mpr sum, bind_ok]
+  split
+  · rename_i hc
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hc
+    exfalso; scalar_tac
+  rw [flags, bind_ok]
+  simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeUsizeSliceInst]
+  obtain ⟨a1, ha1⟩ := to_exists rows reply.answers (by scalar_tac)
+  rw [ha1, bind_ok]
+  obtain ⟨a2, ha2⟩ := range_exists rows reply.answers n (by scalar_tac) (by scalar_tac)
+  rw [ha2, bind_ok]
+  obtain ⟨a3, ha3⟩ := range_exists rows n count (by scalar_tac) (by scalar_tac)
+  rw [ha3, bind_ok]
+  obtain ⟨st, hst⟩ := to_exists stage reply.staged (by scalar_tac)
+  rw [hst, bind_ok]
+  have sec : Sections query f qs rows reply count
+      (fictionet_proto_dns.dns_message.Message.mk query.id f qs a1 a2 a3) :=
+    { id := rfl, flags := rfl, questions := rfl, answers := to_val ha1,
+      authorities := by rw [range_val ha2, sum], additionals := by rw [range_val ha3, sum] }
+  obtain ⟨r, scratch, henc, hw⟩ := ends qs _ st hQ sec (to_val hst)
+  rw [henc, bind_ok]
+  simp only [uncurry_apply_pair]
+  cases r with
+  | Err e => exact ⟨_, rfl⟩
+  | Ok w =>
+    obtain ⟨⟨⟨len, done⟩, w', out1⟩, hw'⟩ := hw w rfl
+    simp only [hw', bind_ok]
+    cases done <;> exact ⟨_, rfl⟩
+
 end DnsEffect.Responder.Write
