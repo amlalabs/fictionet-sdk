@@ -95,13 +95,24 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
     s.now.val < pureNextDue s := by
   have hmax_nat := u64_max_nat
   have hlt_m1 : s.now.val < U64.max - 1 := by omega
-  obtain ⟨len, dad, ns, src, rs, hdad, hns, hsrc, hrs_ok, hlen_ok, -, -, -, -, -, hiff0⟩ :=
+  obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
     LinkLayerNdWire.nd_ready_len_spec s s.now inv.own_len_le
+  have hdad := nd_ready_len_post.dad_run
+  have hns := nd_ready_len_post.ns_run
+  have hsrc := nd_ready_len_post.assigned
+  have hrs_ok := nd_ready_len_post.rs_run
+  have hlen_ok := nd_ready_len_post.len_run
+  have hiff0 := nd_ready_len_post.len_zero_iff
   rw [hnd0, ok.injEq] at hlen_ok; subst hlen_ok
   obtain ⟨hdad_eq, hns_eq, hrs_eq⟩ := hiff0.mp rfl
-  obtain ⟨dad', hdad', -, -, hdad_prev⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
+  obtain ⟨dad', ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
+  have hdad' := ready_dad_post.run
+  have hdad_prev := ready_dad_post.before
   rw [hdad, ok.injEq] at hdad'; subst hdad'
-  obtain ⟨ns', src', hsrc', hns', -, -, hns_none⟩ := LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
+  obtain ⟨ns', src', ready_ns_post⟩ := LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
+  have hsrc' := ready_ns_post.assigned
+  have hns' := ready_ns_post.run
+  have hns_none := ready_ns_post.none
   rw [hns, ok.injEq] at hns'; subst hns'
   rw [hsrc, ok.injEq] at hsrc'; subst hsrc'
   obtain ⟨rs', hrs', hrs_iff⟩ := LinkLayerNdWire.ready_rs_spec s s.now
@@ -229,7 +240,10 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
       s2.now = s1.now ∧ StateInv c s2 q2 := by
     by_cases hge : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, htm, -, -, hnow2, -, -, hinv2⟩ := timers_spec inv1 hge
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
+      have htm := timers_post.run
+      have hnow2 := timers_post.now_eq
+      have hinv2 := timers_post.inv
       exact ⟨s2, q2, by rw [ite_eq_left hge]; exact htm, hnow2, hinv2⟩
     · exact ⟨s1, q.at now1.val, by rw [ite_eq_right hge], rfl, inv1⟩
   obtain ⟨s2, q2, hs2_exec, hs2_now, inv2⟩ := hs2
@@ -238,18 +252,23 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s1.now else ok s2) = ok s3 ∧
       StateInv c s3 q3 := by
     by_cases hpos : s2.owed_len > 0#usize
-    · obtain ⟨s3, _, q3, hpr, -, -, -, -, -, -, -, inv3⟩ := prune_owed_spec inv2
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
+      have hpr := prune_owed_post.run
+      have inv3 := prune_owed_post.inv
       exact ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, inv3⟩
     · exact ⟨s2, q2, by rw [ite_eq_right hpos], inv2⟩
   obtain ⟨s3, q3, hs3_exec, inv3⟩ := hs3
   rw [hs3_exec, Std.bind_ok]
-  obtain ⟨ready, hready, hready_le, -, -⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  have hready := ready_owed_offset_post.run
+  have hready_le := ready_owed_offset_post.le
   rw [hready, Std.bind_ok]
   by_cases hreq_len : ready = s3.owed_len
   · rw [ite_eq_left hreq_len]
     by_cases hge3 : s1.now >= s3.due
     · rw [ite_eq_left hge3]
-      obtain ⟨len, _, _, _, _, -, -, -, -, hlen_ok, -, -, -, -, -, -⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have hlen_ok := nd_ready_len_post.len_run
       rw [hlen_ok, Std.bind_ok]
       by_cases hpos_l : len > 0#usize
       · rw [ite_eq_left hpos_l]; exact ⟨_, _, rfl⟩
@@ -260,13 +279,15 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · rw [ite_eq_left ha]; exact ⟨_, _, rfl⟩
         · rw [ite_eq_right ha]
           have inv3d : StateInv c { s3 with due := d } q3 := { inv3 with due_bound := hdb_d }
-          obtain ⟨o, s', _, _, hreq, -, -, -, -, -, -⟩ := request_header_spec inv3d
+          obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3d
+          have hreq := request_header_post.run
           exact ⟨o, s', hreq⟩
     · rw [ite_eq_right hge3]
       by_cases ha : s1.now < s3.arp_due
       · rw [ite_eq_left ha]; exact ⟨_, _, rfl⟩
       · rw [ite_eq_right ha]
-        obtain ⟨o, s', _, _, hreq, -, -, -, -, -, -⟩ := request_header_spec inv3
+        obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3
+        have hreq := request_header_post.run
         exact ⟨o, s', hreq⟩
   · rw [ite_eq_right hreq_len]
     have hlen8 : s3.owed.to_slice.len = 8#usize := by
@@ -368,7 +389,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           s2.nd.solicit_at.val ≤ s2.now.val → s2.now.val < s2.nd.enabled_at.val + 1001)) ∧
       StateInv c s2 q2 ∧ CooldownFuture s2 := by
     by_cases hge : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, htm, -, -, -, -, -, hinv2⟩ := timers_spec inv1 hge
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
+      have htm := timers_post.run
+      have hinv2 := timers_post.inv
       obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, hsol2, qo2, qc2, qr2, qrs2, -, -, hc2, -⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, by rw [ite_eq_left hge]; exact htm, hnow2, hup2, hsol2 hsol1,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega, fun _ => ⟨qo2, fun n hn hnz empty => qc2 n hn hnz (Or.inl empty), qr2, qrs2⟩, hinv2, hc2⟩
@@ -398,7 +421,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           s3.nd.solicit_at.val ≤ s3.now.val → s3.now.val < s3.nd.enabled_at.val + 1001)) ∧
       StateInv c s3 q3 ∧ CooldownFuture s3 := by
     by_cases hpos : s2.owed_len > 0#usize
-    · obtain ⟨s3, _, q3, hpr, -, -, -, -, -, -, -, inv3⟩ := prune_owed_spec inv2
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
+      have hpr := prune_owed_post.run
+      have inv3 := prune_owed_post.inv
       obtain ⟨hnow3, -, -, -, -, -, hup3, -, hsol3, -, hlt3, hge3, hc3, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hnow3.trans hs2_now, hup3, hsol3 hsol2, ?_, inv3, hc3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
@@ -498,7 +523,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩ := hs3_ex
   rw [hs3_exec, Std.bind_ok] at hprep
   -- Step A3: `ready_owed_offset` on `s3`
-  obtain ⟨ready, hready, hready_le, -, -⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  have hready := ready_owed_offset_post.run
+  have hready_le := ready_owed_offset_post.le
   rw [hready, Std.bind_ok] at hprep
   have hreq_len : ready = s3.owed_len := by
     by_contra hne
@@ -552,7 +579,10 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have arpDue : s'.arp_due = s3.arp_due := congrArg (·.arp_due) ht
         exact ⟨by rw [ht_now, arpDue]; exact ha, by rw [ht] at empty; exact empty⟩
       · rw [ite_eq_right ha] at hbr
-        obtain ⟨o, s_r, _, qPrepared, run, fields, _, _, valid, _, _⟩ := request_header_spec invt
+        obtain ⟨o, s_r, _, qPrepared, request_header_post⟩ := request_header_spec invt
+        have run := request_header_post.run
+        have fields := request_header_post.frame
+        have valid := request_header_post.inv
         rw [run, ok.injEq, Prod.mk.injEq] at hbr
         have hs'_r : s' = s_r := hbr.2.symm
         rw [hs'_r]
@@ -571,7 +601,8 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         exact ⟨by rw [clock, actual]; exact future, by rw [quiet, ht] at empty; exact empty⟩
     by_cases hge3 : s1.now >= s3.due
     · rw [ite_eq_left hge3] at hprep
-      obtain ⟨len, _, _, _, _, -, -, -, -, hlen_ok, -, -, -, -, -, -⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have hlen_ok := nd_ready_len_post.len_run
       rw [hlen_ok, Std.bind_ok] at hprep
       by_cases hpos_l : len > 0#usize
       · rw [ite_eq_left hpos_l, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
@@ -606,7 +637,10 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 (by rw [hs3_now]; exact hhalf1)
         (by rw [hs3_now]; exact hnd0) qo (fun n hn hnz live => qc n hn hnz quiet_s3 live) hc3 qr qrs
   -- Evaluate `wake Mem s' = ok w`
-  obtain ⟨off', w', hoff', hwake', -, hw'_eq, -⟩ := wake_eval s' inv'.owed_start_lt inv'.owed_len_le
+  obtain ⟨off', w', wake_eval_post⟩ := wake_eval s' inv'.owed_start_lt inv'.owed_len_le
+  have hoff' := wake_eval_post.off_run
+  have hwake' := wake_eval_post.wake_run
+  have hw'_eq := wake_eval_post.wake_eq
   change linkLayer.wake s' = ok w at hwake
   rw [hwake, ok.injEq] at hwake'; subst hwake'
   have hoff'_eq : off' = s'.owed_len := by
@@ -694,7 +728,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
             t2.nd.solicit_at.val ≤ t2.now.val → t2.now.val < t2.nd.enabled_at.val + 1001)) ∧
         StateInv c t2 qt2 ∧ CooldownFuture t2 := by
       by_cases hge : t1.due ≤ t1.now
-      · obtain ⟨t2, _, qt2, htm, -, -, -, -, -, inv_t2⟩ := timers_spec inv_t1 hge
+      · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1 hge
+        have htm := timers_post.run
+        have inv_t2 := timers_post.inv
         obtain ⟨hnow2, ha2, hnb2, hkm2, huh2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, qrs2, hstr2, heq2, hc2, -⟩ :=
           timers_rank_post inv_t1 hge htm
         refine ⟨t2, qt2, by rw [ite_eq_left hge]; exact htm, hnow2, hrk2, hsol2 hsol_t1,
@@ -739,7 +775,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
             t3.nd.solicit_at.val ≤ t3.now.val → t3.now.val < t3.nd.enabled_at.val + 1001)) ∧
         StateInv c t3 qt3 ∧ CooldownFuture t3 := by
       by_cases hpos : t2.owed_len > 0#usize
-      · obtain ⟨t3, _, qt3, hpr, -, -, -, -, -, -, -, inv_t3⟩ := prune_owed_spec inv_t2
+      · obtain ⟨t3, _, qt3, prune_owed_post⟩ := prune_owed_spec inv_t2
+        have hpr := prune_owed_post.run
+        have inv_t3 := prune_owed_post.inv
         obtain ⟨hnow3, ha3, hnb3, hkm3, huh3, had3, hup3, hrk3, hsol3, heq3, -, hq3, hc3, -⟩ :=
           prune_owed_rank_post inv_t2 hpr
         refine ⟨t3, qt3, by rw [ite_eq_left hpos]; change discovery.Link.prune_owed Mem t2 w = _; rw [← ht2_now]; exact hpr,
@@ -764,7 +802,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       heq_t3, hq_t3, inv_t3, hc3⟩ := ht3_ex
     rw [ht3_exec, Std.bind_ok] at hprep_w'
     -- Step B3: `ready_owed_offset` on `t3`
-    obtain ⟨rdy3, hrdy3, hrdy3_le, -, -⟩ := LinkLayerNdCore.ready_owed_offset_spec t3 inv_t3.owed_start_lt inv_t3.owed_len_le
+    obtain ⟨rdy3, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec t3 inv_t3.owed_start_lt inv_t3.owed_len_le
+    have hrdy3 := ready_owed_offset_post.run
+    have hrdy3_le := ready_owed_offset_post.le
     rw [hrdy3, Std.bind_ok] at hprep_w'
     have hrdy3_eq : rdy3 = t3.owed_len := by
       by_contra hne
@@ -812,7 +852,10 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           refine ⟨qt3, invu, rfl, fun _ => rfl, le_refl _, fun hle => ?_⟩
           exfalso; have : w.val < t3.arp_due.val := ha; rw [hu_arp] at hle; omega
         · rw [ite_eq_right ha] at hbr
-          obtain ⟨o, s_r, _, qFin, run, fields, _, _, valid, _, _⟩ := request_header_spec invu
+          obtain ⟨o, s_r, _, qFin, request_header_post⟩ := request_header_spec invu
+          have run := request_header_post.run
+          have fields := request_header_post.frame
+          have valid := request_header_post.inv
           rw [run, ok.injEq, Prod.mk.injEq] at hbr
           have hs_r : s_fin = s_r := hbr.2.symm
           rw [hs_r]
@@ -823,7 +866,8 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
             wakeRank_request_header_none_le invu noneRun, fun _ => noneRun⟩
       by_cases hge3 : t1.now >= t3.due
       · rw [ite_eq_left hge3] at hprep_w'
-        obtain ⟨len, _, _, _, _, -, -, -, -, hlen_ok, -, -, -, -, -, -⟩ := LinkLayerNdWire.nd_ready_len_spec t3 t1.now inv_t3.own_len_le
+        obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec t3 t1.now inv_t3.own_len_le
+        have hlen_ok := nd_ready_len_post.len_run
         rw [hlen_ok, Std.bind_ok] at hprep_w'
         by_cases hpos_l : len > 0#usize
         · rw [ite_eq_left hpos_l, ok.injEq, Prod.mk.injEq] at hprep_w'; cases hprep_w'.1

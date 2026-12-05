@@ -167,6 +167,32 @@ private theorem sending6_tail (sx : ArrayLink) (pl : Usize) (hpl : pl.val < 8)
   | Incomplete | Reachable | Delay | Probe =>
     simp only [hrc, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
 
+/-- What `sending6_spec` gives about `s'`, `es_pre`, `q1`, `m`, `es_post`, `q'`. -/
+structure Sending6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (destination : U128) (s' : ArrayLink) (es_pre : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) (m : Bool) (es_post : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.sending6 Mem s s.now address destination = ok s'
+  runs_pre : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1
+  silent_pre : (∀ e ∈ es_pre, SilentAt c s.now.val e)
+  clock_eq : q1.arp.clock = q.arp.clock
+  pre : Sending6Pre q q1 (ip6Of address) s.now.val
+  missed : _root_.Link.Calls.missedAt c q1.nd s.now.val m
+  rest : (let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
+      let q_d := if _root_.Link.Nd.isMulticast (ip6Of address) ||
+          _root_.Link.Nd.isMulticast (ip6Of destination) ||
+          _root_.Link.Nd.isUnspecified (ip6Of destination) then qt
+        else { qt with nd := { qt.nd with dest := qt.nd.dest.sent (ip6Of destination) (ip6Of address) } }
+      let q_send :=
+        if _root_.Link.Nd.isMulticast (ip6Of address) then q_d
+        else match q1.nd.cache (ip6Of address) with
+          | some en =>
+              if en.reach ≠ .incomplete then
+                let r := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
+                { q_d with nd := (q_d.nd.setEntry s.now.val (ip6Of address) r.1 false).act (ip6Of address) r.2 }
+              else q_d
+          | none => q_d
+      Machines.Rfc.Runs (fun x => x = q_send) (_root_.Link.Calls.Step c) es_post q' ∧
+      (∀ e ∈ es_post, SilentAt c s.now.val e) ∧
+      StateInv c s' q')
+
 /-- Core spec for `discovery.Link.sending6`: updates the destination cache (emitting an optional
 silent `.collectDest` step BEFORE `Step.send6`); when the next-hop entry is `Reachable` and its
 ReachableTime has run out (RFC 4861 7.3.3: the change to `Stale` may wait for the send, not past
@@ -178,30 +204,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     (hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = address →
       (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
       activeCount s.nd.cache.val + 1 < 8 ∧ address ≠ 1#u128) :
-    ∃ s' es_pre q1 m es_post q',
-      discovery.Link.sending6 Mem s s.now address destination = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1 ∧
-      (∀ e ∈ es_pre, SilentAt c s.now.val e) ∧
-      q1.arp.clock = q.arp.clock ∧
-      Sending6Pre q q1 (ip6Of address) s.now.val ∧
-      _root_.Link.Calls.missedAt c q1.nd s.now.val m ∧
-      (let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
-       let q_d := if _root_.Link.Nd.isMulticast (ip6Of address) ||
-           _root_.Link.Nd.isMulticast (ip6Of destination) ||
-           _root_.Link.Nd.isUnspecified (ip6Of destination) then qt
-         else { qt with nd := { qt.nd with dest := qt.nd.dest.sent (ip6Of destination) (ip6Of address) } }
-       let q_send :=
-         if _root_.Link.Nd.isMulticast (ip6Of address) then q_d
-         else match q1.nd.cache (ip6Of address) with
-           | some en =>
-               if en.reach ≠ .incomplete then
-                 let r := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
-                 { q_d with nd := (q_d.nd.setEntry s.now.val (ip6Of address) r.1 false).act (ip6Of address) r.2 }
-               else q_d
-           | none => q_d
-       Machines.Rfc.Runs (fun x => x = q_send) (_root_.Link.Calls.Step c) es_post q' ∧
-       (∀ e ∈ es_post, SilentAt c s.now.val e) ∧
-       StateInv c s' q') := by
+    ∃ s' es_pre q1 m es_post q', Sending6SpecPost c s q address destination s' es_pre q1 m es_post q' := by
   obtain ⟨hmc_a, _⟩ := is_multicast_spec address
   obtain ⟨hmc_d, _⟩ := is_multicast_spec destination
   obtain ⟨s1, es_pre, q1, m, q_d, d1, hs1_exec, hs1_eq, hruns_pre, hsil_pre, hq1_eq, hm1,
@@ -209,7 +212,12 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     sending6_dest_step inv address destination haddr_nz
   have hs1_cache : s1.nd.cache = s.nd.cache := by rw [hs1_eq]
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  obtain ⟨pl, hpl, hpl_le, hpl_hz, hpl_lt, hpl_ne⟩ := place_spec s1.nd address
+  obtain ⟨pl, place_post⟩ := place_spec s1.nd address
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
+  have hpl_hz := place_post.zero_full
+  have hpl_lt := place_post.found
+  have hpl_ne := place_post.no_dup
   have hq1_cache : q1.nd.cache = q.nd.cache := by rw [hq1_eq]
   have hpre_same : (∀ e', q1.nd.cache (ip6Of address) = some e' → e'.reach = .reachable →
         s.now.val < q1.nd.since (ip6Of address) + q1.nd.vars.reachableTime) →
@@ -229,8 +237,13 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       unfold discovery.Link.sending6
       rw [hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hpl8)]
-    refine ⟨s1, es_pre, q1, m, [], q_d, hsend_exec, hruns_pre, hsil_pre, hclk_same,
-      hpre_same (fun e' he' _ => by rw [hq1_none] at he'; cases he'), hm1, ?_⟩
+    refine ⟨s1, es_pre, q1, m, [], q_d, { run := hsend_exec,
+                                          runs_pre := hruns_pre,
+                                          silent_pre := hsil_pre,
+                                          clock_eq := hclk_same,
+                                          pre := hpre_same (fun e' he' _ => by rw [hq1_none] at he'; cases he'),
+                                          missed := hm1,
+                                          rest := ?_ }⟩
     dsimp only; rw [← hqd_def, hq1_none]
     split_ifs <;> exact ⟨.nil rfl, by simp, hinv_qd⟩
   · have hpl_lt8 : pl.val < 8 := by
@@ -273,9 +286,17 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     · -- RFC 4861 7.3.3: the entry's ReachableTime has run out. Its timer runs first.
       obtain ⟨hre, hel⟩ := haged
       have hel' : nb.since.val + s1.nd.reachable_ms.val ≤ s1.now.val := by rwa [hs1_now]
-      obtain ⟨s2, es_nt, q2s, nb2, hnt_exec, hruns_nt, hsil_nt, hshape_nt, hs2_eq, -, hcache2, hnb2_addr,
-          hnb2_entry, hinv2⟩ :=
+      obtain ⟨s2, es_nt, q2s, nb2, neighbour_timer_aged_post⟩ :=
         neighbour_timer_aged_spec hinv1d pl hpl_lt8 nb hnb_get hnz_nb hre hel'
+      have hnt_exec := neighbour_timer_aged_post.run
+      have hruns_nt := neighbour_timer_aged_post.runs
+      have hsil_nt := neighbour_timer_aged_post.silent
+      have hshape_nt := neighbour_timer_aged_post.shapes
+      have hs2_eq := neighbour_timer_aged_post.frame
+      have hcache2 := neighbour_timer_aged_post.cache_set
+      have hnb2_addr := neighbour_timer_aged_post.address_eq
+      have hnb2_entry := neighbour_timer_aged_post.entry_stale
+      have hinv2 := neighbour_timer_aged_post.inv
       have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_eq]
       have hsil_nt' : ∀ e ∈ es_nt, SilentAt c s.now.val e := fun e he => hs1_now ▸ hsil_nt e he
       have hnt_exec' : discovery.Link.neighbour_timer Mem s1 s.now nb = ok s2 := by
@@ -352,8 +373,13 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         · simp only [hfl, ↓reduceIte] at hd ⊢
           dsimp only [q_dD, withDest] at hd ⊢
           rw [hd, ← hdest_nt]
-      refine ⟨s', es_pre ++ es_nt, X, m2, es_post, q', hsend_exec,
-        runs_append hruns_pre hruns_q1, silentAt_append hsil_pre hsil_nt', ?_, ?_, hm2, ?_⟩
+      refine ⟨s', es_pre ++ es_nt, X, m2, es_post, q', { run := hsend_exec,
+                                                         runs_pre := runs_append hruns_pre hruns_q1,
+                                                         silent_pre := silentAt_append hsil_pre hsil_nt',
+                                                         clock_eq := ?_,
+                                                         pre := ?_,
+                                                         missed := hm2,
+                                                         rest := ?_ }⟩
       · rw [hX]
         show q2s.arp.clock = q.arp.clock
         rw [hinv2.clock_eq, inv.clock_eq, hs2_now]
@@ -427,7 +453,13 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s' := by
           rw [hbody, hidle, sending6_tail s1 pl hpl_lt8 nb s.now address hnb_get, ite_eq_left hrc]
           rwa [hs1_now] at happly
-        refine ⟨s', es_pre, q1, m, es_post, q', hsend_exec, hruns_pre, hsil_pre, hclk_same, hpre, hm1, ?_⟩
+        refine ⟨s', es_pre, q1, m, es_post, q', { run := hsend_exec,
+                                                  runs_pre := hruns_pre,
+                                                  silent_pre := hsil_pre,
+                                                  clock_eq := hclk_same,
+                                                  pre := hpre,
+                                                  missed := hm1,
+                                                  rest := ?_ }⟩
         dsimp only; rw [← hqd_def]
         have hne_inc : (readEntry nb.entry).reach ≠ .incomplete := by simp [readEntry, readReach, hrc]
         simp only [hmc_f, Bool.false_eq_true, ↓reduceIte,
@@ -437,7 +469,13 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       | Incomplete | Reachable | Delay | Probe =>
         have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s1 := by
           rw [hbody, hidle, sending6_tail s1 pl hpl_lt8 nb s.now address hnb_get, ite_eq_right (by simp [hrc])]
-        refine ⟨s1, es_pre, q1, m, [], q_d, hsend_exec, hruns_pre, hsil_pre, hclk_same, hpre, hm1, ?_⟩
+        refine ⟨s1, es_pre, q1, m, [], q_d, { run := hsend_exec,
+                                              runs_pre := hruns_pre,
+                                              silent_pre := hsil_pre,
+                                              clock_eq := hclk_same,
+                                              pre := hpre,
+                                              missed := hm1,
+                                              rest := ?_ }⟩
         dsimp only; rw [← hqd_def]
         by_cases hbf : nb.failed = true
         · simp only [hmc_f, Bool.false_eq_true, ↓reduceIte, hq1_view, hbf]
@@ -451,6 +489,33 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact ⟨.nil rfl, by simp, hinv_qd⟩
         · exact ⟨.nil rfl, by simp, hinv_qd⟩
 
+/-- What `wrapping6_spec` gives about `s'`, `es_pre`, `q1`, `m`, `es_post`, `q'`. -/
+structure Wrapping6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (hop : U128) (out : Slice U8) (s' : ArrayLink) (es_pre : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) (m : Bool) (es_post : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : Link.wrapping6 Mem s now hop out = ok s'
+  runs_pre : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1
+  silent : (∀ e ∈ es_pre, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e)
+  clock_eq : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))
+  enabled : q1.nd.ipv6Disabled = false
+  pre : Sending6Pre q q1 (ip6Of hop) (max s.now.val (min now.val (U64.max - 1)))
+  missed : _root_.Link.Calls.missedAt c q1.nd (max s.now.val (min now.val (U64.max - 1))) m
+  post : (let dst := _root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24
+      let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
+      let q_d := if _root_.Link.Nd.isMulticast (ip6Of hop) ||
+          _root_.Link.Nd.isMulticast dst || _root_.Link.Nd.isUnspecified dst then qt
+        else { qt with nd := { qt.nd with dest := qt.nd.dest.sent dst (ip6Of hop) } }
+      let q_send :=
+        if _root_.Link.Nd.isMulticast (ip6Of hop) then q_d
+        else match q1.nd.cache (ip6Of hop) with
+          | some en =>
+              if en.reach ≠ .incomplete then
+                let r := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
+                { q_d with nd := (q_d.nd.setEntry (max s.now.val (min now.val (U64.max - 1))) (ip6Of hop) r.1 false).act (ip6Of hop) r.2 }
+              else q_d
+          | none => q_d
+      Machines.Rfc.Runs (fun x => x = q_send) (_root_.Link.Calls.Step c) es_post q' ∧
+      (∀ e ∈ es_post, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e) ∧
+      StateInv c s' q')
+
 /-- Full spec for `Link.wrapping6`: advances the clock (emitting an optional silent `Step.tick`),
 extracts the IPv6 destination address at frame offset 38, and invokes `sending6_spec`. -/
 theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -459,31 +524,7 @@ theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     (hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = hop →
       (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
       activeCount s.nd.cache.val + 1 < 8 ∧ hop ≠ 1#u128) :
-    ∃ s' es_pre q1 m es_post q',
-      Link.wrapping6 Mem s now hop out = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1 ∧
-      (∀ e ∈ es_pre, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e) ∧
-      q1.arp.clock = max s.now.val (min now.val (U64.max - 1)) ∧
-      q1.nd.ipv6Disabled = false ∧
-      Sending6Pre q q1 (ip6Of hop) (max s.now.val (min now.val (U64.max - 1))) ∧
-      _root_.Link.Calls.missedAt c q1.nd (max s.now.val (min now.val (U64.max - 1))) m ∧
-      (let dst := _root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24
-       let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
-       let q_d := if _root_.Link.Nd.isMulticast (ip6Of hop) ||
-           _root_.Link.Nd.isMulticast dst || _root_.Link.Nd.isUnspecified dst then qt
-         else { qt with nd := { qt.nd with dest := qt.nd.dest.sent dst (ip6Of hop) } }
-       let q_send :=
-         if _root_.Link.Nd.isMulticast (ip6Of hop) then q_d
-         else match q1.nd.cache (ip6Of hop) with
-           | some en =>
-               if en.reach ≠ .incomplete then
-                 let r := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
-                 { q_d with nd := (q_d.nd.setEntry (max s.now.val (min now.val (U64.max - 1))) (ip6Of hop) r.1 false).act (ip6Of hop) r.2 }
-               else q_d
-           | none => q_d
-       Machines.Rfc.Runs (fun x => x = q_send) (_root_.Link.Calls.Step c) es_post q' ∧
-       (∀ e ∈ es_post, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e) ∧
-       StateInv c s' q') := by
+    ∃ s' es_pre q1 m es_post q', Wrapping6SpecPost c s q now hop out s' es_pre q1 m es_post q' := by
   let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
   have hs1_adv : Link.advance Mem s now = ok s1 := advance_spec s now
   have hs1_now : s1.now.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -512,31 +553,44 @@ theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       exact ⟨[], q, .nil rfl, by simp, by rw [hs1_eq]; exact inv.clock_eq, rfl, rfl, hs1_eq ▸ inv⟩
   obtain ⟨es_t, q_t, hruns_t, hsil_t, hqt_clk, hqt_cache, hqt_vars, hinv_t⟩ := htick
   obtain ⟨dst, hdst_loop, hdst_eq⟩ := wrapping6_dst_spec out
-  obtain ⟨s', es_pre, q1, m, es_post, q', hsend, hruns_pre, hsil_pre, hclk1, hpre1, hm1, hrest⟩ :=
+  obtain ⟨s', es_pre, q1, m, es_post, q', sending6_post⟩ :=
     sending6_spec hinv_t hop dst hhop_nz hstale_active
+  have hsend := sending6_post.run
+  have hruns_pre := sending6_post.runs_pre
+  have hsil_pre := sending6_post.silent_pre
+  have hclk1 := sending6_post.clock_eq
+  have hpre1 := sending6_post.pre
+  have hm1 := sending6_post.missed
+  have hrest := sending6_post.rest
   have hwrap : Link.wrapping6 Mem s now hop out = ok s' := by
     unfold Link.wrapping6
     rw [hs1_adv, Std.bind_ok, hdst_loop, Std.bind_ok]; exact hsend
-  refine ⟨s', es_t ++ es_pre, q1, m, es_post, q', hwrap, runs_append hruns_t hruns_pre,
-    fun e he => (List.mem_append.mp he).elim (fun h => hs1_now ▸ hsil_t e h) (fun h => hs1_now ▸ hsil_pre e h),
-    hclk1.trans (hqt_clk.trans hs1_now),
-    hpre1.2.1.trans hinv_t.ipv6_enabled,
-    ⟨hpre1.1.trans hqt_vars, hpre1.2.1.trans (hinv_t.ipv6_enabled.trans inv.ipv6_enabled.symm),
-      fun e he => hpre1.2.2.1 e (by rw [hqt_cache]; exact he), by rw [← hs1_now]; exact hpre1.2.2.2⟩,
-    by rw [← hs1_now]; exact hm1, ?_⟩
+  refine ⟨s', es_t ++ es_pre, q1, m, es_post, q', { run := hwrap,
+                                                    runs_pre := runs_append hruns_t hruns_pre,
+                                                    silent := fun e he => (List.mem_append.mp he).elim (fun h => hs1_now ▸ hsil_t e h) (fun h => hs1_now ▸ hsil_pre e h),
+                                                    clock_eq := hclk1.trans (hqt_clk.trans hs1_now),
+                                                    enabled := hpre1.2.1.trans hinv_t.ipv6_enabled,
+                                                    pre := ⟨hpre1.1.trans hqt_vars, hpre1.2.1.trans (hinv_t.ipv6_enabled.trans inv.ipv6_enabled.symm),
+                                                        fun e he => hpre1.2.2.1 e (by rw [hqt_cache]; exact he), by rw [← hs1_now]; exact hpre1.2.2.2⟩,
+                                                    missed := by rw [← hs1_now]; exact hm1,
+                                                    post := ?_ }⟩
   simpa only [hdst_eq, hs1_now] using hrest
+
+/-- What `withdraw_spec` gives about `s'`, `q'`. -/
+structure WithdrawSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.withdraw Mem s address = ok s'
+  step : _root_.Link.Calls.Step c q
+      (.request s.now.val (.withdraw (bytes16 address))
+        (_root_.Link.Nd.Host.without q.nd.own (ip6Of address)) []) q'
+  solicit : RsFieldsUnchangedOrCleared s s'
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
 
 /-- Full spec for `discovery.Link.withdraw`: emits `Step.request` for `.withdraw` and preserves
 `StateInv` and all 5 RS fields. -/
 theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
-    ∃ s' q',
-      discovery.Link.withdraw Mem s address = ok s' ∧
-      _root_.Link.Calls.Step c q
-        (.request s.now.val (.withdraw (bytes16 address))
-          (_root_.Link.Nd.Host.without q.nd.own (ip6Of address)) []) q' ∧
-      RsFieldsUnchangedOrCleared s s' ∧
-      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+    ∃ s' q', WithdrawSpecPost c s q address s' q' := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   obtain ⟨s', hw_exec, hw_eq, _, _, _, hinv'⟩ := withdraw_core inv address m hm
   let own' := _root_.Link.Nd.Host.without q.nd.own (ip6Of address)
@@ -552,23 +606,29 @@ theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     dsimp only [q_w]
     rw [state_at_self q s.now.val inv.clock_eq]
     by_cases hc : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) <;> simp [hc]
-  exact ⟨s', q_w, hw_exec, hstep,
-    ⟨by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], Or.inl (by rw [hw_eq])⟩, hinv',
-    fun cap => cap.frame (by rw [hw_eq]) (by rw [hw_eq]) (by rw [hw_eq])⟩
+  exact ⟨s', q_w, { run := hw_exec,
+                    step := hstep,
+                    solicit := ⟨by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], Or.inl (by rw [hw_eq])⟩,
+                    inv := hinv',
+                    capacity := fun cap => cap.frame (by rw [hw_eq]) (by rw [hw_eq]) (by rw [hw_eq]) }⟩
+
+/-- What `request_spec_with_capacity` gives about `s'`, `own'`, `reports`, `q'`. -/
+structure RequestSpecWithCapacityPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.AddressRequest) (s' : ArrayLink) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.request Mem s s.now rq = ok s'
+  step : _root_.Link.Calls.Step c q
+      (.request s.now.val (readAddressRequest rq) own' reports) q'
+  rs_fields : (RsFieldsUnchangedOrCleared s s' ∨
+      (s'.nd.solicitations = 0#u8 ∧
+        s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val)))
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
 
 /-- Unconditional full spec for `discovery.Link.request` (handles every
 `AddressRequest`, including unsupported finite lifetimes, invalid addresses,
 and full address tables as clean no-ops). -/
 theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports q',
-      discovery.Link.request Mem s s.now rq = ok s' ∧
-      _root_.Link.Calls.Step c q
-        (.request s.now.val (readAddressRequest rq) own' reports) q' ∧
-      (RsFieldsUnchangedOrCleared s s' ∨
-        (s'.nd.solicitations = 0#u8 ∧
-          s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
-      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+    ∃ s' own' reports q', RequestSpecWithCapacityPost c s q rq s' own' reports q' := by
   cases rq with
   | Install address anycast pref val =>
     obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -586,7 +646,8 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
         simp [core.option.Option.is_some, hb_life]
       have hlife' : (pref.map (·.val)).isSome ∨ (val.map (·.val)).isSome := by
         rcases hlife with h | h <;> simp [h]
-      refine ⟨s, q.nd.own, [], q_noop, hreq, ?_, Or.inl hrs_self, hinv_noop, id⟩
+      refine ⟨s, q.nd.own, [], q_noop, { run := hreq, step := ?_, rs_fields := Or.inl hrs_self,
+                                         inv := hinv_noop, capacity := id }⟩
       exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inl ⟨inv.supportsLifetimes_eq, hlife'⟩), rfl, rfl, rfl⟩⟩
     · have hp : pref = none := by cases pref with | none => rfl | some _ => exfalso; exact hlife (Or.inl rfl)
       have hv : val = none := by cases val with | none => rfl | some _ => exfalso; exact hlife (Or.inr rfl)
@@ -595,7 +656,6 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
           discovery.Link.install Mem s s.now address anycast := by
         unfold discovery.Link.request
         simp [core.option.Option.is_some]
-      rw [hreq_eq]
       by_cases hbad : address = 0#u128 ∨ address = 1#u128 ∨ address.val / 2 ^ 120 = 0xff
       · obtain ⟨hmc_exec, hmc_eq⟩ := is_multicast_spec address
         have hcond_t : ((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff)) = true := by
@@ -620,13 +680,18 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
           · have hmc_t : _root_.Link.Nd.isMulticast (ip6Of address) = true :=
               (isMulticast_ip6Of_iff address).mpr hm'
             rw [hmc_t] at hmc; cases hmc
-        refine ⟨s, q.nd.own, [], q_noop, hinst, ?_, Or.inl hrs_self, hinv_noop, id⟩
+        refine ⟨s, q.nd.own, [], q_noop, { run := hreq_eq.trans hinst, step := ?_,
+                                           rs_fields := Or.inl hrs_self, inv := hinv_noop, capacity := id }⟩
         exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inl hinv_a, rfl, rfl, rfl⟩⟩
       · push Not at hbad
         obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hbad
         by_cases hcap : (∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address) ∨
             s.nd.own_len.val < 4
-        · exact install_spec inv address anycast ⟨haddr_nz, haddr_ne1, haddr_nm, hcap⟩
+        · obtain ⟨s', own', reports, q', install_post⟩ :=
+            install_spec inv address anycast ⟨haddr_nz, haddr_ne1, haddr_nm, hcap⟩
+          exact ⟨s', own', reports, q', { run := hreq_eq.trans install_post.run, step := install_post.step,
+                                          rs_fields := install_post.rs_fields, inv := install_post.inv,
+                                          capacity := install_post.capacity }⟩
         · push Not at hcap
           obtain ⟨hnot_in, hlen_ge4⟩ := hcap
           have hlen_eq4 : s.nd.own_len.val = 4 := Nat.le_antisymm inv.own_len_le hlen_ge4
@@ -738,25 +803,38 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
                 owed_arp_rel := by rw [hring_eq]; exact hbase.owed_arp_rel
                 owed_nd_rel := by rw [hring_eq]; exact hbase.owed_nd_rel }
             rwa [← heq1] at hsame
-          refine ⟨s1, q.nd.own, [], q_noop, hinst, ?_, Or.inl ⟨by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], Or.inl (by rw [hs1_eq])⟩, hinv1,
-            fun cap => cap.frame (by rw [hs1_eq]) (by rw [hs1_eq]) (by rw [hs1_eq])⟩
+          refine ⟨s1, q.nd.own, [], q_noop,
+            { run := hreq_eq.trans hinst, step := ?_,
+              rs_fields := Or.inl ⟨(by rw [hs1_eq]), (by rw [hs1_eq]), (by rw [hs1_eq]), (by rw [hs1_eq]),
+                Or.inl (by rw [hs1_eq])⟩
+              inv := hinv1
+              capacity := fun cap => cap.frame (by rw [hs1_eq]) (by rw [hs1_eq]) (by rw [hs1_eq]) }⟩
           exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inr ⟨hcap_hit, by simp [hno_own], by simp [hno_dups]⟩), rfl, rfl, rfl⟩⟩
   | Withdraw address =>
-    obtain ⟨s', q', hw, hstep, hrs, hinv', keepsCapacity⟩ := withdraw_spec inv address
-    exact ⟨s', _root_.Link.Nd.Host.without q.nd.own (ip6Of address), [], q', hw, hstep, Or.inl hrs, hinv', keepsCapacity⟩
+    obtain ⟨s', q', withdraw_post⟩ := withdraw_spec inv address
+    exact ⟨s', _root_.Link.Nd.Host.without q.nd.own (ip6Of address), [], q',
+      { run := withdraw_post.run, step := withdraw_post.step, rs_fields := Or.inl withdraw_post.solicit,
+        inv := withdraw_post.inv, capacity := withdraw_post.capacity }⟩
+
+/-- What `request_spec` gives about `s'`, `own'`, `reports`, `q'`. -/
+structure RequestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.AddressRequest) (s' : ArrayLink) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.request Mem s s.now rq = ok s'
+  step : _root_.Link.Calls.Step c q
+      (.request s.now.val (readAddressRequest rq) own' reports) q'
+  rs_fields : (RsFieldsUnchangedOrCleared s s' ∨
+      (s'.nd.solicitations = 0#u8 ∧
+        s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val)))
+  inv : StateInv c s' q'
 
 theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports q',
-      discovery.Link.request Mem s s.now rq = ok s' ∧
-      _root_.Link.Calls.Step c q
-        (.request s.now.val (readAddressRequest rq) own' reports) q' ∧
-      (RsFieldsUnchangedOrCleared s s' ∨
-        (s'.nd.solicitations = 0#u8 ∧
-          s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
-      StateInv c s' q' := by
-  obtain ⟨s', own', reports, q', run, step, solicits, valid, _⟩ := request_spec_with_capacity inv rq
-  exact ⟨s', own', reports, q', run, step, solicits, valid⟩
+    ∃ s' own' reports q', RequestSpecPost c s q rq s' own' reports q' := by
+  obtain ⟨s', own', reports, q', request_spec_with_capacity_post⟩ := request_spec_with_capacity inv rq
+  have run := request_spec_with_capacity_post.run
+  have step := request_spec_with_capacity_post.step
+  have solicits := request_spec_with_capacity_post.rs_fields
+  have valid := request_spec_with_capacity_post.inv
+  exact ⟨s', own', reports, q', { run := run, step := step, rs_fields := solicits, inv := valid }⟩
 
 /-- The timer of a failed row ran out: its cooldown ended and the row is
 removed. The model's entry was already deleted at the failure, so only the

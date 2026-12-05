@@ -445,7 +445,9 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
     (hwanted : fictionet_layer_link.Link.wanted Mem s s.now = ok idx) (hidx_lt : idx.val < 8)
     (hwr : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')) :
     LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
-  obtain ⟨idx', hidx', -, hok, -⟩ := wanted_spec s s.now
+  obtain ⟨idx', wanted_post⟩ := wanted_spec s s.now
+  have hidx' := wanted_post.run
+  have hok := wanted_post.found
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
   obtain ⟨-, -, n, hn_get, hku, hwy, htries, -⟩ := hok hidx_lt
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
@@ -584,7 +586,8 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
   · have active : s.arp_due.val ≤ s.now.val := Nat.le_of_not_gt hlt
     have blocked := fail_due_arp_stalled s s.now (Or.inr (noDue active empty))
     rw [ite_eq_right_of_eq_false _ _ (eq_false hlt), blocked, Std.bind_ok] at hreq
-    obtain ⟨idx, hidx, -, -, -⟩ := wanted_spec s s.now
+    obtain ⟨idx, wanted_post⟩ := wanted_spec s s.now
+    have hidx := wanted_post.run
     rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hreq
     by_cases h8 : idx = 8#usize
     · rw [ite_eq_left_of_eq_true _ _ (eq_true h8)] at hreq

@@ -819,11 +819,15 @@ theorem build_common_na (ip : IpFields) (r so o : Bool) (target : Ip6) (opts : L
       obtain rfl | rfl | rfl : i = 5 ∨ i = 6 ∨ i = 7 := by omega
       all_goals simp [_root_.Link.byteAt]
 
+/-- What `build_dadNs_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
+structure BuildDadNsEncodesPost (s : Sender) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+  src_eq : ip.src = unspecified
+  dst_eq : ip.dst = solicitedNode target
+  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
+
 theorem build_dadNs_encodes {s : Sender} (hwf : s.WellFormed)
     {target : Ip6} (htent : s.dadInProgress target) :
-    ∃ opts ip icmp r w,
-      ip.src = unspecified ∧ ip.dst = solicitedNode target ∧
-      EncodesInEthernet s .none (.ns target) opts ip icmp r w := by
+    ∃ opts ip icmp r w, BuildDadNsEncodesPost s target opts ip icmp r w := by
   let ip : IpFields := ⟨unspecified, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) []
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
@@ -843,16 +847,20 @@ theorem build_dadNs_encodes {s : Sender} (hwf : s.WellFormed)
           simp [ip, hu] at h⟩
   obtain ⟨r, w, -, heie⟩ := encodes_in_eth_of_encodes (dstMac := multicastMac (solicitedNode target))
     henc rfl rfl rfl (fun _ => rfl)
-  exact ⟨[], ip, icmp, r, w, rfl, rfl, heie⟩
+  exact ⟨[], ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, encodes := heie }⟩
+
+/-- What `build_ns_multicast_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
+structure BuildNsMulticastEncodesPost (s : Sender) (src : Ip6) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+  src_eq : ip.src = src
+  dst_eq : ip.dst = solicitedNode target
+  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
 
 theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
     {src target : Ip6} (hsrc : s.assigned src)
     (ht_unspec : isUnspecified target = false)
     (ht_loop : isLoopback target = false)
     (ht_mcast : isMulticast target = false) :
-    ∃ opts ip icmp r w,
-      ip.src = src ∧ ip.dst = solicitedNode target ∧
-      EncodesInEthernet s .none (.ns target) opts ip icmp r w := by
+    ∃ opts ip icmp r w, BuildNsMulticastEncodesPost s src target opts ip icmp r w := by
   let opt : RawOption := ⟨optSourceLinkAddr, 1, s.mac.toList⟩
   let ip : IpFields := ⟨src, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) [opt]
@@ -881,16 +889,21 @@ theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
         fun _ _ => by simp [hasOption, opt]⟩
   obtain ⟨r, w, -, heie⟩ := encodes_in_eth_of_encodes (dstMac := multicastMac (solicitedNode target))
     henc rfl rfl rfl (fun _ => rfl)
-  exact ⟨[opt], ip, icmp, r, w, rfl, rfl, heie⟩
+  exact ⟨[opt], ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, encodes := heie }⟩
+
+/-- What `build_ns_unicast_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
+structure BuildNsUnicastEncodesPost (s : Sender) (src : Ip6) (target : Ip6) (dstMac : Mac) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+  src_eq : ip.src = src
+  dst_eq : ip.dst = target
+  mac_eq : r.dst = dstMac
+  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
 
 theorem build_ns_unicast_encodes {s : Sender} (hwf : s.WellFormed)
     {src target : Ip6} {dstMac : Mac} (hsrc : s.assigned src)
     (ht_unspec : isUnspecified target = false)
     (ht_loop : isLoopback target = false)
     (ht_mcast : isMulticast target = false) :
-    ∃ opts ip icmp r w,
-      ip.src = src ∧ ip.dst = target ∧ r.dst = dstMac ∧
-      EncodesInEthernet s .none (.ns target) opts ip icmp r w := by
+    ∃ opts ip icmp r w, BuildNsUnicastEncodesPost s src target dstMac opts ip icmp r w := by
   let ip : IpFields := ⟨src, target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) []
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
@@ -907,7 +920,7 @@ theorem build_ns_unicast_encodes {s : Sender} (hwf : s.WellFormed)
         fun _ hm => by simp [ip, ht_mcast] at hm⟩
   obtain ⟨r, w, hrdst, heie⟩ := encodes_in_eth_of_encodes (dstMac := dstMac)
     henc rfl rfl rfl (fun hm => by simp [ip, ht_mcast] at hm)
-  exact ⟨[], ip, icmp, r, w, rfl, rfl, hrdst, heie⟩
+  exact ⟨[], ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, mac_eq := hrdst, encodes := heie }⟩
 
 theorem isUnspecified_iff_eq (a : Ip6) : isUnspecified a = true ↔ a = unspecified := by
   constructor

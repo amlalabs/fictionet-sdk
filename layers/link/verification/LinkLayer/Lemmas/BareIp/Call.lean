@@ -104,7 +104,11 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
       s'.nd.own.val.take s'.nd.own_len.val =
         (s.nd.own.val.take s.nd.own_len.val).filter (fun o => o.address != addr) ∧
       BareIpInv c s' { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } } := by
-  obtain ⟨pl, hpl, hple, hprev_ne, hplt⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
+  obtain ⟨pl, own_place_post⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
+  have hpl := own_place_post.run
+  have hple := own_place_post.le
+  have hprev_ne := own_place_post.before
+  have hplt := own_place_post.found
   unfold discovery.Link.withdraw_own
   rw [hpl, Std.bind_ok]
   by_cases heq : pl = s.nd.own_len
@@ -289,7 +293,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hb_f : ¬ (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff)) = true) := by
           rw [decide_eq_false hnz, decide_eq_false hne1, decide_eq_false hnm]; decide
         rw [ite_eq_right_of_eq_false _ _ (eq_false hb_f)]
-        obtain ⟨prev, hprev, -, -, -⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
+        obtain ⟨prev, own_place_post⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
+        have hprev := own_place_post.run
         rw [hprev, Std.bind_ok]
         have hdrop_any : ∀ b : Bool, (if b = true then ok s else discovery.Link.drop_owed_na Mem s addr) = ok s := by
           intro b; cases b
@@ -399,9 +404,13 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               · have hjlt : j < s1.nd.own_len.val := by omega
                 simp [List.getElem_take, List.getElem_set_ne (Ne.symm hjeq), List.getElem_append_left, List.length_take, hs1own4, Nat.min_eq_left (Nat.le_of_lt hs1_lt4), hjlt]
           let s2 : ArrayLink := { s1 with nd := { s1.nd with own := arr1, own_len := l1, generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 } }
-          obtain ⟨_, s3, howe, hs3_st, -, -, hs3_eq, hs3_ring⟩ :=
+          obtain ⟨_, s3, owe_up_any_post⟩ :=
             LinkLayerNdCore.owe_up_any_spec s2 (.Address (.Assigned addr)) inv1.owed_up_start_lt
               (Nat.le_trans inv1.owed_up_len_le (by decide))
+          have howe := owe_up_any_post.run
+          have hs3_st := owe_up_any_post.start_eq
+          have hs3_eq := owe_up_any_post.frame
+          have hs3_ring := owe_up_any_post.ring
           have hs3_le : s3.owed_up_len.val ≤ 16 := by
             have inputBound : s2.owed_up_len.val ≤ 16 := inv1.owed_up_len_le
             have length := congrArg List.length hs3_ring
@@ -511,7 +520,10 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   cases call with
   | Address4 rq =>
     dsimp only
-    obtain ⟨s', q', ha4, hst, inv'⟩ := bare_address4_spec inv1 rq
+    obtain ⟨s', q', bare_address4_post⟩ := bare_address4_spec inv1 rq
+    have ha4 := bare_address4_post.run
+    have hst := bare_address4_post.step
+    have inv' := bare_address4_post.inv
     rw [ha4, Std.bind_ok]
     let es := [_root_.Link.Calls.Ev.tick now1.val, .address4 (readAddress4Request rq)]
     have hrun' := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hst))
@@ -542,7 +554,10 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | Confirm cf =>
     dsimp only
     have hcf : discovery.Link.confirm6 Mem s1 s1.now cf = ok s1 := by
-      obtain ⟨pl, hpl, hple, -, hplt, -⟩ := LinkLayerNdCore.place_spec s1.nd cf.neighbor
+      obtain ⟨pl, place_post⟩ := LinkLayerNdCore.place_spec s1.nd cf.neighbor
+      have hpl := place_post.run
+      have hple := place_post.idx_le
+      have hplt := place_post.found
       have hpl8 : pl = 8#usize := by
         apply UScalar.eq_of_val_eq; by_contra hne
         have h8v : (8#usize).val = 8 := rfl
@@ -613,7 +628,11 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | Report addr =>
     dsimp only
     unfold discovery.Link.report
-    obtain ⟨pl, hpl, hple, hprev_ne, hplt⟩ := LinkLayerNdCore.own_place_spec s1.nd addr inv1.own_len_le
+    obtain ⟨pl, own_place_post⟩ := LinkLayerNdCore.own_place_spec s1.nd addr inv1.own_len_le
+    have hpl := own_place_post.run
+    have hple := own_place_post.le
+    have hprev_ne := own_place_post.before
+    have hplt := own_place_post.found
     rw [hpl, Std.bind_ok]
     by_cases heq : pl = s1.nd.own_len
     · rw [ite_eq_left heq, Std.bind_ok]

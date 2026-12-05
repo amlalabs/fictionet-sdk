@@ -113,7 +113,9 @@ private theorem apply6_pre_nd {s s1 : ArrayLink} {address : U128} {b : Bool}
   cases b with
   | true =>
     simp only [↓reduceIte] at hs1
-    obtain ⟨sr, hsr, hsr_eq, _, _⟩ := remove_router_spec s address
+    obtain ⟨sr, remove_router_post⟩ := remove_router_spec s address
+    have hsr := remove_router_post.run
+    have hsr_eq := remove_router_post.frame
     rw [hsr, ok.injEq] at hs1; subst hs1; rw [hsr_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -138,7 +140,10 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
     simp only [uncurry_apply_pair, ↓reduceIte] at h
     obtain ⟨s2, hdrop, h⟩ := result_bind_eq_ok h
     have hd := drop_owed_na_to_preserves_nd_now hdrop
-    obtain ⟨pl, hpl, hpl_le, _, hpl_lt, _⟩ := place_spec s2.nd address
+    obtain ⟨pl, place_post⟩ := place_spec s2.nd address
+    have hpl := place_post.run
+    have hpl_le := place_post.idx_le
+    have hpl_lt := place_post.found
     rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok] at h
     by_cases hlt : pl < 8#usize
     · rw [ite_eq_left hlt] at h
@@ -180,7 +185,10 @@ private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address :
     | Unreachable => exact absurd hq hnu
   subst hbq_f
   simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, hpl, hpl_le, _, _, hpl_ge⟩ := place_spec s1.nd address
+  obtain ⟨pl, place_post⟩ := place_spec s1.nd address
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
+  have hpl_ge := place_post.no_dup
   have hpl_lt : pl < 8#usize := by
     by_contra hge
     have hpl8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hge; omega
@@ -210,7 +218,9 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
     ((s'.nd.cache = s.nd.cache ∧ s'.due = s.due ∧ ∀ v, nd.Nd.victim Mem s.nd = ok v → v = 8#usize) ∨ HasInc s'.nd.cache) := by
   unfold discovery.Link.apply6 at h
   simp only [hrr, hq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, hpl, hpl_le, _, _, _⟩ := place_spec s.nd address
+  obtain ⟨pl, place_post⟩ := place_spec s.nd address
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
   rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok] at h
   have finish_inc : ∀ (s4 : ArrayLink) (at1 : Usize) (p : nd.Neighbour6),
       s4.now = s.now → s4.nd.retrans_ms = s.nd.retrans_ms → s4.owed_len = s.owed_len →
@@ -255,7 +265,8 @@ theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {address : U128
       Or.inr ⟨at1.val, hat8, p', hp'_get, hp'_addr ▸ hp_a ▸ hnz, hp'_f.trans hp_f, hp'_en ▸ hp_e ▸ hinc⟩⟩
   by_cases hpl8 : pl = 8#usize
   · rw [ite_eq_left hpl8] at h
-    obtain ⟨v, hv, -, -, -⟩ := victim_spec s.nd
+    obtain ⟨v, victim_post⟩ := victim_spec s.nd
+    have hv := victim_post.run
     rw [hv, Std.bind_ok] at h
     by_cases hv8 : v = 8#usize
     · rw [ite_eq_left hv8, ok.injEq] at h; subst h
@@ -317,7 +328,11 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
     | Unreachable => exact absurd hq hnu
   subst hbq_f
   simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, hpl, hpl_le, _, hpl_lt_spec, hpl_ge⟩ := place_spec s1.nd address
+  obtain ⟨pl, place_post⟩ := place_spec s1.nd address
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
+  have hpl_lt_spec := place_post.found
+  have hpl_ge := place_post.no_dup
   have hpl_ne8 : pl ≠ 8#usize := by
     intro heq
     obtain ⟨k, hk8, nb, hnb, hnba⟩ := hin

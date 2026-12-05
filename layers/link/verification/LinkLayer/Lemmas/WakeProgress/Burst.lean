@@ -76,8 +76,13 @@ private theorem dadUnsent_dad_timer_le {c : _root_.Link.Calls.Config}
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative)
     (hdad : discovery.Link.dad_timer Mem s s.now at' = ok s') :
     dadUnsentCount s' ≤ dadUnsentCount s := by
-  obtain ⟨s1, -, -, hdad1, -, -, hs1_eq, -, hcore1, hother, -, -, hceq1, -, -⟩ :=
+  obtain ⟨s1, _, _, dad_timer_rank_post_post⟩ :=
     dad_timer_rank_post inv at' hat o ho hst
+  have hdad1 := dad_timer_rank_post_post.run
+  have hs1_eq := dad_timer_rank_post_post.frame
+  have hcore1 := dad_timer_rank_post_post.rank_le
+  have hother := dad_timer_rank_post_post.own_other
+  have hceq1 := dad_timer_rank_post_post.rank_eq
   rw [hdad1, ok.injEq] at hdad; subst hdad
   by_cases hceq : coreWakeRank s1 = coreWakeRank s
   · have hown := hceq1 hceq
@@ -175,8 +180,11 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
       simp only [hst, Std.bind_ok, Bool.true_and] at hlp
       by_cases hdl : o.deadline ≤ s.now
       · simp only [decide_eq_true hdl, ↓reduceIte] at hlp
-        obtain ⟨s1, -, q1, hdad, -, -, hs1_eq, -, -, -, -, -, -, inv1, -⟩ :=
+        obtain ⟨s1, _, q1, dad_timer_rank_post_post⟩ :=
           dad_timer_rank_post inv at' hlt_nat o ho_get hst
+        have hdad := dad_timer_rank_post_post.run
+        have hs1_eq := dad_timer_rank_post_post.frame
+        have inv1 := dad_timer_rank_post_post.inv
         have hdu1 := dadUnsent_dad_timer_le inv at' hlt_nat o ho_get hst hdad
         have hs1_now : s1.now = s.now := by rw [hs1_eq]
         have hs1_len : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
@@ -250,8 +258,13 @@ private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative)
     (hdad : discovery.Link.dad_timer Mem s s.now at' = ok s') :
     dadRetryRank s' ≤ dadRetryRank s := by
-  obtain ⟨s1, -, -, hdad1, -, -, hs1_eq, -, hcore1, hother, -, -, hceq1, -, -⟩ :=
+  obtain ⟨s1, _, _, dad_timer_rank_post_post⟩ :=
     dad_timer_rank_post inv at' hat o ho hst
+  have hdad1 := dad_timer_rank_post_post.run
+  have hs1_eq := dad_timer_rank_post_post.frame
+  have hcore1 := dad_timer_rank_post_post.rank_le
+  have hother := dad_timer_rank_post_post.own_other
+  have hceq1 := dad_timer_rank_post_post.rank_eq
   rw [hdad1, ok.injEq] at hdad; subst hdad
   by_cases hceq : coreWakeRank s1 = coreWakeRank s
   · have hown := hceq1 hceq
@@ -350,8 +363,11 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
       simp only [hst, Std.bind_ok, Bool.true_and] at hlp
       by_cases hdl : o.deadline ≤ s.now
       · simp only [decide_eq_true hdl, ↓reduceIte] at hlp
-        obtain ⟨s1, -, q1, hdad, -, -, hs1_eq, -, -, -, -, -, -, inv1, -⟩ :=
+        obtain ⟨s1, _, q1, dad_timer_rank_post_post⟩ :=
           dad_timer_rank_post inv at' hlt_nat o ho_get hst
+        have hdad := dad_timer_rank_post_post.run
+        have hs1_eq := dad_timer_rank_post_post.frame
+        have inv1 := dad_timer_rank_post_post.inv
         have hdu1 := dadRetry_dad_timer_le inv at' hlt_nat o ho_get hst hdad
         have hs1_now : s1.now = s.now := by rw [hs1_eq]
         have hs1_len : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
@@ -370,16 +386,29 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
       dadRetryRank s' ≤ dadRetryRank s := by
-  obtain ⟨s1, -, q1, hl0, -, -, hs1_eq, -, hcore1, -, -, -, -, inv1, -⟩ :=
+  obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
+  have hl0 := timers_loop0_rank_post_post.run
+  have hs1_eq := timers_loop0_rank_post_post.frame
+  have hcore1 := timers_loop0_rank_post_post.rank_le
+  have inv1 := timers_loop0_rank_post_post.inv
   have hdu1 := dadUnsent_timers_loop0_le s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
   have hdr1 := dadRetry_timers_loop0_le s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_due : s1.due = s.due := by rw [hs1_eq]
-  obtain ⟨s2, -, q2, hl1, -, -, hs2_eq, -, hol2, -, hcore2, -, -, -, -, inv2, -, -⟩ :=
+  obtain ⟨s2, _, q2, timers_loop1_rank_post_post⟩ :=
     timers_loop1_rank_post 8 inv1 0#usize (by decide) rfl (by rw [hs1_due, hs1_now]; exact hdue)
+  have hl1 := timers_loop1_rank_post_post.run
+  have hs2_eq := timers_loop1_rank_post_post.frame
+  have hol2 := timers_loop1_rank_post_post.owed_len_le
+  have hcore2 := timers_loop1_rank_post_post.rank_le
+  have inv2 := timers_loop1_rank_post_post.inv
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
-  obtain ⟨n3, -, q3, hl2, -, -, hn3_eq, -, hcore3, -, -, inv3⟩ := timers_loop2_rank_post inv2
+  obtain ⟨n3, _, q3, timers_loop2_rank_post_post⟩ := timers_loop2_rank_post inv2
+  have hl2 := timers_loop2_rank_post_post.run
+  have hn3_eq := timers_loop2_rank_post_post.frame
+  have hcore3 := timers_loop2_rank_post_post.rank_le
+  have inv3 := timers_loop2_rank_post_post.inv
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
@@ -481,12 +510,19 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
       s1.now = s.now ∧ linkBurst s1 ≤ linkBurst s ∧ dadRetryRank s1 ≤ dadRetryRank s ∧
       StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, -, q1, htm, -, -, hnow1, -, -, inv1⟩ := timers_spec inv hdue
+    · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv hdue
+      have htm := timers_post.run
+      have hnow1 := timers_post.now_eq
+      have inv1 := timers_post.inv
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, (linkBurst_timers_le inv hdue htm).1,
         (linkBurst_timers_le inv hdue htm).2.2.2, inv1⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, le_refl _, le_refl _, inv⟩
   obtain ⟨s1, q1, hs1_exec, hnow1, hb1, hdr1, inv1⟩ := hst0
-  obtain ⟨s2, -, q2, hexp, -, -, hs2_eq, hs2_ol, -, -, inv2⟩ := expire_anycast_owed_spec inv1
+  obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := expire_anycast_owed_spec inv1
+  have hexp := expire_anycast_owed_post.run
+  have hs2_eq := expire_anycast_owed_post.frame
+  have hs2_ol := expire_anycast_owed_post.owed_len_le
+  have inv2 := expire_anycast_owed_post.inv
   obtain ⟨-, hcore2_le, -⟩ := expire_anycast_owed_rank_post s1 inv1.owed_start_lt inv1.owed_len_le hexp
   have hb2 : linkBurst s2 ≤ linkBurst s1 := by
     have hdu : dadUnsentCount s2 = dadUnsentCount s1 := by unfold dadUnsentCount; rw [hs2_eq]
@@ -494,9 +530,18 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     have harp : arpBurst s2 = arpBurst s1 := by unfold arpBurst; rw [hs2_eq]
     unfold linkBurst; omega
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
-  obtain ⟨s3, q3, hloop0, hmr3, hnow3, -, -, holen3, -, -, hnb3, -, -, -,
-    hown3, hownl3, -, hsa3, hsols3, -, -, -, -, -, -, -, -, inv3, -⟩ :=
+  obtain ⟨s3, q3, prune_owed_loop0_midRank_post_post⟩ :=
     prune_owed_loop0_midRank_post s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp)
+  have hloop0 := prune_owed_loop0_midRank_post_post.run
+  have hmr3 := prune_owed_loop0_midRank_post_post.rank
+  have hnow3 := prune_owed_loop0_midRank_post_post.now_eq
+  have holen3 := prune_owed_loop0_midRank_post_post.owed_len_eq
+  have hnb3 := prune_owed_loop0_midRank_post_post.neighbours_eq
+  have hown3 := prune_owed_loop0_midRank_post_post.nd_own_eq
+  have hownl3 := prune_owed_loop0_midRank_post_post.own_len_eq
+  have hsa3 := prune_owed_loop0_midRank_post_post.solicit_at_eq
+  have hsols3 := prune_owed_loop0_midRank_post_post.solicitations_eq
+  have inv3 := prune_owed_loop0_midRank_post_post.inv
   have hnores3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
       out.target_link = .Resolve →
       ∀ n ∈ s3.nd.cache.val, n.address ≠ 0#u128 → n.address = out.destination →
@@ -522,7 +567,10 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     congr 1
     exact hs4_eq.symm
   rw [hpr_exec, ok.injEq] at hpr; subst hpr
-  obtain ⟨s4', -, q4', hpr_sp, -, -, -, -, hknown4, -, -, inv4⟩ := prune_owed_spec inv
+  obtain ⟨s4', _, q4', prune_owed_post⟩ := prune_owed_spec inv
+  have hpr_sp := prune_owed_post.run
+  have hknown4 := prune_owed_post.known
+  have inv4 := prune_owed_post.inv
   rw [hpr_exec, ok.injEq] at hpr_sp; subst hpr_sp
   have hcore4_eq_mid4 : midRank s4 = coreWakeRank s4 := by
     apply midRank_eq_coreWakeRank_of_clean

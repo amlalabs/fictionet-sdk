@@ -32,49 +32,63 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
+/-- What `neighbour_timer_rank_post` gives about `s'`, `es`, `q'`. -/
+structure NeighbourTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with
+        cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+      due := s'.due }
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  rank_le : coreWakeRank s' ≤ coreWakeRank s
+  others_kept : (∀ j < 8, j ≠ place.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?)
+  cache_post : (∀ n', s'.nd.cache.val[place.val]? = some n' → n'.address ≠ 0#u128 →
+      (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n'.failed = false →
+      (n'.entry.reach = .Reachable → s.now.val < n'.since.val + s.nd.reachable_ms.val) ∧
+      (n'.entry.reach = .Delay → s.now.val < n'.since.val + 5000) ∧
+      ((n'.entry.reach = .Incomplete ∨ n'.entry.reach = .Probe) → n'.want_ns = .Nothing →
+        s.now.val < n'.since.val + s.nd.retrans_ms.val) ∧
+      (n'.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s.nd = ok asrc ∧ asrc ≠ 0#u128))
+  rank_step : (s'.owed_up_len.val = 0 →
+      (n.entry.reach = .Reachable ∧ n.since.val + s.nd.reachable_ms.val ≤ s.now.val) ∨
+      (n.entry.reach = .Delay ∧ n.since.val + 5000 ≤ s.now.val) ∨
+      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧ n.since.val + s.nd.retrans_ms.val ≤ s.now.val) →
+       coreWakeRank s' < coreWakeRank s)
+  rank_eq : (coreWakeRank s' = coreWakeRank s → s' = s)
+  inv : StateInv c s' q'
+  cooldown : FutureFailedAt s' place.val s.now.val
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
+
 /-- Rank, quiescence, and strict-decrease postcondition for `discovery.Link.neighbour_timer`. -/
 theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
     (hwn : n.want_ns = .Nothing)
     (hFailedDue : n.failed = true → n.deadline.val ≤ s.now.val) :
-    ∃ s' es q',
-      discovery.Link.neighbour_timer Mem s s.now n = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s' = { s with
-        nd := { s.nd with
-          cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-          generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
-        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
-        due := s'.due } ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      s'.owed_len.val ≤ s.owed_len.val ∧
-      coreWakeRank s' ≤ coreWakeRank s ∧
-      (∀ j < 8, j ≠ place.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
-      (∀ n', s'.nd.cache.val[place.val]? = some n' → n'.address ≠ 0#u128 →
-        (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n'.failed = false →
-        (n'.entry.reach = .Reachable → s.now.val < n'.since.val + s.nd.reachable_ms.val) ∧
-        (n'.entry.reach = .Delay → s.now.val < n'.since.val + 5000) ∧
-        ((n'.entry.reach = .Incomplete ∨ n'.entry.reach = .Probe) → n'.want_ns = .Nothing →
-          s.now.val < n'.since.val + s.nd.retrans_ms.val) ∧
-        (n'.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-      (s'.owed_up_len.val = 0 →
-       (n.entry.reach = .Reachable ∧ n.since.val + s.nd.reachable_ms.val ≤ s.now.val) ∨
-       (n.entry.reach = .Delay ∧ n.since.val + 5000 ≤ s.now.val) ∨
-       ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧ n.since.val + s.nd.retrans_ms.val ≤ s.now.val) →
-        coreWakeRank s' < coreWakeRank s) ∧
-      (coreWakeRank s' = coreWakeRank s → s' = s) ∧
-      StateInv c s' q' ∧ FutureFailedAt s' place.val s.now.val ∧
-      (ResolutionCapacity s → ResolutionCapacity s') := by
-  obtain ⟨s', es, q', hnt, hruns, hsil, hs'_eq, hdue_le, inv'⟩ :=
+    ∃ s' es q', NeighbourTimerRankPostPost c s q place n s' es q' := by
+  obtain ⟨s', es, q', neighbour_timer_spec_post⟩ :=
     neighbour_timer_spec inv place hpl n hn hnz hwn hFailedDue
+  have hnt := neighbour_timer_spec_post.run
+  have hruns := neighbour_timer_spec_post.runs
+  have hsil := neighbour_timer_spec_post.silent
+  have hs'_eq := neighbour_timer_spec_post.frame
+  have hdue_le := neighbour_timer_spec_post.due_le
+  have inv' := neighbour_timer_spec_post.inv
   have hcache8 : s.nd.cache.val.length = 8 := cache_len_8 s.nd
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   have hn_cf := inv.cache_fields n hn_mem hnz
   have hplace_ok : nd.Nd.place Mem s.nd n.address = ok place := by
-    obtain ⟨pl, hpl_ok, hpl_le, -, hpl_lt, hpl_ne⟩ := place_spec s.nd n.address
+    obtain ⟨pl, place_spec_post⟩ := place_spec s.nd n.address
+    have hpl_ok := place_spec_post.run
+    have hpl_le := place_spec_post.idx_le
+    have hpl_lt := place_spec_post.found
+    have hpl_ne := place_spec_post.no_dup
     have hpeq : pl = place := by
       by_cases hlt8 : pl.val < 8
       · obtain ⟨-, nb, hnb, haddr⟩ := hpl_lt hlt8
@@ -89,12 +103,19 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have h := List.getElem?_eq_getElem (by omega : place.val < s.nd.cache.val.length)
     rw [hn] at h; exact Option.some.inj h.symm
   by_cases failed : n.failed = true
-  · obtain ⟨rawCache, _, _, owedLen, upLen, _, _, _, _, _, _⟩ :=
+  · have neighbour_timer_failed_readback_post :=
       LinkLayerNdCore.neighbour_timer_failed_readback place n hpl hn hplace_ok failed hnt
+    have rawCache := neighbour_timer_failed_readback_post.cache_set
+    have owedLen := neighbour_timer_failed_readback_post.owed_len
+    have upLen := neighbour_timer_failed_readback_post.owed_up_len
     have strict := failed_row_timer_rank place n hpl hn hnz failed hplace_ok hnt
-    refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by rw [upLen], by rw [owedLen],
-      strict.le, ?_, ?_, fun _ _ => strict, fun equal => (Nat.ne_of_lt strict equal).elim, inv',
-      futureFailedAt_empty (by rw [rawCache, List.getElem?_set_self (by omega)]), ?_⟩
+    refine ⟨s', es, q',
+        { run := hnt, runs := hruns, silent := hsil, frame := hs'_eq,
+          owed_up_len_le := by rw [upLen], owed_len_le := by rw [owedLen], rank_le := strict.le,
+          others_kept := ?_, cache_post := ?_, rank_step := fun _ _ => strict,
+          rank_eq := fun equal => (Nat.ne_of_lt strict equal).elim, inv := inv',
+          cooldown := futureFailedAt_empty (by rw [rawCache, List.getElem?_set_self (by omega)]),
+          capacity := ?_ }⟩
     · intro j inside different
       rw [rawCache, List.getElem?_set_ne (Ne.symm different)]
     · intro row read nonzero _ _
@@ -141,12 +162,24 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         knownNdCount s' ≤ knownNdCount s ∧
         unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s ∧ place'.failed = false) := by
     intro n_new hs_fin haddr_new hnewLive hres_pre
-    obtain ⟨s1, place', asrc, hasrc, hfin1, hp_addr, hp_ent, -, hp_failed, hp_same, hp_uns, hs1_eq,
-      hs1_c, hQueue, hkn1, hinc1, hninc1, -, -, -⟩ :=
+    obtain ⟨s1, place', asrc, finish_apply6_rank_post⟩ :=
       finish_apply6_rank s place n_new inv.own_len_le (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
         inv.owed_start_lt inv.owed_len_le hpl
         (fun hne _ out hout hdst =>
           resolved_not_resolve_of_stateInv inv hout hn_mem hnz (haddr_new.symm.trans hdst.symm) (hres_pre hne))
+    have hasrc := finish_apply6_rank_post.assigned_run
+    have hfin1 := finish_apply6_rank_post.run
+    have hp_addr := finish_apply6_rank_post.address_eq
+    have hp_ent := finish_apply6_rank_post.entry_eq
+    have hp_failed := finish_apply6_rank_post.failed_eq
+    have hp_same := finish_apply6_rank_post.same_case
+    have hp_uns := finish_apply6_rank_post.uns_case
+    have hs1_eq := finish_apply6_rank_post.frame
+    have hs1_c := finish_apply6_rank_post.cache_set
+    have hQueue := finish_apply6_rank_post.owed_len_le
+    have hkn1 := finish_apply6_rank_post.known_le
+    have hinc1 := finish_apply6_rank_post.incomplete_kept
+    have hninc1 := finish_apply6_rank_post.unresolved_le
     rw [hfin1, ok.injEq] at hs_fin; subst hs_fin
     have hunr_le : unresolvedNoCacheCount s1 ≤ unresolvedNoCacheCount s := by
       have hunr_c := hunr_same_addr s1.nd.cache place' hs1_c (hp_addr.trans haddr_new)
@@ -167,12 +200,16 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
       rw [hrc, ok.injEq] at hnt; exact hnt.symm
     subst s'
-    refine ⟨s, es, q', hnt, hruns, hsil, rfl, le_refl _, le_refl _, le_refl _, fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv', futureFailedAt_unfailed hn hlive, id⟩
+    refine ⟨s, es, q',
+        { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+          owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
+          cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
+          cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
     · intro n' hn' _ _ _; rw [hn, Option.some.injEq] at hn'; subst hn'
       exact ⟨fun h => (by simp [hrc] at h), fun h => (by simp [hrc] at h),
         fun h _ => (by rcases h with h | h <;> simp [hrc] at h),
         fun hw => absurd hwn hw⟩
-    · rintro _ (⟨h, -⟩ | ⟨h, -⟩ | ⟨h | h, -⟩) <;> cases h
+    · rintro _ (⟨h, -⟩ | ⟨h, -⟩ | ⟨h | h, -⟩) <;> (rw [hrc] at h; cases h)
   | Reachable =>
     by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
     · have hel_t : elapsed s.now n.since s.nd.reachable_ms = ok true := by
@@ -222,13 +259,24 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           unfold coreWakeRank; conv_lhs => rw [hs'_eq]; rw [hrtr_eq]
           rfl
         rw [hcore_s', hc_eq]; unfold coreWakeRank; omega
-      refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by rw [hup_eq], hQueue, by omega,
-        fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)], ?_, fun _ _ => hcore_lt,
-        fun h => by omega, inv', futureFailedAt_unfailed
-          (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
-          fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
-            rw [hup_eq]
-            simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1])⟩
+      refine ⟨s', es, q',
+          { run := hnt,
+            runs := hruns,
+            silent := hsil,
+            frame := hs'_eq,
+            owed_up_len_le := by rw [hup_eq],
+            owed_len_le := hQueue,
+            rank_le := by omega,
+            others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+            cache_post := ?_,
+            rank_step := fun _ _ => hcore_lt,
+            rank_eq := fun h => by omega,
+            inv := inv',
+            cooldown := futureFailedAt_unfailed
+              (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
+            capacity := fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
+              rw [hup_eq]
+              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1]) }⟩
       intro n' hn' _ _ _
       rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
       rw [hp_eq]
@@ -241,16 +289,20 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hrc, hel_f, Std.bind_ok] at hnt
         simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
-      refine ⟨s, es, q', hnt, hruns, hsil, rfl, le_refl _, le_refl _, le_refl _, fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv', futureFailedAt_unfailed hn hlive, id⟩
+      refine ⟨s, es, q',
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+            owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
+            cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
+            cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
       · intro n' hn' _ _ _; rw [hn, Option.some.injEq] at hn'; subst hn'
         exact ⟨fun _ => (by omega), fun h => (by simp [hrc] at h),
           fun h _ => (by rcases h with h | h <;> simp [hrc] at h),
           fun hw => absurd hwn hw⟩
       · rintro _ (⟨-, h⟩ | ⟨h, -⟩ | ⟨h | h, -⟩)
         · exact absurd h hel
-        · cases h
-        · cases h
-        · cases h
+        · rw [hrc] at h; cases h
+        · rw [hrc] at h; cases h
+        · rw [hrc] at h; cases h
   | Delay =>
     by_cases hel : n.since.val + 5000 ≤ s.now.val
     · have hel_t : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok true := by
@@ -303,13 +355,24 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           unfold coreWakeRank; conv_lhs => rw [hs'_eq]; rw [hrtr_eq]
           rfl
         rw [hcore_s', hc_eq]; unfold coreWakeRank; omega
-      refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by rw [hup_eq], hQueue, by omega,
-        fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)], ?_, fun _ _ => hcore_lt,
-        fun h => by omega, inv', futureFailedAt_unfailed
-          (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
-          fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
-            rw [hup_eq]
-            simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1])⟩
+      refine ⟨s', es, q',
+          { run := hnt,
+            runs := hruns,
+            silent := hsil,
+            frame := hs'_eq,
+            owed_up_len_le := by rw [hup_eq],
+            owed_len_le := hQueue,
+            rank_le := by omega,
+            others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+            cache_post := ?_,
+            rank_step := fun _ _ => hcore_lt,
+            rank_eq := fun h => by omega,
+            inv := inv',
+            cooldown := futureFailedAt_unfailed
+              (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
+            capacity := fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
+              rw [hup_eq]
+              simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz, after1]) }⟩
       intro n' hn' _ _ _
       rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
       refine ⟨fun h => (by rw [hp_ent] at h; cases h), fun h => (by rw [hp_ent] at h; cases h), fun _ hwn' => ?_, fun hwn' => ?_⟩
@@ -329,16 +392,20 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hrc, hel_f, Std.bind_ok] at hnt
         simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
-      refine ⟨s, es, q', hnt, hruns, hsil, rfl, le_refl _, le_refl _, le_refl _, fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv', futureFailedAt_unfailed hn hlive, id⟩
+      refine ⟨s, es, q',
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+            owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
+            cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
+            cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
       · intro n' hn' _ _ _; rw [hn, Option.some.injEq] at hn'; subst hn'
         exact ⟨fun h => (by simp [hrc] at h), fun _ => (by omega),
           fun h _ => (by rcases h with h | h <;> simp [hrc] at h),
           fun hw => absurd hwn hw⟩
       · rintro _ (⟨h, -⟩ | ⟨-, h⟩ | ⟨h | h, -⟩)
-        · cases h
+        · rw [hrc] at h; cases h
         · exact absurd h hel
-        · cases h
-        · cases h
+        · rw [hrc] at h; cases h
+        · rw [hrc] at h; cases h
   | Incomplete | Probe =>
     by_cases hel : n.since.val + s.nd.retrans_ms.val ≤ s.now.val
     · have hel_t : elapsed s.now n.since s.nd.retrans_ms = ok true := by
@@ -407,13 +474,24 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             unfold coreWakeRank; conv_lhs => rw [hs'_eq]; rw [hrtr_eq]
             rfl
           rw [hcore_s', hc_eq]; unfold coreWakeRank; omega
-        refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by rw [hup_eq], hQueue, by omega,
-          fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)], ?_, fun _ _ => hcore_lt,
-          fun h => by omega, inv', futureFailedAt_unfailed
-          (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
-          fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
-            rw [hup_eq]
-            simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz])⟩
+        refine ⟨s', es, q',
+            { run := hnt,
+              runs := hruns,
+              silent := hsil,
+              frame := hs'_eq,
+              owed_up_len_le := by rw [hup_eq],
+              owed_len_le := hQueue,
+              rank_le := by omega,
+              others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+              cache_post := ?_,
+              rank_step := fun _ _ => hcore_lt,
+              rank_eq := fun h => by omega,
+              inv := inv',
+              cooldown := futureFailedAt_unfailed
+                (by rw [hc_eq, List.getElem?_set_self (by omega)]) hp_live,
+              capacity := fun cap => cap.replace_nd hn (by rw [hs'_eq]) hc_eq (by
+                rw [hup_eq]
+                simp [isPendingNd, hrc, hp_ent, hp_addr, hp_live, hlive, hnz]) }⟩
         intro n' hn' _ _ _
         rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
         refine ⟨fun h => (by rw [hp_ent, hrc] at h; cases h), fun h => (by rw [hp_ent, hrc] at h; cases h), fun _ hwn' => ?_, fun hwn' => ?_⟩
@@ -448,9 +526,16 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · have first : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
               intro j hj nb hnb same
               exact inv.cache_nodup j place.val (by omega) hpl (by omega) _ _ hnb hn (same ▸ hnz) hnz same
-            obtain ⟨next, deadline, write, deadlineValue, _, fields, cache, _, upLen, _, _, queueLen, queue⟩ :=
+            obtain ⟨next, deadline, fail_resolution6_room_post⟩ :=
               fail_resolution6_room s s.now n.address inv.owed_up_start_lt room inv.owed_start_lt
                 inv.owed_len_le place hpl n hn rfl hnz first
+            have write := fail_resolution6_room_post.run
+            have deadlineValue := fail_resolution6_room_post.deadline_val
+            have fields := fail_resolution6_room_post.frame
+            have cache := fail_resolution6_room_post.cache_val
+            have upLen := fail_resolution6_room_post.len_eq
+            have queueLen := fail_resolution6_room_post.owed_len_le
+            have queue := fail_resolution6_room_post.owed_ring
             have identical := Result.ok_injective (write.symm.trans hfailure)
             subst next
             have unicast : n.address ≠ nd.ALL_NODES := by
@@ -474,8 +559,12 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               unfold coreWakeRank
               rw [solicitation, routers, own, ownLen, cache]
               omega
-            refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by omega, queueLen, core.le, ?_, ?_,
-              fun _ _ => core, fun equal => (Nat.ne_of_lt core equal).elim, inv', ?_, ?_⟩
+            refine ⟨s', es, q',
+                { run := hnt, runs := hruns, silent := hsil, frame := hs'_eq,
+                  owed_up_len_le := by omega, owed_len_le := queueLen, rank_le := core.le,
+                  others_kept := ?_, cache_post := ?_, rank_step := fun _ _ => core,
+                  rank_eq := fun equal => (Nat.ne_of_lt core equal).elim, inv := inv',
+                  cooldown := ?_, capacity := ?_ }⟩
             · intro j _ different
               rw [cache, List.getElem?_set_ne (Ne.symm different)]
             · intro row read _ _ live
@@ -496,8 +585,12 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · have unchanged := fail_resolution6_full s s.now n.address room
             have identical := Result.ok_injective (unchanged.symm.trans hfailure)
             subst s'
-            refine ⟨s, es, q', hnt, hruns, hsil, rfl, le_refl _, le_refl _, le_refl _, fun _ _ _ => rfl,
-              ?_, ?_, fun _ => rfl, inv', futureFailedAt_unfailed hn hlive, id⟩
+            refine ⟨s, es, q',
+                { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+                  owed_up_len_le := le_refl _, owed_len_le := le_refl _, rank_le := le_refl _,
+                  others_kept := fun _ _ _ => rfl, cache_post := ?_, rank_step := ?_,
+                  rank_eq := fun _ => rfl, inv := inv',
+                  cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
             · intro _ _ _ allowed _
               rcases allowed with empty | cap
               · omega
@@ -575,12 +668,24 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 rw [hs'_val]; exact ⟨rfl, rfl, rfl, rfl, hc_val⟩
               unfold coreWakeRank; rw [h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2]
             rw [hcore_s', hunr_eq, hkn_eq]; unfold coreWakeRank; omega
-          refine ⟨s', es, q', hnt, hruns, hsil, hs'_eq, by rw [hs'_val], by rw [hs'_val], by omega,
-            fun j hj hne => by rw [hs'_val]; dsimp only; rw [hc_val, List.getElem?_set_ne (Ne.symm hne)],
-            ?_, fun _ _ => hcore_lt, fun h => by omega, inv', futureFailedAt_empty (by
-              rw [hs'_val]
-              dsimp only
-              rw [hc_val, List.getElem?_set_self (by omega)]), ?_⟩
+          refine ⟨s', es, q',
+              { run := hnt,
+                runs := hruns,
+                silent := hsil,
+                frame := hs'_eq,
+                owed_up_len_le := by rw [hs'_val],
+                owed_len_le := by rw [hs'_val],
+                rank_le := by omega,
+                others_kept := fun j hj hne => by rw [hs'_val]; dsimp only; rw [hc_val, List.getElem?_set_ne (Ne.symm hne)],
+                cache_post := ?_,
+                rank_step := fun _ _ => hcore_lt,
+                rank_eq := fun h => by omega,
+                inv := inv',
+                cooldown := futureFailedAt_empty (by
+                  rw [hs'_val]
+                  dsimp only
+                  rw [hc_val, List.getElem?_set_self (by omega)]),
+                capacity := ?_ }⟩
           · intro n' hn' hnz' _ _
             rw [hs'_val] at hn'; dsimp only at hn'
             rw [hc_val, List.getElem?_set_self (by omega), Option.some.injEq] at hn'; subst hn'
@@ -596,59 +701,66 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hrc, hel_f, Std.bind_ok] at hnt
         simp only [hlive, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
-      refine ⟨s, es, q', hnt, hruns, hsil, rfl, le_refl _, le_refl _, le_refl _, fun _ _ _ => rfl, ?_, ?_, fun _ => rfl, inv', futureFailedAt_unfailed hn hlive, id⟩
+      refine ⟨s, es, q',
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+            owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
+            cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
+            cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
       · intro n' hn' _ _ _; rw [hn, Option.some.injEq] at hn'; subst hn'
         exact ⟨fun h => (by simp [hrc] at h), fun h => (by simp [hrc] at h),
           fun _ _ => (by omega), fun hw => absurd hwn hw⟩
       · rintro _ (⟨h, -⟩ | ⟨h, -⟩ | ⟨-, h⟩)
-        · cases h
-        · cases h
+        · rw [hrc] at h; cases h
+        · rw [hrc] at h; cases h
         · exact absurd h hel
+
+/-- What `timers_loop1_rank_post` gives about `s'`, `es`, `q'`. -/
+structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop1 Mem s s.now place = ok
+      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with
+        cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+      due := s'.due }
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  due_le : s'.due.val ≤ s.due.val
+  rank_le : coreWakeRank s' ≤ coreWakeRank s
+  before_place : (∀ j < place.val, s'.nd.cache.val[j]? = s.nd.cache.val[j]?)
+  post_slots : (∀ j, place.val ≤ j → j < 8 → ∀ n', s'.nd.cache.val[j]? = some n' → n'.address ≠ 0#u128 →
+      (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n'.failed = false →
+      (n'.entry.reach = .Reachable → s.now.val < n'.since.val + s.nd.reachable_ms.val) ∧
+      (n'.entry.reach = .Delay → s.now.val < n'.since.val + 5000) ∧
+      ((n'.entry.reach = .Incomplete ∨ n'.entry.reach = .Probe) → n'.want_ns = .Nothing →
+        s.now.val < n'.since.val + s.nd.retrans_ms.val) ∧
+      (n'.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s.nd = ok asrc ∧ asrc ≠ 0#u128))
+  strict : (s'.owed_up_len.val = 0 →
+      (∃ j, place.val ≤ j ∧ j < 8 ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
+        n.failed = false ∧ ((n.want_ns = .Nothing ∧
+          ((n.entry.reach = .Reachable ∧ n.since.val + s.nd.reachable_ms.val ≤ s.now.val) ∨
+           (n.entry.reach = .Delay ∧ n.since.val + 5000 ≤ s.now.val) ∨
+           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧ n.since.val + s.nd.retrans_ms.val ≤ s.now.val))) ∨
+         (n.want_ns ≠ .Nothing ∧ nd.Nd.assigned_source Mem s.nd = ok 0#u128))) →
+      coreWakeRank s' < coreWakeRank s)
+  rank_eq : (coreWakeRank s' = coreWakeRank s → s' = s)
+  inv : StateInv c s' q'
+  cooldown : (∀ j, place.val ≤ j → j < 8 → FutureFailedAt s' j s.now.val)
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
 
 /-- Loop rank & quiescence postcondition for `discovery.Link.timers_loop1`. -/
 theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize),
       place.val ≤ 8 → 8 - place.val = k →
       s.due.val ≤ s.now.val →
-      ∃ s' es q',
-        discovery.Link.timers_loop1 Mem s s.now place = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-           s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        s' = { s with
-          nd := { s.nd with
-            cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-            generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
-          owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-          owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
-          due := s'.due } ∧
-        s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-        s'.owed_len.val ≤ s.owed_len.val ∧
-        s'.due.val ≤ s.due.val ∧
-        coreWakeRank s' ≤ coreWakeRank s ∧
-        (∀ j < place.val, s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
-        (∀ j, place.val ≤ j → j < 8 → ∀ n', s'.nd.cache.val[j]? = some n' → n'.address ≠ 0#u128 →
-          (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n'.failed = false →
-          (n'.entry.reach = .Reachable → s.now.val < n'.since.val + s.nd.reachable_ms.val) ∧
-          (n'.entry.reach = .Delay → s.now.val < n'.since.val + 5000) ∧
-          ((n'.entry.reach = .Incomplete ∨ n'.entry.reach = .Probe) → n'.want_ns = .Nothing →
-            s.now.val < n'.since.val + s.nd.retrans_ms.val) ∧
-          (n'.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (s'.owed_up_len.val = 0 →
-          (∃ j, place.val ≤ j ∧ j < 8 ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
-            n.failed = false ∧ ((n.want_ns = .Nothing ∧
-              ((n.entry.reach = .Reachable ∧ n.since.val + s.nd.reachable_ms.val ≤ s.now.val) ∨
-               (n.entry.reach = .Delay ∧ n.since.val + 5000 ≤ s.now.val) ∨
-               ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧ n.since.val + s.nd.retrans_ms.val ≤ s.now.val))) ∨
-             (n.want_ns ≠ .Nothing ∧ nd.Nd.assigned_source Mem s.nd = ok 0#u128))) →
-          coreWakeRank s' < coreWakeRank s) ∧
-        (coreWakeRank s' = coreWakeRank s → s' = s) ∧
-        StateInv c s' q' ∧
-        (∀ j, place.val ≤ j → j < 8 → FutureFailedAt s' j s.now.val) ∧
-        (ResolutionCapacity s → ResolutionCapacity s') := by
+      ∃ s' es q', TimersLoop1RankPostPost c s q place s' es q' := by
   intro k
   induction k with
   | zero =>
@@ -738,10 +850,26 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
           have hd_nT : decide (¬ True) = false := by decide
           by_cases hdl : n.deadline ≤ s.now
           · have hd_dl : decide (n.deadline ≤ s.now) = true := decide_eq_true hdl
-            obtain ⟨s1, es1, q1, hnt, hr1, hs1, h1eq, hup1, hol1, hcore1, hoth1, hpost1, hstr1, hrtr1, hinv1, cooldown1, cap1⟩ :=
+            obtain ⟨s1, es1, q1, neighbour_timer_rank_post_post⟩ :=
               neighbour_timer_rank_post inv place hpl8 n hn_get hnz hwn (fun _ => hdl)
+            have hnt := neighbour_timer_rank_post_post.run
+            have hr1 := neighbour_timer_rank_post_post.runs
+            have hs1 := neighbour_timer_rank_post_post.silent
+            have h1eq := neighbour_timer_rank_post_post.frame
+            have hup1 := neighbour_timer_rank_post_post.owed_up_len_le
+            have hol1 := neighbour_timer_rank_post_post.owed_len_le
+            have hcore1 := neighbour_timer_rank_post_post.rank_le
+            have hoth1 := neighbour_timer_rank_post_post.others_kept
+            have hpost1 := neighbour_timer_rank_post_post.cache_post
+            have hstr1 := neighbour_timer_rank_post_post.rank_step
+            have hrtr1 := neighbour_timer_rank_post_post.rank_eq
+            have hinv1 := neighbour_timer_rank_post_post.inv
+            have cooldown1 := neighbour_timer_rank_post_post.cooldown
+            have cap1 := neighbour_timer_rank_post_post.capacity
             have hdue1 : s1.due.val ≤ s.due.val := by
-              obtain ⟨s1', -, -, hnt', -, -, -, hd1, -⟩ := neighbour_timer_spec inv place hpl8 n hn_get hnz hwn (fun _ => hdl)
+              obtain ⟨s1', _, _, neighbour_timer_post⟩ := neighbour_timer_spec inv place hpl8 n hn_get hnz hwn (fun _ => hdl)
+              have hnt' := neighbour_timer_post.run
+              have hd1 := neighbour_timer_post.due_le
               rw [hnt, ok.injEq] at hnt'; subst hnt'; exact hd1
             refine ⟨s1, es1, q1, ?_, hr1, hs1, h1eq, hup1, hol1, hdue1, hcore1, hoth1, ?_, ?_, hrtr1, hinv1, cooldown1, cap1⟩
             · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nt, hd_nT, Bool.false_and,

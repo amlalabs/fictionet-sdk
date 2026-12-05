@@ -63,6 +63,8 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8 s,
         ite_eq_left_of_eq_true _ _ (eq_true hlt_u)]
     simp only [hrec_lt, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
-    exact ⟨hlt8, arp_spec inv b f p hrec hrecog htag hpay hlt8⟩
+    obtain ⟨s', es, q', arp_post⟩ := arp_spec inv b f p hrec hrecog htag hpay hlt8
+    exact ⟨hlt8, s', es, q', arp_post.run, arp_post.runs, arp_post.below_out, arp_post.above_out,
+      arp_post.up_out, arp_post.down_out, arp_post.time_ok, arp_post.inv⟩
 
 end LinkLayerArp

@@ -310,7 +310,11 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       rfl
   by_cases hgood : addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff
   · obtain ⟨haddr_nz, haddr_nm⟩ := hgood
-    obtain ⟨v, hv, hv_le, hv_lt, hv_full⟩ := victim_spec s.nd
+    obtain ⟨v, victim_post⟩ := victim_spec s.nd
+    have hv := victim_post.run
+    have hv_le := victim_post.idx_le
+    have hv_lt := victim_post.found
+    have hv_full := victim_post.full
     by_cases hroom : (∀ en, after = some en → (∀ nb ∈ s.nd.cache.val, nb.address ≠ addr) →
         ∃ nb ∈ s.nd.cache.val, nb.address = 0#u128 ∨
           ((nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) ∧ nb.want_ns = .Nothing))
@@ -370,7 +374,10 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         | Incomplete => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en rfl (Or.inl hrc); exact absurd hna (habs nb hnb)
         | Delay => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en rfl (Or.inr (Or.inl hrc)); exact absurd hna (habs nb hnb)
         | Probe => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en rfl (Or.inr (Or.inr hrc)); exact absurd hna (habs nb hnb)
-      obtain ⟨pl, hpl, hpl_le, _, hpl_lt, _⟩ := place_spec s.nd addr
+      obtain ⟨pl, place_post⟩ := place_spec s.nd addr
+      have hpl := place_post.run
+      have hpl_le := place_post.idx_le
+      have hpl_lt := place_post.found
       have hpl8 : pl = 8#usize := by
         apply UScalar.eq_of_val_eq
         by_contra hne
@@ -512,7 +519,11 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       rw [inv.cache_eq, hf]; rfl
     have hplace8 : ∀ n : ArrayNd, n.cache = s.nd.cache → nd.Nd.place Mem n addr = ok 8#usize := by
       intro n hnc
-      obtain ⟨p, hp, hple, hpz, hplt, -⟩ := place_spec n addr
+      obtain ⟨p, place_post⟩ := place_spec n addr
+      have hp := place_post.run
+      have hple := place_post.idx_le
+      have hpz := place_post.zero_full
+      have hplt := place_post.found
       by_cases h0 : addr = 0#u128
       · have hp8 : p = 8#usize := UScalar.eq_of_val_eq (hpz h0)
         rwa [hp8] at hp
@@ -548,7 +559,11 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       cases hrr : actions.routers with
       | Keep => exact ⟨s, by simp, rfl, fun _ => rfl, by simpa using inv⟩
       | Remove =>
-        obtain ⟨s1, hs1, hs1_eq, hrm_r, hrm_d⟩ := remove_router_spec s addr
+        obtain ⟨s1, remove_router_post⟩ := remove_router_spec s addr
+        have hs1 := remove_router_post.run
+        have hs1_eq := remove_router_post.frame
+        have hrm_r := remove_router_post.routers
+        have hrm_d := remove_router_post.dests
         by_cases h0 : addr = 0#u128
         · -- `addr = 0`: `remove_router` is a no-op and `q.nd.routers (ip6Of 0) = none`, `dest` has no hop `0`!
           have hs1_r : s1.nd.routers = s.nd.routers := by

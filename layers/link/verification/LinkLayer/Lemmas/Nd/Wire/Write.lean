@@ -593,19 +593,25 @@ theorem owedNds_remove_nd (pre post : List Owed) (out : ndwire.NdOut) :
     owedNds (pre ++ .Nd out :: post) = owedNds pre ++ out :: owedNds post := by
   simp [owedNds, List.filterMap_append]
 
+/-- What `forall₂_split_cons` gives about `y1`, `y`, `y2`. -/
+structure Forall₂SplitConsPost (α : Type) (β : Type) (R : α → β → Prop) (l1 : List α) (l2 : List α) (a : α) (ys : List β) (y1 : List β) (y : β) (y2 : List β) : Prop where
+  split : ys = y1 ++ y :: y2
+  rel : R a y
+  forall2 : List.Forall₂ R (l1 ++ l2) (y1 ++ y2)
+
 /-- Helper: splitting a `Forall₂` along an append+cons on the left list. -/
 theorem forall₂_split_cons {α β : Type} {R : α → β → Prop} {l1 l2 : List α} {a : α} {ys : List β}
     (h : List.Forall₂ R (l1 ++ a :: l2) ys) :
-    ∃ y1 y y2, ys = y1 ++ y :: y2 ∧ R a y ∧ List.Forall₂ R (l1 ++ l2) (y1 ++ y2) := by
+    ∃ y1 y y2, Forall₂SplitConsPost α β R l1 l2 a ys y1 y y2 := by
   induction l1 generalizing ys with
   | nil =>
     cases h with
-    | cons ha h2 => exact ⟨[], _, _, rfl, ha, h2⟩
+    | cons ha h2 => exact ⟨[], _, _, { split := rfl, rel := ha, forall2 := h2 }⟩
   | cons x xs ih =>
     cases h with
     | cons hx hrest =>
       obtain ⟨y1, y, y2, rfl, ha, h12⟩ := ih hrest
-      exact ⟨_ :: y1, y, y2, rfl, ha, .cons hx h12⟩
+      exact ⟨_ :: y1, y, y2, { split := rfl, rel := ha, forall2 := .cons hx h12 }⟩
 
 /-! ## Part 3: On-demand ND frame emission (`ready_*`, `nd_ready_len`, `emit_*`, `write_nd_ready`) -/
 

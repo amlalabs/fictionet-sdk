@@ -648,14 +648,18 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
       cases when : row.asked <;> simp [isSpaced, when, past]
     · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [past]⟩
 
+/-- What `first_fresh_arp_neighbour_read` gives about `index`. -/
+structure FirstFreshArpNeighbourReadPost (s : ArrayLink) (index : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.first_empty Mem s = ok index
+  le : index.val ≤ 8
+  found : (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
+      row.kept = .Empty ∧ row.until = 0#u64)
+  before : (∀ prior, prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
+      ¬ (row.kept = .Empty ∧ row.until = 0#u64))
+
 /-- The first empty scan skips slots which still carry a cooldown deadline. -/
 theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
-    ∃ index, fictionet_layer_link.Link.first_empty Mem s = ok index ∧
-      index.val ≤ 8 ∧
-      (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
-        row.kept = .Empty ∧ row.until = 0#u64) ∧
-      (∀ prior, prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
-        ¬ (row.kept = .Empty ∧ row.until = 0#u64)) := by
+    ∃ index, FirstFreshArpNeighbourReadPost s index := by
   have size : s.neighbours.val.length = 8 := s.neighbours.property
   have sliceSize : s.neighbours.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
@@ -709,9 +713,10 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
             exact fresh
           · exact skipped prior (by scalar_tac) earlier candidate candidateEntry
   obtain ⟨index, run, -, bound, found, skipped⟩ := scan 8 0#usize (by decide) (by decide)
+  have before := fun prior => skipped prior (Nat.zero_le _)
+  refine ⟨index, { run := ?_, le := bound, found := found, before := before }⟩
   unfold fictionet_layer_link.Link.first_empty
   rw [mem_nb_ref, Std.bind_ok, run]
-  exact ⟨index, rfl, bound, found, fun prior => skipped prior (Nat.zero_le _)⟩
 
 /-- The native time and status conditions for recycling an ARP row. -/
 abbrev ArpSlotReusable (row : Neighbour) (now : U64) : Prop :=
@@ -763,33 +768,43 @@ private theorem first_reusable_arp_neighbour_read (s : ArrayLink) (now : U64) :
         exact fun reusable => Bool.noConfusion (reflects.mpr reusable)
       · exact skipped prior (by scalar_tac) earlier candidate candidateEntry
 
+/-- What `free_arp_place_read` gives about `index`. -/
+structure FreeArpPlaceReadPost (s : ArrayLink) (now : U64) (index : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.free_place Mem s now = ok index
+  le : index.val ≤ 8
+  found : (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
+      (row.kept = .Empty ∧ row.until = 0#u64 ∨ ArpSlotReusable row now))
+  full : (index.val = 8 → ∀ row ∈ s.neighbours.val,
+      ¬ (row.kept = .Empty ∧ row.until = 0#u64) ∧ ¬ ArpSlotReusable row now)
+
 /-- Slot selection uses a fresh row before considering reusable expired rows. -/
 theorem free_arp_place_read (s : ArrayLink) (now : U64) :
-    ∃ index, fictionet_layer_link.Link.free_place Mem s now = ok index ∧ index.val ≤ 8 ∧
-      (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
-        (row.kept = .Empty ∧ row.until = 0#u64 ∨ ArpSlotReusable row now)) ∧
-      (index.val = 8 → ∀ row ∈ s.neighbours.val,
-        ¬ (row.kept = .Empty ∧ row.until = 0#u64) ∧ ¬ ArpSlotReusable row now) := by
+    ∃ index, FreeArpPlaceReadPost s now index := by
   have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
     unfold fictionet_layer_link.Link.neighbours_len
     simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-  obtain ⟨fresh, scan, freshBound, foundFresh, skippedFresh⟩ := first_fresh_arp_neighbour_read s
-  unfold fictionet_layer_link.Link.free_place
-  rw [scan, Std.bind_ok, count, Std.bind_ok]
+  obtain ⟨fresh, freshPost⟩ := first_fresh_arp_neighbour_read s
+  have scan := freshPost.run
+  have freshBound := freshPost.le
+  have foundFresh := freshPost.found
+  have skippedFresh := freshPost.before
   by_cases inside : fresh < 8#usize
-  · rw [ite_eq_left inside]
-    refine ⟨fresh, rfl, freshBound, ?_, fun full => by scalar_tac⟩
-    intro small
-    obtain ⟨row, entry, freshRow⟩ := foundFresh small
-    exact ⟨row, entry, Or.inl freshRow⟩
-  · rw [ite_eq_right inside]
-    unfold fictionet_layer_link.Link.first_free
-    rw [count, Std.bind_ok]
-    obtain ⟨index, run, -, upper, found, skipped⟩ :=
+  · refine ⟨fresh, { run := ?_, le := freshBound, found := ?_, full := fun full => by scalar_tac }⟩
+    · unfold fictionet_layer_link.Link.free_place
+      rw [scan, Std.bind_ok, count, Std.bind_ok, ite_eq_left inside]
+    · intro small
+      obtain ⟨row, entry, freshRow⟩ := foundFresh small
+      exact ⟨row, entry, Or.inl freshRow⟩
+  · obtain ⟨index, run, -, upper, found, skipped⟩ :=
       first_reusable_arp_neighbour_read s now 8 0#usize (by decide) (by decide)
-    refine ⟨index, run, upper, ?_, ?_⟩
+    refine ⟨index, { run := ?_, le := upper, found := ?_, full := ?_ }⟩
+    · unfold fictionet_layer_link.Link.free_place
+      rw [scan, Std.bind_ok, count, Std.bind_ok, ite_eq_right inside]
+      unfold fictionet_layer_link.Link.first_free
+      rw [count, Std.bind_ok]
+      exact run
     · intro small
       obtain ⟨row, entry, reusable⟩ := found small
       exact ⟨row, entry, Or.inr reusable⟩

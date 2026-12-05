@@ -93,7 +93,9 @@ private theorem timers_loop2_pure :
         have hr_val : r_arr.val = nd0.routers.val.set r.val nd.NO_ROUTER6 := by
           have hb : sl2.val = nd0.routers.val.set r.val nd.NO_ROUTER6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
           exact (arrayMutBack_val nd0.routers sl2 (by rw [hb, List.length_set, hlen2]; rfl)).trans hb
-        obtain ⟨n_drop, hdrop, hdrop_eq, -, -⟩ := drop_router_spec { nd0 with routers := r_arr } rt.address
+        obtain ⟨n_drop, drop_router_post⟩ := drop_router_spec { nd0 with routers := r_arr } rt.address
+        have hdrop := drop_router_post.run
+        have hdrop_eq := drop_router_post.frame
         let n1 : ArrayNd := { n_drop with generation := core.num.U64.wrapping_add n_drop.generation 1#u64 }
         refine ⟨n1, ?_, by simp only [hc, ↓reduceIte, n1]; rw [hdrop_eq]; exact hr_val⟩
         rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
@@ -136,22 +138,31 @@ private theorem timers_loop2_pure :
       · have h0' : n1.routers.val[j]? = some rt0 := by rw [hn1_rtr, List.getElem?_set_ne (Ne.symm hjr)]; exact h0
         exact hpost2 j (by omega) hj2 rt0 rt' h0' h'
 
+/-- What `timers_loop2_rank_post` gives about `n'`, `es`, `q'`. -/
+structure TimersLoop2RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (n' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop2 Mem s.nd s.now 0#usize = ok n'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : n' = { s.nd with routers := n'.routers, dests := n'.dests, generation := n'.generation }
+  routers_live : (∀ r ∈ n'.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
+  rank_le : coreWakeRank { s with nd := n' } ≤ coreWakeRank s
+  rank_lt : ((∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val) →
+      coreWakeRank { s with nd := n' } < coreWakeRank s)
+  routers_eq : (coreWakeRank { s with nd := n' } = coreWakeRank s → n'.routers = s.nd.routers)
+  inv : StateInv c { s with nd := n' } q'
+
 /-- Loop rank & strict-decrease postcondition for `discovery.Link.timers_loop2`. -/
 theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
-    ∃ n' es q',
-      discovery.Link.timers_loop2 Mem s.nd s.now 0#usize = ok n' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      n' = { s.nd with routers := n'.routers, dests := n'.dests, generation := n'.generation } ∧
-      (∀ r ∈ n'.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) ∧
-      coreWakeRank { s with nd := n' } ≤ coreWakeRank s ∧
-      ((∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val) →
-        coreWakeRank { s with nd := n' } < coreWakeRank s) ∧
-      (coreWakeRank { s with nd := n' } = coreWakeRank s → n'.routers = s.nd.routers) ∧
-      StateInv c { s with nd := n' } q' := by
-  obtain ⟨n', es, q', hl2, hruns, hsil, hn'_eq, hlive, -, inv'⟩ :=
+    ∃ n' es q', TimersLoop2RankPostPost c s q n' es q' := by
+  obtain ⟨n', es, q', timers_loop2_post⟩ :=
     timers_loop2_spec 2 inv 0#usize (by decide) rfl
+  have hl2 := timers_loop2_post.run
+  have hruns := timers_loop2_post.runs
+  have hsil := timers_loop2_post.silent
+  have hn'_eq := timers_loop2_post.frame
+  have hlive := timers_loop2_post.routers_live
+  have inv' := timers_loop2_post.inv
   obtain ⟨n_p, hl2_p, -, hpost_p⟩ := timers_loop2_pure 2 s.nd s.now 0#usize (by decide) rfl
   rw [hl2, ok.injEq] at hl2_p; subst hl2_p
   have hlive_mem : ∀ r ∈ n'.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val := by
@@ -230,7 +241,15 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           simp only [h1, ↓reduceIte, Bool.false_eq_true, nd.NO_ROUTER6, bne_self_eq_false] <;>
           (cases ra.address != 0#u128 <;> simp [hle])
     have := hcore_eq _ _ rfl rfl; omega
-  refine ⟨n', es, q', hl2, hruns, hsil, hn'_eq, hlive_mem, (by have := hcore_eq _ _ rfl rfl; omega), hstr_rtr, ?_, inv'⟩
+  refine ⟨n', es, q', { run := hl2,
+                        runs := hruns,
+                        silent := hsil,
+                        frame := hn'_eq,
+                        routers_live := hlive_mem,
+                        rank_le := (by have := hcore_eq _ _ rfl rfl; omega),
+                        rank_lt := hstr_rtr,
+                        routers_eq := ?_,
+                        inv := inv' }⟩
   intro hceq
   have hna : ((ra.address != 0#u128) && decide (ra.since.val + ra.lifetime_ms.val ≤ s.now.val)) = false := by
     cases hc : (ra.address != 0#u128) && decide (ra.since.val + ra.lifetime_ms.val ≤ s.now.val)
@@ -300,15 +319,41 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     TimersRankPost s s' := by
-  obtain ⟨s1, -, q1, hl0, -, -, hs1_eq, hup1, hcore1, -, hpost0, hstr0, hown_eq0, inv1, cap1⟩ :=
+  obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
+  have hl0 := timers_loop0_rank_post_post.run
+  have hs1_eq := timers_loop0_rank_post_post.frame
+  have hup1 := timers_loop0_rank_post_post.owed_up_len_le
+  have hcore1 := timers_loop0_rank_post_post.rank_le
+  have hpost0 := timers_loop0_rank_post_post.own_post
+  have hstr0 := timers_loop0_rank_post_post.rank_step
+  have hown_eq0 := timers_loop0_rank_post_post.rank_eq
+  have inv1 := timers_loop0_rank_post_post.inv
+  have cap1 := timers_loop0_rank_post_post.capacity
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_due : s1.due = s.due := by rw [hs1_eq]
-  obtain ⟨s2, -, q2, hl1, -, -, hs2_eq, hup2, -, -, hcore2, -, hpost1, hstr1, hrtr_eq1, inv2, hCool2, cap2⟩ :=
+  obtain ⟨s2, _, q2, timers_loop1_rank_post_post⟩ :=
     timers_loop1_rank_post 8 inv1 0#usize (by decide) rfl (by rw [hs1_due, hs1_now]; exact hdue)
+  have hl1 := timers_loop1_rank_post_post.run
+  have hs2_eq := timers_loop1_rank_post_post.frame
+  have hup2 := timers_loop1_rank_post_post.owed_up_len_le
+  have hcore2 := timers_loop1_rank_post_post.rank_le
+  have hpost1 := timers_loop1_rank_post_post.post_slots
+  have hstr1 := timers_loop1_rank_post_post.strict
+  have hrtr_eq1 := timers_loop1_rank_post_post.rank_eq
+  have inv2 := timers_loop1_rank_post_post.inv
+  have hCool2 := timers_loop1_rank_post_post.cooldown
+  have cap2 := timers_loop1_rank_post_post.capacity
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
-  obtain ⟨n3, -, q3, hl2, -, -, hn3_eq, hlive3, hcore3, hstr2, hrtr_eq2, inv3⟩ :=
+  obtain ⟨n3, _, q3, timers_loop2_rank_post_post⟩ :=
     timers_loop2_rank_post inv2
+  have hl2 := timers_loop2_rank_post_post.run
+  have hn3_eq := timers_loop2_rank_post_post.frame
+  have hlive3 := timers_loop2_rank_post_post.routers_live
+  have hcore3 := timers_loop2_rank_post_post.rank_le
+  have hstr2 := timers_loop2_rank_post_post.rank_lt
+  have hrtr_eq2 := timers_loop2_rank_post_post.routers_eq
+  have inv3 := timers_loop2_rank_post_post.inv
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
       (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
@@ -808,8 +853,14 @@ private theorem expire_anycast_owed_loop_rank :
             exact ⟨decide (t.val + 1001 ≤ s.now.val), by simp only [h1001, Std.bind_ok, hel]⟩
         obtain ⟨expired, hexp_exec⟩ := hexp_comp
         by_cases hexp_t : expired = true
-        · obtain ⟨_, s1, hpop, hs1_st, hs1_len, hs1_eq, hpop_split, hpop_ring⟩ :=
+        · obtain ⟨_, s1, pop_owed_post⟩ :=
             pop_owed_spec s k hst hlen hk_lt
+          have hpop := pop_owed_post.run
+          have hs1_st := pop_owed_post.owed_start_lt
+          have hs1_len := pop_owed_post.owed_len_dec
+          have hs1_eq := pop_owed_post.frame
+          have hpop_split := pop_owed_post.split
+          have hpop_ring := pop_owed_post.ring
           have hs1_now : s1.now = s.now := by rw [hs1_eq]
           have hs1_nd : s1.nd = s.nd := by rw [hs1_eq]
           have hunr1 : unresolvedNoCacheCount s1 ≤ unresolvedNoCacheCount s := by

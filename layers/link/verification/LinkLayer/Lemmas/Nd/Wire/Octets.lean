@@ -50,13 +50,16 @@ theorem to_be_bytes16_val (x : U128) :
     (core.num.U128.to_be_bytes x).val = Wire.beBytes 16 x.val :=
   map_ofWire_inj (to_be_bytes16_eq x)
 
+/-- What `solicited_node_spec` gives about `g`. -/
+structure SolicitedNodeSpecPost (a : U128) (g : Aeneas.Std.U128) : Prop where
+  run : nd.solicited_node a = ok g
+  ip6_eq : ip6Of g = _root_.Link.Nd.solicitedNode (ip6Of a)
+  top_byte : g.val / 2 ^ 120 = 0xff
+  ne_zero : g ≠ 0#u128
+  ne_one : g ≠ 1#u128
+
 theorem solicited_node_spec (a : U128) :
-    ∃ g, nd.solicited_node a = ok g ∧
-      ip6Of g = _root_.Link.Nd.solicitedNode (ip6Of a) ∧
-      g.val / 2 ^ 120 = 0xff ∧
-      g ≠ 0#u128 ∧ g ≠ 1#u128 := by
-  unfold nd.solicited_node
-  simp only [lift, Std.bind_ok]
+    ∃ g, SolicitedNodeSpecPost a g := by
   let g : U128 := 338963523518870617245727861372719464448#u128 ||| (a &&& 16777215#u128)
   have hip6 : ip6Of g = _root_.Link.Nd.solicitedNode (ip6Of a) := by
     rw [ip6Of_eq_ip6, ip6Of_eq_ip6]
@@ -70,7 +73,9 @@ theorem solicited_node_spec (a : U128) :
     intro h; rw [h] at hdiv; simp at hdiv
   have hne1 : g ≠ 1#u128 := by
     intro h; rw [h] at hdiv; simp at hdiv
-  exact ⟨g, rfl, hip6, hdiv, hne0, hne1⟩
+  refine ⟨g, { run := ?_, ip6_eq := hip6, top_byte := hdiv, ne_zero := hne0, ne_one := hne1 }⟩
+  unfold nd.solicited_node
+  simp only [lift, Std.bind_ok] <;> rfl
 
 theorem group_link_spec (g : U128) :
     ∃ m, nd.group_link g = ok m ∧
@@ -140,29 +145,53 @@ theorem ipv6_header_bytes (dst src : _root_.Link.Eth.Mac) (d : _root_.Link.Bytes
   simp only [_root_.Link.Eth.header, _root_.Link.Eth.Client.lengthType, List.append_nil,
     _root_.Link.u16, LinkStationSend.to_be16, e]
 
+/-- What `ndwire_fixed_len_spec` gives about `n`. -/
+structure NdwireFixedLenSpecPost (header : fictionet_proto_link.ndp.Header) (n : Aeneas.Std.Usize) : Prop where
+  run : ndwire.fixed_len header = ok n
+  len_eq : n.val = (LinkNdEmitRfc.kindOf header).fixedLen
+  len_le : n.val ≤ 40
+  rs_len : (header = .RouterSolicitation → n = 8#usize)
+  ns_len : (∀ t, header = .NeighborSolicitation t → n = 24#usize)
+  na_len : (∀ r s o t, header = .NeighborAdvertisement r s o t → n = 24#usize)
+
 theorem ndwire_fixed_len_spec (header : fictionet_proto_link.ndp.Header) :
-    ∃ n, ndwire.fixed_len header = ok n ∧
-      n.val = (LinkNdEmitRfc.kindOf header).fixedLen ∧
-      n.val ≤ 40 ∧
-      (header = .RouterSolicitation → n = 8#usize) ∧
-      (∀ t, header = .NeighborSolicitation t → n = 24#usize) ∧
-      (∀ r s o t, header = .NeighborAdvertisement r s o t → n = 24#usize) := by
+    ∃ n, NdwireFixedLenSpecPost header n := by
   cases header with
   | RouterSolicitation =>
-    exact ⟨8#usize, rfl, rfl, by decide, (fun _ => rfl), (fun _ h => by cases h),
-      (fun _ _ _ _ h => by cases h)⟩
+    exact ⟨8#usize, { run := rfl,
+                      len_eq := rfl,
+                      len_le := by decide,
+                      rs_len := (fun _ => rfl),
+                      ns_len := (fun _ h => by cases h),
+                      na_len := (fun _ _ _ _ h => by cases h) }⟩
   | RouterAdvertisement _ _ _ _ _ _ =>
-    exact ⟨16#usize, rfl, rfl, by decide, (fun h => by cases h), (fun _ h => by cases h),
-      (fun _ _ _ _ h => by cases h)⟩
+    exact ⟨16#usize, { run := rfl,
+                       len_eq := rfl,
+                       len_le := by decide,
+                       rs_len := (fun h => by cases h),
+                       ns_len := (fun _ h => by cases h),
+                       na_len := (fun _ _ _ _ h => by cases h) }⟩
   | NeighborSolicitation _ =>
-    exact ⟨24#usize, rfl, rfl, by decide, (fun h => by cases h), (fun _ _ => rfl),
-      (fun _ _ _ _ h => by cases h)⟩
+    exact ⟨24#usize, { run := rfl,
+                       len_eq := rfl,
+                       len_le := by decide,
+                       rs_len := (fun h => by cases h),
+                       ns_len := (fun _ _ => rfl),
+                       na_len := (fun _ _ _ _ h => by cases h) }⟩
   | NeighborAdvertisement _ _ _ _ =>
-    exact ⟨24#usize, rfl, rfl, by decide, (fun h => by cases h), (fun _ h => by cases h),
-      (fun _ _ _ _ _ => rfl)⟩
+    exact ⟨24#usize, { run := rfl,
+                       len_eq := rfl,
+                       len_le := by decide,
+                       rs_len := (fun h => by cases h),
+                       ns_len := (fun _ h => by cases h),
+                       na_len := (fun _ _ _ _ _ => rfl) }⟩
   | Redirect _ _ =>
-    exact ⟨40#usize, rfl, rfl, by decide, (fun h => by cases h), (fun _ h => by cases h),
-      (fun _ _ _ _ h => by cases h)⟩
+    exact ⟨40#usize, { run := rfl,
+                       len_eq := rfl,
+                       len_le := by decide,
+                       rs_len := (fun h => by cases h),
+                       ns_len := (fun _ h => by cases h),
+                       na_len := (fun _ _ _ _ h => by cases h) }⟩
 
 /-- Option octet length for an `NdOut`. -/
 def optLen (out : ndwire.NdOut) : Nat :=
@@ -171,12 +200,19 @@ def optLen (out : ndwire.NdOut) : Nat :=
   | .Source => 8
   | .Target => 8
 
+/-- What `ndwire_packet_len_spec` gives about `n`. -/
+structure NdwirePacketLenSpecPost (out : ndwire.NdOut) (n : Aeneas.Std.Usize) : Prop where
+  run : ndwire.packet_len out = ok n
+  len_val : n.val = 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out
+  len_ge : 48 ≤ n.val
+  len_le : n.val ≤ 88
+
 theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
-    ∃ n, ndwire.packet_len out = ok n ∧
-      n.val = 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ∧
-      48 ≤ n.val ∧ n.val ≤ 88 := by
-  unfold ndwire.packet_len
-  obtain ⟨fl, hfl, hflv, hfl40, -, -, -⟩ := ndwire_fixed_len_spec out.header
+    ∃ n, NdwirePacketLenSpecPost out n := by
+  obtain ⟨fl, fl_post⟩ := ndwire_fixed_len_spec out.header
+  have hfl := fl_post.run
+  have hflv := fl_post.len_eq
+  have hfl40 := fl_post.len_le
   have hfl8 : 8 ≤ fl.val := by
     rw [hflv]
     cases out.header <;> simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]
@@ -189,35 +225,47 @@ theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := i1) (y := 0#usize) (by scalar_tac))
     have hn_eq : n.val = i1.val := by simpa using hnv
-    refine ⟨n, ?_, ?_, by omega, by omega⟩
-    · simp only [Std.bind_ok, hfl, hi1, hn]
+    refine ⟨n, { run := ?_, len_val := ?_, len_ge := by omega, len_le := by omega }⟩
+    · unfold ndwire.packet_len
+      simp only [Std.bind_ok, hfl, hi1, hn, ho]
     · simp only [optLen, ho]; omega
   | Source | Target =>
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := i1) (y := 8#usize) (by scalar_tac))
     have hn_eq : n.val = i1.val + 8 := by simpa using hnv
-    refine ⟨n, ?_, ?_, by omega, by omega⟩
-    · simp only [Std.bind_ok, hfl, hi1, hn]
+    refine ⟨n, { run := ?_, len_val := ?_, len_ge := by omega, len_le := by omega }⟩
+    · unfold ndwire.packet_len
+      simp only [Std.bind_ok, hfl, hi1, hn, ho]
     · simp only [optLen, ho]; omega
 
+/-- What `owed_len_of_spec` gives about `n`. -/
+structure OwedLenOfSpecPost (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.owed_len_of Mem owed = ok n
+  len_ge : 60 ≤ n.val
+  len_le : n.val ≤ 1514
+  arp_len : (∀ a, owed = .Arp a → n = MIN_FRAME)
+  nd_len : (∀ out, owed = .Nd out → ∃ pl, ndwire.packet_len out = ok pl ∧ n.val = 14 + pl.val)
+
 theorem owed_len_of_spec (owed : Owed) :
-    ∃ n, fictionet_layer_link.Link.owed_len_of Mem owed = ok n ∧
-      60 ≤ n.val ∧ n.val ≤ 1514 ∧
-      (∀ a, owed = .Arp a → n = MIN_FRAME) ∧
-      (∀ out, owed = .Nd out → ∃ pl, ndwire.packet_len out = ok pl ∧ n.val = 14 + pl.val) := by
+    ∃ n, OwedLenOfSpecPost owed n := by
   cases owed with
   | Arp a =>
     have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-    refine ⟨MIN_FRAME, rfl, by omega, by omega, (fun _ _ => rfl), (fun _ h => by cases h)⟩
+    exact ⟨MIN_FRAME, { run := rfl, len_ge := (by omega), len_le := (by omega),
+                        arp_len := (fun _ _ => rfl), nd_len := (fun _ h => by cases h) }⟩
   | Nd out =>
-    unfold fictionet_layer_link.Link.owed_len_of
-    obtain ⟨pl, hpl, -, hpl48, hpl88⟩ := ndwire_packet_len_spec out
+    obtain ⟨pl, pl_post⟩ := ndwire_packet_len_spec out
+    have hpl := pl_post.run
+    have hpl48 := pl_post.len_ge
+    have hpl88 := pl_post.len_le
     have h14 : HEADER.val = 14 := by simp [HEADER]
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
     have hn_eq : n.val = 14 + pl.val := by omega
-    refine ⟨n, ?_, by omega, by omega, (fun _ h => by cases h), fun out' h => ?_⟩
-    · simp only [hpl, Std.bind_ok, hn]
+    refine ⟨n, { run := ?_, len_ge := by omega, len_le := by omega,
+                 arp_len := (fun _ h => by cases h), nd_len := fun out' h => ?_ }⟩
+    · unfold fictionet_layer_link.Link.owed_len_of
+      simp only [hpl, Std.bind_ok, hn]
     · cases h; exact ⟨pl, hpl, hn_eq⟩
 
 /-- Expected wire octets for the single link-layer address option of `out`. -/
@@ -376,12 +424,15 @@ theorem list_set_append_eq {α : Type} (l1 l2 : List α) (x y : α) :
   | nil => rfl
   | cons a tail ih => simp [ih]
 
+/-- What `option_slice_spec` gives about `arr`, `len`, `sl`. -/
+structure OptionSliceSpecPost (out : ndwire.NdOut) (link : Std.Array U8 6#usize) (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8) : Prop where
+  run : ndwire.option_octets out link = ok (arr, len)
+  sliced : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice U8)) arr { «end» := len } = ok sl
+  bytes_eq : sl.val = optBytes out link
+
 theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
-    ∃ (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8),
-      ndwire.option_octets out link = ok (arr, len) ∧
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice U8)) arr { «end» := len } = ok sl ∧
-      sl.val = optBytes out link := by
+    ∃ (arr : Std.Array U8 8#usize) (len : Usize) (sl : Slice U8), OptionSliceSpecPost out link arr len sl := by
   have hl : link.val.length = 6 := link.property
   obtain ⟨b0, b1, b2, b3, b4, b5, hb⟩ :
       ∃ b0 b1 b2 b3 b4 b5 : U8, link.val = [b0, b1, b2, b3, b4, b5] := by
@@ -394,7 +445,9 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
   | Nothing =>
     let arr := Std.Array.repeat 8#usize 0#u8
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 0#usize (by decide)
-    refine ⟨arr, 0#usize, sl, by simp [ndwire.option_octets, ho, arr], hsl, ?_⟩
+    refine ⟨arr, 0#usize, sl, { run := by simp [ndwire.option_octets, ho, arr],
+                                sliced := hsl,
+                                bytes_eq := ?_ }⟩
     simp [optBytes, ho, hslv]
   | Source =>
     let arr := Std.Array.make 8#usize
@@ -406,7 +459,7 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
         Std.bind_ok, hb, List.getElem_cons_zero, List.getElem_cons_succ, arr]
       rfl
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, hoop, hsl, ?_⟩
+    refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
     simp only [arr, Std.Array.make, Std.Array.from_val,
       fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER] at hslv
     simp [optBytes, ho, hb, hslv]
@@ -420,7 +473,7 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
         Std.bind_ok, hb, List.getElem_cons_zero, List.getElem_cons_succ, arr]
       rfl
     obtain ⟨sl, hsl, hslv⟩ := array_index_range_to_spec arr 8#usize (by decide)
-    refine ⟨arr, 8#usize, sl, hoop, hsl, ?_⟩
+    refine ⟨arr, 8#usize, sl, { run := hoop, sliced := hsl, bytes_eq := ?_ }⟩
     simp only [arr, Std.Array.make, Std.Array.from_val,
       fictionet_proto_link.ndp.option.TARGET_LINK_LAYER] at hslv
     simp [optBytes, ho, hb, hslv]
@@ -573,7 +626,10 @@ theorem ndwire_put_message_ok
       _root_.Link.Nd.Encodes s cause (LinkNdEmitRfc.bodyOf out.header) (optRawList out link)
         ip (W.map _root_.Link.ofWire) := by
   intro ip
-  obtain ⟨arr, len, sl, hoop, hsl, hslv⟩ := option_slice_spec out link
+  obtain ⟨arr, len, sl, option_slice_post⟩ := option_slice_spec out link
+  have hoop := option_slice_post.run
+  have hsl := option_slice_post.sliced
+  have hslv := option_slice_post.bytes_eq
   let env : fictionet_proto_link.ndp.Envelope :=
     { source := out.source, destination := out.destination,
       hop_limit := fictionet_proto_link.ndp.HOP_LIMIT,

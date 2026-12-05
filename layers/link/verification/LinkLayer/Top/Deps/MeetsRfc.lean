@@ -227,8 +227,10 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨-, rfl⟩ := hpull; exact le_refl _
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)] at hpull
-      obtain ⟨p, s1, -, -, hpo, -, -, -, -, -, -, -, -, -, -, -, hrank⟩ :=
+      obtain ⟨p, s1, _, _, pull_owed_post⟩ :=
         pull_owed_spec deps inv hsol now
+      have hpo := pull_owed_post.run
+      have hrank := pull_owed_post.rank_le
       rw [hpo, ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨rfl, rfl⟩ := hpull
       exact hrank rfl
@@ -270,8 +272,11 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hpos)]
         exact ⟨s2, q2, rfl, inv2, fun _ => le_refl _⟩
     rw [hpr, Std.bind_ok] at hprep
-    obtain ⟨ready, hready, hready_le, hready_prev, -⟩ :=
+    obtain ⟨ready, ready_owed_offset_post⟩ :=
       LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+    have hready := ready_owed_offset_post.off_run
+    have hready_le := ready_owed_offset_post.le
+    have hready_prev := ready_owed_offset_post.ready_all
     rw [hready, Std.bind_ok] at hprep
     have hready_eq_len : ready = s3.owed_len := by
       by_contra hne
@@ -294,7 +299,8 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
       rw [hitem, Std.bind_ok] at hprep
-      obtain ⟨n, hn, -, -, -, -⟩ := LinkLayerNdWire.owed_len_of_spec item
+      obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+      have hn := owed_len_of_post.run
       rw [hn, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
     have hall_res : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
         out.target_link = .Resolve := by
@@ -313,8 +319,9 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       rw [ite_eq_left_of_eq_true _ _ (eq_true hready_eq_len)] at hprep
       by_cases hge : s1.now >= s3.due
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)] at hprep
-        obtain ⟨len, -, -, -, -, -, -, -, -, hrl, -, -, -, -, -, -⟩ :=
+        obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
           LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+        have hrl := nd_ready_len_post.len_run
         rw [hrl, Std.bind_ok] at hprep
         by_cases hpos : len > 0#usize
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hpos), ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1

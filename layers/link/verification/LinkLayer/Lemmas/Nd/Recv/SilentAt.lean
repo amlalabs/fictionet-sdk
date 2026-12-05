@@ -303,13 +303,18 @@ theorem ra_learn_ok (slla : Option (Std.Array U8 6#usize)) (e : Option nd.Entry)
   obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.ra_learn_rfc slla e)
   exact ⟨r, hr, hrv⟩
 
+/-- What `na_update_ok` gives about `r`, `acts`. -/
+structure NaUpdateOkPost (router : Bool) (solicited : Bool) (overrides : Bool) (tlla : Option (Std.Array U8 6#usize)) (e : Option nd.Entry) (r : Option fictionet_layer_link.nd.Entry) (acts : fictionet_layer_link.nd.Actions) : Prop where
+  run : nd.na_update router solicited overrides tlla e = ok (r, acts)
+  read_eq : (r.map readEntry, readActions acts) =
+      _root_.Link.Nd.Host.naUpdate router solicited overrides (tlla.map macOf) (e.map readEntry)
+  no_solicit : acts.solicit = .Nothing
+  no_unreach : acts.queued ≠ .Unreachable
+
 /-- Clean wrapper around `LinkNdHostRfc.na_update_rfc` using `LinkLayerState` maps. -/
 theorem na_update_ok (router solicited overrides : Bool)
     (tlla : Option (Std.Array U8 6#usize)) (e : Option nd.Entry) :
-    ∃ r acts, nd.na_update router solicited overrides tlla e = ok (r, acts) ∧
-      (r.map readEntry, readActions acts) =
-        _root_.Link.Nd.Host.naUpdate router solicited overrides (tlla.map macOf) (e.map readEntry) ∧
-      acts.solicit = .Nothing ∧ acts.queued ≠ .Unreachable := by
+    ∃ r acts, NaUpdateOkPost router solicited overrides tlla e r acts := by
   obtain ⟨⟨r, acts⟩, hr, hrv⟩ :=
     LinkStationSend.ok_of_spec (LinkNdHostRfc.na_update_rfc router solicited overrides tlla e)
   have hrv' : (r.map readEntry, readActions acts) =
@@ -335,7 +340,8 @@ theorem na_update_ok (router solicited overrides : Bool)
       | Multicast => exfalso; apply hno_sol.1; simp [readActions, hs]
       | Unicast => exfalso; apply hno_sol.2.1; simp [readActions, hs]
     · intro hu; apply hno_sol.2.2; simp [readActions, hu]
-  exact ⟨r, acts, hr, hrv', hact_props⟩
+  exact ⟨r, acts,
+    { run := hr, read_eq := hrv', no_solicit := hact_props.1, no_unreach := hact_props.2 }⟩
 
 /-- Clean wrapper around `LinkNdHostRfc.na_reply_rfc` using `LinkLayerState` maps. -/
 theorem na_reply_ok (router : Bool) (link : Std.Array U8 6#usize)
@@ -367,15 +373,19 @@ theorem brokenIf_eq_nil_iff {cond : Bool} {e : _root_.Link.Nd.Error} :
   unfold _root_.Link.Nd.brokenIf
   cases cond <;> simp
 
+/-- What `receives_accept_valid` gives about `k`. -/
+structure ReceivesAcceptValidPost (rx : _root_.Link.Nd.Receiver) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (body : _root_.Link.Nd.Body) (k : _root_.Link.Nd.Kind) : Prop where
+  kind_of : _root_.Link.Nd.kindOf (_root_.Link.byteAt icmp 0) = some k
+  broken_nil : _root_.Link.Nd.broken rx k ip icmp = []
+  common_nil : _root_.Link.Nd.commonBroken k ip icmp true = []
+  not_short : ¬ icmp.length < k.fixedLen
+  body : _root_.Link.Nd.bodyOf k icmp = body
+
 theorem receives_accept_valid {rx : _root_.Link.Nd.Receiver} {ip : _root_.Link.Nd.IpFields}
     {icmp : _root_.Link.Bytes} {body : _root_.Link.Nd.Body} {os : List _root_.Link.Nd.Option'}
     (hrole : rx.role = .host)
     (hrec : _root_.Link.Nd.Receives rx ip icmp (.accept body os)) :
-    ∃ k, _root_.Link.Nd.kindOf (_root_.Link.byteAt icmp 0) = some k ∧
-      _root_.Link.Nd.broken rx k ip icmp = [] ∧
-      _root_.Link.Nd.commonBroken k ip icmp true = [] ∧
-      ¬ icmp.length < k.fixedLen ∧
-      _root_.Link.Nd.bodyOf k icmp = body := by
+    ∃ k, ReceivesAcceptValidPost rx ip icmp body k := by
   unfold _root_.Link.Nd.Receives at hrec
   rw [hrole] at hrec
   simp only [reduceCtorEq, false_and, ↓reduceIte] at hrec
@@ -398,7 +408,11 @@ theorem receives_accept_valid {rx : _root_.Link.Nd.Receiver} {ip : _root_.Link.N
             · subst hrs; simp at hbr
             · simp only [hrs, and_false, reduceCtorEq, false_and, ↓reduceIte, beq_self_eq_true] at hbr
               exact (List.append_eq_nil_iff.mp hbr).1
-          exact ⟨k, hk, hbr, hcb, hnotshort, rfl⟩
+          exact ⟨k, { kind_of := hk,
+                      broken_nil := hbr,
+                      common_nil := hcb,
+                      not_short := hnotshort,
+                      body := rfl }⟩
     · cases hdis
 
 theorem kindOf_eq_iff {b : Nat} {k : _root_.Link.Nd.Kind} :
@@ -414,7 +428,11 @@ theorem receives_accept_ns {n : _root_.Link.Calls.NdState} {t : Nat}
     _root_.Link.Nd.commonBroken .neighborSolicitation ip icmp = [] ∧
     _root_.Link.Nd.ip6At icmp 8 = target ∧
     _root_.Link.Nd.isMulticast target = false := by
-  obtain ⟨k, hk, _, hcb, hnotshort, hbody⟩ := receives_accept_valid rfl hrec
+  obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
+  have hk := receives_accept_valid_post.kind_of
+  have hcb := receives_accept_valid_post.common_nil
+  have hnotshort := receives_accept_valid_post.not_short
+  have hbody := receives_accept_valid_post.body
   have hk_ns : k = .neighborSolicitation := by
     cases k <;> simp [_root_.Link.Nd.bodyOf] at hbody
     rfl
@@ -435,7 +453,10 @@ theorem receives_accept_na {n : _root_.Link.Calls.NdState} {t : Nat}
     {os : List _root_.Link.Nd.Option'}
     (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.na router solicited override target) os)) :
     _root_.Link.Nd.isMulticast target = false := by
-  obtain ⟨k, _, _, hcb, hnotshort, hbody⟩ := receives_accept_valid rfl hrec
+  obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
+  have hcb := receives_accept_valid_post.common_nil
+  have hnotshort := receives_accept_valid_post.not_short
+  have hbody := receives_accept_valid_post.body
   have hk_na : k = .neighborAdvertisement := by
     cases k <;> simp [_root_.Link.Nd.bodyOf] at hbody
     rfl
@@ -452,7 +473,10 @@ theorem receives_accept_ra {n : _root_.Link.Calls.NdState} {t : Nat}
     (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp
       (.accept (.ra hop managed other lifetime reachable retrans) os)) :
     _root_.Link.Nd.isLinkLocal ip.src = true := by
-  obtain ⟨k, _, _, hcb, hnotshort, hbody⟩ := receives_accept_valid rfl hrec
+  obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
+  have hcb := receives_accept_valid_post.common_nil
+  have hnotshort := receives_accept_valid_post.not_short
+  have hbody := receives_accept_valid_post.body
   have hk_ra : k = .routerAdvertisement := by
     cases k <;> simp [_root_.Link.Nd.bodyOf] at hbody
     rfl
@@ -471,7 +495,11 @@ theorem receives_accept_redirect {n : _root_.Link.Calls.NdState} {t : Nat}
     _root_.Link.Nd.isMulticast dest = false ∧
     (_root_.Link.Nd.isLinkLocal target = true ∨ target = dest) ∧
     n.firstHopRouter t dest = some ip.src := by
-  obtain ⟨k, _, hbr, hcb, hnotshort, hbody⟩ := receives_accept_valid rfl hrec
+  obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
+  have hbr := receives_accept_valid_post.broken_nil
+  have hcb := receives_accept_valid_post.common_nil
+  have hnotshort := receives_accept_valid_post.not_short
+  have hbody := receives_accept_valid_post.body
   have hk_rd : k = .redirect := by
     cases k <;> simp [_root_.Link.Nd.bodyOf] at hbody
     rfl

@@ -44,7 +44,10 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
         (_root_.Link.Calls.Step c) [.collect s.now.val (ip6Of addr)] q' ∧
       StateInv c s q' := by
   have hplace : nd.Nd.place Mem s.nd addr = ok 8#usize := by
-    obtain ⟨p, hp, hple, -, hplt, -⟩ := LinkLayerNdCore.place_spec s.nd addr
+    obtain ⟨p, place_post⟩ := LinkLayerNdCore.place_spec s.nd addr
+    have hp := place_post.run
+    have hple := place_post.idx_le
+    have hplt := place_post.found
     have hp8 : p = 8#usize := by
       apply UScalar.eq_of_val_eq
       by_contra hne
@@ -54,7 +57,10 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
       exact hnorow nb (List.mem_of_getElem? hnb) hna
     rwa [hp8] at hp
   have hvic : nd.Nd.victim Mem s.nd = ok 8#usize := by
-    obtain ⟨v, hv, hvle, hvlt, -⟩ := LinkLayerNdCore.victim_spec s.nd
+    obtain ⟨v, victim_post⟩ := LinkLayerNdCore.victim_spec s.nd
+    have hv := victim_post.run
+    have hvle := victim_post.idx_le
+    have hvlt := victim_post.found
     have hv8 : v = 8#usize := by
       apply UScalar.eq_of_val_eq
       by_contra hne
@@ -237,10 +243,20 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       obtain ⟨s2, es2, q2, htim_ok, hs2_now, hrs2_a, hrs2_b, hrs2_c, hrs2_d, hrs2_e,
         hrun2, hsil2, hcl2, inv2, hquiesc2⟩ := deps.timers_spec inv hdue_val
       rw [htim_ok, Std.bind_ok]
-      obtain ⟨s4, es4, q4, hdisp_ok, hrun4, hbel4, hab4, hup4, hdn4, htm4, hcl4, hrs24, inv4⟩ :=
+      obtain ⟨s4, es4, q4, discovery_read_dispatch_post⟩ :=
         discovery_read_dispatch_spec deps inv2 b f p env hstart hlt hend hsize
           (hroom s2 (Or.inr htim_ok) env henv_ok)
           inv2.owed_up_len_le hquiesc2 hcarries hrecog
+      have hdisp_ok := discovery_read_dispatch_post.run
+      have hrun4 := discovery_read_dispatch_post.runs
+      have hbel4 := discovery_read_dispatch_post.below_eq
+      have hab4 := discovery_read_dispatch_post.above_nil
+      have hup4 := discovery_read_dispatch_post.up_nil
+      have hdn4 := discovery_read_dispatch_post.down_nil
+      have htm4 := discovery_read_dispatch_post.time_ok
+      have hcl4 := discovery_read_dispatch_post.clean
+      have hrs24 := discovery_read_dispatch_post.preserved
+      have inv4 := discovery_read_dispatch_post.inv
       simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
       have hdisp_ok' := hs2_now ▸ hdisp_ok
       refine ⟨true, s4, hdisp_ok', (fun h => by cases h), fun _ => ⟨es2 ++ es4, q4,
@@ -261,9 +277,19 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     · simp only [hdue, ↓reduceIte]
       have hlt_due : s.now.val < s.due.val := by scalar_tac
       have hquiesc : TimersQuiescent s := timersQuiescent_of_lt_due inv hlt_due
-      obtain ⟨s4, es4, q4, hdisp_ok, hrun4, hbel4, hab4, hup4, hdn4, htm4, hcl4, hrs4, inv4⟩ :=
+      obtain ⟨s4, es4, q4, discovery_read_dispatch_post⟩ :=
         discovery_read_dispatch_spec deps inv b f p env hstart hlt hend hsize
           (hroom s (Or.inl rfl) env henv_ok) inv.owed_up_len_le hquiesc hcarries hrecog
+      have hdisp_ok := discovery_read_dispatch_post.run
+      have hrun4 := discovery_read_dispatch_post.runs
+      have hbel4 := discovery_read_dispatch_post.below_eq
+      have hab4 := discovery_read_dispatch_post.above_nil
+      have hup4 := discovery_read_dispatch_post.up_nil
+      have hdn4 := discovery_read_dispatch_post.down_nil
+      have htm4 := discovery_read_dispatch_post.time_ok
+      have hcl4 := discovery_read_dispatch_post.clean
+      have hrs4 := discovery_read_dispatch_post.preserved
+      have inv4 := discovery_read_dispatch_post.inv
       simp only [lift, mem_cache_ref, mem_routers_ref, array_as_ref_eq, Std.bind_ok] at hdisp_ok ⊢
       exact ⟨true, s4, hdisp_ok, (fun h => by cases h), fun _ =>
         ⟨es4, q4, hrun4, hbel4, hab4, hup4, hdn4, htm4, hcl4, hrs4, inv4⟩⟩

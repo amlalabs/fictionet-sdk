@@ -1,0 +1,91 @@
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
+
+/-! # Results of the bridge specs that `TopDeps` names
+
+The result structures of `request_top_spec`, `confirm6_top_spec`,
+`resolve6_top_spec` and `arrive_dispatch_top_spec`. They sit below both those
+specs and `LinkLayerTop.TopDeps`, which states the same results. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerNdCore
+
+set_option autoImplicit false
+
+namespace LinkLayerNdBridge
+
+/-- What `request_top_spec` gives about `s'`, `es`, `q'`. -/
+structure RequestTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.AddressRequest) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.request Mem s s.now rq = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
+  above_eq : es.flatMap (_root_.Link.Calls.rfc c).above = [.request (readAddressRequest rq)]
+  up_eq : es.flatMap (_root_.Link.Calls.rfc c).up = [.answerDone]
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
+
+/-- What `confirm6_top_spec` gives about `s'`, `es`, `q'`. -/
+structure Confirm6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (cf : fictionet_interface_packets.Confirm) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.confirm6 Mem s s.now cf = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
+  above_eq : es.flatMap (_root_.Link.Calls.rfc c).above = [.confirm (readConfirm cf)]
+  up_eq : es.flatMap (_root_.Link.Calls.rfc c).up = [.answerDone]
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
+
+/-- What `resolve6_top_spec` gives about `s'`, `es`, `q'`. -/
+structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (addr : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6 Mem s s.now addr = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
+  now_eq : s'.now = s.now
+  stale_fill : ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
+      ((Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7 ∧
+        addr ≠ 1#u128) ∨
+       (Link.destination Mem s (.V6 a) = ok none ∧
+        addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
+        (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
+          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true)))) →
+      ((∃ s₀, linkLayer.prepare s₀ s.now = ok (none, s)) ∨
+       (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨
+       Link.destination Mem s' (.V6 a) = ok none) →
+      Machines.Calls.Busy linkTakes s' s'.now ∧
+      ∀ s'', linkLayer.prepare s' s'.now = ok (none, s'') →
+        ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max
+
+/-- What `arrive_dispatch_top_spec` gives about `a`, `s'`, `es`, `q'`. -/
+structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8)) fictionet_interface_frames.Device) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : linkTakes.arrive s now below = ok (a, s')
+  cases : (a = .Done ∨ ∃ x, a = .Up x)
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
+  inv : StateInv c s' q'
+  now_eq : s'.now.val = max s.now.val (min now.val (U64.max - 1))
+  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+  below_eq : ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
+       es.flatMap (_root_.Link.Calls.rfc c).up = (match a with | .Up x => [readToIp x] | _ => [])) ∨
+      (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+       (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
+       es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
+       es.flatMap (_root_.Link.Calls.rfc c).up = []))
+
+end LinkLayerNdBridge

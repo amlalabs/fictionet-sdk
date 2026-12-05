@@ -143,7 +143,10 @@ theorem ready_owed_offset_lt_8 (s : ArrayLink)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val = 8)
     (hunres : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8) :
     ∃ r, discovery.Link.ready_owed_offset Mem s = ok r ∧ r.val < 8 := by
-  obtain ⟨r, hr, hle, hall, -⟩ := ready_owed_offset_spec s hs (by omega)
+  obtain ⟨r, ready_owed_offset_post⟩ := ready_owed_offset_spec s hs (by omega)
+  have hr := ready_owed_offset_post.run
+  have hle := ready_owed_offset_post.le
+  have hall := ready_owed_offset_post.ready_all
   refine ⟨r, hr, ?_⟩
   by_contra hge
   have hr8 : r.val = 8 := by omega
@@ -299,7 +302,9 @@ theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s
     {q : _root_.Link.Calls.State} {confirm : fictionet_interface_packets.Confirm}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : discovery.Link.confirm6 Mem s s.now confirm = ok s') : ResolutionCapacity s' := by
-  obtain ⟨next, _, _, native, _, _, _, _, preserves⟩ := confirm6_spec_with_capacity inv confirm
+  obtain ⟨next, _, _, confirm6_spec_with_capacity_post⟩ := confirm6_spec_with_capacity inv confirm
+  have native := confirm6_spec_with_capacity_post.run
+  have preserves := confirm6_spec_with_capacity_post.capacity
   rw [run, ok.injEq] at native
   rw [native]
   exact preserves cap
@@ -311,7 +316,9 @@ theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     {q : _root_.Link.Calls.State} {rq : fictionet_interface_packets.AddressRequest}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : discovery.Link.request Mem s s.now rq = ok s') : ResolutionCapacity s' := by
-  obtain ⟨next, _, _, _, native, _, _, _, preserves⟩ := request_spec_with_capacity inv rq
+  obtain ⟨next, _, _, _, request_spec_with_capacity_post⟩ := request_spec_with_capacity inv rq
+  have native := request_spec_with_capacity_post.run
+  have preserves := request_spec_with_capacity_post.capacity
   rw [run, ok.injEq] at native
   rw [native]
   exact preserves cap

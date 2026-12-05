@@ -19,42 +19,57 @@ namespace LinkLayerReceive
 
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
+/-- What `envelope_loop_spec` gives about `n`, `a`. -/
+structure EnvelopeLoopSpecPost (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize) (n : Aeneas.Std.U8) (a : Aeneas.Std.Usize) : Prop where
+  run : ndwire.envelope_loop p next end' at' = ok (n, a)
+  at_le : at'.val ≤ a.val
+  end_le : a.val ≤ end'.val
+  fwd : (n = 58#u8 → ∀ pkt,
+      _root_.Link.Nd.ExtensionChain {} pkt (wireSlice p a.val end'.val) false
+        (decide (at'.val = 40)) next.val (wireSlice p at'.val end'.val)
+        (wireSlice p at'.val a.val) 0 none)
+  bwd : (∀ pkt icmp hdrs extra route,
+      _root_.Link.Nd.ExtensionChain {} pkt icmp false (decide (at'.val = 40)) next.val
+        (wireSlice p at'.val end'.val) hdrs extra route →
+      n = 58#u8 ∧ a.val = at'.val + hdrs.length ∧ extra = 0 ∧ route = none ∧
+      hdrs = wireSlice p at'.val a.val ∧ icmp = wireSlice p a.val end'.val)
+
 theorem envelope_loop_spec (p : Slice U8) (end' : Usize) (hend : end'.val ≤ p.val.length) :
     ∀ (m : Nat) (next : U8) (at' : Usize),
       end'.val - at'.val = m → at'.val ≤ end'.val → 40 ≤ at'.val →
-      ∃ n a, ndwire.envelope_loop p next end' at' = ok (n, a) ∧
-        at'.val ≤ a.val ∧ a.val ≤ end'.val ∧
-        (n = 58#u8 → ∀ pkt,
-          _root_.Link.Nd.ExtensionChain {} pkt (wireSlice p a.val end'.val) false
-            (decide (at'.val = 40)) next.val (wireSlice p at'.val end'.val)
-            (wireSlice p at'.val a.val) 0 none) ∧
-        (∀ pkt icmp hdrs extra route,
-          _root_.Link.Nd.ExtensionChain {} pkt icmp false (decide (at'.val = 40)) next.val
-            (wireSlice p at'.val end'.val) hdrs extra route →
-          n = 58#u8 ∧ a.val = at'.val + hdrs.length ∧ extra = 0 ∧ route = none ∧
-          hdrs = wireSlice p at'.val a.val ∧ icmp = wireSlice p a.val end'.val) := by
+      ∃ n a, EnvelopeLoopSpecPost p end' next at' n a := by
   intro m
   induction m using Nat.strong_induction_on with
   | _ m ih =>
   intro next at' hm hle h40
-  rw [ndwire.envelope_loop, passed_spec, Std.bind_ok]
   by_cases hpass : next = 0#u8 ∨ next = 60#u8 ∨ next = 43#u8
   · have hb : ((next == 0#u8) || (next == 60#u8) || (next == 43#u8)) = true := by
       rcases hpass with rfl | rfl | rfl <;> rfl
-    simp only [hb, ↓reduceIte]
     obtain ⟨n1, a1, hskip, hcase⟩ := skip_spec p end' next at' hpass hle hend h40
-    rw [hskip, Std.bind_ok]
     rcases hcase with ⟨hn1, ha1, hno⟩ | ⟨hstep, ha1_le, ha1_eq, -, -, -, hiff⟩
-    · refine ⟨59#u8, at', ?_, le_refl _, hle, fun h => absurd h (by decide),
-        fun pkt icmp hdrs extra route hc => absurd hc (hno pkt icmp hdrs extra route)⟩
+    · refine ⟨59#u8, at',
+          { run := ?_, at_le := le_refl _, end_le := hle,
+            fwd := fun h => absurd h (by decide),
+            bwd := fun pkt icmp hdrs extra route hc => absurd hc (hno pkt icmp hdrs extra route) }⟩
+      rw [ndwire.envelope_loop, passed_spec, Std.bind_ok]
+      simp only [hb, ↓reduceIte]
+      rw [hskip, Std.bind_ok]
       simp [hn1, ha1]
       rw [ndwire.envelope_loop, passed_spec]
       simp
-    · obtain ⟨n, a, hloop, ha_ge, ha_le, hfwd, hbwd⟩ :=
+    · obtain ⟨n, a, ih_post⟩ :=
         ih (end'.val - a1.val) (by omega) n1 a1 rfl ha1_le (by omega)
+      have ha_ge := ih_post.at_le
+      have ha_le := ih_post.end_le
+      have hfwd := ih_post.fwd
+      have hbwd := ih_post.bwd
       have ha1_ne : decide (a1.val = 40) = false := by
         simp [show a1.val ≠ 40 by omega]
-      refine ⟨n, a, hloop, by omega, ha_le, ?_, ?_⟩
+      refine ⟨n, a, { run := ?_, at_le := by omega, end_le := ha_le, fwd := ?_, bwd := ?_ }⟩
+      · rw [ndwire.envelope_loop, passed_spec, Std.bind_ok]
+        simp only [hb, ↓reduceIte]
+        rw [hskip, Std.bind_ok]
+        exact ih_post.run
       · intro hn pkt
         have htail := hfwd hn pkt
         rw [ha1_ne] at htail
@@ -90,8 +105,9 @@ theorem envelope_loop_spec (p : Slice U8) (end' : Usize) (hend : end'.val ≤ p.
       · rfl
       · simp at h
         rcases h with (rfl | rfl) | rfl <;> exact absurd (by simp) hpass
-    simp only [hb, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨next, at', rfl, le_refl _, hle, ?_, ?_⟩
+    refine ⟨next, at', { run := ?_, at_le := le_refl _, end_le := hle, fwd := ?_, bwd := ?_ }⟩
+    · rw [ndwire.envelope_loop, passed_spec, Std.bind_ok]
+      simp only [hb, Bool.false_eq_true, ↓reduceIte]
     · intro hn pkt
       subst hn
       have hws : wireSlice p at'.val at'.val = [] := by simp [wireSlice]
@@ -320,8 +336,13 @@ theorem envelope_spec (p : Slice U8) :
           have hend_nat : end'.val = 40 + _root_.Link.be16At (wire p) 4 := by
             rw [← hsize_nat]; scalar_tac
           have hend_le : end'.val ≤ p.val.length := by omega
-          obtain ⟨next1, at', hloop, hat_ge, hat_le, hfwd, hbwd⟩ :=
+          obtain ⟨next1, at', envelope_loop_post⟩ :=
             envelope_loop_spec p end' hend_le (end'.val - 40) next 40#usize rfl (by omega) (by decide)
+          have hloop := envelope_loop_post.run
+          have hat_ge := envelope_loop_post.at_le
+          have hat_le := envelope_loop_post.end_le
+          have hfwd := envelope_loop_post.fwd
+          have hbwd := envelope_loop_post.bwd
           rw [hloop, Std.bind_ok]
           change ∃ res, (if ((next1 != 58#u8) || decide (at' ≥ end')) = true then _ else _) = ok res ∧ _
           by_cases hbad : next1 ≠ 58#u8 ∨ at'.val ≥ end'.val
@@ -475,20 +496,28 @@ theorem envelope_spec (p : Slice U8) :
 
 /-! ## Part 3: `ndwire.View`, `ndwire.read`, and `Link.Nd.Receives` -/
 
+/-- What `own_place_in_loop_spec` gives about `idx`. -/
+structure OwnPlaceInLoopSpecPost (own : Slice nd.Own) (address : U128) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.own_place_in_loop own address at' = ok idx
+  ge : at'.val ≤ idx.val
+  le : idx.val ≤ own.val.length
+  before : (∀ j, at'.val ≤ j → j < idx.val → (own.val.getD j nd.NO_OWN).address ≠ address)
+  found : (idx.val < own.val.length → (own.val.getD idx.val nd.NO_OWN).address = address)
+
 theorem own_place_in_loop_spec (own : Slice nd.Own) (address : U128) :
     ∀ (k : Nat) (at' : Usize), own.val.length - at'.val = k → at'.val ≤ own.val.length →
-      ∃ idx, nd.own_place_in_loop own address at' = ok idx ∧
-        at'.val ≤ idx.val ∧ idx.val ≤ own.val.length ∧
-        (∀ j, at'.val ≤ j → j < idx.val → (own.val.getD j nd.NO_OWN).address ≠ address) ∧
-        (idx.val < own.val.length → (own.val.getD idx.val nd.NO_OWN).address = address) := by
+      ∃ idx, OwnPlaceInLoopSpecPost own address at' idx := by
   intro k
   induction k with
   | zero =>
     intro at' hk hle
     have heq : at' = Slice.len own := UScalar.eq_of_val_eq (by scalar_tac)
+    subst heq
+    refine ⟨Slice.len own,
+        { run := ?_, ge := le_refl _, le := le_refl _,
+          before := fun _ h1 h2 => by omega, found := fun h => by scalar_tac }⟩
     rw [nd.own_place_in_loop]
-    simp only [heq, lt_irrefl, ↓reduceIte]
-    exact ⟨Slice.len own, rfl, le_refl _, le_refl _, fun _ h1 h2 => by omega, fun h => by scalar_tac⟩
+    simp only [lt_irrefl, ↓reduceIte]
   | succ k ih =>
     intro at' hk hle
     have hlt : at' < Slice.len own := by scalar_tac
@@ -497,36 +526,51 @@ theorem own_place_in_loop_spec (own : Slice nd.Own) (address : U128) :
       simp only [Slice.index_usize]
       rw [LinkStationSend.getD_eq _ _ _ hlt_n]
       simp [Slice.getElem?_Usize_eq, hlt_n]
-    rw [nd.own_place_in_loop]
-    simp only [hlt, ↓reduceIte, hidx, Std.bind_ok]
     by_cases he : (own.val.getD at'.val nd.NO_OWN).address = address
-    · simp only [he, ↓reduceIte]
-      exact ⟨at', rfl, le_refl _, by omega, fun _ h1 h2 => by omega, fun _ => he⟩
-    · simp only [he, ↓reduceIte]
-      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
+    · refine ⟨at',
+          { run := ?_, ge := le_refl _, le := by omega,
+            before := fun _ h1 h2 => by omega, found := fun _ => he }⟩
+      rw [nd.own_place_in_loop]
+      simp only [hlt, ↓reduceIte, hidx, Std.bind_ok, he]
+    · obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by have := own.property; scalar_tac))
       have hat1v' : at1.val = at'.val + 1 := by simpa using hat1v
-      rw [hat1, Std.bind_ok]
-      obtain ⟨idx, hres, h1, h2, h3, h4⟩ := ih at1 (by omega) (by omega)
-      refine ⟨idx, hres, by omega, h2, fun j hj1 hj2 => ?_, h4⟩
-      by_cases hje : j = at'.val
-      · subst hje; exact he
-      · exact h3 j (by omega) hj2
+      obtain ⟨idx, ih_post⟩ := ih at1 (by omega) (by omega)
+      have h1 := ih_post.ge
+      have h3 := ih_post.before
+      refine ⟨idx,
+          { run := ?_, ge := by omega, le := ih_post.le, before := fun j hj1 hj2 => ?_,
+            found := ih_post.found }⟩
+      · rw [nd.own_place_in_loop]
+        simp only [hlt, ↓reduceIte, hidx, Std.bind_ok, he]
+        rw [hat1, Std.bind_ok]
+        exact ih_post.run
+      · by_cases hje : j = at'.val
+        · subst hje; exact he
+        · exact h3 j (by omega) hj2
+
+/-- What `dest_place_in_loop_spec` gives about `idx`. -/
+structure DestPlaceInLoopSpecPost (dests : Slice nd.Dest6) (destination : U128) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.dest_place_in_loop dests destination at' = ok idx
+  ge : at'.val ≤ idx.val
+  le : idx.val ≤ dests.val.length
+  before : (∀ j, at'.val ≤ j → j < idx.val → (dests.val.getD j nd.NO_DEST6).destination ≠ destination)
+  found : (idx.val < dests.val.length → (dests.val.getD idx.val nd.NO_DEST6).destination = destination)
 
 theorem dest_place_in_loop_spec (dests : Slice nd.Dest6) (destination : U128) :
     ∀ (k : Nat) (at' : Usize), dests.val.length - at'.val = k → at'.val ≤ dests.val.length →
-      ∃ idx, nd.dest_place_in_loop dests destination at' = ok idx ∧
-        at'.val ≤ idx.val ∧ idx.val ≤ dests.val.length ∧
-        (∀ j, at'.val ≤ j → j < idx.val → (dests.val.getD j nd.NO_DEST6).destination ≠ destination) ∧
-        (idx.val < dests.val.length → (dests.val.getD idx.val nd.NO_DEST6).destination = destination) := by
+      ∃ idx, DestPlaceInLoopSpecPost dests destination at' idx := by
   intro k
   induction k with
   | zero =>
     intro at' hk hle
     have heq : at' = Slice.len dests := UScalar.eq_of_val_eq (by scalar_tac)
+    subst heq
+    refine ⟨Slice.len dests,
+        { run := ?_, ge := le_refl _, le := le_refl _,
+          before := fun _ h1 h2 => by omega, found := fun h => by scalar_tac }⟩
     rw [nd.dest_place_in_loop]
-    simp only [heq, lt_irrefl, ↓reduceIte]
-    exact ⟨Slice.len dests, rfl, le_refl _, le_refl _, fun _ h1 h2 => by omega, fun h => by scalar_tac⟩
+    simp only [lt_irrefl, ↓reduceIte]
   | succ k ih =>
     intro at' hk hle
     have hlt : at' < Slice.len dests := by scalar_tac
@@ -535,21 +579,28 @@ theorem dest_place_in_loop_spec (dests : Slice nd.Dest6) (destination : U128) :
       simp only [Slice.index_usize]
       rw [LinkStationSend.getD_eq _ _ _ hlt_n]
       simp [Slice.getElem?_Usize_eq, hlt_n]
-    rw [nd.dest_place_in_loop]
-    simp only [hlt, ↓reduceIte, hidx, Std.bind_ok]
     by_cases he : (dests.val.getD at'.val nd.NO_DEST6).destination = destination
-    · simp only [he, ↓reduceIte]
-      exact ⟨at', rfl, le_refl _, by omega, fun _ h1 h2 => by omega, fun _ => he⟩
-    · simp only [he, ↓reduceIte]
-      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
+    · refine ⟨at',
+          { run := ?_, ge := le_refl _, le := by omega,
+            before := fun _ h1 h2 => by omega, found := fun _ => he }⟩
+      rw [nd.dest_place_in_loop]
+      simp only [hlt, ↓reduceIte, hidx, Std.bind_ok, he]
+    · obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by have := dests.property; scalar_tac))
       have hat1v' : at1.val = at'.val + 1 := by simpa using hat1v
-      rw [hat1, Std.bind_ok]
-      obtain ⟨idx, hres, h1, h2, h3, h4⟩ := ih at1 (by omega) (by omega)
-      refine ⟨idx, hres, by omega, h2, fun j hj1 hj2 => ?_, h4⟩
-      by_cases hje : j = at'.val
-      · subst hje; exact he
-      · exact h3 j (by omega) hj2
+      obtain ⟨idx, ih_post⟩ := ih at1 (by omega) (by omega)
+      have h1 := ih_post.ge
+      have h3 := ih_post.before
+      refine ⟨idx,
+          { run := ?_, ge := by omega, le := ih_post.le, before := fun j hj1 hj2 => ?_,
+            found := ih_post.found }⟩
+      · rw [nd.dest_place_in_loop]
+        simp only [hlt, ↓reduceIte, hidx, Std.bind_ok, he]
+        rw [hat1, Std.bind_ok]
+        exact ih_post.run
+      · by_cases hje : j = at'.val
+        · subst hje; exact he
+        · exact h3 j (by omega) hj2
 
 theorem first_hop_in_spec (dests : Slice nd.Dest6) (destination : U128) :
     ∃ hop, nd.first_hop_in dests destination = ok hop ∧
@@ -559,8 +610,12 @@ theorem first_hop_in_spec (dests : Slice nd.Dest6) (destination : U128) :
   by_cases hz : destination = 0#u128
   · simp [hz]
   · simp only [hz, ↓reduceIte]
-    obtain ⟨idx, hidx, _, hle, hpre, hhit⟩ :=
+    obtain ⟨idx, dest_place_in_loop_post⟩ :=
       dest_place_in_loop_spec dests destination dests.val.length 0#usize rfl (Nat.zero_le _)
+    have hidx := dest_place_in_loop_post.run
+    have hle := dest_place_in_loop_post.le
+    have hpre := dest_place_in_loop_post.before
+    have hhit := dest_place_in_loop_post.found
     rw [hidx, Std.bind_ok]
     by_cases he : idx = Slice.len dests
     · simp only [he, ↓reduceIte]

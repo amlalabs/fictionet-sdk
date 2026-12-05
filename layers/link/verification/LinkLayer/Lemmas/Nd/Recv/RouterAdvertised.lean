@@ -24,6 +24,20 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
+/-- What `router_advertised_spec` gives about `s'`, `es`, `q'`. -/
+structure RouterAdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (env : ndwire.Envelope) (rd : ndwire.Read) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.router_advertised Mem s s.now env rd = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
+  preserved : RsFieldsPreserved s s'
+  inv : StateInv c s' q'
+
 /-- Refinement of `discovery.Link.router_advertised` against
 `Step.nd (.accept (.ra ...) os)`. -/
 theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
@@ -48,18 +62,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     (hmtu : ∀ cur : Nat,
       (_root_.Link.Calls.mtus os).foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur =
         if rd.mtu = 0#u32 then cur else rd.mtu.val) :
-    ∃ s' es q',
-      discovery.Link.router_advertised Mem s s.now env rd = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      (∀ e ∈ es, IsRecvCleanEv s.now.val e) ∧
-      RsFieldsPreserved s s' ∧
-      StateInv c s' q' := by
+    ∃ s' es q', RouterAdvertisedSpecPost c s q b env rd s' es q' := by
   have hrec' : _root_.Link.Nd.Receives (q.nd.rx s.now.val) ip icmp
       (.accept (.ra (if hop.val = 0 then none else some hop.val) managed other lifetime.val
         (if reachable_time.val = 0 then none else some reachable_time.val)
@@ -341,8 +344,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       simp only [hpc, ↓reduceIte, hne_p]
       have upperHeadBound : s1_vars.owed_up_start.val < 32 := inv1.owed_up_start_lt
       have upperLengthBound : s1_vars.owed_up_len.val ≤ 32 := by simp [s1_vars, hs1_up_len]; exact hup_len
-      obtain ⟨_, s2, howe_ok, -, hlen2, -, hs2_eq, hring2⟩ :=
+      obtain ⟨_, s2, owe_up_any_post⟩ :=
         deps.owe_up_any_spec s1_vars (OwedUp.Parameters { link_mtu := mtu_new, cur_hop_limit := hop_new }) upperHeadBound upperLengthBound
+      have howe_ok := owe_up_any_post.run
+      have hlen2 := owe_up_any_post.len_le
+      have hs2_eq := owe_up_any_post.frame
+      have hring2 := owe_up_any_post.ring
       refine ⟨s2, ?_, hs2_eq, hlen2, ?_⟩
       · unfold discovery.Link.parameters
         simp only [s1_vars, nd_vars, Std.bind_ok, howe_ok]
@@ -1079,7 +1086,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · simp only [htc, ↓reduceIte]
       have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.nd_own_len]; exact inv1_rl.own_len_le
-      obtain ⟨s5, href_ok, hs5_eq, hown5, hcache5⟩ := deps.refresh_deadlines_spec s4 hown4
+      obtain ⟨s5, refresh_deadlines_post⟩ := deps.refresh_deadlines_spec s4 hown4
+      have href_ok := refresh_deadlines_post.run
+      have hs5_eq := refresh_deadlines_post.frame
+      have hown5 := refresh_deadlines_post.own_deadlines
+      have hcache5 := refresh_deadlines_post.cache_deadlines
       have hown5_le : s5.nd.own_len.val ≤ 4 := by rw [hs5_eq]; exact hown4
       obtain ⟨d_next, hnd_ok, hdue5, -⟩ := deps.next_due_spec s5 hown5_le
       have hcool5 : NdCooldownInv s5.nd.cache.val s5.now.val q_final.nd :=
@@ -1173,11 +1184,16 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hrun_total : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
       ([ev_nd] ++ (es1 ++ es_rl)) q_final :=
     runs_append (runs_single hstep_nd) (runs_append hrun1_lift hrun_rl_lift')
-  refine ⟨s_fin, [ev_nd] ++ (es1 ++ es_rl), q_final, ?_, hrun_total,
-    by rw [List.flatMap_append, flatMap_silent_below hsil_all]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_above hsil_all]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_up hsil_all]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_down hsil_all]; rfl, ?_, ?_, hrs_fin, inv_fin⟩
+  refine ⟨s_fin, [ev_nd] ++ (es1 ++ es_rl), q_final, { run := ?_,
+                                                       runs := hrun_total,
+                                                       below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil_all]; rfl,
+                                                       above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_all]; rfl,
+                                                       up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil_all]; rfl,
+                                                       down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil_all]; rfl,
+                                                       time_ok := ?_,
+                                                       clean := ?_,
+                                                       preserved := hrs_fin,
+                                                       inv := inv_fin }⟩
   · unfold discovery.Link.router_advertised
     rw [hrd_hdr]
     dsimp only

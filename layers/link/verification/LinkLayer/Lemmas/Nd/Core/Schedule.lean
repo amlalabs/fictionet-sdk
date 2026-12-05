@@ -31,27 +31,46 @@ theorem schedule_spec (s : ArrayLink) (at' : U64) :
 
 export LinkLayerState (owe_up_spec)
 
+/-- What `owe_up_any_spec` gives about `b`, `s'`. -/
+structure OweUpAnySpecPost (s : ArrayLink) (item : OwedUp) (b : Bool) (s' : ArrayLink) : Prop where
+  run : fictionet_layer_link.Link.owe_up Mem s item = ok (b, s')
+  start_eq : s'.owed_up_start = s.owed_up_start
+  len_le : s'.owed_up_len.val ≤ 32
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  frame : s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+  ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
+      _root_.Link.Calls.pushOwedUp (some 16)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+        [readOwedUp item]
+
 theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
     (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val ≤ 32) :
-    ∃ b s', fictionet_layer_link.Link.owe_up Mem s item = ok (b, s') ∧
-      s'.owed_up_start = s.owed_up_start ∧
-      s'.owed_up_len.val ≤ 32 ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-        _root_.Link.Calls.pushOwedUp (some 16)
-          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-          [readOwedUp item] := by
+    ∃ b s', OweUpAnySpecPost s item b s' := by
   by_cases hlt : s.owed_up_len.val < 16
-  · obtain ⟨s', howe, hst, hlen', heq, hring⟩ := owe_up_spec s item hs hlt
-    refine ⟨true, s', howe, hst, by omega, by omega, heq, ?_⟩
+  · obtain ⟨s', owe_up_post⟩ := owe_up_spec s item hs hlt
+    have howe := owe_up_post.run
+    have hst := owe_up_post.start_eq
+    have hlen' := owe_up_post.len_eq
+    have heq := owe_up_post.frame
+    have hring := owe_up_post.ring
+    refine ⟨true, s', { run := howe,
+                        start_eq := hst,
+                        len_le := by omega,
+                        owed_up_len_le := by omega,
+                        frame := heq,
+                        ring := ?_ }⟩
     rw [hring, List.map_append, List.map_singleton]
     have hrl : ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp).length =
         s.owed_up_len.val := by simp [ringElems]
     simp [_root_.Link.Calls.pushOwedUp, hrl, Nat.not_le.mpr hlt]
   · have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
     have hnot : ¬ (s.owed_up_len < OWED_UP) := fun h => hlt (by scalar_tac)
-    refine ⟨false, s, ?_, rfl, hlen, le_refl _, rfl, ?_⟩
+    refine ⟨false, s, { run := ?_,
+                        start_eq := rfl,
+                        len_le := hlen,
+                        owed_up_len_le := le_refl _,
+                        frame := rfl,
+                        ring := ?_ }⟩
     · unfold fictionet_layer_link.Link.owe_up fictionet_layer_link.Link.queue_up
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     · have hrl :
@@ -75,39 +94,45 @@ def isResolve : ndwire.TargetLink → Bool
   | .Resolve => true
   | .Known => false
 
+/-- What `ready_owed_offset_loop_spec` gives about `r`. -/
+structure ReadyOwedOffsetLoopSpecPost (s : ArrayLink) (k : Usize) (r : Aeneas.Std.Usize) : Prop where
+  run : discovery.Link.ready_owed_offset_loop s.owed_start s.owed_len s.owed.to_slice 8#usize k = ok r
+  ge : k.val ≤ r.val
+  le : r.val ≤ s.owed_len.val
+  resolved : (∀ i, k.val ≤ i → i < r.val → ∃ out,
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some (.Nd out) ∧
+      out.target_link = .Resolve)
+  at_off : (r.val < s.owed_len.val →
+      match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[r.val]? with
+      | some (.Arp _) => True
+      | some (.Nd out) => out.target_link = .Known
+      | none => False)
+
 theorem ready_owed_offset_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     ∀ (m : Nat) (k : Usize), s.owed_len.val - k.val = m → k.val ≤ s.owed_len.val →
-      ∃ r, discovery.Link.ready_owed_offset_loop s.owed_start s.owed_len s.owed.to_slice 8#usize k = ok r ∧
-        k.val ≤ r.val ∧ r.val ≤ s.owed_len.val ∧
-        (∀ i, k.val ≤ i → i < r.val → ∃ out,
-          (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some (.Nd out) ∧
-          out.target_link = .Resolve) ∧
-        (r.val < s.owed_len.val →
-          match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[r.val]? with
-          | some (.Arp _) => True
-          | some (.Nd out) => out.target_link = .Known
-          | none => False) := by
+      ∃ r, ReadyOwedOffsetLoopSpecPost s k r := by
   intro m
   induction m with
   | zero =>
     intro k hm hk
-    rw [discovery.Link.ready_owed_offset_loop.eq_1]
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨s.owed_len, rfl, hk, le_refl _, fun i h1 h2 => by omega, fun h => by omega⟩
+    refine ⟨s.owed_len, { run := ?_, ge := hk, le := le_refl _,
+                          resolved := fun i h1 h2 => by omega, at_off := fun h => by omega }⟩
+    rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ m ih =>
     intro k hm hk
-    rw [discovery.Link.ready_owed_offset_loop.eq_1]
+    have hloop : discovery.Link.ready_owed_offset_loop s.owed_start s.owed_len s.owed.to_slice 8#usize k = _ :=
+      discovery.Link.ready_owed_offset_loop.eq_1 ..
     have hlt : k < s.owed_len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have h8v : (8#usize).val = 8 := rfl
     obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize hs (by omega) (by decide)
     rw [h8v] at hidxv
-    rw [hidx, Std.bind_ok]
+    rw [hidx, Std.bind_ok] at hloop
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
-    rw [hitem, Std.bind_ok]
+    rw [hitem, Std.bind_ok] at hloop
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hget : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]? = some item := by
       rw [List.getElem?_eq_getElem (by omega)]
@@ -117,43 +142,55 @@ theorem ready_owed_offset_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) 
       simpa [Array.val_to_slice] using congrArg some hitemv.symm
     cases item with
     | Arp a =>
-      exact ⟨k, rfl, le_refl _, hk, fun i h1 h2 => by omega, fun _ => by rw [hget]; trivial⟩
+      exact ⟨k, { run := hloop.trans rfl, ge := le_refl _, le := hk,
+                  resolved := fun i h1 h2 => by omega, at_off := fun _ => by rw [hget]; trivial }⟩
     | Nd out =>
       cases htl : out.target_link with
       | Known =>
-        simp only [htl, Std.bind_ok, ↓reduceIte]
-        exact ⟨k, rfl, le_refl _, hk, fun i h1 h2 => by omega, fun _ => by rw [hget]; exact htl⟩
+        simp only [htl, Std.bind_ok, ↓reduceIte] at hloop
+        exact ⟨k, { run := hloop.trans rfl, ge := le_refl _, le := hk,
+                    resolved := fun i h1 h2 => by omega, at_off := fun _ => by rw [hget]; exact htl }⟩
       | Resolve =>
-        simp only [htl, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+        simp only [htl, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hloop
         obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
           (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hk1, Std.bind_ok]
-        obtain ⟨r, hr, h1, h2, h3, h4⟩ := ih k1 (by scalar_tac) (by scalar_tac)
-        refine ⟨r, hr, by omega, h2, fun i hi1 hi2 => ?_, h4⟩
+        rw [hk1, Std.bind_ok] at hloop
+        obtain ⟨r, hpost⟩ := ih k1 (by scalar_tac) (by scalar_tac)
+        have h1 := hpost.ge
+        have h3 := hpost.resolved
+        refine ⟨r, { run := hloop.trans hpost.run, ge := by omega, le := hpost.le,
+                     resolved := fun i hi1 hi2 => ?_, at_off := hpost.at_off }⟩
         by_cases hik : i = k.val
         · subst hik; exact ⟨out, hget, htl⟩
         · exact h3 i (by scalar_tac) hi2
 
+/-- What `ready_owed_offset_spec` gives about `r`. -/
+structure ReadyOwedOffsetSpecPost (s : ArrayLink) (r : Aeneas.Std.Usize) : Prop where
+  run : discovery.Link.ready_owed_offset Mem s = ok r
+  le : r.val ≤ s.owed_len.val
+  ready_all : (∀ i < r.val, ∃ out,
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some (.Nd out) ∧
+      out.target_link = .Resolve)
+  at_off : (r.val < s.owed_len.val →
+      match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[r.val]? with
+      | some (.Arp _) => True
+      | some (.Nd out) => out.target_link = .Known
+      | none => False)
+
 theorem ready_owed_offset_spec (s : ArrayLink)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ r, discovery.Link.ready_owed_offset Mem s = ok r ∧
-      r.val ≤ s.owed_len.val ∧
-      (∀ i < r.val, ∃ out,
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some (.Nd out) ∧
-        out.target_link = .Resolve) ∧
-      (r.val < s.owed_len.val →
-        match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[r.val]? with
-        | some (.Arp _) => True
-        | some (.Nd out) => out.target_link = .Known
-        | none => False) := by
-  unfold discovery.Link.ready_owed_offset
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+    ∃ r, ReadyOwedOffsetSpecPost s r := by
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-  rw [hlen8]
-  obtain ⟨r, hr, -, hle, hall, hlt⟩ :=
+  obtain ⟨r, hpost⟩ :=
     ready_owed_offset_loop_spec s hs hlen s.owed_len.val 0#usize (by simp) (Nat.zero_le _)
-  exact ⟨r, hr, hle, fun i hi => hall i (Nat.zero_le _) hi, hlt⟩
+  have hall := hpost.resolved
+  refine ⟨r, { run := ?_, le := hpost.le, ready_all := fun i hi => hall i (Nat.zero_le _) hi,
+               at_off := hpost.at_off }⟩
+  unfold discovery.Link.ready_owed_offset
+  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  rw [hlen8]
+  exact hpost.run
 
 /-! ## Part 2 (continued): `drop_oldest_unresolved_spec` and `resolve_owed_na_spec` -/
 
@@ -241,22 +278,35 @@ theorem list_forall2_mem_left {α β : Type} {R : α → β → Prop} {l : List 
     · exact ⟨_, List.mem_cons_self .., hab⟩
     · obtain ⟨b, hb, hr⟩ := ih ha'; exact ⟨b, List.mem_cons_of_mem _ hb, hr⟩
 
+/-- What `list_forall2_split_mid` gives about `y1`, `b`, `y2`. -/
+structure ListForall2SplitMidPost (α : Type) (β : Type) (R : α → β → Prop) (l1 : List α) (l2 : List α) (a : α) (ys : List β) (y1 : List β) (b : β) (y2 : List β) : Prop where
+  split : ys = y1 ++ b :: y2
+  pre_rel : List.Forall₂ R l1 y1
+  mid_rel : R a b
+  post_rel : List.Forall₂ R l2 y2
+
 theorem list_forall2_split_mid {α β : Type} {R : α → β → Prop} :
     ∀ {l1 l2 : List α} {a : α} {ys : List β},
       List.Forall₂ R (l1 ++ a :: l2) ys →
-      ∃ y1 b y2, ys = y1 ++ b :: y2 ∧ List.Forall₂ R l1 y1 ∧ R a b ∧ List.Forall₂ R l2 y2 := by
+      ∃ y1 b y2, ListForall2SplitMidPost α β R l1 l2 a ys y1 b y2 := by
   intro l1
   induction l1 with
   | nil =>
     intro l2 a ys h
     cases h with
-    | cons hab h2 => exact ⟨[], _, _, rfl, .nil, hab, h2⟩
+    | cons hab h2 => exact ⟨[], _, _, { split := rfl,
+                                        pre_rel := .nil,
+                                        mid_rel := hab,
+                                        post_rel := h2 }⟩
   | cons x xs ih =>
     intro l2 a ys h
     cases h with
     | cons hxy hrest =>
       obtain ⟨y1, b, y2, rfl, h1, hab, h2⟩ := ih hrest
-      exact ⟨_ :: y1, b, y2, rfl, .cons hxy h1, hab, h2⟩
+      exact ⟨_ :: y1, b, y2, { split := rfl,
+                               pre_rel := .cons hxy h1,
+                               mid_rel := hab,
+                               post_rel := h2 }⟩
 
 theorem unresolvedCount_pos_iff_exists (l : List Owed) :
     0 < unresolvedCount l ↔ ∃ out ∈ owedNds l, out.target_link = .Resolve := by
@@ -423,12 +473,22 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
         cases hexp_b : expired with
         | true =>
           obtain ⟨t, ht_eq, ht_le⟩ := hexp_iff.mp hexp_b
-          obtain ⟨item', s1, hpop, hs1_st, hs1_len, hs1_eq, hsplit_pop, hs1_ring⟩ :=
+          obtain ⟨item', s1, pop_owed_post⟩ :=
             pop_owed_spec s k hs hlen (by omega)
+          have hpop := pop_owed_post.run
+          have hs1_st := pop_owed_post.owed_start_lt
+          have hs1_len := pop_owed_post.owed_len_dec
+          have hs1_eq := pop_owed_post.frame
+          have hsplit_pop := pop_owed_post.split
+          have hs1_ring := pop_owed_post.ring
           have hinv1 : StateInv c s1 q := by
             obtain ⟨dropped, live, hperm, hdrop_inv, hlive⟩ := inv.owed_nd_rel
             rw [hnds_split] at hlive
-            obtain ⟨l1, sol, l2, rfl, hl1, hrel_sol, hl2⟩ := list_forall2_split_mid hlive
+            obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive
+            obtain rfl := list_forall2_split_mid_post.split
+            have hl1 := list_forall2_split_mid_post.pre_rel
+            have hrel_sol := list_forall2_split_mid_post.mid_rel
+            have hl2 := list_forall2_split_mid_post.post_rel
             have hlive' := list_forall2_append hl1 hl2
             obtain ⟨hsrc_nu, hsrc_eq⟩ := ndNaRel_non_allNodes_src hrel_sol (hdeq ▸ hdst_ne)
             have hanyc : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true ∧ t.val = sol.received := by
@@ -593,7 +653,11 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
           have hinv1 : StateInv c s1 q := by
             obtain ⟨dropped, live, hperm, hdrop_inv, hlive⟩ := inv.owed_nd_rel
             rw [hnds_split] at hlive
-            obtain ⟨l1, sol, l2, rfl, hl1, hrel_sol, hl2⟩ := list_forall2_split_mid hlive
+            obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive
+            obtain rfl := list_forall2_split_mid_post.split
+            have hl1 := list_forall2_split_mid_post.pre_rel
+            have hrel_sol := list_forall2_split_mid_post.mid_rel
+            have hl2 := list_forall2_split_mid_post.post_rel
             have hrel' : NdNaRel c q s.address out' sol := by
               refine { hrel_sol with
                 target_link_ok := ?_

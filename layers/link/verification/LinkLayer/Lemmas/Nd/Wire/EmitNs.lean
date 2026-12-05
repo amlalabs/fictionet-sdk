@@ -23,6 +23,14 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerNdWire
 
+/-- What `emit_ns_spec` gives about `s'`, `out'`, `act`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
+structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (out : Slice U8) (n : nd.Neighbour6) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (act : _root_.Link.Nd.Host.Action) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_ns Mem s s.now place out = ok (s', out')
+  out_len : out'.val.length = 86
+  step : _root_.Link.Calls.Step c q
+      (.ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
+  inv : StateInv c s' q'
+
 theorem emit_ns_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (place : Usize) (out : Slice U8)
@@ -31,12 +39,7 @@ theorem emit_ns_spec
     (hready : nsReadyPred s s.now n)
     (src : U128) (hsrc : nd.Nd.assigned_source Mem s.nd = ok src) (hsrc_nz : src ≠ 0#u128)
     (hlen : out.val.length = 86) :
-    ∃ s' out' act opts ip icmp r q',
-      discovery.Link.emit_ns Mem s s.now place out = ok (s', out') ∧
-      out'.val.length = 86 ∧
-      _root_.Link.Calls.Step c q
-        (.ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire)) q' ∧
-      StateInv c s' q' := by
+    ∃ s' out' act opts ip icmp r q', EmitNsSpecPost c s q place out n s' out' act opts ip icmp r q' := by
   have hcache8 : s.nd.cache.val.length = 8 := s.nd.cache.property
   have hn_mem : n ∈ s.nd.cache.val := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
@@ -78,7 +81,9 @@ theorem emit_ns_spec
     cases hwn : n.want_ns with
     | Nothing => exact absurd hwn hn_want
     | Multicast =>
-      obtain ⟨group, hgroup, hgroup_ip6, -, -, -⟩ := solicited_node_spec n.address
+      obtain ⟨group, solicited_node_post⟩ := solicited_node_spec n.address
+      have hgroup := solicited_node_post.run
+      have hgroup_ip6 := solicited_node_post.ip6_eq
       obtain ⟨macArr, hmacArr, hmacArr_eq⟩ := group_link_spec group
       exact ⟨.multicastNs, group, macArr, rfl,
         by simp only [hgroup, hmacArr, Std.bind_ok], ⟨hgroup_ip6, hmacArr_eq⟩⟩
@@ -491,8 +496,18 @@ theorem emit_ns_spec
         rs_last := inv.rs_last
         rs_solicit_at := inv.rs_solicit_at
         due_bound := hdue'_bound }
-  exact ⟨s', out', act, optRawList msg s.address, ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩,
-    icmp, r, q', hrun, by rw [hout'_len, hlen], hstep, hinv'⟩
+  exact ⟨s', out', act, optRawList msg s.address, ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
+                                                                                                           out_len := by rw [hout'_len, hlen],
+                                                                                                           step := hstep,
+                                                                                                           inv := hinv' }⟩
+
+/-- What `emit_rs_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
+structure EmitRsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_rs Mem s s.now out = ok (s', out')
+  out_len : out'.val.length = out.val.length
+  step : _root_.Link.Calls.Step c q
+      (.rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
+  inv : StateInv c s' q'
 
 theorem emit_rs_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -500,12 +515,7 @@ theorem emit_rs_spec
     (hready : rsReadyPred s s.now)
     (src : U128) (hsrc : nd.Nd.assigned_source Mem s.nd = ok src)
     (hlen : out.val.length = if src = 0#u128 then 62 else 70) :
-    ∃ s' out' opts ip icmp r q',
-      discovery.Link.emit_rs Mem s s.now out = ok (s', out') ∧
-      out'.val.length = out.val.length ∧
-      _root_.Link.Calls.Step c q
-        (.rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire)) q' ∧
-      StateInv c s' q' := by
+    ∃ s' out' opts ip icmp r q', EmitRsSpecPost c s q out s' out' opts ip icmp r q' := by
   obtain ⟨hsol_ne, hsol_lt3, hrs_time⟩ := hready
   obtain ⟨hen_yes, hrs_times, hras_lt_delay, hras_no_after⟩ := inv.rs_solicit_at hsol_ne
   obtain ⟨hen_le, -⟩ := inv.enabled_inv.2 hen_yes
@@ -695,7 +705,9 @@ theorem emit_rs_spec
           · exact hras_no_after a ha t hold
           · omega⟩
         due_bound := hdue'_bound }
-  exact ⟨s', out', optRawList msg s.address, ⟨ip6Of src, ip6Of nd.ALL_ROUTERS, 255, [], 0, none⟩,
-    icmp, r, q', hrun, hout'_len, hstep, hinv'⟩
+  exact ⟨s', out', optRawList msg s.address, ⟨ip6Of src, ip6Of nd.ALL_ROUTERS, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
+                                                                                                                 out_len := hout'_len,
+                                                                                                                 step := hstep,
+                                                                                                                 inv := hinv' }⟩
 
 end LinkLayerNdWire

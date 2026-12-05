@@ -17,19 +17,25 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
+/-- What `flush_arp_table` gives about `ext`, `q'`. -/
+structure FlushArpTablePost (c : _root_.Link.Calls.Config) (cur_t : Nat) (q : _root_.Link.Calls.State) (ext : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  own : (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t ext
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q'
+  owed_eq : q'.arp.owed = q.arp.owed
+  clock_eq : q'.arp.clock = cur_t
+  addrs4_eq : q'.addrs4 = q.addrs4
+  dups_eq : q'.dups = q.dups
+  nd_eq : q'.nd = q.nd
+  fresh : (∀ ea ∈ q'.arp.table, cur_t < ea.2 + c.station.timeout)
+
 theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false) (cur_t : Nat) :
     ∀ (n : Nat) (q : _root_.Link.Calls.State),
       q.arp.table.length = n →
       q.arp.clock = cur_t →
       q.nd.missedDeadline = false →
       ¬ q.nd.Overdue c cur_t →
-      ∃ ext q',
-        (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) ∧
-        (_root_.Link.Calls.rfc c).From cur_t ext ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q' ∧
-        q'.arp.owed = q.arp.owed ∧ q'.arp.clock = cur_t ∧
-        q'.addrs4 = q.addrs4 ∧ q'.dups = q.dups ∧ q'.nd = q.nd ∧
-        (∀ ea ∈ q'.arp.table, cur_t < ea.2 + c.station.timeout) := by
+      ∃ ext q', FlushArpTablePost c cur_t q ext q' := by
   intro n
   induction n with
   | zero =>
@@ -208,15 +214,21 @@ def simRank (dom : List Ip6) (q : _root_.Link.Calls.State) : Nat :=
   (dom.map (simCacheWeight q)).sum +
   (q.nd.owedNa.map (simNaWeight q)).sum
 
+/-- What `sim_step_up` gives about `q'`. -/
+structure SimStepUpPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (u : _root_.Link.Calls.Up) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.up u) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.up u)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t [.up u]
+  inv : SimInv c dom rdom q' cur_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 1: emit an owed-up report/notification. -/
 theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat}
     (si : SimInv c dom rdom q cur_t) {u : _root_.Link.Calls.Up} {rest : List _root_.Link.Calls.Up}
     (hu : q.nd.owedUp = u :: rest) :
-    ∃ q', _root_.Link.Calls.Step c q (.up u) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.up u) ∧
-      (_root_.Link.Calls.rfc c).From cur_t [.up u] ∧
-      SimInv c dom rdom q' cur_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepUpPost c dom rdom q cur_t u q' := by
   let q' : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
   have hstep : _root_.Link.Calls.Step c q (.up u) q' := ⟨[], rest, hu, rfl⟩
   refine ⟨q', hstep, rfl, ⟨rfl, rfl⟩, fun e he t' ht => by
@@ -236,16 +248,22 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     rw [hc, hna]
     simp [q', hu]
 
+/-- What `sim_step_na` gives about `e`, `q'`. -/
+structure SimStepNaPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (e : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q e q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own e
+  from_time : (_root_.Link.Calls.rfc c).From cur_t [e]
+  inv : SimInv c dom rdom q' cur_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 2: emit a ready solicited Neighbor Advertisement at `cur_t`. -/
 theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat}
     (si : SimInv c dom rdom q cur_t) {s : _root_.Link.Calls.Solicited}
     (hs : s ∈ q.nd.owedNa)
     (hready : isUnspecified s.ip.src = true ∨ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true) :
-    ∃ e q', _root_.Link.Calls.Step c q e q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own e ∧
-      (_root_.Link.Calls.rfc c).From cur_t [e] ∧
-      SimInv c dom rdom q' cur_t ∧ simRank dom q' < simRank dom q := by
+    ∃ e q', SimStepNaPost c dom rdom q cur_t e q' := by
   obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hs
   obtain ⟨hrecv, hass, hloop, hmcast, hdom_s, htype, hok, htgt⟩ := si.owedNa_inv s hs
   let anyc : Bool := q.nd.own.any fun o => o.address == s.target && o.anycast
@@ -376,6 +394,15 @@ theorem SimInv.with_failedUntil {c : _root_.Link.Calls.Config} {dom rdom : List 
     SimInv c dom rdom { q with nd := { q.nd with failedUntil := f } } cur_t :=
   { si with }
 
+/-- What `sim_step_resolve` gives about `q'`. -/
+structure SimStepResolvePost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (s : _root_.Link.Calls.Solicited) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.resolve cur_t s.ip.src) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.resolve cur_t s.ip.src)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t [.resolve cur_t s.ip.src]
+  inv : SimInv c dom rdom q' cur_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 3: start address resolution for an unresolved `s ∈ owedNa` whose `s.ip.src` has no
 cache entry and no failure cooldown running (RFC 4861 section 7.2.2). -/
 theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
@@ -385,10 +412,7 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hunspec : isUnspecified s.ip.src = false)
     (hc_none : q.nd.cache s.ip.src = none)
     (hcool : ¬ q.nd.CoolingDown s.ip.src cur_t) :
-    ∃ q', _root_.Link.Calls.Step c q (.resolve cur_t s.ip.src) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.resolve cur_t s.ip.src) ∧
-      (_root_.Link.Calls.rfc c).From cur_t [.resolve cur_t s.ip.src] ∧
-      SimInv c dom rdom q' cur_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepResolvePost c dom rdom q cur_t s q' := by
   obtain ⟨-, -, hloop, hmcast, hdom_f, -, -, -⟩ := si.owedNa_inv s hs
   have ha_dom : s.ip.src ∈ dom := hdom_f hunspec
   let a := s.ip.src
@@ -543,16 +567,22 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     omega
   omega
 
+/-- What `sim_step_nsUnsendable` gives about `q'`. -/
+structure SimStepNsUnsendablePost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (a : Ip6) (act : Action) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.nsUnsendable cur_t a act) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.nsUnsendable cur_t a act)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t [.nsUnsendable cur_t a act]
+  inv : SimInv c dom rdom q' cur_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 4: drop an unsendable owed NS when the interface has no assigned address. -/
 theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat}
     (si : SimInv c dom rdom q cur_t) {a : Ip6} {act : Action}
     (hmem : (a, act) ∈ q.nd.owedNs)
     (hno_ass : ¬ ∃ x, q.nd.assigned x = true) :
-    ∃ q', _root_.Link.Calls.Step c q (.nsUnsendable cur_t a act) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.nsUnsendable cur_t a act) ∧
-      (_root_.Link.Calls.rfc c).From cur_t [.nsUnsendable cur_t a act] ∧
-      SimInv c dom rdom q' cur_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepNsUnsendablePost c dom rdom q cur_t a act q' := by
   obtain ⟨ha_dom, hsent_lt, hact_cas⟩ := si.owedNs_inv a act hmem
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { q.nd with
@@ -647,6 +677,15 @@ theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip
   simp only [q', hna_eq] at hc_sub ⊢
   omega
 
+/-- What `sim_step_dadNs` gives about `e`, `q'`. -/
+structure SimStepDadNsPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (e : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q e q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own e
+  from_time : (_root_.Link.Calls.rfc c).From next_t [e]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 5a-0: send a DAD NS at `next_t` for a tentative address with `d.sent = 0`. -/
 theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
@@ -655,13 +694,13 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hdue : max (match (q.nd.dadTimes o.address).getLast? with
       | none => q.nd.started o.address
       | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt o.address) ≤ next_t) :
-    ∃ e q', _root_.Link.Calls.Step c q e q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own e ∧
-      (_root_.Link.Calls.rfc c).From next_t [e] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' < simRank dom q := by
+    ∃ e q', SimStepDadNsPost c dom rdom q next_t e q' := by
   have htest := si.test_of_mem ho hst
   have htent : q.nd.tentative o.address = true := by simp [_root_.Link.Calls.NdState.tentative, htest]
-  obtain ⟨opts, ip, icmp, r, w, hsrc, hdst, heie⟩ := build_dadNs_encodes si.sender_wf htent
+  obtain ⟨opts, ip, icmp, r, w, build_dadNs_encodes_post⟩ := build_dadNs_encodes si.sender_wf htent
+  have hsrc := build_dadNs_encodes_post.src_eq
+  have hdst := build_dadNs_encodes_post.dst_eq
+  have heie := build_dadNs_encodes_post.encodes
   let a := o.address
   let q' : _root_.Link.Calls.State :=
     { q.at next_t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
@@ -820,16 +859,22 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   rw [hup_eq, hc_eq, hna_eq]
   omega
 
+/-- What `sim_step_dadEnd` gives about `q'`. -/
+structure SimStepDadEndPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (o : OwnAddress) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.dadEnd next_t o.address) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.dadEnd next_t o.address)
+  from_at : (_root_.Link.Calls.rfc c).From next_t [.dadEnd next_t o.address]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 5a-1: finish DAD uniquely at `next_t` for a tentative address with `d.sent = 1`. -/
 theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
     {o : OwnAddress} (ho : o ∈ q.nd.own) {d : Dad} (hst : o.status = .tentative d) (hs1 : d.sent = 1)
     (hdue : (q.nd.dadTimes o.address).getLast?.getD 0 + q.nd.vars.retransTimer ≤ next_t) :
-    ∃ q', _root_.Link.Calls.Step c q (.dadEnd next_t o.address) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.dadEnd next_t o.address) ∧
-      (_root_.Link.Calls.rfc c).From next_t [.dadEnd next_t o.address] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepDadEndPost c dom rdom q next_t o q' := by
   have htest := si.test_of_mem ho hst
   let a := o.address
   let own' : List OwnAddress := q.nd.own.map fun u =>

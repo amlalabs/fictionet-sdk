@@ -203,7 +203,11 @@ theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
         (p.2 == .multicastNs && (some en).any (·.reach == .incomplete)) ||
         (p.2 == .unicastNs && (some en).any (·.reach == .probe))
       else true) = q.nd.owedNs := by
-    obtain ⟨pl, _, hpl_le, hpl_hz, hpl_lt, hpl_ne⟩ := place_spec s.nd address
+    obtain ⟨pl, place_post⟩ := place_spec s.nd address
+    have hpl_le := place_post.idx_le
+    have hpl_hz := place_post.zero_full
+    have hpl_lt := place_post.found
+    have hpl_ne := place_post.no_dup
     rw [List.filter_eq_self]; intro p hp
     split_ifs with hp1
     · have hmem := inv.owedNs_perm.mem_iff.mp hp
@@ -371,8 +375,14 @@ theorem sending6_dest_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
          else { q1 with nd := { q1.nd with dest := q1.nd.dest.sent (ip6Of destination) (ip6Of address) } }) := by
     by_cases hcond : address.val / 2 ^ 120 ≠ 0xff ∧ destination.val / 2 ^ 120 ≠ 0xff ∧ destination ≠ 0#u128
     · obtain ⟨hanm, hdnm, hdnz⟩ := hcond
-      obtain ⟨nd1, es_pre, q1, hset, hnd1_eq, hruns_pre, hsil_pre, hq1_eq, hinv1⟩ :=
+      obtain ⟨nd1, es_pre, q1, set_dest_post⟩ :=
         set_dest_spec inv destination address hdnz hdnm haddr_nz hanm
+      have hset := set_dest_post.run
+      have hnd1_eq := set_dest_post.frame
+      have hruns_pre := set_dest_post.runs
+      have hsil_pre := set_dest_post.silent
+      have hq1_eq := set_dest_post.q1_frame
+      have hinv1 := set_dest_post.inv
       have hc_t : (((¬ decide (address.val / 2 ^ 120 = 0xff)) && (¬ decide (destination.val / 2 ^ 120 = 0xff))) &&
           (destination != 0#u128)) = true := by
         rw [decide_eq_false hanm, decide_eq_false hdnm, bne_iff_ne.mpr hdnz]; decide
@@ -642,21 +652,28 @@ private theorem take_remove_at_eq_filter {α : Type} (key : α → U128) (l : Li
     List.filter_eq_self.mpr (fun x hx => by simp [hnot_post x hx])
   simp [hf1, hf2, hkey]
 
+/-- What `withdraw_own_pure` gives about `s'`. -/
+structure WithdrawOwnPurePost (s : ArrayLink) (address : U128) (s' : ArrayLink) : Prop where
+  run : discovery.Link.withdraw_own Mem s address = ok s'
+  frame : s' = { s with
+      nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }
+      due := s'.due }
+  own_len : s'.nd.own_len.val = (if ∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address
+      then s.nd.own_len.val - 1 else s.nd.own_len.val)
+  take_eq : s'.nd.own.val.take s'.nd.own_len.val = (s.nd.own.val.take s.nd.own_len.val).filter (fun o => o.address != address)
+  due_bound : (dueBound s → dueBound s')
+
 /-- Pure spec for `discovery.Link.withdraw_own`: removes `address` from `s.nd.own` (if present),
 recomputes `due := next_due`, and preserves `dueBound`. -/
 theorem withdraw_own_pure (s : ArrayLink) (address : U128)
     (hlen : s.nd.own_len.val ≤ 4)
     (hnodup : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup) :
-    ∃ s',
-      discovery.Link.withdraw_own Mem s address = ok s' ∧
-      s' = { s with
-        nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }
-        due := s'.due } ∧
-      s'.nd.own_len.val = (if ∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address
-        then s.nd.own_len.val - 1 else s.nd.own_len.val) ∧
-      s'.nd.own.val.take s'.nd.own_len.val = (s.nd.own.val.take s.nd.own_len.val).filter (fun o => o.address != address) ∧
-      (dueBound s → dueBound s') := by
-  obtain ⟨at0, hat0, hat0_le, hat0_ne, hat0_lt⟩ := own_place_spec s.nd address hlen
+    ∃ s', WithdrawOwnPurePost s address s' := by
+  obtain ⟨at0, own_place_post⟩ := own_place_spec s.nd address hlen
+  have hat0 := own_place_post.run
+  have hat0_le := own_place_post.le
+  have hat0_ne := own_place_post.before
+  have hat0_lt := own_place_post.found
   have hown_len4 : s.nd.own.val.length = 4 := s.nd.own.property
   by_cases hat_eq : at0 = s.nd.own_len
   · have hnot_ex : ¬ ∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address := by
@@ -672,7 +689,11 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
       have hne : ((s.nd.own.val.take s.nd.own_len.val)[j]'hj).address ≠ address := fun heq =>
         hat0_ne j (by rw [hat_eq]; exact hj_lt) (by rw [hget, Option.map_some, heq])
       exact bne_iff_ne.mpr hne
-    refine ⟨s, ?_, rfl, by rw [ite_eq_right hnot_ex], hfilt_id.symm, id⟩
+    refine ⟨s, { run := ?_,
+                 frame := rfl,
+                 own_len := by rw [ite_eq_right hnot_ex],
+                 take_eq := hfilt_id.symm,
+                 due_bound := id }⟩
     unfold discovery.Link.withdraw_own
     rw [hat0, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hat_eq)]
   · have hat_lt : at0.val < s.nd.own_len.val := by
@@ -737,7 +758,11 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
     let s2_pre : ArrayLink := { s with nd := { s.nd with own := t1, own_len := len1, generation := gen1 } }
     obtain ⟨d2, hd2, hd2_bound, _⟩ := next_due_spec s2_pre (by change len1.val ≤ 4; omega)
     let s' : ArrayLink := { s2_pre with due := d2 }
-    refine ⟨s', ?_, rfl, by rw [ite_eq_left hex]; exact hlen1v', ht1_take, fun _ => hd2_bound⟩
+    refine ⟨s', { run := ?_,
+                  frame := rfl,
+                  own_len := by rw [ite_eq_left hex]; exact hlen1v',
+                  take_eq := ht1_take,
+                  due_bound := fun _ => hd2_bound }⟩
     unfold discovery.Link.withdraw_own
     rw [hat0, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hat_eq),
         ht_exec, Std.bind_ok, hlen1, Std.bind_ok, mem_own_mut, array_as_mut_eq, Std.bind_ok]

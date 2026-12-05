@@ -43,6 +43,21 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
+/-- What `neighbour_timer_spec` gives about `s'`, `es`, `q'`. -/
+structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with
+        cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+      due := s'.due }
+  due_le : s'.due.val ≤ s.due.val
+  inv : StateInv c s' q'
+
 /-- Full spec for `discovery.Link.neighbour_timer`: handles a failed row's cooldown end,
 `ReachableTimeout`, `DelayTimeout`, and `RetransTimeout` (both `sent < 3`
 re-solicitation and `sent = 3` deletion/unreachable). -/
@@ -51,21 +66,11 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
     (hwn : n.want_ns = .Nothing)
     (hFailedDue : n.failed = true → n.deadline.val ≤ s.now.val) :
-    ∃ s' es q',
-      discovery.Link.neighbour_timer Mem s s.now n = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s' = { s with
-        nd := { s.nd with
-          cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-          generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
-        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
-        due := s'.due } ∧
-      s'.due.val ≤ s.due.val ∧
-      StateInv c s' q' := by
+    ∃ s' es q', NeighbourTimerSpecPost c s q n s' es q' := by
   by_cases hfl : n.failed = true
-  · exact neighbour_timer_failed inv place hpl n hn hnz hfl (hFailedDue hfl)
+  · obtain ⟨s', es, q', hrun, hruns, hsil, hframe, hdue, hinv⟩ :=
+      neighbour_timer_failed inv place hpl n hn hnz hfl (hFailedDue hfl)
+    exact ⟨s', es, q', { run := hrun, runs := hruns, silent := hsil, frame := hframe, due_le := hdue, inv := hinv }⟩
   have hlive : n.failed = false := by simpa using hfl
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   have hn_cf := inv.cache_fields n hn_mem hnz
@@ -97,17 +102,30 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           rw [heq, hwn] at hnbw; cases hnbw
   cases hrc : n.entry.reach with
   | Stale =>
-    refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
+    refine ⟨s, [], q,
+      { run := ?_,
+        runs := .nil rfl,
+        silent := by simp,
+        frame := rfl,
+        due_le := le_refl _,
+        inv := inv }⟩
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc]
   | Reachable =>
     by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
-    · obtain ⟨s', es, q', nb', hnt_exec, hruns, hsil, -, hs'_eq, hdue, -, -, -, hinv'⟩ :=
+    · obtain ⟨s', es, q', nb', aged_post⟩ :=
         neighbour_timer_aged_spec inv place hpl n hn hnz hrc hel
-      exact ⟨s', es, q', hnt_exec, hruns, hsil, hs'_eq, hdue, hinv'⟩
+      exact ⟨s', es, q', { run := aged_post.run, runs := aged_post.runs, silent := aged_post.silent,
+                           frame := aged_post.frame, due_le := aged_post.due_le, inv := aged_post.inv }⟩
     · have hel_f : elapsed s.now n.since s.nd.reachable_ms = ok false := by
         rw [elapsed_spec, decide_eq_false hel]
-      refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
+      refine ⟨s, [], q,
+        { run := ?_,
+          runs := .nil rfl,
+          silent := by simp,
+          frame := rfl,
+          due_le := le_refl _,
+          inv := inv }⟩
       unfold discovery.Link.neighbour_timer
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
   | Delay =>
@@ -170,13 +188,22 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         unfold discovery.Link.neighbour_timer
         rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
         exact happly
-      exact ⟨s', .nud s.now.val (ip6Of n.address) .delayTimeout :: es, q', hnt_exec,
-        runs_append (runs_single_step hstep_nud) hruns,
-        fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-        hs'_eq, hpost.due_le, hinv'⟩
+      exact ⟨s', .nud s.now.val (ip6Of n.address) .delayTimeout :: es, q',
+        { run := hnt_exec,
+          runs := runs_append (runs_single_step hstep_nud) hruns,
+          silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+          frame := hs'_eq,
+          due_le := hpost.due_le,
+          inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok false := by
         rw [elapsed_spec, h5000, decide_eq_false hel]
-      refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
+      refine ⟨s, [], q,
+        { run := ?_,
+          runs := .nil rfl,
+          silent := by simp,
+          frame := rfl,
+          due_le := le_refl _,
+          inv := inv }⟩
       unfold discovery.Link.neighbour_timer
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
   | Incomplete | Probe =>
@@ -244,10 +271,13 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           unfold discovery.Link.neighbour_timer
           rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
           exact happly
-        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val) :: es, q', hnt_exec,
-          runs_append (runs_single_step hstep_nud) hruns,
-          fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          hs'_eq, hpost.due_le, hinv'⟩
+        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val) :: es, q',
+          { run := hnt_exec,
+            runs := runs_append (runs_single_step hstep_nud) hruns,
+            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+            frame := hs'_eq,
+            due_le := hpost.due_le,
+            inv := hinv' }⟩
       · have hsent3_val : n.sent.val = 3 := by have := hn_cf.2.2.2.1; omega
         have hsent3 : n.sent = 3#u8 := UScalar.eq_of_val_eq hsent3_val
         let acts : nd.Actions :=
@@ -350,12 +380,21 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             apply6_unreach_spec inv place hpl n hn hnz hlive hinc hwn m hm
           rw [← hacts] at happly
           rcases hres with ⟨hroom, hinv'⟩ | ⟨-, hss⟩
-          · exact ⟨s', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3)], _, hnt_of s' happly,
-              runs_single_step (by simpa [qNext, hacts] using hstep_nud (fun _ => hroom)),
-              fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
-              hs'_eq, hdue, hinv'⟩
+          · exact ⟨s', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3)], _,
+              { run := hnt_of s' happly,
+                runs := runs_single_step (by simpa [qNext, hacts] using hstep_nud (fun _ => hroom)),
+                silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
+                frame := hs'_eq,
+                due_le := hdue,
+                inv := hinv' }⟩
           · rw [hss] at happly
-            exact ⟨s, [], q, hnt_of s happly, .nil rfl, by simp, rfl, le_refl _, inv⟩
+            exact ⟨s, [], q,
+              { run := hnt_of s happly,
+                runs := .nil rfl,
+                silent := by simp,
+                frame := rfl,
+                due_le := le_refl _,
+                inv := inv }⟩
         obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
           apply6_spec inv n.address none acts discovery.Confirmed.No m hm
             hnz hn_nm
@@ -366,15 +405,24 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (fun _ ha => by cases ha)
             (by simp [acts])
             (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
-        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q', hnt_of s' happly,
-          runs_append (runs_single_step (by
+        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q',
+          { run := hnt_of s' happly,
+            runs := runs_append (runs_single_step (by
             have hnotFail : acts.queued ≠ .Unreachable := by simp [acts, hinc]
             simpa [qNext, hnotFail] using hstep_nud (fun h => (hnotFail h).elim))) hruns,
-          fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          hs'_eq, hpost.due_le, hinv'⟩
+            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+            frame := hs'_eq,
+            due_le := hpost.due_le,
+            inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since s.nd.retrans_ms = ok false := by
         rw [elapsed_spec, decide_eq_false hel]
-      refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
+      refine ⟨s, [], q,
+        { run := ?_,
+          runs := .nil rfl,
+          silent := by simp,
+          frame := rfl,
+          due_le := le_refl _,
+          inv := inv }⟩
       unfold discovery.Link.neighbour_timer
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
 
@@ -578,28 +626,31 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
         · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
           exact d3 _ (List.getElem_mem (by simpa using hj)) hnbz }
 
+/-- What `timers_loop1_spec` gives about `s'`, `es`, `q'`. -/
+structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop1 Mem s s.now place = ok
+      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with
+        cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+      due := s'.due }
+  due_le : s'.due.val ≤ s.due.val
+  inv : StateInv c s' q'
+
 /-- Loop invariant for `discovery.Link.timers_loop1`. -/
 theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize),
       place.val ≤ 8 → 8 - place.val = k →
       s.due.val ≤ s.now.val →
-      ∃ s' es q',
-        discovery.Link.timers_loop1 Mem s s.now place = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-           s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        s' = { s with
-          nd := { s.nd with
-            cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-            generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
-          owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-          owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
-          due := s'.due } ∧
-        s'.due.val ≤ s.due.val ∧
-        StateInv c s' q' := by
+      ∃ s' es q', TimersLoop1SpecPost c s q place s' es q' := by
   intro k
   induction k with
   | zero =>
@@ -668,8 +719,14 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
           have hd_nT : decide (¬ True) = false := by decide
           by_cases hdl : n.deadline ≤ s.now
           · have hd_dl : decide (n.deadline ≤ s.now) = true := decide_eq_true hdl
-            obtain ⟨s1, es1, q1, hnt, hr1, hs1, h1eq, hdue1, hinv1⟩ :=
+            obtain ⟨s1, es1, q1, neighbour_timer_post⟩ :=
               neighbour_timer_spec inv place hpl8 n hn_get hnz hwn (fun _ => hdl)
+            have hnt := neighbour_timer_post.run
+            have hr1 := neighbour_timer_post.runs
+            have hs1 := neighbour_timer_post.silent
+            have h1eq := neighbour_timer_post.frame
+            have hdue1 := neighbour_timer_post.due_le
+            have hinv1 := neighbour_timer_post.inv
             refine ⟨s1, es1, q1, ?_, hr1, hs1, h1eq, hdue1, hinv1⟩
             simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, hd_nt, hd_nT, Bool.false_and,
               Bool.false_eq_true, Bool.true_and, hd_dl, hrec_n, hnt]
@@ -716,33 +773,52 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
     exact (congrArg (fun r => Std.bind r (fun self1 => do let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1)) hs1_exec).trans
       (by rw [Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop2)
 
+/-- What `timers_spec` gives about `s'`, `es`, `q'`. -/
+structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  routers_live : (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
+  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
+      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧
+      s'.arp_due = s.arp_due ∧ s'.nd.own_len = s.nd.own_len ∧
+      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
+      RsFieldsUnchangedOrCleared s s')
+  inv : StateInv c s' q'
+
 /-- Full spec for `discovery.Link.timers` (when `s.due ≤ s.now`):
 runs DAD timers, neighbor timers (and `nsUnsendable`), router expirations, RS solicitation
 window expiration, and recomputes `due := next_due`, preserving `StateInv` and leaving all
 remaining routers strictly live. -/
 theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hdue_le : s.due.val ≤ s.now.val) :
-    ∃ s' es q',
-      discovery.Link.timers Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) ∧
-      (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-       s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧
-       s'.arp_due = s.arp_due ∧ s'.nd.own_len = s.nd.own_len ∧
-       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-       RsFieldsUnchangedOrCleared s s') ∧
-      StateInv c s' q' := by
-  obtain ⟨s1, es0, q1, hl0, hruns0, hsil0, hs1_eq, hinv1⟩ :=
+    ∃ s' es q', TimersSpecPost c s q s' es q' := by
+  obtain ⟨s1, es0, q1, timers_loop0_post⟩ :=
     timers_loop0_spec s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
+  have hl0 := timers_loop0_post.run
+  have hruns0 := timers_loop0_post.runs
+  have hsil0 := timers_loop0_post.silent
+  have hs1_eq := timers_loop0_post.frame
+  have hinv1 := timers_loop0_post.inv
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_due : s1.due = s.due := by rw [hs1_eq]
-  obtain ⟨s2, es1, q2, hl1, hruns1, hsil1, hs2_eq, _, hinv2⟩ :=
+  obtain ⟨s2, es1, q2, timers_loop1_post⟩ :=
     timers_loop1_spec 8 hinv1 0#usize (by decide) rfl (by rw [hs1_due, hs1_now]; exact hdue_le)
+  have hl1 := timers_loop1_post.run
+  have hruns1 := timers_loop1_post.runs
+  have hsil1 := timers_loop1_post.silent
+  have hs2_eq := timers_loop1_post.frame
+  have hinv2 := timers_loop1_post.inv
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
-  obtain ⟨n3, es2, q3, hl2, hruns2, hsil2, hn3_eq, hlive3, _, hinv3⟩ :=
+  obtain ⟨n3, es2, q3, timers_loop2_post⟩ :=
     timers_loop2_spec 2 hinv2 0#usize (by decide) rfl
+  have hl2 := timers_loop2_post.run
+  have hruns2 := timers_loop2_post.runs
+  have hsil2 := timers_loop2_post.silent
+  have hn3_eq := timers_loop2_post.frame
+  have hlive3 := timers_loop2_post.routers_live
+  have hinv3 := timers_loop2_post.inv
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
       (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega)
@@ -816,30 +892,45 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
          · exact Or.inl (by rw [hn3_eq, hs2_eq, hs1_eq])⟩⟩,
     hinv'⟩
 
+/-- What `resolve6_now_spec` gives about `s'`, `es`, `q'`. -/
+structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6_now Mem s s.now address = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  owed_eq : s'.owed = s.owed
+  owed_start_eq : s'.owed_start = s.owed_start
+  owed_len_eq : s'.owed_len = s.owed_len
+  cache_incomplete : (q.nd.cache (ip6Of address) = none → (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true)
+  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
+      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+      RsFieldsUnchangedOrCleared s s' ∧
+      s'.due.val ≤ s.due.val ∧
+       (s'.due = core.num.U64.MAX →
+         s' = s ∧
+         (s'.owed_up_len = 0#usize →
+           address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
+           (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
+           ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
+       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
+       ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of address)))
+  inv : StateInv c s' q'
+
 theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
-    ∃ s' es q',
-      discovery.Link.resolve6_now Mem s s.now address = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
-      (q.nd.cache (ip6Of address) = none → (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true) ∧
-      (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-       s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-       s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-       RsFieldsUnchangedOrCleared s s' ∧
-       s'.due.val ≤ s.due.val ∧
-        (s'.due = core.num.U64.MAX →
-          s' = s ∧
-          (s'.owed_up_len = 0#usize →
-            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
-            (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
-            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
-        s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
-        ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of address))) ∧
-      StateInv c s' q' := by
-  obtain ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _⟩ := resolve6_now_spec_full inv address
+    ∃ s' es q', Resolve6NowSpecPost c s q address s' es q' := by
+  obtain ⟨s', es, q', resolve6_now_spec_full_post⟩ := resolve6_now_spec_full inv address
+  have h1 := resolve6_now_spec_full_post.run
+  have h2 := resolve6_now_spec_full_post.runs
+  have h3 := resolve6_now_spec_full_post.silent
+  have h4 := resolve6_now_spec_full_post.now_eq
+  have h5 := resolve6_now_spec_full_post.owed_eq
+  have h6 := resolve6_now_spec_full_post.owed_start_eq
+  have h7 := resolve6_now_spec_full_post.owed_len_eq
+  have h8 := resolve6_now_spec_full_post.cache_incomplete
+  have h9 := resolve6_now_spec_full_post.fields_kept
+  have h10 := resolve6_now_spec_full_post.inv
   exact ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
 
 /-- Any non-empty neighbor cache row after `resolve6_now` either already existed in `s.nd.cache`
@@ -849,21 +940,27 @@ theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     (hrun : discovery.Link.resolve6_now Mem s s.now address = ok s') :
     s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
     ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by
-  obtain ⟨s'', _, _, hrun', _, _, _, _, _, _, _, hf, _, hfresh⟩ := resolve6_now_spec_full inv address
+  obtain ⟨s'', _, _, resolve6_now_spec_full_post⟩ := resolve6_now_spec_full inv address
+  have hrun' := resolve6_now_spec_full_post.run
+  have hf := resolve6_now_spec_full_post.fields_kept
+  have hfresh := resolve6_now_spec_full_post.fresh
   rw [hrun, ok.injEq] at hrun'; subst hrun'
   exact ⟨hf.2.2.2.2.2.2.2.2.2.2.1, hfresh⟩
+
+/-- What `resolve6_spec` gives about `s'`, `es`, `q'`. -/
+structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6 Mem s s.now address = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  solicit : RsFieldsUnchangedOrCleared s s'
+  inv : StateInv c s' q'
 
 /-- Full spec for `discovery.Link.resolve6`: skips zero/loopback/multicast, runs `timers` if
 `s.now ≥ s.due`, and delegates to `resolve6_now`. -/
 theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
-    ∃ s' es q',
-      discovery.Link.resolve6 Mem s s.now address = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      RsFieldsUnchangedOrCleared s s' ∧
-      StateInv c s' q' := by
+    ∃ s' es q', Resolve6SpecPost c s q address s' es q' := by
   have hmcast := (is_multicast_spec address).1
   by_cases hskip : address = 0#u128 ∨ address = 1#u128 ∨ address.val / 2 ^ 120 = 0xff
   · have hcond : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = true := by
@@ -887,11 +984,23 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
         s1.now = s.now ∧ RsFieldsUnchangedOrCleared s s1 ∧ StateInv c s1 q1 := by
       by_cases hdue : s.due ≤ s.now
-      · obtain ⟨s1, es1, q1, ht, hr, hs, hnow1, _, hf1, hinv1⟩ := timers_spec inv hdue
+      · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
+        have ht := timers_post.run
+        have hr := timers_post.runs
+        have hs := timers_post.silent
+        have hnow1 := timers_post.now_eq
+        have hf1 := timers_post.fields_kept
+        have hinv1 := timers_post.inv
         exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow1, hf1.2.2.2.2.2.2.2, hinv1⟩
       · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl, rsFieldsUnchangedOrCleared_refl s, inv⟩
     obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now, hrs1, hinv1⟩ := htm
-    obtain ⟨s', es2, q', hrn, hruns2, hsil2, hs'_now, _, _, _, _, hf2, hinv'⟩ := resolve6_now_spec hinv1 address
+    obtain ⟨s', es2, q', resolve6_now_post⟩ := resolve6_now_spec hinv1 address
+    have hrn := resolve6_now_post.run
+    have hruns2 := resolve6_now_post.runs
+    have hsil2 := resolve6_now_post.silent
+    have hs'_now := resolve6_now_post.now_eq
+    have hf2 := resolve6_now_post.fields_kept
+    have hinv' := resolve6_now_post.inv
     refine ⟨s', es1 ++ es2, q', ?_, runs_append hruns1 hruns2,
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
       hs'_now.trans hs1_now, rsFieldsUnchangedOrCleared_trans hrs1 hf2.2.2.2.2.2.2.2.1, hinv'⟩

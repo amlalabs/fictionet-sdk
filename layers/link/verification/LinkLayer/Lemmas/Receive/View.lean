@@ -30,7 +30,11 @@ theorem own_in_spec (own : Slice nd.Own) (address : U128) (state : nd.OwnState)
       | .Duplicate, .Duplicate => true
       | _, _ => false) := by
   unfold nd.own_in nd.own_place_in
-  obtain ⟨idx, hidx, _, hle, hpre, hhit⟩ := own_place_in_loop_spec own address own.val.length 0#usize rfl (Nat.zero_le _)
+  obtain ⟨idx, own_place_in_loop_post⟩ := own_place_in_loop_spec own address own.val.length 0#usize rfl (Nat.zero_le _)
+  have hidx := own_place_in_loop_post.run
+  have hle := own_place_in_loop_post.le
+  have hpre := own_place_in_loop_post.before
+  have hhit := own_place_in_loop_post.found
   rw [hidx, Std.bind_ok]
   by_cases he : idx = Slice.len own
   · simp only [he, ↓reduceIte]

@@ -371,7 +371,9 @@ theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
 theorem remove_router_fields {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.remove_router Mem s addr = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧ s'.owed_len = s.owed_len := by
-  obtain ⟨sr, hsr, hsr_eq, -, -⟩ := remove_router_spec s addr
+  obtain ⟨sr, remove_router_post⟩ := remove_router_spec s addr
+  have hsr := remove_router_post.run
+  have hsr_eq := remove_router_post.frame
   rw [hsr, ok.injEq] at h; subst h; rw [hsr_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem router_lifetime_fields {s s' : ArrayLink} {now : U64} {r : U128} {lt : U16}
@@ -853,7 +855,11 @@ private theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6}
     (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb)
     (haddr : nb.address = addr) (hnz : addr ≠ 0#u128) :
     nd.Nd.place Mem s.nd addr = ok (UScalar.ofNat j (by scalar_tac)) := by
-  obtain ⟨pl, hpl, hpl_le, _, hpl_lt, hpl_ge⟩ := place_spec s.nd addr
+  obtain ⟨pl, place_post⟩ := place_spec s.nd addr
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
+  have hpl_lt := place_post.found
+  have hpl_ge := place_post.no_dup
   have hlt : pl.val < 8 := by
     by_contra hge
     have h8 : pl.val = 8 := by omega

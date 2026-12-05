@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Eth.Arrive
 import LinkLayer.Lemmas.Nd.Bridge.Arrive.Dispatch
 import LinkLayer.Lemmas.Nd.Bridge.Arrive.Prepare
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
+import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Lemmas.Nd.Bridge.Base.LiveRow
 import LinkLayer.Lemmas.Nd.Bridge.Base.NdRecvDeps
 import LinkLayer.Lemmas.Nd.Core.Lengths
@@ -71,8 +72,11 @@ theorem prepare_none_of_prefix_readback {c : _root_.Link.Calls.Config}
     rintro ⟨hd, s_some, hsome⟩
     rw [hnone, ok.injEq, Prod.mk.injEq] at hsome
     cases hsome.1
-  obtain ⟨ready, hready, hready_le, hall_res, -⟩ :=
+  obtain ⟨ready, ready_owed_offset_post⟩ :=
     LinkLayerProgress.ready_owed_offset_spec s_p' inv_p.owed_start_lt inv_p.owed_len_le
+  have hready := ready_owed_offset_post.off_run
+  have hready_le := ready_owed_offset_post.le
+  have hall_res := ready_owed_offset_post.ready_all
   have hready_eq : ready = s_p'.owed_len := by
     by_contra hne
     have hlt : ready.val < s_p'.owed_len.val := by
@@ -100,23 +104,7 @@ theorem prepare_none_of_prefix_readback {c : _root_.Link.Calls.Config}
 theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) :
-    ∃ a s' es q',
-      linkTakes.arrive s now below = ok (a, s') ∧
-      (a = .Done ∨ ∃ x, a = .Up x) ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) ∧
-      StateInv c s' q' ∧
-      s'.now.val = max s.now.val (min now.val (U64.max - 1)) ∧
-      (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) ∧
-      ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
-        es.flatMap (_root_.Link.Calls.rfc c).up = (match a with | .Up x => [readToIp x] | _ => [])) ∨
-       (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
-        (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
-        es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-        es.flatMap (_root_.Link.Calls.rfc c).up = [])) := by
+    ∃ a s' es q', ArriveDispatchTopSpecPost c s q now below a s' es q' := by
   let b : _root_.Link.Bytes := below.bytes.val.map _root_.Link.ofWire
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -163,9 +151,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
     simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, call_time_eq, callNow_callNow, advance_spec, s1, now1]; rfl
-  rw [harrive_unfold]
+  obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
+  have hE := hE0
+  rw [harrive_unfold] at hE
   obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
-  rw [hdec, Std.bind_ok]
+  rw [hdec, Std.bind_ok] at hE
   -- Helper: any run of ARP events (`below = [.frame b]` where `f.payload = .typed etherTypeArp _`) contains no `.nd` event!
   have hno_nd_of_arp : ∀ (f : _root_.Link.Eth.Frame) (d_arp : _root_.Link.Bytes)
       (hrec : _root_.Link.Eth.Receives b (.ok f))
@@ -199,18 +189,25 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     rw [hpay] at hf6; cases hf6
   cases dec_out with
   | Err err =>
-    dsimp only at hreceives ⊢
+    dsimp only at hreceives hE
     let err' : _root_.Link.Eth.Error := match err with
       | .TooShort => .tooShort | .TooLong => .tooLong | .UndefinedLengthType => .undefinedLengthType
       | .LengthMismatch => .lengthMismatch | .ReservedVid => .reservedVid
     have hstep_bad : _root_.Link.Calls.Step c q1 (.station (.bad b err')) q1 := by
       cases err <;> exact ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
-    refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1, rfl, Or.inl rfl,
-      .snoc hrun_tick hstep_bad, rfl, rfl,
-      fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-      inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+    refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1,
+      { run := hE0.trans hE.symm
+        cases := Or.inl rfl
+        runs := .snoc hrun_tick hstep_bad
+        above_nil := rfl
+        down_nil := rfl
+        time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+        inv := inv1
+        now_eq := hnow1_val
+        clean := hclean1
+        below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
   | Ok frame =>
-    dsimp only at hreceives ⊢
+    dsimp only at hreceives hE
     let f : _root_.Link.Eth.Frame :=
       { dst := macOf frame.destination, src := macOf frame.source
         tag := frame.tag.map fun v => _root_.Link.Eth.tciOf (v.val / 256) (v.val % 256)
@@ -220,22 +217,34 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     have hrec_f : _root_.Link.Eth.Receives b (.ok f) := hreceives
     by_cases htagged : frame.tag.isSome = true
     · -- A tagged frame: not this station's (RFC 894, RFC 826, RFC 2464 section 3)
-      simp only [core.option.Option.is_some, htagged, ↓reduceIte]
+      simp only [core.option.Option.is_some, htagged, ↓reduceIte] at hE
       have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
         LinkLayerEthArrive.tagged_ip_step inv1 hrec_f (by intro h; simp [f] at h; simp [h] at htagged)
-      exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
-        .snoc hrun_tick hstep_ip, rfl, rfl,
-        fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-        inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+      exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
+        { run := hE0.trans hE.symm
+          cases := Or.inl rfl
+          runs := .snoc hrun_tick hstep_ip
+          above_nil := rfl
+          down_nil := rfl
+          time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+          inv := inv1
+          now_eq := hnow1_val
+          clean := hclean1
+          below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
     have hftag : f.tag = none := by cases h : frame.tag <;> simp_all [f]
-    simp only [core.option.Option.is_some, htagged, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨cast, hcast_ok, hcast_eq, hbr_iff, hmc_iff, huni_iff⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
-    rw [hcast_ok, Std.bind_ok]
+    simp only [core.option.Option.is_some, htagged, Bool.false_eq_true, ↓reduceIte] at hE
+    obtain ⟨cast, cast_post⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
+    have hcast_ok := cast_post.run
+    have hcast_eq := cast_post.read_cast
+    have hbr_iff := cast_post.broadcast_iff
+    have hmc_iff := cast_post.multicast_iff
+    have huni_iff := cast_post.unicast_iff
+    rw [hcast_ok, Std.bind_ok] at hE
     have hb1 : ∀ x : fictionet_interface_packets.LinkCast,
         (match x with | .Unicast => ok true | .Multicast => ok false | .Broadcast => ok false) = ok (!isGroupCast x) := fun x => by cases x <;> rfl
-    rw [hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok]
+    rw [hb1 cast, Std.bind_ok, LinkStationSend.array_ne, Std.bind_ok] at hE
     by_cases hdrop_uni : (!isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)
-    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte] at hE
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hdrop_uni
       have hcast_uni : cast = .Unicast := by cases hcg : cast <;> simp [hcg, isGroupCast] at hdrop_uni ⊢
       have hnot_grp := huni_iff.mp hcast_uni
@@ -248,19 +257,33 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
           ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_unrecognized hnrecog, rfl⟩,
             rfl, by cases q1; rfl, fun _ _ _ h => by cases h; exact ⟨fun ⟨h1, _⟩ => hnrecog h1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-        refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
-          .snoc hrun_tick hstep_ip, rfl, rfl,
-          fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-          inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+        refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
+          { run := hE0.trans hE.symm
+            cases := Or.inl rfl
+            runs := .snoc hrun_tick hstep_ip
+            above_nil := rfl
+            down_nil := rfl
+            time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+            inv := inv1
+            now_eq := hnow1_val
+            clean := hclean1
+            below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
       | some x =>
         have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 :=
           ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inl hnrecog, rfl⟩,
             rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
-        refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
-          .snoc hrun_tick hstep_ign, rfl, rfl,
-          fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-          inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
-    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1,
+          { run := hE0.trans hE.symm
+            cases := Or.inl rfl
+            runs := .snoc hrun_tick hstep_ign
+            above_nil := rfl
+            down_nil := rfl
+            time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+            inv := inv1
+            now_eq := hnow1_val
+            clean := hclean1
+            below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
+    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte] at hE
       have hrecog : c.station.recog.Recognizes f.dst := by
         apply (recognizes_iff_of_stateInv inv1 frame.destination).mpr
         cases hg : _root_.Link.Eth.isGroup (macOf frame.destination) with
@@ -268,6 +291,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         | false => right; by_contra hne; apply hdrop_uni; simp [huni_iff.mpr hg, isGroupCast, hne]
       cases hpl : frame.payload with
       | Llc sp =>
+        rw [hpl] at hE
         have hf_llc : f.payload = .llc (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) := by simp [f, hpl]
         cases harpf : _root_.Link.Arp.ofFrame f with
         | none =>
@@ -275,31 +299,46 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_llc_none hf_llc, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
                 cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_llc] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-          refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
-            .snoc hrun_tick hstep_ip, rfl, rfl,
-            fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-            inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+          refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
+            { run := hE0.trans hE.symm
+              cases := Or.inl rfl
+              runs := .snoc hrun_tick hstep_ip
+              above_nil := rfl
+              down_nil := rfl
+              time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+              inv := inv1
+              now_eq := hnow1_val
+              clean := hclean1
+              below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
         | some x =>
           have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr (Or.inl ⟨_, hf_llc⟩), rfl⟩,
               rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
-          refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
-            .snoc hrun_tick hstep_ign, rfl, rfl,
-            fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-            inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+          refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1,
+            { run := hE0.trans hE.symm
+              cases := Or.inl rfl
+              runs := .snoc hrun_tick hstep_ign
+              above_nil := rfl
+              down_nil := rfl
+              time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+              inv := inv1
+              now_eq := hnow1_val
+              clean := hclean1
+              below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
       | Typed kind span =>
-        dsimp only
+        rw [hpl] at hE
+        dsimp only at hE
         obtain ⟨hb1_le, hb2_le⟩ := eth_decode_typed_bounds below.bytes hdec hpl
         obtain ⟨sub, hsub_ok, hsub_val⟩ := eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
-        rw [hsub_ok, Std.bind_ok]
+        rw [hsub_ok, Std.bind_ok] at hE
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by simp [f, hpl, hsub_val]
-        unfold Link.client
+        unfold Link.client at hE
         obtain ⟨own, hown_ok, hown_iff⟩ := sent_here_spec s1 frame.source kind cast
-        rw [hown_ok, Std.bind_ok]
+        rw [hown_ok, Std.bind_ok] at hE
         by_cases hown_t : own = true
         · have hsent := hown_iff.mp hown_t
           subst hown_t
-          simp only [↓reduceIte]
+          simp only [↓reduceIte] at hE
           have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by
             rw [hf_typed, hsent.2.1, ipv4_val]
           have hownf : _root_.Link.Eth.OwnMulticast c.station.recog f :=
@@ -310,23 +349,34 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                handsUp_own hownf, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
                 cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-          exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
-            .snoc hrun_tick hstep_ip, rfl, rfl,
-            fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-            inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+          exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
+            { run := hE0.trans hE.symm
+              cases := Or.inl rfl
+              runs := .snoc hrun_tick hstep_ip
+              above_nil := rfl
+              down_nil := rfl
+              time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+              inv := inv1
+              now_eq := hnow1_val
+              clean := hclean1
+              below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
         have hsent : ¬ (cast = .Multicast ∧ kind = IPV4 ∧ frame.source.val = s1.address.val) :=
           fun h => hown_t (hown_iff.mpr h)
         simp only [Bool.not_eq_true] at hown_t
         subst hown_t
-        simp only [Bool.false_eq_true, ↓reduceIte]
+        simp only [Bool.false_eq_true, ↓reduceIte] at hE
         have hnown : ¬ _root_.Link.Eth.OwnMulticast c.station.recog f :=
           fun h => hsent ((ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mp h)
-        obtain ⟨o_in, ho_in, ho4, ho6, ho_none⟩ := input_of_spec kind cast sub
-        rw [ho_in, Std.bind_ok]
+        obtain ⟨o_in, input_post⟩ := input_of_spec kind cast sub
+        have ho_in := input_post.run
+        have ho4 := input_post.ipv4
+        have ho6 := input_post.ipv6
+        have ho_none := input_post.other
+        rw [ho_in, Std.bind_ok] at hE
         by_cases hk4 : kind = IPV4
-        · rw [ho4 hk4]
+        · rw [ho4 hk4] at hE
           have hne6 : kind ≠ IPV6 := fun h => by have := hk4.symm.trans h; simp [IPV4, IPV6] at this
-          simp only [hne6, ↓reduceIte]
+          simp only [hne6, ↓reduceIte] at hE
           have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk4, ipv4_val]
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline,
@@ -334,20 +384,26 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                handsUp_typed_ipv4 hrecog hftag hnown hf_v4 hcast_eq, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
                 cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-          refine ⟨.Up (.Packet (.Ipv4 sub cast)), s1,
-            [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv4 sub cast))))], q1,
-            rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl,
-            fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-            inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+          refine ⟨.Up (.Packet (.Ipv4 sub cast)), s1, [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv4 sub cast))))], q1,
+            { run := hE0.trans hE.symm
+              cases := Or.inr ⟨_, rfl⟩
+              runs := .snoc hrun_tick hstep_ip
+              above_nil := rfl
+              down_nil := rfl
+              time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+              inv := inv1
+              now_eq := hnow1_val
+              clean := hclean1
+              below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
         · by_cases hk6 : kind = IPV6
-          · rw [ho6 hk6]; simp only [hk6, ↓reduceIte]
+          · rw [ho6 hk6] at hE; simp only [hk6, ↓reduceIte] at hE
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk6, ipv6_val]
             obtain ⟨env_opt, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec sub
-            unfold discovery.Link.discovery
-            rw [henv_ok, Std.bind_ok]
+            unfold discovery.Link.discovery at hE
+            rw [henv_ok, Std.bind_ok] at hE
             cases env_opt with
             | none =>
-              simp only [Std.bind_ok]
+              simp only [Std.bind_ok] at hE
               have hgrp_eq : isGroupCast cast = _root_.Link.Eth.isGroup f.dst := by
                 cases hcg : cast with
                 | Unicast => exact (huni_iff.mp hcg).symm
@@ -359,11 +415,17 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                    handsUp_typed_ipv6 hrecog hftag hf_v6 hgrp_eq, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
                     cases h; exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_ok hnd, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-              refine ⟨.Up (.Packet (.Ipv6 sub (isGroupCast cast))), s1,
-                [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))], q1,
-                rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl,
-                fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-                inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+              refine ⟨.Up (.Packet (.Ipv6 sub (isGroupCast cast))), s1, [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))], q1,
+                { run := hE0.trans hE.symm
+                  cases := Or.inr ⟨_, rfl⟩
+                  runs := .snoc hrun_tick hstep_ip
+                  above_nil := rfl
+                  down_nil := rfl
+                  time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+                  inv := inv1
+                  now_eq := hnow1_val
+                  clean := hclean1
+                  below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
             | some env =>
               obtain ⟨hstart, hlt, hend, -, hsize, hmatch, hkind⟩ := henv_spec
               have hcarries :
@@ -387,8 +449,14 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   TimersQuiescent st := by
                 by_cases hdue1 : now1 ≥ s1.due
                 · have hdue_v : s1.due.val ≤ s1.now.val := by scalar_tac
-                  obtain ⟨st, es_t, qt, htim, hrun_t, hsil_t, hst_now, _, _, _, _, _, _, _, _, inv_t, hq_t, _, _⟩ :=
+                  obtain ⟨st, es_t, qt, tim_post⟩ :=
                     timers_quiescent_full inv1 hdue_v
+                  have htim := tim_post.run
+                  have hrun_t := tim_post.runs
+                  have hsil_t := tim_post.silent
+                  have hst_now := tim_post.now_eq
+                  have inv_t := tim_post.inv
+                  have hq_t := tim_post.quiescent
                   exact ⟨st, es_t, qt, by rw [ite_eq_left hdue1]; exact htim, hst_now,
                     hrun_t, hsil_t, inv_t, hq_t⟩
                 · have hlt_due : s1.now.val < s1.due.val := by scalar_tac
@@ -396,12 +464,21 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     .nil rfl, by simp, inv1, timersQuiescent_of_lt_due inv1 hlt_due⟩
               obtain ⟨st, es_t, qt, htim_ok, hst_now, hrun_t, hsil_t, inv_t, hq_t⟩ := hstep_tim
               have htim_ok' : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok st := htim_ok
-              dsimp only
-              rw [htim_ok', Std.bind_ok]
+              dsimp only at hE
+              rw [htim_ok', Std.bind_ok] at hE
               by_cases hst_lt8 : st.owed_len.val < 8
-              · obtain ⟨s_out, es_d, q_out, hdisp, hrun_d, hbel_d, hab_d, hup_d, hdn_d, htm_d, hcl_d, -, inv_out⟩ :=
+              · obtain ⟨s_out, es_d, q_out, disp_post⟩ :=
                   LinkLayerNdRecv.discovery_read_dispatch_spec (ndRecvDeps c) inv_t b f sub env
                     hstart hlt hend hsize (fun _ => hst_lt8) inv_t.owed_up_len_le hq_t hcarries hrecog
+                have hdisp := disp_post.run
+                have hrun_d := disp_post.runs
+                have hbel_d := disp_post.below_eq
+                have hab_d := disp_post.above_nil
+                have hup_d := disp_post.up_nil
+                have hdn_d := disp_post.down_nil
+                have htm_d := disp_post.time_ok
+                have hcl_d := disp_post.clean
+                have inv_out := disp_post.inv
                 have hdisp' := hst_now ▸ hdisp
                 have htm_all : ∀ e ∈ es_t ++ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
                     (_root_.Link.Calls.rfc c).time e = some now1.val :=
@@ -410,18 +487,22 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   rw [← inv_out.clock_eq, runs_clock_const (LinkLayerState.runs_append hrun_t hrun_d) htm_all rfl, hnow1_val]
                 have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.tick now1.val] ++ (es_t ++ es_d)) q_out :=
                   LinkLayerState.runs_append hrun_tick (LinkLayerState.runs_append hrun_t hrun_d)
-                refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out, ?_, Or.inl rfl,
-                  hrun_all,
-                  by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl,
-                  by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl,
-                  fun e he => by
-                    rcases List.mem_append.mp he with h1 | h2
-                    · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                    · exact hnow1_val ▸ htm_all e h2,
-                  inv_out, hs_out_now, ?_,
-                  Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
-                    by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩⟩
-                · exact (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
+                  { run := ?_
+                    cases := Or.inl rfl
+                    runs := hrun_all
+                    above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
+                    down_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl
+                    time_ok := fun e he => by
+                        rcases List.mem_append.mp he with h1 | h2
+                        · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                        · exact hnow1_val ▸ htm_all e h2
+                    inv := inv_out
+                    now_eq := hs_out_now
+                    clean := ?_
+                    below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
+                        by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
+                · exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                     fun h => by rw [h, bind_tc_ok]) hdisp'
                 · intro hclean
                   have hcl1 := hclean1 hclean
@@ -430,8 +511,17 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have := cleanAt_of_not_overdue inv_out hnm2 (by rw [hs_out_now, ← hnow1_val, ← hst_now]; exact hnod2)
                   rwa [hs_out_now] at this
               · have hst_full : st.owed_len.val = 8 := by have := inv_t.owed_len_le; omega
-                obtain ⟨s_out, es_d, q_out, hdisp, hrun_d, hab_d, hup_d, hdn_d, htm_d, hcl_d, inv_out, hbel_or⟩ :=
+                obtain ⟨s_out, es_d, q_out, disp_post⟩ :=
                   discovery_full_dispatch_spec inv_t b f sub env hstart hlt hend hsize hst_full hq_t hcarries hrecog
+                have hdisp := disp_post.run
+                have hrun_d := disp_post.runs
+                have hab_d := disp_post.above_nil
+                have hup_d := disp_post.up_nil
+                have hdn_d := disp_post.down_nil
+                have htm_d := disp_post.time_ok
+                have hcl_d := disp_post.clean
+                have inv_out := disp_post.inv
+                have hbel_or := disp_post.below_eq
                 have hdisp' := hst_now ▸ hdisp
                 have htm_all : ∀ e ∈ es_t ++ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
                     (_root_.Link.Calls.rfc c).time e = some now1.val :=
@@ -448,18 +538,22 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have := cleanAt_of_not_overdue inv_out hnm2 (by rw [hs_out_now, ← hnow1_val, ← hst_now]; exact hnod2)
                   rwa [hs_out_now] at this
                 rcases hbel_or with hbel_d | ⟨hbel_nil, hpr_st, hs'_full, hready_or_nd⟩
-                · refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out, ?_, Or.inl rfl,
-                    hrun_all,
-                    by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl,
-                    by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl,
-                    fun e he => by
-                      rcases List.mem_append.mp he with h1 | h2
-                      · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                      · exact hnow1_val ▸ htm_all e h2,
-                    inv_out, hs_out_now, hcl_out,
-                    Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
-                      by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩⟩
-                  exact (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                · refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
+                    { run := ?_
+                      cases := Or.inl rfl
+                      runs := hrun_all
+                      above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
+                      down_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl
+                      time_ok := fun e he => by
+                          rcases List.mem_append.mp he with h1 | h2
+                          · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                          · exact hnow1_val ▸ htm_all e h2
+                      inv := inv_out
+                      now_eq := hs_out_now
+                      clean := hcl_out
+                      below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
+                          by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
+                  exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                     fun h => by rw [h, bind_tc_ok]) hdisp'
                 · have hst_pos : st.owed_len > 0#usize := by change 0 < st.owed_len.val; omega
                   have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed Mem st s1.now else ok st) = ok s_out := by
@@ -471,27 +565,31 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     owes_of_prepare_prefix_ready inv now htim_ok' hpr_if
                       (hready_or_nd.elim Or.inl (fun ⟨len, hdue, hlen, hpos⟩ =>
                         Or.inr (Or.inr (Or.inl ⟨len, hs_out_now_eq ▸ hdue, hs_out_now_eq ▸ hlen, hpos⟩))))
-                  refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out, ?_, Or.inl rfl,
-                    hrun_all,
-                    by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl,
-                    by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl,
-                    fun e he => by
-                      rcases List.mem_append.mp he with h1 | h2
-                      · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                      · exact hnow1_val ▸ htm_all e h2,
-                    inv_out, hs_out_now, hcl_out,
-                    Or.inr ⟨rfl, howes_ns, hctrl_nd,
-                      by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil]; rfl,
-                      by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩⟩
-                  exact (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                  refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
+                    { run := ?_
+                      cases := Or.inl rfl
+                      runs := hrun_all
+                      above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
+                      down_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_down hsil_t, hdn_d]; rfl
+                      time_ok := fun e he => by
+                          rcases List.mem_append.mp he with h1 | h2
+                          · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                          · exact hnow1_val ▸ htm_all e h2
+                      inv := inv_out
+                      now_eq := hs_out_now
+                      clean := hcl_out
+                      below_eq := Or.inr ⟨rfl, howes_ns, hctrl_nd,
+                          by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil]; rfl,
+                          by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
+                  exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                     fun h => by rw [h, bind_tc_ok]) hdisp'
-          · rw [ho_none hk4 hk6]
+          · rw [ho_none hk4 hk6] at hE
             by_cases hkarp : kind = ARP
-            · simp only [hkarp, ↓reduceIte]
+            · simp only [hkarp, ↓reduceIte] at hE
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
               rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hftag hf_arp with
                 ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩
-              · rw [harpf_eq]
+              · rw [harpf_eq] at hE
                 -- Step 1: `if s1.now ≥ s1.due then timers Mem s1 s1.now else ok s1 = ok s_t`
                 have hstep_t : ∃ s_t es_t q_t,
                     (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
@@ -500,8 +598,13 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     s_t.now = s1.now ∧
                     StateInv c s_t q_t := by
                   by_cases hdue : s1.due ≤ s1.now
-                  · obtain ⟨s_t, es_t, q_t, htim, hrun_t, hsil_t, hnow_t, _, _, inv_t⟩ :=
+                  · obtain ⟨s_t, es_t, q_t, tim_post⟩ :=
                       LinkLayerNdCore.timers_spec inv1 hdue
+                    have htim := tim_post.run
+                    have hrun_t := tim_post.runs
+                    have hsil_t := tim_post.silent
+                    have hnow_t := tim_post.now_eq
+                    have inv_t := tim_post.inv
                     exact ⟨s_t, es_t, q_t, by rw [ite_eq_left hdue]; exact htim, hrun_t, hsil_t, hnow_t, inv_t⟩
                   · exact ⟨s1, [], q1, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl, inv1⟩
                 obtain ⟨s_t, es_t, q_t, htim_ok, hrun_t, hsil_t, hs_t_now, inv_t⟩ := hstep_t
@@ -513,15 +616,28 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     s_p.now = s1.now ∧
                     StateInv c s_p q_p := by
                   by_cases hpos : s_t.owed_len > 0#usize
-                  · obtain ⟨s_p, es_p, q_p, hpr, hrun_p, hsil_p, hnow_p, _, _, _, _, inv_p⟩ :=
+                  · obtain ⟨s_p, es_p, q_p, prune_post⟩ :=
                       LinkLayerNdCore.prune_owed_spec inv_t
+                    have hpr := prune_post.run
+                    have hrun_p := prune_post.runs
+                    have hsil_p := prune_post.silent
+                    have hnow_p := prune_post.now_eq
+                    have inv_p := prune_post.inv
                     exact ⟨s_p, es_p, q_p, by rw [ite_eq_left hpos, ← hs_t_now]; exact hpr,
                       hrun_p, fun e he => hs_t_now ▸ hsil_p e he, hnow_p.trans hs_t_now, inv_p⟩
                   · exact ⟨s_t, [], q_t, by rw [ite_eq_right hpos], .nil rfl, by simp, hs_t_now, inv_t⟩
                 obtain ⟨s_p, es_p, q_p, hpr_ok, hrun_p, hsil_p, hs_p_now, inv_p⟩ := hstep_p
                 -- Step 3: `reclaim_unready_owed Mem s_p s1.now`
-                obtain ⟨admitted, s2, es_r, q2, hrec_ok, hrun_r, hsil_r, hs2_eq, _, inv2, hadm_t, hadm_f⟩ :=
+                obtain ⟨admitted, rec_post_ex⟩ :=
                   reclaim_unready_owed_spec inv_p
+                obtain ⟨s2, es_r, q2, rec_post⟩ := rec_post_ex
+                have hrec_ok := rec_post.run
+                have hrun_r := rec_post.runs
+                have hsil_r := rec_post.silent
+                have hs2_eq := rec_post.frame
+                have inv2 := rec_post.inv
+                have hadm_t := rec_post.admitted_true
+                have hadm_f := rec_post.admitted_false
                 have hrec_ok' : discovery.Link.reclaim_unready_owed Mem s_p s1.now = ok (admitted, s2) :=
                   hs_p_now ▸ hrec_ok
                 have hs2_now : s2.now = s1.now := (by rw [hs2_eq] : s2.now = s_p.now).trans hs_p_now
@@ -543,80 +659,99 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hrun_pre hsil_pre
                     hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv1)
                   exact hs2_now ▸ cleanAt_of_not_overdue inv2 hnm' (hs2_now.symm ▸ hnod')
-                rw [htim_ok, Std.bind_ok, hpr_ok, Std.bind_ok, hrec_ok', bind_ok_pair]
+                rw [htim_ok, Std.bind_ok, hpr_ok, Std.bind_ok, hrec_ok', bind_ok_pair] at hE
                 cases hadm : admitted with
                 | false =>
                   obtain ⟨hs2_eq_p, -, -, -, hready_or_nd⟩ := hadm_f hadm
-                  simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+                  simp only [hadm, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hE
                   have howes_arp : Machines.Calls.OwesPrepare linkTakes s now :=
                     owes_of_prepare_prefix_ready inv now htim_ok hpr_ok
                       (hready_or_nd.elim Or.inl (fun ⟨len, hdue, hlen, hpos⟩ =>
                         Or.inr (Or.inr (Or.inl ⟨len, hs_p_now ▸ hdue, hs_p_now ▸ hlen, hpos⟩))))
                   have hctrl_arp : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
                     Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩
-                  refine ⟨.Done, s2, [.tick now1.val] ++ (es_t ++ (es_p ++ es_r)), q2, rfl, Or.inl rfl,
-                    LinkLayerState.runs_append hrun_tick hrun_pre,
-                    by rw [List.flatMap_append, hab_pre]; rfl,
-                    by rw [List.flatMap_append, hdn_pre]; rfl,
-                    fun e he => by
-                      rcases List.mem_append.mp he with h1 | h2
-                      · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                      · exact hnow1_val ▸ htm_pre e h2,
-                    inv2, by rw [hs2_now]; exact hnow1_val,
-                    fun hclean => hnow1_val ▸ hcl_pre (hnow1_val.symm ▸ hclean1 hclean),
-                    Or.inr ⟨rfl, howes_arp, hctrl_arp,
-                      by rw [List.flatMap_append, hbel_pre]; rfl,
-                      by rw [List.flatMap_append, hup_pre]; rfl⟩⟩
+                  refine ⟨.Done, s2, [.tick now1.val] ++ (es_t ++ (es_p ++ es_r)), q2,
+                    { run := hE0.trans hE.symm
+                      cases := Or.inl rfl
+                      runs := LinkLayerState.runs_append hrun_tick hrun_pre
+                      above_nil := by rw [List.flatMap_append, hab_pre]; rfl
+                      down_nil := by rw [List.flatMap_append, hdn_pre]; rfl
+                      time_ok := fun e he => by
+                          rcases List.mem_append.mp he with h1 | h2
+                          · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                          · exact hnow1_val ▸ htm_pre e h2
+                      inv := inv2
+                      now_eq := by rw [hs2_now]; exact hnow1_val
+                      clean := fun hclean => hnow1_val ▸ hcl_pre (hnow1_val.symm ▸ hclean1 hclean)
+                      below_eq := Or.inr ⟨rfl, howes_arp, hctrl_arp,
+                          by rw [List.flatMap_append, hbel_pre]; rfl,
+                          by rw [List.flatMap_append, hup_pre]; rfl⟩ }⟩
                 | true =>
-                  simp only [↓reduceIte]
+                  simp only [hadm, ↓reduceIte] at hE
                   have hlt8 : s2.owed_len.val < 8 := hadm_t hadm
-                  obtain ⟨s', es_a, q', harp_ok, hrun_a, hbel_a, hab_a, hup_a, hdn_a, htm_a, inv'⟩ :=
+                  obtain ⟨s', es_a, q', arp_post⟩ :=
                     LinkLayerArp.arp_spec inv2 b f sub hrec_f hrecog hftag hf_arp hlt8
+                  have harp_ok := arp_post.run
+                  have hrun_a := arp_post.runs
+                  have hbel_a := arp_post.below_out
+                  have hab_a := arp_post.above_out
+                  have hup_a := arp_post.up_out
+                  have hdn_a := arp_post.down_out
+                  have htm_a := arp_post.time_ok
+                  have inv' := arp_post.inv
                   rw [hs2_now] at harp_ok
-                  rw [harp_ok, Std.bind_ok]
+                  rw [harp_ok, Std.bind_ok] at hE
                   have hno_nd_a := hno_nd_of_arp f _ hrec_f hf_arp q2 q' es_a hrun_a hbel_a
                   have hs'_now : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
                     rw [← inv'.clock_eq, runs_clock_const hrun_a (by simpa [hs2_now] using htm_a) (by rw [inv2.clock_eq, hs2_now]), hnow1_val]
-                  refine ⟨.Done, s', [.tick now1.val] ++ ((es_t ++ (es_p ++ es_r)) ++ es_a), q', rfl, Or.inl rfl,
-                    LinkLayerState.runs_append hrun_tick (LinkLayerState.runs_append hrun_pre hrun_a),
-                    by rw [List.flatMap_append, List.flatMap_append, hab_pre, hab_a]; rfl,
-                    by rw [List.flatMap_append, List.flatMap_append, hdn_pre, hdn_a]; rfl,
-                    fun e he => by
-                      rcases List.mem_append.mp he with h1 | h2
-                      · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                      · rcases List.mem_append.mp h2 with hp | ha
-                        · exact hnow1_val ▸ htm_pre e hp
-                        · exact hnow1_val ▸ (by simpa [hs2_now] using htm_a e ha),
-                    inv', hs'_now, ?_,
-                    Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, hbel_pre, hbel_a]; rfl,
-                      by rw [List.flatMap_append, List.flatMap_append, hup_pre, hup_a]; rfl⟩⟩
+                  refine ⟨.Done, s', [.tick now1.val] ++ ((es_t ++ (es_p ++ es_r)) ++ es_a), q',
+                    { run := hE0.trans hE.symm
+                      cases := Or.inl rfl
+                      runs := LinkLayerState.runs_append hrun_tick (LinkLayerState.runs_append hrun_pre hrun_a)
+                      above_nil := by rw [List.flatMap_append, List.flatMap_append, hab_pre, hab_a]; rfl
+                      down_nil := by rw [List.flatMap_append, List.flatMap_append, hdn_pre, hdn_a]; rfl
+                      time_ok := fun e he => by
+                          rcases List.mem_append.mp he with h1 | h2
+                          · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                          · rcases List.mem_append.mp h2 with hp | ha
+                            · exact hnow1_val ▸ htm_pre e hp
+                            · exact hnow1_val ▸ (by simpa [hs2_now] using htm_a e ha)
+                      inv := inv'
+                      now_eq := hs'_now
+                      clean := ?_
+                      below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, hbel_pre, hbel_a]; rfl,
+                          by rw [List.flatMap_append, List.flatMap_append, hup_pre, hup_a]; rfl⟩ }⟩
                   intro hclean
                   have hcl2 := hcl_pre (hnow1_val.symm ▸ hclean1 hclean)
                   obtain ⟨hnm', hnod'⟩ := runs_no_nd_preserves_not_overdue hrun_a hab_a hup_a hdn_a
                     (by simpa [hs2_now] using htm_a) hno_nd_a hcl2.1 hcl2.2.1 (owedNsMatched_of_stateInv inv2)
                   have := cleanAt_of_not_overdue inv' hnm' (by rw [hs'_now, ← hnow1_val]; exact hnod')
                   rwa [hs'_now] at this
-              · rw [harpf_ok, Std.bind_ok]
+              · rw [harpf_ok, Std.bind_ok] at hE
                 have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' es2 hrun2 hbel2
                 have hs'_now : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
                   rw [← inv'.clock_eq, runs_clock_const hrun2 htm2 rfl, hnow1_val]
-                refine ⟨.Done, s', [.tick now1.val] ++ es2, q', rfl, Or.inl rfl,
-                  LinkLayerState.runs_append hrun_tick hrun2,
-                  by rw [List.flatMap_append, hab2]; rfl,
-                  by rw [List.flatMap_append, hdn2]; rfl,
-                  fun e he => by
-                    rcases List.mem_append.mp he with h1 | h2
-                    · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-                    · exact hnow1_val ▸ htm2 e h2,
-                  inv', hs'_now, ?_,
-                  Or.inl ⟨by rw [List.flatMap_append, hbel2]; rfl, by rw [List.flatMap_append, hup2]; rfl⟩⟩
+                refine ⟨.Done, s', [.tick now1.val] ++ es2, q',
+                  { run := hE0.trans hE.symm
+                    cases := Or.inl rfl
+                    runs := LinkLayerState.runs_append hrun_tick hrun2
+                    above_nil := by rw [List.flatMap_append, hab2]; rfl
+                    down_nil := by rw [List.flatMap_append, hdn2]; rfl
+                    time_ok := fun e he => by
+                        rcases List.mem_append.mp he with h1 | h2
+                        · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+                        · exact hnow1_val ▸ htm2 e h2
+                    inv := inv'
+                    now_eq := hs'_now
+                    clean := ?_
+                    below_eq := Or.inl ⟨by rw [List.flatMap_append, hbel2]; rfl, by rw [List.flatMap_append, hup2]; rfl⟩ }⟩
                 intro hclean
                 have hcl1 := hclean1 hclean
                 obtain ⟨hnm', hnod'⟩ := runs_no_nd_preserves_not_overdue hrun2 hab2 hup2 hdn2 htm2 hno_nd_2
                   hcl1.1 (by rw [hnow1_val]; exact hcl1.2.1) (owedNsMatched_of_stateInv inv1)
                 have := cleanAt_of_not_overdue inv' hnm' (by rw [hs'_now, ← hnow1_val]; exact hnod')
                 rwa [hs'_now] at this
-            · simp only [hkarp, ↓reduceIte]
+            · simp only [hkarp, ↓reduceIte] at hE
               have hne4_v : kind.val ≠ _root_.Link.Eth.etherTypeIPv4 := fun h => hk4 (UScalar.eq_of_val_eq (by rw [h, ipv4_val]))
               have hne6_v : kind.val ≠ _root_.Link.Eth.etherTypeIPv6 := fun h => hk6 (UScalar.eq_of_val_eq (by rw [h, ipv6_val]))
               have hnearp_v : kind.val ≠ _root_.Link.Eth.etherTypeArp := fun h => hkarp (UScalar.eq_of_val_eq (by rw [h, arp_val]))
@@ -626,10 +761,17 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                    handsUp_typed_other hf_typed hne4_v hne6_v, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
                     cases h; refine ⟨fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_typed] at hfd; exact hne6_v (_root_.Link.Eth.Payload.typed.inj hfd).1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
-              refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
-                .snoc hrun_tick hstep_ip, rfl, rfl,
-                fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
-                inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+              refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
+                { run := hE0.trans hE.symm
+                  cases := Or.inl rfl
+                  runs := .snoc hrun_tick hstep_ip
+                  above_nil := rfl
+                  down_nil := rfl
+                  time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
+                  inv := inv1
+                  now_eq := hnow1_val
+                  clean := hclean1
+                  below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
 
 #print axioms prepare_prefix_spec
 #print axioms owes_of_prepare_prefix_ready

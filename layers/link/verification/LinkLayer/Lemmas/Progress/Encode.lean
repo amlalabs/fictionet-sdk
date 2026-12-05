@@ -121,43 +121,45 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
 
 /-! ## Section 4: `ready_owed_offset`, `wake`, and quiescence -/
 
+/-- What `ready_owed_offset_loop_spec` gives about `off`. -/
+structure ReadyOwedOffsetLoopSpecPost (start : Usize) (len : Usize) (places : Slice Owed) (k : Usize) (off : Usize) : Prop where
+  run : discovery.Link.ready_owed_offset_loop start len places 8#usize k = ok off
+  ge : k.val ≤ off.val
+  le : off.val ≤ len.val
+  resolved : (∀ j, k.val ≤ j → j < off.val →
+      ∃ out, (ringElems places.val start.val len.val 8)[j]? = some (.Nd out) ∧
+        out.target_link = .Resolve)
+  at_off : (off.val < len.val →
+      match (ringElems places.val start.val len.val 8)[off.val]? with
+      | some (.Arp _) => True
+      | some (.Nd out) => out.target_link = .Known
+      | none => False)
+
 theorem ready_owed_offset_loop_spec (start len : Usize) (places : Slice Owed)
     (hs : start.val < 8) (hlen : len.val ≤ 8) (hpl : places.val.length = 8) :
     ∀ (m : Nat) (k : Usize),
       k.val ≤ len.val → len.val - k.val = m →
-      ∃ off : Usize,
-        discovery.Link.ready_owed_offset_loop start len places 8#usize k = ok off ∧
-        k.val ≤ off.val ∧ off.val ≤ len.val ∧
-        (∀ j, k.val ≤ j → j < off.val →
-          ∃ out, (ringElems places.val start.val len.val 8)[j]? = some (.Nd out) ∧
-            out.target_link = .Resolve) ∧
-        (off.val < len.val →
-          match (ringElems places.val start.val len.val 8)[off.val]? with
-          | some (.Arp _) => True
-          | some (.Nd out) => out.target_link = .Known
-          | none => False) := by
+      ∃ off : Usize, ReadyOwedOffsetLoopSpecPost start len places k off := by
   intro m
   induction m with
   | zero =>
     intro k hk hm
-    rw [discovery.Link.ready_owed_offset_loop.eq_1]
     have hnot : ¬ (k < len) := by scalar_tac
+    refine ⟨len,
+        { run := ?_, ge := hk, le := le_refl _, resolved := fun j hj1 hj2 => by omega,
+          at_off := fun h => by omega }⟩
+    rw [discovery.Link.ready_owed_offset_loop.eq_1]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨len, rfl, hk, le_refl _, fun j hj1 hj2 => by omega, fun h => by omega⟩
   | succ m ih =>
     intro k hk hm
-    rw [discovery.Link.ready_owed_offset_loop.eq_1]
     have hlt : k < len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hk8 : k.val < 8 := by omega
     obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec start k 8#usize hs hk8 (by decide)
     have h8v : (8#usize).val = 8 := rfl
     rw [h8v] at hidxv
-    rw [hidx, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec places idx (by simp [Slice.length, hpl]; exact hidx8))
-    rw [hitem, Std.bind_ok]
     have hring_k : (ringElems places.val start.val len.val 8)[k.val]? = some item := by
       rw [List.getElem?_eq_getElem (by simp [ringElems]; omega)]
       simp only [ringElems, List.getElem_map, List.getElem_range]
@@ -167,67 +169,99 @@ theorem ready_owed_offset_loop_spec (start len : Usize) (places : Slice Owed)
       rw [hitemv]; congr 1; exact hidxv.symm
     cases item with
     | Arp a =>
-      refine ⟨k, rfl, le_refl _, hk, fun j hj1 hj2 => by omega, fun _ => ?_⟩
-      rw [hring_k]; trivial
+      refine ⟨k,
+          { run := ?_, ge := le_refl _, le := hk,
+            resolved := fun j hj1 hj2 => by omega, at_off := fun _ => ?_ }⟩
+      · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+          Std.bind_ok, hitem, Std.bind_ok]
+      · rw [hring_k]; trivial
     | Nd out =>
       cases htl : out.target_link with
       | Known =>
-        refine ⟨k, by simp [htl], le_refl _, hk, fun j hj1 hj2 => by omega, fun _ => ?_⟩
-        rw [hring_k]; exact htl
+        refine ⟨k,
+            { run := ?_, ge := le_refl _, le := hk,
+              resolved := fun j hj1 hj2 => by omega, at_off := fun _ => ?_ }⟩
+        · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+            Std.bind_ok, hitem, Std.bind_ok]
+          simp [htl]
+        · rw [hring_k]; exact htl
       | Resolve =>
-        simp only [htl, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨k2, hk2, hk2v⟩ := LinkStationSend.ok_of_spec
           (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hk2, Std.bind_ok]
-        obtain ⟨off, hoff, hoff1, hoff2, hall, hhit⟩ := ih k2 (by scalar_tac) (by scalar_tac)
-        refine ⟨off, hoff, by scalar_tac, hoff2, ?_, hhit⟩
+        obtain ⟨off, ih_post⟩ := ih k2 (by scalar_tac) (by scalar_tac)
+        have hoff1 := ih_post.ge
+        have hall := ih_post.resolved
+        refine ⟨off,
+            { run := ?_, ge := by scalar_tac, le := ih_post.le, resolved := ?_,
+              at_off := ih_post.at_off }⟩
+        · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+            Std.bind_ok, hitem, Std.bind_ok]
+          simp only [htl, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+          rw [hk2, Std.bind_ok]
+          exact ih_post.run
         intro j hj1 hj2
         by_cases hjk : j = k.val
         · subst hjk; exact ⟨out, hring_k, htl⟩
         · exact hall j (by scalar_tac) hj2
 
+/-- What `ready_owed_offset_spec` gives about `off`. -/
+structure ReadyOwedOffsetSpecPost (s : ArrayLink) (off : Usize) : Prop where
+  off_run : discovery.Link.ready_owed_offset Mem s = ok off
+  le : off.val ≤ s.owed_len.val
+  ready_all : (∀ j < off.val,
+      ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
+        out.target_link = .Resolve)
+  at_off : (off.val < s.owed_len.val →
+      match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[off.val]? with
+      | some (.Arp _) => True
+      | some (.Nd out) => out.target_link = .Known
+      | none => False)
+
 theorem ready_owed_offset_spec (s : ArrayLink)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ off : Usize,
-      discovery.Link.ready_owed_offset Mem s = ok off ∧
-      off.val ≤ s.owed_len.val ∧
-      (∀ j < off.val,
-        ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
-          out.target_link = .Resolve) ∧
-      (off.val < s.owed_len.val →
-        match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[off.val]? with
-        | some (.Arp _) => True
-        | some (.Nd out) => out.target_link = .Known
-        | none => False) := by
-  unfold discovery.Link.ready_owed_offset
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+    ∃ off : Usize, ReadyOwedOffsetSpecPost s off := by
   have hs8 : s.owed.val.length = 8 := s.owed.property
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, hs8]
-  rw [hlen8]
-  obtain ⟨off, hoff, -, hoff2, hall, hhit⟩ :=
+  obtain ⟨off, loop_post⟩ :=
     ready_owed_offset_loop_spec s.owed_start s.owed_len s.owed.to_slice hs hlen
       (by simp [hs8]) s.owed_len.val 0#usize (by scalar_tac) (by scalar_tac)
+  have hall := loop_post.resolved
+  have hhit := loop_post.at_off
   simp only [Array.val_to_slice] at hall hhit
-  exact ⟨off, hoff, hoff2, fun j hj => hall j (by scalar_tac) hj, hhit⟩
+  refine ⟨off,
+      { off_run := ?_, le := loop_post.le, ready_all := fun j hj => hall j (by scalar_tac) hj,
+        at_off := hhit }⟩
+  unfold discovery.Link.ready_owed_offset
+  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+  rw [hlen8]
+  exact loop_post.run
+
+/-- What `wake_eval` gives about `off`, `w`. -/
+structure WakeEvalPost (s : ArrayLink) (off : Aeneas.Std.Usize) (w : Aeneas.Std.U64) : Prop where
+  off_run : discovery.Link.ready_owed_offset Mem s = ok off
+  wake_run : linkLayer.wake s = ok w
+  le : off.val ≤ s.owed_len.val
+  wake_eq : w = (if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
+      else if s.arp_due < s.due then s.arp_due else s.due)
+  ready_all : (∀ j < off.val,
+      ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
+        out.target_link = .Resolve)
 
 theorem wake_eval (s : ArrayLink)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ off w,
-      discovery.Link.ready_owed_offset Mem s = ok off ∧
-      linkLayer.wake s = ok w ∧
-      off.val ≤ s.owed_len.val ∧
-      w = (if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
-           else if s.arp_due < s.due then s.arp_due else s.due) ∧
-      (∀ j < off.val,
-        ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
-          out.target_link = .Resolve) := by
-  obtain ⟨off, hoff, hoff_le, hall, -⟩ := ready_owed_offset_spec s hs hlen
-  refine ⟨off,
-    if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
-    else if s.arp_due < s.due then s.arp_due else s.due,
-    hoff, ?_, hoff_le, rfl, hall⟩
+    ∃ off w, WakeEvalPost s off w := by
+  obtain ⟨off, ready_owed_offset_post⟩ := ready_owed_offset_spec s hs hlen
+  have hoff := ready_owed_offset_post.off_run
+  have hoff_le := ready_owed_offset_post.le
+  have hall := ready_owed_offset_post.ready_all
+  refine ⟨off, if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
+    else if s.arp_due < s.due then s.arp_due else s.due, { off_run := hoff,
+                                                                                                                                        wake_run := ?_,
+                                                                                                                                        le := hoff_le,
+                                                                                                                                        wake_eq := rfl,
+                                                                                                                                        ready_all := hall }⟩
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   rw [hoff, Std.bind_ok]
@@ -286,7 +320,11 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {w : U64} (hw : linkLayer.wake s = ok w)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     ¬ q.nd.Overdue c t := by
-  obtain ⟨off, w', -, hw', hoff_le, hw_eq, hall⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  have hw' := wake_eval_post.wake_run
+  have hoff_le := wake_eval_post.le
+  have hw_eq := wake_eval_post.wake_eq
+  have hall := wake_eval_post.ready_all
   rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
   have hready_eq : off.val = s.owed_len.val ∧ s.owed_up_len.val = 0 := by
     by_cases hc : (off < s.owed_len) || (s.owed_up_len > 0#usize)
@@ -516,7 +554,11 @@ theorem quiescent_owed_empty_of_pruned {c : _root_.Link.Calls.Config} {s : Array
       out.target_link = .Resolve →
       ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination) :
     s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
-  obtain ⟨off, w', -, hw', hoff_le, hw_eq, hall⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  have hw' := wake_eval_post.wake_run
+  have hoff_le := wake_eval_post.le
+  have hw_eq := wake_eval_post.wake_eq
+  have hall := wake_eval_post.ready_all
   rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
   have hmax := u64_max_nat
   have hready_eq : off.val = s.owed_len.val ∧ s.owed_up_len.val = 0 := by
@@ -584,7 +626,10 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     _root_.Link.Calls.Done c q := by
-  obtain ⟨off, w', -, hw', hoff_le, hw_eq, -⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  have hw' := wake_eval_post.wake_run
+  have hoff_le := wake_eval_post.le
+  have hw_eq := wake_eval_post.wake_eq
   rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
   have hmax := u64_max_nat
   have hup0 : s.owed_up_len.val = 0 := by
@@ -937,8 +982,9 @@ theorem arp_owed_encodable_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
   obtain ⟨arp, -, hrel⟩ := forall₂_mem_right inv.owed_arp_rel ho
   let arr : Std.Array U8 60#usize := Array.repeat 60#usize 0#u8
   let buf : Slice U8 := arr.to_slice
-  obtain ⟨out', r, -, -, henc⟩ :=
+  obtain ⟨out', r, arp_reply_step_post⟩ :=
     LinkLayerArp.arp_reply_step inv arp o hrel buf (by simp [buf, arr, Array.val_to_slice, arr.property])
+  have henc := arp_reply_step_post.encodes
   exact ⟨r, out'.val.map _root_.Link.ofWire, henc⟩
 
 end LinkLayerProgress

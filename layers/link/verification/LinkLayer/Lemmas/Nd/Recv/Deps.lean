@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.DropOldest
+import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 
@@ -39,8 +40,12 @@ theorem drop_oldest_unresolved_dep {c : _root_.Link.Calls.Config} {s : ArrayLink
             _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
             (q.nd.cache sol.ip.src).all (·.reach == .incomplete) = true ∧
             StateInv c s' { q with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } })) := by
-  obtain ⟨s', hdrop, hs'_eq, hs'_st, -, hres0⟩ :=
+  obtain ⟨s', drop_oldest_unresolved_pure_post⟩ :=
     drop_oldest_unresolved_pure s dst inv.owed_start_lt inv.owed_len_le
+  have hdrop := drop_oldest_unresolved_pure_post.run
+  have hs'_eq := drop_oldest_unresolved_pure_post.frame
+  have hs'_st := drop_oldest_unresolved_pure_post.owed_start_lt
+  have hres0 := drop_oldest_unresolved_pure_post.dropped
   refine ⟨s', hdrop, hs'_eq, ?_⟩
   rcases hres0 with ⟨-, hsame⟩ | hres
   · exact Or.inl hsame
@@ -72,7 +77,11 @@ theorem drop_oldest_unresolved_dep {c : _root_.Link.Calls.Config} {s : ArrayLink
     rw [hring, owedNds_append]
   obtain ⟨dropped, live, hperm, hdrop_inv, hlive⟩ := inv.owed_nd_rel
   rw [hnds_s] at hlive
-  obtain ⟨l1, sol, l2, rfl, hl1, hrel_sol, hl2⟩ := list_forall2_split_mid hlive
+  obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive
+  obtain rfl := list_forall2_split_mid_post.split
+  have hl1 := list_forall2_split_mid_post.pre_rel
+  have hrel_sol := list_forall2_split_mid_post.mid_rel
+  have hl2 := list_forall2_split_mid_post.post_rel
   have hlive' := list_forall2_append hl1 hl2
   have hsol_mem : sol ∈ q.nd.owedNa :=
     hperm.mem_iff.mpr (List.mem_append_right dropped (List.mem_append_right l1 (List.mem_cons_self ..)))
@@ -196,10 +205,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         sl.val = n.own.val.take n.own_len.val ∧ sl.length = n.own_len.val
   own_place_spec :
     ∀ (n : ArrayNd) (addr : U128), n.own_len.val ≤ 4 →
-      ∃ idx, nd.Nd.own_place Mem n addr = ok idx ∧
-        idx.val ≤ n.own_len.val ∧
-        (∀ j < idx.val, (n.own.val[j]?).map nd.Own.address ≠ some addr) ∧
-        (idx.val < n.own_len.val → ∃ o, n.own.val[idx.val]? = some o ∧ o.address = addr)
+      ∃ idx, LinkLayerNdCore.OwnPlaceSpecPost n addr idx
   listens_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ dst : U128,
@@ -222,35 +228,15 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
       (∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ d1 d2, n.dests.val[i]? = some d1 → n.dests.val[j]? = some d2 →
           d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination) →
-      ∃ (n' : ArrayNd) (at2 : Usize), nd.Nd.set_dest Mem n dst hop = ok n' ∧
-        at2.val < 8 ∧
-        n' = { n with dests := n'.dests, dest_next := n'.dest_next } ∧
-        n'.dest_next.val < 8 ∧
-        n'.dests.val = n.dests.val.set at2.val { destination := dst, hop := hop } ∧
-        (∀ j < 8, j ≠ at2.val → ∀ d, n.dests.val[j]? = some d → d.destination ≠ dst) ∧
-        ((∃ d, n.dests.val[at2.val]? = some d ∧ (d.destination = dst ∨ d.destination = 0#u128)) ∨
-          (∃ d, n.dests.val[at2.val]? = some d ∧ d.destination ≠ 0#u128 ∧ d.destination ≠ dst))
+      ∃ (n' : ArrayNd) (at2 : Usize), LinkLayerNdCore.SetDestPurePost n dst hop n' at2
   owe_up_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
       s.owed_up_start.val < 32 → s.owed_up_len.val < 16 →
-      ∃ s', fictionet_layer_link.Link.owe_up Mem s item = ok (true, s') ∧
-        s'.owed_up_start = s.owed_up_start ∧
-        s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
-        s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-          ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [item]
+      ∃ s', OweUpSpecPost s item s'
   owe_up_any_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
-      ∃ b s', fictionet_layer_link.Link.owe_up Mem s item = ok (b, s') ∧
-        s'.owed_up_start = s.owed_up_start ∧
-        s'.owed_up_len.val ≤ 32 ∧
-        s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-        s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-          _root_.Link.Calls.pushOwedUp (some 16)
-            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-            [readOwedUp item]
+      ∃ b s', LinkLayerNdCore.OweUpAnySpecPost s item b s'
   drop_oldest_unresolved_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ (destination : U128),
@@ -277,31 +263,10 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
       at'.val < 4 → s.nd.own.val[at'.val]? = some o →
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
-      ∃ s', discovery.Link.found_duplicate Mem s at' = ok s' ∧
-        s' = { s with
-          nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-          owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        s'.nd.own.val = s.nd.own.val.set at'.val { o with state := .Duplicate, deadline := core.num.U64.MAX } ∧
-        s'.owed_up_len.val ≤ 32 ∧
-        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-          _root_.Link.Calls.pushOwedUp (some 16)
-            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-            [readOwedUp (OwedUp.Address (.Duplicate o.address false))]
+      ∃ s', LinkLayerNdCore.FoundDuplicateSpecPost s at' o s'
   refresh_deadlines_spec :
     ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →
-      ∃ s', discovery.Link.refresh_deadlines Mem s = ok s' ∧
-        s' = { s with nd := { s.nd with own := s'.nd.own, cache := s'.nd.cache } } ∧
-        (∀ j < 4, ∀ o, s.nd.own.val[j]? = some o →
-          ∃ o', s'.nd.own.val[j]? = some o' ∧
-            o' = { o with deadline := o'.deadline } ∧
-            (j < s.nd.own_len.val ∧ o.state = .Tentative →
-              o'.deadline.val = dadDeadlineVal o s.nd.retrans_ms) ∧
-            (¬ (j < s.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) ∧
-        (∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
-          ∃ n', s'.nd.cache.val[j]? = some n' ∧
-            n' = { n with deadline := n'.deadline } ∧
-            (n.address ≠ 0#u128 ∧ n.failed = false → n'.deadline.val = cacheDeadline s.nd n) ∧
-            (n.address = 0#u128 ∨ n.failed = true → n' = n))
+      ∃ s', LinkLayerNdCore.RefreshDeadlinesSpecPost s s'
   router_lifetime_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ (router : U128) (seconds : U16),

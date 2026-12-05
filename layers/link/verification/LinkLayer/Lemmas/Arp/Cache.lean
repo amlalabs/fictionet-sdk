@@ -25,18 +25,24 @@ attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-! ## Part 3: ARP cache queries & timer helpers -/
 
+/-- What `place_of_spec` gives about `idx`. -/
+structure PlaceOfSpecPost (s : ArrayLink) (addr : U32) (idx : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.place_of Mem s addr = ok idx
+  idx_le : idx.val ≤ 8
+  found : (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr)
+  none_before : (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr)
+
 theorem place_of_spec (s : ArrayLink) (addr : U32) :
-    ∃ idx, fictionet_layer_link.Link.place_of Mem s addr = ok idx ∧
-      idx.val ≤ 8 ∧
-      (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr) ∧
-      (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr) := by
-  unfold fictionet_layer_link.Link.place_of
-  simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+    ∃ idx, PlaceOfSpecPost s addr idx := by
   obtain ⟨idx, hidx, h1, h2, h3⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.place_of_loop_spec s.neighbours.to_slice addr 0#usize (by simp) (by simp))
   have hl : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
   rw [hl] at h1 h2
-  refine ⟨idx, hidx, h1, fun hlt => ?_, fun j hj n hn hne heq => ?_⟩
+  refine ⟨idx, { run := ?_, idx_le := h1, found := fun hlt => ?_,
+                 none_before := fun j hj n hn hne heq => ?_ }⟩
+  · unfold fictionet_layer_link.Link.place_of
+    simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+    exact hidx
   · have ha := h2 hlt
     unfold LinkStationSend.addrAt at ha
     rw [Array.val_to_slice] at ha
@@ -193,63 +199,54 @@ private theorem arpFreeAt_le_max (s : ArrayLink) (row : Neighbour) : arpFreeAt s
       simp only [UScalarTy.numBits] at bound
       omega
 
+/-- What `freed_at_loop_spec` gives about `res`. -/
+structure FreedAtLoopSpecPost (s : ArrayLink) (earliest : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
+  run : freedAtLoop s earliest at' = ok res
+  res_le : res.val ≤ earliest.val
+  res_all : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+      res.val ≤ arpFreeAt s n)
+  res_witness : (res.val = earliest.val ∨
+      ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
+        res.val = arpFreeAt s n)
+
 theorem freed_at_loop_spec (s : ArrayLink) :
     ∀ (k : Nat) (earliest : U64) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
-      ∃ res, freedAtLoop s earliest at' = ok res ∧
-        res.val ≤ earliest.val ∧
-        (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-          res.val ≤ arpFreeAt s n) ∧
-        (res.val = earliest.val ∨
-          ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
-            res.val = arpFreeAt s n) := by
+      ∃ res, FreedAtLoopSpecPost s earliest at' res := by
   intro k
   induction k with
   | zero =>
     intro earliest at' hk hle
-    unfold freedAtLoop
-    rw [fictionet_layer_link.Link.freed_at_loop.eq_1]
     have hlen8 : s.neighbours.to_slice.len = 8#usize := by
       apply UScalar.eq_of_val_eq
       simp [Slice.len, Slice.length, Array.val_to_slice, s.neighbours.property]
-    rw [hlen8]
     have hnot : ¬ (at' < 8#usize) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨earliest, rfl, le_refl _, fun j h1 h2 => by omega, Or.inl rfl⟩
+    refine ⟨earliest, { run := ?_, res_le := le_refl _, res_all := fun j h1 h2 => by omega,
+                        res_witness := Or.inl rfl }⟩
+    unfold freedAtLoop
+    rw [fictionet_layer_link.Link.freed_at_loop.eq_1, hlen8, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro earliest at' hk hle
-    unfold freedAtLoop
-    rw [fictionet_layer_link.Link.freed_at_loop.eq_1]
     have hlen8 : s.neighbours.to_slice.len = 8#usize := by
       apply UScalar.eq_of_val_eq
       simp [Slice.len, Slice.length, Array.val_to_slice, s.neighbours.property]
-    rw [hlen8]
     have hlt : at' < 8#usize := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice, nb_len_8]; omega))
-    rw [hn, Std.bind_ok]
     have hget : s.neighbours.val[at'.val]? = some n := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     obtain ⟨fa, hfa, hfav⟩ := spaced_from_spec n.asked
-    rw [hfa, Std.bind_ok]
     have hcont : ∀ fa1 : U64,
         fa1.val = arpFreeAt s n →
-        ∃ res, (do
+        freedAtLoop s earliest at' = (do
           let earliest1 ← if fa1 < earliest then ok fa1 else ok earliest
           let at1 ← at' + 1#usize
-          freedAtLoop s earliest1 at1) = ok res ∧
-        res.val ≤ earliest.val ∧
-        (∀ j, at'.val ≤ j → j < 8 → ∀ n', s.neighbours.val[j]? = some n' →
-          res.val ≤ arpFreeAt s n') ∧
-        (res.val = earliest.val ∨
-          ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n', s.neighbours.val[j]? = some n' ∧
-            res.val = arpFreeAt s n') := by
-      intro fa1 hfa1v
+          freedAtLoop s earliest1 at1) →
+        ∃ res, FreedAtLoopSpecPost s earliest at' res := by
+      intro fa1 hfa1v hloop
       let ear1 := if fa1 < earliest then fa1 else earliest
       have hear1_eq : (if fa1 < earliest then ok fa1 else ok earliest) = ok ear1 := by
         by_cases h : fa1 < earliest <;> simp [ear1, h]
-      rw [hear1_eq, Std.bind_ok]
       have hear1_val : ear1.val = min fa1.val earliest.val := by
         by_cases h : fa1 < earliest
         · simp [ear1, h]; scalar_tac
@@ -258,9 +255,14 @@ theorem freed_at_loop_spec (s : ArrayLink) :
           omega
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨res, hres, hle1, hall1, hex1⟩ := ih ear1 at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨res, hres, by omega, fun j hj1 hj2 n' hn' => ?_, ?_⟩
+      obtain ⟨res, post⟩ := ih ear1 at1 (by scalar_tac) (by scalar_tac)
+      have hle1 := post.res_le
+      have hall1 := post.res_all
+      have hex1 := post.res_witness
+      refine ⟨res, { run := ?_, res_le := by omega, res_all := fun j hj1 hj2 n' hn' => ?_,
+                     res_witness := ?_ }⟩
+      · rw [hloop, hear1_eq, Std.bind_ok, hat1, Std.bind_ok]
+        exact post.run
       · by_cases hj : j = at'.val
         · subst hj; rw [hget] at hn'; cases hn'; omega
         · exact hall1 j (by scalar_tac) hj2 n' hn'
@@ -275,22 +277,27 @@ theorem freed_at_loop_spec (s : ArrayLink) :
         · exact Or.inr ⟨j, by omega, hj2, n', hn', heq⟩
     cases kept : n.kept with
     | Empty | Resolved =>
-      simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
       by_cases later : n.until > fa
-      · rw [ite_eq_left later, Std.bind_ok]
-        have order : fa.val < n.until.val := by scalar_tac
+      · have order : fa.val < n.until.val := by scalar_tac
         apply hcont n.until
-        simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte, ← hfav]
-        omega
-      · rw [ite_eq_right later, Std.bind_ok]
-        have order : n.until.val ≤ fa.val := by scalar_tac
+        · simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte, ← hfav]
+          omega
+        · unfold freedAtLoop
+          rw [fictionet_layer_link.Link.freed_at_loop.eq_1, hlen8, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+            hn, Std.bind_ok, hfa, Std.bind_ok]
+          simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+          rw [ite_eq_left later, Std.bind_ok]
+      · have order : n.until.val ≤ fa.val := by scalar_tac
         apply hcont fa
-        simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte, ← hfav]
-        omega
+        · simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte, ← hfav]
+          omega
+        · unfold freedAtLoop
+          rw [fictionet_layer_link.Link.freed_at_loop.eq_1, hlen8, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+            hn, Std.bind_ok, hfa, Std.bind_ok]
+          simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+          rw [ite_eq_right later, Std.bind_ok]
     | Unresolved =>
-      simp only [kept, Std.bind_ok, ↓reduceIte]
       obtain ⟨ready, readyRun, readyVal⟩ := ready_at_spec s at' (by omega)
-      rw [readyRun, Std.bind_ok]
       let attempts := core.num.U8.saturating_sub ARP_ATTEMPTS n.sent
       let wide := core.convert.num.FromU64U8.from attempts
       have attemptsVal : attempts.val = 3 - n.sent.val := by
@@ -319,17 +326,22 @@ theorem freed_at_loop_spec (s : ArrayLink) :
         omega
       obtain ⟨delay, delayRun, delayVal⟩ := LinkStationSend.ok_of_spec
         (U64.add_spec (x := retries) (y := UNREACHABLE_MS) sumBound)
-      simp only [lift, Std.bind_ok]
       have rowTime : (do
           let retries ← wide * RETRY_MS
           let delay ← retries + UNREACHABLE_MS
           ok (core.num.U64.saturating_add ready delay)) =
           ok (core.num.U64.saturating_add ready delay) := by
         simp only [Bind.bind, Std.bind_ok, retriesRun, delayRun]
-      rw [rowTime, Std.bind_ok]
       apply hcont (core.num.U64.saturating_add ready delay)
-      simp only [arpFreeAt, kept, ↓reduceIte, u64_saturating_add_val, readyVal n hget,
-        delayVal, retriesVal, wideVal, attemptsVal, retryVal, unreachableVal]
+      · simp only [arpFreeAt, kept, ↓reduceIte, u64_saturating_add_val, readyVal n hget,
+          delayVal, retriesVal, wideVal, attemptsVal, retryVal, unreachableVal]
+      · unfold freedAtLoop
+        rw [fictionet_layer_link.Link.freed_at_loop.eq_1, hlen8, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+          hn, Std.bind_ok, hfa, Std.bind_ok]
+        simp only [kept, Std.bind_ok, ↓reduceIte]
+        rw [readyRun, Std.bind_ok]
+        simp only [lift, Std.bind_ok]
+        rw [rowTime, Std.bind_ok]
 
 theorem freed_at_spec (s : ArrayLink) :
     ∃ res, fictionet_layer_link.Link.freed_at Mem s = ok res ∧
@@ -339,7 +351,11 @@ theorem freed_at_spec (s : ArrayLink) :
         res.val = arpFreeAt s n) := by
   unfold fictionet_layer_link.Link.freed_at
   simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
-  obtain ⟨res, hres, hle, hall, hex⟩ := freed_at_loop_spec s 8 core.num.U64.MAX 0#usize (by decide) (by decide)
+  obtain ⟨res, freed_at_loop_post⟩ := freed_at_loop_spec s 8 core.num.U64.MAX 0#usize (by decide) (by decide)
+  have hres := freed_at_loop_post.run
+  have hle := freed_at_loop_post.res_le
+  have hall := freed_at_loop_post.res_all
+  have hex := freed_at_loop_post.res_witness
   refine ⟨res, hres, fun n hn => ?_, ?_⟩
   · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
     have hj8 : j < 8 := by rw [s.neighbours.property] at hj; exact hj
@@ -354,12 +370,15 @@ theorem freed_at_spec (s : ArrayLink) :
     · exact ⟨n, List.mem_of_getElem? hn, heq⟩
 
 
+/-- What `ask_at_spec` gives about `s'`. -/
+structure AskAtSpecPost (s : ArrayLink) (at' : U64) (s' : ArrayLink) : Prop where
+  run : fictionet_layer_link.Link.ask_at Mem s at' = ok s'
+  frame : s' = { s with arp_due := s'.arp_due }
+  due_eq : s'.arp_due.val = min (activeAt at'.val) s.arp_due.val
+  due_lt : s'.arp_due.val < U64.max
+
 theorem ask_at_spec (s : ArrayLink) (at' : U64) :
-    ∃ s', fictionet_layer_link.Link.ask_at Mem s at' = ok s' ∧
-      s' = { s with arp_due := s'.arp_due } ∧
-      s'.arp_due.val = min (activeAt at'.val) s.arp_due.val ∧
-      s'.arp_due.val < U64.max := by
-  unfold fictionet_layer_link.Link.ask_at
+    ∃ s', AskAtSpecPost s at' s' := by
   have hmax := u64_max_val
   have hnat := u64_max_nat
   obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : U64,
@@ -376,16 +395,18 @@ theorem ask_at_spec (s : ArrayLink) (at' : U64) :
       have hne : at'.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
       have hlt : at'.val < U64.max := by have := at'.hBounds; simp [UScalarTy.numBits] at *; omega
       unfold activeAt; omega
-  rw [hat1, Std.bind_ok]
   have hlt1 : at1.val < U64.max := by unfold activeAt at hat1v; omega
   by_cases hlt : at1 < s.arp_due
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    exact ⟨{ s with arp_due := at1 }, rfl, rfl, by simp [hat1v]; scalar_tac, hlt1⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-    have hge : s.arp_due.val ≤ at1.val := by
+  · refine ⟨{ s with arp_due := at1 }, { run := ?_, frame := rfl,
+                                          due_eq := by simp [hat1v]; scalar_tac, due_lt := hlt1 }⟩
+    unfold fictionet_layer_link.Link.ask_at
+    rw [hat1, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+  · have hge : s.arp_due.val ≤ at1.val := by
       have : ¬ (at1.val < s.arp_due.val) := fun hc => hlt (by scalar_tac)
       omega
-    exact ⟨s, rfl, rfl, by omega, by omega⟩
+    refine ⟨s, { run := ?_, frame := rfl, due_eq := by omega, due_lt := by omega }⟩
+    unfold fictionet_layer_link.Link.ask_at
+    rw [hat1, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hlt)]
 
 /-- An exhausted row is due for failure after spacing, even during hold-back. -/
 def arpRetryAt (s : ArrayLink) (n : Neighbour) : Nat :=
@@ -401,46 +422,43 @@ theorem active_arpRetryAt_le (s : ArrayLink) (n : Neighbour) :
   unfold arpRetryAt
   split <;> omega
 
+/-- What `next_arp_loop_spec` gives about `res`. -/
+structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
+  run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts
+      s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
+      s.owed_up_len s.now s.due s.unheld_since s.arp_due 8#usize due at' = ok res
+  le : res.val ≤ due.val
+  before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+      n.kept = .Unresolved → n.want = .Yes →
+      res.val ≤ activeAt (arpRetryAt s n))
+  found : (res.val = due.val ∨
+      ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
+        n.kept = .Unresolved ∧ n.want = .Yes ∧
+        res.val = activeAt (arpRetryAt s n))
+
 theorem next_arp_loop_spec (s : ArrayLink) :
     ∀ (k : Nat) (due : U64) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
-      ∃ res, fictionet_layer_link.Link.next_arp_loop Mem s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts
-          s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-          s.owed_up_len s.now s.due s.unheld_since s.arp_due 8#usize due at' = ok res ∧
-        res.val ≤ due.val ∧
-        (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-          n.kept = .Unresolved → n.want = .Yes →
-          res.val ≤ activeAt (arpRetryAt s n)) ∧
-        (res.val = due.val ∨
-          ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
-            n.kept = .Unresolved ∧ n.want = .Yes ∧
-            res.val = activeAt (arpRetryAt s n)) := by
+      ∃ res, NextArpLoopSpecPost s due at' res := by
   intro k
   induction k with
   | zero =>
     intro due at' hk hle
-    rw [fictionet_layer_link.Link.next_arp_loop.eq_1]
     have hnot : ¬ (at' < 8#usize) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨due, rfl, le_refl _, fun j h1 h2 => by omega, Or.inl rfl⟩
+    refine ⟨due, { run := ?_, le := le_refl _, before := fun j h1 h2 => by omega, found := Or.inl rfl }⟩
+    rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro due at' hk hle
-    rw [fictionet_layer_link.Link.next_arp_loop.eq_1]
     have hlt : at' < 8#usize := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
     have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice, nb_len_8]; omega))
-    rw [hn, Std.bind_ok]
     have hget : s.neighbours.val[at'.val]? = some n := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     cases hk' : n.kept <;> cases hw' : n.want
     case Unresolved.Yes =>
-      simp only [Std.bind_ok, Bool.and_self, ↓reduceIte]
       have hs_eta : (Link.mk s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours
           s.keep_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
           s.owed_up_len s.now s.due s.unheld_since s.arp_due : ArrayLink) = s := rfl
-      rw [hs_eta]
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
           (if n.sent = ARP_ATTEMPTS then spaced_from n.asked else
             fictionet_layer_link.Link.ready_at Mem s at') = ok rdy ∧
@@ -451,7 +469,6 @@ theorem next_arp_loop_spec (s : ArrayLink) :
         · obtain ⟨rdy, run, value⟩ := ready_at_spec s at' (by omega)
           exact ⟨rdy, by rw [ite_eq_right exhausted]; exact run,
             by simpa [arpRetryAt, exhausted] using value n hget⟩
-      rw [hrdy, Std.bind_ok]
       have hmax := u64_max_val
       have hnat := u64_max_nat
       obtain ⟨rdy1, hrdy1, hrdy1v⟩ : ∃ rdy1 : U64,
@@ -466,11 +483,9 @@ theorem next_arp_loop_spec (s : ArrayLink) :
           have hne : rdy.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
           have hlt' : rdy.val < U64.max := by have := rdy.hBounds; simp [UScalarTy.numBits] at *; omega
           exact ⟨rdy, rfl, by unfold activeAt; omega⟩
-      rw [hrdy1, Std.bind_ok]
       let due1 := if rdy1 < due then rdy1 else due
       have hdue1_eq : (if rdy1 < due then ok rdy1 else ok due) = ok due1 := by
         by_cases h : rdy1 < due <;> simp [due1, h]
-      rw [hdue1_eq, Std.bind_ok]
       have hdue1_val : due1.val = min rdy1.val due.val := by
         by_cases h : rdy1 < due
         · simp [due1, h]; scalar_tac
@@ -479,9 +494,18 @@ theorem next_arp_loop_spec (s : ArrayLink) :
           omega
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨res, hres, hle1, hall1, hex1⟩ := ih due1 at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨res, hres, by omega, fun j hj1 hj2 n' hn' hku hwy => ?_, ?_⟩
+      obtain ⟨res, post⟩ := ih due1 at1 (by scalar_tac) (by scalar_tac)
+      have hle1 := post.le
+      have hall1 := post.before
+      have hex1 := post.found
+      refine ⟨res, { run := ?_, le := by omega, before := fun j hj1 hj2 n' hn' hku hwy => ?_,
+                     found := ?_ }⟩
+      · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+        simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+        rw [hn, Std.bind_ok]
+        simp only [hk', hw', Std.bind_ok, Bool.and_self, ↓reduceIte]
+        rw [hs_eta, hrdy, Std.bind_ok, hrdy1, Std.bind_ok, hdue1_eq, Std.bind_ok, hat1, Std.bind_ok]
+        exact post.run
       · by_cases hj : j = at'.val
         · subst hj; rw [hget] at hn'; cases hn'; rw [← hrdy', ← hrdy1v]; omega
         · exact hall1 j (by scalar_tac) hj2 n' hn' hku hwy
@@ -495,12 +519,19 @@ theorem next_arp_loop_spec (s : ArrayLink) :
             rw [heq, this]
         · exact Or.inr ⟨j, by omega, hj2, n', hn', hku, hwy, heq⟩
     all_goals (
-      simp only [Std.bind_ok, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨res, hres, hle1, hall1, hex1⟩ := ih due at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨res, hres, hle1, fun j hj1 hj2 n' hn' hku hwy => ?_, ?_⟩
+      obtain ⟨res, post⟩ := ih due at1 (by scalar_tac) (by scalar_tac)
+      have hall1 := post.before
+      have hex1 := post.found
+      refine ⟨res, { run := ?_, le := post.le, before := fun j hj1 hj2 n' hn' hku hwy => ?_,
+                     found := ?_ }⟩
+      · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+        simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+        rw [hn, Std.bind_ok]
+        simp only [hk', hw', Std.bind_ok, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hat1, Std.bind_ok]
+        exact post.run
       · by_cases hj : j = at'.val
         · subst hj; rw [hget] at hn'; cases hn'; simp_all
         · exact hall1 j (by scalar_tac) hj2 n' hn' hku hwy
@@ -522,7 +553,10 @@ theorem next_arp_spec (s : ArrayLink) :
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
     exact ⟨core.num.U64.MAX, rfl, fun _ => u64_max_val, fun h => by rw [h0] at h; simp at h⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h0), neighbours_len_eq, Std.bind_ok]
-    obtain ⟨res, hres, -, hall, hex⟩ := next_arp_loop_spec s 8 core.num.U64.MAX 0#usize (by decide) (by decide)
+    obtain ⟨res, next_arp_loop_post⟩ := next_arp_loop_spec s 8 core.num.U64.MAX 0#usize (by decide) (by decide)
+    have hres := next_arp_loop_post.run
+    have hall := next_arp_loop_post.before
+    have hex := next_arp_loop_post.found
     refine ⟨res, hres, fun hz => absurd (UScalar.eq_of_val_eq hz) h0, fun _ => ⟨fun n hn hku hwy => ?_, ?_⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
       have hj8 : j < 8 := by rw [s.neighbours.property] at hj; exact hj
@@ -592,24 +626,27 @@ theorem withdraw4_loop_spec (len : Usize) (hlen : len.val ≤ 4) :
     rw [hsub, List.take_succ_cons]
     rfl
 
+/-- What `address4_spec_with_frame` gives about `s'`, `q'`. -/
+structure Address4SpecWithFramePost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.address4 Mem s rq = ok s'
+  step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
+  inv : StateInv c s' q'
+  frame : s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due }
+
 /-- Address commands change the local IPv4 addresses and the ARP deadline. -/
 theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s' q', fictionet_layer_link.Link.address4 Mem s rq = ok s' ∧
-      _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
-      StateInv c s' q' ∧
-      s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } := by
+    ∃ s' q', Address4SpecWithFramePost c s q rq s' q' := by
   cases rq with
   | Install addr =>
-    unfold fictionet_layer_link.Link.address4
-    simp only [ours_spec s addr inv.addrs4_len, Std.bind_ok]
     by_cases hmem : addr ∈ s.addresses.val.take s.addresses_len.val
-    · simp only [hmem, decide_true, ↓reduceIte]
-      have hin : (0x0800, bytes4 addr) ∈ q.addrs4 := (ours_iff_mem_addrs4 inv addr).mpr hmem
-      refine ⟨s, q, rfl, ?_, inv, rfl⟩
+    · have hin : (0x0800, bytes4 addr) ∈ q.addrs4 := (ours_iff_mem_addrs4 inv addr).mpr hmem
+      refine ⟨s, q, { run := ?_, step := ?_, inv := inv, frame := rfl }⟩
+      · unfold fictionet_layer_link.Link.address4
+        simp only [ours_spec s addr inv.addrs4_len, Std.bind_ok]
+        simp only [hmem, decide_true, ↓reduceIte]
       simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hin, _root_.Link.Eth.etherTypeIPv4]
-    · simp only [hmem, decide_false, Bool.false_eq_true, ↓reduceIte, mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
-      have hlen4 : s.addresses.to_slice.len = 4#usize := by
+    · have hlen4 : s.addresses.to_slice.len = 4#usize := by
         apply UScalar.eq_of_val_eq
         simp [Slice.len, Slice.length, Array.val_to_slice, addrs_len_4]
       have hqlen : q.addrs4.length = s.addresses_len.val := by
@@ -648,7 +685,11 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
           exact list_take_append_set s.addresses.val s.addresses_len.val _ addr (by rw [addrs_len_4]; omega)
         have hcap_f : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = false := by
           rw [inv.maxAddrs4_eq, hqlen]; simp; omega
-        refine ⟨s', q', hrun, ?_, ?_, rfl⟩
+        refine ⟨s', q', { run := ?_, step := ?_, inv := ?_, frame := rfl }⟩
+        · unfold fictionet_layer_link.Link.address4
+          simp only [ours_spec s addr inv.addrs4_len, Std.bind_ok]
+          simp only [hmem, decide_false, Bool.false_eq_true, ↓reduceIte, mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
+          exact hrun
         · simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hnot_in, hcap_f, q', _root_.Link.Eth.etherTypeIPv4]
         · exact
             { inv with
@@ -673,17 +714,22 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
           dsimp only; rw [hlen4, ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), hback_id]
         have hcap_t : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = true := by
           rw [inv.maxAddrs4_eq, hqlen]; simp; have := inv.addrs4_len; omega
-        refine ⟨s, q, hrun, ?_, inv, rfl⟩
+        refine ⟨s, q, { run := ?_, step := ?_, inv := inv, frame := rfl }⟩
+        · unfold fictionet_layer_link.Link.address4
+          simp only [ours_spec s addr inv.addrs4_len, Std.bind_ok]
+          simp only [hmem, decide_false, Bool.false_eq_true, ↓reduceIte, mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
+          exact hrun
         simp [_root_.Link.Calls.Step, readAddress4Request, hcap_t]
   | Withdraw addr =>
-    unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4
-    obtain ⟨idx, hidx, hidx_le, hne, heq⟩ := place4_spec s addr inv.addrs4_len
-    simp only [hidx, Std.bind_ok]
+    obtain ⟨idx, place4_post⟩ := place4_spec s addr inv.addrs4_len
+    have hidx := place4_post.run
+    have hidx_le := place4_post.le
+    have hne := place4_post.before
+    have heq := place4_post.found
     let q' : _root_.Link.Calls.State :=
       { q with addrs4 := q.addrs4.filter (fun p => p != (0x0800, bytes4 addr)) }
     by_cases hnot : idx = s.addresses_len
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hnot)]
-      have hno_mem : addr ∉ s.addresses.val.take s.addresses_len.val := by
+    · have hno_mem : addr ∉ s.addresses.val.take s.addresses_len.val := by
         intro hmem
         obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hmem
         rw [List.length_take, addrs_len_4] at hj
@@ -697,13 +743,14 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
         have hf : q.addrs4.filter (fun p => p != (0x0800, bytes4 addr)) = q.addrs4 :=
           List.filter_eq_self.mpr fun p hp => bne_iff_ne.mpr fun e => hno4 (e ▸ hp)
         simp [q', hf]
-      refine ⟨s, q', rfl, ?_, by rwa [hq_eq], rfl⟩
+      refine ⟨s, q', { run := ?_, step := ?_, inv := by rwa [hq_eq], frame := rfl }⟩
+      · unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4
+        simp only [hidx, Std.bind_ok]
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hnot)]
       simp [_root_.Link.Calls.Step, readAddress4Request, q', _root_.Link.Eth.etherTypeIPv4]
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-      have hidx_lt : idx.val < s.addresses_len.val := by
+    · have hidx_lt : idx.val < s.addresses_len.val := by
         have : idx.val ≠ s.addresses_len.val := fun e => hnot (UScalar.eq_of_val_eq e)
         omega
-      simp only [mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
       obtain ⟨pl1, hpl1, hpl1_len, hpl1_take⟩ :=
         withdraw4_loop_spec s.addresses_len inv.addrs4_len (s.addresses_len.val - 1 - idx.val)
           s.addresses.to_slice idx (by simp [addrs_len_4]) hidx_lt rfl
@@ -755,7 +802,12 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
             (s.addresses.val.drop (idx.val + 1)).take (s.addresses_len.val - 1 - idx.val) :=
           List.filter_eq_self.mpr fun x hx => bne_iff_ne.mpr fun e => hnd.2.1.1 (e ▸ hx)
         simp [List.filter_append, hf1, hf2]
-      refine ⟨s', q', hrun, ?_, ?_, rfl⟩
+      refine ⟨s', q', { run := ?_, step := ?_, inv := ?_, frame := rfl }⟩
+      · unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4
+        simp only [hidx, Std.bind_ok]
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
+        simp only [mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
+        exact hrun
       · simp [_root_.Link.Calls.Step, readAddress4Request, q', _root_.Link.Eth.etherTypeIPv4]
       · exact
           { inv with

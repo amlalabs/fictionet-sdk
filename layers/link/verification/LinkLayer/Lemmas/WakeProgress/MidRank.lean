@@ -88,7 +88,11 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
     obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hskip
     have hcond_f : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = false := by
       simp only [decide_eq_false haddr_nz, decide_eq_false haddr_ne1, decide_eq_false haddr_nm, Bool.or_self]
-    obtain ⟨pl, hpl, hpl_le, -, hpl_lt, hpl_ne⟩ := place_spec s.nd address
+    obtain ⟨pl, place_post⟩ := place_spec s.nd address
+    have hpl := place_post.run
+    have hpl_le := place_post.idx_le
+    have hpl_lt := place_post.found
+    have hpl_ne := place_post.no_dup
     by_cases hpl8 : pl < 8#usize
     · -- A row for `address` the cache view hides is failed, so INCOMPLETE: `resolve6_now` keeps `s`.
       left
@@ -149,7 +153,10 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
         simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hpl, cache_len_eq, ite_eq_right hpl_not_lt,
           hasrc, ite_eq_right has0, credit, hac, hac1, ite_eq_left hge, Std.bind_ok, ok.injEq] at hr
         exact Or.inl hr.symm
-      · obtain ⟨v, hv_exec, hv_le8, hv_kind, -⟩ := victim_spec s.nd
+      · obtain ⟨v, victim_post⟩ := victim_spec s.nd
+        have hv_exec := victim_post.run
+        have hv_le8 := victim_post.idx_le
+        have hv_kind := victim_post.found
         by_cases hv8 : v = 8#usize
         · unfold discovery.Link.resolve6_now at hr
           rw [hmcast, Std.bind_ok] at hr
@@ -220,12 +227,20 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
           exact happly
         have hs3_own : s3.nd.own = s.nd.own ∧ s3.nd.own_len = s.nd.own_len := by rw [hs3_eq]; exact ⟨rfl, rfl⟩
         have hs3_now : s3.now = s.now := by rw [hs3_eq]
-        obtain ⟨s_fin, place', asrc', hasrc', hfin_r, -, -, -, -, hpl_same, -, hsfin_eq, hsfin_cval, -, -, hsfin_ow, -, hsfin_due, -, hsfin_gt⟩ :=
+        obtain ⟨s_fin, place', asrc', finish_apply6_rank_post⟩ :=
           finish_apply6_rank s3 v place
             (by rw [hs3_own.2]; exact inv.own_len_le)
             (by rw [hs3_own.1, hs3_own.2]; exact fun i hi o ho => (inv.own_nonzero i hi o ho).1)
             (by rw [hs3_eq]; exact inv.owed_start_lt) (by rw [hs3_eq]; exact inv.owed_len_le)
             hv_lt8 (fun h => absurd rfl h)
+        have hasrc' := finish_apply6_rank_post.assigned_run
+        have hfin_r := finish_apply6_rank_post.run
+        have hpl_same := finish_apply6_rank_post.same_case
+        have hsfin_eq := finish_apply6_rank_post.frame
+        have hsfin_cval := finish_apply6_rank_post.cache_set
+        have hsfin_ow := finish_apply6_rank_post.incomplete_kept
+        have hsfin_due := finish_apply6_rank_post.due_le
+        have hsfin_gt := finish_apply6_rank_post.wake_gt
         rw [hs3_now, hfin_eq, ok.injEq] at hfin_r; subst hfin_r
         have hasrc_eq : asrc' = asrc := by
           have h1 : nd.Nd.assigned_source Mem s3.nd = nd.Nd.assigned_source Mem s.nd := by
@@ -459,36 +474,50 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
         have added : (if isPendingNd place then 1 else 0) ≤ 1 := by split <;> decide
         omega
 
+/-- What `prune_owed_loop0_midRank_post` gives about `s'`, `q'`. -/
+structure PruneOwedLoop0MidRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (k : Usize) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
+      (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+       s'.ipv4_broadcasts,
+       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+  rank : (s' = s ∨ midRank s' + 24 ≤ midRank s)
+  now_eq : s'.now = s.now
+  owed_eq : s'.owed = s.owed
+  owed_start_eq : s'.owed_start = s.owed_start
+  owed_len_eq : s'.owed_len = s.owed_len
+  owed_up_len_eq : s'.owed_up_len = s.owed_up_len
+  addresses_len_eq : s'.addresses_len = s.addresses_len
+  neighbours_eq : s'.neighbours = s.neighbours
+  unheld_since_eq : s'.unheld_since = s.unheld_since
+  keep_ms_eq : s'.keep_ms = s.keep_ms
+  arp_due_eq : s'.arp_due = s.arp_due
+  nd_own_eq : s'.nd.own = s.nd.own
+  own_len_eq : s'.nd.own_len = s.nd.own_len
+  routers_eq : s'.nd.routers = s.nd.routers
+  solicit_at_eq : s'.nd.solicit_at = s.nd.solicit_at
+  solicitations_eq : s'.nd.solicitations = s.nd.solicitations
+  enabled_at_eq : s'.nd.enabled_at = s.nd.enabled_at
+  rs_delay_eq : s'.nd.rs_delay = s.nd.rs_delay
+  last_rs_eq : s'.nd.last_rs = s.nd.last_rs
+  retrans_ms_eq : s'.nd.retrans_ms = s.nd.retrans_ms
+  reachable_ms_eq : s'.nd.reachable_ms = s.nd.reachable_ms
+  due_le : s'.due.val ≤ s.due.val
+  cache_members : (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 →
+      nb ∈ s.nd.cache.val ∨
+      (nb.entry.reach = .Incomplete ∧ nb.since = s.now ∧ nb.want_ns = .Multicast ∧
+        ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128))
+  retrans_mono : (∀ l, whenReady l s.nd.retrans_ms.val ≤
+      whenReady l s'.nd.retrans_ms.val)
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
+
 /-- Pass 1 rank postcondition for `discovery.Link.prune_owed_loop0`. -/
 theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
     ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
       (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-      ∃ s' q',
-        discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
-           s'.ipv4_broadcasts,
-           s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-        (s' = s ∨ midRank s' + 24 ≤ midRank s) ∧
-        s'.now = s.now ∧
-        s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
-        s'.owed_up_len = s.owed_up_len ∧
-        s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-        s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-        s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-        s'.nd.routers = s.nd.routers ∧
-        s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
-        s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧ s'.nd.last_rs = s.nd.last_rs ∧
-        s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
-        s'.due.val ≤ s.due.val ∧
-        (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 →
-          nb ∈ s.nd.cache.val ∨
-          (nb.entry.reach = .Incomplete ∧ nb.since = s.now ∧ nb.want_ns = .Multicast ∧
-            ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (∀ l, whenReady l s.nd.retrans_ms.val ≤
-          whenReady l s'.nd.retrans_ms.val) ∧
-        StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+      ∃ s' q', PruneOwedLoop0MidRankPostPost c s k s' q' := by
   intro m; induction m with
   | zero =>
     intro s q inv k hk hm
@@ -556,7 +585,9 @@ theorem prune_owed_loop0_midRank_post {c : _root_.Link.Calls.Config} :
             cases oen with
             | none => exact hoen_eq.symm
             | some _ => simp at his_none
-          obtain ⟨s1, -, q1, hr6, -, -, -, -, -, -, -, -, hinv1⟩ := resolve6_now_spec inv out.destination
+          obtain ⟨s1, _, q1, resolve6_now_post⟩ := resolve6_now_spec inv out.destination
+          have hr6 := resolve6_now_post.run
+          have hinv1 := resolve6_now_post.inv
           have hmr := resolve6_now_miss_midRank_post inv out.destination hne_all hq_none ⟨out, hitem_c ▸ hitem_mem, rfl⟩ hr6
           rcases hmr with hs1_s | ⟨hdrop, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, hdue1, hcm1, hnsm1, cap1⟩
           · rw [hs1_s] at hr6 hinv1
@@ -699,7 +730,12 @@ theorem prune_owed_loop1_midRank_post :
               (ores = none → ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.address = out.destination →
                 nb.failed = true ∨ nb.entry.reach = .Incomplete) := by
             unfold nd.Nd.resolved nd.Nd.entry
-            obtain ⟨pl, hpl, hpl_le, hpl_z, hpl_lt, hpl_ne⟩ := place_spec s.nd out.destination
+            obtain ⟨pl, place_post⟩ := place_spec s.nd out.destination
+            have hpl := place_post.run
+            have hpl_le := place_post.idx_le
+            have hpl_z := place_post.zero_full
+            have hpl_lt := place_post.found
+            have hpl_ne := place_post.no_dup
             have hclen : s.nd.cache.to_slice.len = 8#usize := by
               apply UScalar.eq_of_val_eq
               simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]

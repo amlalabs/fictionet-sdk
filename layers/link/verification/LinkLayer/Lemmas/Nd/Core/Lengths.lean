@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
@@ -188,60 +189,70 @@ theorem owned_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
   · simpa [Array.val_to_slice] using hslv
   · exact hsll
 
+/-- What `own_place_in_loop_spec` gives about `idx`. -/
+structure OwnPlaceInLoopSpecPost (sl : Slice nd.Own) (addr : U128) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.own_place_in_loop sl addr at' = ok idx
+  ge : at'.val ≤ idx.val
+  idx_le : idx.val ≤ sl.val.length
+  none_between : (∀ j, at'.val ≤ j → j < idx.val → (sl.val[j]?).map nd.Own.address ≠ some addr)
+  found : (idx.val < sl.val.length → ∃ o, sl.val[idx.val]? = some o ∧ o.address = addr)
+
 theorem own_place_in_loop_spec (sl : Slice nd.Own) (addr : U128) (hlen : sl.val.length ≤ 4) :
     ∀ (k : Nat) (at' : Usize), sl.val.length - at'.val = k → at'.val ≤ sl.val.length →
-      ∃ idx, nd.own_place_in_loop sl addr at' = ok idx ∧
-        at'.val ≤ idx.val ∧ idx.val ≤ sl.val.length ∧
-        (∀ j, at'.val ≤ j → j < idx.val → (sl.val[j]?).map nd.Own.address ≠ some addr) ∧
-        (idx.val < sl.val.length → ∃ o, sl.val[idx.val]? = some o ∧ o.address = addr) := by
+      ∃ idx, OwnPlaceInLoopSpecPost sl addr at' idx := by
   intro k
   induction k with
   | zero =>
     intro at' hk hle
-    rw [nd.own_place_in_loop.eq_1]
     have hnot : ¬ (at' < sl.len) := by
       have : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
       scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
-    exact ⟨sl.len, rfl, by omega, by omega, fun j h1 h2 => by omega, fun h => by omega⟩
+    refine ⟨sl.len, { run := ?_, ge := by omega, idx_le := by omega,
+                      none_between := fun j h1 h2 => by omega, found := fun h => by omega }⟩
+    rw [nd.own_place_in_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro at' hk hle
-    rw [nd.own_place_in_loop.eq_1]
+    have hloop : nd.own_place_in_loop sl addr at' = _ := nd.own_place_in_loop.eq_1 ..
     have hsl : sl.len.val = sl.val.length := by simp [Slice.len, Slice.length]
     have hlt : at' < sl.len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat_lt : at'.val < sl.val.length := by omega
     obtain ⟨o, ho, hov⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec sl at' (by simp [Slice.length]; exact hat_lt))
-    rw [ho, Std.bind_ok]
+    rw [ho, Std.bind_ok] at hloop
     have hget : sl.val[at'.val]? = some o := by rw [List.getElem?_eq_getElem hat_lt, hov]
     by_cases heq : o.address = addr
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)]
-      exact ⟨at', rfl, le_refl _, hle, fun j h1 h2 => by omega, fun _ => ⟨o, hget, heq⟩⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false heq)]
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)] at hloop
+      exact ⟨at', { run := hloop.trans rfl, ge := le_refl _, idx_le := hle,
+                    none_between := fun j h1 h2 => by omega, found := fun _ => ⟨o, hget, heq⟩ }⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false heq)] at hloop
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨idx, hidx, h1, h2, h3, h4⟩ := ih at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨idx, hidx, by omega, h2, fun j hj1 hj2 => ?_, h4⟩
+      rw [hat1, Std.bind_ok] at hloop
+      obtain ⟨idx, hpost⟩ := ih at1 (by scalar_tac) (by scalar_tac)
+      have h1 := hpost.ge
+      have h3 := hpost.none_between
+      refine ⟨idx, { run := hloop.trans hpost.run, ge := by omega, idx_le := hpost.idx_le,
+                     none_between := fun j hj1 hj2 => ?_, found := hpost.found }⟩
       by_cases hj : j = at'.val
       · subst hj; rw [hget]; simp [heq]
       · exact h3 j (by scalar_tac) hj2
 
 theorem own_place_spec (n : ArrayNd) (addr : U128) (hlen : n.own_len.val ≤ 4) :
-    ∃ idx, nd.Nd.own_place Mem n addr = ok idx ∧
-      idx.val ≤ n.own_len.val ∧
-      (∀ j < idx.val, (n.own.val[j]?).map nd.Own.address ≠ some addr) ∧
-      (idx.val < n.own_len.val → ∃ o, n.own.val[idx.val]? = some o ∧ o.address = addr) := by
-  unfold nd.Nd.own_place nd.own_place_in
+    ∃ idx, OwnPlaceSpecPost n addr idx := by
   obtain ⟨sl, hsl, hslv, hsll⟩ := owned_spec n hlen
-  rw [hsl, Std.bind_ok]
   have hsl_len : sl.val.length = n.own_len.val := by simpa [Slice.length] using hsll
-  obtain ⟨idx, hidx, -, hle, hne, heq⟩ :=
+  obtain ⟨idx, hpost⟩ :=
     own_place_in_loop_spec sl addr (by omega) sl.val.length 0#usize (by simp) (Nat.zero_le _)
+  have hle := hpost.idx_le
+  have hne := hpost.none_between
+  have heq := hpost.found
   rw [hsl_len] at hle heq
-  refine ⟨idx, hidx, hle, fun j hj => ?_, fun hlt => ?_⟩
+  refine ⟨idx, { run := ?_, le := hle, before := fun j hj => ?_, found := fun hlt => ?_ }⟩
+  · unfold nd.Nd.own_place nd.own_place_in
+    rw [hsl, Std.bind_ok]
+    exact hpost.run
   · have h1 := hne j (Nat.zero_le _) hj
     have hj_lt : j < n.own_len.val := by omega
     rw [hslv, List.getElem?_take_of_lt hj_lt] at h1
@@ -533,66 +544,83 @@ theorem has_tentative_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
     exact ⟨j, Nat.zero_le _, hj, _, List.getElem?_eq_getElem hj, ht⟩
 
+/-- What `place_loop_spec` gives about `idx`. -/
+structure PlaceLoopSpecPost (n : ArrayNd) (addr : U128) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.Nd.place_loop addr n.cache.to_slice at' = ok idx
+  ge : at'.val ≤ idx.val
+  idx_le : idx.val ≤ 8
+  found : (idx.val < 8 → ∃ nb, n.cache.val[idx.val]? = some nb ∧ nb.address = addr)
+  none_between : (∀ j, at'.val ≤ j → j < idx.val → ∀ nb, n.cache.val[j]? = some nb → nb.address ≠ addr)
+
 theorem place_loop_spec (n : ArrayNd) (addr : U128) :
     ∀ (k : Nat) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
-      ∃ idx, nd.Nd.place_loop addr n.cache.to_slice at' = ok idx ∧
-        at'.val ≤ idx.val ∧ idx.val ≤ 8 ∧
-        (idx.val < 8 → ∃ nb, n.cache.val[idx.val]? = some nb ∧ nb.address = addr) ∧
-        (∀ j, at'.val ≤ j → j < idx.val → ∀ nb, n.cache.val[j]? = some nb → nb.address ≠ addr) := by
+      ∃ idx, PlaceLoopSpecPost n addr at' idx := by
   intro k
+  have hlen8 : n.cache.to_slice.len = 8#usize := by
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
   induction k with
   | zero =>
     intro at' hk hle
-    rw [nd.Nd.place_loop.eq_1]
-    have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
-    rw [hlen8]
     have hnot : ¬ (at' < 8#usize) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨8#usize, rfl, by scalar_tac, by scalar_tac, fun h => by scalar_tac, fun j h1 h2 => by scalar_tac⟩
+    refine ⟨8#usize, { run := ?_, ge := by scalar_tac, idx_le := by scalar_tac,
+                       found := fun h => by scalar_tac, none_between := fun j h1 h2 => by scalar_tac }⟩
+    rw [nd.Nd.place_loop.eq_1, hlen8, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro at' hk hle
-    rw [nd.Nd.place_loop.eq_1]
-    have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
-    rw [hlen8]
+    have hloop : nd.Nd.place_loop addr n.cache.to_slice at' = _ := nd.Nd.place_loop.eq_1 ..
+    rw [hlen8] at hloop
     have hlt : at' < 8#usize := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
     obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
-    rw [hnb, Std.bind_ok]
+    rw [hnb, Std.bind_ok] at hloop
     have hget : n.cache.val[at'.val]? = some nb := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
     by_cases heq : nb.address = addr
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)]
-      exact ⟨at', rfl, le_refl _, hle, fun _ => ⟨nb, hget, heq⟩, fun j h1 h2 => by omega⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false heq)]
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)] at hloop
+      exact ⟨at', { run := hloop.trans rfl, ge := le_refl _, idx_le := hle,
+                    found := fun _ => ⟨nb, hget, heq⟩, none_between := fun j h1 h2 => by omega }⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false heq)] at hloop
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨idx, hidx, h1, h2, h3, h4⟩ := ih at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨idx, hidx, by omega, h2, h3, fun j hj1 hj2 nb' hnb' => ?_⟩
+      rw [hat1, Std.bind_ok] at hloop
+      obtain ⟨idx, hpost⟩ := ih at1 (by scalar_tac) (by scalar_tac)
+      have h1 := hpost.ge
+      have h4 := hpost.none_between
+      refine ⟨idx, { run := hloop.trans hpost.run, ge := by omega, idx_le := hpost.idx_le,
+                     found := hpost.found, none_between := fun j hj1 hj2 nb' hnb' => ?_ }⟩
       by_cases hj : j = at'.val
       · subst hj; rw [hget] at hnb'; cases hnb'; exact heq
       · exact h4 j (by scalar_tac) hj2 nb' hnb'
 
+/-- What `place_spec` gives about `idx`. -/
+structure PlaceSpecPost (n : ArrayNd) (addr : U128) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.Nd.place Mem n addr = ok idx
+  idx_le : idx.val ≤ 8
+  zero_full : (addr = 0#u128 → idx.val = 8)
+  found : (idx.val < 8 → addr ≠ 0#u128 ∧ ∃ nb, n.cache.val[idx.val]? = some nb ∧ nb.address = addr)
+  no_dup : (addr ≠ 0#u128 → ∀ j < idx.val, ∀ nb, n.cache.val[j]? = some nb → nb.address ≠ addr)
+
 theorem place_spec (n : ArrayNd) (addr : U128) :
-    ∃ idx, nd.Nd.place Mem n addr = ok idx ∧
-      idx.val ≤ 8 ∧
-      (addr = 0#u128 → idx.val = 8) ∧
-      (idx.val < 8 → addr ≠ 0#u128 ∧ ∃ nb, n.cache.val[idx.val]? = some nb ∧ nb.address = addr) ∧
-      (addr ≠ 0#u128 → ∀ j < idx.val, ∀ nb, n.cache.val[j]? = some nb → nb.address ≠ addr) := by
-  unfold nd.Nd.place
-  simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    ∃ idx, PlaceSpecPost n addr idx := by
   have hlen8 : n.cache.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]
   by_cases hz : addr = 0#u128
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), hlen8]
-    exact ⟨8#usize, rfl, by decide, fun _ => rfl, fun h => by scalar_tac, fun h => absurd hz h⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
-    obtain ⟨idx, hidx, -, hle, hlt, hne⟩ := place_loop_spec n addr 8 0#usize (by decide) (by decide)
-    exact ⟨idx, hidx, hle, fun h => absurd h hz, fun h => ⟨hz, hlt h⟩, fun _ j hj => hne j (Nat.zero_le _) hj⟩
+  · refine ⟨8#usize, { run := ?_, idx_le := by decide, zero_full := fun _ => rfl,
+                       found := fun h => by scalar_tac, no_dup := fun h => absurd hz h }⟩
+    unfold nd.Nd.place
+    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hz), hlen8]
+  · obtain ⟨idx, hpost⟩ := place_loop_spec n addr 8 0#usize (by decide) (by decide)
+    have hlt := hpost.found
+    have hne := hpost.none_between
+    refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, zero_full := fun h => absurd h hz,
+                   found := fun h => ⟨hz, hlt h⟩, no_dup := fun _ j hj => hne j (Nat.zero_le _) hj }⟩
+    unfold nd.Nd.place
+    simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
+    exact hpost.run
 
 theorem cache_find_iff_place (n : ArrayNd) (addr : U128) (idx : Usize)
     (hle : idx.val ≤ 8) (hz : addr = 0#u128 → idx.val = 8)
@@ -761,7 +789,12 @@ theorem entry_spec (n : ArrayNd) (addr : U128) :
       r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
         (fun nb => if nb.failed then none else some nb.entry) := by
   unfold nd.Nd.entry
-  obtain ⟨idx, hidx, hle, hz, hlt, hne⟩ := place_spec n addr
+  obtain ⟨idx, place_post⟩ := place_spec n addr
+  have hidx := place_post.run
+  have hle := place_post.idx_le
+  have hz := place_post.zero_full
+  have hlt := place_post.found
+  have hne := place_post.no_dup
   simp only [hidx, mem_cache_ref, array_as_ref_eq, Std.bind_ok]
   have hlen8 : n.cache.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, cache_len_8]

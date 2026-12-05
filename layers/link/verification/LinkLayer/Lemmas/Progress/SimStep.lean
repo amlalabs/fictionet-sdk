@@ -18,16 +18,22 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerProgress
 
+/-- What `sim_step_delay` gives about `q'`. -/
+structure SimStepDelayPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (a : Ip6) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.nud next_t a .delayTimeout)
+  from_at : (_root_.Link.Calls.rfc c).From next_t [.nud next_t a .delayTimeout]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 5b-delay: fire `.nud next_t a .delayTimeout` for a `Delay` cache entry. -/
 theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
     {a : Ip6} {en : Entry} (hc : q.nd.cache a = some en) (hr : en.reach = .delay)
     (hdue : q.nd.since a + delayFirstProbeTime ≤ next_t) :
-    ∃ q', _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.nud next_t a .delayTimeout) ∧
-      (_root_.Link.Calls.rfc c).From next_t [.nud next_t a .delayTimeout] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepDelayPost c dom rdom q next_t a q' := by
   have ha_dom : a ∈ dom := si.cache_dom a en hc (Or.inr (Or.inl hr))
   have hnot_in_ns : ∀ act, (a, act) ∉ q.nd.owedNs := by
     intro act hmem
@@ -205,6 +211,15 @@ theorem applyNud_retrans_room (n : _root_.Link.Calls.NdState) (cap : Option Nat)
   simp only [hcap, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   cases (nudStep (n.cache a) (.retransTimeout k)).2.contains .addressUnreachable <;> rfl
 
+/-- What `sim_step_retrans` gives about `q'`. -/
+structure SimStepRetransPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (a : Ip6) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.nud next_t a (.retransTimeout (q.nd.sent a))) q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own (.nud next_t a (.retransTimeout (q.nd.sent a)))
+  from_time : (_root_.Link.Calls.rfc c).From next_t [.nud next_t a (.retransTimeout (q.nd.sent a))]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 5b-retrans: fire `.nud next_t a (.retransTimeout (q.nd.sent a))` for an `Incomplete` or `Probe` cache entry. -/
 theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
@@ -215,10 +230,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hnm : (a, .multicastNs) ∉ q.nd.owedNs) (hnu : (a, .unicastNs) ∉ q.nd.owedNs)
     (hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t)
     (hcap : c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = false) :
-    ∃ q', _root_.Link.Calls.Step c q (.nud next_t a (.retransTimeout (q.nd.sent a))) q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own (.nud next_t a (.retransTimeout (q.nd.sent a))) ∧
-      (_root_.Link.Calls.rfc c).From next_t [.nud next_t a (.retransTimeout (q.nd.sent a))] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' < simRank dom q := by
+    ∃ q', SimStepRetransPost c dom rdom q next_t a q' := by
   have ha_dom : a ∈ dom := si.cache_dom a en hc (by rcases hr with h | h <;> simp [h])
   have hsent_le3 : q.nd.sent a ≤ 3 := si.sent_le a en hc hr
   have hnot_in_ns : ∀ act, (a, act) ∉ q.nd.owedNs := by
@@ -554,6 +566,15 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         simp [hne]
     omega
 
+/-- What `sim_step_ns` gives about `e`, `q'`. -/
+structure SimStepNsPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (e : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q e q'
+  routers_eq : q'.nd.routers = q.nd.routers
+  own : (_root_.Link.Calls.rfc c).Own e
+  from_time : (_root_.Link.Calls.rfc c).From next_t [e]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_lt : simRank dom q' < simRank dom q
+
 /-- Priority 5c: send an owed Neighbor Solicitation at `next_t`. -/
 theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
@@ -561,10 +582,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {a : Ip6} {act : Action} (hmem : (a, act) ∈ q.nd.owedNs)
     {src : Ip6} (hsrc : q.nd.assigned src = true)
     (hdue : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer ≤ next_t) :
-    ∃ e q', _root_.Link.Calls.Step c q e q' ∧ q'.nd.routers = q.nd.routers ∧
-      (_root_.Link.Calls.rfc c).Own e ∧
-      (_root_.Link.Calls.rfc c).From next_t [e] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' < simRank dom q := by
+    ∃ e q', SimStepNsPost c dom rdom q next_t e q' := by
   obtain ⟨ha_dom, hsent_lt, hact_cas⟩ := si.owedNs_inv a act hmem
   obtain ⟨ha_unspec, ha_loop, ha_mcast⟩ := si.dom_valid a ha_dom
   have hwf := si.sender_wf
@@ -572,12 +590,19 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       _root_.Link.Calls.NsAddressed q.nd a act ip r ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
     rcases hact_cas with ⟨rfl, en, hc, hr⟩ | ⟨rfl, en, hc, hr⟩
-    · obtain ⟨opts, ip, icmp, r, w, h1, h2, heie⟩ :=
+    · obtain ⟨opts, ip, icmp, r, w, build_ns_multicast_encodes_post⟩ :=
         build_ns_multicast_encodes hwf hsrc ha_unspec ha_loop ha_mcast
+      have h1 := build_ns_multicast_encodes_post.src_eq
+      have h2 := build_ns_multicast_encodes_post.dst_eq
+      have heie := build_ns_multicast_encodes_post.encodes
       refine ⟨opts, ip, icmp, r, w, ⟨⟨src, by rw [h1]; exact hsrc, fun _ => h1⟩, h2⟩, heie⟩
     · obtain ⟨m, hm⟩ := si.cache_link a en hc (by rw [hr]; intro h; cases h)
-      obtain ⟨opts, ip, icmp, r, w, h1, h2, h3, heie⟩ :=
+      obtain ⟨opts, ip, icmp, r, w, build_ns_unicast_encodes_post⟩ :=
         build_ns_unicast_encodes hwf (dstMac := m) hsrc ha_unspec ha_loop ha_mcast
+      have h1 := build_ns_unicast_encodes_post.src_eq
+      have h2 := build_ns_unicast_encodes_post.dst_eq
+      have h3 := build_ns_unicast_encodes_post.mac_eq
+      have heie := build_ns_unicast_encodes_post.encodes
       refine ⟨opts, ip, icmp, r, w, ⟨⟨src, by rw [h1]; exact hsrc, fun _ => h1⟩, h2, en, m, hc, hm, h3⟩, heie⟩
   obtain ⟨opts, ip, icmp, r, w, haddr, heie⟩ := henc_ex
   have hspacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes a).getLast?.toList ++ [next_t]) := by
@@ -686,6 +711,13 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   simp only [q', hna_eq] at hc_sub ⊢
   omega
 
+/-- What `sim_finish_quiescent` gives about `ext`, `q_fin`. -/
+structure SimFinishQuiescentPost (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (cur_t : Nat) (ext : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+  own : (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t ext
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q_fin
+  done : _root_.Link.Calls.Done c q_fin
+
 /-- Finish from a quiescent ND state with no default router left: tick to
 `cur_t`, flush stale ARP entries. -/
 theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
@@ -695,10 +727,7 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
     (hown : ∀ o ∈ q.nd.own, ∀ d, o.status ≠ .tentative d)
     (hcache : ∀ a en, q.nd.cache a = some en → en.reach = .reachable ∨ en.reach = .stale)
     (hrout : ∀ a, q.nd.routers a = none) :
-    ∃ ext q_fin, (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) ∧
-      (_root_.Link.Calls.rfc c).From cur_t ext ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q_fin ∧
-      _root_.Link.Calls.Done c q_fin := by
+    ∃ ext q_fin, SimFinishQuiescentPost c q cur_t ext q_fin := by
   let q1 : _root_.Link.Calls.State := { q.at cur_t with nd := { q.nd with missedDeadline := false } }
   have hstep1 : _root_.Link.Calls.Step c q (.tick cur_t) q1 :=
     ⟨si.clock_le, false, by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], rfl⟩
@@ -708,9 +737,16 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
       cases nd; simp only [q1]; have hm := si.missed_false; simp only at hm; subst hm; rfl
   have hnod1 : ¬ q1.nd.Overdue c cur_t := by rw [hnd1]; exact si.not_overdue
   have hclk1 : q1.arp.clock = cur_t := rfl
-  obtain ⟨ext3, q3, hown3, hfrom3, hrun3, howed3, hclk3, -, -, hnd3, hfresh3⟩ :=
+  obtain ⟨ext3, q3, flush_arp_table_post⟩ :=
     flush_arp_table si.bareIp_false cur_t q1.arp.table.length q1 rfl hclk1
       (by rw [hnd1]; exact si.missed_false) hnod1
+  have hown3 := flush_arp_table_post.own
+  have hfrom3 := flush_arp_table_post.from_at
+  have hrun3 := flush_arp_table_post.runs
+  have howed3 := flush_arp_table_post.owed_eq
+  have hclk3 := flush_arp_table_post.clock_eq
+  have hnd3 := flush_arp_table_post.nd_eq
+  have hfresh3 := flush_arp_table_post.fresh
   refine ⟨[.tick cur_t] ++ ext3, q3, ?_, ?_, ?_, ?_⟩
   · apply own_append
     · intro e he; simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩
@@ -783,17 +819,22 @@ theorem filter_remove_lt (rdom : List Ip6) (p p' : Ip6 → Bool) (r : Ip6) (hmem
       simp only [List.filter_cons, h1]
       split <;> (try simp only [List.length_cons]) <;> omega
 
+/-- What `sim_step_routerExpires` gives about `q'`. -/
+structure SimStepRouterExpiresPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (next_t : Nat) (r : Ip6) (q' : _root_.Link.Calls.State) : Prop where
+  step : _root_.Link.Calls.Step c q (.routerExpires next_t r) q'
+  own : (_root_.Link.Calls.rfc c).Own (.routerExpires next_t r)
+  from_time : (_root_.Link.Calls.rfc c).From next_t [.routerExpires next_t r]
+  sim_inv : SimInv c dom rdom q' next_t
+  rank_eq : simRank dom q' = simRank dom q
+  routers_lt : simRouters rdom q' < simRouters rdom q
+
 /-- Priority 5, a default router: its lifetime ended by `next_t`, so it is
 discarded at `next_t` (RFC 4861 section 6.3.5). -/
 theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
     {r : Ip6} {d : Nat} (hr : q.nd.routers r = some d) (hdue : d ≤ next_t) :
-    ∃ q', _root_.Link.Calls.Step c q (.routerExpires next_t r) q' ∧
-      (_root_.Link.Calls.rfc c).Own (.routerExpires next_t r) ∧
-      (_root_.Link.Calls.rfc c).From next_t [.routerExpires next_t r] ∧
-      SimInv c dom rdom q' next_t ∧ simRank dom q' = simRank dom q ∧
-      simRouters rdom q' < simRouters rdom q := by
+    ∃ q', SimStepRouterExpiresPost c dom rdom q next_t r q' := by
   let q' : _root_.Link.Calls.State :=
     { q.at next_t with nd := { q.nd with
       routers := fun x => if x = r then none else q.nd.routers x

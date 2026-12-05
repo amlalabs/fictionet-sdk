@@ -51,16 +51,20 @@ def simDeadlines (dom : List Ip6) (q : _root_.Link.Calls.State) : List Nat :=
     max (max ((q.nd.nsTimes p.1).getLast?.getD 0) (q.nd.since p.1) + q.nd.vars.retransTimer)
       q.nd.retransChangedAt)
 
+/-- What `sim_finish` gives about `ext`, `q_fin`. -/
+structure SimFinishPost (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (cur_t : Nat) (ext : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+  own : (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e)
+  from_at : (_root_.Link.Calls.rfc c).From cur_t ext
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q_fin
+  done : _root_.Link.Calls.Done c q_fin
+
 /-- Main constructive simulation loop: from any `SimInv` state, produce an `Own` completion `ext` from `cur_t`. -/
 theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hroom : ∀ k, c.resolutionOwedUp = some k → 0 < k) :
     ∀ (fuel : Nat) (q : _root_.Link.Calls.State) (cur_t : Nat),
       simRank dom q + simRouters rdom q ≤ fuel →
       SimInv c dom rdom q cur_t →
-      ∃ ext q_fin, (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) ∧
-        (_root_.Link.Calls.rfc c).From cur_t ext ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q_fin ∧
-        _root_.Link.Calls.Done c q_fin := by
+      ∃ ext q_fin, SimFinishPost c q cur_t ext q_fin := by
   intro fuel
   induction fuel with
   | zero =>
@@ -114,27 +118,52 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       obtain ⟨-, -, hcas⟩ := si.owedNs_inv a act hm
       rcases hcas with ⟨-, en, hc, hr⟩ | ⟨-, en, hc, hr⟩ <;>
         (rcases hcache a en hc with h | h <;> (rw [hr] at h; cases h))
-    exact sim_finish_quiescent si hup hna hns hown hcache (routers_none_of_simRouters si (by omega))
+    obtain ⟨ext, q_fin, quiescent_post⟩ := sim_finish_quiescent si hup hna hns hown hcache (routers_none_of_simRouters si (by omega))
+    exact ⟨ext, q_fin,
+        { own := quiescent_post.own, from_at := quiescent_post.from_at,
+          runs := quiescent_post.runs, done := quiescent_post.done }⟩
   | succ fuel ih =>
     intro q cur_t hrank si
     -- Priority 1: owedUp
     cases hup : q.nd.owedUp with
     | cons u rest =>
-      obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ := sim_step_up si hup
-      obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+      obtain ⟨q', sim_step_up_post⟩ := sim_step_up si hup
+      have hstep := sim_step_up_post.step
+      have hrq := sim_step_up_post.routers_eq
+      have hown := sim_step_up_post.own
+      have hfrom := sim_step_up_post.from_at
+      have si' := sim_step_up_post.inv
+      have hlt := sim_step_up_post.rank_lt
+      obtain ⟨ext, q_fin, ih_post⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+      have hown2 := ih_post.own
+      have hfrom2 := ih_post.from_at
+      have hrun2 := ih_post.runs
+      have hdone := ih_post.done
       exact ⟨[.up u] ++ ext, q_fin,
-        own_append (fun e he => by simp at he; subst he; exact hown) hown2,
-        from_append hfrom hfrom2, runs_append (runs_single_step hstep) hrun2, hdone⟩
+          { own := own_append (fun e he => by simp at he; subst he; exact hown) hown2,
+            from_at := from_append hfrom hfrom2, runs := runs_append (runs_single_step hstep) hrun2,
+            done := hdone }⟩
     | nil =>
       -- Priority 2: ready owedNa
       by_cases hready_ex : ∃ s ∈ q.nd.owedNa,
           isUnspecified s.ip.src = true ∨ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
       · obtain ⟨s, hs, hready⟩ := hready_ex
-        obtain ⟨e, q', hstep, hrq, hown, hfrom, si', hlt⟩ := sim_step_na si hs hready
-        obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+        obtain ⟨e, q', sim_step_na_post⟩ := sim_step_na si hs hready
+        have hstep := sim_step_na_post.step
+        have hrq := sim_step_na_post.routers_eq
+        have hown := sim_step_na_post.own
+        have hfrom := sim_step_na_post.from_time
+        have si' := sim_step_na_post.inv
+        have hlt := sim_step_na_post.rank_lt
+        obtain ⟨ext, q_fin, ih_post⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+        have hown2 := ih_post.own
+        have hfrom2 := ih_post.from_at
+        have hrun2 := ih_post.runs
+        have hdone := ih_post.done
         exact ⟨[e] ++ ext, q_fin,
-          own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-          from_append hfrom hfrom2, runs_append (runs_single_step hstep) hrun2, hdone⟩
+            { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+              from_at := from_append hfrom hfrom2,
+              runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
       · have hno_ready_all : ∀ s ∈ q.nd.owedNa,
             isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = false := by
           intro s hs
@@ -145,23 +174,45 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         -- Priority 3: unresolved owedNa with cache = none and no cooldown running
         by_cases hres_ex : ∃ s ∈ q.nd.owedNa, q.nd.cache s.ip.src = none ∧ ¬ q.nd.CoolingDown s.ip.src cur_t
         · obtain ⟨s, hs, hc_none, hcool⟩ := hres_ex
-          obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+          obtain ⟨q', sim_step_resolve_post⟩ :=
             sim_step_resolve si hs (hno_ready_all s hs).1 hc_none hcool
-          obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+          have hstep := sim_step_resolve_post.step
+          have hrq := sim_step_resolve_post.routers_eq
+          have hown := sim_step_resolve_post.own
+          have hfrom := sim_step_resolve_post.from_at
+          have si' := sim_step_resolve_post.inv
+          have hlt := sim_step_resolve_post.rank_lt
+          obtain ⟨ext, q_fin, ih_post⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+          have hown2 := ih_post.own
+          have hfrom2 := ih_post.from_at
+          have hrun2 := ih_post.runs
+          have hdone := ih_post.done
           exact ⟨[.resolve cur_t s.ip.src] ++ ext, q_fin,
-            own_append (fun e he => by simp at he; subst he; exact hown) hown2,
-            from_append hfrom hfrom2, runs_append (runs_single_step hstep) hrun2, hdone⟩
+              { own := own_append (fun e he => by simp at he; subst he; exact hown) hown2,
+                from_at := from_append hfrom hfrom2,
+                runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
         · -- Priority 4: unsendable owedNs (no assigned address)
           by_cases huns : q.nd.owedNs ≠ [] ∧ ¬ ∃ x, q.nd.assigned x = true
           · cases hns_eq : q.nd.owedNs with
             | nil => exact absurd hns_eq huns.1
             | cons p rest =>
               have hpmem : (p.1, p.2) ∈ q.nd.owedNs := by rw [hns_eq]; exact List.mem_cons_self
-              obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ := sim_step_nsUnsendable si hpmem huns.2
-              obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+              obtain ⟨q', sim_step_nsUnsendable_post⟩ := sim_step_nsUnsendable si hpmem huns.2
+              have hstep := sim_step_nsUnsendable_post.step
+              have hrq := sim_step_nsUnsendable_post.routers_eq
+              have hown := sim_step_nsUnsendable_post.own
+              have hfrom := sim_step_nsUnsendable_post.from_at
+              have si' := sim_step_nsUnsendable_post.inv
+              have hlt := sim_step_nsUnsendable_post.rank_lt
+              obtain ⟨ext, q_fin, ih_post⟩ := ih q' cur_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+              have hown2 := ih_post.own
+              have hfrom2 := ih_post.from_at
+              have hrun2 := ih_post.runs
+              have hdone := ih_post.done
               exact ⟨[.nsUnsendable cur_t p.1 p.2] ++ ext, q_fin,
-                own_append (fun e he => by simp at he; subst he; exact hown) hown2,
-                from_append hfrom hfrom2, runs_append (runs_single_step hstep) hrun2, hdone⟩
+                  { own := own_append (fun e he => by simp at he; subst he; exact hown) hown2,
+                    from_at := from_append hfrom hfrom2,
+                    runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
           · -- Priority 5: collect all active deadlines
             let dls := simDeadlines dom q
             let rls : List Nat := rdom.filterMap q.nd.routers
@@ -231,12 +282,15 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                   rw [hcls_nil] at hmem; cases hmem
                 | some en =>
                   rcases hcache_done s.ip.src en hc with hr | hr <;> (rw [hc] at hnr; simp [hr] at hnr)
-              exact sim_finish_quiescent si hup hna_nil hns_nil hown_done hcache_done (fun a => by
+              obtain ⟨ext, q_fin, quiescent_post⟩ := sim_finish_quiescent si hup hna_nil hns_nil hown_done hcache_done (fun a => by
                 cases h : q.nd.routers a with
                 | none => rfl
                 | some d =>
                   have hmem : d ∈ rls := List.mem_filterMap.mpr ⟨a, si.routers_dom a d h, h⟩
                   rw [hrls_nil] at hmem; cases hmem)
+              exact ⟨ext, q_fin,
+                  { own := quiescent_post.own, from_at := quiescent_post.from_at,
+                    runs := quiescent_post.runs, done := quiescent_post.done }⟩
             · -- Active deadlines exist: advance to next_t = max cur_t (listMin dls hdl_nil)
               let m := listMin (dls ++ rls ++ cls) hdl_nil
               let next_t := max cur_t m
@@ -294,13 +348,23 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
               by_cases hrl : m ∈ rls
               · -- Case 5d: a default router's lifetime ended
                 obtain ⟨r, -, hr⟩ := List.mem_filterMap.mp hrl
-                obtain ⟨q', hstep, hown, hfrom, si', hrank_eq, hlt⟩ :=
+                obtain ⟨q', sim_step_routerExpires_post⟩ :=
                   sim_step_routerExpires si hle hnod_next hr hm_le
-                obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by omega) si'
+                have hstep := sim_step_routerExpires_post.step
+                have hown := sim_step_routerExpires_post.own
+                have hfrom := sim_step_routerExpires_post.from_time
+                have si' := sim_step_routerExpires_post.sim_inv
+                have hrank_eq := sim_step_routerExpires_post.rank_eq
+                have hlt := sim_step_routerExpires_post.routers_lt
+                obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by omega) si'
+                have hown2 := ih_post.own
+                have hfrom2 := ih_post.from_at
+                have hrun2 := ih_post.runs
+                have hdone := ih_post.done
                 exact ⟨[.routerExpires next_t r] ++ ext, q_fin,
-                  own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                  from_mono hle (from_append hfrom hfrom2),
-                  runs_append (runs_single_step hstep) hrun2, hdone⟩
+                    { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                      from_at := from_mono hle (from_append hfrom hfrom2),
+                      runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
               by_cases hcl : m ∈ cls
               · -- Case 5e: an owed NA's failure cooldown ended; start its resolution
                 obtain ⟨s, hs, hsome⟩ := List.mem_filterMap.mp hcl
@@ -312,13 +376,23 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                     rintro ⟨expiry, hfu, hlt⟩
                     have heq : m = expiry := Option.some.inj (hsome.symm.trans hfu)
                     omega
-                  obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                  obtain ⟨q', sim_step_resolve_post⟩ :=
                     sim_step_resolve (si.advance hle hnod_next) hs (hno_ready_all s hs).1 hc_s hcool
-                  obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                  have hstep := sim_step_resolve_post.step
+                  have hrq := sim_step_resolve_post.routers_eq
+                  have hown := sim_step_resolve_post.own
+                  have hfrom := sim_step_resolve_post.from_at
+                  have si' := sim_step_resolve_post.inv
+                  have hlt := sim_step_resolve_post.rank_lt
+                  obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                  have hown2 := ih_post.own
+                  have hfrom2 := ih_post.from_at
+                  have hrun2 := ih_post.runs
+                  have hdone := ih_post.done
                   exact ⟨[.resolve next_t s.ip.src] ++ ext, q_fin,
-                    own_append (fun e he => by simp at he; subst he; exact hown) hown2,
-                    from_mono hle (from_append hfrom hfrom2),
-                    runs_append (runs_single_step hstep) hrun2, hdone⟩
+                      { own := own_append (fun e he => by simp at he; subst he; exact hown) hown2,
+                        from_at := from_mono hle (from_append hfrom hfrom2),
+                        runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
               replace hm_mem : m ∈ dls := by
                 rcases List.mem_append.mp hm_mem with h | h
                 · rcases List.mem_append.mp h with h | h
@@ -342,23 +416,43 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                         | none => q.nd.started o.address
                         | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt o.address)
                         ≤ next_t := by omega
-                    obtain ⟨e, q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                    obtain ⟨e, q', sim_step_dadNs_post⟩ :=
                       sim_step_dadNs si hle hnod_next ho hst hs0 hdue
-                    obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hstep := sim_step_dadNs_post.step
+                    have hrq := sim_step_dadNs_post.routers_eq
+                    have hown := sim_step_dadNs_post.own
+                    have hfrom := sim_step_dadNs_post.from_time
+                    have si' := sim_step_dadNs_post.sim_inv
+                    have hlt := sim_step_dadNs_post.rank_lt
+                    obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hown2 := ih_post.own
+                    have hfrom2 := ih_post.from_at
+                    have hrun2 := ih_post.runs
+                    have hdone := ih_post.done
                     exact ⟨[e] ++ ext, q_fin,
-                      own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                      from_mono hle (from_append hfrom hfrom2),
-                      runs_append (runs_single_step hstep) hrun2, hdone⟩
+                        { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                          from_at := from_mono hle (from_append hfrom hfrom2),
+                          runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
                   · simp only [hs0, ↓reduceIte, Option.some.injEq] at hsome
                     have hs1 : d.sent = 1 := by omega
                     have hdue : (q.nd.dadTimes o.address).getLast?.getD 0 + q.nd.vars.retransTimer ≤ next_t := by omega
-                    obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                    obtain ⟨q', sim_step_dadEnd_post⟩ :=
                       sim_step_dadEnd si hle hnod_next ho hst hs1 hdue
-                    obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hstep := sim_step_dadEnd_post.step
+                    have hrq := sim_step_dadEnd_post.routers_eq
+                    have hown := sim_step_dadEnd_post.own
+                    have hfrom := sim_step_dadEnd_post.from_at
+                    have si' := sim_step_dadEnd_post.sim_inv
+                    have hlt := sim_step_dadEnd_post.rank_lt
+                    obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hown2 := ih_post.own
+                    have hfrom2 := ih_post.from_at
+                    have hrun2 := ih_post.runs
+                    have hdone := ih_post.done
                     exact ⟨[.dadEnd next_t o.address] ++ ext, q_fin,
-                      own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                      from_mono hle (from_append hfrom hfrom2),
-                      runs_append (runs_single_step hstep) hrun2, hdone⟩
+                        { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                          from_at := from_mono hle (from_append hfrom hfrom2),
+                          runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
               · -- Case 5b: Neighbor Cache timer
                 rw [List.mem_filterMap] at h2
                 obtain ⟨a, ha_dom, hsome⟩ := h2
@@ -372,27 +466,47 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                   | delay =>
                     simp only [hr, Option.some.injEq] at hsome
                     have hdue : q.nd.since a + delayFirstProbeTime ≤ next_t := by omega
-                    obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                    obtain ⟨q', sim_step_delay_post⟩ :=
                       sim_step_delay si hle hnod_next hc hr hdue
-                    obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hstep := sim_step_delay_post.step
+                    have hrq := sim_step_delay_post.routers_eq
+                    have hown := sim_step_delay_post.own
+                    have hfrom := sim_step_delay_post.from_at
+                    have si' := sim_step_delay_post.sim_inv
+                    have hlt := sim_step_delay_post.rank_lt
+                    obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                    have hown2 := ih_post.own
+                    have hfrom2 := ih_post.from_at
+                    have hrun2 := ih_post.runs
+                    have hdone := ih_post.done
                     exact ⟨[.nud next_t a .delayTimeout] ++ ext, q_fin,
-                      own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                      from_mono hle (from_append hfrom hfrom2),
-                      runs_append (runs_single_step hstep) hrun2, hdone⟩
+                        { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                          from_at := from_mono hle (from_append hfrom hfrom2),
+                          runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
                   | incomplete =>
                     simp only [hr] at hsome
                     split at hsome
                     · rename_i hnotin
                       simp only [Option.some.injEq] at hsome
                       have hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t := by omega
-                      obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                      obtain ⟨q', sim_step_retrans_post⟩ :=
                         sim_step_retrans si hle hnod_next (fun s' hs' => (hno_ready_all s' hs').2)
                           hc (Or.inl hr) hnotin.1 hnotin.2 hdue (owedUp_room_of_nil hroom hup)
-                      obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                      have hstep := sim_step_retrans_post.step
+                      have hrq := sim_step_retrans_post.routers_eq
+                      have hown := sim_step_retrans_post.own
+                      have hfrom := sim_step_retrans_post.from_time
+                      have si' := sim_step_retrans_post.sim_inv
+                      have hlt := sim_step_retrans_post.rank_lt
+                      obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                      have hown2 := ih_post.own
+                      have hfrom2 := ih_post.from_at
+                      have hrun2 := ih_post.runs
+                      have hdone := ih_post.done
                       exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a))] ++ ext, q_fin,
-                        own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                        from_mono hle (from_append hfrom hfrom2),
-                        runs_append (runs_single_step hstep) hrun2, hdone⟩
+                          { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                            from_at := from_mono hle (from_append hfrom hfrom2),
+                            runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
                     · cases hsome
                   | probe =>
                     simp only [hr] at hsome
@@ -400,14 +514,24 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                     · rename_i hnotin
                       simp only [Option.some.injEq] at hsome
                       have hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t := by omega
-                      obtain ⟨q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                      obtain ⟨q', sim_step_retrans_post⟩ :=
                         sim_step_retrans si hle hnod_next (fun s' hs' => (hno_ready_all s' hs').2)
                           hc (Or.inr hr) hnotin.1 hnotin.2 hdue (owedUp_room_of_nil hroom hup)
-                      obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                      have hstep := sim_step_retrans_post.step
+                      have hrq := sim_step_retrans_post.routers_eq
+                      have hown := sim_step_retrans_post.own
+                      have hfrom := sim_step_retrans_post.from_time
+                      have si' := sim_step_retrans_post.sim_inv
+                      have hlt := sim_step_retrans_post.rank_lt
+                      obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                      have hown2 := ih_post.own
+                      have hfrom2 := ih_post.from_at
+                      have hrun2 := ih_post.runs
+                      have hdone := ih_post.done
                       exact ⟨[.nud next_t a (.retransTimeout (q.nd.sent a))] ++ ext, q_fin,
-                        own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                        from_mono hle (from_append hfrom hfrom2),
-                        runs_append (runs_single_step hstep) hrun2, hdone⟩
+                          { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                            from_at := from_mono hle (from_append hfrom hfrom2),
+                            runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
                     · cases hsome
               · -- Case 5c: owedNs timer
                 rw [List.mem_map] at h3
@@ -419,13 +543,23 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                 obtain ⟨src, hsrc⟩ := hass_ex
                 dsimp only at hm_eq
                 have hdue : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer ≤ next_t := by omega
-                obtain ⟨e, q', hstep, hrq, hown, hfrom, si', hlt⟩ :=
+                obtain ⟨e, q', sim_step_ns_post⟩ :=
                   sim_step_ns si hle hnod_next hmem hsrc hdue
-                obtain ⟨ext, q_fin, hown2, hfrom2, hrun2, hdone⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                have hstep := sim_step_ns_post.step
+                have hrq := sim_step_ns_post.routers_eq
+                have hown := sim_step_ns_post.own
+                have hfrom := sim_step_ns_post.from_time
+                have si' := sim_step_ns_post.sim_inv
+                have hlt := sim_step_ns_post.rank_lt
+                obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by have := simRouters_eq_of (rdom := rdom) hrq; omega) si'
+                have hown2 := ih_post.own
+                have hfrom2 := ih_post.from_at
+                have hrun2 := ih_post.runs
+                have hdone := ih_post.done
                 exact ⟨[e] ++ ext, q_fin,
-                  own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
-                  from_mono hle (from_append hfrom hfrom2),
-                  runs_append (runs_single_step hstep) hrun2, hdone⟩
+                    { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+                      from_at := from_mono hle (from_append hfrom hfrom2),
+                      runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
 
 /-- Build `SimInv` from `StateInv` (after draining `q.arp.owed`) with ZERO extra side-conditions. -/
 theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -787,10 +921,14 @@ theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨ext1, hown1, htime1, hrun1⟩ :=
     drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
   obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
-  obtain ⟨ext2, q_fin, hown2, hfrom2, hrun2, hdone⟩ :=
+  obtain ⟨ext2, q_fin, sim_finish_post⟩ :=
     sim_finish (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
       simRouters rdom { q with arp := { q.arp with owed := [] } })
       { q with arp := { q.arp with owed := [] } } t (le_refl _) si
+  have hown2 := sim_finish_post.own
+  have hfrom2 := sim_finish_post.from_at
+  have hrun2 := sim_finish_post.runs
+  have hdone := sim_finish_post.done
   refine ⟨ext1 ++ ext2, own_append hown1 hown2, ?_, q_fin, ?_, hdone⟩
   · apply from_append
     · intro e he t' ht; rw [htime1 e he] at ht; cases ht
@@ -863,7 +1001,8 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  obtain ⟨_, w, -, hw, -, -, -⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  obtain ⟨_, w, wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
+  have hw := wake_eval_post.wake_run
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
   have hclk_le : s.now.val ≤ (_root_.Link.Calls.rfc c).latest l := by

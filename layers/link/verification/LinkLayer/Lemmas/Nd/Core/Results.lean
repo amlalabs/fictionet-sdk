@@ -1,0 +1,66 @@
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.Ring
+
+/-! # Results of the Neighbor Discovery core specs that `NdRecvDeps` names
+
+The result structures of `own_place_spec`, `found_duplicate_spec`,
+`refresh_deadlines_spec` and `set_dest_pure`. They sit below both those specs
+and `LinkLayerNdRecv.NdRecvDeps`, which states the same results. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_link
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace LinkLayerNdCore
+
+/-- What `own_place_spec` gives about `idx`. -/
+structure OwnPlaceSpecPost (n : ArrayNd) (addr : U128) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.Nd.own_place Mem n addr = ok idx
+  le : idx.val ≤ n.own_len.val
+  before : (∀ j < idx.val, (n.own.val[j]?).map nd.Own.address ≠ some addr)
+  found : (idx.val < n.own_len.val → ∃ o, n.own.val[idx.val]? = some o ∧ o.address = addr)
+
+/-- What `found_duplicate_spec` gives about `s'`. -/
+structure FoundDuplicateSpecPost (s : ArrayLink) (at' : Usize) (o : nd.Own) (s' : ArrayLink) : Prop where
+  run : discovery.Link.found_duplicate Mem s at' = ok s'
+  frame : s' = { s with
+      nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+  own_set : s'.nd.own.val = s.nd.own.val.set at'.val { o with state := .Duplicate, deadline := core.num.U64.MAX }
+  len_le : s'.owed_up_len.val ≤ 32
+  ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
+      _root_.Link.Calls.pushOwedUp (some 16)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+        [readOwedUp (OwedUp.Address (.Duplicate o.address false))]
+
+/-- What `refresh_deadlines_spec` gives about `s'`. -/
+structure RefreshDeadlinesSpecPost (s : ArrayLink) (s' : ArrayLink) : Prop where
+  run : discovery.Link.refresh_deadlines Mem s = ok s'
+  frame : s' = { s with nd := { s.nd with own := s'.nd.own, cache := s'.nd.cache } }
+  own_deadlines : (∀ j < 4, ∀ o, s.nd.own.val[j]? = some o →
+      ∃ o', s'.nd.own.val[j]? = some o' ∧
+        o' = { o with deadline := o'.deadline } ∧
+        (j < s.nd.own_len.val ∧ o.state = .Tentative →
+          o'.deadline.val = dadDeadlineVal o s.nd.retrans_ms) ∧
+        (¬ (j < s.nd.own_len.val ∧ o.state = .Tentative) → o' = o))
+  cache_deadlines : (∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
+      ∃ n', s'.nd.cache.val[j]? = some n' ∧
+        n' = { n with deadline := n'.deadline } ∧
+        (n.address ≠ 0#u128 ∧ n.failed = false → n'.deadline.val = cacheDeadline s.nd n) ∧
+        (n.address = 0#u128 ∨ n.failed = true → n' = n))
+
+/-- What `set_dest_pure` gives about `n'`, `at2`. -/
+structure SetDestPurePost (n : ArrayNd) (dst : U128) (hop : U128) (n' : ArrayNd) (at2 : Usize) : Prop where
+  run : nd.Nd.set_dest Mem n dst hop = ok n'
+  at_lt : at2.val < 8
+  frame : n' = { n with dests := n'.dests, dest_next := n'.dest_next }
+  next_lt : n'.dest_next.val < 8
+  dests_set : n'.dests.val = n.dests.val.set at2.val { destination := dst, hop := hop }
+  others_ne : (∀ j < 8, j ≠ at2.val → ∀ d, n.dests.val[j]? = some d → d.destination ≠ dst)
+  case : ((∃ d, n.dests.val[at2.val]? = some d ∧ (d.destination = dst ∨ d.destination = 0#u128)) ∨
+      (∃ d, n.dests.val[at2.val]? = some d ∧ d.destination ≠ 0#u128 ∧ d.destination ≠ dst))
+
+end LinkLayerNdCore

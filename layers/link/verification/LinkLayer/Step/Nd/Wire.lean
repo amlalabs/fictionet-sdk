@@ -36,7 +36,9 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     out.destination ≠ 0#u128 ∧
     out.destination ≠ 1#u128 ∧
     (solicited = true → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false) := by
-  obtain ⟨arr, len, sl, hoop, hsl, -⟩ := option_slice_spec out link
+  obtain ⟨arr, len, sl, option_slice_post⟩ := option_slice_spec out link
+  have hoop := option_slice_post.run
+  have hsl := option_slice_post.sliced
   let env : fictionet_proto_link.ndp.Envelope :=
     { source := out.source, destination := out.destination,
       hop_limit := fictionet_proto_link.ndp.HOP_LIMIT,
@@ -80,6 +82,22 @@ theorem unresolvedCount_remove_le (pre post : List Owed) (x : Owed) :
   simp only [unresolvedCount, List.countP_append, List.countP_cons]
   omega
 
+/-- What `owed_na_emit_spec` gives about `s'`, `outBuf'`, `sol`, `reply`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
+structure OwedNaEmitSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (ready : Usize) (outBuf : Slice U8) (out : ndwire.NdOut) (s' : ArrayLink) (outBuf' : Aeneas.Std.Slice Aeneas.Std.U8) (sol : _root_.Link.Calls.Solicited) (reply : _root_.Link.Nd.Host.Reply) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  pop : fictionet_layer_link.Link.pop_owed Mem s ready = ok (.Nd out, s')
+  writable : ndwire.writable out s.address = ok true
+  write : (do
+      let out1 ← write_header outBuf out.to s.address IPV6
+      let (sl, back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER }
+      let sl1 ← ndwire.write out s.address sl
+      ok (back sl1)) = ok outBuf'
+  out_len : outBuf'.val.length = outBuf.val.length
+  step : _root_.Link.Calls.Step c q
+      (.na s.now.val sol reply opts ip icmp r (outBuf'.val.map _root_.Link.ofWire)) q'
+  inv : StateInv c s' q'
+
 /-- Emitting a queued ND NA (`Owed.Nd out`) popped at offset `ready`:
 proves `ndwire.writable out s.address = ok true`, writes the Ethernet + IPv6 + ND NA frame into
 `outBuf` of length `14 + packet_len out`, steps `Link.Calls.Step c q (.na s.now.val sol ...) q'`,
@@ -96,22 +114,15 @@ theorem owed_na_emit_spec
       ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧
         en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to))
     (hlen : ∃ pl, ndwire.packet_len out = ok pl ∧ outBuf.val.length = 14 + pl.val) :
-    ∃ s' outBuf' sol reply opts ip icmp r q',
-      fictionet_layer_link.Link.pop_owed Mem s ready = ok (.Nd out, s') ∧
-      ndwire.writable out s.address = ok true ∧
-      (do
-        let out1 ← write_header outBuf out.to s.address IPV6
-        let (sl, back) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER }
-        let sl1 ← ndwire.write out s.address sl
-        ok (back sl1)) = ok outBuf' ∧
-      outBuf'.val.length = outBuf.val.length ∧
-      _root_.Link.Calls.Step c q
-        (.na s.now.val sol reply opts ip icmp r (outBuf'.val.map _root_.Link.ofWire)) q' ∧
-      StateInv c s' q' := by
-  obtain ⟨item, s', hpop, hs'_st, hs'_len, hs'_eq, hsplit, hring'⟩ :=
+    ∃ s' outBuf' sol reply opts ip icmp r q', OwedNaEmitSpecPost c s q ready outBuf out s' outBuf' sol reply opts ip icmp r q' := by
+  obtain ⟨item, s', pop_owed_post⟩ :=
     pop_owed_spec s ready inv.owed_start_lt inv.owed_len_le hready
+  have hpop := pop_owed_post.run
+  have hs'_st := pop_owed_post.owed_start_lt
+  have hs'_len := pop_owed_post.owed_len_dec
+  have hs'_eq := pop_owed_post.frame
+  have hsplit := pop_owed_post.split
+  have hring' := pop_owed_post.ring
   have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
     simp [ringElems]
   have hitem_eq : item = .Nd out := by
@@ -133,7 +144,10 @@ theorem owed_na_emit_spec
   -- Extract matching `sol ∈ live` from `inv.owed_nd_rel`
   obtain ⟨dropped, live, howedNa, hdropped, hlive⟩ := inv.owed_nd_rel
   rw [hsplit', owedNds_remove_nd] at hlive
-  obtain ⟨live1, sol, live2, hlive_eq, hrel, hlive'⟩ := forall₂_split_cons hlive
+  obtain ⟨live1, sol, live2, forall₂_split_cons_post⟩ := forall₂_split_cons hlive
+  have hlive_eq := forall₂_split_cons_post.split
+  have hrel := forall₂_split_cons_post.rel
+  have hlive' := forall₂_split_cons_post.forall2
   -- Unpack `NdNaRel`
   obtain ⟨hsol_rec, ⟨target, htarget_ip6, hout_hdr, hout_src⟩, hout_dst, hout_opt,
     hout_tl, hout_any, hsol_ass, hsol_nm, hsol_nu, hsol_nl, hsol_nsm, hsol_ty, hsol_cb, hsol_tgt⟩ := hrel
@@ -173,7 +187,9 @@ theorem owed_na_emit_spec
     · rfl
   -- Length check for `ndwire_write_eth_spec`
   obtain ⟨pl, hpl, hbuf_len⟩ := hlen
-  obtain ⟨pl', hpl', hplv, -, -⟩ := ndwire_packet_len_spec out
+  obtain ⟨pl', ndwire_packet_len_post⟩ := ndwire_packet_len_spec out
+  have hpl' := ndwire_packet_len_post.run
+  have hplv := ndwire_packet_len_post.len_val
   rw [hpl] at hpl'; rw [ok.injEq] at hpl'; subst hpl'
   have houtBuf_len : outBuf.val.length =
       14 + 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out := by omega
@@ -336,9 +352,25 @@ theorem owed_na_emit_spec
           · rw [hring'', owedNds, List.filterMap_append]
             exact hlive'.imp fun {o1 o2} h => by
               simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h }
-  exact ⟨s', outBuf', sol, rep, optRawList out s.address,
-    ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩, icmp, r, q',
-    hpop, hwritable, hwrite, hbuf'_len, hstep, hinv'⟩
+  exact ⟨s', outBuf', sol, rep, optRawList out s.address, ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩, icmp, r, q', { pop := hpop,
+                                                                                                                                      writable := hwritable,
+                                                                                                                                      write := hwrite,
+                                                                                                                                      out_len := hbuf'_len,
+                                                                                                                                      step := hstep,
+                                                                                                                                      inv := hinv' }⟩
+
+/-- What `dad_refused_spec` gives about `s'`. -/
+structure DadRefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (idx : Usize) (o : nd.Own) (m : Bool) (s' : ArrayLink) : Prop where
+  run : discovery.Link.dad_refused Mem s s.now idx = ok s'
+  step_own : _root_.Link.Calls.StepOwn c q (.dadNs s.now.val (ip6Of o.address))
+      { q with nd := { q.nd with
+        dadRefused := fun x => if x = ip6Of o.address then some s.now.val else q.nd.dadRefused x
+        missedDeadline := m } }
+  inv : StateInv c s' { q with nd := { q.nd with
+      dadRefused := fun x => if x = ip6Of o.address then some s.now.val else q.nd.dadRefused x
+      missedDeadline := m } }
+  frame : s' = { s with nd := { s.nd with own := s'.nd.own }, due := s'.due }
+  own_set : ∃ dl : U64, s'.nd.own.val = s.nd.own.val.set idx.val { o with deadline := dl, refused := .At s.now }
 
 /-- The layer below refused the DAD solicitation of the tentative address at
 `idx`, which was ready at `s.now`: `dad_refused` keeps its count, notes the
@@ -353,16 +385,7 @@ theorem dad_refused_spec
     (hsent : o.dad.sent.val < s.nd.dad_transmits.val)
     (hrefused : dadRefusedPassed s.nd.retrans_ms s.now o)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
-    ∃ s', discovery.Link.dad_refused Mem s s.now idx = ok s' ∧
-      _root_.Link.Calls.StepOwn c q (.dadNs s.now.val (ip6Of o.address))
-        { q with nd := { q.nd with
-          dadRefused := fun x => if x = ip6Of o.address then some s.now.val else q.nd.dadRefused x
-          missedDeadline := m } } ∧
-      StateInv c s' { q with nd := { q.nd with
-          dadRefused := fun x => if x = ip6Of o.address then some s.now.val else q.nd.dadRefused x
-          missedDeadline := m } } ∧
-      s' = { s with nd := { s.nd with own := s'.nd.own }, due := s'.due } ∧
-      ∃ dl : U64, s'.nd.own.val = s.nd.own.val.set idx.val { o with deadline := dl, refused := .At s.now } := by
+    ∃ s', DadRefusedSpecPost c s q idx o m s' := by
   have hsent0 : o.dad.sent.val = 0 := by
     have := inv.dad_one; rw [this] at hsent; simp at hsent; omega
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
@@ -506,6 +529,18 @@ theorem dad_refused_spec
             exact ⟨by simpa [hne] using h.1, h.2⟩
         due_bound := hdue'_bound }
 
+/-- What `write_nd_ready_spec` gives about `s'`, `out'`, `ev`, `q'`. -/
+structure WriteNdReadySpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (len : Usize) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (ev : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.write_nd_ready Mem s s.now out = ok (true, s', out')
+  out_len : out'.val.length = len.val
+  step : _root_.Link.Calls.Step c q ev q'
+  below_out : (_root_.Link.Calls.rfc c).below ev = []
+  above_out : (_root_.Link.Calls.rfc c).above ev = []
+  up_out : (_root_.Link.Calls.rfc c).up ev = []
+  down_out : (_root_.Link.Calls.rfc c).down ev = [.frame (out'.val.map _root_.Link.ofWire)]
+  time : (_root_.Link.Calls.rfc c).time ev = some s.now.val
+  inv : StateInv c s' q'
+
 /-- Complete spec of `discovery.Link.write_nd_ready`: when `nd_ready_len s s.now = ok len` with
 `len.val > 0` and `out.length = len.val`, writes the highest-priority ready ND frame (DAD NS,
 neighbor NS, or RS), returns `ok (true, s', out')`, steps `Link.Calls.Step c q ev q'` with
@@ -517,16 +552,7 @@ theorem write_nd_ready_spec
     (hlen_ready : discovery.Link.nd_ready_len Mem s s.now = ok len)
     (hpos : 0 < len.val)
     (hbuf : out.val.length = len.val) :
-    ∃ s' out' ev q',
-      discovery.Link.write_nd_ready Mem s s.now out = ok (true, s', out') ∧
-      out'.val.length = len.val ∧
-      _root_.Link.Calls.Step c q ev q' ∧
-      (_root_.Link.Calls.rfc c).below ev = [] ∧
-      (_root_.Link.Calls.rfc c).above ev = [] ∧
-      (_root_.Link.Calls.rfc c).up ev = [] ∧
-      (_root_.Link.Calls.rfc c).down ev = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-      (_root_.Link.Calls.rfc c).time ev = some s.now.val ∧
-      StateInv c s' q' := by
+    ∃ s' out' ev q', WriteNdReadySpecPost c s q out len s' out' ev q' := by
   obtain ⟨len', dad, ns, src, rs, hdad, hns, hsrc, hrs, hrl, -, hdad_l, hns_l, hrs_l, h0_l, -⟩ :=
     nd_ready_len_spec s s.now inv.own_len_le
   rw [hlen_ready] at hrl; rw [ok.injEq] at hrl; subst hrl
@@ -537,46 +563,56 @@ theorem write_nd_ready_spec
   rw [hns] at hns'; rw [ok.injEq] at hns'; subst hns'
   obtain ⟨rs', hrs', hrs_iff⟩ := ready_rs_spec s s.now
   rw [hrs] at hrs'; rw [ok.injEq] at hrs'; subst hrs'
-  unfold discovery.Link.write_nd_ready
-  rw [hdad, Std.bind_ok]
   by_cases h1 : dad < s.nd.own_len
   · have h1v : dad.val < s.nd.own_len.val := by scalar_tac
-    simp only [h1, ↓reduceIte]
     have h78 : len.val = 78 := hdad_l h1v
     obtain ⟨o, ho, hst, hsent, -, hrefd⟩ := hdad_found h1v
     obtain ⟨s', out', opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
       emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by omega)
+    refine ⟨s', out', .dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire),
+      q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
+            up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+    unfold discovery.Link.write_nd_ready
+    rw [hdad, Std.bind_ok]
+    simp only [h1, ↓reduceIte]
     rw [hemit, Std.bind_ok]
-    exact ⟨s', out', .dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire),
-      q', rfl, by omega, hstep, rfl, rfl, rfl, rfl, rfl, hinv'⟩
+    rfl
   · have h1v : dad.val = s.nd.own_len.val := by
       have : ¬ dad.val < s.nd.own_len.val := fun h => h1 (by scalar_tac)
       omega
-    simp only [h1, ↓reduceIte, hns, Std.bind_ok, nd_cache_len_spec]
     by_cases h2 : ns < 8#usize
     · have h2v : ns.val < 8 := by scalar_tac
-      simp only [h2, ↓reduceIte]
       have h86 : len.val = 86 := hns_l h1v h2v
       obtain ⟨hsrc_nz, n, hn, hns_p⟩ := hns_found h2v
       obtain ⟨s', out', act, opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
         emit_ns_spec inv ns out h2v n hn hns_p src hsrc hsrc_nz (by omega)
+      refine ⟨s', out', .ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire),
+        q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
+              up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+      unfold discovery.Link.write_nd_ready
+      rw [hdad, Std.bind_ok]
+      simp only [h1, ↓reduceIte, hns, Std.bind_ok, nd_cache_len_spec]
+      simp only [h2, ↓reduceIte]
       rw [hemit, Std.bind_ok]
-      exact ⟨s', out', .ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire),
-        q', rfl, by omega, hstep, rfl, rfl, rfl, rfl, rfl, hinv'⟩
+      rfl
     · have h2v : ns.val = 8 := by
         have : ¬ ns.val < 8 := fun h => h2 (by scalar_tac)
         omega
-      simp only [h2, ↓reduceIte, hrs, Std.bind_ok]
       cases hrs_val : rs
       · exfalso; have := h0_l h1v h2v hrs_val; omega
-      · simp only [↓reduceIte]
-        have hlen_rs : len.val = if src = 0#u128 then 62 else 70 := hrs_l h1v h2v hrs_val
+      · have hlen_rs : len.val = if src = 0#u128 then 62 else 70 := hrs_l h1v h2v hrs_val
         have hrs_p : rsReadyPred s s.now := hrs_iff.mp hrs_val
         obtain ⟨s', out', opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
           emit_rs_spec inv out hrs_p src hsrc (by omega)
+        refine ⟨s', out', .rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire),
+          q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
+                up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+        unfold discovery.Link.write_nd_ready
+        rw [hdad, Std.bind_ok]
+        simp only [h1, ↓reduceIte, hns, Std.bind_ok, nd_cache_len_spec]
+        simp only [h2, ↓reduceIte, hrs, hrs_val, Std.bind_ok]
         rw [hemit, Std.bind_ok]
-        exact ⟨s', out', .rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire),
-          q', rfl, by omega, hstep, rfl, rfl, rfl, rfl, rfl, hinv'⟩
+        rfl
 
 theorem wrapping6_loop_spec (out : Slice U8) (hlen : 14 ≤ out.val.length) :
     ∃ dst, Link.wrapping6_loop out 0#u128 0#usize = ok dst ∧
@@ -619,6 +655,17 @@ theorem wrapping6_loop_spec (out : Slice U8) (hlen : 14 ≤ out.val.length) :
     rw [List.getD_eq_default _ _ (by omega), List.getD_eq_default _ _ hge2]
     rfl
 
+/-- What `wrap_v6_eth_spec` gives about `out'`, `r`. -/
+structure WrapV6EthSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : ArrayLink) (qa : _root_.Link.Calls.State) (q1 : _root_.Link.Calls.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
+  run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out')
+  len_eq : out'.length = out.length
+  drop_eq : out'.val.drop 14 = out.val.drop 14
+  step : _root_.Link.Calls.Step c qa
+      (.send6 (max s.now.val (min now.val (U64.max - 1)))
+        ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
+        (ip6Of (core.num.U128.from_be_bytes a)) r
+        ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0)) q1
+
 theorem wrap_v6_eth_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
@@ -647,16 +694,10 @@ theorem wrap_v6_eth_spec
       else ∀ en, qa.nd.cache hop = some en →
         let ns := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
         q1 = { q_pre with nd := (q_pre.nd.setEntry t hop ns.1 false).act hop ns.2 }) :
-    ∃ out' r,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') ∧
-      out'.length = out.length ∧
-      out'.val.drop 14 = out.val.drop 14 ∧
-      _root_.Link.Calls.Step c qa
-        (.send6 (max s.now.val (min now.val (U64.max - 1)))
-          ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
-          (ip6Of (core.num.U128.from_be_bytes a)) r
-          ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0)) q1 := by
-  obtain ⟨o, ho, hnow, -, -⟩ := header_v6_spec inv rq a hhop
+    ∃ out' r, WrapV6EthSpecPost c s rq a now out s1 qa q1 out' r := by
+  obtain ⟨o, header_v6_post⟩ := header_v6_spec inv rq a hhop
+  have ho := header_v6_post.run
+  have hnow := header_v6_post.now
   rw [hhdr, ok.injEq] at ho; subst ho
   obtain ⟨rfl, hrq_mtu, -, -, ⟨toMac, hdst⟩, -⟩ := hnow _ rfl
   have h14 : HEADER.val = 14 := by simp [HEADER]
@@ -754,7 +795,7 @@ theorem wrap_v6_eth_spec
     change _root_.Link.Nd.isMulticast hop = true at this
     rw [hmf] at this; cases this
   -- Assemble `Step.send6`
-  refine ⟨out', r, hrun, hwh_len, hdrop14, ?_⟩
+  refine ⟨out', r, { run := hrun, len_eq := hwh_len, drop_eq := hdrop14, step := ?_ }⟩
   refine ⟨hqa_clk, inv.bareIp_false, hqa_dis,
     ip6Of_from_be_bytes a, hqa_pre.2.2.2, rfl, rfl, by rw [hqa_pre.1]; exact hipv6_enc, m, hmissed, ?_⟩
   cases hm : _root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) with

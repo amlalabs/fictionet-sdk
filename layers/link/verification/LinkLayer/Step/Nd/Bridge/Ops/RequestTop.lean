@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
+import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Request
 import LinkLayer.Lemmas.Nd.Core.DropOldest
 import LinkLayer.Lemmas.Nd.Core.Lengths
@@ -32,28 +33,24 @@ namespace LinkLayerNdBridge
 theorem request_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' es q',
-      discovery.Link.request Mem s s.now rq = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [.request (readAddressRequest rq)] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [.answerDone] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' ∧
-      (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) := by
-  obtain ⟨s', own', reports, q', hreq, hstep, _, inv'⟩ := LinkLayerNdCore.request_spec inv rq
+    ∃ s' es q', RequestTopSpecPost c s q rq s' es q' := by
+  obtain ⟨s', own', reports, q', request_post⟩ := LinkLayerNdCore.request_spec inv rq
+  have hreq := request_post.run
+  have hstep := request_post.step
+  have inv' := request_post.inv
   have hs'_now : s'.now.val = s.now.val := by
     have hclk : q'.arp.clock = s.now.val := by
       rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩⟩ <;> rfl
     rw [← inv'.clock_eq, hclk]
-  refine ⟨s', [.request s.now.val (readAddressRequest rq) own' reports], q', hreq,
-    runs_single hstep, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    fun e he => by simp at he; subst he; exact Or.inr rfl, inv', ?_⟩
+  refine ⟨s', [.request s.now.val (readAddressRequest rq) own' reports], q', { run := hreq,
+                                                                               runs := runs_single hstep,
+                                                                               below_nil := by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                                                                               above_eq := by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                                                                               up_eq := by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                                                                               down_nil := by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+                                                                               time_ok := fun e he => by simp at he; subst he; exact Or.inr rfl,
+                                                                               inv := inv',
+                                                                               clean := ?_ }⟩
   intro hclean
   have hown_valid : ∀ o ∈ q.nd.own,
       _root_.Link.Nd.isUnspecified o.address = false ∧
@@ -84,18 +81,12 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
 theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (cf : fictionet_interface_packets.Confirm) :
-    ∃ s' es q',
-      discovery.Link.confirm6 Mem s s.now cf = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [.confirm (readConfirm cf)] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [.answerDone] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' ∧
-      (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) := by
-  obtain ⟨s', es_tail, q', hcf, hrun, hsil, _, inv'⟩ := LinkLayerNdCore.confirm6_spec inv cf
+    ∃ s' es q', Confirm6TopSpecPost c s q cf s' es q' := by
+  obtain ⟨s', es_tail, q', confirm6_post⟩ := LinkLayerNdCore.confirm6_spec inv cf
+  have hcf := confirm6_post.run
+  have hrun := confirm6_post.runs
+  have hsil := confirm6_post.silent
+  have inv' := confirm6_post.inv
   -- Split `Runs _ _ (.confirm ... :: es_tail) q'` into first step `q → q1` and silent tail `q1 → q'`
   have hsplit : ∀ {S E : Type} {Step : S → E → S → Prop} {q0 qf : S} {e0 : E} {tl : List E},
       Machines.Rfc.Runs (fun x => x = q0) Step (e0 :: tl) qf →
@@ -131,16 +122,18 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
     rcases hst1 with ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, rfl⟩⟩ <;> rfl
   have hs'_now : s'.now.val = s.now.val := by
     rw [← inv'.clock_eq, runs_clock_const hrun_tail (fun e he => (hsil e he).time_eq) hq1_clk]
-  refine ⟨s', .confirm s.now.val (readConfirm cf) :: es_tail, q', hcf, hrun,
-    by rw [List.flatMap_cons, flatMap_silent_below hsil]; rfl,
-    by rw [List.flatMap_cons, flatMap_silent_above hsil]; rfl,
-    by rw [List.flatMap_cons, flatMap_silent_up hsil]; rfl,
-    by rw [List.flatMap_cons, flatMap_silent_down hsil]; rfl,
-    fun e he => by
-      rcases List.mem_cons.mp he with rfl | ht
-      · exact Or.inr rfl
-      · exact (hsil e ht).time_eq,
-    inv', ?_⟩
+  refine ⟨s', .confirm s.now.val (readConfirm cf) :: es_tail, q', { run := hcf,
+                                                                    runs := hrun,
+                                                                    below_nil := by rw [List.flatMap_cons, flatMap_silent_below hsil]; rfl,
+                                                                    above_eq := by rw [List.flatMap_cons, flatMap_silent_above hsil]; rfl,
+                                                                    up_eq := by rw [List.flatMap_cons, flatMap_silent_up hsil]; rfl,
+                                                                    down_nil := by rw [List.flatMap_cons, flatMap_silent_down hsil]; rfl,
+                                                                    time_ok := fun e he => by
+                                                                        rcases List.mem_cons.mp he with rfl | ht
+                                                                        · exact Or.inr rfl
+                                                                        · exact (hsil e ht).time_eq,
+                                                                    inv := inv',
+                                                                    clean := ?_ }⟩
   intro hclean
   obtain ⟨hnm1, hnod1, hmatch1⟩ := step_confirm_preserves_not_overdue hst1 hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hrun_tail hsil hnm1 hnod1 hmatch1
@@ -149,65 +142,117 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
 
 /-! ## Section 5: `timers_top_spec` and `prune_owed_top_spec` -/
 
+/-- What `timers_top_spec` gives about `s'`, `es`, `q'`. -/
+structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
+  now_eq : s'.now = s.now
+  addresses_len_eq : s'.addresses_len = s.addresses_len
+  neighbours_eq : s'.neighbours = s.neighbours
+  unheld_since_eq : s'.unheld_since = s.unheld_since
+  keep_ms_eq : s'.keep_ms = s.keep_ms
+  arp_due_eq : s'.arp_due = s.arp_due
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+
 /-- Bridge for `LinkLayerTop.TopDeps.timers_spec` (all non-rank conjuncts). -/
 theorem timers_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hdue_le : s.due.val ≤ s.now.val) :
-    ∃ s' es q',
-      discovery.Link.timers Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' ∧
-      (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) ∧
-      s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
-      s'.neighbours = s.neighbours ∧ s'.unheld_since = s.unheld_since ∧
-      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val := by
-  obtain ⟨s', es, q', htim, hruns, hsil, hnow', _,
-    ⟨halen, hnb, hunh, hkm, had, _, hup_mono, _⟩, inv'⟩ := LinkLayerNdCore.timers_spec inv hdue_le
-  refine ⟨s', es, q', htim, hruns, flatMap_silent_below hsil, flatMap_silent_above hsil,
-    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).time_eq,
-    inv', ?_, hnow', halen, hnb, hunh, hkm, had, hup_mono⟩
+    ∃ s' es q', TimersTopSpecPost c s q s' es q' := by
+  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue_le
+  have htim := timers_post.run
+  have hruns := timers_post.runs
+  have hsil := timers_post.silent
+  have hnow' := timers_post.now_eq
+  obtain ⟨halen, hnb, hunh, hkm, had, _, hup_mono, _⟩ := timers_post.fields_kept
+  have inv' := timers_post.inv
+  refine ⟨s', es, q', { run := htim,
+                        runs := hruns,
+                        below_nil := flatMap_silent_below hsil,
+                        above_nil := flatMap_silent_above hsil,
+                        up_nil := flatMap_silent_up hsil,
+                        down_nil := flatMap_silent_down hsil,
+                        time_ok := fun e he => (hsil e he).time_eq,
+                        inv := inv',
+                        clean := ?_,
+                        now_eq := hnow',
+                        addresses_len_eq := halen,
+                        neighbours_eq := hnb,
+                        unheld_since_eq := hunh,
+                        keep_ms_eq := hkm,
+                        arp_due_eq := had,
+                        owed_up_len_le := hup_mono }⟩
   intro hclean
   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
   exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')
+
+/-- What `prune_owed_top_spec` gives about `s'`, `es`, `q'`. -/
+structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
+  now_eq : s'.now = s.now
+  addresses_len_eq : s'.addresses_len = s.addresses_len
+  neighbours_eq : s'.neighbours = s.neighbours
+  unheld_since_eq : s'.unheld_since = s.unheld_since
+  keep_ms_eq : s'.keep_ms = s.keep_ms
+  arp_due_eq : s'.arp_due = s.arp_due
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  owed_post : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
+      (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
+      (out.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+        ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧
+          en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)) ∧
+      (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize → out.target_link = .Resolve →
+        ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination))
 
 /-- Bridge for `LinkLayerTop.TopDeps.prune_owed_spec` (all non-rank conjuncts, including
 all 3 post-prune invariants). -/
 theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
-    ∃ s' es q',
-      discovery.Link.prune_owed Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' ∧
-      (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) ∧
-      s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
-      s'.neighbours = s.neighbours ∧ s'.unheld_since = s.unheld_since ∧
-      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
-        (out.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-          ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧
-            en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)) ∧
-        (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize → out.target_link = .Resolve →
-          ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)) := by
-  obtain ⟨s', es, q', hpr, hruns, hsil, hnow', hnoexp, hknown, hmax_res,
-    ⟨halen, hnb, hunh, hkm, had, hup_mono, _, _, _⟩, inv'⟩ := LinkLayerNdCore.prune_owed_spec inv
-  refine ⟨s', es, q', hpr, hruns, flatMap_silent_below hsil, flatMap_silent_above hsil,
-    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).time_eq,
-    inv', ?_, hnow', halen, hnb, hunh, hkm, had, hup_mono, ?_⟩
+    ∃ s' es q', PruneOwedTopSpecPost c s q s' es q' := by
+  obtain ⟨s', es, q', prune_owed_post⟩ := LinkLayerNdCore.prune_owed_spec inv
+  have hpr := prune_owed_post.run
+  have hruns := prune_owed_post.runs
+  have hsil := prune_owed_post.silent
+  have hnow' := prune_owed_post.now_eq
+  have hnoexp := prune_owed_post.anycast_fresh
+  have hknown := prune_owed_post.known
+  have hmax_res := prune_owed_post.max_resolved
+  obtain ⟨halen, hnb, hunh, hkm, had, hup_mono, _, _, _⟩ := prune_owed_post.fields_kept
+  have inv' := prune_owed_post.inv
+  refine ⟨s', es, q', { run := hpr,
+                        runs := hruns,
+                        below_nil := flatMap_silent_below hsil,
+                        above_nil := flatMap_silent_above hsil,
+                        up_nil := flatMap_silent_up hsil,
+                        down_nil := flatMap_silent_down hsil,
+                        time_ok := fun e he => (hsil e he).time_eq,
+                        inv := inv',
+                        clean := ?_,
+                        now_eq := hnow',
+                        addresses_len_eq := halen,
+                        neighbours_eq := hnb,
+                        unheld_since_eq := hunh,
+                        keep_ms_eq := hkm,
+                        arp_due_eq := had,
+                        owed_up_len_le := hup_mono,
+                        owed_post := ?_ }⟩
   · intro hclean
     obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
     exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')

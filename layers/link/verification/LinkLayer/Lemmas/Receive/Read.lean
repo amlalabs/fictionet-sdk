@@ -25,6 +25,22 @@ namespace LinkLayerReceive
 
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
+/-- What `ndp_pull_loop_drive` gives about `s1`, `input1`, `did1`. -/
+structure NdpPullLoopDrivePost (R : Type) (inst : fictionet_proto_link.ndp.ReceiverView R) (v : R) (s : fictionet_proto_link.ndp.Message R) (input : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did : Bool) (more : Bool) (s1 : fictionet_proto_link.ndp.Message R) (input1 : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did1 : Bool) : Prop where
+  run : fictionet_codec.parse.pull_loop
+      (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
+      (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+      s input did more = ok (s1, input1, did1)
+  valid : CodecMeaning.pieceValid id input1
+  receiver : s1.receiver = some v
+  consumed : ∃ consumed,
+      CodecMeaning.pieceHeld id input = consumed ++ CodecMeaning.pieceHeld id input1 ∧
+      LinkNdRun.feed inst s consumed = ok s1 ∧
+      s1.total.val = s.total.val + consumed.length ∧
+      (CodecMeaning.pieceHeld id input1 = [] ∨ LinkNdRun.Full s1) ∧
+      (CodecMeaning.pieceHeld id input ≠ [] → 0 < consumed.length)
+
 theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
     (rx : _root_.Link.Nd.Receiver) (v : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst v rx)
@@ -41,20 +57,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
       more = true →
       s.total.val + (CodecMeaning.pieceHeld id input).length ≤ 65535 →
       (CodecMeaning.pieceHeld id input).foldl (LinkNdDrive.step inst) (ok (.ok (evs, s))) = ok final →
-      ∃ s1 input1 did1,
-        fictionet_codec.parse.pull_loop
-          (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
-          s input did more = ok (s1, input1, did1) ∧
-        CodecMeaning.pieceValid id input1 ∧
-        s1.receiver = some v ∧
-        ∃ consumed,
-          CodecMeaning.pieceHeld id input = consumed ++ CodecMeaning.pieceHeld id input1 ∧
-          LinkNdRun.feed inst s consumed = ok s1 ∧
-          s1.total.val = s.total.val + consumed.length ∧
-          (CodecMeaning.pieceHeld id input1 = [] ∨ LinkNdRun.Full s1) ∧
-          (CodecMeaning.pieceHeld id input ≠ [] → 0 < consumed.length) := by
+      ∃ s1 input1 did1, NdpPullLoopDrivePost R inst v s input did more s1 input1 did1 := by
   have hfifo := CodecMeaning.piece_fifo (view := id)
     fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 CodecMeaning.borrowed_as_ref
   have hrx_of : ∀ s : fictionet_proto_link.ndp.Message R, s.receiver = some v →
@@ -105,9 +108,14 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
       rw [hmore]
       simpa using CodecMeaning.Work.pullRounds_refines (.empty hchunk hfull_s hnext)
     · have hne : CodecMeaning.pieceHeld id input ≠ [] := by rwa [← hrv]
-      obtain ⟨n, s2, hrun, _, hn_le, hfeed2, htot2, hrec2⟩ :=
+      obtain ⟨n, s2, run_loop_total_post⟩ :=
         run_loop_total inst rx r r.val.length s 0#usize rfl (Nat.zero_le _)
           (hrx_of s hrec) (hrec ▸ hans)
+      have hrun := run_loop_total_post.run
+      have hn_le := run_loop_total_post.le
+      have hfeed2 := run_loop_total_post.feed
+      have htot2 := run_loop_total_post.total_eq
+      have hrec2 := run_loop_total_post.receiver_eq
       simp only [show (0#usize).val = 0 from rfl, Nat.sub_zero, List.drop_zero] at hfeed2 htot2
       obtain ⟨i2, hskip, hv2, hh2⟩ := hfifo.skip_eq input hv r hr n hn_le
       have hchunk : CodecMeaning.Work.Chunk

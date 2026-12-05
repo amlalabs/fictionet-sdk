@@ -154,8 +154,14 @@ theorem drop_owed_na_loop_spec (addr : U128) :
       · rw [hs'_ring, hk1e, List.take_succ_eq_append_getElem (by omega), hitem_eq, hdrop_cons, List.filter_cons, hkeep]
         simp [keep, List.append_assoc]
     · have hkeep_f : keep item = false := Bool.eq_false_iff.mpr hkeep
-      obtain ⟨item', s1, hpop, hs1_st, hs1_len, hs1_eq, hsplit, hs1_ring⟩ :=
+      obtain ⟨item', s1, pop_owed_post⟩ :=
         pop_owed_spec s k hs hlen (by omega)
+      have hpop := pop_owed_post.run
+      have hs1_st := pop_owed_post.owed_start_lt
+      have hs1_len := pop_owed_post.owed_len_dec
+      have hs1_eq := pop_owed_post.frame
+      have hsplit := pop_owed_post.split
+      have hs1_ring := pop_owed_post.ring
       obtain ⟨s', hs', hs'_eq, hs'_st, hs'_le, hs'_ring⟩ :=
         ih s1 k hs1_st (by omega) (by omega) (by omega)
       refine ⟨s', ?_, ?_, hs'_st, by omega, ?_⟩
@@ -271,8 +277,14 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
       · rw [hs'_ring, hk1e, List.take_succ_eq_append_getElem (by omega), hitem_eq, hdrop_cons, List.filter_cons, hkeep]
         simp [keep, List.append_assoc]
     · have hkeep_f : keep item = false := Bool.eq_false_iff.mpr hkeep
-      obtain ⟨item', s1, hpop, hs1_st, hs1_len, hs1_eq, hsplit, hs1_ring⟩ :=
+      obtain ⟨item', s1, pop_owed_post⟩ :=
         pop_owed_spec s k hs hlen (by omega)
+      have hpop := pop_owed_post.run
+      have hs1_st := pop_owed_post.owed_start_lt
+      have hs1_len := pop_owed_post.owed_len_dec
+      have hs1_eq := pop_owed_post.frame
+      have hsplit := pop_owed_post.split
+      have hs1_ring := pop_owed_post.ring
       obtain ⟨s', hs', hs'_eq, hs'_st, hs'_le, hs'_ring⟩ :=
         ih s1 k hs1_st (by omega) (by omega) (by omega)
       refine ⟨s', ?_, ?_, hs'_st, by omega, ?_⟩
@@ -309,6 +321,28 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
   rw [hs', Std.bind_ok]
   exact ⟨s', rfl, hs'_eq, hs'_st, hs'_le, by simpa [keep] using hs'_ring⟩
 
+/-- What `fail_resolution6_room` gives about `s'`, `dl`. -/
+structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (dl : Aeneas.Std.U64) : Prop where
+  run : discovery.Link.fail_resolution6 Mem s now address = ok s'
+  deadline_val : dl.val = min (min U64.max (now.val + UNREACHABLE_MS.val)) (U64.max - 1)
+  deadline_lt : dl.val < U64.max
+  frame : s' = { s with
+      nd := { s.nd with cache := s'.nd.cache }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+      due := s'.due }
+  cache_val : s'.nd.cache.val = s.nd.cache.val.set place.val { n with deadline := dl, failed := true }
+  due : s'.due = (if dl < s.due then dl else s.due)
+  len_eq : s'.owed_up_len.val = s.owed_up_len.val + 1
+  up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address]
+  owed_start_lt : s'.owed_start.val < 8
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  owed_ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter (fun
+        | .Arp _ => true
+        | .Nd out => !((out.destination == address) && (out.destination != nd.ALL_NODES)))
+
 /-- `fail_resolution6` with room in the upward queue: it queues the
 unreachable notice, drops the advertisements waiting on the neighbour, marks
 the neighbour's row failed with the cooldown deadline (`UNREACHABLE_MS`
@@ -319,36 +353,25 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (haddr : n.address = address) (hnz : address ≠ 0#u128)
     (hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address) :
-    ∃ s' dl,
-      discovery.Link.fail_resolution6 Mem s now address = ok s' ∧
-      dl.val = min (min U64.max (now.val + UNREACHABLE_MS.val)) (U64.max - 1) ∧ dl.val < U64.max ∧
-      s' = { s with
-        nd := { s.nd with cache := s'.nd.cache }
-        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
-        due := s'.due } ∧
-      s'.nd.cache.val = s.nd.cache.val.set place.val { n with deadline := dl, failed := true } ∧
-      s'.due = (if dl < s.due then dl else s.due) ∧
-      s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
-      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address] ∧
-      s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter (fun
-          | .Arp _ => true
-          | .Nd out => !((out.destination == address) && (out.destination != nd.ALL_NODES))) := by
-  unfold discovery.Link.fail_resolution6
-  rw [up_capacity_spec, Std.bind_ok]
-  obtain ⟨s1, hs1, hs1_st, hs1_len, hs1_eq, hs1_ring⟩ :=
+    ∃ s' dl, FailResolution6RoomPost s now address place n s' dl := by
+  have hrun : discovery.Link.fail_resolution6 Mem s now address = _ := discovery.Link.fail_resolution6.eq_1 ..
+  rw [up_capacity_spec, Std.bind_ok] at hrun
+  obtain ⟨s1, queue_up_post⟩ :=
     queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
-  simp only [hs1, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+  have hs1_len := queue_up_post.len_eq
+  have hs1_eq := queue_up_post.frame
+  have hs1_ring := queue_up_post.ring
+  simp only [queue_up_post.run, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at hrun
   have hs1_owed : s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len ∧ s1.nd = s.nd := by
     rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨s2, hs2, hs2_eq, hs2_st, hs2_len, hs2_ring⟩ :=
     drop_owed_na_to_spec s1 address (by rw [hs1_owed.2.1]; exact hos) (by rw [hs1_owed.2.2.1]; exact hol)
-  rw [hs2, Std.bind_ok]
+  rw [hs2, Std.bind_ok] at hrun
   have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
-  obtain ⟨idx, hidx, hle, -, hlt, hne⟩ := place_spec s2.nd address
+  obtain ⟨idx, place_post⟩ := place_spec s2.nd address
+  have hle := place_post.idx_le
+  have hlt := place_post.found
+  have hne := place_post.no_dup
   have hidx_v : idx.val = place.val := by
     rw [hnd2] at hlt hne
     by_contra hneq
@@ -359,9 +382,9 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   have hidx_lt : idx < 8#usize := by
     have : idx.val < 8 := by omega
     exact this
-  rw [hidx, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)]
+  rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
   obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now UNREACHABLE_MS)
-  simp only [lift, Std.bind_ok, hdl, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair]
+  simp only [lift, Std.bind_ok, hdl, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair] at hrun
   have hidx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
@@ -371,7 +394,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     have h := List.getElem?_eq_getElem hidx_len
     rw [hget2] at h
     rw [hn1v]; exact (Option.some.inj h).symm
-  simp only [hmut, Std.bind_ok, uncurry_apply_pair, schedule_spec]
+  simp only [hmut, Std.bind_ok, uncurry_apply_pair, schedule_spec] at hrun
   subst hn1
   let t : Std.Array nd.Neighbour6 8#usize := arrayMutBack s2.nd.cache (back { n1 with deadline := dl, failed := true })
   have ht_val : t.val = s.nd.cache.val.set place.val { n1 with deadline := dl, failed := true } := by
@@ -382,7 +405,9 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   have hs2_f : s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len ∧
       s2.now = s.now ∧ s2.due = s.due := by
     rw [hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨_, dl, rfl, ?_, hdl_lt, ?_, ht_val, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, dl, { run := hrun, deadline_val := ?_, deadline_lt := hdl_lt, frame := ?_, cache_val := ht_val,
+                   due := ?_, len_eq := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
+                   owed_ring := ?_ }⟩
   · rw [hdlv, u64_saturating_add_val]
   · rw [hs2_eq, hs1_eq]
   · simp only [hs2_f.2.2.2.2]
@@ -434,9 +459,20 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   by_cases hroom : s.owed_up_len.val < 32
   swap
   · exact ⟨s, hexec_of s (fail_resolution6_full s s.now n.address hroom), rfl, le_refl _, Or.inr ⟨hroom, rfl⟩⟩
-  obtain ⟨s', dl, hfr, hdl, hdl_lt, hs'_eq, hcache', hdue', hulen', hupring', hos', hol', hring'⟩ :=
+  obtain ⟨s', dl, fail_resolution6_room_post⟩ :=
     fail_resolution6_room s s.now n.address inv.owed_up_start_lt hroom inv.owed_start_lt inv.owed_len_le
       place hpl n hn rfl hnz hfirst
+  have hfr := fail_resolution6_room_post.run
+  have hdl := fail_resolution6_room_post.deadline_val
+  have hdl_lt := fail_resolution6_room_post.deadline_lt
+  have hs'_eq := fail_resolution6_room_post.frame
+  have hcache' := fail_resolution6_room_post.cache_val
+  have hdue' := fail_resolution6_room_post.due
+  have hulen' := fail_resolution6_room_post.len_eq
+  have hupring' := fail_resolution6_room_post.up_ring
+  have hos' := fail_resolution6_room_post.owed_start_lt
+  have hol' := fail_resolution6_room_post.owed_len_le
+  have hring' := fail_resolution6_room_post.owed_ring
   have hdue_le : s'.due.val ≤ s.due.val := by
     rw [hdue']; split_ifs with h
     · have : dl.val < s.due.val := h; omega
@@ -762,8 +798,13 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     exact hcongr _ _ hl
   have hs1_nd : s1.nd = s.nd := by rw [hs1_eq]
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  obtain ⟨s', hs'_wo, hs'_wo_eq, hs'_len, hs'_take, hs'_due⟩ :=
+  obtain ⟨s', withdraw_own_pure_post⟩ :=
     withdraw_own_pure s1 address (by rw [hs1_nd]; exact inv.own_len_le) (by rw [hs1_nd]; exact inv.own_nodup)
+  have hs'_wo := withdraw_own_pure_post.run
+  have hs'_wo_eq := withdraw_own_pure_post.frame
+  have hs'_len := withdraw_own_pure_post.own_len
+  have hs'_take := withdraw_own_pure_post.take_eq
+  have hs'_due := withdraw_own_pure_post.due_bound
   have hw_exec : discovery.Link.withdraw Mem s address = ok s' := by
     unfold discovery.Link.withdraw; rw [hs1_exec, Std.bind_ok]; exact hs'_wo
   have hs'_eq_s : s' = { s with
@@ -1057,25 +1098,33 @@ private structure InstallKeepFields (s s1_a s3 s' : ArrayLink) : Prop where
   unheld_since : s'.unheld_since = s.unheld_since
   arp_due : s'.arp_due = s.arp_due
 
+/-- What `install_spec` gives about `s'`, `own'`, `reports`, `q'`. -/
+structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (anycast : Bool) (s' : ArrayLink) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.install Mem s s.now address anycast = ok s'
+  step : _root_.Link.Calls.Step c q
+      (.request s.now.val (.install (bytes16 address) anycast none none) own' reports) q'
+  rs_fields : (RsFieldsUnchangedOrCleared s s' ∨
+      (s'.nd.solicitations = 0#u8 ∧
+        s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val)))
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
+
 theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (anycast : Bool)
     (hvalid : address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 0xff ∧
       ((∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address) ∨
         s.nd.own_len.val < 4)) :
-    ∃ s' own' reports q',
-      discovery.Link.install Mem s s.now address anycast = ok s' ∧
-      _root_.Link.Calls.Step c q
-        (.request s.now.val (.install (bytes16 address) anycast none none) own' reports) q' ∧
-      (RsFieldsUnchangedOrCleared s s' ∨
-        (s'.nd.solicitations = 0#u8 ∧
-          s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
-      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+    ∃ s' own' reports q', InstallSpecPost c s q address anycast s' own' reports q' := by
   obtain ⟨haddr_nz, haddr_ne1, haddr_nm, hcap⟩ := hvalid
   obtain ⟨hmc_exec, hmc_eq⟩ := is_multicast_spec address
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hown_len4 : s.nd.own.val.length = 4 := s.nd.own.property
   -- Step 1a: compute `prev` and `keep_na`
-  obtain ⟨prev, hprev, hprev_le, hprev_ne, hprev_lt⟩ := own_place_spec s.nd address inv.own_len_le
+  obtain ⟨prev, own_place_post⟩ := own_place_spec s.nd address inv.own_len_le
+  have hprev := own_place_post.run
+  have hprev_le := own_place_post.le
+  have hprev_ne := own_place_post.before
+  have hprev_lt := own_place_post.found
   have hkeep_step : ∃ keep_na : Bool,
       (∀ {α : Type} (K : Bool → Result α),
         (do
@@ -1197,8 +1246,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         by rw [hs1a_ring]; exact owedArps_filter_nd_only _ keep_na_nd, by simp [hs1a_nds]⟩
   obtain ⟨s1_a, hs1a_exec, hs1a_eq, hs1a_ost, hs1a_olen, hs1a_arps, hs1a_nds⟩ := hdrop_step
   have hs1a_nd : s1_a.nd = s.nd := by rw [hs1a_eq]
-  obtain ⟨s1, hs1_wo, hs1_wo_eq, hs1_len, hs1_take, hs1_due⟩ :=
+  obtain ⟨s1, withdraw_own_pure_post⟩ :=
     withdraw_own_pure s1_a address (by rw [hs1a_nd]; exact inv.own_len_le) (by rw [hs1a_nd]; exact inv.own_nodup)
+  have hs1_wo := withdraw_own_pure_post.run
+  have hs1_wo_eq := withdraw_own_pure_post.frame
+  have hs1_len := withdraw_own_pure_post.own_len
+  have hs1_take := withdraw_own_pure_post.take_eq
+  have hs1_due := withdraw_own_pure_post.due_bound
   rw [hs1a_nd] at hs1_len hs1_take
   have hs1_eq : s1 = { s with
       nd := { s.nd with own := s1.nd.own, own_len := s1.nd.own_len, generation := s1.nd.generation }
@@ -1431,9 +1485,14 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hrec : { own_new with state := nd.OwnState.Assigned } = own_new := by
         cases own_new; simp at hst; subst hst; rfl
       by_cases hulen_lt16 : s4_pre.owed_up_len.val < 16
-      · obtain ⟨s', howe_exec, hs'_ust', hs'_len, hs'_eq, hs'_ring⟩ := owe_up_spec s4_pre
+      · obtain ⟨s', owe_up_post⟩ := owe_up_spec s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
           (by rw [hs4_ust]; exact inv.owed_up_start_lt) hulen_lt16
+        have howe_exec := owe_up_post.run
+        have hs'_ust' := owe_up_post.start_eq
+        have hs'_len := owe_up_post.len_eq
+        have hs'_eq := owe_up_post.frame
+        have hs'_ring := owe_up_post.ring
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen] at hulen_lt16; simp; omega
         refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust]; exact inv.owed_up_start_lt, by omega, ?_⟩

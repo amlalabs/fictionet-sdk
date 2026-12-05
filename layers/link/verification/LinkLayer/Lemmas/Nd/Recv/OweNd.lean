@@ -478,8 +478,13 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   have hwr := deps.owe_nd_na_writable inv out sol hrel
   rw [hwr, Std.bind_ok]
   simp only [↓reduceIte]
-  obtain ⟨s', howe, hst', hlen', hs'_eq, hring'⟩ :=
+  obtain ⟨s', owe_post⟩ :=
     LinkLayerArp.owe_spec s (Owed.Nd out) inv.owed_start_lt hlen
+  have howe := owe_post.run
+  have hst' := owe_post.owed_start_eq
+  have hlen' := owe_post.len_inc
+  have hs'_eq := owe_post.frame
+  have hring' := owe_post.ring
   refine ⟨s', howe, hs'_eq, ?_⟩
   have hf_fields : LinkLayerNdCore.LinkFieldsKept s s' ∧
       s'.nd = s.nd ∧ s'.owed_start = s.owed_start ∧ s'.due = s.due := by
@@ -693,6 +698,24 @@ private theorem accepts_na_cache {c : _root_.Link.Calls.Config} {n : _root_.Link
   simp only [_root_.Link.Calls.Accepts, htest, hass, Bool.false_eq_true, ↓reduceIte]
   rw [← hna]
 
+/-- What `advertised_cache_branch` gives about `s'`, `es`, `q'`. -/
+structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : (do
+      let before ← nd.Nd.entry Mem s.nd target
+      let (after1, actions) ← nd.na_update router solicited overrides tlla before
+      let confirmed ← if solicited then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No
+      discovery.Link.apply6 Mem s s.now target after1 actions confirmed) = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
+  preserved : RsFieldsPreserved s s'
+  inv : StateInv c s' q'
+
 theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
@@ -709,22 +732,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     (htlla : tlla.map macOf = _root_.Link.Calls.tlla os)
     (htest_none : q.nd.test (ip6Of target) = none)
     (hass_false : q.nd.assigned (ip6Of target) = false) :
-    ∃ s' es q',
-      (do
-        let before ← nd.Nd.entry Mem s.nd target
-        let (after1, actions) ← nd.na_update router solicited overrides tlla before
-        let confirmed ← if solicited then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No
-        discovery.Link.apply6 Mem s s.now target after1 actions confirmed) = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      (∀ e ∈ es, IsRecvCleanEv s.now.val e) ∧
-      RsFieldsPreserved s s' ∧
-      StateInv c s' q' := by
+    ∃ s' es q', AdvertisedCacheBranchPost c s q b router solicited overrides target tlla s' es q' := by
   have htar_nm : target.val / 2 ^ 120 ≠ 0xff :=
     (ip6Of_not_multicast_iff target).mp (receives_accept_na hrec)
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -739,8 +747,12 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     cases (s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of target))) with
     | none => rfl
     | some nb => cases h : nb.failed <;> simp [h]
-  obtain ⟨after, acts, hna_ok, hna_eq, hno_sol, hno_unreach⟩ :=
+  obtain ⟨after, acts, na_update_ok_post⟩ :=
     na_update_ok router solicited overrides tlla before
+  have hna_ok := na_update_ok_post.run
+  have hna_eq := na_update_ok_post.read_eq
+  have hno_sol := na_update_ok_post.no_solicit
+  have hno_unreach := na_update_ok_post.no_unreach
   rw [hbefore_map, htlla] at hna_eq
   have hafter_nz : after.isSome → target ≠ 0#u128 ∧ target.val / 2 ^ 120 ≠ 0xff := by
     intro hsome
@@ -851,12 +863,16 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     refine congrArg (fun b => q_m.nd.setObservedEntry s.now.val (ip6Of target) (after.map readEntry) b) ?_
     dsimp only [conf]
     cases solicited <;> (cases after with | none => rfl | some e => cases e.reach <;> rfl)
-  refine ⟨s', [ev_nd] ++ es2, q', ?_, runs_append (runs_single hstep_nd) hrun2',
-    by rw [List.flatMap_append, flatMap_silent_below hsil2]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_above hsil2]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_up hsil2]; rfl,
-    by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl, ?_, ?_,
-    by rw [hs'_eq]; exact rsFieldsPreserved_refl s, inv'⟩
+  refine ⟨s', [ev_nd] ++ es2, q', { run := ?_,
+                                    runs := runs_append (runs_single hstep_nd) hrun2',
+                                    below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil2]; rfl,
+                                    above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil2]; rfl,
+                                    up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil2]; rfl,
+                                    down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
+                                    time_ok := ?_,
+                                    clean := ?_,
+                                    preserved := by rw [hs'_eq]; exact rsFieldsPreserved_refl s,
+                                    inv := inv' }⟩
   · rw [hbefore_ok, Std.bind_ok, hna_ok, bind_ok_pair, hconf_ok, Std.bind_ok]
     exact happ_ok
   · intro e he

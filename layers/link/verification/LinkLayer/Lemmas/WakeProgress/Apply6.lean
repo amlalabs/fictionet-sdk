@@ -30,6 +30,41 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerWakeProgress
 
+/-- What `finish_apply6_rank` gives about `s'`, `place'`, `asrc`. -/
+structure FinishApply6RankPost (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6) (s' : ArrayLink) (place' : nd.Neighbour6) (asrc : U128) : Prop where
+  assigned_run : nd.Nd.assigned_source Mem s.nd = ok asrc
+  run : discovery.Link.finish_apply6 Mem s s.now at' place = ok s'
+  address_eq : place'.address = place.address
+  entry_eq : place'.entry = place.entry
+  spaced_eq : place'.ns_spaced_from = place.ns_spaced_from
+  failed_eq : place'.failed = place.failed
+  same_case : (place.want_ns = .Nothing ∨ asrc ≠ 0#u128 → place' = place)
+  uns_case : (place.want_ns ≠ .Nothing → asrc = 0#u128 →
+      place'.want_ns = .Nothing ∧
+      place'.sent = core.num.U8.saturating_add place.sent 1#u8 ∧
+      place'.since = s.now ∧
+      ((place.entry.reach = .Incomplete ∨ place.entry.reach = .Probe) →
+        place'.deadline.val = activeAt (min U64.max (s.now.val + s.nd.retrans_ms.val))))
+  frame : s' = { s with
+      nd := { s.nd with cache := s'.nd.cache }
+      owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+      due := s'.due }
+  cache_set : s'.nd.cache.val = s.nd.cache.val.set at'.val place'
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  known_le : knownNdCount s' ≤ knownNdCount s
+  incomplete_kept : (place.entry.reach = .Incomplete →
+      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len)
+  unresolved_le : (place.entry.reach ≠ .Incomplete →
+      unresolvedNoCacheCount s' ≤
+        unresolvedNoCacheCount { s with nd := { s.nd with cache := s'.nd.cache } })
+  due_le : s'.due.val ≤ s.due.val
+  due_ns : (place'.want_ns ≠ .Nothing →
+      s'.due.val ≤ activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val))
+  wake_gt : (s.now.val < s.due.val → s.now.val < place'.deadline.val →
+      (place'.want_ns ≠ .Nothing →
+        s.now.val < activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) →
+      s.now.val < s'.due.val)
+
 /-- Pure data and rank characterization of `discovery.Link.finish_apply6`. -/
 theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
     (hown : s.nd.own_len.val ≤ 4)
@@ -39,40 +74,7 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
     (hall : place.entry.reach ≠ .Incomplete → place.address ≠ nd.ALL_NODES →
       ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
         out.destination = place.address → out.target_link = .Known) :
-    ∃ (s' : ArrayLink) (place' : nd.Neighbour6) (asrc : U128),
-      nd.Nd.assigned_source Mem s.nd = ok asrc ∧
-      discovery.Link.finish_apply6 Mem s s.now at' place = ok s' ∧
-      place'.address = place.address ∧
-      place'.entry = place.entry ∧
-      place'.ns_spaced_from = place.ns_spaced_from ∧
-      place'.failed = place.failed ∧
-      (place.want_ns = .Nothing ∨ asrc ≠ 0#u128 → place' = place) ∧
-      (place.want_ns ≠ .Nothing → asrc = 0#u128 →
-        place'.want_ns = .Nothing ∧
-        place'.sent = core.num.U8.saturating_add place.sent 1#u8 ∧
-        place'.since = s.now ∧
-        ((place.entry.reach = .Incomplete ∨ place.entry.reach = .Probe) →
-          place'.deadline.val = activeAt (min U64.max (s.now.val + s.nd.retrans_ms.val)))) ∧
-      s' = { s with
-        nd := { s.nd with cache := s'.nd.cache }
-        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
-        due := s'.due } ∧
-      s'.nd.cache.val = s.nd.cache.val.set at'.val place' ∧
-      s'.owed_len.val ≤ s.owed_len.val ∧
-      knownNdCount s' ≤ knownNdCount s ∧
-      (place.entry.reach = .Incomplete →
-        s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len) ∧
-      (place.entry.reach ≠ .Incomplete →
-        unresolvedNoCacheCount s' ≤
-          unresolvedNoCacheCount { s with nd := { s.nd with cache := s'.nd.cache } }) ∧
-      s'.due.val ≤ s.due.val ∧
-      (place'.want_ns ≠ .Nothing →
-        s'.due.val ≤ activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) ∧
-      (s.now.val < s.due.val → s.now.val < place'.deadline.val →
-        (place'.want_ns ≠ .Nothing →
-          s.now.val < activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) →
-        s.now.val < s'.due.val) := by
-  unfold discovery.Link.finish_apply6
+    ∃ (s' : ArrayLink) (place' : nd.Neighbour6) (asrc : U128), FinishApply6RankPost s at' place s' place' asrc := by
   obtain ⟨asrc, hasrc, -, -⟩ := assigned_source_spec s.nd hown hown_nz
   -- Step 1: evaluate the `(want_ns ≠ Nothing && asrc = 0)` branch
   have hstep1 : ∃ place' : nd.Neighbour6,
@@ -225,13 +227,19 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
   obtain ⟨s2, hstep2_ok, hs2_eq, hs2_due_le, hs2_ns_due, hs2_gt⟩ := hstep2
   have hs2_base : s2 = { s with nd := { s.nd with cache := c_arr }, due := s2.due } := by
     rw [hs2_eq]
-  obtain ⟨s', hres_ok, hs'_eq, -, hQueue, hkn', hunr', hinc_eq⟩ :=
+  obtain ⟨s', resolve_owed_na_rank_post⟩ :=
     resolve_owed_na_rank s2 place'.address place'.entry
       (by rw [hs2_base]; exact hst) (by rw [hs2_base]; exact hlen)
       (by
         intro h1 h2 out hout hdst
         rw [hs2_base] at hout
         exact hall (hp_ent ▸ h1) (hp_addr ▸ h2) out hout (hdst.trans hp_addr))
+  have hres_ok := resolve_owed_na_rank_post.run
+  have hs'_eq := resolve_owed_na_rank_post.frame
+  have hQueue := resolve_owed_na_rank_post.owed_len_le
+  have hkn' := resolve_owed_na_rank_post.known_le
+  have hunr' := resolve_owed_na_rank_post.unresolved_le
+  have hinc_eq := resolve_owed_na_rank_post.incomplete_eq
   have hs'_final : s' = { s with
       nd := { s.nd with cache := s'.nd.cache }
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
@@ -243,13 +251,24 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
   have hs2_kn : knownNdCount s2 = knownNdCount s := by rw [hs2_base]; rfl
   have hs2_unr : unresolvedNoCacheCount s2 = unresolvedNoCacheCount { s with nd := { s.nd with cache := s'.nd.cache } } := by
     rw [hs2_base, hs'_cache]; rfl
-  refine ⟨s', place', asrc, hasrc, ?_, hp_addr, hp_ent, hp_last, hp_failed, hp_same, hp_uns,
-    hs'_final, by rw [hs'_cache, hc_val], by simpa only [hs2_len] using hQueue, by omega,
-    fun hinc => by have h := hinc_eq (by rw [hp_ent, hinc]); rw [h, hs2_base]; exact ⟨rfl, rfl, rfl⟩,
-    fun _ => by omega,
-    by rw [hs'_due]; omega,
-    fun hwn' => by rw [hs'_due]; exact hs2_ns_due hwn',
-    fun h1 h2 h3 => by rw [hs'_due]; exact hs2_gt (by omega) h3⟩
+  refine ⟨s', place', asrc,
+      { assigned_run := hasrc,
+        run := ?_,
+        address_eq := hp_addr,
+        entry_eq := hp_ent,
+        spaced_eq := hp_last,
+        failed_eq := hp_failed,
+        same_case := hp_same,
+        uns_case := hp_uns,
+        frame := hs'_final,
+        cache_set := by rw [hs'_cache, hc_val],
+        owed_len_le := by simpa only [hs2_len] using hQueue,
+        known_le := by omega,
+        incomplete_kept := fun hinc => by have h := hinc_eq (by rw [hp_ent, hinc]); rw [h, hs2_base]; exact ⟨rfl, rfl, rfl⟩,
+        unresolved_le := fun _ => by omega,
+        due_le := by rw [hs'_due]; omega,
+        due_ns := fun hwn' => by rw [hs'_due]; exact hs2_ns_due hwn',
+        wake_gt := fun h1 h2 h3 => by rw [hs'_due]; exact hs2_gt (by omega) h3 }⟩
   -- Chain `hstep1_ok`, `hsl3`, `hsch1`, `hstep2_ok`, `hres_ok`
   have hrewrite : (do
       let (s0, b) ←
@@ -352,31 +371,43 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
           decide_false, Bool.and_self, Bool.and_false, Bool.false_and, ↓reduceIte, Std.bind_ok,
           uncurry_apply_pair, lift] at hsplit ⊢
         exact hsplit.trans hcont
+  unfold discovery.Link.finish_apply6
   exact hrewrite
+
+/-- What `dad_timer_rank_post` gives about `s'`, `es`, `q'`. -/
+structure DadTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (o : nd.Own) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.dad_timer Mem s s.now at' = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  rank_le : coreWakeRank s' ≤ coreWakeRank s
+  own_other : (∀ j < s.nd.own_len.val, j ≠ at'.val → s'.nd.own.val[j]? = s.nd.own.val[j]?)
+  own_post : (∀ o', s'.nd.own.val[at'.val]? = some o' →
+      o'.state = .Tentative →
+      o'.dad.sent.val = 0 ∨ s.now.val < o'.last.val + s.nd.retrans_ms.val)
+  rank_step : (o.dad.sent.val = 1 → o.last.val + s.nd.retrans_ms.val ≤ s.now.val →
+      coreWakeRank s' + 10 = coreWakeRank s)
+  rank_eq : (coreWakeRank s' = coreWakeRank s → s'.nd.own = s.nd.own)
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
 
 /-- `coreWakeRank` decreases strictly when `dad_timer` transitions a tentative address to `.Assigned`. -/
 theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (at' : Usize) (hat : at'.val < s.nd.own_len.val)
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative) :
-    ∃ s' es q',
-      discovery.Link.dad_timer Mem s s.now at' = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s' = { s with
-        nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      coreWakeRank s' ≤ coreWakeRank s ∧
-      (∀ j < s.nd.own_len.val, j ≠ at'.val → s'.nd.own.val[j]? = s.nd.own.val[j]?) ∧
-      (∀ o', s'.nd.own.val[at'.val]? = some o' →
-        o'.state = .Tentative →
-        o'.dad.sent.val = 0 ∨ s.now.val < o'.last.val + s.nd.retrans_ms.val) ∧
-      (o.dad.sent.val = 1 → o.last.val + s.nd.retrans_ms.val ≤ s.now.val →
-        coreWakeRank s' + 10 = coreWakeRank s) ∧
-      (coreWakeRank s' = coreWakeRank s → s'.nd.own = s.nd.own) ∧
-      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
-  obtain ⟨s', es, q', hdad, hruns, hsil, hs'_eq, hother, hpost, inv'⟩ :=
+    ∃ s' es q', DadTimerRankPostPost c s q at' o s' es q' := by
+  obtain ⟨s', es, q', dad_timer_post⟩ :=
     dad_timer_spec inv at' hat o ho hst
+  have hdad := dad_timer_post.run
+  have hruns := dad_timer_post.runs
+  have hsil := dad_timer_post.silent
+  have hs'_eq := dad_timer_post.frame
+  have hother := dad_timer_post.own_other
+  have hpost := dad_timer_post.own_post
+  have inv' := dad_timer_post.inv
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hown4' : s'.nd.own.val.length = 4 := s'.nd.own.property
   have hlen_le := inv.own_len_le
@@ -476,8 +507,12 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       let s_pre_up : ArrayLink := { s with nd := { s.nd with
           own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }),
           generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-      obtain ⟨_, s1, howe, -, -, hulen_mono, hs1_eq, report⟩ :=
+      obtain ⟨_, s1, owe_up_any_post⟩ :=
         owe_up_any_spec s_pre_up (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt inv.owed_up_len_le
+      have howe := owe_up_any_post.run
+      have hulen_mono := owe_up_any_post.owed_up_len_le
+      have hs1_eq := owe_up_any_post.frame
+      have report := owe_up_any_post.ring
       rw [howe, Std.bind_ok] at hdad_e; simp only [uncurry_apply_pair, ok.injEq] at hdad_e
       have hs'_s1 : s' = s1 := hdad_e.symm
       have ht4 : t_mid.val.length = 4 := t_mid.property
@@ -549,39 +584,43 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     · exact cap.frame (by rw [hs'_eq]) (by rw [hs'_eq]) (by rw [same])
     · exact cap
 
+/-- What `timers_loop0_rank_post` gives about `s'`, `es`, `q'`. -/
+structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop0 Mem s s.now at' = ok
+      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+       s'.neighbours, s'.keep_ms, s'.nd.own, s'.nd.own_len,
+       s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
+       s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
+       s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
+       s'.nd.solicitations, s'.nd.solicit_at, s'.nd.seed,
+       s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
+       s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
+       s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
+       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
+       s'.unheld_since, s'.arp_due)
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  frame : s' = { s with
+      nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  rank_le : coreWakeRank s' ≤ coreWakeRank s
+  own_before : (∀ j < at'.val, s'.nd.own.val[j]? = s.nd.own.val[j]?)
+  own_post : (∀ j, at'.val ≤ j → j < s.nd.own_len.val → ∀ o', s'.nd.own.val[j]? = some o' →
+      o'.state = .Tentative →
+      o'.dad.sent.val = 0 ∨ s.now.val < o'.last.val + s.nd.retrans_ms.val)
+  rank_step : ((∃ j, at'.val ≤ j ∧ j < s.nd.own_len.val ∧ ∃ o, s.nd.own.val[j]? = some o ∧
+        o.state = .Tentative ∧ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) →
+      coreWakeRank s' < coreWakeRank s)
+  rank_eq : (coreWakeRank s' = coreWakeRank s → s'.nd.own = s.nd.own)
+  inv : StateInv c s' q'
+  capacity : (ResolutionCapacity s → ResolutionCapacity s')
+
 /-- Loop rank & quiescence postcondition for `discovery.Link.timers_loop0`. -/
 theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
-      ∃ s' es q',
-        discovery.Link.timers_loop0 Mem s s.now at' = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-           s'.neighbours, s'.keep_ms, s'.nd.own, s'.nd.own_len,
-           s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
-           s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-           s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-           s'.nd.solicitations, s'.nd.solicit_at, s'.nd.seed,
-           s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
-           s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
-           s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-           s'.owed_up_start, s'.owed_up_len, s'.now, s'.due,
-           s'.unheld_since, s'.arp_due) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        s' = { s with
-          nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-          owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-        coreWakeRank s' ≤ coreWakeRank s ∧
-        (∀ j < at'.val, s'.nd.own.val[j]? = s.nd.own.val[j]?) ∧
-        (∀ j, at'.val ≤ j → j < s.nd.own_len.val → ∀ o', s'.nd.own.val[j]? = some o' →
-          o'.state = .Tentative →
-          o'.dad.sent.val = 0 ∨ s.now.val < o'.last.val + s.nd.retrans_ms.val) ∧
-        ((∃ j, at'.val ≤ j ∧ j < s.nd.own_len.val ∧ ∃ o, s.nd.own.val[j]? = some o ∧
-            o.state = .Tentative ∧ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) →
-          coreWakeRank s' < coreWakeRank s) ∧
-        (coreWakeRank s' = coreWakeRank s → s'.nd.own = s.nd.own) ∧
-        StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+      ∃ s' es q', TimersLoop0RankPostPost c s q at' s' es q' := by
   intro k
   induction k with
   | zero =>
@@ -621,8 +660,20 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
       cases hst : o.state with
       | Tentative =>
         by_cases hdl : o.deadline ≤ s.now
-        · obtain ⟨s1, es1, q1, hdad, hr1, hs1, h1eq, hup1, hcore1, hoth1, hpost1, hstr1, hceq1, hinv1, cap1⟩ :=
+        · obtain ⟨s1, es1, q1, dad_timer_rank_post_post⟩ :=
             dad_timer_rank_post inv at' hlt_nat o ho_get hst
+          have hdad := dad_timer_rank_post_post.run
+          have hr1 := dad_timer_rank_post_post.runs
+          have hs1 := dad_timer_rank_post_post.silent
+          have h1eq := dad_timer_rank_post_post.frame
+          have hup1 := dad_timer_rank_post_post.owed_up_len_le
+          have hcore1 := dad_timer_rank_post_post.rank_le
+          have hoth1 := dad_timer_rank_post_post.own_other
+          have hpost1 := dad_timer_rank_post_post.own_post
+          have hstr1 := dad_timer_rank_post_post.rank_step
+          have hceq1 := dad_timer_rank_post_post.rank_eq
+          have hinv1 := dad_timer_rank_post_post.inv
+          have cap1 := dad_timer_rank_post_post.capacity
           refine ⟨s1, es1, q1, ?_, hr1, hs1, h1eq, hup1, hcore1, hoth1,
             fun o' ho' ht' => hpost1 o' ho' ht',
             fun _ hs1v hle_t => by have := hstr1 hs1v hle_t; omega, hceq1, hinv1, cap1⟩

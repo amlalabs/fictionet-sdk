@@ -49,7 +49,11 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
   | Unreachable => exact absurd hq hno_unreach
   | Keep | Send =>
   simp only [hq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, hpl, hpl_le, _, hpl_lt, hpl_ge⟩ := place_spec s1.nd addr
+  obtain ⟨pl, place_post⟩ := place_spec s1.nd addr
+  have hpl := place_post.run
+  have hpl_le := place_post.idx_le
+  have hpl_lt := place_post.found
+  have hpl_ge := place_post.no_dup
   rw [hpl, Std.bind_ok] at h
   cases after with
   | none =>
@@ -79,7 +83,8 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     rw [cache_len_ok, Std.bind_ok] at h
     by_cases hpl8 : pl = 8#usize
     · rw [ite_eq_left hpl8] at h
-      obtain ⟨v, hv, -, -, -⟩ := victim_spec s1.nd
+      obtain ⟨v, victim_post⟩ := victim_spec s1.nd
+      have hv := victim_post.run
       rw [hv, Std.bind_ok] at h
       by_cases hv8 : v = 8#usize
       · rw [ite_eq_left hv8, ok.injEq] at h; subst h

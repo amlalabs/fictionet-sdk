@@ -255,7 +255,11 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       at_of_time_eq (by simp [ev, hte]), hon⟩
   cases hhop : rq.next_hop with
   | V4 a =>
-    obtain ⟨o, ho, hnow, hlater, hnever⟩ := header_v4_spec inv rq a hhop
+    obtain ⟨o, header_v4_post⟩ := header_v4_spec inv rq a hhop
+    have ho := header_v4_post.run
+    have hnow := header_v4_post.now_case
+    have hlater := header_v4_post.later_case
+    have hnever := header_v4_post.never_case
     refine ⟨o, ho, ?_, ?_, ?_⟩
     · intro hd heq
       subst heq
@@ -337,13 +341,19 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · have hnot1 : ∀ n ∈ s1.neighbours.val, n.address = core.num.U32.from_be_bytes a →
             ¬ (n.kept = .Resolved ∧ s1.now.val < n.until.val) := fun n hn ha ⟨hr, hlt⟩ =>
           hnot n hn ha ⟨hr, Nat.lt_of_le_of_lt hle hlt⟩
-        obtain ⟨s'_ok, hres4', hs'_f, inv', scheduled⟩ := resolve4_spec inv1 target
+        obtain ⟨s'_ok, resolve4_post⟩ := resolve4_spec inv1 target
+        have hres4' := resolve4_post.run
+        have hs'_f := resolve4_post.frame
+        have inv' := resolve4_post.inv
+        have scheduled := resolve4_post.scheduled
         rw [hres4, ok.injEq] at hres4'; subst hres4'
         have progress := scheduled hcond1 unicast fresh hnot1
         have hwake_of_arp : ∀ (st : ArrayLink), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
             (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
           intro st hst hln hlt
-          obtain ⟨off, w, -, hw, -, hw_eq, -⟩ := LinkLayerProgress.wake_eval st hst hln
+          obtain ⟨off, w, wake_eval_post⟩ := LinkLayerProgress.wake_eval st hst hln
+          have hw := wake_eval_post.wake_run
+          have hw_eq := wake_eval_post.wake_eq
           refine ⟨w, hw, ?_⟩
           rw [hw_eq]
           split
@@ -408,7 +418,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · rw [ite_eq_right_of_eq_false _ _ (eq_false hpos_o)]
             exact ⟨s2, q2, rfl, inv2, h2_arp, h2_up⟩
         rw [hpr, Std.bind_ok] at hprep
-        obtain ⟨ready, hready, -, -, -⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+        obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+        have hready := ready_owed_offset_post.off_run
         rw [hready, Std.bind_ok] at hprep
         obtain ⟨s3d, inv3d, h3d_arp, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
@@ -421,8 +432,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hreq_eq)] at hprep
             by_cases hgd : s'.now >= s3.due
             · rw [ite_eq_left_of_eq_true _ _ (eq_true hgd)] at hprep
-              obtain ⟨len, -, -, -, -, -, -, -, -, hrl, -, -, -, -, -, -⟩ :=
+              obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
                 LinkLayerNdWire.nd_ready_len_spec s3 s'.now inv3.own_len_le
+              have hrl := nd_ready_len_post.len_run
               rw [hrl, Std.bind_ok] at hprep
               by_cases hlpos : len > 0#usize
               · rw [ite_eq_left_of_eq_true _ _ (eq_true hlpos), ok.injEq, Prod.mk.injEq] at hprep
@@ -436,7 +448,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · exfalso
             rw [ite_eq_right_of_eq_false _ _ (eq_false hreq_eq), array_as_ref_eq, Std.bind_ok] at hprep
             have hlt_r : ready.val < s3.owed_len.val := by
-              obtain ⟨r', hr', hr'_le, -, -⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+              obtain ⟨r', ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+              have hr' := ready_owed_offset_post.off_run
+              have hr'_le := ready_owed_offset_post.le
               rw [hready, ok.injEq] at hr'; subst hr'
               have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
             have h8 : s3.owed.to_slice.len = 8#usize :=
@@ -465,7 +479,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
             rw [hitem, Std.bind_ok] at hprep
-            obtain ⟨n, hn, -, -, -, -⟩ := LinkLayerNdWire.owed_len_of_spec item
+            obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+            have hn := owed_len_of_post.run
             rw [hn, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hprep
             cases hprep.1
         by_cases hlt_a : s'.now < s3d.arp_due
@@ -477,7 +492,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt_a)] at hreq_or_lt
           by_cases upper : 0 < s'.owed_up_len.val
           · have retained := request_header_upward_length_le inv3d hreq_or_lt
-            obtain ⟨_, _, _, _, read, _, _, _, inv'', _, _⟩ := request_header_spec inv3d
+            obtain ⟨_, _, _, _, request_header_post⟩ := request_header_spec inv3d
+            have read := request_header_post.run
+            have inv'' := request_header_post.inv
             rw [hreq_or_lt, ok.injEq, Prod.mk.injEq] at read
             obtain ⟨-, rfl⟩ := read
             exact hwake_of_arp _ inv''.owed_start_lt inv''.owed_len_le
@@ -514,7 +531,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 rwa [eight] at read
           have hs''_arp := request_header_busy_of_resolve4 inv3d
             (by rw [h3d_arp.2.2.2.2.2]; exact harp_lt) hreq_or_lt hcond3
-          obtain ⟨_, s3', _, qFinal, hreq', _, _, _, inv3', _, _⟩ := request_header_spec inv3d
+          obtain ⟨_, s3', _, qFinal, request_header_post⟩ := request_header_spec inv3d
+          have hreq' := request_header_post.run
+          have inv3' := request_header_post.inv
           rw [hreq_or_lt, ok.injEq, Prod.mk.injEq] at hreq'; obtain ⟨-, rfl⟩ := hreq'
           exact hwake_of_arp s'' inv3'.owed_start_lt inv3'.owed_len_le hs''_arp
       · exfalso
@@ -526,9 +545,14 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           rcases hcond with hpos | ⟨u, hu, hlive⟩
           · exact Or.inl hpos
           · exact Or.inr ⟨u, hu, by rw [hnow1_eq]; exact hlive⟩
-        · obtain ⟨s'_ok, hres4', hs'_f, inv', -⟩ := resolve4_spec inv1 (core.num.U32.from_be_bytes a)
+        · obtain ⟨s'_ok, resolve4_post⟩ := resolve4_spec inv1 (core.num.U32.from_be_bytes a)
+          have hres4' := resolve4_post.run
+          have hs'_f := resolve4_post.frame
+          have inv' := resolve4_post.inv
           rw [hres4, ok.injEq] at hres4'; subst hres4'
-          obtain ⟨o', ho', -, hlater', -⟩ := header_v4_spec inv' rq a hhop
+          obtain ⟨o', header_v4_post⟩ := header_v4_spec inv' rq a hhop
+          have ho' := header_v4_post.run
+          have hlater' := header_v4_post.later_case
           change linkLayer.header s' rq = ok o' at ho'
           rw [hhd', ok.injEq] at ho'; subst ho'
           obtain ⟨hcond', -, -, -⟩ := hlater' rfl
@@ -672,7 +696,11 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · simp only [List.mem_singleton] at h; subst h
         left; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   | V6 a =>
-    obtain ⟨o, ho, hnow, hlater, hnever⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
+    obtain ⟨o, header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
+    have ho := header_v6_post.run
+    have hnow := header_v6_post.now
+    have hlater := header_v6_post.later
+    have hnever := header_v6_post.never
     refine ⟨o, ho, ?_, ?_, ?_⟩
     · intro hd heq
       subst heq
@@ -680,8 +708,20 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
       refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
       intro now out hout_ge hout_eq
-      obtain ⟨s1, out', es, q1, hwr, hlen', hdrop, hrun_es, hb_es, ha_es, hu_es, hd_es, ht_es, hclk1, inv1, hcl1⟩ :=
+      obtain ⟨s1, out', es, q1, wrap_v6_full_post⟩ :=
         wrap_v6_full inv rq a hhop _ ho now out hout_ge hout_eq
+      have hwr := wrap_v6_full_post.run
+      have hlen' := wrap_v6_full_post.len_eq
+      have hdrop := wrap_v6_full_post.drop_eq
+      have hrun_es := wrap_v6_full_post.runs
+      have hb_es := wrap_v6_full_post.below_nil
+      have ha_es := wrap_v6_full_post.above_eq
+      have hu_es := wrap_v6_full_post.up_nil
+      have hd_es := wrap_v6_full_post.down_eq
+      have ht_es := wrap_v6_full_post.time_ok
+      have hclk1 := wrap_v6_full_post.clock_eq
+      have inv1 := wrap_v6_full_post.inv
+      have hcl1 := wrap_v6_full_post.clean
       have hsol1 : SolicitAtInv s1 := by
         have hw_rs : rsFields s1.nd = rsFields s.nd := by
           change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') at hwr
@@ -709,7 +749,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [Machines.Calls.pad_length, h60]
         change max 60 out'.length ≤ 1514
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
-      obtain ⟨es_all, -, -, hrel', hat, hon, -, -, -, -⟩ :=
+      obtain ⟨es_all, _, finish_topRel_post⟩ :=
         finish_topRel hrun hkept inv hrun_es (now := now)
           (xs := [.above (.unit rq (out.val.drop HEADER.val)),
                   .down (.unit () (Machines.Calls.pad MIN_FRAME.val out'.val))])
@@ -719,6 +759,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (by rw [hd_es]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading, h60])
           ht_es inv1 hsol1 (LinkLayerResCap.wrap_preserves_resolution_capacity inv hcap hwr)
           hclk1 hcl1
+      have hrel' := finish_topRel_post.rel
+      have hat := finish_topRel_post.at_time
+      have hon := finish_topRel_post.on_time
       exact ⟨s1, out', es_all, hwr, hlen', by rw [h14]; exact hdrop, hpad_len, hrel', hat, hon⟩
     · intro hlat now s' hwant hguard
       subst hlat
@@ -740,8 +783,12 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         simp only [Bool.false_eq_true, ↓reduceIte, hs_m] at hwant
         exact hwant
       have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
-      obtain ⟨s2, -, q2, hres6', -, -, -, -, -, -, inv2, -, hs2_now, hbusy6⟩ :=
+      obtain ⟨s2, _, q2, resolve6_post⟩ :=
         deps.resolve6_spec inv1 (core.num.U128.from_be_bytes a)
+      have hres6' := resolve6_post.run
+      have inv2 := resolve6_post.inv
+      have hs2_now := resolve6_post.now_eq
+      have hbusy6 := resolve6_post.stale_fill
       rw [hres6, ok.injEq] at hres6'; subst hres6'
       have haddr_ne1 : core.num.U128.from_be_bytes a ≠ 1#u128 := by
         intro h1
@@ -773,7 +820,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have hs1_eq : s1 = s := by dsimp only [s1]; rw [hnow1_eq]
           rw [hs1_eq]
           exact ⟨s₀, prepare_at_output_now hprep₀⟩
-        · obtain ⟨o', ho', -, hlater', -⟩ := LinkLayerNdWire.header_v6_spec inv2 rq a hhop
+        · obtain ⟨o', header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv2 rq a hhop
+          have ho' := header_v6_post.run
+          have hlater' := header_v6_post.later
           change linkLayer.header s' rq = ok o' at ho'
           rw [hlat', ok.injEq] at ho'; subst ho'
           obtain ⟨-, hcond'⟩ := hlater' rfl

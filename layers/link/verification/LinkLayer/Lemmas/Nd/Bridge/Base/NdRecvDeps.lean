@@ -396,8 +396,12 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
         | Nothing =>
           have hn_eq : { n with want_ns := nd.Solicit.Nothing } = n := by cases n; simp only at hwn; subst hwn; rfl
           by_cases hdl : n.deadline ≤ s.now
-          · obtain ⟨s1, hnt, _, _, _, _, _, _, _, hoth1, _, _, _, hfl_clear, hnoop1, _⟩ :=
+          · obtain ⟨s1, neighbour_timer_quiescent_pure_post⟩ :=
               neighbour_timer_quiescent_pure s (cachePure_of_stateInv inv) place hpl8 n hn_get hnz hwn
+            have hnt := neighbour_timer_quiescent_pure_post.run
+            have hoth1 := neighbour_timer_quiescent_pure_post.others_kept
+            have hfl_clear := neighbour_timer_quiescent_pure_post.failed_clear
+            have hnoop1 := neighbour_timer_quiescent_pure_post.noop
             cases hfl : n.failed with
             | true =>
               obtain ⟨hslot0, hs1_eq⟩ := hfl_clear hfl
@@ -467,6 +471,30 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
     rw [← hs1_exec]
     cases n.want_ns <;> cases n.entry.reach <;> simp only [Std.bind_ok, bind_tc_ok] <;> rfl
 
+/-- What `timers_quiescent_full` gives about `s'`, `es`, `q'`. -/
+structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, LinkLayerNdRecv.SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  addresses_len_eq : s'.addresses_len = s.addresses_len
+  neighbours_eq : s'.neighbours = s.neighbours
+  unheld_since_eq : s'.unheld_since = s.unheld_since
+  keep_ms_eq : s'.keep_ms = s.keep_ms
+  arp_due_eq : s'.arp_due = s.arp_due
+  own_len_eq : s'.nd.own_len = s.nd.own_len
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  preserved : RsFieldsPreserved s s'
+  inv : StateInv c s' q'
+  quiescent : TimersQuiescentFull s'
+  failed_live : (s.now.val + 1 < U64.max →
+      (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val) ∧
+      discovery.Link.timers Mem s' s'.now = ok s')
+  quiet : (TimersQuiescentFull s →
+      (nd.Nd.assigned_source Mem s.nd = ok 0#u128 → ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing) →
+      s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }, due := s'.due } ∧
+      StateInv c s' q)
+
 /-- Helper: `timers` unconditionally establishes `TimersQuiescentFull s'`, clears all `want_ns`
 when `assigned_source = 0`, leaves all surviving failed rows non-due when `s.now + 1 < U64.max`
 (hence is idempotent when `s.now + 1 < U64.max`), and when `TimersQuiescentFull s` already holds
@@ -474,35 +502,41 @@ with no unsendable `want_ns`, only clears due failed rows (updating `cache`, `ns
 `solicit_at`, `due`) while preserving `StateInv c s' q` with zero RFC steps (`q' = q`). -/
 theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue_le : s.due.val ≤ s.now.val) :
-    ∃ s' es q',
-      discovery.Link.timers Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, LinkLayerNdRecv.SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧
-      s'.arp_due = s.arp_due ∧ s'.nd.own_len = s.nd.own_len ∧
-      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      RsFieldsPreserved s s' ∧
-      StateInv c s' q' ∧
-      TimersQuiescentFull s' ∧
-      (s.now.val + 1 < U64.max →
-        (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val) ∧
-        discovery.Link.timers Mem s' s'.now = ok s') ∧
-      (TimersQuiescentFull s →
-        (nd.Nd.assigned_source Mem s.nd = ok 0#u128 → ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing) →
-        s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }, due := s'.due } ∧
-        StateInv c s' q) := by
-  obtain ⟨s', es, q', htim, hruns, hsil, hnow', hlive_r,
-    ⟨halen, hnb, hunh, hkm, had, hownl, hup_mono, hrs⟩, inv'⟩ := LinkLayerNdCore.timers_spec inv hdue_le
+    ∃ s' es q', TimersQuiescentFullPost c s q s' es q' := by
+  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue_le
+  have htim := timers_post.run
+  have hruns := timers_post.runs
+  have hsil := timers_post.silent
+  have hnow' := timers_post.now_eq
+  have hlive_r := timers_post.routers_live
+  obtain ⟨halen, hnb, hunh, hkm, had, hownl, hup_mono, hrs⟩ := timers_post.fields_kept
+  have inv' := timers_post.inv
   -- Also run the pure 3-phase decomposition to extract quiescence, no-want_ns, and idempotence!
-  obtain ⟨s1, -, q1, hl0, hs1_eq, hup0, _, hq0, hnoop0, inv1⟩ :=
+  obtain ⟨s1, _, q1, timers_loop0_quiescent_post⟩ :=
     timers_loop0_quiescent s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
+  have hl0 := timers_loop0_quiescent_post.run
+  have hs1_eq := timers_loop0_quiescent_post.frame
+  have hup0 := timers_loop0_quiescent_post.owed_up_len_le
+  have hq0 := timers_loop0_quiescent_post.quiescent
+  have hnoop0 := timers_loop0_quiescent_post.noop
+  have inv1 := timers_loop0_quiescent_post.inv
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
   have hs1_own_len : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
-  obtain ⟨s2, hl1, hcp2, hs2_now, hs2_own, hs2_ownl, hs2_ret, hs2_reach, hup1, _, hq1, hfl1, hw01, hnoop1, _⟩ :=
+  obtain ⟨s2, timers_loop1_quiescent_pure_post⟩ :=
     timers_loop1_quiescent_pure 8 s1 (cachePure_of_stateInv inv1) 0#usize (by decide) rfl
+  have hl1 := timers_loop1_quiescent_pure_post.run
+  have hcp2 := timers_loop1_quiescent_pure_post.cache_pure
+  have hs2_now := timers_loop1_quiescent_pure_post.now_eq
+  have hs2_own := timers_loop1_quiescent_pure_post.nd_own_eq
+  have hs2_ownl := timers_loop1_quiescent_pure_post.own_len_eq
+  have hs2_ret := timers_loop1_quiescent_pure_post.retrans_ms_eq
+  have hs2_reach := timers_loop1_quiescent_pure_post.reachable_ms_eq
+  have hup1 := timers_loop1_quiescent_pure_post.owed_up_len_le
+  have hq1 := timers_loop1_quiescent_pure_post.after_place
+  have hfl1 := timers_loop1_quiescent_pure_post.failed_place
+  have hw01 := timers_loop1_quiescent_pure_post.want_place
+  have hnoop1 := timers_loop1_quiescent_pure_post.noop
   have hs1_l0 : discovery.Link.timers_loop0 Mem s s.now 0#usize = ok
       (s1.medium, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts, s1.neighbours, s1.keep_ms,
        s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers, s1.nd.base_reachable_ms,
@@ -545,8 +579,17 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
             decide (n3.enabled_at.val + 1001 ≤ s1.now.val)
         then core.num.U64.MAX else n3.solicit_at) ∧
       discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := s'.nd.solicit_at } } = ok s'.due := by
-    obtain ⟨n3, hl2, h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
+    obtain ⟨n3, timers_loop2_pure_post⟩ :=
       timers_loop2_pure 2 s2.nd s1.now 0#usize (by decide) rfl
+    have hl2 := timers_loop2_pure_post.run
+    have h1 := timers_loop2_pure_post.own_eq
+    have h2 := timers_loop2_pure_post.own_len_eq
+    have h3 := timers_loop2_pure_post.cache_eq
+    have h4 := timers_loop2_pure_post.retrans_ms_eq
+    have h5 := timers_loop2_pure_post.reachable_ms_eq
+    have h6 := timers_loop2_pure_post.solicitations_eq
+    have h7 := timers_loop2_pure_post.solicit_at_eq
+    have h8 := timers_loop2_pure_post.enabled_at_eq
     rw [hl2, Std.bind_ok] at htim_u
     have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
       obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
@@ -607,8 +650,22 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (hs'_reach.trans (hs2_reach.trans (by rw [hs1_eq])).symm)
         (by rw [hs'_up])
     · intro r hr hnz; rw [hnow']; exact hlive_r r hr hnz
-  refine ⟨s', es, q', htim, hruns, hsil, hnow', halen, hnb, hunh, hkm, had, hownl, hup_mono,
-    ⟨hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at⟩, inv', hquiesc', ?_, ?_⟩
+  refine ⟨s', es, q', { run := htim,
+                        runs := hruns,
+                        silent := hsil,
+                        now_eq := hnow',
+                        addresses_len_eq := halen,
+                        neighbours_eq := hnb,
+                        unheld_since_eq := hunh,
+                        keep_ms_eq := hkm,
+                        arp_due_eq := had,
+                        own_len_eq := hownl,
+                        owed_up_len_le := hup_mono,
+                        preserved := ⟨hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at⟩,
+                        inv := inv',
+                        quiescent := hquiesc',
+                        failed_live := ?_,
+                        quiet := ?_ }⟩
   · -- When `s.now + 1 < U64.max`: all surviving failed rows are non-due, and `timers` is idempotent!
     intro hnsat
     have hfl_live : ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val := by
@@ -621,12 +678,16 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rwa [hs1_now] at this
     refine ⟨hfl_live, ?_⟩
     have hq_s' := hquiesc'
-    obtain ⟨s'1, -, -, hl'0, _, _, _, _, hnoop'0, _⟩ :=
+    obtain ⟨s'1, _, _, timers_loop0_quiescent_post⟩ :=
       timers_loop0_quiescent s'.nd.own_len.val inv' 0#usize (Nat.zero_le _) (by simp)
+    have hl'0 := timers_loop0_quiescent_post.run
+    have hnoop'0 := timers_loop0_quiescent_post.noop
     have hs'1_id : s'1 = s' := hnoop'0 (fun j _ hj o ho ht hs => hq_s'.1 j hj o ho ht hs)
     subst s'1
-    obtain ⟨s'2, hl'1, _, _, _, _, _, _, _, _, _, _, _, hnoop'1, _⟩ :=
+    obtain ⟨s'2, timers_loop1_quiescent_pure_post⟩ :=
       timers_loop1_quiescent_pure 8 s' (cachePure_of_stateInv inv') 0#usize (by decide) rfl
+    have hl'1 := timers_loop1_quiescent_pure_post.run
+    have hnoop'1 := timers_loop1_quiescent_pure_post.noop
     have hs'2_id : s'2 = s' := hnoop'1 (fun j _ hj nb hnb hnbz => by
       refine ⟨fun hlive hwn => hq_s'.2.1 nb (List.mem_of_getElem? hnb) hnbz hlive hwn,
         fun hbf => hfl_live nb (List.mem_of_getElem? hnb) hnbz hbf, ?_⟩
@@ -862,16 +923,24 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (s1.nd.solicit_at = s.nd.solicit_at ∨ s1.nd.solicit_at = core.num.U64.MAX) ∧
         StateInv c s1 q := by
       by_cases hdue : s.due ≤ s.now
-      · obtain ⟨s1, -, -, htim, -, -, _, _, _, _, _, _, _, _, hrs1, _, _, _, hquiet1⟩ :=
+      · obtain ⟨s1, _, _, timers_quiescent_full_post⟩ :=
           timers_quiescent_full inv hdue
+        have htim := timers_quiescent_full_post.run
+        have hrs1 := timers_quiescent_full_post.preserved
+        have hquiet1 := timers_quiescent_full_post.quiet
         obtain ⟨hs1_eq, inv1_q⟩ := hquiet1 (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
         exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hrs1.solicit_at, inv1_q⟩
       · exact ⟨s, by rw [ite_eq_right hdue],
           by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, Or.inl rfl, inv⟩
     obtain ⟨s1, hs1_exec, hs1_eq, hsol1, inv1⟩ := hphase1
     have hs1_now : s1.now = s.now := by rw [hs1_eq]
-    obtain ⟨s', es, q', hrn, hruns, _, _, _, _, _, hall_none, hf2, inv'⟩ :=
+    obtain ⟨s', es, q', resolve6_now_post⟩ :=
       LinkLayerNdCore.resolve6_now_spec inv1 addr
+    have hrn := resolve6_now_post.run
+    have hruns := resolve6_now_post.runs
+    have hall_none := resolve6_now_post.cache_incomplete
+    have hf2 := resolve6_now_post.fields_kept
+    have inv' := resolve6_now_post.inv
     have hs'_eq_s1 := hf2.2.2.2.2.2.2.2.2.2.2.1
     have hes_kind := hf2.2.2.2.2.2.2.2.2.2.2.2 hass
     have hs'_eq : s' = { s with
@@ -942,13 +1011,28 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
   apply6_spec := apply6_ndRecv
   resolve6_spec := resolve6_ndRecv
   timers_spec := fun inv hdue_le => by
-    obtain ⟨s', es, q', htim, hruns, hsil, hnow', _, _, _, _, _, _, _, hrs, inv', hq', _, _⟩ :=
+    obtain ⟨s', es, q', timers_quiescent_full_post⟩ :=
       timers_quiescent_full inv hdue_le
+    have htim := timers_quiescent_full_post.run
+    have hruns := timers_quiescent_full_post.runs
+    have hsil := timers_quiescent_full_post.silent
+    have hnow' := timers_quiescent_full_post.now_eq
+    have hrs := timers_quiescent_full_post.preserved
+    have inv' := timers_quiescent_full_post.inv
+    have hq' := timers_quiescent_full_post.quiescent
     exact ⟨s', es, q', htim, hnow', hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at,
       hruns, hsil, fun hnm hnod => runs_silent_preserves_not_overdue hruns hsil hnm hnod (owedNsMatched_of_stateInv inv), inv', hq'⟩
   expire_anycast_owed_spec := fun {s q} inv => by
-    obtain ⟨s', es, q', hexp, hruns, hsil, hs'_eq, hs'_len, hnoexp, hcl, inv'⟩ :=
+    obtain ⟨s', es, q', expire_anycast_owed_post⟩ :=
       LinkLayerNdCore.expire_anycast_owed_spec inv
+    have hexp := expire_anycast_owed_post.run
+    have hruns := expire_anycast_owed_post.runs
+    have hsil := expire_anycast_owed_post.silent
+    have hs'_eq := expire_anycast_owed_post.frame
+    have hs'_len := expire_anycast_owed_post.owed_len_le
+    have hnoexp := expire_anycast_owed_post.anycast_fresh
+    have hcl := expire_anycast_owed_post.deadline_clean
+    have inv' := expire_anycast_owed_post.inv
     have hq_fields : q'.nd.own = q.nd.own ∧ q'.nd.cache = q.nd.cache ∧ q'.nd.routers = q.nd.routers ∧
         q'.nd.dest = q.nd.dest ∧ q'.nd.vars = q.nd.vars ∧ q'.nd.ipv6Disabled = q.nd.ipv6Disabled := by
       have hs'_nd : s'.nd = s.nd := by rw [hs'_eq]

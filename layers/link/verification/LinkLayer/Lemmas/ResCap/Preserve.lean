@@ -556,7 +556,9 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
                 have hr0_eq : r0 = n.entry.reach := by
                   cases hrc : n.entry.reach <;> rw [hrc, ok.injEq, Prod.mk.injEq] at hr0 <;> exact hr0.1.symm
                 have hpl_nz : n.address ≠ 0#u128 := by
-                  obtain ⟨pl', hpl', -, -, hpl_lt, -⟩ := place_spec sa.nd hop
+                  obtain ⟨pl', place_post⟩ := place_spec sa.nd hop
+                  have hpl' := place_post.run
+                  have hpl_lt := place_post.found
                   rw [hpl, ok.injEq] at hpl'; subst hpl'
                   obtain ⟨hnz, nb', hread', haddr'⟩ := hpl_lt hpl8
                   rw [hread_n, Option.some.injEq] at hread'; subst hread'; exact haddr' ▸ hnz

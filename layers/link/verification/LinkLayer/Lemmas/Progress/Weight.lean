@@ -342,7 +342,8 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have inBounds : j < 8 := by rw [s.neighbours.property] at bound; exact bound
           exact arp_scan_no_due trace zero j (Nat.zero_le j) inBounds _ (List.getElem?_eq_getElem bound)
       rw [← clock]
-      obtain ⟨idx, hidx, -, -, -⟩ := wanted_spec scanned scanned.now
+      obtain ⟨idx, wanted_post⟩ := wanted_spec scanned scanned.now
+      have hidx := wanted_post.run
       obtain ⟨nlen, hnlen, hnlen_eq⟩ : ∃ nlen : Usize,
           fictionet_layer_link.Link.neighbours_len Mem scanned = ok nlen ∧ nlen = 8#usize :=
         ⟨8#usize, neighbours_len_eq scanned, rfl⟩
@@ -920,7 +921,10 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
     have : s.now.val < s.arp_due.val := h
     omega
   rw [ite_eq_right hnot_lt, scan, Std.bind_ok] at hreq
-  obtain ⟨idx, hidx, hidx_le, -, hidx8⟩ := wanted_spec s s.now
+  obtain ⟨idx, wanted_post⟩ := wanted_spec s s.now
+  have hidx := wanted_post.run
+  have hidx_le := wanted_post.idx_le
+  have hidx8 := wanted_post.none_ready
   rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hreq
   by_cases h8 : idx = 8#usize
   · have h8v : idx.val = 8 := by rw [h8]; rfl

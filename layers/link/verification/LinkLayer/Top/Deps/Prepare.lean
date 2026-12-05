@@ -444,7 +444,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     intro s' q' arpEvents inv' hsol' hclk' hs'_now hs'_owed hclean' hprep_eq arpRun quiet
     obtain ⟨below, above, up, down, times⟩ := appendArp quiet
     have hrun_p := runs_append hrun13 arpRun
-    obtain ⟨es_all, qf, hrun_all, hrel', hat, hon, invf, -, hfreshf, hclean_all⟩ :=
+    obtain ⟨es_all, qf, finish_topRel_post⟩ :=
       finish_topRel hrun hkept inv hrun_p (xs := [])
         (by simpa [Machines.Calls.tookBelow] using below)
         (by simpa [Machines.Calls.tookAbove] using above)
@@ -452,6 +452,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (by simp [Machines.Calls.downs, down])
         times inv' hsol' (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_eq)
         hclk' hclean'
+    have hrun_all := finish_topRel_post.runs
+    have hrel' := finish_topRel_post.rel
+    have hat := finish_topRel_post.at_time
+    have hon := finish_topRel_post.on_time
+    have invf := finish_topRel_post.inv
+    have hfreshf := finish_topRel_post.table_fresh
+    have hclean_all := finish_topRel_post.clean
     refine ⟨none, s', es_all, hprep_eq, by simpa using hrel', hat, (fun _ hc => by cases hc),
       fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩⟩
     · rw [hclk]
@@ -463,8 +470,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       exact deps.prepare_none_not_overdue now inv hcap invf hprep_eq hcl_now
     · intro w hw hw_max hrec
       have hs'_due_up : s'.due = core.num.U64.MAX ∧ s'.owed_up_len = 0#usize := by
-        obtain ⟨off, w', -, hw', -, hw'_eq, -⟩ :=
+        obtain ⟨off, w', wake_eval_post⟩ :=
           LinkLayerProgress.wake_eval s' invf.owed_start_lt invf.owed_len_le
+        have hw' := wake_eval_post.wake_run
+        have hw'_eq := wake_eval_post.wake_eq
         rw [hw, ok.injEq] at hw'; subst hw'
         have hnat := u64_max_nat; have hmax := u64_max_val
         rw [hw'_eq] at hw_max
@@ -514,9 +523,20 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [output.2 refusal scratch back scratchRead, emitted, Std.bind_ok]
         rfl)
       (fun q_r hrun_r inv_r sol_r _ out length => by
-        obtain ⟨final, data, log, post, write, dataLength, run, below, above, up, down,
-          times, postValid, sameNd, clean, noDadFrames⟩ :=
+        obtain ⟨final, data, log, post, write_request_preserves_nd_post⟩ :=
           write_request_preserves_nd inv_r index wanted within out (by rwa [← frameLength])
+        have write := write_request_preserves_nd_post.run
+        have dataLength := write_request_preserves_nd_post.out_len
+        have run := write_request_preserves_nd_post.runs
+        have below := write_request_preserves_nd_post.below_out
+        have above := write_request_preserves_nd_post.above_out
+        have up := write_request_preserves_nd_post.up_out
+        have down := write_request_preserves_nd_post.down_frame
+        have times := write_request_preserves_nd_post.time_ok
+        have postValid := write_request_preserves_nd_post.inv
+        have sameNd := write_request_preserves_nd_post.nd_eq
+        have clean := write_request_preserves_nd_post.clean
+        have noDadFrames := write_request_preserves_nd_post.no_dad_frames
         have sol : SolicitAtInv final := solicitAtInv_of_rsFields (congrArg rsFields sameNd) sol_r
         have emitted : linkLayer.emit emission now out = ok (final, data) :=
           (output.1 out).trans write
@@ -535,8 +555,12 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           fun ev has => (times ev has).imp id (fun atEv => by rwa [atNow]),
           postValid, sol, clock', by rwa [atNow], noDadFrames⟩)
   -- Step 4: `ready_owed_offset`
-  obtain ⟨ready, hready, hready_le, hready_prev, hready_at⟩ :=
+  obtain ⟨ready, ready_owed_offset_post⟩ :=
     LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  have hready := ready_owed_offset_post.off_run
+  have hready_le := ready_owed_offset_post.le
+  have hready_prev := ready_owed_offset_post.ready_all
+  have hready_at := ready_owed_offset_post.at_off
   have hprep_prefix : linkLayer.prepare s now =
       (if ready = s3.owed_len then
         if s1.now >= s3.due then do
@@ -572,15 +596,17 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     rw [ite_eq_left_of_eq_true _ _ (eq_true hreq_eq)] at hprep_prefix
     by_cases hge_due : s1.now >= s3.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hge_due)] at hprep_prefix
-      obtain ⟨len, -, -, -, -, -, -, -, -, hlen_ok, hlen_le86, -, -, -, -, -⟩ :=
+      obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
         LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have hlen_ok := nd_ready_len_post.len_run
+      have hlen_le86 := nd_ready_len_post.len_le
       rw [hlen_ok, Std.bind_ok] at hprep_prefix
       by_cases hlen_pos : len > 0#usize
       · -- Branch A1: ND ready frame (`dadNs` / `ns` / `rs`)
         rw [ite_eq_left_of_eq_true _ _ (eq_true hlen_pos)] at hprep_prefix
         let hd_nd : fictionet_core.layer.Header fictionet_interface_frames.Device :=
           { len, requested := (), least := 0#usize }
-        obtain ⟨es_all, qf, -, hrel', hat, hon, invf, -, hfreshf, -⟩ :=
+        obtain ⟨es_all, qf, finish_topRel_post⟩ :=
           finish_topRel hrun hkept inv hrun13 (xs := [])
             (by simpa [Machines.Calls.tookBelow] using hb13)
             (by simpa [Machines.Calls.tookAbove] using ha13)
@@ -589,6 +615,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             ht13 inv3 hsol3
             (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix)
             hclk3 hclean13
+        have hrel' := finish_topRel_post.rel
+        have hat := finish_topRel_post.at_time
+        have hon := finish_topRel_post.on_time
+        have invf := finish_topRel_post.inv
+        have hfreshf := finish_topRel_post.table_fresh
         have hrel_h : TopRel c s3 (l ++ es_all) h := by simpa using hrel'
         refine ⟨some hd_nd, s3, es_all, hprep_prefix, hrel_h, hat, ?_, fun hc => by cases hc⟩
         intro hd' hhd; cases hhd
@@ -603,7 +634,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             hdef_of hrel_h⟩
         obtain ⟨hemit_part, hunsent_part⟩ := hbuild_emit_unsent hd_nd hrel_h (by dsimp only [hd_nd]; omega)
           (fun f s_scr back hscr s'' out' hemit => by
-            obtain ⟨dad, hdad, -, -, -⟩ := LinkLayerNdWire.ready_dad_spec s3 s3.now inv3.own_len_le
+            obtain ⟨dad, ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s3 s3.now inv3.own_len_le
+            have hdad := ready_dad_post.run
             have hnlt : ¬ (dad < s3.nd.own_len) := by
               intro h; exact hdr ⟨dad, hdad, h⟩
             change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _
@@ -625,9 +657,22 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             change (do let (self2, _) ← linkLayer.emit s3 s3.now s_scr; ok self2) = ok s''
             rw [hemit_now, Std.bind_ok]; rfl)
           (fun q_r _ inv_r hsol_r _ out hout_len => by
-            obtain ⟨s'', out', es_w, q'', h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ :=
+            obtain ⟨s'', out', es_w, q'', a1_emit_core_post⟩ :=
               a1_emit_core inv_r hsol_r hadv3 hready hreq_eq hlen_s3 hlen_pos
                 (Nat.max_eq_left hnow_le3) out hout_len
+            have h1 := a1_emit_core_post.run
+            have h2 := a1_emit_core_post.out_len
+            have h3 := a1_emit_core_post.runs
+            have h4 := a1_emit_core_post.below_nil
+            have h5 := a1_emit_core_post.above_nil
+            have h6 := a1_emit_core_post.up_nil
+            have h7 := a1_emit_core_post.down_eq
+            have h8 := a1_emit_core_post.time_ok
+            have h9 := a1_emit_core_post.inv
+            have h10 := a1_emit_core_post.solicit_inv
+            have h11 := a1_emit_core_post.clock_eq
+            have h12 := a1_emit_core_post.clean
+            have h13 := a1_emit_core_post.frames_not_dad
             exact ⟨s'', out', es_w, q'', h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13 hdr⟩)
         exact ⟨by dsimp only [hd_nd]; omega, by dsimp only [hd_nd]; omega, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
       · -- Branch A2: `len = 0`, refresh `due := next_due`, then check `arp_due` / `request_header`
@@ -645,8 +690,15 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_arp)] at hprep_prefix
           exact hfinish_none inv3d hsol3d hclk3 hs3_now ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, hdue_max_s3d⟩ hclean13 hprep_prefix (.nil rfl) (by simp)
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt_arp)] at hprep_prefix
-          obtain ⟨o_r, s4, arpEvents, q4, hreq, fields, arpRun, silent, inv4, available, _, stable⟩ :=
+          obtain ⟨o_r, s4, arpEvents, q4, request_header_spec_with_nd_post⟩ :=
             request_header_spec_with_nd inv3d
+          have hreq := request_header_spec_with_nd_post.run
+          have fields := request_header_spec_with_nd_post.frame
+          have arpRun := request_header_spec_with_nd_post.runs
+          have silent := request_header_spec_with_nd_post.silent
+          have inv4 := request_header_spec_with_nd_post.inv
+          have available := request_header_spec_with_nd_post.some_header
+          have stable := request_header_spec_with_nd_post.nd_stable
           rw [hreq] at hprep_prefix
           have seedClock : s3d.now = now1 := hs3_now
           have stateClock : s4.now = now1 := by rw [fields, seedClock]
@@ -671,7 +723,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             obtain ⟨rfl, index, wanted, within⟩ := available hd rfl
             have repeated := (request_header_some_post inv3d hreq).1
             obtain ⟨below, above, up, down, times⟩ := appendArp quiet
-            obtain ⟨es_all, _, _, read, atTime, onTime, -, -, -, -⟩ :=
+            obtain ⟨es_all, _, finish_topRel_post⟩ :=
               finish_topRel hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
                 (by simpa [Machines.Calls.tookBelow] using below)
                 (by simpa [Machines.Calls.tookAbove] using above)
@@ -680,6 +732,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 times inv4 hsol4
                 (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix)
                 invClock clean
+            have read := finish_topRel_post.rel
+            have atTime := finish_topRel_post.at_time
+            have onTime := finish_topRel_post.on_time
             have link : TopRel c s4 (l ++ es_all) h := by simpa using read
             refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all, hprep_prefix, link, atTime, ?_,
               fun impossible => by cases impossible⟩
@@ -709,8 +764,15 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt_arp)] at hprep_prefix
         exact hfinish_none inv3 hsol3 hclk3 hs3_now ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inr h⟩ hclean13 hprep_prefix (.nil rfl) (by simp)
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt_arp)] at hprep_prefix
-        obtain ⟨o_r, s4, arpEvents, q4, hreq, fields, arpRun, silent, inv4, available, _, stable⟩ :=
+        obtain ⟨o_r, s4, arpEvents, q4, request_header_spec_with_nd_post⟩ :=
           request_header_spec_with_nd inv3
+        have hreq := request_header_spec_with_nd_post.run
+        have fields := request_header_spec_with_nd_post.frame
+        have arpRun := request_header_spec_with_nd_post.runs
+        have silent := request_header_spec_with_nd_post.silent
+        have inv4 := request_header_spec_with_nd_post.inv
+        have available := request_header_spec_with_nd_post.some_header
+        have stable := request_header_spec_with_nd_post.nd_stable
         rw [hreq] at hprep_prefix
         have seedClock : s3.now = now1 := hs3_now
         have stateClock : s4.now = now1 := by rw [fields, seedClock]
@@ -734,7 +796,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           obtain ⟨rfl, index, wanted, within⟩ := available hd rfl
           have repeated := (request_header_some_post inv3 hreq).1
           obtain ⟨below, above, up, down, times⟩ := appendArp quiet
-          obtain ⟨es_all, _, _, read, atTime, onTime, -, -, -, -⟩ :=
+          obtain ⟨es_all, _, finish_topRel_post⟩ :=
             finish_topRel hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
               (by simpa [Machines.Calls.tookBelow] using below)
               (by simpa [Machines.Calls.tookAbove] using above)
@@ -743,6 +805,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               times inv4 hsol4
               (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix)
               invClock clean
+          have read := finish_topRel_post.rel
+          have atTime := finish_topRel_post.at_time
+          have onTime := finish_topRel_post.on_time
           have link : TopRel c s4 (l ++ es_all) h := by simpa using read
           refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all, hprep_prefix, link, atTime, ?_,
             fun impossible => by cases impossible⟩
@@ -753,8 +818,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               have future : s3.now.val < s3.due.val := by
                 rw [hs3_now]
                 exact Nat.lt_of_not_ge hge_due
-              obtain ⟨length, -, -, -, -, -, -, -, -, output, -, -, -, -, -, -⟩ :=
+              obtain ⟨length, _, _, _, _, nd_ready_len_post⟩ :=
                 LinkLayerNdWire.nd_ready_len_spec s3 s3.now inv3.own_len_le
+              have output := nd_ready_len_post.len_run
               rw [output]
               congr 1
               apply UScalar.eq_of_val_eq
@@ -787,7 +853,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       rw [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt
     obtain ⟨item, hitem_ok, hitem_v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice idx hidx_len)
-    obtain ⟨n_len, hn_ok, -, hn_le1514, hn_arp, hn_nd⟩ := LinkLayerNdWire.owed_len_of_spec item
+    obtain ⟨n_len, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+    have hn_ok := owed_len_of_post.run
+    have hn_le1514 := owed_len_of_post.len_le
+    have hn_arp := owed_len_of_post.arp_len
+    have hn_nd := owed_len_of_post.nd_len
     have hprep_ow : linkLayer.prepare s now =
         ok (some { len := n_len, requested := (), least := 0#usize }, s3) := by
       rw [hprep_prefix, mem_owed_ref, Std.bind_ok, h8]
@@ -799,7 +869,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       congr 1
       rw [← hidx_mod, LinkStationSend.getD_eq _ _ _ (by rw [s3.owed.property]; exact hidx_lt)]
       simpa [Array.val_to_slice] using hitem_v.symm
-    obtain ⟨es_all, qf, -, hrel', hat, hon, -, -, -, -⟩ :=
+    obtain ⟨es_all, qf, finish_topRel_post⟩ :=
       finish_topRel hrun hkept inv hrun13 (now := now) (xs := [])
         (by simpa [Machines.Calls.tookBelow] using hb13)
         (by simpa [Machines.Calls.tookAbove] using ha13)
@@ -808,6 +878,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         ht13 inv3 hsol3
         (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_ow)
         hclk3 hclean13
+    have hrel' := finish_topRel_post.rel
+    have hat := finish_topRel_post.at_time
+    have hon := finish_topRel_post.on_time
     have hrel_h : TopRel c s3 (l ++ es_all) h := by simpa using hrel'
     refine ⟨some { len := n_len, requested := (), least := 0#usize }, s3, es_all, hprep_ow, hrel_h, hat, ?_, fun hc => by cases hc⟩
     intro hd' hhd; cases hhd
@@ -853,8 +926,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
           have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
           have hout60 : out.val.length = 60 := by rw [← h60, ← hn60]; exact hout_len
-          obtain ⟨item', s'', hpop, hs''_st, hs''_len, hs''_eq, hsplit, hring''⟩ :=
+          obtain ⟨item', s'', pop_owed_post⟩ :=
             pop_owed_spec s3 ready inv_r.owed_start_lt inv_r.owed_len_le hready_lt
+          have hpop := pop_owed_post.run
+          have hs''_st := pop_owed_post.owed_start_lt
+          have hs''_len := pop_owed_post.owed_len_dec
+          have hs''_eq := pop_owed_post.frame
+          have hsplit := pop_owed_post.split
+          have hring'' := pop_owed_post.ring
           have hitem'_eq : item' = .Arp arp := by
             have hrl : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).length = s3.owed_len.val := by
               simp [ringElems]
@@ -899,7 +978,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             rw [hq_ow] at hrel_arp
             cases hrel_arp with
             | cons hrel_o hrel_rest =>
-              obtain ⟨out', r, hwa, hout'_len, henc⟩ := arp_reply_step inv_r arp o hrel_o out hout60
+              obtain ⟨out', r, arp_reply_step_post⟩ := arp_reply_step inv_r arp o hrel_o out hout60
+              have hwa := arp_reply_step_post.run
+              have hout'_len := arp_reply_step_post.out_len
+              have henc := arp_reply_step_post.encodes
               let q'' : _root_.Link.Calls.State := { q_r with arp := { q_r.arp with owed := rest_o } }
               have hstep_r : _root_.Link.Calls.Step c q_r (.station (.reply r (out'.val.map _root_.Link.ofWire))) q'' := by
                 refine ⟨{ q_r.arp with owed := rest_o }, q_r.nd.missedDeadline, ?_, rfl, rfl, (fun _ _ _ hc => by cases hc), Or.inr inv_r.bareIp_false⟩
@@ -966,11 +1048,18 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out_nd.to) := by
             intro hnmc; rw [hcache_eq]; exact hunic hknown hnmc
           obtain ⟨pl, hpl, hn_val⟩ := hn_nd out_nd hitem_case
-          obtain ⟨s'', out', sol, reply, opts, ip, icmp, r, q'', hpop, -, hwrite, hout'_len, hstep_na, inv''⟩ :=
+          obtain ⟨s'', out', sol, reply, opts, ip, icmp, r, q'', owed_na_emit_post⟩ :=
             LinkLayerNdWire.owed_na_emit_spec inv_r ready out hready_lt out_nd hring_nd hknown hany hunic_r
               ⟨pl, hpl, by rw [← hn_val]; exact hout_len⟩
-          obtain ⟨_, s''_p, hpop_p, -, -, hs''_eq, -, -⟩ :=
+          have hpop := owed_na_emit_post.pop
+          have hwrite := owed_na_emit_post.write
+          have hout'_len := owed_na_emit_post.out_len
+          have hstep_na := owed_na_emit_post.step
+          have inv'' := owed_na_emit_post.inv
+          obtain ⟨_, s''_p, pop_owed_post⟩ :=
             pop_owed_spec s3 ready inv_r.owed_start_lt inv_r.owed_len_le hready_lt
+          have hpop_p := pop_owed_post.run
+          have hs''_eq := pop_owed_post.frame
           rw [hpop, ok.injEq, Prod.mk.injEq] at hpop_p
           obtain ⟨-, rfl⟩ := hpop_p
           have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r

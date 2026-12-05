@@ -458,6 +458,16 @@ theorem run_option_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverVie
                             have hc := Usize.checked_add_bv_spec s.total size
                             rw [hca] at hc; exact ⟨hc.2.1, rfl, rfl⟩
 
+/-- What `run_loop_total` gives about `n`, `t`. -/
+structure RunLoopTotalPost (R : Type) (inst : fictionet_proto_link.ndp.ReceiverView R) (bytes : Slice U8) (u : fictionet_proto_link.ndp.Message R) (taken : Usize) (n : Aeneas.Std.Usize) (t : fictionet_proto_link.ndp.Message R) : Prop where
+  run : fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u bytes taken =
+      ok (n, t)
+  ge : taken.val ≤ n.val
+  le : n.val ≤ bytes.val.length
+  feed : LinkNdRun.feed inst u ((bytes.val.drop taken.val).take (n.val - taken.val)) = ok t
+  total_eq : t.total.val = u.total.val + (n.val - taken.val)
+  receiver_eq : t.receiver = u.receiver
+
 /-- `run_loop` advances `total` by `n.val - taken.val`. -/
 theorem run_loop_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
     (rx : _root_.Link.Nd.Receiver) (bytes : Slice U8) :
@@ -465,20 +475,19 @@ theorem run_loop_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       bytes.val.length - taken.val = m → taken.val ≤ bytes.val.length →
       (∀ v, u.receiver = some v → LinkNdHeader.ReceiverCalls inst v rx) →
       LinkNdRun.Answers inst u.receiver →
-      ∃ n t, fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u bytes taken =
-          ok (n, t) ∧
-        taken.val ≤ n.val ∧ n.val ≤ bytes.val.length ∧
-        LinkNdRun.feed inst u ((bytes.val.drop taken.val).take (n.val - taken.val)) = ok t ∧
-        t.total.val = u.total.val + (n.val - taken.val) ∧
-        t.receiver = u.receiver := by
+      ∃ n t, RunLoopTotalPost R inst bytes u taken n t := by
   intro m
   induction m using Nat.strong_induction_on with
   | _ m ih =>
   intro u taken hm hle hrx hans
-  rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop, LinkNdRun.full_spec]
   cases hfull : (u.done || u.out.isSome)
   swap
-  · exact ⟨taken, u, by simp, le_refl _, hle, by simp [LinkNdRun.feed], by omega, rfl⟩
+  · refine ⟨taken, u,
+        { run := ?_, ge := le_refl _, le := hle, feed := by simp [LinkNdRun.feed],
+          total_eq := by omega, receiver_eq := rfl }⟩
+    rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+      LinkNdRun.full_spec]
+    simp [hfull]
   have hnf : u.done = false := by simp at hfull; exact hfull.1
   have hout : u.out = none := by
     simp at hfull; cases h : u.out with | none => rfl | some _ => simp [h] at hfull
@@ -491,27 +500,30 @@ theorem run_loop_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       0 < size.val → size.val ≤ (bytes.drop taken).val.length →
       LinkNdRun.feed inst u ((bytes.drop taken).val.take size.val) = ok u' →
       u'.total.val = u.total.val + size.val → u'.receiver = u.receiver →
-      ∃ t1 : Usize, taken + size = ok t1 ∧
-      ∃ n t, fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u' bytes t1 =
-          ok (n, t) ∧
-        taken.val ≤ n.val ∧ n.val ≤ bytes.val.length ∧
-        LinkNdRun.feed inst u ((bytes.val.drop taken.val).take (n.val - taken.val)) = ok t ∧
-        t.total.val = u.total.val + (n.val - taken.val) ∧
-        t.receiver = u.receiver := by
-    intro size u' hpos hlen hf htot hr
+      (∀ (t1 n : Usize) (t : fictionet_proto_link.ndp.Message R), taken + size = ok t1 →
+        fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u' bytes t1 =
+          ok (n, t) →
+        fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u bytes taken =
+          ok (n, t)) →
+      ∃ n t, RunLoopTotalPost R inst bytes u taken n t := by
+    intro size u' hpos hlen hf htot hr hstep
     rw [hdrop] at hlen hf
     simp only [List.length_drop] at hlen
     obtain ⟨t1, ht1, ht1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := taken) (y := size) (by have := bytes.property; scalar_tac))
-    obtain ⟨n, t, hrun, hn1, hn2, hfn, htn, hrn⟩ :=
+    obtain ⟨n, t, ih_post⟩ :=
       ih (bytes.val.length - t1.val) (by omega) u' t1 rfl (by omega) (hr ▸ hrx) (hr ▸ hans)
-    refine ⟨t1, ht1, n, t, hrun, by omega, hn2, ?_, by omega, hrn.trans hr⟩
+    have hn1 := ih_post.ge
+    have htn := ih_post.total_eq
+    refine ⟨n, t,
+        { run := hstep t1 n t ht1 ih_post.run, ge := by omega, le := ih_post.le, feed := ?_,
+          total_eq := by omega, receiver_eq := ih_post.receiver_eq.trans hr }⟩
     have hsplit : (bytes.val.drop taken.val).take (n.val - taken.val) =
         (bytes.val.drop taken.val).take size.val ++
         (bytes.val.drop t1.val).take (n.val - t1.val) := by
       have : n.val - taken.val = size.val + (n.val - t1.val) := by omega
       rw [this, List.take_add, List.drop_drop, ht1v]
-    rw [hsplit, LinkNdRun.feed_append, hf, bind_ok, hfn]
+    rw [hsplit, LinkNdRun.feed_append, hf, bind_ok, ih_post.feed]
   by_cases hhd : u.header_done
   · by_cases hhave : u.option_have = 0#usize
     · obtain ⟨o, u', hro, hnone, hsome⟩ :=
@@ -519,15 +531,25 @@ theorem run_loop_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       cases o with
       | none =>
         have hu := hnone rfl; subst hu
-        exact ⟨taken, u', by simp [hrest, hhd, hhave, hro], le_refl _, hle,
-          by simp [LinkNdRun.feed], by omega, rfl⟩
+        refine ⟨taken, u',
+            { run := ?_, ge := le_refl _, le := hle, feed := by simp [LinkNdRun.feed],
+              total_eq := by omega, receiver_eq := rfl }⟩
+        rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+          LinkNdRun.full_spec]
+        simp [hfull, hrest, hhd, hhave, hro]
       | some size =>
         obtain ⟨hpos, hlen, hf, ⟨-, hr, -⟩⟩ := hsome size rfl
         have htot := (run_option_total inst u u' (bytes.drop taken) size hro).1
-        obtain ⟨t1, ht1, n, t, hrun, h1, h2, h3, h4, h5⟩ := step_cont size u' hpos hlen hf htot hr
-        exact ⟨n, t, by simp [hrest, hhd, hhave, hro, ht1, hrun], h1, h2, h3, h4, h5⟩
-    · exact ⟨taken, u, by simp [hrest, hhd, hhave], le_refl _, hle,
-        by simp [LinkNdRun.feed], by omega, rfl⟩
+        refine step_cont size u' hpos hlen hf htot hr (fun t1 n t ht1 hrun => ?_)
+        rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+          LinkNdRun.full_spec]
+        simp [hfull, hrest, hhd, hhave, hro, ht1, hrun]
+    · refine ⟨taken, u,
+          { run := ?_, ge := le_refl _, le := hle, feed := by simp [LinkNdRun.feed],
+            total_eq := by omega, receiver_eq := rfl }⟩
+      rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+        LinkNdRun.full_spec]
+      simp [hfull, hrest, hhd, hhave]
   · have hhd' : u.header_done = false := by simpa using hhd
     cases hfix : u.fixed with
     | Start =>
@@ -536,19 +558,27 @@ theorem run_loop_total {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
       cases o with
       | none =>
         have hu := hnone rfl; subst hu
-        exact ⟨taken, u', by simp [hrest, hhd', hfix, hro,
-          fictionet_proto_link.ndp.fixed.Fixed.is_start], le_refl _, hle,
-          by simp [LinkNdRun.feed], by omega, rfl⟩
+        refine ⟨taken, u',
+            { run := ?_, ge := le_refl _, le := hle, feed := by simp [LinkNdRun.feed],
+              total_eq := by omega, receiver_eq := rfl }⟩
+        rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+          LinkNdRun.full_spec]
+        simp [hfull, hrest, hhd', hfix, hro, fictionet_proto_link.ndp.fixed.Fixed.is_start]
       | some size =>
         obtain ⟨hpos, hlen, hf, -, hr⟩ := hsome size rfl
         have htot := (run_header_total inst u u' (bytes.drop taken) size hro).1
-        obtain ⟨t1, ht1, n, t, hrun, h1, h2, h3, h4, h5⟩ := step_cont size u' hpos hlen hf htot hr
-        exact ⟨n, t, by simp [hrest, hhd', hfix, hro, ht1, hrun,
-          fictionet_proto_link.ndp.fixed.Fixed.is_start], h1, h2, h3, h4, h5⟩
+        refine step_cont size u' hpos hlen hf htot hr (fun t1 n t ht1 hrun => ?_)
+        rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+          LinkNdRun.full_spec]
+        simp [hfull, hrest, hhd', hfix, hro, ht1, hrun,
+          fictionet_proto_link.ndp.fixed.Fixed.is_start]
     | Body _ _ =>
-      exact ⟨taken, u, by simp [hrest, hhd', hfix,
-        fictionet_proto_link.ndp.fixed.Fixed.is_start], le_refl _, hle,
-        by simp [LinkNdRun.feed], by omega, rfl⟩
+      refine ⟨taken, u,
+          { run := ?_, ge := le_refl _, le := hle, feed := by simp [LinkNdRun.feed],
+            total_eq := by omega, receiver_eq := rfl }⟩
+      rw [fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop,
+        LinkNdRun.full_spec]
+      simp [hfull, hrest, hhd', hfix, fictionet_proto_link.ndp.fixed.Fixed.is_start]
 
 /-- If `mbyte inst s b = ok t` with `s.done = false`, `s.out = none`, and `s.total.val < LinkNdRun.MAX`,
 then `t.total.val = s.total.val + 1`. -/

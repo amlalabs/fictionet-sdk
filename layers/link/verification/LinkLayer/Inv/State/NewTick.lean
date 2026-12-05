@@ -18,18 +18,21 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerState
 
+/-- What `new_ok_refines_eth` gives about `individual`. -/
+structure NewOkRefinesEthPost (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink) (individual : _root_.Link.Eth.isGroup (macOf address) = false) : Prop where
+  reachable_ok : _root_.Link.Nd.Host.ReachableTimeOk 30000 s₀.nd.reachable_ms.val
+  solicit_at_max : s₀.nd.solicit_at = core.num.U64.MAX
+  reachable_ms : (∀ rm st', nd.sample_from (seed ||| 1#u64) nd.REACHABLE_TIME_MS = ok (rm, st') →
+      s₀.nd.reachable_ms = rm)
+  rel : LinkRel (linkCfg address individual s₀.nd.reachable_ms.val) s₀ [] []
+
 /-- Extracting `individual`, `ReachableTimeOk`, `solicit_at = U64.MAX`,
 `reachable_ms = rm`, and `LinkRel` directly from a successful Ethernet
 `Link.new`. -/
 theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ethernet address seed = ok (some s₀)) :
-    ∃ (individual : _root_.Link.Eth.isGroup (macOf address) = false),
-      _root_.Link.Nd.Host.ReachableTimeOk 30000 s₀.nd.reachable_ms.val ∧
-      s₀.nd.solicit_at = core.num.U64.MAX ∧
-      (∀ rm st', nd.sample_from (seed ||| 1#u64) nd.REACHABLE_TIME_MS = ok (rm, st') →
-        s₀.nd.reachable_ms = rm) ∧
-      LinkRel (linkCfg address individual s₀.nd.reachable_ms.val) s₀ [] [] := by
+    ∃ (individual : _root_.Link.Eth.isGroup (macOf address) = false), NewOkRefinesEthPost address seed s₀ individual := by
   have hidx : ∀ (k : Nat) (hk : k < 6),
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
     intro k hk
@@ -675,25 +678,31 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
     rw [← List.append_assoc]
     exact .snoc ih hstep
 
+/-- What `flush_expired_with_nd` gives about `es`, `q'`. -/
+structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es,
+      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+      (_root_.Link.Calls.rfc c).time e = some q.arp.clock)
+  clock_eq : q'.arp.clock = q.arp.clock
+  inv : StateInv c s q'
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  nd_kept : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd)
+
 /-- Flush all expired ARP table entries via a silent sequence of `.station (.flush ...)` events. -/
 private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hlen : q.arp.table.length ≤ n) :
-    ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        (_root_.Link.Calls.rfc c).time e = some q.arp.clock) ∧
-      q'.arp.clock = q.arp.clock ∧
-      StateInv c s q' ∧
-      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
-      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd) := by
+    ∃ es q', FlushExpiredWithNdPost c s q es q' := by
   induction n generalizing q with
   | zero =>
     have hemp : q.arp.table = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
-    exact ⟨[], q, .nil rfl, by simp, rfl, inv, by simp [hemp], fun _ _ => rfl⟩
+    exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
+                    fresh := by simp [hemp], nd_kept := fun _ _ => rfl }⟩
   | succ k ih =>
     by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
-    · exact ⟨[], q, .nil rfl, by simp, rfl, inv, hall, fun _ _ => rfl⟩
+    · exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
+                      fresh := hall, nd_kept := fun _ _ => rfl }⟩
     · have hex : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ q.arp.clock := by
         by_contra hno
         apply hall
@@ -705,8 +714,12 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
       have hlen1 : (q.arp.table.erase (e, a)).length ≤ k := by
         have hlt := List.length_erase_of_mem hmem
         omega
-      obtain ⟨es, q', hruns, hsil, hclk, inv', hfresh, quiet⟩ := ih inv1 hlen1
-      refine ⟨.station (.flush q.arp.clock e a) :: es, q', ?_, ?_, hclk, inv', hfresh, ?_⟩
+      obtain ⟨es, q', post⟩ := ih inv1 hlen1
+      have hruns := post.runs
+      have hsil := post.silent
+      have quiet := post.nd_kept
+      refine ⟨.station (.flush q.arp.clock e a) :: es, q', { runs := ?_, silent := ?_,
+                                                             clock_eq := post.clock_eq, inv := post.inv, fresh := post.fresh, nd_kept := ?_ }⟩
       · have h0 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [] q :=
           .nil rfl
         have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
@@ -741,31 +754,45 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
 /-- Clearing expired ARP entries preserves neighbor discovery when its deadlines are current. -/
 theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
-    ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        (_root_.Link.Calls.rfc c).time e = some q.arp.clock) ∧
-      q'.arp.clock = q.arp.clock ∧
-      StateInv c s q' ∧
-      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
-      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd) :=
+    ∃ es q', FlushExpiredWithNdPost c s q es q' :=
   inv.flush_expired_nd_aux q.arp.table.length (le_refl _)
 
 
+/-- What `flush_expired` gives about `es`, `q'`. -/
+structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es,
+      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+      (_root_.Link.Calls.rfc c).time e = some q.arp.clock)
+  clock_eq : q'.arp.clock = q.arp.clock
+  inv : StateInv c s q'
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+
 theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
-    ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        (_root_.Link.Calls.rfc c).time e = some q.arp.clock) ∧
-      q'.arp.clock = q.arp.clock ∧
-      StateInv c s q' ∧
-      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) :=
+    ∃ es q', FlushExpiredPost c s q es q' :=
   by
-    obtain ⟨es, final, steps, sides, clock, valid, fresh, _⟩ := inv.flush_expired_with_nd
-    exact ⟨es, final, steps, sides, clock, valid, fresh⟩
+    obtain ⟨es, final, post⟩ := inv.flush_expired_with_nd
+    exact ⟨es, final, { runs := post.runs,
+                        silent := post.silent,
+                        clock_eq := post.clock_eq,
+                        inv := post.inv,
+                        fresh := post.fresh }⟩
+
+/-- What `forget_unkept` gives about `es`, `q'`. -/
+structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
+  quiet : (∀ e ∈ es,
+      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+      (_root_.Link.Calls.rfc c).time e = none)
+  clock_eq : q'.arp.clock = q.arp.clock
+  addrs4_eq : q'.addrs4 = q.addrs4
+  nd_eq : q'.nd = q.nd
+  inv : StateInv c s q'
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  spa_ne : (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x)
 
 /-- With every entry within its timeout and the hold-back over, the pair of
 an address `x` the cache does not hold is dropped (`Station.Ev.forget`, the
@@ -775,18 +802,17 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x)
     (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
-    ∃ es q', Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        (_root_.Link.Calls.rfc c).time e = none) ∧
-      q'.arp.clock = q.arp.clock ∧ q'.addrs4 = q.addrs4 ∧ q'.nd = q.nd ∧
-      StateInv c s q' ∧
-      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
-      (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x) := by
+    ∃ es q', ForgetUnkeptPost c s q x es q' := by
   by_cases hex : ∃ ea ∈ q.arp.table, ea.1.spa = bytes4 x
   swap
-  · exact ⟨[], q, .nil rfl, by simp, rfl, rfl, rfl, inv, hfresh, fun ea hea h => hex ⟨ea, hea, h⟩⟩
+  · exact ⟨[], q, { runs := .nil rfl,
+                    quiet := by simp,
+                    clock_eq := rfl,
+                    addrs4_eq := rfl,
+                    nd_eq := rfl,
+                    inv := inv,
+                    fresh := hfresh,
+                    spa_ne := fun ea hea h => hex ⟨ea, hea, h⟩ }⟩
   obtain ⟨⟨e, a⟩, hmem, hspa⟩ := hex
   have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
   have hclk : q.arp.clock = s.now.val := inv.clock_eq
@@ -831,8 +857,14 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
       table_nodup := by
         have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
         exact (hsub.map (·.1.spa)).nodup inv.table_nodup }
-  refine ⟨[.station (.forget e a)], q', .snoc (log := []) (.nil rfl) hstep, ?_, rfl, rfl, rfl, hinv',
-    fun ea hea => hfresh ea (List.mem_of_mem_erase hea), ?_⟩
+  refine ⟨[.station (.forget e a)], q', { runs := .snoc (log := []) (.nil rfl) hstep,
+                                          quiet := ?_,
+                                          clock_eq := rfl,
+                                          addrs4_eq := rfl,
+                                          nd_eq := rfl,
+                                          inv := hinv',
+                                          fresh := fun ea hea => hfresh ea (List.mem_of_mem_erase hea),
+                                          spa_ne := ?_ }⟩
   · intro ev hev
     simp only [List.mem_singleton] at hev
     subst hev

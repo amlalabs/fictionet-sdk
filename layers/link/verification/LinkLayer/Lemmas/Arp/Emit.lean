@@ -215,14 +215,18 @@ theorem eth_encodes_arp_frame (dst src : _root_.Link.Eth.Mac) (hsrc : _root_.Lin
   · intro t h; cases h
   · simp [r, _root_.Link.Eth.padLengthOk, _root_.Link.Eth.minFrameNoFcs, _root_.Link.Eth.Client.data, hlen28]
 
+/-- What `arp_reply_step` gives about `out'`, `r`. -/
+structure ArpReplyStepPost (s : ArrayLink) (arp : ArpOut) (o : _root_.Link.Station.Owed) (out : Slice U8) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
+  run : fictionet_layer_link.Link.write_arp Mem s arp out = ok out'
+  out_len : out'.val.length = 60
+  encodes : _root_.Link.Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r
+      (out'.val.map _root_.Link.ofWire)
+
 theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (arp : ArpOut) (o : _root_.Link.Station.Owed)
     (hrel : ArpOwedRel (s.address.val.map _root_.Link.ofWire) arp o)
     (out : Slice U8) (hout_len : out.val.length = 60) :
-    ∃ out' r, fictionet_layer_link.Link.write_arp Mem s arp out = ok out' ∧
-      out'.val.length = 60 ∧
-      _root_.Link.Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r
-        (out'.val.map _root_.Link.ofWire) := by
+    ∃ out' r, ArpReplyStepPost s arp o out out' r := by
   obtain ⟨hop2, hrd1, hst_hw, hto_hw, hrp_pkt, hwf_req, hrecv⟩ := hrel
   obtain ⟨out', hw, hlen', hbytes⟩ := write_arp_spec s arp out hout_len
   have hnot1 : arp.operation ≠ 1#u16 := by rw [hop2]; decide
@@ -246,7 +250,7 @@ theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   have hbytes' : out'.val.map _root_.Link.ofWire =
       _root_.Link.Eth.header r ++ _root_.Link.Arp.bytes o.reply.packet ++ List.replicate 18 0 := by
     simpa [r, hpkt_eq, pkt, hop2] using hbytes
-  refine ⟨out', r, hw, hlen', ?_⟩
+  refine ⟨out', r, { run := hw, out_len := hlen', encodes := ?_ }⟩
   refine ⟨hrd1, hwf_req, hrecv, hwf_rp, ?_, ?_⟩
   · refine ⟨by rw [macOf_toList, hst_hw], rfl, by rw [macOf_toList, hto_hw], rfl⟩
   · rw [hbytes']
@@ -288,21 +292,31 @@ def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
   before.nd.missedDeadline = false → ¬ before.nd.Overdue c now.val →
     after.nd = { before.nd with owedUp := after.nd.owedUp }
 
+/-- What `arp_failure_scan_runs` gives about `es`, `q'`. -/
+structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (before : ArrayLink) (after : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : ArpSilentAt c now es
+  inv : StateInv c after q'
+  frame : after = { before with
+      neighbours := after.neighbours
+      owed_up := after.owed_up
+      owed_up_len := after.owed_up_len }
+  nd_stable : ArpPreservesNdAt c now q q'
+
 /-- Relate the native ordered failure scan to silent station events and queued notices. -/
 theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     {index : Nat} {before after : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now index before after failed) :
     ∀ {q : _root_.Link.Calls.State}, StateInv c before q → before.now = now →
-      ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        ArpSilentAt c now es ∧ StateInv c after q' ∧
-        after = { before with
-          neighbours := after.neighbours
-          owed_up := after.owed_up
-          owed_up_len := after.owed_up_len } ∧ ArpPreservesNdAt c now q q' := by
+      ∃ es q', ArpFailureScanRunsPost c now before after q es q' := by
   induction scan with
   | done s =>
     intro q inv clock
-    exact ⟨[], q, .nil rfl, by simp [ArpSilentAt], inv, rfl, fun _ _ => rfl⟩
+    exact ⟨[], q, { runs := .nil rfl,
+                    silent := by simp [ArpSilentAt],
+                    inv := inv,
+                    frame := rfl,
+                    nd_stable := fun _ _ => rfl }⟩
   | skip _ _ _ ih =>
     intro q inv clock
     exact ih inv clock
@@ -331,7 +345,11 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     let ev : _root_.Link.Calls.Ev := .arpResolutionFailed (bytes4 row.address)
     have prefixRun : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (flush ++ [ev]) _ :=
       .snoc flushRun step
-    refine ⟨(flush ++ [ev]) ++ rest, q', runs_append prefixRun restRun, ?_, inv', ?_, ?_⟩
+    refine ⟨(flush ++ [ev]) ++ rest, q', { runs := runs_append prefixRun restRun,
+                                           silent := ?_,
+                                           inv := inv',
+                                           frame := ?_,
+                                           nd_stable := ?_ }⟩
     · intro event found
       rcases List.mem_append.mp found with first | suffix
       · rcases List.mem_append.mp first with earlier | current
@@ -672,6 +690,17 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
       _root_.Link.ofWire (Wire.byte address.val), by simpa [bytes4, Wire.beBytes] using hwire,
       last, listed⟩
 
+/-- What `header4_network_refusal` gives about `es`, `q'`. -/
+structure Header4NetworkRefusalPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
+  above_out : (es.flatMap (_root_.Link.Calls.rfc c).above) = [.sendRequest (a.val.map _root_.Link.ofWire) rq.bytes.val]
+  up_out : (es.flatMap (_root_.Link.Calls.rfc c).up) = [.sendRefused .localNetwork]
+  down_out : (es.flatMap (_root_.Link.Calls.rfc c).down) = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s q'
+
 theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
@@ -682,14 +711,7 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (eligible : (∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
       row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
       (s.addresses_len = 0#usize ∧ ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)) :
-    ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).below) = [] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).above) = [.sendRequest (a.val.map _root_.Link.ofWire) rq.bytes.val] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).up) = [.sendRefused .localNetwork] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).down) = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s q' := by
+    ∃ es q', Header4NetworkRefusalPost c s q rq a es q' := by
   have ha4 : a.val.length = 4 := a.property
   have hbytes_a := bytes4_from_be_bytes a
   by_cases heldBack : ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val
@@ -708,8 +730,13 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have step : _root_.Link.Calls.Step c q event q := by
       exact ⟨Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr,
         Or.inr ⟨cooled, u.val, stamp, active'⟩⟩), rfl⟩
-    exact ⟨[event], q, .snoc (log := []) (.nil rfl) step, rfl, rfl, rfl, rfl,
-      fun e member => by simp only [List.mem_singleton] at member; subst e; exact Or.inl rfl, inv⟩
+    exact ⟨[event], q, { runs := .snoc (log := []) (.nil rfl) step,
+                         below_out := rfl,
+                         above_out := rfl,
+                         up_out := rfl,
+                         down_out := rfl,
+                         time_ok := fun e member => by simp only [List.mem_singleton] at member; subst e; exact Or.inl rfl,
+                         inv := inv }⟩
   · have hnot_live : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
       intro u held
       exact Nat.le_of_not_gt (fun live => heldBack ⟨u, held, live⟩)
@@ -743,8 +770,13 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
       Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr, Or.inl ⟨hno_tbl, permitted⟩⟩)
     have hstep : _root_.Link.Calls.Step c q1 (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork) q1 :=
       ⟨href, rfl⟩
-    refine ⟨es1 ++ [.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork], q1,
-      .snoc hruns1 hstep, ?_, ?_, ?_, ?_, ?_, inv1⟩
+    refine ⟨es1 ++ [.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork], q1, { runs := .snoc hruns1 hstep,
+                                                                                                   below_out := ?_,
+                                                                                                   above_out := ?_,
+                                                                                                   up_out := ?_,
+                                                                                                   down_out := ?_,
+                                                                                                   time_ok := ?_,
+                                                                                                   inv := inv1 }⟩
     · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
     · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
     · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl

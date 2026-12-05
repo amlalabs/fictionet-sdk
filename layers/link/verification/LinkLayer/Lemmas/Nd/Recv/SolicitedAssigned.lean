@@ -24,6 +24,31 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerNdRecv
 
+/-- What `solicited_assigned_branch` gives about `s'`, `es`, `q'`. -/
+structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (env : ndwire.Envelope) (target : U128) (slla : Option (Std.Array U8 6#usize)) (o : nd.Own) (dropPending : Bool) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : (do
+      let before ← nd.Nd.entry Mem s.nd env.source
+      let after1 ← nd.ns_learn env.source slla before
+      if s.owed_len = 8#usize then do
+        let (accepted, initial) ← discovery.Link.replace_pending_reply Mem s env.source after1
+        if accepted then do
+          let applied ← discovery.Link.apply6 Mem initial s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
+          assignedReply applied s.now env target o.anycast false
+        else ok initial
+      else do
+        let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
+        assignedReply applied s.now env target o.anycast dropPending) = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
+  above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
+  up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
+  down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
+  preserved : RsFieldsPreserved s s'
+  inv : StateInv c s' q'
+
 theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
@@ -51,29 +76,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     (ho : s.nd.own.val[idx.val]? = some o)
     (ho_addr : o.address = target)
     (host : o.state = .Assigned) :
-    ∃ s' es q',
-      (do
-        let before ← nd.Nd.entry Mem s.nd env.source
-        let after1 ← nd.ns_learn env.source slla before
-        if s.owed_len = 8#usize then do
-          let (accepted, initial) ← discovery.Link.replace_pending_reply Mem s env.source after1
-          if accepted then do
-            let applied ← discovery.Link.apply6 Mem initial s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
-            assignedReply applied s.now env target o.anycast false
-          else ok initial
-        else do
-          let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
-          assignedReply applied s.now env target o.anycast dropPending) = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      (∀ e ∈ es, IsRecvCleanEv s.now.val e) ∧
-      RsFieldsPreserved s s' ∧
-      StateInv c s' q' := by
+    ∃ s' es q', SolicitedAssignedBranchPost c s q b env target slla o dropPending s' es q' := by
   obtain ⟨hns_typ, hns_cb, hns_tar, _⟩ := receives_accept_ns hrec
   obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm0_mono : q.nd.missedDeadline = true → m0 = true := fun h => hm0.mpr (Or.inl h)
@@ -227,9 +230,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       simp only [fullNative, ↓reduceIte, hinitial, bind_ok_pair, Std.bind_ok, uncurry_apply_pair,
         happlied, assignedReply, haddress, hrep_ok, notGroup, sourceNotGroup, hnd, destination,
         unresolved, hdrop, Bool.false_eq_true]
-  rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, splice.1]
-  unfold assignedReply
-  rw [hrep_ok, Std.bind_ok]
   let sol : _root_.Link.Calls.Solicited := ⟨s.now.val, ip, icmp, ip6Of target⟩
   have hanyc_eq : (q.nd.own.any fun x => x.address == ip6Of target && x.anycast) = o.anycast := by
     rw [Bool.eq_iff_iff, inv.own_eq]
@@ -451,19 +451,24 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       rw [h1, bind_ok_pair]
   have afterAdmission := splice.2
   by_cases hall : reply.destination = nd.ALL_NODES
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hall)]
-    have hs1_len : s1.owed_len.val < 8 :=
+  · have hs1_len : s1.owed_len.val < 8 :=
       afterAdmission.resolve_right (fun rejected => rejected.2.1 hall)
     obtain ⟨m_grp, hm_grp, hm_mac⟩ := deps.group_link_spec nd.ALL_NODES
-    simp only [hm_grp, bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
     have hmc_all : _root_.Link.Nd.isMulticast (ip6Of nd.ALL_NODES) = true := by
       rw [ip6Of_allNodes]; decide
     obtain ⟨s3, howe, hrun, hb, ha, hu, hd, htm, hcl, hrs, inv3⟩ :=
       hfin s1 q1 [] m_grp .Known hs1_f.1 hs1_f.2.1 hs1_len (rsFieldsPreserved_refl s1) hq1_own (.nil rfl)
         (fun _ h => by cases h) inv1 (by simp [hall, hmc_all, hm_mac])
-    exact ⟨s3, _, _, howe_branch s1 s3 m_grp .Known howe, hrun, hb, ha, hu, hd, htm, hcl, hrs, inv3⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hall)]
-    have hsrc_nz : ip6Of env.source ≠ _root_.Link.Nd.unspecified := by
+    refine ⟨s3, _, _, {
+      run := ?_, runs := hrun, below_eq := hb, above_nil := ha, up_nil := hu,
+      down_nil := hd, time_ok := htm, clean := hcl, preserved := hrs, inv := inv3 }⟩
+    rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, splice.1]
+    unfold assignedReply
+    rw [hrep_ok, Std.bind_ok]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hall)]
+    simp only [hm_grp, bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+    exact howe_branch s1 s3 m_grp .Known howe
+  · have hsrc_nz : ip6Of env.source ≠ _root_.Link.Nd.unspecified := by
       intro h0
       have h1 : ip6Of reply.destination =
           (_root_.Link.Nd.Host.naReply false (macOf s1.address) (ip6Of env.source)
@@ -484,10 +489,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     have hdst_nm : _root_.Link.Nd.isMulticast (ip6Of reply.destination) = false := by
       rw [hdst_eq_src, ← hip_src]; exact hnmc
     obtain ⟨ores, hres_ok, hres_eq⟩ := deps.resolved_spec s1.nd reply.destination
-    rw [hres_ok, Std.bind_ok]
     cases ores with
     | some link =>
-      simp only [bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
       have hs1_len : s1.owed_len.val < 8 := afterAdmission.resolve_right (fun rejected => by
         have same := Result.ok_injective (hres_ok.symm.trans rejected.2.2.1)
         cases same)
@@ -508,9 +511,17 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       obtain ⟨s3, howe, hrun, hb, ha, hu, hd, htm, hcl, hrs, inv3⟩ :=
         hfin s1 q1 [] link .Known hs1_f.1 hs1_f.2.1 hs1_len (rsFieldsPreserved_refl s1) hq1_own (.nil rfl)
           (fun _ h => by cases h) inv1 (by simp only [hdst_nm, Bool.false_eq_true, ↓reduceIte]; exact hrel)
-      exact ⟨s3, _, _, howe_branch s1 s3 link .Known howe, hrun, hb, ha, hu, hd, htm, hcl, hrs, inv3⟩
+      refine ⟨s3, _, _, {
+        run := ?_, runs := hrun, below_eq := hb, above_nil := ha, up_nil := hu,
+        down_nil := hd, time_ok := htm, clean := hcl, preserved := hrs, inv := inv3 }⟩
+      rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, splice.1]
+      unfold assignedReply
+      rw [hrep_ok, Std.bind_ok]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hall)]
+      rw [hres_ok, Std.bind_ok]
+      simp only [bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+      exact howe_branch s1 s3 link .Known howe
     | none =>
-      simp only
       have hall_inc1 : (q1.nd.cache (ip6Of reply.destination)).all (·.reach == .incomplete) = true := by
         rw [inv1.cache_eq]
         cases hf : s1.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of reply.destination)) with
@@ -551,7 +562,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             · have same := Result.ok_injective (hdrop_ok.symm.trans removal)
               rwa [same]
           exact ⟨s2, q2, es_d, by simpa using hdrop_ok, hs2_eq, hs2_room, hq2_own, hq2_cache, hrun_d, hkind_d, inv2⟩
-      rw [hdrop_ok, Std.bind_ok]
       have hs2_f : s2.address = s.address ∧ s2.now = s.now ∧ s2.nd = s1.nd := by
         rw [hs2_eq]; exact ⟨hs1_f.1, hs1_f.2.1, rfl⟩
       have hquiesc2 : TimersQuiescent s2 := by rw [hs2_eq]; exact hquiesc1
@@ -562,7 +572,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         deps.resolve6_spec inv2 hquiesc2 hass_q2 reply.destination (by rw [hq2_cache]; exact hall_inc1)
       have hres6_ok' : discovery.Link.resolve6 Mem s2 s.now reply.destination = ok s3 :=
         hs2_f.2.1 ▸ hres6_ok
-      simp only [hres6_ok', bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
       have hs3_f : s3.address = s.address ∧ s3.now = s.now ∧ s3.owed = s2.owed ∧
           s3.owed_start = s2.owed_start ∧ s3.owed_len = s2.owed_len := by
         rw [hs3_eq]; exact ⟨hs2_f.1, hs2_f.2.1, rfl, rfl, rfl⟩
@@ -606,7 +615,17 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
               · exact Or.inl ⟨a, by rw [hs2_f.2.1]⟩
               · exact Or.inr (Or.inl ⟨ip6Of reply.destination, by rw [hs2_f.2.1]⟩))
           inv3 ⟨hdst_nm, hall_inc3⟩
-      exact ⟨s4, _, _, howe_branch s3 s4 (Array.repeat 6#usize 0#u8) .Resolve howe, hrun, hb, ha, hu, hd,
-        htm, hcl, hrs, inv4⟩
+      refine ⟨s4, _, _, {
+        run := ?_, runs := hrun, below_eq := hb, above_nil := ha, up_nil := hu,
+        down_nil := hd, time_ok := htm, clean := hcl, preserved := hrs, inv := inv4 }⟩
+      rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, splice.1]
+      unfold assignedReply
+      rw [hrep_ok, Std.bind_ok]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hall)]
+      rw [hres_ok, Std.bind_ok]
+      simp only
+      rw [hdrop_ok, Std.bind_ok]
+      simp only [hres6_ok', bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
+      exact howe_branch s3 s4 (Array.repeat 6#usize 0#u8) .Resolve howe
 
 end LinkLayerNdRecv

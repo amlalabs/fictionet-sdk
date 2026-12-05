@@ -54,6 +54,18 @@ theorem drop_step_lift {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
         { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } := state_at_eq hclk
     rw [hat]; simp
 
+/-- What `solicited_drop_part` gives about `s2`, `q2`, `es`. -/
+structure SolicitedDropPartPost (c : _root_.Link.Calls.Config) (s1 : ArrayLink) (q1 : _root_.Link.Calls.State) (destination : U128) (sol : _root_.Link.Calls.Solicited) (s2 : ArrayLink) (q2 : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) : Prop where
+  run : discovery.Link.drop_oldest_unresolved Mem s1 destination = ok s2
+  frame : s2 = { s1 with owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len }
+  owed_len_le : s2.owed_len.val ≤ s1.owed_len.val
+  own_eq : q2.nd.own = q1.nd.own
+  cache_eq : q2.nd.cache = q1.nd.cache
+  runs : Machines.Rfc.Runs (fun x => x = { q1 with nd := { q1.nd with owedNa := q1.nd.owedNa ++ [sol] } })
+      (_root_.Link.Calls.Step c) es { q2 with nd := { q2.nd with owedNa := q2.nd.owedNa ++ [sol] } }
+  kinds : (∀ e ∈ es, ∃ s0, e = .dropUnresolvedNa s1.now.val s0)
+  inv : StateInv c s2 q2
+
 /-- `drop_oldest_unresolved` for the destination of a freshly owed advertisement
 `sol`: either nothing is dropped, or the model drops the matching pending
 advertisement while `sol` stays owed. -/
@@ -63,22 +75,26 @@ theorem solicited_drop_part {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (hrec : sol.received = s1.now.val)
     (hunsp : _root_.Link.Nd.isUnspecified sol.ip.src = false)
     (hinc : (q1.nd.cache sol.ip.src).all (·.reach == .incomplete) = true) :
-    ∃ s2 q2 es,
-      discovery.Link.drop_oldest_unresolved Mem s1 destination = ok s2 ∧
-      s2 = { s1 with owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len } ∧
-      s2.owed_len.val ≤ s1.owed_len.val ∧
-      q2.nd.own = q1.nd.own ∧ q2.nd.cache = q1.nd.cache ∧
-      Machines.Rfc.Runs (fun x => x = { q1 with nd := { q1.nd with owedNa := q1.nd.owedNa ++ [sol] } })
-        (_root_.Link.Calls.Step c) es { q2 with nd := { q2.nd with owedNa := q2.nd.owedNa ++ [sol] } } ∧
-      (∀ e ∈ es, ∃ s0, e = .dropUnresolvedNa s1.now.val s0) ∧
-      StateInv c s2 q2 := by
+    ∃ s2 q2 es, SolicitedDropPartPost c s1 q1 destination sol s2 q2 es := by
   obtain ⟨s2, hdrop, hs2_eq, hcase⟩ := deps.drop_oldest_unresolved_spec inv1 destination
   rcases hcase with hsame | ⟨hlen, sold, pre, post, m, hq, hm, hunsp_o, hinc_o, inv2⟩
   · subst hsame
-    exact ⟨s2, q1, [], hdrop, hs2_eq, Nat.le_refl _, rfl, rfl, .nil rfl,
-      (fun _ h => by cases h), inv1⟩
-  · refine ⟨s2, { q1 with nd := { q1.nd with owedNa := pre ++ post, missedDeadline := m } },
-      [.dropUnresolvedNa s1.now.val sold], hdrop, hs2_eq, by omega, rfl, rfl, ?_, ?_, inv2⟩
+    exact ⟨s2, q1, [], { run := hdrop,
+                         frame := hs2_eq,
+                         owed_len_le := Nat.le_refl _,
+                         own_eq := rfl,
+                         cache_eq := rfl,
+                         runs := .nil rfl,
+                         kinds := (fun _ h => by cases h),
+                         inv := inv1 }⟩
+  · refine ⟨s2, { q1 with nd := { q1.nd with owedNa := pre ++ post, missedDeadline := m } }, [.dropUnresolvedNa s1.now.val sold], { run := hdrop,
+                                                                                                                                    frame := hs2_eq,
+                                                                                                                                    owed_len_le := by omega,
+                                                                                                                                    own_eq := rfl,
+                                                                                                                                    cache_eq := rfl,
+                                                                                                                                    runs := ?_,
+                                                                                                                                    kinds := ?_,
+                                                                                                                                    inv := inv2 }⟩
     · exact runs_single (drop_step_lift sol sold pre post m inv1.clock_eq inv1.ipv6_enabled hq hm
         hunsp_o hinc_o hunsp hinc hrec)
     · intro e he; simp only [List.mem_singleton] at he; exact ⟨sold, he⟩
@@ -354,8 +370,9 @@ theorem replace_pending_reply_drops {s admitted : ArrayLink} {source : U128}
     (run : discovery.Link.replace_pending_reply Mem s source learned = ok (true, admitted))
     (hstart : s.owed_start.val < 8) (hfull : s.owed_len.val = 8) :
     discovery.Link.drop_oldest_unresolved Mem s source = ok admitted := by
-  obtain ⟨removed, hdrop, _, _, _, _⟩ :=
+  obtain ⟨removed, drop_oldest_unresolved_pure_post⟩ :=
     LinkLayerNdCore.drop_oldest_unresolved_pure s source hstart (by omega)
+  have hdrop := drop_oldest_unresolved_pure_post.run
   obtain ⟨accepted, result, hrun, _, hyes⟩ :=
     LinkLayerNdCore.replace_pending_reply_spec s source learned hstart hfull
   rw [run, ok.injEq, Prod.mk.injEq] at hrun
@@ -457,7 +474,12 @@ theorem replace_pending_reply_apply {c : _root_.Link.Calls.Config}
     by_cases incomplete : entry.reach = .Incomplete
     · have retained := ns_learn_incomplete learn incomplete
       subst before
-      obtain ⟨index, place, bound, zero, atSlot, first⟩ := LinkLayerNdCore.place_spec s.nd source
+      obtain ⟨index, place_post⟩ := LinkLayerNdCore.place_spec s.nd source
+      have place := place_post.run
+      have bound := place_post.idx_le
+      have zero := place_post.zero_full
+      have atSlot := place_post.found
+      have first := place_post.no_dup
       have find := LinkLayerNdCore.cache_find_iff_place s.nd source index bound zero atSlot first
       obtain ⟨entry', nativeEntry, selectedEntry⟩ := LinkLayerNdCore.entry_spec s.nd source
       have same := Result.ok_injective (nativeEntry.symm.trans cached)

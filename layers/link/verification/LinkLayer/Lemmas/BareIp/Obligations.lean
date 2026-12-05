@@ -410,12 +410,16 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
 
 /-! ## Section 5: `call` on bare IP -/
 
+/-- What `bare_address4_spec` gives about `s'`, `q'`. -/
+structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  run : Link.address4 Mem s rq = ok s'
+  step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
+  inv : BareIpInv c s' q'
+
 theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q)
     (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s' q', Link.address4 Mem s rq = ok s' ∧
-      _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
-      BareIpInv c s' q' := by
+    ∃ s' q', BareAddress4SpecPost c s q rq s' q' := by
   cases rq with
   | Install addr =>
     have hours : ∃ b, Link.ours Mem s addr = ok b ∧ (b = true ↔ addr ∈ s.addresses.val.take s.addresses_len.val) := by
@@ -469,23 +473,19 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       constructor
       · rintro ⟨x, hx, heq⟩; have := bare_addrs4_pair_inj heq; rwa [← this]
       · intro h; exact ⟨addr, h, rfl⟩
-    unfold Link.address4; dsimp only
-    rw [hb, Std.bind_ok]
     by_cases hbt : b = true
-    · rw [ite_eq_left hbt]
-      have hmem : (_root_.Link.Eth.etherTypeIPv4, bytes4 addr) ∈ q.addrs4 := hmem_iff.mpr hbt
+    · have hmem : (_root_.Link.Eth.etherTypeIPv4, bytes4 addr) ∈ q.addrs4 := hmem_iff.mpr hbt
       have hst : _root_.Link.Calls.Step c q (.address4 (.install (bytes4 addr))) q := by
         simp [_root_.Link.Calls.Step, hmem]
-      exact ⟨s, q, rfl, hst, inv⟩
+      refine ⟨s, q, { run := ?_, step := hst, inv := inv }⟩
+      unfold Link.address4; dsimp only
+      rw [hb, Std.bind_ok, ite_eq_left hbt]
     · have hbf : b = false := by cases b <;> simp at hbt ⊢
-      rw [hbf, ite_eq_right (show ¬ (false = true) by decide)]
       have hnmem : (_root_.Link.Eth.etherTypeIPv4, bytes4 addr) ∉ q.addrs4 := fun h => hbt (hmem_iff.mp h)
       have hlen4 : Slice.len s.addresses.to_slice = 4#usize :=
         UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, s.addresses.property])
-      rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]; rw [hlen4]
       by_cases hlt4 : s.addresses_len < 4#usize
       · have hlt4n : s.addresses_len.val < 4 := hlt4
-        rw [ite_eq_left hlt4]
         obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
           (Slice.update_spec s.addresses.to_slice s.addresses_len addr (by simp [Slice.length, Array.val_to_slice, s.addresses.property]; exact hlt4n))
         obtain ⟨l1, hl1, hl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := s.addresses_len) (y := 1#usize) (bare_usize_add1_bound (by omega)))
@@ -523,20 +523,26 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [inv.addrs4_eq, List.length_map, List.length_take, s.addresses.property]; omega
         have hst : _root_.Link.Calls.Step c q (.address4 (.install (bytes4 addr))) q' := by
           simp [_root_.Link.Calls.Step, bytes4_length, hnmem, inv.maxAddrs4_eq, show ¬ (4 ≤ q.addrs4.length) by omega, q']
-        refine ⟨s_mid, q', ?_, hst, inv_mid⟩
+        refine ⟨s_mid, q', { run := ?_, step := hst, inv := inv_mid }⟩
+        unfold Link.address4; dsimp only
+        rw [hb, Std.bind_ok, hbf, ite_eq_right (show ¬ (false = true) by decide)]
+        rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]; rw [hlen4]
+        rw [ite_eq_left hlt4]
         rw [hsl1, Std.bind_ok, hl1, Std.bind_ok]
         change (do let i ← Link.next_arp Mem s_mid; ok { s_mid with arp_due := i }) = ok s_mid
         rw [hna, Std.bind_ok, hs_re]
-      · rw [ite_eq_right hlt4, bare_arrayMutBack_self]
-        have hs_eq : { s with addresses := s.addresses } = s := by cases s; rfl
-        rw [hs_eq]
+      · have hs_eq : { s with addresses := s.addresses } = s := by cases s; rfl
         have hge4 : 4 ≤ q.addrs4.length := by
           have := inv.addrs4_len
           have h4 : s.addresses_len.val = 4 := by have : ¬ (s.addresses_len.val < 4) := hlt4; omega
           rw [inv.addrs4_eq, List.length_map, List.length_take, s.addresses.property, h4]; decide
         have hst : _root_.Link.Calls.Step c q (.address4 (.install (bytes4 addr))) q := by
           simp [_root_.Link.Calls.Step, hnmem, inv.maxAddrs4_eq, hge4]
-        exact ⟨s, q, rfl, hst, inv⟩
+        refine ⟨s, q, { run := ?_, step := hst, inv := inv }⟩
+        unfold Link.address4; dsimp only
+        rw [hb, Std.bind_ok, hbf, ite_eq_right (show ¬ (false = true) by decide)]
+        rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]; rw [hlen4]
+        rw [ite_eq_right hlt4, bare_arrayMutBack_self]
   | Withdraw addr =>
     have hplace : ∃ p, Link.place4 Mem s addr = ok p ∧ p.val ≤ s.addresses_len.val ∧
         (p.val < s.addresses_len.val → s.addresses.val[p.val]? = some addr) ∧
@@ -579,20 +585,18 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨p, hp, hp1, hp2, hp3⟩ := hloop s.addresses_len.val 0#usize (Nat.zero_le _) (by simp)
         (fun j hj => by change j < 0 at hj; omega)
       exact ⟨p, by rw [bare_addrs_ref, Std.bind_ok]; exact hp, hp1, hp2, hp3⟩
-    unfold Link.address4 Link.withdraw4; dsimp only
     obtain ⟨p, hp, hple, hplt, hpeq⟩ := hplace
-    rw [hp, Std.bind_ok]
     by_cases heq : p = s.addresses_len
-    · rw [ite_eq_left heq]
-      have hnmem : addr ∉ s.addresses.val.take s.addresses_len.val := hpeq (by rw [heq])
+    · have hnmem : addr ∉ s.addresses.val.take s.addresses_len.val := hpeq (by rw [heq])
       have hflt : q.addrs4.filter (· != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) = q.addrs4 := by
         rw [List.filter_eq_self]; intro x hx; rw [inv.addrs4_eq, List.mem_map] at hx
         obtain ⟨y, hy, rfl⟩ := hx; simp [bne_iff_ne]; intro heq'; exact hnmem (bytes4_inj heq' ▸ hy)
       have hst : _root_.Link.Calls.Step c q (.address4 (.withdraw (bytes4 addr))) q := by
         simp [_root_.Link.Calls.Step, hflt]
-      exact ⟨s, q, rfl, hst, inv⟩
-    · rw [ite_eq_right heq]
-      have hplt_v : p.val < s.addresses_len.val := by have : p.val ≠ s.addresses_len.val := fun e => heq (UScalar.eq_of_val_eq e); omega
+      refine ⟨s, q, { run := ?_, step := hst, inv := inv }⟩
+      unfold Link.address4 Link.withdraw4; dsimp only
+      rw [hp, Std.bind_ok, ite_eq_left heq]
+    · have hplt_v : p.val < s.addresses_len.val := by have : p.val ≠ s.addresses_len.val := fun e => heq (UScalar.eq_of_val_eq e); omega
       have hget_p := hplt hplt_v
       have hshift : ∀ (k : Nat) (sl : Slice U32) (at' : Usize),
           sl.val.length = 4 → at'.val < s.addresses_len.val → s.addresses_len.val - 1 - at'.val = k →
@@ -712,7 +716,9 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hna := bare_next_arp_max inv_mid
       have hs_re : { s_mid with arp_due := core.num.U64.MAX } = s_mid := by
         dsimp only [s_mid]; have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl
-      refine ⟨s_mid, q', ?_, rfl, inv_mid⟩
+      refine ⟨s_mid, q', { run := ?_, step := rfl, inv := inv_mid }⟩
+      unfold Link.address4 Link.withdraw4; dsimp only
+      rw [hp, Std.bind_ok, ite_eq_right heq]
       rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]
       rw [hsl', Std.bind_ok, hl1, Std.bind_ok, hsl2, Std.bind_ok]
       change (do let i ← Link.next_arp Mem s_mid; ok { s_mid with arp_due := i }) = ok s_mid

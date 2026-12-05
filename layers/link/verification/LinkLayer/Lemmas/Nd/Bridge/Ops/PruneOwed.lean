@@ -71,7 +71,11 @@ private theorem prune_owed_loop0_preserves_hasActiveOrTentative {c : _root_.Link
       rw [hoe, Std.bind_ok] at hloop
       by_cases hcond : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oe) = true
       · simp only [hcond, ↓reduceIte] at hloop
-        obtain ⟨s1, -, q1, hrn, -, -, hs1_now, _, _, hs1_olen, _, _, inv1⟩ := resolve6_now_spec inv out.destination
+        obtain ⟨s1, _, q1, resolve6_now_post⟩ := resolve6_now_spec inv out.destination
+        have hrn := resolve6_now_post.run
+        have hs1_now := resolve6_now_post.now_eq
+        have hs1_olen := resolve6_now_post.owed_len_eq
+        have inv1 := resolve6_now_post.inv
         rw [hrn, Std.bind_ok, hk1, Std.bind_ok] at hloop
         have hhat1 := resolve6_now_preserves_hasActiveOrTentative inv out.destination hrn hhat
         exact ih inv1 k1 (by rw [hs1_olen]; omega) (by rw [hs1_olen]; omega) (hs1_now ▸ hloop) hhat1
@@ -88,12 +92,19 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧ StateInv c s1 q1 ∧ HasActiveOrTentative s1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, -, q1, htim, -, -, hs1_now, _, _, inv1⟩ := LinkLayerNdCore.timers_spec inv hdue
+    · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
+      have htim := timers_post.run
+      have hs1_now := timers_post.now_eq
+      have inv1 := timers_post.inv
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,
         timers_preserves_hasActiveOrTentative inv hdue htim hhat⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hhat⟩
   obtain ⟨s1, q1, hs1_exec, hs1_now, inv1, hhat1⟩ := hphase1
-  obtain ⟨s2, -, q2, hexp, -, -, hs2_eq, -, hnoexp2, -, inv2⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
+  obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
+  have hexp := expire_anycast_owed_post.run
+  have hs2_eq := expire_anycast_owed_post.frame
+  have hnoexp2 := expire_anycast_owed_post.anycast_fresh
+  have inv2 := expire_anycast_owed_post.inv
   have hs2_now : s2.now = s.now := by rw [hs2_eq]; exact hs1_now
   have hhat2 : HasActiveOrTentative s2 := by
     have hnow2 : s2.now = s1.now := by rw [hs2_eq]
@@ -104,8 +115,15 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
     · exact Or.inr (Or.inr ⟨i, by rw [hnd2]; exact hi, o, by rw [hnd2]; exact ho, ht⟩)
   have hlen8 : s2.owed.to_slice.len = 8#usize :=
     UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8])
-  obtain ⟨s3, -, q3, hloop0, -, -, hs3_now, hs3_owed, hs3_os, hs3_ol, hloop0_f, inv3⟩ :=
+  obtain ⟨s3, _, q3, prune_owed_loop0_post⟩ :=
     prune_owed_loop0_spec s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp)
+  have hloop0 := prune_owed_loop0_post.run
+  have hs3_now := prune_owed_loop0_post.now_eq
+  have hs3_owed := prune_owed_loop0_post.owed_eq
+  have hs3_os := prune_owed_loop0_post.owed_start_eq
+  have hs3_ol := prune_owed_loop0_post.owed_len_eq
+  have hloop0_f := prune_owed_loop0_post.fields_kept
+  have inv3 := prune_owed_loop0_post.inv
   have hhat3 := prune_owed_loop0_preserves_hasActiveOrTentative s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp) hloop0 hhat2
   obtain ⟨s4, -, -, hloop1, -, -, hs4_eq, _, _, _, _, _⟩ :=
     prune_owed_loop1_spec (2 * s3.owed_len.val) inv3 0#usize (Nat.zero_le _) (by simp)
@@ -158,7 +176,10 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s2 ∧
       s2.now = s.now ∧ StateInv c s2 q2 ∧ HasActiveOrTentative s2 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s2, -, q2, htim, -, -, hs2_now, _, _, inv2⟩ := LinkLayerNdCore.timers_spec inv hdue
+    · obtain ⟨s2, _, q2, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
+      have htim := timers_post.run
+      have hs2_now := timers_post.now_eq
+      have inv2 := timers_post.inv
       exact ⟨s2, q2, by rw [ite_eq_left hdue]; exact htim, hs2_now, inv2,
         timers_preserves_hasActiveOrTentative inv hdue htim hhat⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hhat⟩
@@ -169,7 +190,10 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
       (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s.now else ok s2) = ok s3 ∧
       s3.now = s.now ∧ StateInv c s3 q3 ∧ HasActiveOrTentative s3 := by
     by_cases hpos : s2.owed_len > 0#usize
-    · obtain ⟨s3, -, q3, hpr, -, -, hs3_now, _, _, _, _, inv3⟩ := LinkLayerNdCore.prune_owed_spec inv2
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := LinkLayerNdCore.prune_owed_spec inv2
+      have hpr := prune_owed_post.run
+      have hs3_now := prune_owed_post.now_eq
+      have inv3 := prune_owed_post.inv
       exact ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hs3_now.trans hs2_now, inv3,
         prune_owed_preserves_hasActiveOrTentative inv2 hpr hhat2⟩
     · exact ⟨s2, q2, by rw [ite_eq_right hpos], hs2_now, inv2, hhat2⟩
@@ -192,8 +216,12 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
         have hreq_none := request_header_none_exact inv4 htail
         have hs''_eq := hreq_none.fields
         have hquiet_s'' := hreq_none.quiet
-        obtain ⟨off, w, -, hw, -, hw_eq, -⟩ := wake_eval s'' (by rw [hs''_eq]; exact inv4.owed_start_lt) (by rw [hs''_eq]; exact inv4.owed_len_le)
-        obtain ⟨off4, w4, -, hw4, -, hw4_eq, -⟩ := wake_eval s4 inv4.owed_start_lt inv4.owed_len_le
+        obtain ⟨off, w, wake_eval_post⟩ := wake_eval s'' (by rw [hs''_eq]; exact inv4.owed_start_lt) (by rw [hs''_eq]; exact inv4.owed_len_le)
+        have hw := wake_eval_post.wake_run
+        have hw_eq := wake_eval_post.wake_eq
+        obtain ⟨off4, w4, wake_eval_post⟩ := wake_eval s4 inv4.owed_start_lt inv4.owed_len_le
+        have hw4 := wake_eval_post.wake_run
+        have hw4_eq := wake_eval_post.wake_eq
         obtain ⟨w4', hw4', hne4⟩ := wake_ne_max_of_hasActiveOrTentative inv4 hhat4
         rw [hw4, ok.injEq] at hw4'; subst hw4'
         have hs4_due_lt : s4.owed_up_len.val > 0 ∨ s4.due.val < U64.max := by
@@ -312,6 +340,13 @@ theorem has_tentative_true_iff (n : ArrayNd) (hown : n.own_len.val ≤ 4) :
   · rintro ⟨j, hj, o, ho, ht⟩
     exact ⟨j, Nat.zero_le _, by omega, o, by rw [hslv, List.getElem?_take_of_lt hj]; exact ho, ht⟩
 
+/-- What `timers_preserves_inactive` gives about `nb1`. -/
+structure TimersPreservesInactivePost (s1 : ArrayLink) (k : Nat) (nb : nd.Neighbour6) (nb1 : fictionet_layer_link.nd.Neighbour6) : Prop where
+  slot : s1.nd.cache.val[k]? = some nb1
+  address_eq : nb1.address = nb.address
+  failed_eq : nb1.failed = false
+  reach : (nb1.entry.reach = .Stale ∨ nb1.entry.reach = .Reachable)
+
 /-- `timers` preserves any live `.Stale` or `.Reachable` neighbor cache entry at its slot. -/
 theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     {s s1 : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -320,14 +355,19 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     (hnb : s.nd.cache.val[k]? = some nb) (hnz : nb.address ≠ 0#u128)
     (hn_live : nb.failed = false)
     (hstale : nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) :
-    ∃ nb1, s1.nd.cache.val[k]? = some nb1 ∧ nb1.address = nb.address ∧ nb1.failed = false ∧
-      (nb1.entry.reach = .Stale ∨ nb1.entry.reach = .Reachable) := by
-  obtain ⟨s0, -, q0, hl0, hs0_eq, _, _, _, _, inv0⟩ :=
+    ∃ nb1, TimersPreservesInactivePost s1 k nb nb1 := by
+  obtain ⟨s0, _, q0, timers_loop0_quiescent_post⟩ :=
     timers_loop0_quiescent s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
+  have hl0 := timers_loop0_quiescent_post.run
+  have hs0_eq := timers_loop0_quiescent_post.frame
+  have inv0 := timers_loop0_quiescent_post.inv
   have hs0_now : s0.now = s.now := by rw [hs0_eq]
   have hs0_cache : s0.nd.cache = s.nd.cache := by rw [hs0_eq]
-  obtain ⟨s2, hl1, hcp2, hs2_now, _, _, _, _, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨s2, timers_loop1_quiescent_pure_post⟩ :=
     timers_loop1_quiescent_pure 8 s0 (cachePure_of_stateInv inv0) 0#usize (by decide) rfl
+  have hl1 := timers_loop1_quiescent_pure_post.run
+  have hcp2 := timers_loop1_quiescent_pure_post.cache_pure
+  have hs2_now := timers_loop1_quiescent_pure_post.now_eq
   have hl1_stale : ∀ (m : Nat) (x : ArrayLink) (hcp : CachePure x) (pl : Usize),
       pl.val ≤ 8 → 8 - pl.val = m →
       (∃ nb0, x.nd.cache.val[k]? = some nb0 ∧ nb0.address = nb.address ∧ nb0.failed = false ∧
@@ -368,16 +408,24 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
             not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, Bool.true_and, hn_eq] at hy
           by_cases hdl : n.deadline ≤ x.now
           · simp only [decide_eq_true hdl, ↓reduceIte] at hy
-            obtain ⟨x1, hnt, hcp1, hx1_now, _, _, _, _, _, hx1_oth, _, _, _, _, _, _⟩ :=
+            obtain ⟨x1, neighbour_timer_quiescent_pure_post⟩ :=
               neighbour_timer_quiescent_pure x hcp pl hpl8 n hn_get hnz_n hwn
+            have hnt := neighbour_timer_quiescent_pure_post.run
+            have hcp1 := neighbour_timer_quiescent_pure_post.cache_pure
+            have hx1_now := neighbour_timer_quiescent_pure_post.now_eq
+            have hx1_oth := neighbour_timer_quiescent_pure_post.others_kept
             rw [hnt, Std.bind_ok, hpl1, Std.bind_ok] at hy
             have hxk1 : ∃ nb1, x1.nd.cache.val[k]? = some nb1 ∧ nb1.address = nb.address ∧ nb1.failed = false ∧
                 (nb1.entry.reach = .Stale ∨ nb1.entry.reach = .Reachable) := by
               by_cases hke : k = pl.val
               · subst hke
                 rw [hxk0, Option.some.injEq] at hn_get; subst hn_get
-                obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ :=
+                obtain ⟨nb1, neighbour_timer_inactive_slot_post⟩ :=
                   neighbour_timer_inactive_slot x hcp pl hpl8 nb0 hxk0 hnz_n hnb0l hwn hnb0r x1 hnt
+                have hnb1 := neighbour_timer_inactive_slot_post.slot
+                have hnb1a := neighbour_timer_inactive_slot_post.address_eq
+                have hnb1l := neighbour_timer_inactive_slot_post.failed_eq
+                have hnb1r := neighbour_timer_inactive_slot_post.reach
                 exact ⟨nb1, hnb1, hnb1a.trans hnb0a, hnb1l, hnb1r⟩
               · exact ⟨nb0, by rw [hx1_oth k hk8 hke]; exact hxk0, hnb0a, hnb0l, hnb0r⟩
             exact ih x1 hcp1 pl1 (by omega) (by omega) hxk1 y (hx1_now ▸ hy)
@@ -472,8 +520,11 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       now := s0.now, due := s0.due, unheld_since := s0.unheld_since, arp_due := s0.arp_due } : ArrayLink) = s0 := by
     cases s0 with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   simp only [uncurry_apply_pair, hs0_repack, ← hs0_now, hl1, Std.bind_ok] at htim
-  obtain ⟨n3, hl2, _, hn3_ownl, hn3_cache, -, -, -, -, -⟩ :=
+  obtain ⟨n3, timers_loop2_pure_post⟩ :=
     timers_loop2_pure 2 s2.nd s0.now 0#usize (by decide) rfl
+  have hl2 := timers_loop2_pure_post.run
+  have hn3_ownl := timers_loop2_pure_post.own_len_eq
+  have hn3_cache := timers_loop2_pure_post.cache_eq
   rw [hl2, Std.bind_ok] at htim
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec

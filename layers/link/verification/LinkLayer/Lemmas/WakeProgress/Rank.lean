@@ -399,6 +399,20 @@ theorem resolved_not_resolve_of_stateInv {c : _root_.Link.Calls.Config} {s : Arr
 
 /-! ## Section 2: `resolve_owed_na`, `finish_apply6`, and `timers` rank & quiescence -/
 
+/-- What `resolve_owed_na_loop_rank` gives about `s'`. -/
+structure ResolveOwedNaLoopRankPost (dst : U128) (link : Std.Array U8 6#usize) (s : ArrayLink) (k : Usize) (s' : ArrayLink) : Prop where
+  run : discovery.Link.resolve_owed_na_loop Mem s s.now dst link 8#usize k =
+      ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+        s'.ipv4_broadcasts,
+        s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+        s'.now, s'.due, s'.unheld_since, s'.arp_due)
+  frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
+  owed_start_lt : s'.owed_start.val < 8
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  known_le : knownNdCount s' ≤ knownNdCount s
+  unresolved_le : unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s
+
 /-- When every queued `Owed.Nd` to `dst` already has `target_link = .Known`,
 `resolve_owed_na_loop` never increases `knownNdCount` and never creates any `.Resolve` item. -/
 theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
@@ -407,41 +421,32 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
       k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       (∀ out, Owed.Nd out ∈ (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val →
         out.destination = dst → out.target_link = .Known) →
-      ∃ s' : ArrayLink,
-        discovery.Link.resolve_owed_na_loop Mem s s.now dst link 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
-            s'.ipv4_broadcasts,
-            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-        s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-        s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-        knownNdCount s' ≤ knownNdCount s ∧
-        unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s := by
+      ∃ s' : ArrayLink, ResolveOwedNaLoopRankPost dst link s k s' := by
   intro m
   induction m with
   | zero =>
     intro s k hst hlen hk hm _
-    rw [discovery.Link.resolve_owed_na_loop.eq_1]
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨s, rfl, rfl, hst, le_refl _, le_refl _, le_refl _⟩
+    exact ⟨s,
+        { run := by
+            rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)],
+          frame := rfl,
+          owed_start_lt := hst,
+          owed_len_le := le_refl _,
+          known_le := le_refl _,
+          unresolved_le := le_refl _ }⟩
   | succ m ih =>
     intro s k hst hlen hk hm hall
-    rw [discovery.Link.resolve_owed_na_loop.eq_1]
     have hlt : k < s.owed_len := by scalar_tac
     have hk_lt : k.val < s.owed_len.val := hlt
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have h8v : (8#usize).val = 8 := rfl
     have h1v : (1#usize).val = 1 := rfl
     obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize hst (by omega) (by decide)
     rw [h8v] at hidxv
-    rw [hidx, Std.bind_ok, mem_owed_ref, Std.bind_ok]
     have hidx8 : idx.val < 8 := by rw [hidxv]; omega
     have howed8 : s.owed.val.length = 8 := owed_len_8 s
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, howed8]; omega))
-    rw [hitem, Std.bind_ok]
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
       simp only [ringElems, List.getElem_map, List.getElem_range]
@@ -459,12 +464,26 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
           out.destination = dst → out.target_link = .Known := by
         intro out hout; rw [hk1e] at hout
         exact hall out (by rw [hdrop_split]; exact List.mem_cons_of_mem _ hout)
-      obtain ⟨s', hs', hs'_eq, hst', hlen', hkn', hunr'⟩ := ih s k1 hst hlen (by omega) (by omega) hall1
-      exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', hkn', hunr'⟩
+      obtain ⟨s', ih_post⟩ := ih s k1 hst hlen (by omega) (by omega) hall1
+      have hs' := ih_post.run
+      have hs'_eq := ih_post.frame
+      have hst' := ih_post.owed_start_lt
+      have hlen' := ih_post.owed_len_le
+      have hkn' := ih_post.known_le
+      have hunr' := ih_post.unresolved_le
+      exact ⟨s',
+          { run := by
+              rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+              Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok, hitem_c]
+              simp only [hk1, Std.bind_ok, hs'],
+            frame := hs'_eq,
+            owed_start_lt := hst',
+            owed_len_le := hlen',
+            known_le := hkn',
+            unresolved_le := hunr' }⟩
     | Nd out =>
       by_cases hdeq : out.destination = dst
-      · simp only [hdeq, ↓reduceIte]
-        have hout_known : out.target_link = .Known :=
+      · have hout_known : out.target_link = .Known :=
           hall out (by rw [hdrop_split, hitem_c]; exact List.mem_cons_self) hdeq
         have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
           have hsp := U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
@@ -473,8 +492,7 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
           have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
           rwa [this] at hr
         have hstep_res : ∀ (w : When) (expired : Bool),
-            ∃ s' : ArrayLink,
-              (if expired = true then do
+            (∀ r, (if expired = true then do
                   let (_, self1) ← Link.pop_owed Mem s k
                   discovery.Link.resolve_owed_na_loop Mem self1 s.now dst link 8#usize k
                 else do
@@ -482,20 +500,19 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                   let s2 ← s1.update idx (Owed.Nd { out with «to» := link, anycast_at := w, target_link := .Known })
                   let k1 ← k + 1#usize
                   discovery.Link.resolve_owed_na_loop Mem { s with owed := as_mut_back s2 } s.now dst link 8#usize k1) =
-                ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
-                  s'.ipv4_broadcasts,
-                  s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-                  s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-                  s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-              s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-              s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-              knownNdCount s' ≤ knownNdCount s ∧
-              unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s := by
-          intro w expired
+                ok r →
+              discovery.Link.resolve_owed_na_loop Mem s s.now dst link 8#usize k = ok r) →
+            ∃ s' : ArrayLink, ResolveOwedNaLoopRankPost dst link s k s' := by
+          intro w expired hpre
           by_cases hex : expired = true
-          · simp only [hex, ↓reduceIte]
-            obtain ⟨popped, s1, hpop, hs1_st, hs1_len, hs1_eq, hpop_split, hpop_ring⟩ :=
+          · obtain ⟨popped, s1, pop_owed_spec_post⟩ :=
               pop_owed_spec s k hst hlen hk_lt
+            have hpop := pop_owed_spec_post.run
+            have hs1_st := pop_owed_spec_post.owed_start_lt
+            have hs1_len := pop_owed_spec_post.owed_len_dec
+            have hs1_eq := pop_owed_spec_post.frame
+            have hpop_split := pop_owed_spec_post.split
+            have hpop_ring := pop_owed_spec_post.ring
             have hs1_now : s1.now = s.now := by rw [hs1_eq]
             have hs1_nd : s1.nd = s.nd := by rw [hs1_eq]
             have hkn1 : knownNdCount s1 ≤ knownNdCount s := by
@@ -516,11 +533,24 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                 rw [List.drop_eq_nil_iff]; simp [List.length_take]
               rw [hdrop_t, List.nil_append] at hout'
               exact hall out' (by rw [hdrop_split]; exact List.mem_cons_of_mem _ hout')
-            obtain ⟨s', hs', hs'_eq, hst', hlen', hkn', hunr'⟩ := ih s1 k hs1_st (by omega) (by omega) (by omega) hall1
-            refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', by omega, by omega, by omega⟩
+            obtain ⟨s', ih_post⟩ := ih s1 k hs1_st (by omega) (by omega) (by omega) hall1
+            have hs' := ih_post.run
+            have hs'_eq := ih_post.frame
+            have hst' := ih_post.owed_start_lt
+            have hlen' := ih_post.owed_len_le
+            have hkn' := ih_post.known_le
+            have hunr' := ih_post.unresolved_le
+            refine ⟨s',
+                { run := ?_,
+                  frame := by rw [hs'_eq, hs1_eq],
+                  owed_start_lt := hst',
+                  owed_len_le := by omega,
+                  known_le := by omega,
+                  unresolved_le := by omega }⟩
+            apply hpre
+            simp only [hex, ↓reduceIte]
             rw [hpop, Std.bind_ok, ← hs1_now]; exact hs'
-          · simp only [eq_false hex, Bool.false_eq_true, ↓reduceIte]
-            let out_k : ndwire.NdOut := { out with «to» := link, anycast_at := w, target_link := .Known }
+          · let out_k : ndwire.NdOut := { out with «to» := link, anycast_at := w, target_link := .Known }
             obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
               (Slice.update_spec s.owed.to_slice idx (Owed.Nd out_k) (by simp [Slice.length, Array.val_to_slice, howed8]; omega))
             let ow_arr : Std.Array Owed 8#usize := arrayMutBack s.owed sl2
@@ -567,63 +597,129 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                   exact List.getElem_set_ne (by omega) _
               rw [hdrop_set] at hout'
               exact hall out' (by rw [hdrop_split]; exact List.mem_cons_of_mem _ hout')
-            obtain ⟨s', hs', hs'_eq, hst', hlen', hkn', hunr'⟩ := ih s1 k1 hst hlen (by rw [hs1_len]; omega) (by rw [hs1_len]; omega) hall1
-            refine ⟨s', ?_, by rw [hs'_eq], hst', hlen', by omega, by omega⟩
+            obtain ⟨s', ih_post⟩ := ih s1 k1 hst hlen (by rw [hs1_len]; omega) (by rw [hs1_len]; omega) hall1
+            have hs' := ih_post.run
+            have hs'_eq := ih_post.frame
+            have hst' := ih_post.owed_start_lt
+            have hlen' := ih_post.owed_len_le
+            have hkn' := ih_post.known_le
+            have hunr' := ih_post.unresolved_le
+            refine ⟨s',
+                { run := ?_,
+                  frame := by rw [hs'_eq],
+                  owed_start_lt := hst',
+                  owed_len_le := hlen',
+                  known_le := by omega,
+                  unresolved_le := by omega }⟩
+            apply hpre
+            simp only [eq_false hex, Bool.false_eq_true, ↓reduceIte]
             simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair]
             rw [show Owed.Nd { out with «to» := link, anycast_at := w, target_link := .Known } = Owed.Nd out_k from rfl,
               hsl2, Std.bind_ok, hk1, Std.bind_ok]
             exact hs'
         cases hat : out.anycast_at with
         | Never =>
-          obtain ⟨s', hs', rest⟩ := hstep_res When.Never false
-          refine ⟨s', ?_, rest⟩
+          refine hstep_res When.Never false (fun r hs' => ?_)
+          rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+          Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok, hitem_c]
+          simp only [hdeq, ↓reduceIte, hat]
           simpa only [Std.bind_ok, uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'
         | At t =>
           have hel : elapsed s.now t 1001#u64 = ok (decide (t.val + 1001 ≤ s.now.val)) := by
             simpa using elapsed_spec s.now t 1001#u64
-          obtain ⟨s', hs', rest⟩ := hstep_res (When.At t) (decide (t.val + 1001 ≤ s.now.val))
-          refine ⟨s', ?_, rest⟩
+          refine hstep_res (When.At t) (decide (t.val + 1001 ≤ s.now.val)) (fun r hs' => ?_)
+          rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+          Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok, hitem_c]
+          simp only [hdeq, ↓reduceIte, hat]
           simpa only [h1001, Std.bind_ok, hel, uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'
-      · simp only [hdeq, ↓reduceIte]
-        obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
+      · obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
         have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
         have hall1 : ∀ out', Owed.Nd out' ∈ (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k1.val →
             out'.destination = dst → out'.target_link = .Known := by
           intro out' hout'; rw [hk1e] at hout'
           exact hall out' (by rw [hdrop_split]; exact List.mem_cons_of_mem _ hout')
-        obtain ⟨s', hs', hs'_eq, hst', hlen', hkn', hunr'⟩ := ih s k1 hst hlen (by omega) (by omega) hall1
-        exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', hkn', hunr'⟩
+        obtain ⟨s', ih_post⟩ := ih s k1 hst hlen (by omega) (by omega) hall1
+        have hs' := ih_post.run
+        have hs'_eq := ih_post.frame
+        have hst' := ih_post.owed_start_lt
+        have hlen' := ih_post.owed_len_le
+        have hkn' := ih_post.known_le
+        have hunr' := ih_post.unresolved_le
+        exact ⟨s',
+            { run := by
+                rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
+                Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok, hitem_c]
+                simp only [hdeq, ↓reduceIte]
+                simp only [hk1, Std.bind_ok, hs'],
+              frame := hs'_eq,
+              owed_start_lt := hst',
+              owed_len_le := hlen',
+              known_le := hkn',
+              unresolved_le := hunr' }⟩
+
+/-- What `resolve_owed_na_rank` gives about `s'`. -/
+structure ResolveOwedNaRankPost (s : ArrayLink) (dst : U128) (en : nd.Entry) (s' : ArrayLink) : Prop where
+  run : discovery.Link.resolve_owed_na Mem s s.now dst en = ok s'
+  frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
+  owed_start_lt : s'.owed_start.val < 8
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  known_le : knownNdCount s' ≤ knownNdCount s
+  unresolved_le : unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s
+  incomplete_eq : (en.reach = .Incomplete → s' = s)
 
 theorem resolve_owed_na_rank (s : ArrayLink) (dst : U128) (en : nd.Entry)
     (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
     (hall : en.reach ≠ .Incomplete → dst ≠ nd.ALL_NODES →
       ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
         out.destination = dst → out.target_link = .Known) :
-    ∃ s', discovery.Link.resolve_owed_na Mem s s.now dst en = ok s' ∧
-      s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-      knownNdCount s' ≤ knownNdCount s ∧
-      unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s ∧
-      (en.reach = .Incomplete → s' = s) := by
-  unfold discovery.Link.resolve_owed_na
+    ∃ s', ResolveOwedNaRankPost s dst en s' := by
   by_cases hinc : en.reach = .Incomplete
-  · refine ⟨s, by simp [hinc], rfl, hst, le_refl _, le_refl _, le_refl _, fun _ => rfl⟩
+  · refine ⟨s,
+        { run := by unfold discovery.Link.resolve_owed_na; simp [hinc],
+          frame := rfl,
+          owed_start_lt := hst,
+          owed_len_le := le_refl _,
+          known_le := le_refl _,
+          unresolved_le := le_refl _,
+          incomplete_eq := fun _ => rfl }⟩
   · have hmatch : (match en.reach with
         | nd.Reach.Incomplete => ok true | nd.Reach.Reachable => ok false | nd.Reach.Stale => ok false
         | nd.Reach.Delay => ok false | nd.Reach.Probe => ok false) = ok false := by
       cases h : en.reach <;> simp [h] at hinc ⊢
     by_cases hskip : s.owed_len = 0#usize ∨ dst = nd.ALL_NODES
-    · refine ⟨s, ?_, rfl, hst, le_refl _, le_refl _, le_refl _, fun h => absurd h hinc⟩
+    · refine ⟨s,
+          { run := ?_,
+            frame := rfl,
+            owed_start_lt := hst,
+            owed_len_le := le_refl _,
+            known_le := le_refl _,
+            unresolved_le := le_refl _,
+            incomplete_eq := fun h => absurd h hinc }⟩
+      unfold discovery.Link.resolve_owed_na
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       rcases hskip with h0 | hall0
       · simp [h0]
       · simp [hall0]
     · have hne1 : s.owed_len ≠ 0#usize := fun h => hskip (Or.inl h)
       have hne2 : dst ≠ nd.ALL_NODES := fun h => hskip (Or.inr h)
-      obtain ⟨s', hs', hs'_eq, hst', hlen', hkn', hunr'⟩ :=
+      obtain ⟨s', resolve_owed_na_loop_rank_post⟩ :=
         resolve_owed_na_loop_rank dst en.link s.owed_len.val s 0#usize hst hlen (Nat.zero_le _) (by simp)
           (by simpa using hall hinc hne2)
-      refine ⟨s', ?_, hs'_eq, hst', hlen', hkn', hunr', fun h => absurd h hinc⟩
+      have hs' := resolve_owed_na_loop_rank_post.run
+      have hs'_eq := resolve_owed_na_loop_rank_post.frame
+      have hst' := resolve_owed_na_loop_rank_post.owed_start_lt
+      have hlen' := resolve_owed_na_loop_rank_post.owed_len_le
+      have hkn' := resolve_owed_na_loop_rank_post.known_le
+      have hunr' := resolve_owed_na_loop_rank_post.unresolved_le
+      refine ⟨s',
+          { run := ?_,
+            frame := hs'_eq,
+            owed_start_lt := hst',
+            owed_len_le := hlen',
+            known_le := hkn',
+            unresolved_le := hunr',
+            incomplete_eq := fun h => absurd h hinc }⟩
+      unfold discovery.Link.resolve_owed_na
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       have hlen8 : s.owed.to_slice.len = 8#usize := by
         apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]

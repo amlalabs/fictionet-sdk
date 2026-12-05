@@ -188,7 +188,12 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · exact Or.inl rfl
     have hftag : f.tag = none := by cases h : frame.tag <;> simp_all [f]
     simp only [core.option.Option.is_some, htagged, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨cast, hcast_ok, hcast_eq, hbr_iff, hmc_iff, huni_iff⟩ := cast_of_spec frame.destination
+    obtain ⟨cast, cast_of_post⟩ := cast_of_spec frame.destination
+    have hcast_ok := cast_of_post.run
+    have hcast_eq := cast_of_post.read_cast
+    have hbr_iff := cast_of_post.broadcast_iff
+    have hmc_iff := cast_of_post.multicast_iff
+    have huni_iff := cast_of_post.unicast_iff
     rw [hcast_ok, Std.bind_ok]
     have hb1 : ∀ x : fictionet_interface_packets.LinkCast,
         (match x with
@@ -318,7 +323,11 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Bool.false_eq_true, ↓reduceIte]
         have hnown : ¬ _root_.Link.Eth.OwnMulticast c.station.recog f :=
           fun h => hsent ((ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mp h)
-        obtain ⟨o_in, ho_in, ho4, ho6, ho_none⟩ := input_of_spec kind cast sub
+        obtain ⟨o_in, input_of_post⟩ := input_of_spec kind cast sub
+        have ho_in := input_of_post.run
+        have ho4 := input_of_post.ipv4
+        have ho6 := input_of_post.ipv6
+        have ho_none := input_of_post.other
         rw [ho_in, Std.bind_ok]
         by_cases hk4 : kind = IPV4
         · -- Branch 4: IPv4 typed frame -> Arrival.Up (.Packet (.Ipv4 sub cast))

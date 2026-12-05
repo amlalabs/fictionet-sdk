@@ -117,55 +117,57 @@ theorem ring_at_spec (start offset size : Usize)
     rw [Nat.mod_eq_of_lt hlt]
     omega
 
+/-- What `shift_owed_loop_spec` gives about `places'`. -/
+structure ShiftOwedLoopSpecPost (start : Usize) (len : Usize) (places : Slice Owed) (k : Usize) (places' : Aeneas.Std.Slice fictionet_layer_link.Owed) : Prop where
+  run : shift_owed_loop places start len 8#usize k = ok places'
+  len_eq : places'.val.length = 8
+  prefix_kept : (∀ i < k.val, places'.val.getD ((start.val + i) % 8) NOTHING_OWED =
+      places.val.getD ((start.val + i) % 8) NOTHING_OWED)
+  shifted : (∀ i, k.val ≤ i → i + 1 < len.val →
+      places'.val.getD ((start.val + i) % 8) NOTHING_OWED =
+        places.val.getD ((start.val + (i + 1)) % 8) NOTHING_OWED)
+
 theorem shift_owed_loop_spec (start len : Usize) (hs : start.val < 8) (hlen : len.val ≤ 8) :
     ∀ (m : Nat) (places : Slice Owed) (k : Usize),
       places.val.length = 8 →
       k.val < len.val →
       len.val - 1 - k.val = m →
-      ∃ places', shift_owed_loop places start len 8#usize k = ok places' ∧
-        places'.val.length = 8 ∧
-        (∀ i < k.val, places'.val.getD ((start.val + i) % 8) NOTHING_OWED =
-          places.val.getD ((start.val + i) % 8) NOTHING_OWED) ∧
-        (∀ i, k.val ≤ i → i + 1 < len.val →
-          places'.val.getD ((start.val + i) % 8) NOTHING_OWED =
-            places.val.getD ((start.val + (i + 1)) % 8) NOTHING_OWED) := by
+      ∃ places', ShiftOwedLoopSpecPost start len places k places' := by
   intro m
   induction m with
   | zero =>
     intro places k hpl hk hm
-    rw [shift_owed_loop.eq_1]
     obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-    rw [hk1, Std.bind_ok]
     have hnot : ¬ (k1 < len) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    refine ⟨places, rfl, hpl, fun _ _ => rfl, fun i hi1 hi2 => by omega⟩
+    refine ⟨places, { run := ?_, len_eq := hpl, prefix_kept := fun _ _ => rfl,
+                      shifted := fun i hi1 hi2 => by omega }⟩
+    rw [shift_owed_loop.eq_1, hk1, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ m ih =>
     intro places k hpl hk hm
-    rw [shift_owed_loop.eq_1]
     obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-    rw [hk1, Std.bind_ok]
     have hlt : k1 < len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hk8 : k.val < 8 := by omega
     have h8v : (8#usize).val = 8 := rfl
     obtain ⟨dst, hdst, hdstv⟩ := ring_at_spec start k 8#usize hs hk8 (by decide)
     obtain ⟨src, hsrc, hsrcv⟩ := ring_at_spec start k1 8#usize hs (by scalar_tac) (by decide)
     rw [h8v] at hdstv hsrcv
-    rw [hdst, Std.bind_ok, hsrc, Std.bind_ok]
     have hsrc8 : src.val < 8 := by rw [hsrcv]; omega
     have hdst8 : dst.val < 8 := by rw [hdstv]; omega
     obtain ⟨nxt, hnxt, hnxtv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec places src (by simp [Slice.length, hpl]; exact hsrc8))
-    rw [hnxt, Std.bind_ok]
     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec places dst nxt (by simp [Slice.length, hpl]; exact hdst8))
-    rw [hpl1, Std.bind_ok]
     have hpl1_val : pl1.val = places.val.set dst.val nxt := by rw [hpl1v, slice_set_val]
     have hpl1_len : pl1.val.length = 8 := by rw [hpl1_val, List.length_set, hpl]
-    obtain ⟨pl2, hpl2, hpl2_len, hpre, hsh⟩ := ih pl1 k1 hpl1_len (by scalar_tac) (by scalar_tac)
-    refine ⟨pl2, hpl2, hpl2_len, ?_, ?_⟩
+    obtain ⟨pl2, post⟩ := ih pl1 k1 hpl1_len (by scalar_tac) (by scalar_tac)
+    have hpre := post.prefix_kept
+    have hsh := post.shifted
+    refine ⟨pl2, { run := ?_, len_eq := post.len_eq, prefix_kept := ?_, shifted := ?_ }⟩
+    · rw [shift_owed_loop.eq_1, hk1, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+        hdst, Std.bind_ok, hsrc, Std.bind_ok, hnxt, Std.bind_ok, hpl1, Std.bind_ok]
+      exact post.run
     · intro i hi
       rw [hpre i (by scalar_tac)]
       have hne : dst.val ≠ (start.val + i) % 8 := by rw [hdstv]; omega
@@ -193,34 +195,33 @@ theorem shift_owed_loop_spec (start len : Usize) (hs : start.val < 8) (hlen : le
         rw [LinkStationSend.getD_eq _ _ _ hlt1, LinkStationSend.getD_eq _ _ _ hlt0]
         simp [hpl1_val, List.getElem_set_ne hne]
 
+/-- What `pop_owed_spec` gives about `item`, `s'`. -/
+structure PopOwedSpecPost (s : ArrayLink) (offset : Usize) (item : fictionet_layer_link.Owed) (s' : ArrayLink) : Prop where
+  run : fictionet_layer_link.Link.pop_owed Mem s offset = ok (item, s')
+  owed_start_lt : s'.owed_start.val < 8
+  owed_len_dec : s'.owed_len.val = s.owed_len.val - 1
+  frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
+  split : ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take offset.val ++
+        item :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (offset.val + 1)
+  ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take offset.val ++
+        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (offset.val + 1)
+
 theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) (hoff : offset.val < s.owed_len.val) :
-    ∃ item s', fictionet_layer_link.Link.pop_owed Mem s offset = ok (item, s') ∧
-      s'.owed_start.val < 8 ∧
-      s'.owed_len.val = s.owed_len.val - 1 ∧
-      s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take offset.val ++
-          item :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (offset.val + 1) ∧
-      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take offset.val ++
-          (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (offset.val + 1) := by
-  unfold fictionet_layer_link.Link.pop_owed
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+    ∃ item s', PopOwedSpecPost s offset item s' := by
   have hs_owed8 : s.owed.val.length = 8 := owed_len_8 s
   have h8v : (8#usize).val = 8 := rfl
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, hs_owed8]
-  rw [hlen8]
   have hoff8 : offset.val < 8 := by omega
   obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start offset 8#usize hs hoff8 (by decide)
   rw [h8v] at hidxv
-  rw [hidx, Std.bind_ok]
   have hidx8 : idx.val < 8 := by rw [hidxv]; omega
   obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, hs_owed8]; exact hidx8))
-  rw [hitem, Std.bind_ok]
   obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hitem_eq : item = s.owed.val.getD ((s.owed_start.val + offset.val) % 8) NOTHING_OWED := by
@@ -238,23 +239,29 @@ theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
     conv_lhs => rw [← List.take_append_drop offset.val (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)]
     rw [List.drop_eq_getElem_cons (by omega), hget]
   by_cases h0 : offset = 0#usize
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
-    obtain ⟨st1, hst1, hst1v⟩ := after_spec s.owed_start 8#usize hs (by scalar_tac)
+  · obtain ⟨st1, hst1, hst1v⟩ := after_spec s.owed_start 8#usize hs (by scalar_tac)
     rw [h8v] at hst1v
     have hst1_lt : st1.val < 8 := by rw [hst1v]; omega
-    rw [hst1, Std.bind_ok, Std.bind_ok]
-    simp only [hlen1, Std.bind_ok]
-    refine ⟨item, { s with owed_start := st1, owed_len := len1 }, rfl, hst1_lt, by scalar_tac, rfl, hsplit, ?_⟩
+    refine ⟨item, { s with owed_start := st1, owed_len := len1 }, { run := ?_,
+                                                                    owed_start_lt := hst1_lt, owed_len_dec := by scalar_tac, frame := rfl, split := hsplit, ring := ?_ }⟩
+    · unfold fictionet_layer_link.Link.pop_owed
+      simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+      rw [hlen8, hidx, Std.bind_ok, hitem, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true h0),
+        hst1, Std.bind_ok, Std.bind_ok]
+      simp only [hlen1, Std.bind_ok]
+      rfl
     have ho0 : offset.val = 0 := by rw [h0]; rfl
     rw [ho0, List.take_zero, List.nil_append]
     have hlen_succ : s.owed_len.val = len1.val + 1 := by scalar_tac
     rw [hlen_succ, ringElems_pop s.owed.val s.owed_start.val len1.val 8 (by decide)]
     simp [hst1v]
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
-    simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok]
-    obtain ⟨s2, hs2, hs2_len, hpre, hsh⟩ :=
+  · obtain ⟨s2, shift_post⟩ :=
       shift_owed_loop_spec s.owed_start s.owed_len hs hlen (s.owed_len.val - 1 - offset.val)
         s.owed.to_slice offset (by simp [hs_owed8]) hoff rfl
+    have hs2 := shift_post.run
+    have hs2_len := shift_post.len_eq
+    have hpre := shift_post.prefix_kept
+    have hsh := shift_post.shifted
     have hsh_eq : shift_owed s.owed.to_slice s.owed_start s.owed_len offset = ok s2 := by
       unfold shift_owed; rw [hlen8]; exact hs2
     let s' : ArrayLink := { s with owed := arrayMutBack s.owed s2, owed_len := len1 }
@@ -267,7 +274,13 @@ theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
       let i1 ← s.owed_len - 1#usize
       ok (item, { s with owed := p.1, owed_start := p.2, owed_len := i1 })) = ok (item, s') := by
       dsimp only; rw [hsh_eq, Std.bind_ok, Std.bind_ok, hlen1, Std.bind_ok]
-    refine ⟨item, s', hrun, hs, by scalar_tac, rfl, hsplit, ?_⟩
+    refine ⟨item, s', { run := ?_, owed_start_lt := hs, owed_len_dec := by scalar_tac, frame := rfl,
+                        split := hsplit, ring := ?_ }⟩
+    · unfold fictionet_layer_link.Link.pop_owed
+      simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
+      rw [hlen8, hidx, Std.bind_ok, hitem, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false h0)]
+      simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok]
+      exact hrun
     have hbv : s'.owed.val = s2.val := arrayMutBack_val s.owed s2 (by rw [hs2_len]; rfl)
     apply List.ext_getElem
     · simp [ringElems, s']; scalar_tac
@@ -298,27 +311,25 @@ theorem pop_owed_spec (s : ArrayLink) (offset : Usize)
         rw [LinkStationSend.getD_eq _ _ _ hlt2, Array.val_to_slice, LinkStationSend.getD_eq _ _ _ hlt0] at h1
         exact h1
 
+/-- What `owe_spec` gives about `s'`. -/
+structure OweSpecPost (s : ArrayLink) (item : Owed) (s' : ArrayLink) : Prop where
+  run : fictionet_layer_link.Link.owe Mem s item = ok (true, s')
+  owed_start_eq : s'.owed_start = s.owed_start
+  len_inc : s'.owed_len.val = s.owed_len.val + 1
+  frame : s' = { s with owed := s'.owed, owed_len := s'.owed_len }
+  ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+      ringElems s.owed.val s.owed_start.val s.owed_len.val 8 ++ [item]
+
 theorem owe_spec (s : ArrayLink) (item : Owed)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val < 8) :
-    ∃ s', fictionet_layer_link.Link.owe Mem s item = ok (true, s') ∧
-      s'.owed_start = s.owed_start ∧
-      s'.owed_len.val = s.owed_len.val + 1 ∧
-      s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
-      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-        ringElems s.owed.val s.owed_start.val s.owed_len.val 8 ++ [item] := by
-  unfold fictionet_layer_link.Link.owe
-  simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok]
+    ∃ s', OweSpecPost s item s' := by
   have hs_owed8 : s.owed.val.length = 8 := s.owed.property
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, hs_owed8]
-  change ∃ s', (if s.owed_len < s.owed.to_slice.len then _ else _) = ok (true, s') ∧ _
-  rw [hlen8]
   have hlt : s.owed_len < 8#usize := by scalar_tac
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
   obtain ⟨at', hat, hatv⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_start) (y := s.owed_len) (by scalar_tac))
-  rw [hat, Std.bind_ok]
   obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize,
       (if at' ≥ 8#usize then at' - 8#usize else ok at') = ok at1 ∧
       at1.val = (s.owed_start.val + s.owed_len.val) % 8 := by
@@ -336,16 +347,18 @@ theorem owe_spec (s : ArrayLink) (item : Owed)
         have : ¬ (at'.val ≥ 8) := fun hc => hge (by scalar_tac)
         omega
       rw [Nat.mod_eq_of_lt hlt8]; omega
-  rw [hat1, Std.bind_ok]
   have hat1_8 : at1.val < 8 := by rw [hat1v]; omega
   obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s.owed.to_slice at1 item (by simp [Slice.length, Array.val_to_slice, hs_owed8]; exact hat1_8))
-  rw [hpl1, Std.bind_ok]
   obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
-  rw [hlen1, Std.bind_ok]
   let s' : ArrayLink := { s with owed := arrayMutBack s.owed pl1, owed_len := len1 }
-  refine ⟨s', rfl, rfl, by scalar_tac, rfl, ?_⟩
+  refine ⟨s', { run := ?_, owed_start_eq := rfl, len_inc := by scalar_tac, frame := rfl, ring := ?_ }⟩
+  · unfold fictionet_layer_link.Link.owe
+    simp only [mem_owed_mut, array_as_mut_eq, Std.bind_ok]
+    change (if s.owed_len < s.owed.to_slice.len then _ else _) = ok (true, s')
+    rw [hlen8, ite_eq_left_of_eq_true _ _ (eq_true hlt), hat, Std.bind_ok, hat1, Std.bind_ok,
+      hpl1, Std.bind_ok, hlen1, Std.bind_ok]
   have hbv : s'.owed.val = s.owed.val.set ((s.owed_start.val + s.owed_len.val) % 8) item := by
     change (arrayMutBack s.owed pl1).val = _
     have hpl1_val : pl1.val = s.owed.val.set at1.val item := by
@@ -471,54 +484,69 @@ theorem to_be_bytes4_eq (x : U32) :
 
 /-! ## Part 2: IPv4 interface addresses (`ours`, `place4`, `withdraw4`, `address4`) -/
 
+/-- What `place4_loop_spec` gives about `idx`. -/
+structure Place4LoopSpecPost (s : ArrayLink) (addr : U32) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.place4_loop s.addresses_len addr s.addresses.to_slice at' = ok idx
+  ge : at'.val ≤ idx.val
+  le : idx.val ≤ s.addresses_len.val
+  before : (∀ j, at'.val ≤ j → j < idx.val → s.addresses.val[j]? ≠ some addr)
+  found : (idx.val < s.addresses_len.val → s.addresses.val[idx.val]? = some addr)
+
 theorem place4_loop_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤ 4) :
     ∀ (k : Nat) (at' : Usize), s.addresses_len.val - at'.val = k → at'.val ≤ s.addresses_len.val →
-      ∃ idx, fictionet_layer_link.Link.place4_loop s.addresses_len addr s.addresses.to_slice at' = ok idx ∧
-        at'.val ≤ idx.val ∧ idx.val ≤ s.addresses_len.val ∧
-        (∀ j, at'.val ≤ j → j < idx.val → s.addresses.val[j]? ≠ some addr) ∧
-        (idx.val < s.addresses_len.val → s.addresses.val[idx.val]? = some addr) := by
+      ∃ idx, Place4LoopSpecPost s addr at' idx := by
   intro k
   induction k with
   | zero =>
     intro at' hk hle
-    rw [fictionet_layer_link.Link.place4_loop.eq_1]
     have hnot : ¬ (at' < s.addresses_len) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨s.addresses_len, rfl, by omega, le_refl _, fun j h1 h2 => by omega, fun h => by omega⟩
+    refine ⟨s.addresses_len, { run := ?_, ge := by omega, le := le_refl _,
+                               before := fun j h1 h2 => by omega, found := fun h => by omega }⟩
+    rw [fictionet_layer_link.Link.place4_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro at' hk hle
-    rw [fictionet_layer_link.Link.place4_loop.eq_1]
     have hlt : at' < s.addresses_len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
     have hat4 : at'.val < s.addresses.val.length := by rw [addrs_len_4]; omega
     obtain ⟨v, hv, hvv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.addresses.to_slice at' (by simp [Slice.length, Array.val_to_slice, addrs_len_4]; omega))
-    rw [hv, Std.bind_ok]
     have hget : s.addresses.val[at'.val]? = some v := by
       rw [List.getElem?_eq_getElem hat4]; simp only [Array.val_to_slice] at hvv; rw [hvv]
     by_cases heq : v = addr
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)]
-      exact ⟨at', rfl, le_refl _, hle, fun j h1 h2 => by omega, fun _ => by rwa [heq] at hget⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false heq)]
-      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
+    · refine ⟨at', { run := ?_, ge := le_refl _, le := hle, before := fun j h1 h2 => by omega,
+                       found := fun _ => by rwa [heq] at hget }⟩
+      rw [fictionet_layer_link.Link.place4_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+        hv, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true heq)]
+    · obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      rw [hat1, Std.bind_ok]
-      obtain ⟨idx, hidx, h1, h2, h3, h4⟩ := ih at1 (by scalar_tac) (by scalar_tac)
-      refine ⟨idx, hidx, by omega, h2, fun j hj1 hj2 => ?_, h4⟩
+      obtain ⟨idx, post⟩ := ih at1 (by scalar_tac) (by scalar_tac)
+      have h1 := post.ge
+      have h3 := post.before
+      refine ⟨idx, { run := ?_, ge := by omega, le := post.le, before := fun j hj1 hj2 => ?_,
+                     found := post.found }⟩
+      · rw [fictionet_layer_link.Link.place4_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt),
+          hv, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false heq), hat1, Std.bind_ok]
+        exact post.run
       by_cases hj : j = at'.val
       · subst hj; rw [hget]; exact fun h => heq (Option.some.inj h)
       · exact h3 j (by scalar_tac) hj2
 
+/-- What `place4_spec` gives about `idx`. -/
+structure Place4SpecPost (s : ArrayLink) (addr : U32) (idx : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.place4 Mem s addr = ok idx
+  le : idx.val ≤ s.addresses_len.val
+  before : (∀ j < idx.val, s.addresses.val[j]? ≠ some addr)
+  found : (idx.val < s.addresses_len.val → s.addresses.val[idx.val]? = some addr)
+
 theorem place4_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤ 4) :
-    ∃ idx, fictionet_layer_link.Link.place4 Mem s addr = ok idx ∧
-      idx.val ≤ s.addresses_len.val ∧
-      (∀ j < idx.val, s.addresses.val[j]? ≠ some addr) ∧
-      (idx.val < s.addresses_len.val → s.addresses.val[idx.val]? = some addr) := by
+    ∃ idx, Place4SpecPost s addr idx := by
+  obtain ⟨idx, post⟩ :=
+    place4_loop_spec s addr hlen s.addresses_len.val 0#usize (by simp) (Nat.zero_le _)
+  have hne := post.before
+  refine ⟨idx, { run := ?_, le := post.le, before := fun j hj => hne j (Nat.zero_le _) hj,
+                 found := post.found }⟩
   unfold fictionet_layer_link.Link.place4
   simp only [mem_addrs_ref, array_as_ref_eq, Std.bind_ok]
-  obtain ⟨idx, hidx, -, hle, hne, heq⟩ :=
-    place4_loop_spec s addr hlen s.addresses_len.val 0#usize (by simp) (Nat.zero_le _)
-  exact ⟨idx, hidx, hle, fun j hj => hne j (Nat.zero_le _) hj, heq⟩
+  exact post.run
 
 theorem ours_loop_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤ 4) :
     ∀ (k : Nat) (at' : Usize), s.addresses_len.val - at'.val = k → at'.val ≤ s.addresses_len.val →

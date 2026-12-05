@@ -85,7 +85,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases hge : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, htm, -, -, -, -, -, hinv2⟩ := timers_spec inv1 hge
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
+      have htm := timers_post.run
+      have hinv2 := timers_post.inv
       obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, by rw [ite_eq_left hge]; exact htm, hnow2, hup2,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega,
@@ -111,7 +113,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s3 q3 := by
     by_cases hpos : s2.owed_len > 0#usize
-    · obtain ⟨s3, _, q3, hpr, -, -, -, -, -, -, -, inv3⟩ := prune_owed_spec inv2
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
+      have hpr := prune_owed_post.run
+      have inv3 := prune_owed_post.inv
       obtain ⟨hnow3, -, -, -, -, -, hup3, -, -, -, hlt3, hge3, -, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hnow3.trans hs2_now, hup3, ?_, inv3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
@@ -197,7 +201,10 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ := hs3_ex
   rw [hs3_exec, Std.bind_ok] at hprep
   -- Step 3: `ready_owed_offset` on `s3`
-  obtain ⟨ready, hready, hready_le, hready_res, -⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  have hready := ready_owed_offset_post.run
+  have hready_le := ready_owed_offset_post.le
+  have hready_res := ready_owed_offset_post.ready_all
   rw [hready, Std.bind_ok] at hprep
   by_cases hreq_len : ready = s3.owed_len
   · rw [ite_eq_left hreq_len] at hprep
@@ -230,7 +237,8 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [h1, ht]
       by_cases hge3 : s1.now >= s3.due
       · rw [ite_eq_left hge3] at hprep
-        obtain ⟨len, _, _, _, _, -, -, -, -, hlen_ok, -, -, -, -, -, -⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+        obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+        have hlen_ok := nd_ready_len_post.len_run
         rw [hlen_ok, Std.bind_ok] at hprep
         by_cases hpos_l : len > 0#usize
         · rw [ite_eq_left hpos_l, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
@@ -263,13 +271,24 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact LinkLayerProgress.not_overdue_next_of_lt_due inv' hperm hlive hlt_d' howed'
     · have hge_d : s3.due.val ≤ s3.now.val := by omega
       have hnd0 := hndl0 hge_d
-      obtain ⟨len, dad, ns, src, rs, hdad, hns, hsrc, hrs, hlen_ok, -, -, -, -, -, hiff0⟩ :=
+      obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
         LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have hdad := nd_ready_len_post.dad_run
+      have hns := nd_ready_len_post.ns_run
+      have hsrc := nd_ready_len_post.assigned
+      have hrs := nd_ready_len_post.rs_run
+      have hlen_ok := nd_ready_len_post.len_run
+      have hiff0 := nd_ready_len_post.len_zero_iff
       rw [hnd0, ok.injEq] at hlen_ok; subst hlen_ok
       obtain ⟨hdad_eq, hns_eq, -⟩ := hiff0.mp rfl
-      obtain ⟨dad', hdad', -, -, hdad_prev⟩ := LinkLayerNdWire.ready_dad_spec s3 s1.now inv3.own_len_le
+      obtain ⟨dad', ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s3 s1.now inv3.own_len_le
+      have hdad' := ready_dad_post.run
+      have hdad_prev := ready_dad_post.before
       rw [hdad, ok.injEq] at hdad'; subst hdad'
-      obtain ⟨ns', src', hsrc', hns', -, -, hns_none⟩ := LinkLayerNdWire.ready_ns_spec s3 s1.now inv3.own_len_le
+      obtain ⟨ns', src', ready_ns_post⟩ := LinkLayerNdWire.ready_ns_spec s3 s1.now inv3.own_len_le
+      have hsrc' := ready_ns_post.assigned
+      have hns' := ready_ns_post.run
+      have hns_none := ready_ns_post.none
       rw [hns, ok.injEq] at hns'; subst hns'
       rw [hsrc, ok.injEq] at hsrc'; subst hsrc'
       obtain ⟨qo, qc, qr⟩ := hs3_quiet
@@ -393,13 +412,45 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
   request_spec := fun inv rq => request_top_spec inv rq
   confirm6_spec := fun inv cf => confirm6_top_spec inv cf
   timers_spec := fun {s q} inv hdue => by
-    obtain ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ :=
+    obtain ⟨s', es, q', timers_top_post⟩ :=
       timers_top_spec inv hdue
+    have htm := timers_top_post.run
+    have h1 := timers_top_post.runs
+    have h2 := timers_top_post.below_nil
+    have h3 := timers_top_post.above_nil
+    have h4 := timers_top_post.up_nil
+    have h5 := timers_top_post.down_nil
+    have h6 := timers_top_post.time_ok
+    have h7 := timers_top_post.inv
+    have h8 := timers_top_post.clean
+    have h9 := timers_top_post.now_eq
+    have h10 := timers_top_post.addresses_len_eq
+    have h11 := timers_top_post.neighbours_eq
+    have h12 := timers_top_post.unheld_since_eq
+    have h13 := timers_top_post.keep_ms_eq
+    have h14 := timers_top_post.arp_due_eq
+    have h15 := timers_top_post.owed_up_len_le
     exact ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
       LinkLayerWakeProgress.timers_rank_le inv hdue htm⟩
   prune_owed_spec := fun {s q} inv => by
-    obtain ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
-      hpost⟩ := prune_owed_top_spec inv
+    obtain ⟨s', es, q', prune_owed_top_post⟩ := prune_owed_top_spec inv
+    have hpr := prune_owed_top_post.run
+    have h1 := prune_owed_top_post.runs
+    have h2 := prune_owed_top_post.below_nil
+    have h3 := prune_owed_top_post.above_nil
+    have h4 := prune_owed_top_post.up_nil
+    have h5 := prune_owed_top_post.down_nil
+    have h6 := prune_owed_top_post.time_ok
+    have h7 := prune_owed_top_post.inv
+    have h8 := prune_owed_top_post.clean
+    have h9 := prune_owed_top_post.now_eq
+    have h10 := prune_owed_top_post.addresses_len_eq
+    have h11 := prune_owed_top_post.neighbours_eq
+    have h12 := prune_owed_top_post.unheld_since_eq
+    have h13 := prune_owed_top_post.keep_ms_eq
+    have h14 := prune_owed_top_post.arp_due_eq
+    have h15 := prune_owed_top_post.owed_up_len_le
+    have hpost := prune_owed_top_post.owed_post
     exact ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
       fun _ => LinkLayerWakeProgress.prune_owed_rank_le inv hpr, hpost⟩
   resolve6_spec := fun inv addr => resolve6_top_spec inv addr

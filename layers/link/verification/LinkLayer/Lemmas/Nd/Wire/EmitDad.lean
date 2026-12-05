@@ -105,6 +105,14 @@ theorem setTest_own_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   simp only [g, ↓reduceIte]
   rfl
 
+/-- What `emit_dad_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
+structure EmitDadSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (idx : Usize) (out : Slice U8) (o : nd.Own) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_dad Mem s s.now idx out = ok (s', out')
+  out_len : out'.val.length = 78
+  step : _root_.Link.Calls.Step c q
+      (.dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
+  inv : StateInv c s' q'
+
 theorem emit_dad_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (idx : Usize) (out : Slice U8)
@@ -114,12 +122,7 @@ theorem emit_dad_spec
     (hsent : o.dad.sent.val < s.nd.dad_transmits.val)
     (hrefused : dadRefusedPassed s.nd.retrans_ms s.now o)
     (hlen : out.val.length = 78) :
-    ∃ s' out' opts ip icmp r q',
-      discovery.Link.emit_dad Mem s s.now idx out = ok (s', out') ∧
-      out'.val.length = 78 ∧
-      _root_.Link.Calls.Step c q
-        (.dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire)) q' ∧
-      StateInv c s' q' := by
+    ∃ s' out' opts ip icmp r q', EmitDadSpecPost c s q idx out o s' out' opts ip icmp r q' := by
   have hsent0 : o.dad.sent.val = 0 := by have := inv.dad_one; rw [this] at hsent; simp at hsent; omega
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
@@ -127,7 +130,9 @@ theorem emit_dad_spec
   have hdad_inv := inv.own_dad_inv idx.val hidx o ho hst
   have hdad0 := hdad_inv.2.2.2.1 hsent0
   -- Build the ND message
-  obtain ⟨group, hgroup, hgroup_ip6, -, -, -⟩ := solicited_node_spec o.address
+  obtain ⟨group, solicited_node_post⟩ := solicited_node_spec o.address
+  have hgroup := solicited_node_post.run
+  have hgroup_ip6 := solicited_node_post.ip6_eq
   obtain ⟨macArr, hmacArr, hmacArr_eq⟩ := group_link_spec group
   let msg : ndwire.NdOut :=
     { header := .NeighborSolicitation o.address,
@@ -544,8 +549,10 @@ theorem emit_dad_spec
         rs_last := inv.rs_last
         rs_solicit_at := inv.rs_solicit_at
         due_bound := hdue'_bound }
-  exact ⟨s', out', optRawList msg s.address, ⟨ip6Of 0#u128, ip6Of group, 255, [], 0, none⟩,
-    icmp, r, q', hrun, by rw [hout'_len, hlen], hstep, hinv'⟩
+  exact ⟨s', out', optRawList msg s.address, ⟨ip6Of 0#u128, ip6Of group, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
+                                                                                                           out_len := by rw [hout'_len, hlen],
+                                                                                                           step := hstep,
+                                                                                                           inv := hinv' }⟩
 
 /-- The reading's test of a tentative address held at `idx`. -/
 theorem test_of_own_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}

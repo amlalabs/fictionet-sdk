@@ -456,8 +456,10 @@ theorem bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Lin
 private theorem bare_ready_owed_zero {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     discovery.Link.ready_owed_offset Mem s = ok 0#usize := by
-  obtain ⟨r, hr, hle, -, -⟩ :=
+  obtain ⟨r, ready_owed_offset_post⟩ :=
     LinkLayerProgress.ready_owed_offset_spec s inv.owed_start_lt (by rw [inv.owed_len_zero]; decide)
+  have hr := ready_owed_offset_post.off_run
+  have hle := ready_owed_offset_post.le
   have h0 : r = 0#usize := UScalar.eq_of_val_eq (by
     rw [inv.owed_len_zero] at hle
     have h0v : (0#usize).val = 0 := rfl
@@ -609,17 +611,30 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
 private theorem bare_nd_ready_len_zero {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     discovery.Link.nd_ready_len Mem s s.now = ok 0#usize := by
-  obtain ⟨len, dad, ns, src, rs, hdad, hns, hsrc, hrs, hrl, -, -, -, -, -, hiff0⟩ :=
+  obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
     LinkLayerNdWire.nd_ready_len_spec s s.now inv.own_len_le
+  have hdad := nd_ready_len_post.dad_run
+  have hns := nd_ready_len_post.ns_run
+  have hsrc := nd_ready_len_post.assigned
+  have hrs := nd_ready_len_post.rs_run
+  have hrl := nd_ready_len_post.len_run
+  have hiff0 := nd_ready_len_post.len_zero_iff
   have hdad_eq : dad = s.nd.own_len := by
-    obtain ⟨d', hd', hle, hlt_d, -⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
+    obtain ⟨d', ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
+    have hd' := ready_dad_post.run
+    have hle := ready_dad_post.le
+    have hlt_d := ready_dad_post.found
     rw [hdad, ok.injEq] at hd'; subst hd'
     apply UScalar.eq_of_val_eq; by_contra hne
     have hlt : dad.val < s.nd.own_len.val := by omega
     obtain ⟨o, ho, hst, -, -⟩ := hlt_d hlt
     have := (inv.own_assigned dad.val hlt o ho).2.2.2.1; rw [this] at hst; cases hst
   have hns_eq : ns = 8#usize := by
-    obtain ⟨ns', src', hsrc', hns', hle, hlt_ns, -⟩ := LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
+    obtain ⟨ns', src', ready_ns_post⟩ := LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
+    have hsrc' := ready_ns_post.assigned
+    have hns' := ready_ns_post.run
+    have hle := ready_ns_post.idx_le
+    have hlt_ns := ready_ns_post.found
     rw [hns, ok.injEq] at hns'; subst hns'
     apply UScalar.eq_of_val_eq; by_contra hne
     have h8v : (8#usize).val = 8 := rfl
@@ -654,7 +669,10 @@ theorem bare_next_arp_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
 private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     Link.request_header Mem s = ok (none, s) := by
-  obtain ⟨w, hw, hwle, hwlt, -⟩ := LinkLayerArp.wanted_spec s s.now
+  obtain ⟨w, wanted_post⟩ := LinkLayerArp.wanted_spec s s.now
+  have hw := wanted_post.run
+  have hwle := wanted_post.idx_le
+  have hwlt := wanted_post.found
   have hw8 : w = 8#usize := by
     apply UScalar.eq_of_val_eq; by_contra hne
     have h8v : (8#usize).val = 8 := rfl

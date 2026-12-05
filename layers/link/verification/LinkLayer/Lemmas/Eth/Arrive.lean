@@ -83,19 +83,27 @@ def isGroupCast : fictionet_interface_packets.LinkCast → Bool
   | .Multicast => true
   | .Broadcast => true
 
+/-- What `cast_of_spec` gives about `cast`. -/
+structure CastOfSpecPost (dst : Std.Array U8 6#usize) (cast : fictionet_interface_packets.LinkCast) : Prop where
+  run : cast_of dst = ok cast
+  read_cast : readCast cast = _root_.Link.Eth.cast (macOf dst)
+  broadcast_iff : (cast = .Broadcast ↔ macOf dst = _root_.Link.Eth.broadcast)
+  multicast_iff : (cast = .Multicast ↔ macOf dst ≠ _root_.Link.Eth.broadcast ∧ _root_.Link.Eth.isGroup (macOf dst) = true)
+  unicast_iff : (cast = .Unicast ↔ _root_.Link.Eth.isGroup (macOf dst) = false)
+
 theorem cast_of_spec (dst : Std.Array U8 6#usize) :
-    ∃ cast, cast_of dst = ok cast ∧
-      readCast cast = _root_.Link.Eth.cast (macOf dst) ∧
-      (cast = .Broadcast ↔ macOf dst = _root_.Link.Eth.broadcast) ∧
-      (cast = .Multicast ↔ macOf dst ≠ _root_.Link.Eth.broadcast ∧ _root_.Link.Eth.isGroup (macOf dst) = true) ∧
-      (cast = .Unicast ↔ _root_.Link.Eth.isGroup (macOf dst) = false) := by
+    ∃ cast, CastOfSpecPost dst cast := by
   obtain ⟨cast, hok, heq⟩ := LinkStationSend.ok_of_spec (LinkStationSend.cast_of_spec dst)
   have hmb : macOf dst = _root_.Link.Eth.broadcast ↔ dst.val = BROADCAST.val := by
     rw [← macOf_broadcast, macOf_eq_iff]
   have hbr_grp : (BROADCAST.val.getD 0 0#u8).val % 2 = 1 := by
     have hbrv : BROADCAST.val = List.replicate 6 255#u8 := by simp [BROADCAST, Array.repeat]
     rw [hbrv]; decide
-  refine ⟨cast, hok, ?_, ?_, ?_, ?_⟩
+  refine ⟨cast, { run := hok,
+                  read_cast := ?_,
+                  broadcast_iff := ?_,
+                  multicast_iff := ?_,
+                  unicast_iff := ?_ }⟩
   · rw [heq]
     unfold _root_.Link.Eth.cast
     by_cases hbr : dst.val = BROADCAST.val
@@ -137,20 +145,29 @@ theorem recognizes_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink
     · exact Or.inr (Or.inr (Or.inr h))
     · exact Or.inr (Or.inl h)
 
+/-- What `input_of_spec` gives about `o`. -/
+structure InputOfSpecPost (kind : U16) (cast : fictionet_interface_packets.LinkCast) (bytes : Slice U8) (o : Option (fictionet_interface_packets.IpInput (Aeneas.Std.Slice Aeneas.Std.U8))) : Prop where
+  run : input_of kind cast bytes = ok o
+  ipv4 : (kind = IPV4 → o = some (.Ipv4 bytes cast))
+  ipv6 : (kind = IPV6 → o = some (.Ipv6 bytes (isGroupCast cast)))
+  other : (kind ≠ IPV4 → kind ≠ IPV6 → o = none)
+
 theorem input_of_spec (kind : U16) (cast : fictionet_interface_packets.LinkCast) (bytes : Slice U8) :
-    ∃ o, input_of kind cast bytes = ok o ∧
-      (kind = IPV4 → o = some (.Ipv4 bytes cast)) ∧
-      (kind = IPV6 → o = some (.Ipv6 bytes (isGroupCast cast))) ∧
-      (kind ≠ IPV4 → kind ≠ IPV6 → o = none) := by
-  unfold input_of
+    ∃ o, InputOfSpecPost kind cast bytes o := by
   by_cases h4 : kind = IPV4
-  · refine ⟨some (.Ipv4 bytes cast), by simp [h4], fun _ => rfl,
-      fun h6 => absurd (h4.symm.trans h6) (by simp [IPV4, IPV6]), fun hn _ => absurd h4 hn⟩
+  · exact ⟨some (.Ipv4 bytes cast),
+      { run := by unfold input_of; simp [h4], ipv4 := fun _ => rfl,
+        ipv6 := fun h6 => absurd (h4.symm.trans h6) (by simp [IPV4, IPV6]),
+        other := fun hn _ => absurd h4 hn }⟩
   · by_cases h6 : kind = IPV6
-    · refine ⟨some (.Ipv6 bytes (isGroupCast cast)), ?_,
-        fun h => absurd h h4, fun _ => rfl, fun _ hn => absurd h6 hn⟩
+    · refine ⟨some (.Ipv6 bytes (isGroupCast cast)),
+        { run := ?_, ipv4 := fun h => absurd h h4, ipv6 := fun _ => rfl,
+          other := fun _ hn => absurd h6 hn }⟩
+      unfold input_of
       cases cast <;> simp [h4, h6, IPV4, IPV6, Std.bind_ok, isGroupCast]
-    · exact ⟨none, by simp [h4, h6], fun h => absurd h h4, fun h => absurd h h6, fun _ _ => rfl⟩
+    · exact ⟨none,
+        { run := by unfold input_of; simp [h4, h6], ipv4 := fun h => absurd h h4,
+          ipv6 := fun h => absurd h h6, other := fun _ _ => rfl }⟩
 
 theorem ipv4_val : IPV4.val = _root_.Link.Eth.etherTypeIPv4 := by
   simp [IPV4, _root_.Link.Eth.etherTypeIPv4]

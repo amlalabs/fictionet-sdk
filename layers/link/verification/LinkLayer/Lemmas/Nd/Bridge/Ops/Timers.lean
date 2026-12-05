@@ -57,7 +57,10 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
   have hs1_p := timers_loop1_no_expired 8 s0 s1 now 0#usize (by decide) rfl
     (fun _ => Or.inr (fun j hj => by simp at hj)) hr1
   obtain ⟨n2, hl2, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨n2', hl2', _, _, hn2_cache, hn2_ret, _, _, _, _⟩ := timers_loop2_pure 2 n1 now 0#usize (by decide) rfl
+  obtain ⟨n2', timers_loop2_pure_post⟩ := timers_loop2_pure 2 n1 now 0#usize (by decide) rfl
+  have hl2' := timers_loop2_pure_post.run
+  have hn2_cache := timers_loop2_pure_post.cache_eq
+  have hn2_ret := timers_loop2_pure_post.retrans_ms_eq
   rw [hl2', ok.injEq] at hl2; subst n2
   obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
   obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
@@ -487,8 +490,13 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
           not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, Bool.true_and, hn_eq] at hy
         by_cases hdl : n.deadline ≤ x.now
         · simp only [decide_eq_true hdl, ↓reduceIte] at hy
-          obtain ⟨x1, hnt, hcp1, hx1_now, _, _, _, _, hup1, hx1_oth, _, _, _, _, _, _⟩ :=
+          obtain ⟨x1, neighbour_timer_quiescent_pure_post⟩ :=
             neighbour_timer_quiescent_pure x hcp pl hpl8 n hn_get hnz hwn
+          have hnt := neighbour_timer_quiescent_pure_post.run
+          have hcp1 := neighbour_timer_quiescent_pure_post.cache_pure
+          have hx1_now := neighbour_timer_quiescent_pure_post.now_eq
+          have hup1 := neighbour_timer_quiescent_pure_post.owed_up_len_ge
+          have hx1_oth := neighbour_timer_quiescent_pure_post.others_kept
           rw [hnt, Std.bind_ok, hpl1, Std.bind_ok] at hy
           have hpl_step : ∀ nb, x1.nd.cache.val[pl.val]? = some nb →
               nb.address ≠ addr ∧ (x1.owed_up_len.val = 0 → nb.address ≠ 0#u128 → nb.failed = true → x1.now.val < nb.deadline.val) := by
@@ -497,10 +505,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
             cases hfl : n.failed with
             | true =>
               simp only [hfl, ↓reduceIte] at hnt
-              obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, hplnone, _⟩ :=
+              obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                 apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
                   (by simp) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
                   (fun _ h => by cases h)
+              have happa := apply6_existing_slot_pure_post.run
+              have hplnone := apply6_existing_slot_pure_post.none_slot
               rw [happa, ok.injEq] at hnt; subst hnt
               rw [(hplnone (by simp [nd.NO_ACTIONS]) rfl).1, Option.some.injEq] at hnb; subst hnb
               exact ⟨by intro h; exact h0 (by simpa [nd.NO_NEIGHBOUR6] using h.symm), fun _ hnz' => by simp [nd.NO_NEIGHBOUR6] at hnz'⟩
@@ -520,10 +530,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some { n.entry with reach := .Stale }, nd.NO_ACTIONS) := by
                     unfold nd.nud_step nd.in_state; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [nd.NO_ACTIONS]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnt
-                  obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, _, hpla⟩ :=
+                  obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                     apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some { n.entry with reach := .Stale }) nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
                       (fun _ => hfl) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
                       (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp at h2)
+                  have happa := apply6_existing_slot_pure_post.run
+                  have hpla := apply6_existing_slot_pure_post.some_slot
                   simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                   obtain ⟨nb1, hnb1, hnb1a, _, hnb1l, _, _⟩ := hpla (by simp [nd.NO_ACTIONS]) _ rfl
                   rw [hnb1, Option.some.injEq] at hnb; subst hnb
@@ -539,10 +551,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some { n.entry with reach := .Probe }, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                     unfold nd.nud_step nd.in_state nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [nd.NO_ACTIONS, Std.bind_ok]
                   simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnt
-                  obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, _, hpla⟩ :=
+                  obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                     apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some { n.entry with reach := .Probe }) { nd.NO_ACTIONS with solicit := .Unicast } (by simp [nd.NO_ACTIONS])
                       (fun _ => hfl) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun _ => ⟨_, rfl, rfl⟩⟩
                       (fun _ _ _ _ => by simp [nd.NO_ACTIONS])
+                  have happa := apply6_existing_slot_pure_post.run
+                  have hpla := apply6_existing_slot_pure_post.some_slot
                   simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                   obtain ⟨nb1, hnb1, hnb1a, _, hnb1l, _, _⟩ := hpla (by simp [nd.NO_ACTIONS]) _ rfl
                   rw [hnb1, Option.some.injEq] at hnb; subst hnb
@@ -558,10 +572,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                       unfold nd.nud_step nd.retrans_timeout nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                     simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnt
-                    obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, _, hpla⟩ :=
+                    obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some n.entry) { nd.NO_ACTIONS with solicit := .Multicast } (by simp [nd.NO_ACTIONS])
                         (fun _ => hfl) ⟨fun _ => ⟨n.entry, rfl, hrc⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
                         (fun _ _ _ _ => by simp [nd.NO_ACTIONS])
+                    have happa := apply6_existing_slot_pure_post.run
+                    have hpla := apply6_existing_slot_pure_post.some_slot
                     simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                     obtain ⟨nb1, hnb1, hnb1a, _, hnb1l, _, _⟩ := hpla (by simp [nd.NO_ACTIONS]) _ rfl
                     rw [hnb1, Option.some.injEq] at hnb; subst hnb
@@ -569,10 +585,13 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                       unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                     simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at hnt
-                    obtain ⟨xa, happa, _, _, _, _, _, _, _, hup_unr, _, hplunr, _, _⟩ :=
+                    obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none { nd.NO_ACTIONS with queued := .Unreachable } (by simp [nd.NO_ACTIONS])
                         (by simp) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
                         (fun _ h => by cases h)
+                    have happa := apply6_existing_slot_pure_post.run
+                    have hup_unr := apply6_existing_slot_pure_post.unreachable_len
+                    have hplunr := apply6_existing_slot_pure_post.unreachable_slot
                     rw [happa, ok.injEq] at hnt; subst hnt
                     obtain ⟨hroom_c, hfull_c⟩ := hplunr rfl
                     by_cases hroom : x.owed_up_len.val < 32
@@ -594,10 +613,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                       unfold nd.nud_step nd.retrans_timeout nd.soliciting; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                     simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnt
-                    obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, _, hpla⟩ :=
+                    obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn (some n.entry) { nd.NO_ACTIONS with solicit := .Unicast } (by simp [nd.NO_ACTIONS])
                         (fun _ => hfl) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun _ => ⟨n.entry, rfl, hrc⟩⟩
                         (fun _ _ _ _ => by simp [nd.NO_ACTIONS])
+                    have happa := apply6_existing_slot_pure_post.run
+                    have hpla := apply6_existing_slot_pure_post.some_slot
                     simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                     obtain ⟨nb1, hnb1, hnb1a, _, hnb1l, _, _⟩ := hpla (by simp [nd.NO_ACTIONS]) _ rfl
                     rw [hnb1, Option.some.injEq] at hnb; subst hnb
@@ -605,10 +626,12 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
                       unfold nd.nud_step nd.retrans_timeout; cases he : n.entry; simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
                     simp only [hnud, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, nd.NO_ACTIONS, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hnt
-                    obtain ⟨xa, happa, _, _, _, _, _, _, _, _, _, _, hplnone, _⟩ :=
+                    obtain ⟨xa, apply6_existing_slot_pure_post⟩ :=
                       apply6_existing_slot_pure x hcp pl hpl8 n hn_get hnz hwn none nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
                         (by simp) ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
                         (fun _ h => by cases h)
+                    have happa := apply6_existing_slot_pure_post.run
+                    have hplnone := apply6_existing_slot_pure_post.none_slot
                     simp only [nd.NO_ACTIONS] at happa; rw [happa, ok.injEq] at hnt; subst hnt
                     rw [(hplnone (by simp [nd.NO_ACTIONS]) rfl).1, Option.some.injEq] at hnb; subst hnb
                     exact ⟨by intro h; exact h0 (by simpa [nd.NO_NEIGHBOUR6] using h.symm), fun _ hnz' => by simp [nd.NO_NEIGHBOUR6] at hnz'⟩

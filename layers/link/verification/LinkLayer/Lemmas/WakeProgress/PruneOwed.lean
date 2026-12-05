@@ -130,9 +130,27 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           s1.nd.solicit_at.val ≤ s1.now.val → s1.now.val < s1.nd.enabled_at.val + 1001)) ∧
       StateInv c s1 q1 ∧ CooldownFuture s1 ∧ (ResolutionCapacity s → ResolutionCapacity s1) := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, -, q1, htm, -, -, -, -, -, hinv1⟩ := timers_spec inv hdue
-      obtain ⟨hnow1, ha1, hnb1, hkm1, huh1, had1, hup1, -, hrk1, hsol1, qo1, qc1, qr1, qrs1, -, heq1, hc1, cap1⟩ :=
+    · obtain ⟨s1, _, q1, timers_spec_post⟩ := timers_spec inv hdue
+      have htm := timers_spec_post.run
+      have hinv1 := timers_spec_post.inv
+      have timers_rank_res :=
         timers_rank_post inv hdue htm
+      have hnow1 := timers_rank_res.now
+      have ha1 := timers_rank_res.addresses_len
+      have hnb1 := timers_rank_res.neighbours
+      have hkm1 := timers_rank_res.keep_ms
+      have huh1 := timers_rank_res.unheld_since
+      have had1 := timers_rank_res.arp_due
+      have hup1 := timers_rank_res.owed_up_len_le
+      have hrk1 := timers_rank_res.wake_rank_le
+      have hsol1 := timers_rank_res.solicit_at_inv
+      have qo1 := timers_rank_res.own_quiescent
+      have qc1 := timers_rank_res.cache_quiescent
+      have qr1 := timers_rank_res.routers_quiescent
+      have qrs1 := timers_rank_res.rs_quiescent
+      have heq1 := timers_rank_res.same_rank_fields
+      have hc1 := timers_rank_res.cooldown_future
+      have cap1 := timers_rank_res.res_cap
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, ha1, hnb1, hkm1, huh1, had1, hup1,
         hrk1, hsol1, fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, heq1, fun _ => ⟨qo1, qc1, qr1, qrs1⟩, hinv1, hc1, cap1⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, le_refl _,
@@ -141,16 +159,44 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cooldownFuture_of_due_future inv (Nat.lt_of_not_ge hdue), id⟩
   obtain ⟨s1, q1, hs1_exec, hnow1, ha1, hnb1, hkm1, huh1, had1, hup1, hrk1, hsol1, hs1_lt, hs1_eq_wk, hs1_quiet, hinv1, hc1, cap1⟩ := hst0
   -- Stage 1: `expire_anycast_owed`
-  obtain ⟨s2, -, q2, hexp, -, -, hs2_eq_s, -, -, hinv2⟩ := expire_anycast_owed_spec hinv1
-  obtain ⟨-, hinv2⟩ := hinv2
+  obtain ⟨s2, _, q2, expire_anycast_owed_spec_post⟩ := expire_anycast_owed_spec hinv1
+  have hexp := expire_anycast_owed_spec_post.run
+  have hs2_eq_s := expire_anycast_owed_spec_post.frame
+  have hinv2 := expire_anycast_owed_spec_post.inv
   obtain ⟨hs2_eq, hcore2_le, hwake2_le⟩ := expire_anycast_owed_rank_post s1 hinv1.owed_start_lt hinv1.owed_len_le hexp
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have hs2_nd : s2.nd = s1.nd := by rw [hs2_eq]
   have hs2_due : s2.due = s1.due := by rw [hs2_eq]
   -- Stage 2: `prune_owed_loop0`
-  obtain ⟨s3, q3, hloop0, hmr3, hnow3, how3, host3, holen3, hup3, ha3, hnb3, huh3, hkm3, had3,
-    hown3, hownl3, hrtr3, hsa3, hsols3, hea3, hrsd3, hlrs3, hret3, hrch3, hdue3, hcm3, hnsm3, hinv3, cap3⟩ :=
+  obtain ⟨s3, q3, prune_owed_loop0_midRank_res⟩ :=
     prune_owed_loop0_midRank_post s2.owed_len.val hinv2 0#usize (Nat.zero_le _) (by simp)
+  have hloop0 := prune_owed_loop0_midRank_res.run
+  have hmr3 := prune_owed_loop0_midRank_res.rank
+  have hnow3 := prune_owed_loop0_midRank_res.now_eq
+  have how3 := prune_owed_loop0_midRank_res.owed_eq
+  have host3 := prune_owed_loop0_midRank_res.owed_start_eq
+  have holen3 := prune_owed_loop0_midRank_res.owed_len_eq
+  have hup3 := prune_owed_loop0_midRank_res.owed_up_len_eq
+  have ha3 := prune_owed_loop0_midRank_res.addresses_len_eq
+  have hnb3 := prune_owed_loop0_midRank_res.neighbours_eq
+  have huh3 := prune_owed_loop0_midRank_res.unheld_since_eq
+  have hkm3 := prune_owed_loop0_midRank_res.keep_ms_eq
+  have had3 := prune_owed_loop0_midRank_res.arp_due_eq
+  have hown3 := prune_owed_loop0_midRank_res.nd_own_eq
+  have hownl3 := prune_owed_loop0_midRank_res.own_len_eq
+  have hrtr3 := prune_owed_loop0_midRank_res.routers_eq
+  have hsa3 := prune_owed_loop0_midRank_res.solicit_at_eq
+  have hsols3 := prune_owed_loop0_midRank_res.solicitations_eq
+  have hea3 := prune_owed_loop0_midRank_res.enabled_at_eq
+  have hrsd3 := prune_owed_loop0_midRank_res.rs_delay_eq
+  have hlrs3 := prune_owed_loop0_midRank_res.last_rs_eq
+  have hret3 := prune_owed_loop0_midRank_res.retrans_ms_eq
+  have hrch3 := prune_owed_loop0_midRank_res.reachable_ms_eq
+  have hdue3 := prune_owed_loop0_midRank_res.due_le
+  have hcm3 := prune_owed_loop0_midRank_res.cache_members
+  have hnsm3 := prune_owed_loop0_midRank_res.retrans_mono
+  have hinv3 := prune_owed_loop0_midRank_res.inv
+  have cap3 := prune_owed_loop0_midRank_res.capacity
   -- Stage 3: `prune_owed_loop1`
   have hnores3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
       out.target_link = .Resolve →
@@ -179,7 +225,10 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     exact hs4_eq.symm
   rw [hpr_exec, ok.injEq] at hpr; subst hpr
   -- Get post-prune cleanliness (`coreWakeRank s4 = midRank s4`) from `prune_owed_spec`
-  obtain ⟨s4', -, q4', hpr_sp, -, -, -, -, hknown4, -, -, hinv4⟩ := prune_owed_spec inv
+  obtain ⟨s4', _, q4', prune_owed_spec_post⟩ := prune_owed_spec inv
+  have hpr_sp := prune_owed_spec_post.run
+  have hknown4 := prune_owed_spec_post.known
+  have hinv4 := prune_owed_spec_post.inv
   rw [hpr_exec, ok.injEq] at hpr_sp; subst hpr_sp
   have hcore4_eq_mid4 : midRank s4 = coreWakeRank s4 := by
     apply midRank_eq_coreWakeRank_of_clean
@@ -245,15 +294,21 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hu4 : s4.owed_up_len = s3.owed_up_len := by rw [hs4_eq]
     have hu2 : s2.owed_up_len = s1.owed_up_len := by rw [hs2_eq]
     rw [hu4, hup3, hu2]
-  refine ⟨hs4_now.trans (hs2_now.trans hnow1),
-    hs4_arp_fields.1.trans (by rw [hs2_eq]; exact ha1),
-    hs4_arp_fields.2.1.trans (by rw [hs2_eq]; exact hnb1),
-    hs4_arp_fields.2.2.1.trans (by rw [hs2_eq]; exact hkm1),
-    hs4_arp_fields.2.2.2.1.trans (by rw [hs2_eq]; exact huh1),
-    hs4_arp_fields.2.2.2.2.trans (by rw [hs2_eq]; exact had1),
-    by rw [hu4_eq]; exact hup1,
-    Nat.le_trans hwk4_le2.1 (Nat.le_trans hwake2_le hrk1),
-    hsol_all, ?_, ?_, ?_, ?_, ?_⟩
+  refine
+      { now := hs4_now.trans (hs2_now.trans hnow1),
+        addresses_len := hs4_arp_fields.1.trans (by rw [hs2_eq]; exact ha1),
+        neighbours := hs4_arp_fields.2.1.trans (by rw [hs2_eq]; exact hnb1),
+        keep_ms := hs4_arp_fields.2.2.1.trans (by rw [hs2_eq]; exact hkm1),
+        unheld_since := hs4_arp_fields.2.2.2.1.trans (by rw [hs2_eq]; exact huh1),
+        arp_due := hs4_arp_fields.2.2.2.2.trans (by rw [hs2_eq]; exact had1),
+        owed_up_len_le := by rw [hu4_eq]; exact hup1,
+        wake_rank_le := Nat.le_trans hwk4_le2.1 (Nat.le_trans hwake2_le hrk1),
+        solicit_at_inv := hsol_all,
+        same_rank_fields := ?_,
+        before_due_fields := ?_,
+        at_due_quiescent := ?_,
+        cooldown_future := ?_,
+        res_cap := ?_ }
   · -- Field preservation when `wakeRank s4 = wakeRank s`
     intro hwk_eq
     rcases hwk4_le2.2 with hs3_s2 | hlt42
@@ -384,7 +439,10 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       ∃ s2 q2, (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
         s2.now = s1.now ∧ StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases due : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, timers, _, _, clock2, _, _, inv2⟩ := timers_spec inv1 due
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 due
+      have timers := timers_post.run
+      have clock2 := timers_post.now_eq
+      have inv2 := timers_post.inv
       exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, clock2, inv2,
         timers_preserves_resolution_capacity inv1 due timers capacity1⟩
     · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], rfl, inv1, capacity1⟩
@@ -393,7 +451,9 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       ∃ s3 q3, (if s2.owed_len > 0#usize then discovery.Link.prune_owed Mem s2 s1.now else ok s2) = ok s3 ∧
         StateInv c s3 q3 ∧ ResolutionCapacity s3 := by
     by_cases work : s2.owed_len > 0#usize
-    · obtain ⟨s3, _, q3, prune, _, _, _, _, _, _, _, inv3⟩ := prune_owed_spec inv2
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
+      have prune := prune_owed_post.run
+      have inv3 := prune_owed_post.inv
       exact ⟨s3, q3, by rw [ite_eq_left work, ← clock2]; exact prune, inv3,
         prune_owed_preserves_resolution_capacity inv2 prune capacity2⟩
     · exact ⟨s2, q2, by rw [ite_eq_right work], inv2, capacity2⟩
@@ -409,15 +469,18 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       exact available
     · rw [ite_eq_right early] at result
       exact request_header_preserves_resolution_capacity valid result available
-  obtain ⟨ready, readReady, readyBound, _, _⟩ :=
+  obtain ⟨ready, ready_owed_offset_post⟩ :=
     LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
+  have readReady := ready_owed_offset_post.run
+  have readyBound := ready_owed_offset_post.le
   rw [readReady, Std.bind_ok] at run
   by_cases allWaiting : ready = s3.owed_len
   · rw [ite_eq_left allWaiting] at run
     by_cases due : s3.due ≤ s1.now
     · rw [ite_eq_left due] at run
-      obtain ⟨len, _, _, _, _, -, -, -, -, lengthRead, -, -, -, -, -, -⟩ :=
+      obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
         LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have lengthRead := nd_ready_len_post.len_run
       rw [lengthRead, Std.bind_ok] at run
       by_cases readyNd : len > 0#usize
       · rw [ite_eq_left readyNd, ok.injEq, Prod.mk.injEq] at run
@@ -467,7 +530,9 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
   rw [advance_spec, Std.bind_ok] at run
   cases call with
   | Address4 request =>
-    obtain ⟨next, _, native, _, _, frame⟩ := address4_spec_with_frame inv1 request
+    obtain ⟨next, _, address4_spec_with_frame_post⟩ := address4_spec_with_frame inv1 request
+    have native := address4_spec_with_frame_post.run
+    have frame := address4_spec_with_frame_post.frame
     change (do
       let next ← fictionet_layer_link.Link.address4 Mem s1 request
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
@@ -475,8 +540,10 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     rw [← run.2, frame]
     exact capacity1.frame rfl rfl (le_refl _)
   | Address request =>
-    obtain ⟨next, _, _, _, native, _, _, _, keepsCapacity⟩ :=
+    obtain ⟨next, _, _, _, request_spec_with_capacity_post⟩ :=
       LinkLayerNdCore.request_spec_with_capacity inv1 request
+    have native := request_spec_with_capacity_post.run
+    have keepsCapacity := request_spec_with_capacity_post.capacity
     change (do
       let next ← discovery.Link.request Mem s1 s1.now request
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
@@ -484,8 +551,10 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     rw [← run.2]
     exact keepsCapacity capacity1
   | Confirm confirm =>
-    obtain ⟨next, _, _, native, _, _, _, _, keepsCapacity⟩ :=
+    obtain ⟨next, _, _, confirm6_spec_with_capacity_post⟩ :=
       LinkLayerNdCore.confirm6_spec_with_capacity inv1 confirm
+    have native := confirm6_spec_with_capacity_post.run
+    have keepsCapacity := confirm6_spec_with_capacity_post.capacity
     change (do
       let next ← discovery.Link.confirm6 Mem s1 s1.now confirm
       ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
@@ -561,7 +630,9 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
       ∃ s2 q2, (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
         StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases due : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, timers, _, _, _, _, _, inv2⟩ := timers_spec inv1 due
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 due
+      have timers := timers_post.run
+      have inv2 := timers_post.inv
       exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, inv2,
         timers_preserves_resolution_capacity inv1 due timers capacity1⟩
     · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], inv1, capacity1⟩

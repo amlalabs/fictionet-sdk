@@ -37,34 +37,56 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
+/-- What `prune_owed_loop0_spec` gives about `s'`, `es`, `q'`. -/
+structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (k : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
+      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.now, s'.due, s'.unheld_since, s'.arp_due)
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  owed_eq : s'.owed = s.owed
+  owed_start_eq : s'.owed_start = s.owed_start
+  owed_len_eq : s'.owed_len = s.owed_len
+  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
+      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+      RsFieldsUnchangedOrCleared s s' ∧
+      s'.due.val ≤ s.due.val ∧
+      (s'.due = core.num.U64.MAX →
+        s' = s ∧
+        (s'.owed_up_len = 0#usize → ∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val),
+          out.destination ≠ nd.ALL_NODES →
+          ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)))
+  inv : StateInv c s' q'
+
 theorem prune_owed_loop0_spec {c : _root_.Link.Calls.Config} :
     ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
       (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-      ∃ s' es q',
-        discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-           s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        s'.now = s.now ∧
-        s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
-        (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-         s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-         s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-         RsFieldsUnchangedOrCleared s s' ∧
-         s'.due.val ≤ s.due.val ∧
-         (s'.due = core.num.U64.MAX →
-           s' = s ∧
-           (s'.owed_up_len = 0#usize → ∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val),
-             out.destination ≠ nd.ALL_NODES →
-             ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination))) ∧
-        StateInv c s' q' := by
+      ∃ s' es q', PruneOwedLoop0SpecPost c s q k s' es q' := by
   intro m s q inv k hk hm
-  obtain ⟨s', es, q', run, steps, silent, clock, owed, start, len, fields, valid, _⟩ :=
+  obtain ⟨s', es, q', prune_owed_loop0_with_up_post⟩ :=
     prune_owed_loop0_with_up_spec m inv k hk hm
-  exact ⟨s', es, q', run, steps, silent, clock, owed, start, len, fields, valid⟩
+  have run := prune_owed_loop0_with_up_post.run
+  have steps := prune_owed_loop0_with_up_post.runs
+  have silent := prune_owed_loop0_with_up_post.silent
+  have clock := prune_owed_loop0_with_up_post.now_eq
+  have owed := prune_owed_loop0_with_up_post.owed_eq
+  have start := prune_owed_loop0_with_up_post.owed_start_eq
+  have len := prune_owed_loop0_with_up_post.owed_len_eq
+  have fields := prune_owed_loop0_with_up_post.fields_kept
+  have valid := prune_owed_loop0_with_up_post.inv
+  exact ⟨s', es, q', { run := run,
+                       runs := steps,
+                       silent := silent,
+                       now_eq := clock,
+                       owed_eq := owed,
+                       owed_start_eq := start,
+                       owed_len_eq := len,
+                       fields_kept := fields,
+                       inv := valid }⟩
 
 /-- `prune_owed_loop0` only modifies `nd.cache`, `nd.ns_unheld`, and `due`, and every non-empty
 cache row after the loop either already existed in `s.nd.cache` or has `since = s.now`. -/
@@ -123,7 +145,9 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
       | Nd out =>
         obtain ⟨oen, hoen, -⟩ := entry_spec s.nd out.destination
         by_cases hc : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oen) = true
-        · obtain ⟨s1, _, q1, hr6, _, _, _, _, _, _, _, _, inv1⟩ := resolve6_now_spec inv out.destination
+        · obtain ⟨s1, _, q1, resolve6_now_post⟩ := resolve6_now_spec inv out.destination
+          have hr6 := resolve6_now_post.run
+          have inv1 := resolve6_now_post.inv
           obtain ⟨hs1_eq, hfr1⟩ := resolve6_now_cache_fresh inv out.destination hr6
           exact ⟨s1, q1, by simp only [hoen, Std.bind_ok, hc, ↓reduceIte]; exact hr6, hs1_eq, hfr1, inv1⟩
         · have hcf : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oen) = false := by
@@ -340,7 +364,11 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
                 out' :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
             rw [hring1, owedNds_append]; rfl
           rw [hnds0] at hlive_rel
-          obtain ⟨l1, sol, l2, hlv_eq, hpre_r, hrel_sol, hpost_r⟩ := list_forall2_split_mid hlive_rel
+          obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive_rel
+          have hlv_eq := list_forall2_split_mid_post.split
+          have hpre_r := list_forall2_split_mid_post.pre_rel
+          have hrel_sol := list_forall2_split_mid_post.mid_rel
+          have hpost_r := list_forall2_split_mid_post.post_rel
           subst hlv_eq
           have hrel_k : NdNaRel c q s.address out' sol := by
             have hsrc_eq := ndNaRel_non_allNodes_src hrel_sol hall
@@ -431,6 +459,32 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, hnoexp, htake ▸ hknown_pre, hmax_cache, inv⟩
       rw [discovery.Link.prune_owed_loop1, ite_eq_right hge]
 
+/-- What `prune_owed_with_up_spec` gives about `s'`, `es`, `q'`. -/
+structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001)
+  known : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
+      out.target_link = .Known →
+      _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+      ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
+        en.linkAddr = some (macOf out.to))
+  max_resolved : (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize →
+      ∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
+        out.target_link = .Resolve →
+        ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)
+  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
+      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
+      s'.nd.own_len = s.nd.own_len ∧
+      (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
+      RsFieldsUnchangedOrCleared s s')
+  inv : StateInv c s' q'
+  owed_up_len_eq : (s.now.val < s.due.val → s'.owed_up_len = s.owed_up_len)
+
 /-- Full spec for `discovery.Link.prune_owed`:
 1. Runs due timers if `s.now ≥ s.due`.
 2. Expires anycast NAs via `expire_anycast_owed`.
@@ -443,29 +497,7 @@ NA matches the resolved cache entry, and when `s'.due = U64.MAX` every `Resolve`
 in `s'.nd.cache`). -/
 theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
-    ∃ s' es q',
-      discovery.Link.prune_owed Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-        ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001) ∧
-      (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        out.target_link = .Known →
-        _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-        ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
-          en.linkAddr = some (macOf out.to)) ∧
-      (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize →
-        ∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-          out.target_link = .Resolve →
-          ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination) ∧
-      (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-       s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-       s'.nd.own_len = s.nd.own_len ∧
-       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
-       RsFieldsUnchangedOrCleared s s') ∧
-      StateInv c s' q' ∧ (s.now.val < s.due.val → s'.owed_up_len = s.owed_up_len) := by
+    ∃ s' es q', PruneOwedWithUpSpecPost c s q s' es q' := by
   have htm : ∃ s1 es1 q1,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
@@ -479,8 +511,13 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
        RsFieldsUnchangedOrCleared s s1) ∧
       StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, es1, q1, ht, hr, hs, hnow1, _,
-        ⟨ha1, hnb1, huh1, hkm1, had1, hownl1, _, hrs1⟩, hinv1⟩ := timers_spec inv hdue
+    · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
+      have ht := timers_post.run
+      have hr := timers_post.runs
+      have hs := timers_post.silent
+      have hnow1 := timers_post.now_eq
+      obtain ⟨ha1, hnb1, huh1, hkm1, had1, hownl1, _, hrs1⟩ := timers_post.fields_kept
+      have hinv1 := timers_post.inv
       exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow1,
         ⟨ha1, hnb1, huh1, hkm1, had1, hownl1,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega,
@@ -490,15 +527,30 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv⟩
   obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now,
     ⟨ha1, hnb1, huh1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1⟩ := htm
-  obtain ⟨s2, es2, q2, hexp_exec, hruns2, hsil2, hs2_eq, _, hnoexp2, _, hinv2⟩ :=
+  obtain ⟨s2, es2, q2, expire_anycast_owed_post⟩ :=
     expire_anycast_owed_spec hinv1
+  have hexp_exec := expire_anycast_owed_post.run
+  have hruns2 := expire_anycast_owed_post.runs
+  have hsil2 := expire_anycast_owed_post.silent
+  have hs2_eq := expire_anycast_owed_post.frame
+  have hnoexp2 := expire_anycast_owed_post.anycast_fresh
+  have hinv2 := expire_anycast_owed_post.inv
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have hlen8 : s2.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-  obtain ⟨s3, es3, q3, hloop0, hruns3, hsil3, hs3_now, hs3_ow, hs3_ost, hs3_olen,
-    ⟨ha3, hnb3, huh3, hkm3, had3, hown3, hownl3, hrs3, _, hmax3⟩, hinv3, hup3⟩ :=
+  obtain ⟨s3, es3, q3, prune_owed_loop0_with_up_post⟩ :=
     prune_owed_loop0_with_up_spec s2.owed_len.val hinv2 0#usize (Nat.zero_le _) (by simp)
+  have hloop0 := prune_owed_loop0_with_up_post.run
+  have hruns3 := prune_owed_loop0_with_up_post.runs
+  have hsil3 := prune_owed_loop0_with_up_post.silent
+  have hs3_now := prune_owed_loop0_with_up_post.now_eq
+  have hs3_ow := prune_owed_loop0_with_up_post.owed_eq
+  have hs3_ost := prune_owed_loop0_with_up_post.owed_start_eq
+  have hs3_olen := prune_owed_loop0_with_up_post.owed_len_eq
+  obtain ⟨ha3, hnb3, huh3, hkm3, had3, hown3, hownl3, hrs3, _, hmax3⟩ := prune_owed_loop0_with_up_post.fields_kept
+  have hinv3 := prune_owed_loop0_with_up_post.inv
+  have hup3 := prune_owed_loop0_with_up_post.owed_up_len_eq
   have hnoexp3 : ∀ out ∈ owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 → s3.now.val < t0.val + 1001 := by
     rw [hs3_ow, hs3_ost, hs3_olen, hs3_now, hs2_now]; exact hnoexp2
@@ -571,8 +623,16 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       fun hlt => hown4.trans (hown3.trans (hown2.trans (hown1 hlt))),
       rsFieldsUnchangedOrCleared_trans hrs1
         (rsFieldsUnchangedOrCleared_trans hrs2 (rsFieldsUnchangedOrCleared_trans hrs3 hrs4))⟩
-  refine ⟨s', es1 ++ (es2 ++ (es3 ++ es4)), q', ?_, hruns_all, hsil_all, hs'_now,
-    hnoexp', hknown', hresolve_cache, hs'_fields, hinv', ?_⟩
+  refine ⟨s', es1 ++ (es2 ++ (es3 ++ es4)), q', { run := ?_,
+                                                  runs := hruns_all,
+                                                  silent := hsil_all,
+                                                  now_eq := hs'_now,
+                                                  anycast_fresh := hnoexp',
+                                                  known := hknown',
+                                                  max_resolved := hresolve_cache,
+                                                  fields_kept := hs'_fields,
+                                                  inv := hinv',
+                                                  owed_up_len_eq := ?_ }⟩
   ·
     unfold discovery.Link.prune_owed
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec, Std.bind_ok, ← hs2_now]
@@ -583,34 +643,54 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     have up2 : s2.owed_up_len = s1.owed_up_len := by rw [hs2_eq]
     rw [up4, hup3, up2, hident1 early]
 
+/-- What `prune_owed_spec` gives about `s'`, `es`, `q'`. -/
+structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed Mem s s.now = ok s'
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  now_eq : s'.now = s.now
+  anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001)
+  known : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
+      out.target_link = .Known →
+      _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+      ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
+        en.linkAddr = some (macOf out.to))
+  max_resolved : (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize →
+      ∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
+        out.target_link = .Resolve →
+        ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)
+  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
+      s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
+      s.owed_up_len.val ≤ s'.owed_up_len.val ∧
+      s'.nd.own_len = s.nd.own_len ∧
+      (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
+      RsFieldsUnchangedOrCleared s s')
+  inv : StateInv c s' q'
+
 theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
-    ∃ s' es q',
-      discovery.Link.prune_owed Mem s s.now = ok s' ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
-      s'.now = s.now ∧
-      (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-        ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001) ∧
-      (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        out.target_link = .Known →
-        _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-        ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
-          en.linkAddr = some (macOf out.to)) ∧
-      (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize →
-        ∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-          out.target_link = .Resolve →
-          ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination) ∧
-      (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-       s'.unheld_since = s.unheld_since ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-       s'.nd.own_len = s.nd.own_len ∧
-       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
-       RsFieldsUnchangedOrCleared s s') ∧
-      StateInv c s' q' := by
-  obtain ⟨s', es, q', run, steps, silent, clock, expiry, known, resolved, fields, valid, _⟩ :=
+    ∃ s' es q', PruneOwedSpecPost c s q s' es q' := by
+  obtain ⟨s', es, q', prune_owed_with_up_post⟩ :=
     prune_owed_with_up_spec inv
-  exact ⟨s', es, q', run, steps, silent, clock, expiry, known, resolved, fields, valid⟩
+  have run := prune_owed_with_up_post.run
+  have steps := prune_owed_with_up_post.runs
+  have silent := prune_owed_with_up_post.silent
+  have clock := prune_owed_with_up_post.now_eq
+  have expiry := prune_owed_with_up_post.anycast_fresh
+  have known := prune_owed_with_up_post.known
+  have resolved := prune_owed_with_up_post.max_resolved
+  have fields := prune_owed_with_up_post.fields_kept
+  have valid := prune_owed_with_up_post.inv
+  exact ⟨s', es, q', { run := run,
+                       runs := steps,
+                       silent := silent,
+                       now_eq := clock,
+                       anycast_fresh := expiry,
+                       known := known,
+                       max_resolved := resolved,
+                       fields_kept := fields,
+                       inv := valid }⟩
 
 /-- Before its effective deadline, pruning does not enqueue upward notices. -/
 theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
@@ -618,7 +698,9 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     (early : s.now.val < s.due.val)
     (run : discovery.Link.prune_owed Mem s s.now = ok next) :
     next.owed_up_len = s.owed_up_len := by
-  obtain ⟨actual, es, q', source, _, _, _, _, _, _, _, _, frame⟩ := prune_owed_with_up_spec inv
+  obtain ⟨actual, es, q', prune_owed_with_up_post⟩ := prune_owed_with_up_spec inv
+  have source := prune_owed_with_up_post.run
+  have frame := prune_owed_with_up_post.owed_up_len_eq
   rw [run, ok.injEq] at source
   subst actual
   exact frame early
@@ -683,7 +765,9 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
       rwa [allUnready] at ready_eq
     have prunedArp : pruned.arp_due = s.arp_due := by
       split at prune
-      · obtain ⟨s', -, -, hpr, -, -, -, -, -, -, ⟨-, -, -, -, had, -⟩, -⟩ := prune_owed_spec advancedInv
+      · obtain ⟨s', _, _, prune_owed_post⟩ := prune_owed_spec advancedInv
+        have hpr := prune_owed_post.run
+        obtain ⟨-, -, -, -, had, -⟩ := prune_owed_post.fields_kept
         rw [hpr] at prune
         obtain rfl := Result.ok_injective prune
         exact had
@@ -799,7 +883,14 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
       swept.owed_up_start.val < 32 ∧ swept.owed_up_len.val ≤ 32 ∧
       s.owed_up_len.val ≤ swept.owed_up_len.val := by
   by_cases due : s.due ≤ s.now
-  · obtain ⟨swept, es, q', read, runs, silent, clock, routers, frame, valid⟩ := timers_spec inv due
+  · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv due
+    have read := timers_post.run
+    have runs := timers_post.runs
+    have silent := timers_post.silent
+    have clock := timers_post.now_eq
+    have routers := timers_post.routers_live
+    have frame := timers_post.fields_kept
+    have valid := timers_post.inv
     rw [ite_eq_left due]
     exact ⟨swept, read, StateInv.owed_up_start_lt valid, StateInv.owed_up_len_le valid, frame.2.2.2.2.2.2.1⟩
   · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _⟩

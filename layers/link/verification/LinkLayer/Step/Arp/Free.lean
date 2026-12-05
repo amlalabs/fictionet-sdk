@@ -40,13 +40,20 @@ theorem free_spec (s : ArrayLink) (at' : Usize) (now : U64) (hlt : at'.val < 8) 
   rw [← sameSlot]
   exact reflects
 
+/-- What `address4_spec` gives about `s'`, `q'`. -/
+structure Address4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.address4 Mem s rq = ok s'
+  step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
+  inv : StateInv c s' q'
+
 theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s' q', fictionet_layer_link.Link.address4 Mem s rq = ok s' ∧
-      _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
-      StateInv c s' q' := by
-  obtain ⟨s', q', run, step, valid, _⟩ := address4_spec_with_frame inv rq
-  exact ⟨s', q', run, step, valid⟩
+    ∃ s' q', Address4SpecPost c s q rq s' q' := by
+  obtain ⟨s', q', address4_spec_with_frame_post⟩ := address4_spec_with_frame inv rq
+  have run := address4_spec_with_frame_post.run
+  have step := address4_spec_with_frame_post.step
+  have valid := address4_spec_with_frame_post.inv
+  exact ⟨s', q', { run := run, step := step, inv := valid }⟩
 
 #print axioms address4_spec_with_frame
 
@@ -63,11 +70,15 @@ theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
   · rw [ite_eq_right early] at run
     obtain ⟨scanned, _, scanRun, trace⟩ :=
       fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-    obtain ⟨_, _, _, _, scannedInv, frame, _⟩ := arp_failure_scan_runs trace inv rfl
+    obtain ⟨_, _, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
+    have scannedInv := arp_failure_scan_runs_post.inv
+    have frame := arp_failure_scan_runs_post.frame
     have now : scanned.now = s.now := congrArg (·.now) frame
     rw [scanRun, Std.bind_ok, ← now] at run
     change requestHeaderAfterScan scanned = ok (output, final) at run
-    obtain ⟨_, _, finish, fields, _, _, _⟩ := request_header_after_scan_spec scannedInv
+    obtain ⟨_, _, request_header_after_scan_post⟩ := request_header_after_scan_spec scannedInv
+    have finish := request_header_after_scan_post.run
+    have fields := request_header_after_scan_post.frame
     rw [run, ok.injEq, Prod.mk.injEq] at finish
     rw [finish.2, fields]
     exact (arp_failure_scan_finished trace).1
@@ -88,12 +99,16 @@ theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : Array
   · rw [ite_eq_right early] at run
     obtain ⟨scanned, failed, scannedRead, trace⟩ :=
       fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-    obtain ⟨_, q1, _, _, scannedInv, frame, _⟩ := arp_failure_scan_runs trace inv rfl
+    obtain ⟨_, q1, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
+    have scannedInv := arp_failure_scan_runs_post.inv
+    have frame := arp_failure_scan_runs_post.frame
     have now : scanned.now = s.now := congrArg (·.now) frame
     have due : scanned.arp_due = s.arp_due := congrArg (·.arp_due) frame
     rw [scannedRead, Std.bind_ok, ← now] at run
     change requestHeaderAfterScan scanned = ok (some header, final) at run
-    obtain ⟨output, finish, native, _, _, some', _⟩ := request_header_after_scan_spec scannedInv
+    obtain ⟨output, finish, request_header_after_scan_post⟩ := request_header_after_scan_spec scannedInv
+    have native := request_header_after_scan_post.run
+    have some' := request_header_after_scan_post.header_some
     rw [run, ok.injEq, Prod.mk.injEq] at native
     obtain ⟨outputEq, finalEq⟩ := native
     obtain ⟨exactHeader, finalSame, index, found, inside⟩ := some' header outputEq.symm
@@ -118,30 +133,33 @@ theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : Array
       ite_eq_right available]
     rw [exactHeader]
 
+/-- What `write_request_spec` gives about `s'`, `out'`, `es`, `q'`. -/
+structure WriteRequestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')
+  out_len : out'.val.length = 60
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
+  below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
+  above_out : (es.flatMap (_root_.Link.Calls.rfc c).above) = []
+  up_out : (es.flatMap (_root_.Link.Calls.rfc c).up) = []
+  down_frame : (es.flatMap (_root_.Link.Calls.rfc c).down) = [.frame (out'.val.map _root_.Link.ofWire)]
+  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val)
+  inv : StateInv c s' q'
+  nd_eq : s'.nd = s.nd
+  now_eq : s'.now = s.now
+  nd_same : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val → q'.nd = q.nd)
+  not_dad : (∀ e ∈ es, (_root_.Link.Calls.rfc c).down e ≠ [] →
+      ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w)
+
 theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (idx : Usize) (hwanted : fictionet_layer_link.Link.wanted Mem s s.now = ok idx)
     (hidx_lt : idx.val < 8) (out : Slice U8) (hout_len : out.val.length = 60) :
-    ∃ s' out' es q',
-      fictionet_layer_link.Link.write_request Mem s out = ok (s', out') ∧
-      out'.val.length = 60 ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).below) = [] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).above) = [] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).up) = [] ∧
-      (es.flatMap (_root_.Link.Calls.rfc c).down) = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' ∧ s'.nd = s.nd ∧ s'.now = s.now ∧
-      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val → q'.nd = q.nd) ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).down e ≠ [] →
-        ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w) := by
-  obtain ⟨idx', hidx', -, hok, -⟩ := wanted_spec s s.now
+    ∃ s' out' es q', WriteRequestSpecPost c s q out s' out' es q' := by
+  obtain ⟨idx', wanted_spec_post⟩ := wanted_spec s s.now
+  have hidx' := wanted_spec_post.run
+  have hok := wanted_spec_post.found
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
   obtain ⟨hpos, hunh, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
-  unfold fictionet_layer_link.Link.write_request
-  rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
   have hne8 : idx ≠ 8#usize := fun e => by rw [e] at hidx_lt; simp at hidx_lt
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)]
-  simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok]
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
   obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
@@ -232,9 +250,22 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         (by rw [hmk]; decide) (by rw [hku]; decide) haddr
   have hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
     intro u hu; rw [hu] at hunh; exact hunh
-  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0, ndFlush⟩ := inv.flush_expired_with_nd
-  obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, ndForget, inv1, hfresh1, hnone⟩ :=
+  obtain ⟨es0, q0, flush_expired_with_nd_post⟩ := inv.flush_expired_with_nd
+  have hruns0 := flush_expired_with_nd_post.runs
+  have hsil0 := flush_expired_with_nd_post.silent
+  have hclk0 := flush_expired_with_nd_post.clock_eq
+  have inv0 := flush_expired_with_nd_post.inv
+  have hfresh0 := flush_expired_with_nd_post.fresh
+  have ndFlush := flush_expired_with_nd_post.nd_kept
+  obtain ⟨esU, q1, forget_unkept_post⟩ :=
     inv0.forget_unkept n0.address hover hnot_cached hfresh0
+  have hrunsU := forget_unkept_post.runs
+  have hsilU := forget_unkept_post.quiet
+  have hclkU := forget_unkept_post.clock_eq
+  have ndForget := forget_unkept_post.nd_eq
+  have inv1 := forget_unkept_post.inv
+  have hfresh1 := forget_unkept_post.fresh
+  have hnone := forget_unkept_post.spa_ne
   let es1 := es0 ++ esU
   have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
     runs_append hruns0 hrunsU
@@ -518,7 +549,12 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           exact huni
         · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
           exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw }
-  refine ⟨s', out', es1 ++ [ev_req], q', hrun, hout'_len, .snoc hruns1 hstep_req, ?_, ?_, ?_, ?_, ?_, hinv', rfl, rfl, ?_, ?_⟩
+  refine ⟨s', out', es1 ++ [ev_req], q', { run := ?_, out_len := hout'_len, runs := .snoc hruns1 hstep_req, below_out := ?_, above_out := ?_, up_out := ?_, down_frame := ?_, time_ok := ?_, inv := hinv', nd_eq := rfl, now_eq := rfl, nd_same := ?_, not_dad := ?_ }⟩
+  · unfold fictionet_layer_link.Link.write_request
+    rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)]
+    simp only [mem_nb_ref, mem_nb_mut, mem_addrs_ref, array_as_ref_eq, array_as_mut_eq, Std.bind_ok]
+    exact hrun
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
