@@ -1022,7 +1022,9 @@ theorem accept_ack_stage_core
         obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj done)
         obtain ⟨-, -, -, g4, g5, -, g7⟩ :=
           TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ run
-        exact ⟨⟨g4, Or.inr ⟨c0, _, _, _, rfl, rfl, sackOn, rfl, rfl, rfl, run, rfl⟩⟩, g5, g7⟩
+        exact ⟨⟨g4, Or.inr ⟨{
+          input := c0, inspect := _, learned := _, output := _, una := rfl, max := rfl,
+          sack_on := sackOn, clock := rfl, repair := rfl, cold := rfl, run := run, count := rfl }⟩⟩, g5, g7⟩
       · obtain ⟨e, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs1_ok)
         have count := (congrArg (fun r : conn.Conn B E => r.send_cold.ep_seg_sent) e).symm
         exact ⟨⟨Or.inl count, Or.inl count⟩, (congrArg TcpLayerTopAckStageGate.limBit e).symm,
@@ -1049,7 +1051,8 @@ theorem accept_ack_stage_core
         sack_outcome := ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
         acked_una := h3_una, acked_max := h3_max, row_congestion := rfl, same_duplicate_entry := ?_,
-        ece_input := ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, advancing_ecn := h3_ecnAdv,
+        ece_input := ⟨{ input := self1, ecn := rfl, una := rfl, max := rfl, fin := rfl, run := hs2_ok }⟩,
+        advancing_ecn := h3_ecnAdv,
         duplicate_run := fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd, learnedFrom⟩, (h3_dupRun hn).2⟩,
         acked_agreed := h3_ag, row_ecn := rfl, row_recovery_exit := rfl,
         row_resend := rfl, row_cold := rfl, row_next := rfl, row_limited_bit := gateRow,

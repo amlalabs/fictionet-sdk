@@ -486,7 +486,12 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
   have ackedMax := facts.acked_max
   have rcong := facts.row_congestion
   have sameEntry := facts.same_duplicate_entry
-  obtain ⟨pre, preEcn, preUna, preMax, preFin, preRun⟩ := facts.ece_input
+  cases facts.ece_input
+  rename_i eceInput
+  let pre := eceInput.input
+  have preEcn := eceInput.ecn
+  have preUna := eceInput.una
+  have preRun := eceInput.run
   have advEcn := facts.advancing_ecn
   have dupRun := facts.duplicate_run
   have ackedAg := facts.acked_agreed
@@ -501,11 +506,18 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
     have guard : pre.incarnation.send.una.val < pre.incarnation.ecn.reduced_until.val := by
       show pre.send.una.val < pre.ecn.reduced_until.val
       rw [preUna, preEcn]; omega
-    split at preRun <;> split at preRun <;>
-      first
-      | (rw [← TcpLayerArrive.ok_inj preRun, preEcn])
-      | (have same := (TcpLayerSackEcn.handle_ece_rfc _ _ _ _ pre prepared preRun).1 (Or.inl guard)
-         rw [same, preEcn])
+    have keepForEcho (echo : Bool)
+        (run : (if echo then arrive.Conn.handle_ece mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst pre else ok pre) = ok prepared) :
+        prepared.ecn.reduced_until = c.ecn.reduced_until := by
+      cases echo
+      · change ok pre = ok prepared at run
+        rw [← TcpLayerArrive.ok_inj run, preEcn]
+      · change arrive.Conn.handle_ece _ _ _ _ pre = ok prepared at run
+        have same := (TcpLayerSackEcn.handle_ece_rfc _ _ _ _ pre prepared run).1 (Or.inl guard)
+        rw [same, preEcn]
+    exact keepForEcho _ preRun
   -- A row in fast recovery before the ACK, with `recover` and the ECN state kept.
   have kept (cf : c.congestion.recovery = .Fast)
       (rk : c2.congestion.recover = c.congestion.recover)

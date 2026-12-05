@@ -89,19 +89,21 @@ theorem prepared_round_reason {B E : Type}
         (BlockCovers row sack sack_len ∨
           (row.congestion.repair = .Sack ∧ row.send_cold.ep_round_until.val < seq.FAR.val ∧
             row.send_cold.ep_round_until.val ≤ row.now.val))) := by
-  rcases count with kept | ⟨input, inspect, learned, ingested, una, max, sackOn, now, repair, cold,
-    run, preparedCount⟩
+  rcases count with kept | hasIngest
   · exact Or.inl kept
-  · have reason := (TcpLayerTopRoundIngest.ingest_sack_blocks_reason input ingested sack sack_len
-      inspect run len (by rw [una]; exact unaLower) (by rw [una]; exact unaLimit)
-      (by rw [una, max]; exact unaMax) (by rw [una, max]; exact span)).2.2.2.2.2
-    change input.incarnation.send_cold = row.incarnation.send_cold at cold
-    rw [una, max, now, repair, cold] at reason
-    rw [preparedCount]
+  · cases hasIngest
+    rename_i ingest
+    have reason := (TcpLayerTopRoundIngest.ingest_sack_blocks_reason ingest.input ingest.output sack sack_len
+      ingest.inspect ingest.run len (by rw [ingest.una]; exact unaLower) (by rw [ingest.una]; exact unaLimit)
+      (by rw [ingest.una, ingest.max]; exact unaMax) (by rw [ingest.una, ingest.max]; exact span)).2.2.2.2.2
+    have cold := ingest.cold
+    change ingest.input.incarnation.send_cold = row.incarnation.send_cold at cold
+    rw [ingest.una, ingest.max, ingest.clock, ingest.repair, cold] at reason
+    rw [ingest.count]
     rcases reason with kept | ⟨zero, _, elapsed | ⟨_, covered⟩⟩
     · exact Or.inl kept
     · exact Or.inr ⟨zero, Or.inr elapsed⟩
-    · exact Or.inr ⟨zero, Or.inl ⟨sackOn, covered⟩⟩
+    · exact Or.inr ⟨zero, Or.inl ⟨ingest.sack_on, covered⟩⟩
 
 open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry duplicateAckTest)
 

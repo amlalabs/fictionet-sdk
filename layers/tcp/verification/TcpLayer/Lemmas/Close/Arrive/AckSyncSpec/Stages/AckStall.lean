@@ -223,20 +223,39 @@ theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.
         · simpa only [enabled, lower, ↓reduceIte] using run
       · simpa only [enabled, Bool.false_eq_true, ↓reduceIte] using run
 
+structure AckRoundIngest (beforeUna beforeMax beforeClock preparedCount : U64)
+    (beforeSack : conn.Sack) (beforeRepair : congestion.Repair) (beforeCold : conn.SendCold)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) where
+  input : conn.Conn B E
+  inspect : Bool
+  learned : Bool
+  output : conn.Conn B E
+  una : input.send.una = beforeUna
+  max : input.send.max = beforeMax
+  sack_on : beforeSack = .On
+  clock : input.now = beforeClock
+  repair : input.congestion.repair = beforeRepair
+  cold : input.send_cold = beforeCold
+  run : arrive.Conn.ingest_sack_blocks iR iM eR eM input sack sack_len inspect =
+    ok (learned, output)
+  count : preparedCount = output.send_cold.ep_seg_sent
+
 /-- The ACK stage keeps the previous send count or obtains it from SACK ingestion. -/
 def AckPreRoundCount (before prepared : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
   prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
-    ∃ input : conn.Conn B E, ∃ inspect learned ingested,
-      input.send.una = before.send.una ∧
-      input.send.max = before.send.max ∧
-      before.agreed.sack = .On ∧
-      input.now = before.now ∧
-      input.congestion.repair = before.congestion.repair ∧
-      input.send_cold = before.send_cold ∧
-      arrive.Conn.ingest_sack_blocks iR iM eR eM input sack sack_len inspect =
-        ok (learned, ingested) ∧
-      prepared.send_cold.ep_seg_sent = ingested.send_cold.ep_seg_sent
+    Nonempty (AckRoundIngest iR iM eR eM before.send.una before.send.max before.now
+      prepared.send_cold.ep_seg_sent before.agreed.sack before.congestion.repair before.send_cold
+      sack sack_len)
+
+structure AckEceInput (beforeEcn : conn.EcnState) (beforeUna beforeMax : U64)
+    (beforeFin : conn.Fin) (prepared : conn.Conn B E) (ece : Bool) where
+  input : conn.Conn B E
+  ecn : input.ecn = beforeEcn
+  una : input.send.una = beforeUna
+  max : input.send.max = beforeMax
+  fin : input.send.fin = beforeFin
+  run : (if ece then arrive.Conn.handle_ece iR iM eR eM input else ok input) = ok prepared
 
 /-- The SACK check uses the sender state after the advancing or duplicate ACK
 step. The later window and timer updates keep the selected congestion state. -/
@@ -270,9 +289,8 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   acked_max : acked.send.max = before.send.max
   row_congestion : row.congestion = selected.congestion
   same_duplicate_entry : (DuplicateAckEntry prepared seg ack ↔ DuplicateAckEntry before seg ack)
-  ece_input : (∃ pre : conn.Conn B E, pre.ecn = before.ecn ∧ pre.send.una = before.send.una ∧
-    pre.send.max = before.send.max ∧ pre.send.fin = before.send.fin ∧
-    (if ece then arrive.Conn.handle_ece iR iM eR eM pre else ok pre) = ok prepared)
+  ece_input : Nonempty (AckEceInput iR iM eR eM before.ecn before.send.una before.send.max
+    before.send.fin prepared ece)
   advancing_ecn : (before.send.una.val < ack.val → acked.ecn = prepared.ecn)
   duplicate_run : (¬ before.send.una.val < ack.val →
     (duplicateAckTest prepared seg ack = true →
