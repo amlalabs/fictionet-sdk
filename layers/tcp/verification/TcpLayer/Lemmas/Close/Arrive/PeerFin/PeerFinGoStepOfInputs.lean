@@ -305,15 +305,22 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
     (by rw [s_agr]) (s_una ack hlift) (result.rtt ack tv hlift htv)
-  exact ⟨arv.ce && ecnOn c, result.q, result.sampled_timestamp, _, _, result.urgent_offset,
-    procOut_of_adv (hloss := result.loss_sequence)
+  exact ⟨{
+    honored_ecn := arv.ce && ecnOn c
+    receive_queue := result.q
+    timestamp_sample := result.sampled_timestamp
+    events := _
+    record := _
+    urgent_offset := result.urgent_offset
+    output := procOut_of_adv (hloss := result.loss_sequence)
       (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
       (x := x) (m := m) (optRtt := result.rtt_report) (optUrg := result.urgent_offset)
       (optCong := result.congestion) (emitCwndRed := result.emit_cwnd_reduced)
       (rs := result.reactions) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh
       result.reaction_entries hreads result.generation result.ends result.not_closed
       result.not_listen result.clock result.deferred_mask result.negative_advice
-      result.pending_without_urgent result.urgent_set result.row_ok result.rto_estimate⟩
+      result.pending_without_urgent result.urgent_set result.row_ok result.rto_estimate
+  }⟩
 
 #print axioms peerFinGoStep_of_inputs
 

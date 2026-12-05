@@ -595,7 +595,7 @@ theorem peerFin_arrival_quiet
     have hat' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some final) := by
       change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) i = _
       rw [eread']; simp
-    obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
+    obtain ⟨processed⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
       openRow hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
       hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
       hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
@@ -604,17 +604,17 @@ theorem peerFin_arrival_quiet
     have hb : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
           ((TcpLayerTopDataGeneralRx.openRx row0 row0.now.val (tcpOcts bytes.val) arv .process
-            ceHon q samp).input m)) := by
+            processed.honored_ecn processed.receive_queue processed.timestamp_sample).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
-      hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
+      hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb processed.output
       (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat' (Or.inl (open_data_state_ne openRow).2.2.2.2)
     -- The take writes the same row back
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1
       net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
-      openRow hclk1 hle quiet htw harr ⟨hout.not_closed, hout.not_listen⟩
+      openRow hclk1 hle quiet htw harr ⟨processed.output.not_closed, processed.output.not_listen⟩
     let after : Tcp M Bf Rn Rw Ow := { s1 with
       clock := now1
       rows := rows_final
@@ -628,8 +628,8 @@ theorem peerFin_arrival_quiet
         · subst hj; rw [hrowF, hat']
         · rw [hotherF j hj, hother' j hj, hup.other j hj]
     let es : List (CallsEv Msg) := procEv (slotRecordId i row0) inc.pair
-      (TcpLayerTopDataGeneralRx.openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q
-        samp) m :: rest
+      (TcpLayerTopDataGeneralRx.openRx row0 row0.now.val (tcpOcts bytes.val) arv .process
+        processed.honored_ecn processed.receive_queue processed.timestamp_sample) m :: processed.events
     have relA : TcpTopRel mem laws config key after (L ++ es) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS
     refine ⟨.Done, after, harrive_of after htake, trivial, Or.inl ⟨[.clockTick t] ++ es, ?_, ?_, ?_,
@@ -639,11 +639,16 @@ theorem peerFin_arrival_quiet
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact atC event inClock at' time
-      · rw [hL] at atS
-        exact atS event inStep at' time
+      · exact (atS event inStep at' time).trans hL
     · intro recover
-      rw [hL] at onS
-      simpa only [L, List.append_assoc] using onS (onC recover)
+      have recoverStep : (tcpHostForm config.receive_bytes key).Recoverable L
+          ((tcpHostForm config.receive_bytes key).clock L now1) :=
+        hL.symm ▸ onC recover
+      have timely : (tcpHostForm config.receive_bytes key).Recoverable (L ++ es)
+          ((tcpHostForm config.receive_bytes key).clock L now1) :=
+        onS recoverStep
+      rw [hL] at timely
+      simpa only [L, List.append_assoc] using timely
 
 #print axioms peerFin_arrival_quiet
 

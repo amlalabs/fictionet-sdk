@@ -643,6 +643,23 @@ theorem peer_fin_acks_new {B E : Type}
 
 /-! ## Section 3: Processed-row interface (`PeerFinGoStep` & `PeerFinGoInputs`) -/
 
+/-- The receive witnesses and processed output passed to the host step. -/
+structure PeerFinProcessed {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (t : Nat) (at_ : Usize) (c c' : conn.Conn Bf Rn) (init : List (Inc Msg))
+    (inc : Inc Msg) (bts : Bytes) (arv : Arrival) (m : RecvMore) where
+  honored_ecn : Bool
+  receive_queue : List UInt32
+  timestamp_sample : Option UInt32
+  events : List (CallsEv Msg)
+  record : Inc Msg
+  urgent_offset : Option Nat
+  output : TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ c c' init inc
+    (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
+      honored_ecn receive_queue timestamp_sample) m events record urgent_offset
+
 /-- The row-level half of a peer-`<FIN>` arrival on an open data row (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`) that passed the ACK check (`arrive_ack_with`
 answered `Go`): exact mirror of `TcpLayerTopCloseArriveClosingGo.CloseGoStep`
@@ -708,9 +725,7 @@ def PeerFinGoStep : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
-    ∃ ceHon q samp rest inc' urg,
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
-        (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
+    Nonempty (PeerFinProcessed mem laws config key s' cs l
+      ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc bts arv m)
 
 end TcpLayerTopCloseArrivePeerFin
