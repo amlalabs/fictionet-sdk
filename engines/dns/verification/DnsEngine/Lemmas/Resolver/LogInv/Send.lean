@@ -1,4 +1,7 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Base
+import DnsEngine.Effect.Tick.Send
+import DnsEngine.Effect.Lib.DnsQuestion
+import DnsEngine.Effect.Lookup.Record
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -33,15 +36,10 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       route = .Tcp key → srcOf s (.Tcp key) = some (serverOf p.request srv.val hs)) :
     Ok (tick.Dns.send s slot srv route id delay all_in) (Inv2 m tr) := by
   intro s' h'
-  unfold tick.Dns.send at h'
-  split at h'
-  · ok_simp h'
-    obtain ⟨p, hp, opt, _hr14⟩ := h'; obtain ⟨hopt, p1, back, _hr15⟩ := _hr14
-    obtain ⟨hmut, p2, hrec, _hr16⟩ := _hr15; obtain ⟨i, _, s1, _hr17⟩ := _hr16
-    obtain ⟨htouch, i1, hi1, _hr18⟩ := _hr17; obtain ⟨question, hq, p3, _hr19⟩ := _hr18
-    obtain ⟨hp3, h'⟩ := _hr19
+  cases (DnsEffect.Tick.send_effect _ _ _ _ _ _ _ _).mp h' with
+  | outside _ => exact h
+  | @sent p p2 p3 att _ s1 _ question _ hp attempt hrec _ htouch hq hp3 h' =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
-    obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     obtain ⟨hsS, hudp, htcp⟩ := hrow p hp
     obtain ⟨o, ho, hso, _hr13⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨-, hrowAt⟩ := _hr13
@@ -51,10 +49,12 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     have _hrl := record_log p p2 srv _ delay _ _ hrec
     have hreq := _hrl.request; have hcur := _hrl.current; have htcp2 := _hrl.tcp
     have hun := _hrl.udp_arm; have hut := _hrl.tcp_unchanged
+    have hcnt := DnsEffect.Lookup.Record.counts
+      ((DnsEffect.Lookup.record_effect _ _ _ _ _ _ _).mp hrec)
     have _hs12 := touch_frame _ route s1 htouch; have e1 := _hs12.lookups; have e2 := _hs12.output
     have e3 := _hs12.now; have e4 := _hs12.draw; have e5 := _hs12.config
     have e6 := _hs12.connection_count; have e7 := _hs12.conn_ids
-    simp only at e1 e2 e3 e4 e5 e6 e7
+    simp only [DnsEffect.Lib.withRow] at e1 e2 e3 e4 e5 e6 e7
     -- the row the query is read from is the recorded one
     have hrows1 : s1.lookups.rows = s.lookups.rows.set slot p2 := by rw [e1]
     have hp3' : p3 = p2 := by
@@ -63,22 +63,20 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       exact hp3.symm
     subst hp3'
     have hq' : question = questionOf p3 := by
-      unfold Dns.question at hq
-      ok_simp hq
-      obtain ⟨at1, hat1, hq⟩ := hq
-      have hcast : at1 = slot := by
+      have h16 : slot.val < 2 ^ 16 := by omega
+      have hcast : UScalar.cast .Usize (UScalar.cast .U16 slot) = slot := by
         apply UScalar.eq_of_val_eq
-        simp only [lift, ok_eq_ok] at hi1 hat1
-        subst hi1 hat1
-        have : slot.val < 2 ^ 16 := by omega
         scalar_tac
-      subst hcast
-      split at hq
-      · exfalso; scalar_tac
-      · ok_simp hq
-        obtain ⟨row, hrow', rfl⟩ := hq
-        rw [hrows1, DnsEngineTakeReplyRetry.index_set _ at1 p3 hsL, ok_eq_ok] at hrow'
-        subst hrow'
+      cases (DnsEffect.Lib.question_effect _ _ _).mp hq with
+      | root out _ _ _ =>
+        exfalso
+        have : (UScalar.cast .U16 slot).val = slot.val := by scalar_tac
+        omega
+      | row read =>
+        rw [hcast] at read
+        change Array.index_usize s1.lookups.rows slot = ok _ at read
+        rw [hrows1, DnsEngineTakeReplyRetry.index_set _ slot p3 hsL, ok_eq_ok] at read
+        subst read
         rfl
     -- the new live rows: the recorded row in place of the old one
     have hlive' : live s1.lookups = (live s.lookups).set at_.val p3 := by
@@ -125,10 +123,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         rw [← this]; exact List.getElem_mem _
     obtain ⟨xs, hxs⟩ := hQ
     have hxs1 : QueueProofs.Holds s1.output xs := by rw [e2]; exact hxs
-    unfold Dns.enqueue at h'
-    ok_simp h'
-    obtain ⟨res, q2, hpush, rfl⟩ := h'
-    set nq := Queued.Query p3.request.handle route id question opt with hnq
+    obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp h'
+    set nq := Queued.Query p3.request.handle route id question (DnsEffect.Tick.sendOpt p) with hnq
+    have hpush : fictionet_core.queue.Queue.push s1.output nq = ok (res, q2) := hpush
     have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ys = xs ++ [nq] ∨ ys = xs := by
       intro ys hys
       obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec s1.output xs hxs1 nq
@@ -175,7 +172,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       rw [List.countP_append]
       simp only [hnq, hreq, List.countP_cons, List.countP_nil, qIs]
       by_cases he : p.request.handle = hh <;> simp [he]; omega
-    have hrem3 := record_remaining p p3 srv _ delay _ _ hsS hrec
+    have hrem3 := hcnt.work
     obtain ⟨hrm, hed, hpf, hatt⟩ := record_more p p3 srv _ delay _ _ hrec
     -- with room in the queue, the query is queued
     have hq2' : ∀ ys, QueueProofs.Holds q2 ys → ys = xs ++ [nq] := by
@@ -209,14 +206,15 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         · rw [hpf] at hk; cases hk
         · rcases hatt a ha with ha | rfl
           · exact hg.udpOnly (htcp2 ▸ ht) a ha
-          · cases hrt : route with
+          · rw [attempt.onRoute]
+            cases hrt : route with
             | Udp loc rem => exact ⟨loc, rem, rfl⟩
             | Tcp key =>
               have := htcp key hrt
               rw [htcp2] at ht; rw [this] at ht; cases ht
         · rcases hatt a ha with ha | rfl
           · rw [hreq]; exact hg.attServers a ha loc rem hr
-          · simp only at hr
+          · rw [attempt.onRoute] at hr
             obtain ⟨hsrv, -, hre, -⟩ := hudp loc rem hr
             exact ⟨srv.val, hsS, by rw [hreq]; exact hsrv, by rw [hreq]; exact hre⟩
         · rw [hed]; exact hg.required (hreq ▸ hr)
@@ -229,7 +227,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hq2' ys hys, hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-        rw [record_udp p y srv _ delay _ _ hsS hrec j hj]
+        rw [hcnt.udp j hj]
         rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq],
           hreq]
         have hb := h.countedGe xs hxs p hpmem j hj hjc'
@@ -280,9 +278,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         · simp only [List.mem_singleton, hnq, Queued.Query.injEq] at hm
           obtain ⟨_, _, _, _hr11⟩ := hm; obtain ⟨-, rfl⟩ := _hr11
           have he := (h.rowsGood p hpmem).required hreqd
-          rw [he] at hopt
-          simp only [↓reduceIte, ok_eq_ok] at hopt
-          rw [← hopt]; rfl
+          simp [DnsEffect.Tick.sendOpt, he]
       · obtain ⟨h1, h2⟩ := h.optOk xs hxs y hy hreqd
         refine ⟨h1, fun r id' q' opt' hm => ?_⟩
         rcases List.mem_append.mp hm with hm | hm
@@ -310,7 +306,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hq2' ys hys, hqt, List.countP_append]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-        rw [record_tcp p y srv _ delay _ _ hsS hrec j hj]
+        rw [hcnt.tcp j hj]
         rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq],
           hreq]
         have hb := h.tcpGe xs hxs p hpmem j hj hjc'
@@ -377,17 +373,20 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       · rcases List.mem_append.mp hm with hm | hm
         · obtain ⟨x, hx, hxh, _hr10⟩ := h.queries xs hxs hh r' id' q' opt' hm; obtain ⟨hxq, hxr⟩ := _hr10
           obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
-          refine ⟨y, hy, by rw [hyr]; exact hxh, ⟨by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩⟩
+          refine ⟨y, hy, ?_⟩
+          refine ⟨by rw [hyr]; exact hxh, by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩
           obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
           exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
         · simp only [List.mem_singleton, hnq, Queued.Query.injEq] at hm
           obtain ⟨rfl, rfl, rfl, _hr9⟩ := hm; obtain ⟨rfl, rfl⟩ := _hr9
-          refine ⟨p3, hmem3, rfl, ⟨hq', fun loc rem he => ?_⟩⟩
+          refine ⟨p3, hmem3, ?_⟩
+          refine ⟨rfl, hq', fun loc rem he => ?_⟩
           obtain ⟨hsrv, -, hre, -⟩ := hudp loc rem he
           exact ⟨srv.val, hsS, by rw [hreq]; exact hsrv, by rw [hreq]; exact hre⟩
       · obtain ⟨x, hx, hxh, _hr8⟩ := h.queries ys hxs hh r' id' q' opt' hm; obtain ⟨hxq, hxr⟩ := _hr8
         obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
-        refine ⟨y, hy, by rw [hyr]; exact hxh, ⟨by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩⟩
+        refine ⟨y, hy, ?_⟩
+        refine ⟨by rw [hyr]; exact hxh, by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩
         obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
         exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
     | backoff =>
@@ -436,8 +435,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
             have : (y.server_next.val[srv.val]'(by rw [y.server_next.property]; exact hj)) =
                 y.next := by
               simp only [hsn, List.getElem_set_self]
-            rw [this, hnx]
-            simp only
+            rw [this, hnx, attempt.sentAt]
             omega
           · rename_i hc
             rw [List.append_nil] at ht0
@@ -465,8 +463,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
             · subst hjs
               have h1 : (y.server_next.val[srv.val]'(by rw [y.server_next.property]; exact hj)) =
                   y.next := by simp only [hsn, List.getElem_set_self]
-              rw [h1, hnx]
-              simp only
+              rw [h1, hnx, attempt.sentAt]
               omega
             · simp only [hsn, List.getElem_set_ne (Ne.symm hjs)]
               exact this
@@ -483,7 +480,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-        rw [record_udp p y srv _ delay _ _ hsS hrec j hj]
+        rw [hcnt.udp j hj]
         rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq],
           hreq]
         rcases hq2 ys hys with rfl | rfl
@@ -543,7 +540,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       rw [e5]
       rcases hother y hy with rfl | ⟨hy, -⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-        rw [record_udp p y srv _ delay _ _ hsS hrec j hj]
+        rw [hcnt.udp j hj]
         have hc := h.sendsCap p hpmem j hj hjc'
         split
         · rename_i hc2
@@ -608,7 +605,6 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     | keysOk => exact keys_congr e6 e7 h.keysOk
     | tcpGe => exact hTG
     | _ => exact absurd hf (by decide)
-  · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-! ## A row write that moves a server's next-send time -/
 
@@ -739,7 +735,8 @@ theorem Inv2.setRow' {m : Nat} {tr : List (LEv S)}
     intro xs hxs hh r' id' q' opt' hm
     obtain ⟨x, hx, hxh, _hr2⟩ := h.queries xs (hq ▸ hxs) hh r' id' q' opt' hm; obtain ⟨hxq, hxr⟩ := _hr2
     obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
-    refine ⟨y, hy, by rw [hyr]; exact hxh, ⟨by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩⟩
+    refine ⟨y, hy, ?_⟩
+    refine ⟨by rw [hyr]; exact hxh, by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩
     obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
     exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
   | armed =>

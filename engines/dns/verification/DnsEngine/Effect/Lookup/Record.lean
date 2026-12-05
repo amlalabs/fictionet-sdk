@@ -163,4 +163,55 @@ theorem record_effect (p p' : Pending S A) (server : Usize) (attempt : Attempt) 
         try simp only [Aeneas.Std.uncurry_apply_pair]
         rw [cnt, bind_ok, middle_ok, bind_ok, due, bind_ok, work, bind_ok, arm]
 
+/-! ## res-log -/
+
+/-- What `record` does to the send counts and the work left: one more send
+to `server` over the row's transport, one unit of work used. -/
+structure RecordCounts (p p' : Pending S A) (server : Usize) : Prop where
+  udp : ∀ j (hj : j < S.val), (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
+    (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val +
+      (if j = server.val ∧ p.tcp = false then 1 else 0)
+  tcp : ∀ j (hj : j < S.val), (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
+    (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val +
+      (if j = server.val ∧ p.tcp = true then 1 else 0)
+  work : p'.remaining.val + 1 = p.remaining.val
+
+/-- `arm_server` keeps the UDP send counts. -/
+theorem armed_udp_sends (q : Pending S A) (server : Usize) :
+    (armed q server).udp_sends = q.udp_sends :=
+  armed_frame q server .udp_sends (by decide)
+
+/-- `arm_server` keeps the TCP send counts. -/
+theorem armed_tcp_sends (q : Pending S A) (server : Usize) :
+    (armed q server).tcp_sends = q.tcp_sends :=
+  armed_frame q server .tcp_sends (by decide)
+
+/-- `arm_server` keeps the work left. -/
+theorem armed_remaining (q : Pending S A) (server : Usize) :
+    (armed q server).remaining = q.remaining :=
+  armed_frame q server .remaining (by decide)
+
+/-- The counts of a run of `record`: those of its `count_send`, through the
+frames of `rotate` and `arm_server`. -/
+theorem Record.counts {p p' : Pending S A} {server : Usize} {attempt : Attempt} {delay : U64}
+    {retry : U32} {allIn : Bool} (run : Record p server attempt delay retry allIn p') :
+    RecordCounts p p' server := by
+  cases run with
+  | @mk p1 p2 _ atts ac sents sc n r rot _ _ cnt _ work arm =>
+    rw [arm_server_eq, ok.injEq] at arm
+    subst arm
+    have k1 := ((rotate_effect _ _ _ _ _).mp rot).keeps
+    have k2 := ((count_send_effect _ _ _).mp cnt).counts
+    have hr : r.val + 1 = p2.remaining.val := by
+      have := UScalar.sub_equiv p2.remaining 1#u32
+      rw [work] at this
+      simp at this
+      omega
+    have e2 : p2.remaining = p.remaining := by simp only [k2.remaining, k1.remaining]
+    refine { udp := fun j hj => ?_, tcp := fun j hj => ?_, work := ?_ }
+    · simp only [armed_udp_sends, k2.udp j hj, k1.udp_sends, k1.tcp]
+    · simp only [armed_tcp_sends, k2.tcp j hj, k1.tcp_sends, k1.tcp]
+    · simp only [armed_remaining]
+      rw [hr, e2]
+
 end DnsEffect.Lookup

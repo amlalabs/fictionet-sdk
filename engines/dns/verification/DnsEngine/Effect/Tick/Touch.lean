@@ -157,4 +157,37 @@ theorem TouchRun.same {s s' : Dns L S A C Q P X} {route : Route} (run : TouchRun
   | udp => intro p _; exact DnsPart.Same.refl p s
   | tcp walk => exact walk.same
 
+/-! ## res-log -/
+
+/-- The walk of `touch` keeps the key and the remote end of every
+connection. -/
+theorem TouchSteps.keys {key : U64} {s s' : Dns L S A C Q P X} {at_ : Usize}
+    (steps : TouchSteps key s at_ s') :
+    s'.connections.val.map (fun c => (c.key, c.remote)) =
+      s.connections.val.map (fun c => (c.key, c.remote)) := by
+  induction steps with
+  | done => rfl
+  | outside _ _ _ _ ih => exact ih
+  | other _ _ _ _ _ _ ih => exact ih
+  | @active s0 _ at0 _ c _ _ read _ _ _ ih =>
+    rw [ih]
+    have hget : s0.connections.val[at0.val]? = some c := by
+      simp only [Array.index_usize] at read
+      split at read <;> simp_all
+    obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.mp hget
+    apply List.ext_getElem?
+    intro k
+    simp only [Aeneas.Std.Array.set_val_eq, List.getElem?_map, List.getElem?_set]
+    split
+    · rename_i hk; subst hk; simp [List.getElem?_eq_getElem hl, hl, touched]
+    · rfl
+
+/-- `touch` keeps the key and the remote end of every connection. -/
+theorem TouchRun.keys {s s' : Dns L S A C Q P X} {route : Route} (run : TouchRun s route s') :
+    s'.connections.val.map (fun c => (c.key, c.remote)) =
+      s.connections.val.map (fun c => (c.key, c.remote)) := by
+  cases run with
+  | udp => rfl
+  | tcp walk => exact walk.keys
+
 end DnsEffect.Tick

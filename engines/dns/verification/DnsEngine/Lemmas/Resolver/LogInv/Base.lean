@@ -2,6 +2,10 @@ import DnsEngine.Lemmas.Resolver.LogRows
 import DnsEngine.Lemmas.Resolver.TickInv
 import DnsEngine.Effect.TakeReply.Retry
 import DnsEngine.Effect.TakeReply.Server
+import DnsEngine.Effect.Tick.Finish
+import DnsEngine.Effect.Dns.Enqueue
+import DnsEngine.Effect.Reply.ConnectionRemote
+import DnsEngine.Effect.Tick.Touch
 
 /-! # `Inv2` through the engine's functions
 
@@ -161,14 +165,9 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       FailReason s.config tr p.request.handle why s.now.val) :
     Ok (tick.Dns.finish s at_ why) (Inv2 m tr) := by
   intro s' h'
-  unfold tick.Dns.finish at h'
-  ok_simp h'
-  obtain ⟨slot, hslot, h'⟩ := h'
-  split at h'
-  · ok_simp h'
-    obtain ⟨p, hp, i, _hr37⟩ := h'; obtain ⟨_, i1, _, _hr38⟩ := _hr37
-    obtain ⟨credits, _, sl, _hr39⟩ := _hr38; obtain ⟨hsl, i2, _, _hr40⟩ := _hr39
-    obtain ⟨q, hq, h'⟩ := _hr40
+  cases (DnsEffect.Tick.finish_effect _ _ _ _).mp h' with
+  | outside _ _ => exact h
+  | @failed slot p _ _ sl q _ hslot _ hp _ hsl _ hq h' =>
     obtain ⟨o, _, _, _hr36⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨-, hrow⟩ := _hr36
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     have hpl : (live s.lookups)[at_.val]? = some
@@ -177,9 +176,9 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         List.getElem?_eq_getElem]
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     obtain ⟨hok, hlive⟩ := remove_at_live _ _ _ h.slots at_ hat hsl
-    unfold Dns.enqueue at h'
-    ok_simp h'
-    obtain ⟨res, q2, hpush, rfl⟩ := h'
+    obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp h'
+    have hpush : fictionet_core.queue.Queue.push q (Queued.Failed p.request.handle why) =
+        ok (res, q2) := hpush
     -- the queue: the old one without the lookup's queries, and its result
     have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs, QueueProofs.Holds s.output xs ∧
         ∃ zs, ys = (xs.filter fun x => !queryOf x p.request.handle) ++ zs ∧
@@ -288,12 +287,13 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       rcases List.mem_append.mp hm with hm | hm
       · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
         obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
-        refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
-        simp only; rw [hlive]
-        apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
-        intro he
-        rw [hxh] at he; subst he
-        unfold queryOf at hnq; simp at hnq
+        refine ⟨x, ?_, ?_⟩
+        · simp only; rw [hlive]
+          apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
+          intro he
+          rw [hxh] at he; subst he
+          unfold queryOf at hnq; simp at hnq
+        · exact ⟨hxh, hxq, hxr⟩
       · exact absurd (hzs _ hm) (by simp [isQuery])
     | backoff =>
       intro ys hys hh d
@@ -397,7 +397,6 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     | fails => exact hFL
     | tcpGe => exact hTG
     | _ => exact absurd hf (by decide)
-  · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-! ## A send -/
 
@@ -415,53 +414,6 @@ structure TouchSame (s s' : Dns L S A C Q P X) : Prop where
   connection_count : s'.connection_count = s.connection_count
   conn_ids : connIds s'.connections = connIds s.connections
 
-theorem usize_succ_ok (a : Usize) (h : a.val + 1 ≤ Usize.max) :
-    ∃ z : Usize, a + 1#usize = ok z ∧ z.val = a.val + 1 := by
-  obtain ⟨z, hz, hzv⟩ := spec_ok (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv⟩
-
-/-- `connection_remote` reads only the keys and remote ends. -/
-theorem connection_remote_loop_congr (cs cs' : Array Connection C) (count : Usize)
-    (key : U64) (he : connIds cs' = connIds cs) :
-    ∀ (n : Nat) (found : Option Endpoint) (at_ : Usize), count.val - at_.val = n →
-      reply.connection_remote_loop cs' count key found at_ =
-        reply.connection_remote_loop cs count key found at_ := by
-  intro n
-  induction n with
-  | zero =>
-    intro found at_ hn
-    have hge : ¬ (at_ < count) := by scalar_tac
-    unfold reply.connection_remote_loop
-    simp only [hge, ↓reduceIte]
-  | succ n ih =>
-    intro found at_ hn
-    have hlt : at_ < count := by scalar_tac
-    unfold reply.connection_remote_loop
-    simp only [hlt, ↓reduceIte]
-    by_cases hC : at_ < C
-    · have hlt' : at_.val < count.val := by scalar_tac
-      have hl : at_.val < cs.val.length := by rw [cs.property]; scalar_tac
-      have hl' : at_.val < cs'.val.length := by rw [cs'.property]; scalar_tac
-      have hk : (cs'.val[at_.val]'hl').key = (cs.val[at_.val]'hl).key ∧
-          (cs'.val[at_.val]'hl').remote = (cs.val[at_.val]'hl).remote := by
-        have := congrArg (fun l => l[at_.val]?) he
-        simp only [connIds, List.getElem?_map, List.getElem?_eq_getElem hl,
-          List.getElem?_eq_getElem hl', Option.map_some, Option.some.injEq, Prod.mk.injEq] at this
-        exact this
-      have h1 : Array.index_usize cs at_ = ok (cs.val[at_.val]'hl) := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
-      have h2 : Array.index_usize cs' at_ = ok (cs'.val[at_.val]'hl') := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl']
-      simp only [hC, ↓reduceIte, h1, h2, bind_ok, hk.1, hk.2]
-      obtain ⟨at1, hat1, hat1v⟩ := usize_succ_ok at_ (by scalar_tac)
-      simp only [hat1, bind_ok]
-      split <;> simp only [bind_ok] <;> exact ih _ at1 (by omega)
-    · have hlt' : at_.val < count.val := by scalar_tac
-      simp only [hC, ↓reduceIte]
-      obtain ⟨at1, hat1, hat1v⟩ := usize_succ_ok at_ (by scalar_tac)
-      simp only [hat1, bind_ok]
-      exact ih _ at1 (by omega)
-
 theorem srcOf_congr {s s' : Dns L S A C Q P X}
     (hc : s'.connection_count = s.connection_count) (he : connIds s'.connections = connIds s.connections) :
     ∀ r, srcOf s' r = srcOf s r := by
@@ -469,9 +421,8 @@ theorem srcOf_congr {s s' : Dns L S A C Q P X}
   cases r with
   | Udp loc rem => rfl
   | Tcp key =>
-    simp only [srcOf, reply.connection_remote, hc]
-    rw [connection_remote_loop_congr s.connections s'.connections s.connection_count key he _ none
-      0#usize rfl]
+    simp only [srcOf, DnsEffect.Reply.connection_remote_eq, hc,
+      DnsEffect.Reply.connectionRemoteOf_congr s.connection_count key he]
 
 theorem keys_congr {s s' : Dns L S A C Q P X}
     (hc : s'.connection_count = s.connection_count) (he : connIds s'.connections = connIds s.connections)
@@ -493,154 +444,18 @@ theorem keys_congr {s s' : Dns L S A C Q P X}
   rw [← List.pairwise_map (f := fun c : Connection => c.key)] at h ⊢
   rw [hm]; exact h
 
-theorem touch_loop_frame (key : U64) :
-    ∀ (s : Dns L S A C Q P X) (at_ : Usize),
-      Ok (tick.Dns.touch_loop s key at_)
-        (fun r => ∃ s', TouchSame s s' ∧ r = loopFields' s') := by
-  apply tick.Dns.touch_loop.fixpoint_induct key
-    (motive := fun f => ∀ (s : Dns L S A C Q P X) at_, Ok (f s at_)
-      (fun r => ∃ s', TouchSame s s' ∧ r = loopFields' s'))
-  · exact Ok.admissible2 (fun (s : Dns L S A C Q P X) _ r => ∃ s', TouchSame s s' ∧ r = loopFields' s')
-  · intro f ih s at_ r h
-    dsimp only at h
-    split at h
-    · split at h
-      · ok_simp h
-        obtain ⟨c, -, h⟩ := h
-        split at h
-        · ok_simp h
-          obtain ⟨c1, back, hmut, _hr26⟩ := h; obtain ⟨at1, -, h⟩ := _hr26
-          obtain ⟨s', _hts, rfl⟩ := ih _ at1 r h
-          refine ⟨s', {
-            lookups := _hts.lookups,
-            output := _hts.output,
-            now := _hts.now,
-            draw := _hts.draw,
-            config := _hts.config,
-            connection_count := _hts.connection_count,
-            conn_ids := _hts.conn_ids.trans ?_ }, rfl⟩
-          unfold Array.index_mut_usize at hmut
-          ok_simp hmut
-          obtain ⟨x, hx, hxe⟩ := hmut
-          simp only [Prod.mk.injEq] at hxe
-          obtain ⟨rfl, rfl⟩ := hxe
-          have hl : at_.val < s.connections.val.length := by
-            by_contra hn
-            simp [Array.index_usize, Slice.index_usize,
-              List.getElem?_eq_none_iff.mpr (by omega : s.connections.val.length ≤ at_.val)] at hx
-          have hxv : x = s.connections.val[at_.val]'hl := by
-            simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hx
-            exact hx.symm
-          subst hxv
-          apply List.ext_getElem?
-          intro k
-          simp only [connIds, Aeneas.Std.Array.set_val_eq, List.getElem?_map, List.getElem?_set]
-          split
-          · rename_i hk; subst hk; simp [List.getElem?_eq_getElem hl, hl]
-          · rfl
-        · ok_simp h
-          obtain ⟨at1, -, h⟩ := h
-          exact ih _ at1 r h
-      · ok_simp h
-        obtain ⟨at1, -, h⟩ := h
-        exact ih _ at1 r h
-    · rw [ok_eq_ok] at h; subst h; exact ⟨s, {
-      lookups := rfl,
-      output := rfl,
-      now := rfl,
-      draw := rfl,
-      config := rfl,
-      connection_count := rfl,
-      conn_ids := rfl }, rfl⟩
-
 theorem touch_frame (s : Dns L S A C Q P X) (route : Route) :
     Ok (tick.Dns.touch s route) (TouchSame s) := by
   intro s' h'
-  unfold tick.Dns.touch at h'
-  split at h'
-  · rw [ok_eq_ok] at h'; subst h'; exact {
-    lookups := rfl,
-    output := rfl,
-    now := rfl,
-    draw := rfl,
-    config := rfl,
-    connection_count := rfl,
-    conn_ids := rfl }
-  · ok_simp h'
-    obtain ⟨i, i1, i2, _hr22⟩ := h'; obtain ⟨i3, o, o1, _hr23⟩ := _hr22
-    obtain ⟨q, c, sl, _hr24⟩ := _hr23; obtain ⟨s1, a, a1, _hr25⟩ := _hr24; obtain ⟨hl, rfl⟩ := _hr25
-    obtain ⟨s2, _hts, he⟩ := touch_loop_frame _ s 0#usize _ hl
-    simp only [loopFields', Prod.mk.injEq] at he
-    obtain ⟨rfl, hcc, _, _hr19⟩ := he; obtain ⟨_, rfl, _, _hr20⟩ := _hr19
-    obtain ⟨rfl, rfl, rfl, _hr21⟩ := _hr20; obtain ⟨-, rfl, -⟩ := _hr21
-    exact {
-      lookups := _hts.lookups,
-      output := _hts.output,
-      now := _hts.now,
-      draw := _hts.draw,
-      config := _hts.config,
-      connection_count := (by simp only; rw [hcc]; exact _hts.connection_count),
-      conn_ids := _hts.conn_ids }
-
-/-- `record` counts one more send to `server` over the lookup's transport. -/
-theorem record_udp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
-    (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
-    (h : lookup.record p server attempt delay retry all_in = ok p') :
-    ∀ j (hj : j < S.val), (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
-      (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val +
-        (if j = server.val ∧ p.tcp = false then 1 else 0) := by
-  intro j hj
-  unfold lookup.record at h
-  ok_simp h
-  obtain ⟨p1, h1, a, _hr14⟩ := h; obtain ⟨i, _, a1, _hr15⟩ := _hr14
-  obtain ⟨i1, hsent, p2, _hr16⟩ := _hr15; obtain ⟨h2, b, _, _hr17⟩ := _hr16
-  obtain ⟨i2, _, i3, _hr18⟩ := _hr17; obtain ⟨hi3, hfin⟩ := _hr18
-  obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
-  have e3 : p'.udp_sends = p2.udp_sends := by rw [hfin]
-  obtain ⟨_, _, hu1, _hr13⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨-, -, htcp1⟩ := _hr13
-  have hcnt2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).counts
-  simp only at hcnt2
-  obtain ⟨d1, -⟩ := hcnt2 j hj
-  simp only [e3, d1, hu1, htcp1]
-
-/-- `record` counts one more TCP send to `server` for a lookup over TCP. -/
-theorem record_tcp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
-    (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
-    (h : lookup.record p server attempt delay retry all_in = ok p') :
-    ∀ j (hj : j < S.val), (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
-      (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val +
-        (if j = server.val ∧ p.tcp = true then 1 else 0) := by
-  intro j hj
-  unfold lookup.record at h
-  ok_simp h
-  obtain ⟨p1, h1, a, _hr8⟩ := h; obtain ⟨i, _, a1, _hr9⟩ := _hr8; obtain ⟨i1, hsent, p2, _hr10⟩ := _hr9
-  obtain ⟨h2, b, _, _hr11⟩ := _hr10; obtain ⟨i2, _, i3, _hr12⟩ := _hr11; obtain ⟨hi3, hfin⟩ := _hr12
-  obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
-  have e3 : p'.tcp_sends = p2.tcp_sends := by rw [hfin]
-  obtain ⟨_, _, _, _hr7⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨ht1, -, htcp1⟩ := _hr7
-  have hcnt2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).counts
-  simp only at hcnt2
-  obtain ⟨-, d2⟩ := hcnt2 j hj
-  simp only [e3, d2, ht1, htcp1]
-
-/-- `record` uses one unit of the lookup's work. -/
-theorem record_remaining (p p' : Pending S A) (server : Usize) (attempt : Attempt)
-    (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
-    (h : lookup.record p server attempt delay retry all_in = ok p') :
-    p'.remaining.val + 1 = p.remaining.val := by
-  unfold lookup.record at h
-  ok_simp h
-  obtain ⟨p1, h1, a, _hr2⟩ := h; obtain ⟨i, _, a1, _hr3⟩ := _hr2; obtain ⟨i1, hsent, p2, _hr4⟩ := _hr3
-  obtain ⟨h2, b, _, _hr5⟩ := _hr4; obtain ⟨i2, _, i3, _hr6⟩ := _hr5; obtain ⟨hi3, hfin⟩ := _hr6
-  obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
-  have e5 : p'.remaining = i3 := by rw [hfin]
-  obtain ⟨_, _, _, _hr1⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨-, hr1, -⟩ := _hr1
-  have hr2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).remaining
-  simp only at hr2
-  rw [e5, DnsResolverInv.u32_pred hi3, hr2, hr1]
-
+  have run := (DnsEffect.Tick.touch_effect s s' route).mp h'
+  have same := run.same
+  exact {
+    lookups := same .lookups (by decide),
+    output := same .output (by decide),
+    now := same .now (by decide),
+    draw := same .draw (by decide),
+    config := same .config (by decide),
+    connection_count := same .connection_count (by decide),
+    conn_ids := run.keys }
 
 end DnsResolverLog

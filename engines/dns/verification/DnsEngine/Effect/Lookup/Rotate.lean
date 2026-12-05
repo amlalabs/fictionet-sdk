@@ -231,4 +231,20 @@ theorem rotate_effect (p p' : Pending S A) (server : Usize) (retry : U32) (allIn
         rw [all, bind_ok]
         cases b <;> rfl
 
+/-! ## res-log -/
+
+/-- What `rotate` keeps: it changes the round only. -/
+structure RotateKeeps (p p' : Pending S A) : Prop where
+  udp_sends : p'.udp_sends = p.udp_sends
+  tcp_sends : p'.tcp_sends = p.tcp_sends
+  remaining : p'.remaining = p.remaining
+  tcp : p'.tcp = p.tcp
+
+/-- `rotate` keeps the send counts, the work left and the transport. -/
+theorem Rotate.keeps {p p' : Pending S A} {server : Usize} {retry : U32} {allIn : Bool}
+    (run : Rotate p server retry allIn p') : RotateKeeps p p' := by
+  cases run with
+  | placed => cases allIn <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  | @unplaced _ b _ _ _ => cases b <;> cases allIn <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
 end DnsEffect.Lookup

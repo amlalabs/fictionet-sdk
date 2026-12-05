@@ -118,4 +118,20 @@ theorem connectionRemoteOf_none (conns : Array Connection C) (count : Usize) (ke
   unfold connectionRemoteOf
   simp [List.filter_eq_nil_iff]
 
+/-! ## res-log -/
+
+/-- `connection_remote` reads only the keys and the remote ends of the
+connections. -/
+theorem connectionRemoteOf_congr {conns conns' : Array Connection C} (count : Usize) (key : U64)
+    (h : conns'.val.map (fun c => (c.key, c.remote)) = conns.val.map (fun c => (c.key, c.remote))) :
+    connectionRemoteOf conns' count key = connectionRemoteOf conns count key := by
+  have e : ∀ cs : Array Connection C, connectionRemoteOf cs count key =
+      ((((cs.val.map (fun c => (c.key, c.remote))).take count.val).filter
+        (fun e => decide (e.1 = key))).getLast?).map Prod.snd := by
+    intro cs
+    unfold connectionRemoteOf
+    rw [← List.map_take, List.filter_map, List.getLast?_map, Option.map_map]
+    rfl
+  rw [e, e, h]
+
 end DnsEffect.Reply

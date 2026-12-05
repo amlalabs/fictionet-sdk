@@ -92,4 +92,57 @@ theorem count_send_effect (p p' : Pending S A) (server : Usize) :
       | tcp h _ _ _ => omega
       | udp h _ _ _ => omega
 
+/-! ## res-log -/
+
+/-- What `count_send` does to the send counts: one more on the row's
+transport to `server`; the work left and the transport are kept. -/
+structure CountSendCounts (p p' : Pending S A) (server : Usize) : Prop where
+  udp : ∀ j (hj : j < S.val), (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
+    (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val +
+      (if j = server.val ∧ p.tcp = false then 1 else 0)
+  tcp : ∀ j (hj : j < S.val), (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
+    (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val +
+      (if j = server.val ∧ p.tcp = true then 1 else 0)
+  remaining : p'.remaining = p.remaining
+  tcpFlag : p'.tcp = p.tcp
+
+private theorem countSend_read {α : Type} {n : Usize} {a : Array α n} {i : Usize} {v : α}
+    (h : Array.index_usize a i = ok v) : ∃ hi : i.val < a.val.length, a.val[i.val]'hi = v := by
+  have hget : a.val[i.val]? = some v := by
+    simp only [Array.index_usize] at h
+    split at h <;> simp_all
+  exact List.getElem?_eq_some_iff.mp hget
+
+private theorem countSend_inc {v n : U32} (h : v + 1#u32 = ok n) : n.val = v.val + 1 := by
+  have := UScalar.add_equiv v 1#u32
+  rw [h] at this
+  simp at this
+  omega
+
+/-- The counts of a run of `count_send`. -/
+theorem CountSend.counts {p p' : Pending S A} {server : Usize} (run : CountSend p server p') :
+    CountSendCounts p p' server := by
+  cases run with
+  | outside h =>
+    refine { udp := fun j hj => ?_, tcp := fun j hj => ?_, remaining := rfl, tcpFlag := rfl } <;>
+      simp only [show j ≠ server.val by omega, false_and, ↓reduceIte, Nat.add_zero]
+  | @tcp v n h tcp read inc =>
+    obtain ⟨hi, hv⟩ := countSend_read read
+    have hn := countSend_inc inc
+    refine { udp := fun j hj => ?_, tcp := fun j hj => ?_, remaining := rfl, tcpFlag := rfl }
+    · simp only [tcp, Bool.true_eq_false, and_false, ↓reduceIte, Nat.add_zero]
+    · by_cases hjs : j = server.val
+      · subst hjs
+        simp [Aeneas.Std.Array.set_val_eq, hn, hv, tcp]
+      · simp [Aeneas.Std.Array.set_val_eq, List.getElem_set_ne (Ne.symm hjs), hjs]
+  | @udp v n h udp read inc =>
+    obtain ⟨hi, hv⟩ := countSend_read read
+    have hn := countSend_inc inc
+    refine { udp := fun j hj => ?_, tcp := fun j hj => ?_, remaining := rfl, tcpFlag := rfl }
+    · by_cases hjs : j = server.val
+      · subst hjs
+        simp [Aeneas.Std.Array.set_val_eq, hn, hv, udp]
+      · simp [Aeneas.Std.Array.set_val_eq, List.getElem_set_ne (Ne.symm hjs), hjs]
+    · simp only [udp, Bool.false_eq_true, and_false, ↓reduceIte, Nat.add_zero]
+
 end DnsEffect.Lookup
