@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Reply.Octets
+import DhcpEngine.Effect.Server.Route
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)
 
@@ -78,16 +79,7 @@ theorem nak_contract (inst : server.Memory M B O D J) :
   have hpoolOf : poolAt s.config.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
   -- the destination
-  let dst : server.Dest :=
-    if r.header.giaddr != 0#u32 then
-      { source := pl.server_address, destination := r.header.giaddr, port := 67#u16,
-        link := server.Link.Resolve }
-    else
-      { source := pl.server_address, destination := server.reply.BROADCAST, port := 68#u16,
-        link := server.Link.Broadcast }
-  have hdst : server.reply.destination s.config r .Nak 0#u32 pl.server_address = ok dst := by
-    simp only [server.reply.destination, dst, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    split <;> rfl
+  obtain ⟨dst, hdst, hdi⟩ := DhcpServerRoute.nak_is s.config r pl.server_address
   change Std.bind (server.reply.destination s.config r .Nak 0#u32 pl.server_address)
     (fun dest => ok (server.Outcome.Reply len dest, out1)) = ok (o, out') at h
   rw [hdst, bind_ok, Result.ok.injEq, Prod.mk.injEq] at h
@@ -147,7 +139,7 @@ theorem nak_contract (inst : server.Memory M B O D J) :
   have hbr := hhf.broadcast
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
     common_facts s.config pl hmem m rx hpoolOf hreq.maxSize dst
-      (by simp only [dst]; split <;> rfl) b (by omega) mm hsid
+      hdi.source b (by omega) mm hsid
   change mm.ciaddr = _ at hci
   change mm.yiaddr = _ at hyi
   change mm.siaddr = _ at hsi
@@ -225,14 +217,14 @@ theorem nak_contract (inst : server.Memory M B O D J) :
     split
     · rename_i hn
       have hg : r.header.giaddr ≠ 0#u32 := hgz.mp hn
-      simp only [dst, destOf]
-      have : (r.header.giaddr != 0#u32) = true := by simpa using hg
-      simp only [this, ↓reduceIte, hreq.giaddr]
+      have hrel := hdi.relay hg
+      simp only [destOf, hrel.destination, hrel.port, hrel.link, hreq.giaddr]
       exact ⟨trivial, rfl, trivial⟩
     · rename_i hn
       have hg : r.header.giaddr = 0#u32 := by
         by_contra h; exact hn (hgz.mpr h)
-      simp only [dst, hg, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, destOf]
+      have hloc := hdi.direct hg
+      simp only [destOf, hloc.destination, hloc.port, hloc.link]
       refine ⟨by simp [server.reply.BROADCAST, ip, Dhcp.limitedBroadcast], rfl, ?_⟩
       split
       · trivial

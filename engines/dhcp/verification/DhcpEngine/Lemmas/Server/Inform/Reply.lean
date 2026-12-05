@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Inform.Facts
 import DhcpEngine.Lemmas.Server.Reply.Octets
+import DhcpEngine.Effect.Server.Route
 
 /-! # `parameters_only`: the DHCPACK to a DHCPINFORM (RFC 2131 sections 3.4, 4.3.5)
 
@@ -137,15 +138,20 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   · simp at h
   simp only [↓reduceIte] at h
   have hi2 := hi2 rfl
-  obtain ⟨b3, d3, hc3, ⟨hok3, hi3, -⟩⟩ := parameters_spec hsel d2 hok2
+  -- the selection context the code builds
+  generalize hP : server.select.parameters d2 _ = P at h
+  obtain ⟨ctx, hP, hcx⟩ : ∃ ctx : server.select.Context,
+      server.select.parameters d2 ctx = P ∧ CtxIs ctx c p k r j server.Params.EMPTY :=
+    ⟨_, hP, CtxIs.self _⟩
+  subst hP
+  have hselc := hcx.sel hsel
+  obtain ⟨b3, d3, hc3, ⟨hok3, hi3, -⟩⟩ := parameters_spec hselc d2 hok2
   rw [hc3, bind_ok₂] at h
   cases b3
   · simp at h
   simp only [↓reduceIte] at h
   have hi3 := hi3 rfl
-  have hitems : itemsOf d3 =
-      ctrlItems r j.val w ++
-        paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } 1 := by
+  have hitems : itemsOf d3 = ctrlItems r j.val w ++ paramList ctx 1 := by
     rw [hi3, hi2, hi1, hi0]; rfl
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok] at h
@@ -156,11 +162,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     change ok (none, out1) = ok (some (len, dest), out') at h
     simp at h
   | some n =>
-  let dst : server.Dest :=
-    { source := pl.server_address, destination := r.header.ciaddr, port := 68#u16,
-      link := server.Link.Resolve }
-  have hdst : server.reply.destination c r .Inform 0#u32 pl.server_address = ok dst := by
-    simp only [server.reply.destination, bind_ok, ↓reduceIte, server.reply.to_client, dst]
+  obtain ⟨dst, hdst, hdi⟩ := DhcpServerRoute.inform_is c r 0#u32 pl.server_address
   change Std.bind (server.reply.destination c r .Inform 0#u32 pl.server_address)
     (fun d => ok (some (n, d), out1)) = ok (some (len, dest), out') at h
   rw [hdst, bind_ok, Result.ok.injEq, Prod.mk.injEq, Option.some.injEq, Prod.mk.injEq] at h
@@ -168,8 +170,6 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   have hmem : pl ∈ c.pools.val := List.getElem_mem hpool
   have hpoolOf : poolAt c.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
-  set ctx : server.select.Context :=
-    { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } with hctx
   -- the encoding
   have hnd : ((itemsOf d3).map Prod.fst).Nodup := by
     rw [hitems, List.map_append, List.nodup_append]
@@ -210,9 +210,9 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
       params_opts_all]
     by_cases hs : selected (DhcpRead.toW t) = true
     · rw [ite_t _ _ hs]
-      obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel (DhcpRead.toW t)
-      rw [pickOf_eq _ _ pk hpk]
-      exact hpb
+      obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hselc (DhcpRead.toW t)
+      rw [pickOf_eq _ _ pk hpk, hpb, hcx.config]
+      try rfl
     · rw [ite_f _ _ hs]
       cases hwt : want t with
       | none => rfl
@@ -271,7 +271,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   change mm.broadcast = _ at hbr
   simp only [isAck, isNak, Bool.false_eq_true, ↓reduceIte, false_and, false_or] at hci' hbr
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
-    common_facts c pl hmem m rx hpoolOf hreq.maxSize dst rfl b (by omega) mm hsid
+    common_facts c pl hmem m rx hpoolOf hreq.maxSize dst hdi.source b (by omega) mm hsid
   refine {
     facts := ⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩
     has_56 := ?h56
@@ -372,7 +372,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   · -- ReplyDestOk
     unfold Dhcp.ReplyDestOk
     dsimp only [Dhcp.ServerSend.req]
-    refine ⟨hci, ?_, rfl, rfl⟩
-    simp [destOf, dst, hreq.ciaddr]
+    refine ⟨hci, ?_, (by simp only [destOf, hdi.port]; try rfl), (by simp only [destOf, hdi.link])⟩
+    simp [destOf, hdi.destination, hreq.ciaddr]
 
 end DhcpServerInformReply

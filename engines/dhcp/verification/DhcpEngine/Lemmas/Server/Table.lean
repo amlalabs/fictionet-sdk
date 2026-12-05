@@ -409,12 +409,17 @@ theorem rowsOf_write {inst : server.Memory M B O D J}
 
 /-! ## `mark_declined` -/
 
+/-- A declined row of address `a` marked at `t`. -/
+structure DeclinedIs (d : server.Declined) (a : U32) (t : U64) : Prop where
+  address : d.address = a
+  at_s : d.at_s = t
+
 /-- The declined rows `new` are `old` with address `a` marked at `t`: the
 first row of `a` restamped, or a new last row. -/
 def Marked (old new : List server.Declined) (a : U32) (t : U64) : Prop :=
   (∃ i, ∃ h : i < old.length, old[i].address = a ∧ (∀ x ∈ old.take i, x.address ≠ a) ∧
      new = old.set i { old[i] with at_s := t }) ∨
-  ((∀ x ∈ old, x.address ≠ a) ∧ new = old ++ [{ address := a, at_s := t }])
+  ((∀ x ∈ old, x.address ≠ a) ∧ ∃ e, DeclinedIs e a t ∧ new = old ++ [e])
 
 theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32) (t : U64)
     (hlen : len.val ≤ rows.val.length) :
@@ -435,11 +440,15 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
     · have hl : len.val < rows.val.length := by
         have := (UScalar.lt_equiv _ _).1 hlt; rwa [len_val] at this
       simp only [hlt, ↓reduceIte]
-      obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.update_spec rows len
-        ({ address := a, at_s := t } : server.Declined) hl)
+      -- the row the code writes
+      generalize hU : Slice.update rows len _ = U
+      obtain ⟨e, hU, he⟩ : ∃ e : server.Declined, Slice.update rows len e = U ∧
+          DeclinedIs e a t := ⟨_, hU, { address := rfl, at_s := rfl }⟩
+      subst hU
+      obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.update_spec rows len e hl)
       obtain ⟨n, hn, hnv⟩ := usize_succ len (by scalar_tac)
       rw [hr1, bind_ok, hn, bind_ok]
-      refine ⟨some n, r1, rfl, ⟨by rw [hr1v]; simp, by omega, Or.inr ⟨?_, ?_⟩⟩⟩
+      refine ⟨some n, r1, rfl, ⟨by rw [hr1v]; simp, by omega, Or.inr ⟨?_, e, he, ?_⟩⟩⟩
       · intro x hx hxa
         obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
         rw [List.getElem_take] at hjx
@@ -483,7 +492,7 @@ theorem marked_unavailable {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (x : Dhcp.IPv4) :
     unavailableIn new x ↔ unavailableIn old x ∨ ip a = x := by
   rw [unavailableIn_iff, unavailableIn_iff]
-  rcases hm with ⟨i, hi, hia, ⟨-, hn⟩⟩ | ⟨-, hn⟩
+  rcases hm with ⟨i, hi, hia, ⟨-, hn⟩⟩ | ⟨-, e, he, hn⟩
   · have hmap : new.map (fun d => ip d.address) = old.map (fun d => ip d.address) := by
       rw [hn, List.map_set]
       have : ip ({ old[i] with at_s := t } : server.Declined).address =
@@ -495,13 +504,13 @@ theorem marked_unavailable {old new : List server.Declined} {a : U32} {t : U64}
     · rintro (h | h)
       · exact h
       · rw [← h, ← hia]; exact List.mem_map_of_mem (List.getElem_mem hi)
-  · rw [hn]; simp [eq_comm]
+  · rw [hn]; simp [eq_comm, he.address]
 
 theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (x : Dhcp.IPv4) :
     declinedAtIn new x = if ip a = x then some t.val else declinedAtIn old x := by
   unfold declinedAtIn
-  rcases hm with ⟨i, hi, hia, ⟨hib, hn⟩⟩ | ⟨hall, hn⟩
+  rcases hm with ⟨i, hi, hia, ⟨hib, hn⟩⟩ | ⟨hall, e, he, hn⟩
   · rw [hn, find?_set hi (by simp)]
     by_cases hx : ip a = x
     · have hc : (ip old[i].address == x) = true ∧
@@ -519,14 +528,14 @@ theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
         simp only [beq_iff_eq, ← hx, ip_inj]
         exact hall y hy
       rw [hnone, ite_eq_left hx]
-      simp [hx]
+      simp [hx, he.address, he.at_s]
     · rw [ite_eq_right hx]
-      simp [hx]
+      simp [hx, he.address]
 
 theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (hp : old.Pairwise (fun x y => x.address ≠ y.address)) :
     new.Pairwise (fun x y => x.address ≠ y.address) := by
-  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hall, hn⟩
+  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hall, e, he, hn⟩
   · have hmap : new.map (fun d => d.address) = old.map (fun d => d.address) := by
       rw [hn, List.map_set]
       have : ({ old[i] with at_s := t } : server.Declined).address =
@@ -540,14 +549,14 @@ theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     refine ⟨hp, by simp, ?_⟩
     intro x hx y hy
     simp only [List.mem_singleton] at hy
-    subst hy
+    rw [hy, he.address]
     exact hall x hx
 
 /-- A mark at `t` keeps every row's mark at or before `n` when `t` is. -/
 theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : Nat}
     (hm : Marked old new a t) (hp : ∀ x ∈ old, x.at_s.val ≤ n) (ht : t.val ≤ n) :
     ∀ x ∈ new, x.at_s.val ≤ n := by
-  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨-, hn⟩
+  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨-, e, he, hn⟩
   · rw [hn]
     intro x hx
     rcases List.mem_or_eq_of_mem_set hx with hx | hx
@@ -558,7 +567,7 @@ theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : N
     rcases List.mem_append.1 hx with hx | hx
     · exact hp x hx
     · simp only [List.mem_singleton] at hx
-      subst hx; exact ht
+      rw [hx, he.at_s]; exact ht
 
 /-! ## The invariant after a notice -/
 

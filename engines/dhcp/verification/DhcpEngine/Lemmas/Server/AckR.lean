@@ -145,6 +145,16 @@ def AckNak (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
     (msgOf (octs (out'.val.take len.val))).has 56 = true
 
+/-- The fields of the binding a DHCPACK commits. -/
+structure BindingIs (b : server.Binding) (pool : Usize) (key : server.Key) (a : U32)
+    (exp : Option U64) (recorded : server.Params) : Prop where
+  pool : b.pool = pool
+  key : b.key = key
+  address : b.address = a
+  expires_s : b.expires_s = exp
+  state : b.state = server.LeaseState.Live
+  params : b.params = recorded
+
 theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
     (s : server.Server M B O D J)
     (hI : Inv inst s.config s) (r : server.request.Request) (m : Dhcp.Message)
@@ -270,31 +280,22 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
           | none =>
             have h' : (ok (none, s, out1) : Result _) = ok (o, s', out') := h
             simp only [ok.injEq, Prod.mk.injEq] at h'
-            have hgn : server.receive.grant
-                { config := s.config, pool := pool, key := key, request := r, joined := j, binding := prm }
-                .Ack a lease out =
-                ok (none, out1) := by
-              unfold server.acknowledge.acked at hacked
-              exact hacked
+            unfold server.acknowledge.acked at hacked
             have hl := DhcpServerOutLen.grant_len
               ({ sound := hRP.sound, pool := hRP.pool, req := hRP.req, key := hRP.key,
                  keyLen := hRP.keyLen, requests := hRP.requests, room := hRP.room } :
                 DhcpServerTotalGrant.Prem s.config pool key r j m out)
-              prm hcount.1 hcount.2.1 .Ack a lease hlf.fine.ne_zero _ hgn
+              hcount.1 hcount.2.1 .Ack a lease hlf.fine.ne_zero _ hacked
             exact Or.inl ⟨h'.1.symm, h'.2.1.symm, by rw [← h'.2.2]; exact hl⟩
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             -- the reply
-            have hgrant : server.receive.grant
-                { config := s.config, pool := pool, key := key, request := r, joined := j, binding := prm }
-                .Ack a lease out =
-                ok (some (len, dest, recorded), out1) := by
-              unfold server.acknowledge.acked at hacked
-              exact hacked
-            have hgf :=
-              hg s.config pool key r j prm m rx
-              (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
-              hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
+            unfold server.acknowledge.acked at hacked
+            have hgf : GrantFacts s.config m rx (dbOf inst s) .Ack a lease out len dest recorded
+                out1 :=
+              hg _ m rx (dbOf inst s) .Ack a lease out len dest recorded out1 hacked hRP hprmdb
+                hcount.1 hcount.2.1 hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max
+                (Or.inr ⟨rfl, htype, hra⟩)
             have hfacts := hgf.facts
             have hy := hgf.yiaddr
             have hdur := hgf.lease_dur
@@ -319,10 +320,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 obtain ⟨_, b, hb, ⟨_, hdb⟩⟩ := hfsome j hj
                 exact ⟨b, hb, hdb⟩) (nowOf s)
             -- the binding committed, and the offers after it
-            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J),
-                server.acknowledge.Server.commit inst s sl
-                  { pool, key, address := a, expires_s := exp, state := server.LeaseState.Live,
-                    params := recorded } = ok s1 →
+            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J)
+                (nb : server.Binding), server.acknowledge.Server.commit inst s sl nb = ok s1 →
+                BindingIs nb pool key a exp recorded →
                 s2.now_ms = s1.now_ms → s2.config = s1.config →
                 s2.bindings_len = s1.bindings_len → s2.declined_len = s1.declined_len →
                 s2.arenas.bindings = s1.arenas.bindings → s2.arenas.declined = s1.arenas.declined →
@@ -337,8 +337,19 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                     (msgOf (octs (out1.val.take len.val))).opts c = some v →
                     paramsOf h.params c = some w → v = w) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
-              intro q s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2olen f2off
-                hheld54
+              intro q s1 s2 nb hcommit hnb f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2olen
+                f2off hheld54
+              have hnbk : keyAt s.config.pools.val nb = scopedOf s.config.pools.val pool key := by
+                show scopedOf s.config.pools.val nb.pool nb.key = _
+                rw [hnb.pool, hnb.key]
+              have hbo : bindingOf nb = {
+                  addr := ip a
+                  expiry := exp.map (·.val)
+                  t1 := none
+                  t2 := none
+                  params := paramsOf recorded
+                  released := false } := by
+                simp only [bindingOf, hnb.address, hnb.expires_s, hnb.params, hnb.state]
               have hc1 := commit_spec inst laws s sl _ s1 hcommit
               have c1now := hc1.now_ms
               have c1cfg := hc1.config
@@ -364,9 +375,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               have hrows2 : rowsOf inst s2 = rowsOf inst s1 := by
                 unfold rowsOf
                 rw [f2b, f2blen]
-              have hW2 : Written (rowsOf inst s) (rowsOf inst s2) sl.val
-                  { pool, key, address := a, expires_s := exp, state := server.LeaseState.Live,
-                    params := recorded } := by
+              have hW2 : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb := by
                 rw [hrows2]
                 exact hW1
               -- the client's key is on no other row; the row taken is the client's or closed
@@ -414,8 +423,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   · rw [ite_eq_left hlt, hb] at hy
                     cases hy
                     exact Or.inr hlb
-              obtain ⟨hdbk, hdbother⟩ := commit_db inst s s2 hI sl _ _ hW2
-                (f2cfg.trans c1cfg) rfl hnew hold
+              obtain ⟨hdbk, hdbother⟩ := commit_db inst s s2 hI sl nb
+                (scopedOf s.config.pools.val pool key) hW2 (f2cfg.trans c1cfg) hnbk hnew hold
+              rw [hbo] at hdbk
               have hactive : ∀ j b0, row = some j → (viewB inst s)[j.val]? = some b0 →
                   live b0 (nowOf s) = true →
                   (dbOf inst s).active (nowOf s) (scopedOf s.config.pools.val pool key) =
@@ -497,27 +507,26 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 exact commit_inv inst s s2 hI sl _ q hW2 (f2cfg.trans c1cfg)
                   (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) (f2j.trans c1j)
                   (f2m.trans c1m) hblen2 f2olen hoffers2
-                  { pool := hp
-                    key := hklen
-                    count := hrc
-                    entries := hre
-                    codes := hrk
-                    expiry := hlf.fits
+                  { pool := by rw [hnb.pool]; exact hp
+                    key := by rw [hnb.key]; exact hklen
+                    count := by rw [hnb.params]; exact hrc
+                    entries := by rw [hnb.params]; exact hre
+                    codes := by rw [hnb.params]; exact hrk
+                    expiry := by rw [hnb.expires_s]; exact hlf.fits
                     vendor := fun hsev v hv =>
                       DhcpServerVendor.reply_enc (selfOf s.config) (specCfg s.config) rx
                         (dbOf inst s) m _ hfacts.2.2
                         (DhcpServerVendor.cfg_enc s.config hRP.sound hsev)
                         (DhcpServerVendor.db_enc inst s.config s hI hsev) v
-                        (hconv 43 v (by decide) hv) } hnew
+                        (hconv 43 v (by decide) (by rw [hnb.params] at hv; exact hv)) }
+                  (by rw [hnbk]; exact hnew)
               · rw [hoffers2] at hx
                 exact List.mem_of_mem_filter hx
             cases offer with
             | none =>
               -- not a SELECTING request: the client's held offers go
               have h' : (do
-                  let self1 ← server.acknowledge.Server.commit inst s sl
-                    { pool, key, address := a, expires_s := exp, state := server.LeaseState.Live,
-                      params := recorded }
+                  let self1 ← server.acknowledge.Server.commit inst s sl _
                   let self2 ← server.acknowledge.Server.forget_offer inst self1 key
                   ok (some (server.Outcome.Commit sl len dest), self2, out1)) =
                   ok (o, s', out') := h
@@ -534,7 +543,14 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 simp only [viewO, hc1.offers, hc1.offers_len]
                 exact hI.olen
               have hf2 := forget_offer_spec inst laws s1 holen1 key s2 hforget
-              refine finish (keepOffer key) s1 s2 hcommit hf2.now_ms hf2.config hf2.bindings_len
+              refine finish (keepOffer key) s1 s2 _ hcommit (by exact {
+                  pool := rfl
+                  key := rfl
+                  address := rfl
+                  expires_s := rfl
+                  state := rfl
+                  params := rfl })
+                hf2.now_ms hf2.config hf2.bindings_len
                 hf2.declined_len hf2.bindings hf2.declined hf2.joined hf2.outside_max
                 hf2.offers_len_le hf2.offers_eq (fun h54 => ?_)
               obtain ⟨q, a', hq⟩ := hk54 h54
@@ -552,9 +568,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                     let (o5, out2) ← server.acknowledge.Server.nak inst s r pool out1
                     ok (some o5, s, out2)
                   else
-                    let self1 ← server.acknowledge.Server.commit inst s sl
-                      { pool, key, address := a, expires_s := exp,
-                        state := server.LeaseState.Live, params := recorded }
+                    let self1 ← server.acknowledge.Server.commit inst s sl _
                     ok (some (server.Outcome.Commit sl len dest), self1, out1)) =
                   ok (o, s', out') := h
               clear h
@@ -588,7 +602,14 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 right; left
                 refine ⟨_, rfl, ?_⟩
                 have hc1 := commit_spec inst laws s sl _ s1 hcommit
-                refine finish (fun _ => true) s1 s1 hcommit rfl rfl rfl rfl rfl rfl rfl rfl
+                refine finish (fun _ => true) s1 s1 _ hcommit (by exact {
+                    pool := rfl
+                    key := rfl
+                    address := rfl
+                    expires_s := rfl
+                    state := rfl
+                    params := rfl })
+                  rfl rfl rfl rfl rfl rfl rfl rfl
                   (by simp only [viewO, hc1.offers, hc1.offers_len]; exact hI.olen) (by rw [List.filter_true])
                   (fun _ => ⟨ofr, hmem, ?_, ⟨?_, ?_⟩⟩)
                 · rw [hkey]

@@ -353,12 +353,13 @@ theorem pick_word_eq (ctx : server.select.Context) (pk : server.select.Pick)
       rw [hs, bind_ok]
 
 theorem tOk_none (w : Option Dhcp.Bytes) (q : Bool) (computed : Option Duration) (v : List U8)
-    (hw : w = some (octs v)) (hl : v.length ≠ 4) :
-    TimerOk w q computed { value := none, selected := false, requested := q } where
-  requested := rfl
-  wire := wireOpt_none
-  sel := fun h => by cases h
-  unsel := fun _ => by simp [hw]
+    (hw : w = some (octs v)) (hl : v.length ≠ 4) (a : server.select.Timer)
+    (hval : a.value = none) (hsel : a.selected = false) (hreq : a.requested = q) :
+    TimerOk w q computed a where
+  requested := hreq
+  wire := by rw [hval]; exact wireOpt_none
+  sel := fun h => by rw [hsel] at h; cases h
+  unsel := fun _ => by simp [hw, hval]
   sel_of := fun v' hv' hl' => by
     rw [hw, Option.some.injEq] at hv'
     subst hv'
@@ -366,26 +367,23 @@ theorem tOk_none (w : Option Dhcp.Bytes) (q : Bool) (computed : Option Duration)
     exact absurd hl' hl
 
 theorem tOk_some (w : Option Dhcp.Bytes) (q : Bool) (computed : Option Duration) (d : Duration)
-    (hw : w = some (durBytes d)) (hd : Wire d) :
-    TimerOk w q computed { value := some d, selected := true, requested := q } where
-  requested := rfl
-  wire := fun e he => by cases he; exact hd
-  sel := fun _ => ⟨d, rfl, hw⟩
-  unsel := fun h => by cases h
-  sel_of := fun _ _ _ => rfl
+    (hw : w = some (durBytes d)) (hd : Wire d) (a : server.select.Timer)
+    (hval : a.value = some d) (hsel : a.selected = true) (hreq : a.requested = q) :
+    TimerOk w q computed a where
+  requested := hreq
+  wire := fun e he => by rw [hval] at he; cases he; exact hd
+  sel := fun _ => ⟨d, hval, hw⟩
+  unsel := fun h => by rw [hsel] at h; cases h
+  sel_of := fun _ _ _ => hsel
 
-/-- The selected value of a pick other than `Nothing`. -/
-theorem picked (ctx : server.select.Context) (pk : server.select.Pick) (hok : PickOk ctx.config pk)
+/-- The candidate `select::timer` makes from a pick other than `Nothing`. -/
+theorem picked {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8)
+    (computed : Option Duration) (pk : server.select.Pick)
+    (hpk : server.select.choice ctx code = ok pk) (hok : PickOk ctx.config pk)
     (w : Option Dhcp.Bytes) (hw : (pickBytes ctx.config ctx.binding pk).map octs = w)
-    (hn : pk ≠ .Nothing) (q : Bool) (computed : Option Duration) :
-    ∃ a, (do
-        let o ← server.select.pick_word ctx pk
-        match o with
-        | none => ok ({ value := none, selected := false, requested := q } : server.select.Timer)
-        | some x => do
-          let d ← duration_of x
-          ok { value := some d, selected := true, requested := q }) = ok a ∧
-      TimerOk w q computed a := by
+    (hn : pk ≠ .Nothing) :
+    ∃ a, server.select.timer ctx code computed = ok a ∧
+      TimerOk w (m.requests (oct code)) computed a := by
   obtain ⟨v, hv⟩ : ∃ v, pickBytes ctx.config ctx.binding pk = some v := by
     cases pk with
     | Nothing => exact absurd rfl hn
@@ -394,43 +392,43 @@ theorem picked (ctx : server.select.Context) (pk : server.select.Pick) (hok : Pi
     | Default ln b => exact ⟨_, rfl⟩
   rw [hv, Option.map_some] at hw
   obtain ⟨s, hsv, hs⟩ := pick_word_eq ctx pk hok v hv
-  rw [hs]
   obtain ⟨h4, hn4⟩ := word_of_spec s
-  by_cases hl : s.val.length = 4
-  · obtain ⟨x, hx, d, ⟨hd, hdb, hdw⟩⟩ := h4 hl
-    rw [hx, bind_ok]
-    simp only [hd, bind_ok]
-    exact ⟨_, rfl, tOk_some w q computed d (by rw [← hw, hdb, hsv]) hdw⟩
-  · rw [hn4 hl, bind_ok]
-    exact ⟨_, rfl, tOk_none w q computed v hw.symm (by rw [← hsv]; exact hl)⟩
+  unfold server.select.timer
+  rw [h.requests code, bind_ok, hpk, bind_ok]
+  cases pk
+  · exact absurd rfl hn
+  all_goals
+    rw [hs]
+    by_cases hl : s.val.length = 4
+    · obtain ⟨x, hx, d, ⟨hd, hdb, hdw⟩⟩ := h4 hl
+      rw [hx, bind_ok]
+      simp only [hd, bind_ok]
+      exact ⟨_, rfl, tOk_some w _ computed d (by rw [← hw, hdb, hsv]) hdw _ rfl rfl rfl⟩
+    · rw [hn4 hl, bind_ok]
+      exact ⟨_, rfl, tOk_none w _ computed v hw.symm (by rw [← hsv]; exact hl) _ rfl rfl rfl⟩
 
 /-- `select::timer`: the candidate of timer option `code`. -/
-theorem timer_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8)
+theorem timer_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8)
     (computed : Option Duration) (hc : WireOpt computed) :
-    ∃ a, server.select.timer { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code computed = ok a ∧
-      TimerOk (wantOf c binding net m (oct code)) (m.requests (oct code)) computed a := by
-  unfold server.select.timer
-  rw [h.requests code, bind_ok]
+    ∃ a, server.select.timer ctx code computed = ok a ∧
+      TimerOk (wantOf ctx.config binding net m (oct code)) (m.requests (oct code)) computed a := by
   obtain ⟨pk, hpk, hok, hpb⟩ := choice_spec h code
-  rw [hpk, bind_ok]
-  cases pk with
-  | Nothing =>
-    have hw : wantOf c binding net m (oct code) = none := by rw [← hpb]; rfl
-    cases hq : m.requests (oct code)
-    · refine ⟨_, rfl, {
-        requested := rfl, wire := hc, sel := (fun h => by cases h),
-        unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
-      intro v hv; rw [hw] at hv; cases hv
-    · refine ⟨_, rfl, {
-        requested := rfl, wire := wireOpt_none, sel := (fun h => by cases h),
-        unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
-      intro v hv; rw [hw] at hv; cases hv
-  | Configured sp =>
-    exact picked _ _ hok _ hpb (by simp) _ computed
-  | Stored st ln =>
-    exact picked _ _ hok _ hpb (by simp) _ computed
-  | Default ln b =>
-    exact picked _ _ hok _ hpb (by simp) _ computed
+  by_cases hn : pk = .Nothing
+  swap
+  · exact picked h code computed pk hpk hok _ hpb hn
+  subst hn
+  unfold server.select.timer
+  rw [h.requests code, bind_ok, hpk, bind_ok]
+  have hw : wantOf ctx.config binding net m (oct code) = none := by rw [← hpb]; rfl
+  cases hq : m.requests (oct code)
+  · refine ⟨_, rfl, {
+      requested := rfl, wire := hc, sel := (fun h => by cases h),
+      unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
+    intro v hv; rw [hw] at hv; cases hv
+  · refine ⟨_, rfl, {
+      requested := rfl, wire := wireOpt_none, sel := (fun h => by cases h),
+      unsel := (fun _ => by simp [hw]), sel_of := ?_ }⟩
+    intro v hv; rw [hw] at hv; cases hv
 
 end DhcpServerTimerPick
 
@@ -497,13 +495,13 @@ structure LeaseOk (c : server.config.Config) (binding : Option Dhcp.Binding) (ne
   chosen : ChosenOk lease a b tm
 
 /-- `lease_options`: the lease time and the chosen timers. -/
-theorem lease_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
+theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
     (d : server.select.Draft) (hd : DraftOk d) (lease : Duration) (pool : server.config.Pool)
     (hl : lease ≠ .Seconds 0#u32) (hp1 : WireOpt pool.renewal_time)
     (hp2 : WireOpt pool.rebinding_time) :
-    ∃ b d', server.receive.lease_options d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } lease pool = ok (b, d') ∧
+    ∃ b d', server.receive.lease_options d ctx lease pool = ok (b, d') ∧
       DraftOk d' ∧
-      (b = true → ∃ tm a1 b1, LeaseOk c binding net m lease tm a1 b1 ∧
+      (b = true → ∃ tm a1 b1, LeaseOk ctx.config binding net m lease tm a1 b1 ∧
         itemsOf d' = itemsOf d ++ [(51#u8, durL lease)] ++ tItem 58#u8 tm.t1 ++
           tItem 59#u8 tm.t2) := by
   unfold server.receive.lease_options
@@ -522,7 +520,7 @@ theorem lease_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
   have hi1' : itemsOf d1 = itemsOf d ++ [(51#u8, durL lease)] := by
     rw [hi1, ite_t _ _ hb1]
     simp [Array.to_slice, ha0v]
-  obtain ⟨w, hw⟩ := key_word_ok k h.keyLen
+  obtain ⟨w, hw⟩ := key_word_ok ctx.key h.keyLen
   rw [hw, bind_ok]
   obtain ⟨rst⟩ := server_timers_ok lease pool.renewal_time pool.rebinding_time w hp1 hp2
   rw [bind_pair _ rst.t1' rst.t2' _ rst.result]
@@ -532,7 +530,7 @@ theorem lease_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
   rw [hb1', bind_ok]
   obtain ⟨tm, hch, hco⟩ := choose_spec lease a1 b1 hl hta1.wire htb1.wire
   rw [hch, bind_ok]
-  have hok : LeaseOk c binding net m lease tm a1 b1 :=
+  have hok : LeaseOk ctx.config binding net m lease tm a1 b1 :=
     ⟨⟨rst.t1', rst.t1_some, hta1⟩, ⟨rst.t2', rst.t2_some, htb1⟩, hco⟩
   rcases htm : tm with ⟨u1, u2⟩
   rw [htm] at hok

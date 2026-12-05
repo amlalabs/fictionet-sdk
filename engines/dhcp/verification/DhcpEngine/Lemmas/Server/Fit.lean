@@ -165,23 +165,23 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     | none => rw [h3] at h; simp at h
 
 /-- The parameters of a DHCPACK to a DHCPINFORM fit `sumCost`. -/
-theorem paramList_cost {c p k r j m net} (h : Sel c p k r j server.Params.EMPTY m net none) :
+theorem paramList_cost {ctx m net} (h : CtxSel ctx m net none) :
     ∀ n lo, 255 - lo = n →
-      usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo) +
-        2 * (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo).length ≤ sumCost c lo := by
+      usedOf (paramList ctx lo) +
+        2 * (paramList ctx lo).length ≤ sumCost ctx.config lo := by
   intro n
   induction n with
   | zero =>
     intro lo hn
-    rw [show paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo = [] by simp [paramList]; omega]
+    rw [show paramList ctx lo = [] by simp [paramList]; omega]
     simp [usedOf]
   | succ n ih =>
     intro lo hn
     have hlo : lo < 255 := by omega
-    rw [paramList_ge _ lo hlo, sumCost_step c lo hlo, usedOf_append, List.length_append]
+    rw [paramList_ge _ lo hlo, sumCost_step ctx.config lo hlo, usedOf_append, List.length_append]
     have hrest := ih (lo + 1) (by omega)
     split
-    · cases hp : pickBytes c server.Params.EMPTY (pickOf { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } (u8of lo)) with
+    · cases hp : pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo)) with
       | none =>
         simp only [Option.map_none, Option.toList_none]
         simp [usedOf] at hrest ⊢; omega
@@ -189,9 +189,9 @@ theorem paramList_cost {c p k r j m net} (h : Sel c p k r j server.Params.EMPTY 
         simp only [Option.map_some, Option.toList_some]
         obtain ⟨pk, hpk, -, hb⟩ := choice_spec h (u8of lo)
         rw [pickOf_eq _ _ pk hpk] at hp
-        change Option.map octs (pickBytes c server.Params.EMPTY pk) = _ at hb
+        change Option.map octs (pickBytes ctx.config ctx.binding pk) = _ at hb
         rw [hp, Option.map_some] at hb
-        have hl := want_len c h.cfg net m (u8of lo) (octs v) hb.symm
+        have hl := want_len ctx.config h.cfg net m (u8of lo) (octs v) hb.symm
         have hlen : (octs v).length = v.length := by simp [octs]
         rw [hlen] at hl
         simp only [usedOf_cons, usedOf_nil, List.length_singleton]

@@ -305,13 +305,23 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
           simp only
           obtain ⟨rprm⟩ := params_of_spec inst s.config s laws inv row hrowl
           rw [rprm.result, bind_ok, hj, bind_ok]
-          obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total h rprm.params rprm.count_le rprm.entries_ok .Ack a lease
-            (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
-          simp only [server.acknowledge.acked, hgr, bind_ok]
+          simp only [server.acknowledge.acked]
+          -- the selection context the code builds
+          generalize hG : server.receive.grant _ .Ack a lease out = G
+          obtain ⟨ctx, hG, hcx⟩ : ∃ ctx : server.select.Context,
+              server.receive.grant ctx .Ack a lease out = G ∧
+                DhcpServerChoice.CtxIs ctx s.config p key r j rprm.params :=
+              ⟨_, hG, DhcpServerChoice.CtxIs.self _⟩
+          subst hG
+          obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total (h.of_ctx hcx)
+            (by rw [hcx.binding]; exact rprm.count_le) (by rw [hcx.binding]; exact rprm.entries_ok)
+            .Ack a lease (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
+          simp only [hgr, bind_ok]
           cases o3 with
           | none =>
-            exact ⟨_, rfl, fun _ => ⟨rfl, DhcpServerOutLen.grant_len h rprm.params rprm.count_le
-              rprm.entries_ok .Ack a lease (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine) _ hgr⟩⟩
+            exact ⟨_, rfl, fun _ => ⟨rfl, DhcpServerOutLen.grant_len (h.of_ctx hcx)
+              (by rw [hcx.binding]; exact rprm.count_le) (by rw [hcx.binding]; exact rprm.entries_ok)
+              .Ack a lease (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine) _ hgr⟩⟩
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             simp only [uncurry_apply_pair]
@@ -325,9 +335,12 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
                 rcases hsn rfl with ⟨h1, h2⟩ | ⟨h1, -⟩
                 · rw [h1]; exact h2
                 · omega
-            obtain ⟨s1, hs1⟩ := commit_total inst laws s sl hslv
-              { pool := p, key := key, address := a, expires_s := exp,
-                state := .Live, params := recorded }
+            -- the binding the code commits
+            generalize hC : server.acknowledge.Server.commit inst s sl _ = C
+            obtain ⟨nb, hC⟩ : ∃ nb : server.Binding,
+                server.acknowledge.Server.commit inst s sl nb = C := ⟨_, hC⟩
+            subst hC
+            obtain ⟨s1, hs1⟩ := commit_total inst laws s sl hslv nb
             cases offer with
             | none =>
               simp only
@@ -351,13 +364,13 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
               have hRP : ReplyPremises s.config p key r j m rx out :=
                 { sound := h.sound, pool := h.pool, poolOf := hpo, req := h.req, idLen := hid,
                   idLe := hidle, key := h.key, keyLen := h.keyLen, requests := h.requests, room := h.room }
-              have hgf := DhcpServerGrantReply.grant_contract
-                s.config p key r j rprm.params m rx db .Ack a lease out len dest recorded out1 hRP
+              have hgf := DhcpServerGrantReply.grant_spec_of hcx
+                m rx db .Ack a lease out len dest recorded out1 hgr hRP
                 (fun _ => rfl) rprm.count_le rprm.entries_ok rprm.codes_ok
                 (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
                 (DhcpServerConfigR.LeaseOk.ne_max hlf.fine)
                 (Or.inr ⟨rfl, by rw [h.req.type, hkr]; rfl,
-                  DhcpServerAckR.request_address_spec r m h.req _ hra a rfl⟩) hgr
+                  DhcpServerAckR.request_address_spec r m h.req _ hra a rfl⟩)
               have hrc := hgf.count_le
               have hre := hgf.entries_ok
               have hglen := hgf.out_len

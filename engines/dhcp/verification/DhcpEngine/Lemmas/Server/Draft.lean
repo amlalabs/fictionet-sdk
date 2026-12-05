@@ -148,8 +148,14 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         DhcpEncode.copy_from_slice_ok s v (by
           rw [hsval]; simp only [List.slice, List.length_take, List.length_drop]; omega)
       simp only [hcopy, bind_ok]
-      obtain ⟨a, ha, hav⟩ := DhcpEncode.array_update_ok d.entries d.count
-        ({ code, start := d.used, len := Slice.len v } : dhcp.OptionEntry)
+      -- the entry the code writes
+      generalize hU : Array.update d.entries d.count _ = U
+      obtain ⟨ent, hU, hent⟩ : ∃ ent : dhcp.OptionEntry, Array.update d.entries d.count ent = U ∧
+          (ent.code = code ∧ ent.start = d.used ∧ ent.len = Slice.len v) :=
+        ⟨_, hU, by exact ⟨rfl, rfl, rfl⟩⟩
+      obtain ⟨hec, hes, hel⟩ := hent
+      subst hU
+      obtain ⟨a, ha, hav⟩ := DhcpEncode.array_update_ok d.entries d.count ent
         (by change d.count.val < (160#usize).val; simp; omega)
       simp only [ha, bind_ok]
       obtain ⟨i7, hi7, hi7v⟩ := Library.ok_of_spec (Usize.add_spec
@@ -161,12 +167,13 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
           d.values.val.drop (d.used.val + v.val.length) := by
         have hb' : (back v).val = d.values.val.setSlice! d.used.val v.val := hback v
         rw [hb', DhcpEncode.setSlice_eq_append _ _ _ (by omega)]
-      have htake : a.val.take i7.val = d.entries.val.take d.count.val ++
-          [({ code, start := d.used, len := Slice.len v } : dhcp.OptionEntry)] := by
+      have htake : a.val.take i7.val = d.entries.val.take d.count.val ++ [ent] := by
         rw [hav, hi7', take_set_succ _ _ _ (by omega)]
-      have hitems : itemsOf { count := i7, entries := a, used := i3, values := back v } =
+      -- the items of the draft the code returns
+      have hitems : (a.val.take i7.val).map
+          (fun e => (e.code, (back v).val.slice e.start.val (e.start.val + e.len.val))) =
           itemsOf d ++ [(code, v.val)] := by
-        simp only [itemsOf, htake, List.map_append, List.map_cons, List.map_nil]
+        simp only [itemsOf, htake, hec, hes, hel, List.map_append, List.map_cons, List.map_nil]
         congr 1
         · apply List.map_congr_left
           intro e he
@@ -179,7 +186,8 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
       refine ⟨_, by rw [decide_eq_true hcond], ⟨?_, ?_, ?_, ?_⟩, ⟨?_, fun _ => ⟨hi7', hi3'⟩⟩⟩
       · change i7.val ≤ 160; omega
       · change i3.val ≤ 548; omega
-      · change i3.val = usedOf (itemsOf { count := i7, entries := a, used := i3, values := back v })
+      · change i3.val = usedOf ((a.val.take i7.val).map
+          (fun e => (e.code, (back v).val.slice e.start.val (e.start.val + e.len.val))))
         rw [hitems, usedOf_append, ← hd.used, hi3']
         simp [usedOf]
       · intro e he
@@ -188,7 +196,7 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         rw [htake, List.mem_append, List.mem_singleton] at he
         rcases he with he | rfl
         · have := hd.bounds e he; omega
-        · change d.used.val + (Slice.len v).val ≤ i3.val; omega
+        · rw [hes, hel]; omega
       · rw [ite_t _ _ hcond]; exact hitems
     · have h2 : Slice.len v > i1 := by
         change i1.val < (Slice.len v).val; omega

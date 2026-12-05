@@ -41,6 +41,38 @@ structure Sel (c : server.config.Config) (p : Usize) (k : server.Key)
   count : prm.count.val ≤ 154
   stored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308
 
+/-- `Sel` of the fields of a selection context. -/
+abbrev CtxSel (ctx : server.select.Context) (m : Dhcp.Message) (net : Dhcp.IPv4)
+    (binding : Option Dhcp.Binding) : Prop :=
+  Sel ctx.config ctx.pool ctx.key ctx.request ctx.joined ctx.binding m net binding
+
+/-- The fields of a selection context the code built. -/
+structure CtxIs (ctx : server.select.Context) (c : server.config.Config) (p : Usize)
+    (k : server.Key) (r : server.request.Request) (j : Slice U8) (prm : server.Params) :
+    Prop where
+  config : ctx.config = c
+  pool : ctx.pool = p
+  key : ctx.key = k
+  request : ctx.request = r
+  joined : ctx.joined = j
+  binding : ctx.binding = prm
+
+theorem CtxIs.self (ctx : server.select.Context) :
+    CtxIs ctx ctx.config ctx.pool ctx.key ctx.request ctx.joined ctx.binding where
+  config := rfl
+  pool := rfl
+  key := rfl
+  request := rfl
+  joined := rfl
+  binding := rfl
+
+/-- A selection over a context's fields is one over the context. -/
+theorem CtxIs.sel {ctx c p k r j prm m net binding} (hx : CtxIs ctx c p k r j prm)
+    (h : Sel c p k r j prm m net binding) : CtxSel ctx m net binding := by
+  cases hx
+  subst_vars
+  exact h
+
 /-- The value the spec's rules choose for `code` (the one member of
 `ServerConfig.choices`). -/
 def wantOf (c : server.config.Config) (binding : Option Dhcp.Binding) (net : Dhcp.IPv4)
@@ -269,20 +301,20 @@ theorem pickBytes_none (c : server.config.Config) (prm : server.Params) (pk : se
   cases pk <;> simp_all [pickBytes]
 
 /-- `differs`: the pick, unless it holds the Host Requirements default. -/
-theorem differs_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
-    (pk : server.select.Pick) (hok : PickOk c pk) (code : U8) :
-    ∃ pk', server.select.differs { config := c, pool := p, key := k, request := r, joined := j, binding := prm } pk code = ok pk' ∧ PickOk c pk' ∧
-      (pickBytes c prm pk').map octs =
-        differsOf ((specCfg c).hostReq net (oct code)) ((pickBytes c prm pk).map octs) := by
+theorem differs_spec {ctx m net binding} (h : CtxSel ctx m net binding)
+    (pk : server.select.Pick) (hok : PickOk ctx.config pk) (code : U8) :
+    ∃ pk', server.select.differs ctx pk code = ok pk' ∧ PickOk ctx.config pk' ∧
+      (pickBytes ctx.config ctx.binding pk').map octs =
+        differsOf ((specCfg ctx.config).hostReq net (oct code)) ((pickBytes ctx.config ctx.binding pk).map octs) := by
   unfold server.select.differs
-  obtain ⟨dp, hdp, hshape, hdb⟩ := default_pick_spec c h.cfg p h.pool net h.net code
+  obtain ⟨dp, hdp, hshape, hdb⟩ := default_pick_spec ctx.config h.cfg ctx.pool h.pool net h.net code
   simp only [hdp, bind_ok]
-  rw [← hdb prm]
+  rw [← hdb ctx.binding]
   cases dp with
   | Nothing =>
     simp only [server.select.is_default, bind_ok, Bool.false_eq_true, ↓reduceIte]
     refine ⟨pk, rfl, hok, ?_⟩
-    cases hv : pickBytes c prm pk <;> simp [differsOf, pickBytes]
+    cases hv : pickBytes ctx.config ctx.binding pk <;> simp [differsOf, pickBytes]
   | Default ln b =>
     have hln : ln.val ≤ 4 := hshape
     simp only [server.select.is_default, Array.index_SliceIndexRangeToUsizeSlice]
@@ -290,14 +322,14 @@ theorem differs_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net 
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := ln } b.to_slice
         (by change ln.val ≤ b.to_slice.val.length; simp; omega))
     have hst : s.val = b.val.take ln.val := by rw [hsv.1]; simp [List.slice, Array.to_slice]
-    rw [hs, bind_ok, pick_is_spec { config := c, pool := p, key := k, request := r, joined := j, binding := prm } pk hok s, bind_ok, hst]
-    by_cases he : pickBytes c prm pk = some (b.val.take ln.val)
+    rw [hs, bind_ok, pick_is_spec ctx pk hok s, bind_ok, hst]
+    by_cases he : pickBytes ctx.config ctx.binding pk = some (b.val.take ln.val)
     · simp only [he, decide_true, ↓reduceIte]
       refine ⟨_, rfl, trivial, ?_⟩
       simp [differsOf, pickBytes]
     · simp only [he, decide_false, Bool.false_eq_true, ↓reduceIte]
       refine ⟨pk, rfl, hok, ?_⟩
-      cases hv : pickBytes c prm pk with
+      cases hv : pickBytes ctx.config ctx.binding pk with
       | none => simp [differsOf]
       | some x =>
         simp only [differsOf, pickBytes, Option.map_some, Option.some.injEq]
@@ -326,29 +358,29 @@ theorem orPick_bytes (c : server.config.Config) (prm : server.Params) (a b : ser
   cases a <;> rfl
 
 /-- `requested_pick`: `configured <|> hostReq`. -/
-theorem requested_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
-    ∃ pk, server.select.requested_pick { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code = ok pk ∧ PickOk c pk ∧
-      (pickBytes c prm pk).map octs =
-        ((specCfg c).configured binding net m (oct code) <|> (specCfg c).hostReq net (oct code)) := by
+theorem requested_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8) :
+    ∃ pk, server.select.requested_pick ctx code = ok pk ∧ PickOk ctx.config pk ∧
+      (pickBytes ctx.config ctx.binding pk).map octs =
+        ((specCfg ctx.config).configured binding net m (oct code) <|> (specCfg ctx.config).hostReq net (oct code)) := by
   unfold server.select.requested_pick
   obtain ⟨a1, h1, o1, b1⟩ := client_spec h code
   obtain ⟨a2, h2, o2, b2⟩ := class_spec h code
   obtain ⟨a3, h3, o3, b3⟩ := subnet_spec h code
   obtain ⟨a4, h4, o4, b4⟩ := stored_spec h code
-  obtain ⟨a5, h5, o5, b5⟩ := explicit_spec c h.cfg prm code
-  obtain ⟨a6, h6, s6, b6⟩ := default_pick_spec c h.cfg p h.pool net h.net code
-  have o6 : PickOk c a6 := by
+  obtain ⟨a5, h5, o5, b5⟩ := explicit_spec ctx.config h.cfg ctx.binding code
+  obtain ⟨a6, h6, s6, b6⟩ := default_pick_spec ctx.config h.cfg ctx.pool h.pool net h.net code
+  have o6 : PickOk ctx.config a6 := by
     cases a6 <;> simp_all [DefaultShape, PickOk]
   simp only [h1, h2, h3, h4, h5, h6, or_spec, bind_ok]
-  refine ⟨_, rfl, orPick_ok c _ _ o1 (orPick_ok c _ _ o2 (orPick_ok c _ _ o3
-    (orPick_ok c _ _ o4 (orPick_ok c _ _ o5 o6)))), ?_⟩
-  simp only [orPick_bytes, b1, b2, b3, b4, b5, b6 prm]
+  refine ⟨_, rfl, orPick_ok ctx.config _ _ o1 (orPick_ok ctx.config _ _ o2 (orPick_ok ctx.config _ _ o3
+    (orPick_ok ctx.config _ _ o4 (orPick_ok ctx.config _ _ o5 o6)))), ?_⟩
+  simp only [orPick_bytes, b1, b2, b3, b4, b5, b6 ctx.binding]
   simp only [Dhcp.ServerConfig.configured, orElse_assoc]
 
 /-- `later_pick`: `later`. -/
-theorem later_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
-    ∃ pk, server.select.later_pick { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code = ok pk ∧ PickOk c pk ∧
-      (pickBytes c prm pk).map octs = (specCfg c).later binding net m (oct code) := by
+theorem later_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8) :
+    ∃ pk, server.select.later_pick ctx code = ok pk ∧ PickOk ctx.config pk ∧
+      (pickBytes ctx.config ctx.binding pk).map octs = (specCfg ctx.config).later binding net m (oct code) := by
   unfold server.select.later_pick
   obtain ⟨a4, h4, o4, b4⟩ := stored_spec h code
   obtain ⟨d4, hd4, od4, bd4⟩ := differs_spec h a4 o4 code
@@ -357,15 +389,15 @@ theorem later_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net bi
   obtain ⟨a3, h3, o3, b3⟩ := subnet_spec h code
   obtain ⟨d3, hd3, od3, bd3⟩ := differs_spec h a3 o3 code
   simp only [h4, hd4, h1, h2, h3, hd3, or_spec, bind_ok]
-  refine ⟨_, rfl, orPick_ok c _ _ od4 (orPick_ok c _ _ o1 (orPick_ok c _ _ o2 od3)), ?_⟩
+  refine ⟨_, rfl, orPick_ok ctx.config _ _ od4 (orPick_ok ctx.config _ _ o1 (orPick_ok ctx.config _ _ o2 od3)), ?_⟩
   simp only [orPick_bytes, bd4, b4, b1, b2, bd3, b3]
   simp only [Dhcp.ServerConfig.later, differsOf]
   rfl
 
 /-- `choice`: the value the spec's rules choose (`wantOf`). -/
-theorem choice_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
-    ∃ pk, server.select.choice { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code = ok pk ∧ PickOk c pk ∧
-      (pickBytes c prm pk).map octs = wantOf c binding net m (oct code) := by
+theorem choice_spec {ctx m net binding} (h : CtxSel ctx m net binding) (code : U8) :
+    ∃ pk, server.select.choice ctx code = ok pk ∧ PickOk ctx.config pk ∧
+      (pickBytes ctx.config ctx.binding pk).map octs = wantOf ctx.config binding net m (oct code) := by
   unfold server.select.choice wantOf
   rw [h.requests code, bind_ok]
   cases m.requests (oct code)

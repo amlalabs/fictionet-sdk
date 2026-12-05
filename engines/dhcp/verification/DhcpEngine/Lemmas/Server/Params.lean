@@ -181,15 +181,18 @@ theorem paramList_cons_length (ctx : server.select.Context) (lo : Nat) (h : lo <
   rw [paramList_ge ctx lo h]; split <;> simp
 
 /-- The loop of `parameters`, from code `code` on. -/
-theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) :
+theorem params_loop_spec {ctx m net binding} (h : CtxSel ctx m net binding) :
     ∀ n (code : U32) (d : server.select.Draft), 255 - code.val = n → code.val ≤ 255 → DraftOk d →
-      ∃ b d', server.select.parameters_loop d c.pools c.values c.explicit c.clients c.classes
-          c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
-          c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items p k r j prm code = ok (b, d') ∧ DraftOk d' ∧
-        (b = true → itemsOf d' = itemsOf d ++ paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val) ∧
-        (d.count.val + (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val).length ≤ 160 →
-          d.used.val + usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val) ≤ 548 → b = true) := by
+      ∃ b d', server.select.parameters_loop d ctx.config.pools ctx.config.values
+          ctx.config.explicit ctx.config.clients ctx.config.classes ctx.config.subnets
+          ctx.config.recognized ctx.config.host ctx.config.default_lease ctx.config.maximum_lease
+          ctx.config.lease_requests ctx.config.offer_hold_ms ctx.config.decline_probation_s
+          ctx.config.unicast ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
+          ctx.config.client_id_bytes_max ctx.config.vendor_items ctx.pool ctx.key ctx.request
+          ctx.joined ctx.binding code = ok (b, d') ∧ DraftOk d' ∧
+        (b = true → itemsOf d' = itemsOf d ++ paramList ctx code.val) ∧
+        (d.count.val + (paramList ctx code.val).length ≤ 160 →
+          d.used.val + usedOf (paramList ctx code.val) ≤ 548 → b = true) := by
   intro n
   induction n with
   | zero =>
@@ -212,27 +215,20 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
       (by scalar_tac))
     have hc1' : code1.val = code.val + 1 := by rw [hc1v]; simp
     have hrest := ih code1
-    rw [paramList_ge { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val hlt']
+    rw [paramList_ge ctx code.val hlt']
     by_cases hs : selected (u8of code.val) = true
     · simp only [hs, ↓reduceIte]
       obtain ⟨pk, hpk, hok, _⟩ := choice_spec h (u8of code.val)
-      have hpk' : server.select.choice
-          { config := { c with }, pool := p, key := k, request := r, joined := j, binding := prm }
-          (u8of code.val) = ok pk := hpk
-      rw [hpk', bind_ok, pickOf_eq _ _ pk hpk]
+      rw [hpk, bind_ok, pickOf_eq _ _ pk hpk]
       obtain ⟨rpp⟩ :=
-        push_pick_spec d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } (u8of code.val) pk hd hok
-      have hp1' : server.select.push_pick d
-          { config := { c with }, pool := p, key := k, request := r, joined := j, binding := prm }
-          (u8of code.val) pk =
-          ok (rpp.ok_flag, rpp.draft') := rpp.result
-      rw [hp1', bind_ok₂]
+        push_pick_spec d ctx (u8of code.val) pk hd hok
+      rw [rpp.result, bind_ok₂]
       cases hb1 : rpp.ok_flag with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨false, rpp.draft', rfl, ⟨rpp.draft_ok, fun hb => absurd hb (by simp), fun hfc hfu => ?_⟩⟩
         exfalso
-        cases hv : pickBytes c prm pk with
+        cases hv : pickBytes ctx.config ctx.binding pk with
         | none => exact absurd (hb1 ▸ (rpp.when_none hv).1) (by simp)
         | some v =>
           simp only [hv, Option.map_some, Option.toList_some, List.cons_append,
@@ -244,7 +240,7 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
         obtain ⟨b, d', hl, ⟨hd', hi, hf⟩⟩ := hrest rpp.draft' (by omega) (by omega) rpp.draft_ok
         rw [hc1'] at hi hf
         refine ⟨b, d', hl, ⟨hd', fun hb => by rw [hi hb, rpp.items_eq hb1, List.append_assoc], fun hfc hfu => ?_⟩⟩
-        cases hv : pickBytes c prm pk with
+        cases hv : pickBytes ctx.config ctx.binding pk with
         | none =>
           have hd_eq := (rpp.when_none hv).2
           rw [hd_eq] at hf
@@ -262,12 +258,12 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
       exact ⟨b, d', hl, ⟨hd', hi, hf⟩⟩
 
 /-- `parameters`: the draft gains `paramList` from code 1. -/
-theorem parameters_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
+theorem parameters_spec {ctx m net binding} (h : CtxSel ctx m net binding)
     (d : server.select.Draft) (hd : DraftOk d) :
-    ∃ b d', server.select.parameters d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++ paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1) ∧
-      (d.count.val + (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1).length ≤ 160 →
-        d.used.val + usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1) ≤ 548 → b = true) :=
+    ∃ b d', server.select.parameters d ctx = ok (b, d') ∧ DraftOk d' ∧
+      (b = true → itemsOf d' = itemsOf d ++ paramList ctx 1) ∧
+      (d.count.val + (paramList ctx 1).length ≤ 160 →
+        d.used.val + usedOf (paramList ctx 1) ≤ 548 → b = true) :=
   params_loop_spec h _ 1#u32 d rfl (by simp) hd
 
 theorem u8of_self (code : U8) : u8of code.val = code :=

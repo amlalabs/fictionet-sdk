@@ -231,17 +231,24 @@ theorem gather_spec (payload : Slice U8) (m : dhcp.Message) (code : U8) (arena :
     }⟩
   | Held n =>
     obtain ⟨hn, hval⟩ := hv
+    -- the span the code records
+    obtain ⟨oc, hres, hoc⟩ : ∃ oc : server.request.Octets,
+        server.request.gather payload m.overload code arena start = ok (some oc, back out') ∧
+          (oc.start = start ∧ oc.length = n ∧ oc.present = true) := by
+      unfold server.request.gather; simp only [he, bind_ok, hreg, uncurry, ho]
+      exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
+    obtain ⟨hos, hol, hop⟩ := hoc
     exact ⟨{
-      octets := { start := start, length := n, present := true }
+      octets := oc
       arena' := back out'
-      result := by unfold server.request.gather; simp only [he, bind_ok, hreg, uncurry, ho]
+      result := hres
       arena_len := hbl
       prefix_kept := hbt
-      span_le := by simp only; omega
-      absent_len := fun h => by cases h
+      span_le := by rw [hos, hol]; omega
+      absent_len := fun h => by rw [hop] at h; cases h
       opt_eq := by
         rw [hopts, hval]
-        simp only [octetsOf, ↓reduceIte, valueOf]
+        simp only [octetsOf, hop, hos, hol, ↓reduceIte, valueOf]
         rw [hback, DhcpEncode.setSlice_eq_append _ _ _ (by omega), List.append_assoc,
           List.drop_append_of_le_length (by simp; omega)]
         have hd0 : (arena.val.take start.val).length = start.val := by simp; omega
@@ -389,16 +396,22 @@ theorem scalars_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
   have hl3 := g3.arena_len
   have hs3 := g3.span_le
   obtain ⟨d, hd3, hdv⟩ := duration_spec g3.octets g3.arena' _ g3.opt_eq (by simp at hs3; omega)
+  -- the scalars the code records
+  obtain ⟨sc, hres, hsc⟩ : ∃ sc : server.request.Scalars,
+      server.request.scalars payload m.overload arena = ok (some sc, g3.arena') ∧
+        (sc.server_id = s1 ∧ sc.requested = s2 ∧ sc.lease = d) := by
+    unfold server.request.scalars
+    simp only [g1.result, bind_ok, uncurry, hs1', g2.result, hs2', g3.result, hd3]
+    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
+  obtain ⟨hsi, hsr, hsl⟩ := hsc
   exact ⟨{
-    scalars := { server_id := s1, requested := s2, lease := d }
+    scalars := sc
     arena' := g3.arena'
-    result := by
-      unfold server.request.scalars
-      simp only [g1.result, bind_ok, uncurry, hs1', g2.result, hs2', g3.result, hd3]
+    result := hres
     arena_len := by omega
-    server_id := hr1
-    requested := hr2
-    lease := hdv
+    server_id := by rw [hsi]; exact hr1
+    requested := by rw [hsr]; exact hr2
+    lease := by rw [hsl]; exact hdv
   }⟩
 
 /-- Result of `lists`: parsed list options (55, 60, 61), updated arena, and
@@ -445,22 +458,28 @@ theorem lists_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
   have hp2 : octetsOf g3.arena'.val g2.octets = octetsOf g2.arena'.val g2.octets := by
     rw [← octetsOf_take g3.arena'.val g2.octets 131014 (by omega), ht3 131014 (by omega),
       octetsOf_take g2.arena'.val g2.octets 131014 (by omega)]
+  -- the lists the code records
+  obtain ⟨ls, hres, hls⟩ : ∃ ls : server.request.Lists,
+      server.request.lists payload m.overload arena = ok (some ls, g3.arena') ∧
+        (ls.prl = g1.octets ∧ ls.class = g2.octets ∧ ls.client_id = g3.octets) := by
+    unfold server.request.lists
+    simp only [g1.result, bind_ok, uncurry, g2.result, g3.result]
+    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl⟩⟩
+  obtain ⟨hlp, hlc, hli⟩ := hls
   exact ⟨{
-    lists := { prl := g1.octets, «class» := g2.octets, client_id := g3.octets }
+    lists := ls
     arena' := g3.arena'
-    result := by
-      unfold server.request.lists
-      simp only [g1.result, bind_ok, uncurry, g2.result, g3.result]
+    result := hres
     arena_len := by omega
-    prl_opt := g1.opt_eq.trans hp1.symm
-    class_opt := g2.opt_eq.trans hp2.symm
-    client_id_opt := g3.opt_eq
-    prl_in := by simp only; omega
-    class_in := by simp only; omega
-    client_id_in := by simp only; omega
-    prl_absent := g1.absent_len
-    class_absent := g2.absent_len
-    client_id_absent := g3.absent_len
+    prl_opt := by rw [hlp]; exact g1.opt_eq.trans hp1.symm
+    class_opt := by rw [hlc]; exact g2.opt_eq.trans hp2.symm
+    client_id_opt := by rw [hli]; exact g3.opt_eq
+    prl_in := by rw [hlp]; omega
+    class_in := by rw [hlc]; omega
+    client_id_in := by rw [hli]; omega
+    prl_absent := by rw [hlp]; exact g1.absent_len
+    class_absent := by rw [hlc]; exact g2.absent_len
+    client_id_absent := by rw [hli]; exact g3.absent_len
   }⟩
 
 /-- `chaddr`: the 16 octets of 'chaddr' (RFC 2131 Figure 1). -/

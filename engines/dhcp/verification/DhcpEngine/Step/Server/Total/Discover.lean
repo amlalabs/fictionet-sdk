@@ -154,7 +154,15 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
         have hprem : Prem s.config p key r jsl m out :=
           { sound := by rw [hcfg]; exact inv.sound, pool := hp, req := hjv ▸ hreq,
             key := hkeyOf, keyLen := hklen, requests := hreqs, room := hroom }
-        obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total hprem prm hprmc hprme .Offer a lease
+        -- the selection context the code builds
+        generalize hG : server.receive.grant _ .Offer a lease out = G
+        obtain ⟨ctx, hG, hcx⟩ : ∃ ctx : server.select.Context,
+            server.receive.grant ctx .Offer a lease out = G ∧
+              DhcpServerChoice.CtxIs ctx s.config p key r jsl prm :=
+            ⟨_, hG, DhcpServerChoice.CtxIs.self _⟩
+        subst hG
+        obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total (hprem.of_ctx hcx)
+          (by rw [hcx.binding]; exact hprmc) (by rw [hcx.binding]; exact hprme) .Offer a lease
           hleaseok.ne_zero
         rw [hgr, bind_ok]
         cases o3 with
@@ -165,9 +173,18 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
           obtain ⟨i, hi, -⟩ := Library.ok_of_spec
             (U64.add_spec (x := s.now_ms) (y := s.config.offer_hold_ms) (by
               have := inv.now; have := hset.offerHold; rw [hcfg]; scalar_tac))
-          obtain ⟨⟨b1, s1⟩, hh⟩ := hold_total inst laws config s inv
-            { pool := p, key := key, address := a, xid := r.header.xid, lease := lease,
-              params := params, held_until_ms := i } hklen
-          cases b1 <;> simp [hi, hh]
+          simp only [hi, bind_ok]
+          -- the offer the code holds
+          show ∃ x, (do
+              let (b2, self1) ← server.receive.Server.hold inst s _
+              if b2 = true then ok (server.Outcome.Reply len dest, self1, out1)
+              else ok (server.Outcome.Silent, self1, out1)) = ok x
+          generalize hH : server.receive.Server.hold inst s _ = H
+          obtain ⟨offer, hH, hok⟩ : ∃ offer : server.Offer,
+              server.receive.Server.hold inst s offer = H ∧ offer.key = key := ⟨_, hH, by rfl⟩
+          subst hH
+          obtain ⟨⟨b1, s1⟩, hh⟩ := hold_total inst laws config s inv offer
+            (by rw [hok]; exact hklen)
+          cases b1 <;> simp [hh]
 
 end DhcpServerTotalDiscover

@@ -433,13 +433,20 @@ theorem tables_spec (inst : server.Memory M B O D J) (config : server.config.Con
   obtain ⟨tb, htb, htbv⟩ := index_to sb s.bindings_len (by rw [← hvb]; exact inv.blen)
   obtain ⟨tof, hto, htov⟩ := index_to so s.offers_len (by rw [← hvo]; exact inv.olen)
   obtain ⟨td, htd, htdv⟩ := index_to sd s.declined_len (by rw [← hvd]; exact inv.dlen)
+  -- the tables the code builds
+  obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
+      server.receive.Server.tables inst s = ok tbl ∧
+        (tbl.bindings = tb ∧ tbl.offers = tof ∧ tbl.declined = td ∧ tbl.now_ms = s.now_ms) := by
+    unfold server.receive.Server.tables; simp only [hsb, bind_ok, htb, hso, hto, hsd, htd]
+    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl, rfl⟩⟩
+  obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
   exact ⟨{
-    tables := { bindings := tb, offers := tof, declined := td, now_ms := s.now_ms }
-    result := by unfold server.receive.Server.tables; simp only [hsb, bind_ok, htb, hso, hto, hsd, htd]
-    bindings := by simp [rowsOf, htbv, hvb]
-    offers := by simp [offersOf, htov, hvo]
-    declined := by simp [declinedOf, htdv, hvd]
-    now_ms := rfl
+    tables := tbl
+    result := hres
+    bindings := by simp [hfb, rowsOf, htbv, hvb]
+    offers := by simp [hfo, offersOf, htov, hvo]
+    declined := by simp [hfd, declinedOf, htdv, hvd]
+    now_ms := hfn
   }⟩
 
 /-- `may_give` on a table accepts `a`: no declined row holds it, and every

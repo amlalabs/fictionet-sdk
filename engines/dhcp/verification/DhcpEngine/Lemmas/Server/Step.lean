@@ -286,30 +286,30 @@ structure GrantFacts (c : server.config.Config) (m : Dhcp.Message) (rx : Dhcp.IP
   out_len : out'.val.length = out.val.length
 
 /-- `grant`: a DHCPOFFER to a DHCPDISCOVER, or a DHCPACK of the address the
-DHCPREQUEST names, built over the client's binding parameters `prm` (the
+DHCPREQUEST names, built over the binding parameters `ctx.binding` (the
 spec's `db.binding` of the client, whose stored codes are configuration
 parameters), with a lease of at least a second that is not the
 0xffffffff the wire reads as infinity, meets `ServerReplyOk`; it gives the
 address and the lease, and the parameters it returns for the binding are
 the configuration parameters the reply carries, and only those. -/
 def GrantContract : Prop :=
-  ∀ (c : server.config.Config) (p : Usize) (k : server.Key) (r : server.request.Request)
-    (j : Slice U8) (prm : server.Params) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
+  ∀ (ctx : server.select.Context) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
     (answer : server.reply.Answer) (address : U32) (lease : Duration) (out : Slice U8)
     (len : Usize) (dest : server.Dest) (params : server.Params) (out' : Slice U8),
-    ReplyPremises c p k r j m rx out →
-    (∀ code, ((db.binding ((specCfg c).key m rx)).bind fun b => b.params code) =
-      paramsOf prm code) →
-    prm.count.val ≤ 154 →
-    (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) →
-    (∀ e ∈ prm.entries.val.take prm.count.val, Dhcp.isConfigParam (oct e.code) = true) →
+    server.receive.grant ctx answer address lease out = ok (some (len, dest, params), out') →
+    ReplyPremises ctx.config ctx.pool ctx.key ctx.request ctx.joined m rx out →
+    (∀ code, ((db.binding ((specCfg ctx.config).key m rx)).bind fun b => b.params code) =
+      paramsOf ctx.binding code) →
+    ctx.binding.count.val ≤ 154 →
+    (∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val,
+      e.start.val + e.length.val ≤ 308) →
+    (∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val,
+      Dhcp.isConfigParam (oct e.code) = true) →
     lease ≠ .Seconds 0#u32 →
     lease ≠ .Seconds 4294967295#u32 →
     ((answer = .Offer ∧ m.msgType = some .discover) ∨
       (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address))) →
-    server.receive.grant { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer address lease out =
-      ok (some (len, dest, params), out') →
-    GrantFacts c m rx db answer address lease out len dest params out'
+    GrantFacts ctx.config m rx db answer address lease out len dest params out'
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/

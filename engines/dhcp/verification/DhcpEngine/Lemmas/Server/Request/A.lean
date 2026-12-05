@@ -171,13 +171,20 @@ theorem tables_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv i
   obtain ⟨b1, hb1, vb1⟩ := prefix_of sb s.bindings_len (by rw [← vb]; exact hI.blen)
   obtain ⟨o1, ho1, vo1⟩ := prefix_of so s.offers_len (by rw [← vo]; exact hI.olen)
   obtain ⟨d1, hd1, vd1⟩ := prefix_of sd s.declined_len (by rw [← vd]; exact hI.dlen)
+  -- the tables the code builds
+  obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
+      server.receive.Server.tables inst s = ok tbl ∧
+        (tbl.bindings = b1 ∧ tbl.offers = o1 ∧ tbl.declined = d1 ∧ tbl.now_ms = s.now_ms) := by
+    unfold server.receive.Server.tables; simp only [hb, hb1, ho, ho1, hd, hd1, bind_ok]
+    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl, rfl⟩⟩
+  obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
   refine ⟨{
-    tables := { bindings := b1, offers := o1, declined := d1, now_ms := s.now_ms }
-    result := by unfold server.receive.Server.tables; simp only [hb, hb1, ho, ho1, hd, hd1, bind_ok]
-    bindings := by simp only [vb1, rowsOf, vb]
-    offers := by simp only [vo1, offersOf, vo]
-    declined := by simp only [vd1, declinedOf, vd]
-    now_ms := rfl
+    tables := tbl
+    result := hres
+    bindings := by simp only [hfb, vb1, rowsOf, vb]
+    offers := by simp only [hfo, vo1, offersOf, vo]
+    declined := by simp only [hfd, vd1, declinedOf, vd]
+    now_ms := hfn
   }⟩
 
 theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv inst s.config s)

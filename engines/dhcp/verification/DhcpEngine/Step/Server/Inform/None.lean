@@ -25,22 +25,21 @@ namespace DhcpServerInformNone
 
 theorem oct_lit28 : oct 28#u8 = 28 := rfl
 
-theorem inform_opts {c p k r j m net} (hsel : Sel c p k r j server.Params.EMPTY m net none)
-    (w : List U8) (t : UInt8) (h1 : t ≠ 53) (h2 : t ≠ 54) (h3 : t ≠ 56) (h4 : t ≠ 61) :
-    optsOf (ctrlItems r j.val w ++
-      paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } 1) t =
-      wantOf c none net m t := by
-  rw [optsOf_append, not_ctrl_none r j.val w t h1 h2 h3 h4, Option.none_or, params_opts_all]
+theorem inform_opts {ctx m net} (hsel : CtxSel ctx m net none) (r : server.request.Request)
+    (jl : List U8) (w : List U8) (t : UInt8) (h1 : t ≠ 53) (h2 : t ≠ 54) (h3 : t ≠ 56)
+    (h4 : t ≠ 61) :
+    optsOf (ctrlItems r jl w ++ paramList ctx 1) t = wantOf ctx.config none net m t := by
+  rw [optsOf_append, not_ctrl_none r jl w t h1 h2 h3 h4, Option.none_or, params_opts_all]
   by_cases hs : selected (DhcpRead.toW t) = true
   · rw [ite_t _ _ hs]
     obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel (DhcpRead.toW t)
     rw [pickOf_eq _ _ pk hpk]
     exact hpb
   · rw [ite_f _ _ hs]
-    cases hwt : wantOf c none net m t with
+    cases hwt : wantOf ctx.config none net m t with
     | none => rfl
     | some v =>
-      exact absurd (want_some_selected c hsel.cfg _ m t (by rw [hwt]; rfl)) hs
+      exact absurd (want_some_selected ctx.config hsel.cfg _ m t (by rw [hwt]; rfl)) hs
 
 theorem ctrl_bounds (r : server.request.Request) (j : List U8) (w : List U8) (hw : w.length = 4) :
     (ctrlItems r j w).length ≤ 4 ∧ usedOf (ctrlItems r j w) ≤ 7 + r.client_id.length.val := by
@@ -94,11 +93,16 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   simp only [↓reduceIte] at h
   have hi2 := hi2 rfl
   have hitems2 : itemsOf d2 = ctrlItems r j.val w := by rw [hi2, hi1, hi0]; rfl
-  set ctx : server.select.Context :=
-    { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } with hctx
+  -- the selection context the code builds
+  generalize hP : server.select.parameters d2 _ = P at h
+  obtain ⟨ctx, hP, hcx⟩ : ∃ ctx : server.select.Context,
+      server.select.parameters d2 ctx = P ∧ CtxIs ctx c p k r j server.Params.EMPTY :=
+    ⟨_, hP, CtxIs.self _⟩
+  subst hP
+  have hselc := hcx.sel hsel
   obtain ⟨hcl, hcu⟩ := ctrl_bounds r j.val w hwl
-  have hpc := paramList_cost hsel _ 1 rfl
-  rw [← hctx] at hpc
+  have hpc := paramList_cost hselc _ 1 rfl
+  rw [hcx.config] at hpc
   have hsz := sizes_spec c hcfg (by
     have h := hcfg.fits
     unfold server.budget.fits at h
@@ -109,8 +113,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   have hidl : r.client_id.length.val ≤ c.client_id_bytes_max.val := hp.idLen
   have hcnt2 : d2.count.val = (ctrlItems r j.val w).length := by rw [← itemsOf_length d2 hok2, hitems2]
   have hused2 : d2.used.val = usedOf (ctrlItems r j.val w) := by rw [hok2.used, hitems2]
-  obtain ⟨b3, d3, hc3, ⟨hok3, hi3, hcomp3⟩⟩ := parameters_spec hsel d2 hok2
-  rw [← hctx] at hi3 hcomp3
+  obtain ⟨b3, d3, hc3, ⟨hok3, hi3, hcomp3⟩⟩ := parameters_spec hselc d2 hok2
   have hb3 := hcomp3 (by omega) (by omega)
   subst hb3
   rw [hc3, bind_ok₂] at h
@@ -136,11 +139,10 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
       wantOf c none (Dhcp.netOf m rx) m (oct x.1) = some (octs x.2) ∧ selected x.1 = true := by
     intro x hx
     have hm := paramList_mem ctx _ 1 rfl x hx
-    obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel x.1
+    obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hselc x.1
     rw [pickOf_eq _ _ pk hpk] at hm
-    change Option.map octs (pickBytes c server.Params.EMPTY pk) = _ at hpb
     obtain ⟨_, _, hms, hmp⟩ := hm
-    rw [hmp, Option.map_some] at hpb
+    rw [hmp, Option.map_some, hcx.config] at hpb
     exact ⟨hpb.symm, hms⟩
   have hitemsok : ItemsOk fx (itemsOf d3) := by
     rw [hitems]
@@ -196,8 +198,10 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
       have h28 : optsOf (ctrlItems r j.val w ++ paramList ctx 1) 28 = some (octs v) := by
         rw [← oct_lit28]
         exact optsOf_unique _ 28#u8 v hv hall
-      rw [inform_opts hsel w 28 (by decide) (by decide) (by decide) (by decide)] at h28
-      rw [inform_opts hsel w 1 (by decide) (by decide) (by decide) (by decide)]
+      rw [inform_opts hselc r j.val w 28 (by decide) (by decide) (by decide) (by decide),
+        hcx.config] at h28
+      rw [inform_opts hselc r j.val w 1 (by decide) (by decide) (by decide) (by decide),
+        hcx.config]
       exact want_bcast c hcfg p hpool _ hsel.net m (octs v) h28
     · rw [usedOf_append, List.length_append]
       omega
@@ -218,11 +222,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   rw [henc, bind_ok] at h
   change Std.bind (server.reply.destination c r .Inform 0#u32 pl.server_address)
     (fun d => ok (some (n, d), out1)) = ok (none, out') at h
-  let dst : server.Dest :=
-    { source := pl.server_address, destination := r.header.ciaddr, port := 68#u16,
-      link := server.Link.Resolve }
-  have hdst : server.reply.destination c r .Inform 0#u32 pl.server_address = ok dst := by
-    simp only [server.reply.destination, bind_ok, ↓reduceIte, server.reply.to_client, dst]
+  obtain ⟨dst, hdst, -⟩ := DhcpServerRoute.inform_is c r 0#u32 pl.server_address
   rw [hdst, bind_ok] at h
   simp at h
 

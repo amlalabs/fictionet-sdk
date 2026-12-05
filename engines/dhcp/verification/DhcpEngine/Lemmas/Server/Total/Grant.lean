@@ -118,9 +118,11 @@ theorem recorded_loop_total (d : server.select.Draft) (hd : DraftOk d) :
           omega)
       rw [hcopy, bind_ok]
       try simp only [lift, bind_ok]
-      obtain ⟨a, ha, -⟩ := DhcpEncode.array_update_ok P.entries P.count
-        ({ code := e.code, start := UScalar.cast .U16 used, length := UScalar.cast .U8 e.len } :
-          server.Stored)
+      -- the entry the code records
+      generalize hU : Array.update P.entries P.count _ = U
+      obtain ⟨st, hU⟩ : ∃ st : server.Stored, Array.update P.entries P.count st = U := ⟨_, hU⟩
+      subst hU
+      obtain ⟨a, ha, -⟩ := DhcpEncode.array_update_ok P.entries P.count st
         (by change P.count.val < (154#usize).val; simp; omega)
       rw [ha, bind_ok]
       obtain ⟨i6, hi6, hi6v⟩ := Library.ok_of_spec (Usize.add_spec (x := P.count) (y := 1#usize)
@@ -201,7 +203,7 @@ theorem destination_total (c : server.config.Config) (r : server.request.Request
     ∃ dst, server.reply.destination c r answer y own = ok dst := by
   unfold server.reply.destination server.reply.to_client server.reply.broadcast
     server.request.Request.broadcast
-  obtain ⟨a, ha, -⟩ := DhcpServerGrantDest.to_hardware_spec own r y hl
+  obtain ⟨d, ha, -⟩ := DhcpServerGrantDest.to_hardware_spec own r y hl
   cases answer <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true] <;>
     (try split_ifs) <;>
     first
@@ -223,6 +225,14 @@ structure Prem (c : server.config.Config) (p : Usize) (k : server.Key)
   requests : ∀ code, server.request.Request.requests r j code = ok (m.requests (oct code))
   room : 548 ≤ out.val.length
 
+/-- The premises over the fields of a context the code built. -/
+theorem Prem.of_ctx {c p k r j m out} (h : Prem c p k r j m out) {ctx prm}
+    (hx : CtxIs ctx c p k r j prm) :
+    Prem ctx.config ctx.pool ctx.key ctx.request ctx.joined m out := by
+  cases hx
+  subst_vars
+  exact h
+
 /-- A selection for the parameters `prm` of a binding. -/
 theorem sel_of {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params)
     (hcount : prm.count.val ≤ 154)
@@ -242,21 +252,22 @@ theorem sel_of {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params
   count := hcount
   stored := hstored
 
-theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params)
-    (hcount : prm.count.val ≤ 154)
-    (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308)
+theorem grant_total {ctx m out}
+    (h : Prem ctx.config ctx.pool ctx.key ctx.request ctx.joined m out)
+    (hcount : ctx.binding.count.val ≤ 154)
+    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) :
-    ∃ x, server.receive.grant { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer address lease out = ok x := by
-  have hsel := sel_of h prm hcount hstored
+    ∃ x, server.receive.grant ctx answer address lease out = ok x := by
+  have hsel := sel_of h ctx.binding hcount hstored
   have hpool := h.pool
-  have hpo := (DhcpServerSound.sound_pools c h.sound).1 p.val hpool
-  have hp1 : DhcpServerComputed.WireOpt (c.pools.val[p.val]'hpool).renewal_time := by
+  have hpo := (DhcpServerSound.sound_pools ctx.config h.sound).1 ctx.pool.val hpool
+  have hp1 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time := by
     intro d hd
     cases d with
     | Seconds n => exact hpo.renewal n hd
     | Infinity => trivial
-  have hp2 : DhcpServerComputed.WireOpt (c.pools.val[p.val]'hpool).rebinding_time := by
+  have hp2 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).rebinding_time := by
     intro d hd
     cases d with
     | Seconds n => exact hpo.rebinding n hd
@@ -264,8 +275,12 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
   unfold server.receive.grant
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok]
+  generalize hG : server.receive.grant_options d0 ctx answer _ = G
+  obtain ⟨gr, hG, hgl⟩ : ∃ gr : server.receive.Grant,
+      server.receive.grant_options d0 ctx answer gr = G ∧ gr.lease = lease := ⟨_, hG, rfl⟩
+  subst hG
   obtain ⟨bg, d4, hgo, ⟨hd4, -⟩⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
-    ⟨address, lease⟩ hl0 hp1 hp2
+    gr (by rw [hgl]; exact hl0) hp1 hp2
   rw [bind_pair _ bg d4 _ hgo]
   cases bg
   · exact ⟨_, rfl⟩
@@ -276,15 +291,15 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
   | none => exact ⟨_, rfl⟩
   | some P =>
   try dsimp only
-  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r answer address
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec ctx.config ctx.request answer address
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total ctx.config ctx.request ctx.joined answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
   | some n =>
     simp only [DhcpEncode.slice_idx _ _ hpool, bind_ok]
-    obtain ⟨dst, hdst⟩ := destination_total c r answer address (c.pools.val[p.val]'hpool).server_address h.req.hlenLe
+    obtain ⟨dst, hdst⟩ := destination_total ctx.config ctx.request answer address (ctx.config.pools.val[ctx.pool.val]'hpool).server_address h.req.hlenLe
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
@@ -337,7 +352,13 @@ theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
   cases b2
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hpa, ⟨hd3, -⟩⟩ := DhcpServerParams.parameters_spec hsel d2 hd2
+  -- the selection context the code builds
+  generalize hP : server.select.parameters d2 _ = P
+  obtain ⟨ctx, hP, hcx⟩ : ∃ ctx : server.select.Context,
+      server.select.parameters d2 ctx = P ∧ CtxIs ctx c p k r j server.Params.EMPTY :=
+    ⟨_, hP, CtxIs.self _⟩
+  subst hP
+  obtain ⟨b3, d3, hpa, ⟨hd3, -⟩⟩ := DhcpServerParams.parameters_spec (hcx.sel hsel) d2 hd2
   rw [bind_pair _ b3 d3 _ hpa]
   cases b3
   · exact ⟨_, rfl⟩

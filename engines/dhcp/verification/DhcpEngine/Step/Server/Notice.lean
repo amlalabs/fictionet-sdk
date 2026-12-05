@@ -292,7 +292,7 @@ theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     (hroom : outside pools (ip a) = false ∨ (∃ d ∈ old, d.address = a) ∨
       old.countP (fun d => outside pools (ip d.address)) < max) :
     new.countP (fun d => outside pools (ip d.address)) ≤ max := by
-  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hnone, hn⟩
+  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hnone, e, he, hn⟩
   · have hmap : new.map (fun d => d.address) = old.map (fun d => d.address) := by
       rw [hn, List.map_set]
       have : ({ old[i] with at_s := t } : server.Declined).address =
@@ -305,10 +305,10 @@ theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     exact h
   · rw [hn, List.countP_append]
     rcases hroom with hr | ⟨d, hd, hda⟩ | hr
-    · simp [hr]; exact h
+    · simp [hr, he.address]; exact h
     · exact absurd hda (hnone d hd)
     · have : List.countP (fun d => outside pools (ip d.address))
-          [({ address := a, at_s := t } : server.Declined)] ≤ 1 := by
+          [e] ≤ 1 := by
         simp only [List.countP_singleton]; split <;> omega
       omega
 

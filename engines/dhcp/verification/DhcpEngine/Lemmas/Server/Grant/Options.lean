@@ -56,22 +56,22 @@ theorem gitems_none (answer : server.reply.Answer) (w : List U8) (lease : Durati
     rw [e] at hxt <;> exact absurd hxt.symm (by assumption)
 
 /-- `grant_options`: the options of an offer or acknowledgement. -/
-theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
+theorem grant_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
     (d : server.select.Draft) (hd : DraftOk d) (answer : server.reply.Answer)
     (gr : server.receive.Grant) (hl : gr.lease ≠ .Seconds 0#u32)
-    (hp1 : WireOpt (c.pools.val[p.val]'h.pool).renewal_time)
-    (hp2 : WireOpt (c.pools.val[p.val]'h.pool).rebinding_time) :
-    ∃ b d', server.receive.grant_options d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer gr = ok (b, d') ∧
+    (hp1 : WireOpt (ctx.config.pools.val[ctx.pool.val]'h.pool).renewal_time)
+    (hp2 : WireOpt (ctx.config.pools.val[ctx.pool.val]'h.pool).rebinding_time) :
+    ∃ b d', server.receive.grant_options d ctx answer gr = ok (b, d') ∧
       DraftOk d' ∧
       (b = true → ∃ w tm a1 b1 o,
-        octs w = DhcpHostDefaults.wordBytes (ip (c.pools.val[p.val]'h.pool).server_address) ∧
-        LeaseOk c binding net m gr.lease tm a1 b1 ∧
-        itemsOf d' = itemsOf d ++ gItems answer w gr.lease tm.t1 tm.t2 r j.val ++
-          paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1 ∧
+        octs w = DhcpHostDefaults.wordBytes (ip (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address) ∧
+        LeaseOk ctx.config binding net m gr.lease tm a1 b1 ∧
+        itemsOf d' = itemsOf d ++ gItems answer w gr.lease tm.t1 tm.t2 ctx.request ctx.joined.val ++
+          paramList ctx 1 ∧
         server.receive.draft_mask d' = ok o ∧ usable gr.address o = ok true) := by
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
-  obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer (c.pools.val[p.val]'h.pool).server_address hd
+  obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address hd
   rw [bind_pair _ b1 d1 _ hc1]
   cases b1
   · exact ⟨false, d1, rfl, ⟨hd1, fun h => by cases h⟩⟩
@@ -83,7 +83,7 @@ theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
   · exact ⟨false, d2, rfl, ⟨hd2, fun h => by cases h⟩⟩
   obtain ⟨tm, a1, bb1, ⟨hok, hi2⟩⟩ := hi2 rfl
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 r j answer hd2 h.req.clientIdIn
+  obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 ctx.request ctx.joined answer hd2 h.req.clientIdIn
   rw [bind_pair _ b3 d3 _ hc3]
   cases b3
   · exact ⟨false, d3, rfl, ⟨hd3, fun h => by cases h⟩⟩

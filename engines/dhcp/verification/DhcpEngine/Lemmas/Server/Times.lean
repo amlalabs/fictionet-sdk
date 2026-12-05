@@ -772,9 +772,6 @@ theorem best_of (lease : Duration) (a b : server.select.Timer) (R : Nat)
 
 theorem lt_u32 (x y : U32) : x < y ↔ x.val < y.val := UScalar.lt_equiv x y
 
-/-- The empty choice. -/
-def noTimers : server.receive.Timers := { t1 := none, t2 := none }
-
 /-- `choose_timers`: on a lease of at least a second, values a reply may
 carry that meet `ServerTimesMust`, ranked at least as high as any other. -/
 theorem choose_spec (lease : Duration) (a b : server.select.Timer) (hl : lease ≠ .Seconds 0#u32)
@@ -825,11 +822,11 @@ theorem choose_spec (lease : Duration) (a b : server.select.Timer) (hl : lease �
   unfold server.receive.choose_timers
   rw [ho1, bind_ok]
   rcases o1 with _ | t1
-  · rw [bind_pair _ noTimers 0#u32 _ (by rfl), ho2, bind_ok]
+  · rw [bind_pair _ _ 0#u32 _ (by rfl), ho2, bind_ok]
     rcases o2 with _ | t2
-    · rw [bind_pair _ noTimers 0#u32 _ (by rfl), ho3, bind_ok]
+    · rw [bind_pair _ _ 0#u32 _ (by rfl), ho3, bind_ok]
       rcases o3 with _ | t3
-      · exact ⟨noTimers, rfl, {
+      · exact ⟨_, rfl, {
           adm1 := trivial, adm2 := trivial, fit := neither_ok lease hl,
           best := best_of lease a b _
             (fun h => (hn rfl (hc1 h)).elim) (fun h => (hn rfl (hc2 h)).elim)
