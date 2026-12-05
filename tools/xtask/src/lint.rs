@@ -134,9 +134,16 @@ fn lake(dir: &Path, arguments: &[&str]) -> io::Result<String> {
     }
 }
 
+/// The `lake` arguments that build the lint's plugin alone. Every library
+/// that loads the plugin makes Lake (4.36) fetch it again: on a fresh
+/// `.lake/build` those jobs restore the same files at once and one fails
+/// (or leaves a trace Lake reads as empty, a warning `--wfail` fails). Built
+/// first, alone, the plugin is up to date for every build after it.
+pub const PLUGIN_BUILD: [&str; 2] = ["build", "FragileLint:shared"];
+
 /// The lint's plugin, the shared library of the `FragileLint` library.
 fn plugin(root: &Path) -> io::Result<PathBuf> {
-    lake(root, &["build", "FragileLint:shared"])?;
+    lake(root, &PLUGIN_BUILD)?;
     let lib = root.join(".lake/build/lib");
     fs::read_dir(&lib)?
         .filter_map(Result::ok)
@@ -251,9 +258,7 @@ fn test_one(root: &Path, dir: &Path, path: &Path) -> io::Result<(bool, String)> 
 /// `cargo xtask lint test`: builds each test file and checks it, a line each to `out`;
 /// fails if any test fails.
 pub fn test(root: &Path, out: &mut impl Write) -> io::Result<()> {
-    // Both test libraries load the plugin, and Lake (4.36) fetches it once
-    // for each: two sets of jobs then build or restore the same files at
-    // once and one fails. Built first, it is up to date for every test.
+    // Both test libraries load the plugin (see `PLUGIN_BUILD`).
     plugin(root)?;
     let dir = root.join(TESTS);
     let files = test_files(&dir)?;

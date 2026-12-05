@@ -236,6 +236,8 @@ pub fn check(
         skip,
         report,
     };
+    // The lint plugin first, alone (see `lint::PLUGIN_BUILD`).
+    let plugin = lean.lake("lake-plugin", &crate::lint::PLUGIN_BUILD);
     let metadata = lean.lake("lake-metadata", &["build", "libraries", "executables"]);
     let environment = if metadata.passed() {
         lake_environment(root, lake, &lean.log("lake-env")).map_err(|error| error.to_string())
@@ -267,7 +269,7 @@ pub fn check(
             "it lints what lake build builds, and lake build failed",
         ),
     };
-    let mut outcomes = vec![metadata, build, sources, env_lint];
+    let mut outcomes = vec![plugin, metadata, build, sources, env_lint];
     if root.join(crate::lint::TESTS).is_dir() {
         outcomes.push(if build_passed {
             lean.finish(run_here(
