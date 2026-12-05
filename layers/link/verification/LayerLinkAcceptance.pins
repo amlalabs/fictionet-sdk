@@ -1,5 +1,5 @@
 theorem LinkLayerNdBridge.link_meets_rfc
-statement 4194398084
+statement 2238390694
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -78,7 +78,7 @@ framework RfcFormLinkReading Link.Calls.linkAddressOf 15706913321887964346
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf 7733591991461348396
 framework RfcFormLinkReading Link.Calls.linkBytes16 2665648667073617679
 framework RfcFormLinkReading Link.Calls.linkBytes4 543111150095614929
-framework RfcFormLinkReading Link.Calls.linkLayerConfig 13134971976792865211
+framework RfcFormLinkReading Link.Calls.linkLayerConfig 6666480338817243590
 framework RfcFormLinkReading Link.Calls.linkMacOf 14049629574346979560
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault 909204007441705750
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault_individual 2878185044751421812
@@ -526,10 +526,9 @@ framework RfcFormLinkCalls Link.Calls.Up.sendRefused 2832323022632850058
 framework RfcFormLinkCalls Link.Calls.Up.unreachable 15735646298227921735
 framework RfcFormLinkReading Link.Calls.linkAddressOf.match_1 2239499823856216195
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf.match_1 1646845737392406074
-framework RfcFormLinkReading Link.Calls.linkLayerConfig._proof_1 14993615891843960011
-framework RfcFormLinkReading Link.Calls.linkLayerConfig._proof_2 15025638206501694083
+framework RfcFormLinkReading Link.Calls.linkLayerConfig._proof_1 15025638206501694083
 framework RfcFormLinkReading Link.Calls.linkLayerConfig._sparseCasesOn_1 4971075994659307904
-framework RfcFormLinkReading Link.Calls.linkLayerConfig.match_1 4216376640497085634
+framework RfcFormLinkReading Link.Calls.linkLayerConfig.match_1 5537113954784292704
 framework RfcFormLinkReading Link.Calls.linkMacOf._proof_1 13775625603029950160
 framework RfcFormLinkReading Link.Calls.linkMacOf._proof_2 11076144593489447570
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault._proof_1 12648282112869047542
