@@ -189,7 +189,7 @@ open Http1EngineAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 16746017198974464807)
+  (pin := 16424872733950188719)
 
 /-! ## HTTP/1 over the in-memory pipe
 
@@ -438,7 +438,7 @@ open Http1OverPipeAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 2499126516647755047)
+  (pin := 8375973508320014773)
 
 /-! ## Full HTTP/1.1 server and client engine runs against `Http1Connection`
 
