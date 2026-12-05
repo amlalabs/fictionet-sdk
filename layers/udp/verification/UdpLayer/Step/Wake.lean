@@ -59,7 +59,9 @@ theorem wake_sim
       rcases o with _ | sock
       · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
       · have htx0 := hall0 ji sock (by omega) ho
-        obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
+        obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) ho).tx
+        have hv := htq.view
+        have hfa := htq.sends
         have hes0 : es = [] := List.eq_nil_of_length_eq_zero (by have := hv.len; rw [htx0] at this; simpa using this.symm)
         subst hes0
         rw [List.forall₂_nil_left_iff] at hfa
@@ -70,14 +72,15 @@ theorem wake_sim
       sock.tx.len = 0#usize := by
     intro hnil i sock hi hsock
     obtain ⟨g, hg, _, hperm⟩ := hs.rows
-    obtain ⟨es0, met, pay, hv, hfa⟩ := (hg i sock hi hsock).tx
+    obtain ⟨es0, met, pay, htq⟩ := (hg i sock hi hsock).tx
+    have hv := htq.view
     have hge : g i.val = [] := by
       have hfl : (List.range n.val).flatMap g = [] := by rw [hnil] at hperm; exact List.Perm.eq_nil hperm
       exact List.flatMap_eq_nil_iff.mp hfl i.val (List.mem_range.mpr hi)
     have hes_nil : es0 = [] := by
       cases es0 with
       | nil => rfl
-      | cons _ _ => rw [hge] at hfa; cases hfa.2
+      | cons _ _ => have hfa := htq.sends; rw [hge] at hfa; cases hfa
     exact UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl)
   by_cases hdef : s.deferred_at = core.num.U64.MAX
   · set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
@@ -116,8 +119,12 @@ theorem wake_sim
           rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
           · exact absurd h0 hne
           · exact absurd hdef hdne⟩
-  · obtain ⟨w, hw, h1, h2, h3⟩ := wake_deferred_loop_spec (X := X) mem
+  · obtain ⟨w, hwd'⟩ := wake_deferred_loop_spec (X := X) mem
       s.rows n hrow n.val 0#usize false (by simp) (by simp)
+    have hw := hwd'.loop
+    have h1 := hwd'.idle
+    have h2 := hwd'.idle_of
+    have h3 := hwd'.deferred
     have hwd : Udp.wake_deferred mem s = ok w := by
       unfold Udp.wake_deferred; simp [hs.count, hw]
     refine ⟨w, by

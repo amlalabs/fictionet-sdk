@@ -18,28 +18,38 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- What `Udp.clear_deferred_loop` from `at'` leaves of the rows `rows`: the
+rows `rows'` it answers, with the same count and slot count, the places before
+`at'` unchanged, and each populated place from `at'` on its socket with
+`deferred := false`. -/
+structure ClearDeferredLoopOut (rows : R) (count at' : Usize) (rows' : R) : Prop where
+  /-- The loop answers `rows'`. -/
+  loop : Udp.clear_deferred_loop mem rows count at' = ok rows'
+  /-- The row count. -/
+  row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count
+  /-- The slot count. -/
+  slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows
+  /-- The places before `at'`. -/
+  before : ∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i
+  /-- The places from `at'` on. -/
+  after : ∀ i, at'.val ≤ i.val → i.val < count.val →
+    (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
+    (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some { sock with deferred := false }))
+
 /-- `Udp.clear_deferred_loop` clears `deferred := false` on every populated socket
 from `at'` up to `count`, preserving row count, slot count, and all other fields. -/
 theorem clear_deferred_loop_spec
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (count : Usize) :
     ∀ (k : Nat) (at' : Usize) (rows : R), count.val - at'.val = k → at'.val ≤ count.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok count →
-      ∃ rows', Udp.clear_deferred_loop mem
-          rows count at' = ok rows' ∧
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count ∧
-        Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows ∧
-        (∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i) ∧
-        (∀ i, at'.val ≤ i.val → i.val < count.val →
-          (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
-          (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some { sock with deferred := false }))) := by
+      ∃ rows', ClearDeferredLoopOut mem rows count at' rows' := by
   intro k
   induction k with
   | zero =>
     intro at' rows hk hle hcnt
     have hlt : ¬ at' < count := by scalar_tac
-    refine ⟨rows, by rw [Udp.clear_deferred_loop]; simp [hlt], hcnt, rfl, fun _ _ => rfl,
-      fun i hi1 hi2 => by omega⟩
+    refine ⟨rows, { loop := (by rw [Udp.clear_deferred_loop]; simp [hlt]), row_count := hcnt, slots := rfl, before := (fun _ _ => rfl), after := (fun i hi1 hi2 => by omega) }⟩
   | succ k ih =>
     intro at' rows hk hle hcnt
     have hlt : at' < count := by scalar_tac
@@ -48,10 +58,14 @@ theorem clear_deferred_loop_spec
     obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 rows at'
     rcases o with _ | sock
     · have hback := hRows.2.2 rows at' back hrm
-      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+      obtain ⟨rows', hcl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
-      refine ⟨rows', by rw [Udp.clear_deferred_loop]; simp [hlt, hrm, hback, hat1, hloop],
-        hcnt', hslots', fun i hi => hpre i (by omega), fun i hi1 hi2 => ?_⟩
+      have hloop := hcl'.loop
+      have hcnt' := hcl'.row_count
+      have hslots' := hcl'.slots
+      have hpre := hcl'.before
+      have hpost := hcl'.after
+      refine ⟨rows', { loop := (by rw [Udp.clear_deferred_loop]; simp [hlt, hrm, hback, hat1, hloop]), row_count := hcnt', slots := hslots', before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
       by_cases e : i = at'
       · subst e
         exact ⟨fun _ => (hpre i (by omega)).trans hro, fun sock hs => by rw [hro] at hs; simp at hs⟩
@@ -62,9 +76,14 @@ theorem clear_deferred_loop_spec
       have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
           Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows :=
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hcnt hro hrm
-      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+      obtain ⟨rows', hcl⟩ :=
         ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
-      refine ⟨rows', ?_, hcnt', by rw [hslots', hslots1], fun i hi => ?_, fun i hi1 hi2 => ?_⟩
+      have hloop := hcl.loop
+      have hcnt' := hcl.row_count
+      have hslots' := hcl.slots
+      have hpre := hcl.before
+      have hpost := hcl.after
+      refine ⟨rows', { loop := ?_, row_count := hcnt', slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
       · rw [Udp.clear_deferred_loop]
         simp [hlt, hrm, hat1, hsock1]
         exact hloop
@@ -79,24 +98,44 @@ theorem clear_deferred_loop_spec
           rw [hrow1, ite_eq_right e] at hri
           exact hri
 
+/-- What `Udp.clear_deferred` leaves of the state `s`: `s'`, still standing
+for `q` (`Sim`), with `deferred_at` cleared, the turn, the chosen row and the
+pending error kept, and each populated row's socket with `deferred := false`. -/
+structure ClearDeferredOut (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
+    (n : Usize) (s' : Udp X M P R AD) : Prop where
+  /-- `clear_deferred` answers `s'`. -/
+  clear : Udp.clear_deferred mem s = ok s'
+  /-- `s'` stands for `q`. -/
+  sim : Sim mem c s' q ups n
+  /-- `deferred_at` is cleared. -/
+  deferred_at : s'.deferred_at = core.num.U64.MAX
+  /-- The turn. -/
+  turn : s'.turn = s.turn
+  /-- The chosen row. -/
+  chosen : s'.chosen = s.chosen
+  /-- The pending IP SEND error. -/
+  send_error : s'.send_error = s.send_error
+  /-- Where the pending error was. -/
+  send_error_at : s'.send_error_at = s.send_error_at
+  /-- Each place's socket, `deferred := false`. -/
+  rows : ∀ i, i.val < n.val →
+    (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok none) ∧
+    (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some { sock with deferred := false }))
+
 /-- `Udp.clear_deferred` clears `deferred_at` to `U64.MAX` and clears `deferred`
 on every populated socket, preserving `Sim` with no RFC state change. -/
 theorem clear_deferred_spec
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) :
-    ∃ s',
-      Udp.clear_deferred mem s = ok s' ∧
-      Sim mem c s' q ups n ∧
-      s'.deferred_at = core.num.U64.MAX ∧
-      s'.turn = s.turn ∧ s'.chosen = s.chosen ∧
-      s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at ∧
-      (∀ i, i.val < n.val →
-        (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok none) ∧
-        (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some { sock with deferred := false }))) := by
-  obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
+    ∃ s', ClearDeferredOut mem c s q ups n s' := by
+  obtain ⟨rows', hcl⟩ :=
     clear_deferred_loop_spec (X := X) mem hRows n n.val 0#usize s.rows
       (by simp) (by simp) hs.count
+  have hloop := hcl.loop
+  have hcnt' := hcl.row_count
+  have hslots' := hcl.slots
+  have hpost := hcl.after
   have hrow_rel : ∀ i, i.val < n.val →
       (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
       (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
@@ -118,25 +157,27 @@ theorem clear_deferred_spec
     rcases o with _ | s0
     · exact hro
     · rw [(hrow_rel i hi).2 s0 hro] at hni; simp at hni
-  refine ⟨{ s with rows := rows', deferred_at := core.num.U64.MAX }, ?_, ?_, rfl, rfl, rfl, rfl, rfl, hrow_rel⟩
+  refine ⟨{ s with rows := rows', deferred_at := core.num.U64.MAX }, { clear := ?_, sim := ?_, deferred_at := rfl, turn := rfl, chosen := rfl, send_error := rfl, send_error_at := rfl, rows := hrow_rel }⟩
   · unfold Udp.clear_deferred
     simp [hs.count, hloop]
   · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
     refine ⟨hs.config, hs.ephemeral, hcnt', by rw [hslots', hs.slots], ?_, hs.nodup, ?_,
       hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far,
       boot_congr hs.boot rfl
-        (fun i s0 hi hro => ⟨_, (hrow_rel i hi).2 s0 hro, rfl, rfl, rfl, rfl⟩)
+        (fun i s0 hi hro => ⟨_, (hrow_rel i hi).2 s0 hro,
+          { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩)
         (fun i s' hi hro' => by
           obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-          exact ⟨s0, hro, rfl, rfl, rfl, rfl⟩), hs.bootstrapMode⟩
+          exact ⟨s0, hro, { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩),
+        hs.bootstrapMode⟩
     · intro p
       rw [hs.ports p]
       constructor
-      · rintro ⟨i, s0, hi, hro, hp0, hp⟩
-        exact ⟨i, { s0 with deferred := false }, hi, (hrow_rel i hi).2 s0 hro, hp0, hp⟩
-      · rintro ⟨i, s', hi, hro', hp0, hp⟩
+      · rintro ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
+        exact ⟨i, { s0 with deferred := false }, ⟨hi, (hrow_rel i hi).2 s0 hro, hp0⟩, hp⟩
+      · rintro ⟨i, s', ⟨hi, hro', hp0⟩, hp⟩
         obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-        exact ⟨i, s0, hi, hro, hp0, hp⟩
+        exact ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
     · intro i j si sj hi hj hsi hsj hpi hpj hij
       obtain ⟨si0, hsi0, rfl⟩ := hrow_back i si hi hsi
       obtain ⟨sj0, hsj0, rfl⟩ := hrow_back j sj hj hsj
@@ -232,7 +273,9 @@ theorem next_sender_deferred_loop_spec
           intro e; have : 0 < s.tx.len.val := hlen; rw [e] at this; simp at this
         cases hdef : s.deferred with
         | false =>
-          refine ⟨some at', ?_, hatlt, s, ho, hne, hdef⟩
+          have hready : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) ∧
+              s.tx.len ≠ 0#usize ∧ s.deferred = false := ⟨s, ho, hne, hdef⟩
+          refine ⟨some at', ?_, hatlt, hready⟩
           rw [Udp.next_sender_deferred_loop]
           simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, Bool.false_eq_true]
         | true =>
@@ -251,37 +294,55 @@ theorem next_sender_deferred_loop_spec
         · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'
           exact Or.inl (UScalar.eq_of_val_eq (by rw [hlenv]; rfl))
 
+/-- What the shared sender selection gives from the state `s` at `now`: the
+state `s1` and row `r` it answers, `s1` standing for `q` with its pending error
+and turn kept, `deferred_at` cleared or `now` (cleared when `now` moved on), the
+same answer from any state with `s1`'s rows, turn and `deferred_at`, and `r` a
+row with a queued send, or none when every queue is empty or deferred at `now`. -/
+structure SelectSenderOut (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
+    (n : Usize) (now : U64) (s1 : Udp X M P R AD) (r : Option Usize) : Prop where
+  /-- The selection answers `s1` and `r`. -/
+  sel : (if s.deferred_at = core.num.U64.MAX then do
+        let at1 ← Udp.next_sender mem s
+        ok (s, at1)
+      else do
+        let (at1, u2) ← Udp.next_sender_maybe_deferred mem s now
+        ok (u2, at1)) = ok (s1, r)
+  /-- `s1` stands for `q`. -/
+  sim : Sim mem c s1 q ups n
+  /-- The pending IP SEND error. -/
+  send_error : s1.send_error = s.send_error
+  /-- Where the pending error was. -/
+  send_error_at : s1.send_error_at = s.send_error_at
+  /-- The turn. -/
+  turn : s1.turn = s.turn
+  /-- `deferred_at` is cleared or `now`. -/
+  deferred_at : s1.deferred_at = core.num.U64.MAX ∨ s1.deferred_at = now
+  /-- Cleared when `now` moved on. -/
+  cleared : s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at → s1.deferred_at = core.num.U64.MAX
+  /-- The same answer from any state with `s1`'s rows, turn and `deferred_at`. -/
+  idem : ∀ u : Udp X M P R AD, u.rows = s1.rows → u.turn = s1.turn → u.deferred_at = s1.deferred_at →
+    (if u.deferred_at = core.num.U64.MAX then do
+      let at1 ← Udp.next_sender mem u
+      ok (u, at1)
+    else do
+      let (at1, u2) ← Udp.next_sender_maybe_deferred mem u now
+      ok (u2, at1)) = ok (u, r)
+  /-- The row chosen, or none ready. -/
+  found : match r with
+    | some at' => at'.val < n.val ∧ ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows at' = ok (some sock) ∧
+        sock.tx.len ≠ 0#usize
+    | none => ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok (some sock) →
+        sock.tx.len = 0#usize ∨
+          (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)
+
 /-- Shared sender-selection step used by both `Takes.pull` and `Layer.prepare`:
 clears deferrals when `now ≠ deferred_at` and selects the next ready row,
 preserving `Sim` and guaranteeing idempotence when re-evaluated at the same `now`. -/
 theorem select_sender_spec
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) :
-    ∃ s1 r,
-      (if s.deferred_at = core.num.U64.MAX then do
-        let at1 ← Udp.next_sender mem s
-        ok (s, at1)
-      else do
-        let (at1, u2) ← Udp.next_sender_maybe_deferred mem s now
-        ok (u2, at1)) = ok (s1, r) ∧
-      Sim mem c s1 q ups n ∧
-      s1.send_error = s.send_error ∧ s1.send_error_at = s.send_error_at ∧
-      s1.turn = s.turn ∧
-      (s1.deferred_at = core.num.U64.MAX ∨ s1.deferred_at = now) ∧
-      (s.deferred_at ≠ core.num.U64.MAX → now ≠ s.deferred_at → s1.deferred_at = core.num.U64.MAX) ∧
-      (∀ u : Udp X M P R AD, u.rows = s1.rows → u.turn = s1.turn → u.deferred_at = s1.deferred_at →
-        (if u.deferred_at = core.num.U64.MAX then do
-          let at1 ← Udp.next_sender mem u
-          ok (u, at1)
-        else do
-          let (at1, u2) ← Udp.next_sender_maybe_deferred mem u now
-          ok (u2, at1)) = ok (u, r)) ∧
-      match r with
-      | some at' => at'.val < n.val ∧ ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows at' = ok (some sock) ∧
-          sock.tx.len ≠ 0#usize
-      | none => ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok (some sock) →
-          sock.tx.len = 0#usize ∨
-            (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true) := by
+    ∃ s1 r, SelectSenderOut mem c s q ups n now s1 r := by
   have hnext_of : ∀ (u : Udp X M P R AD), mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n →
       ∃ r, Udp.next_sender mem u = ok r ∧
         (∀ u' : Udp X M P R AD, u'.rows = u.rows → u'.turn = u.turn →
@@ -318,9 +379,7 @@ theorem select_sender_spec
     · exact hm
   by_cases hdef : s.deferred_at = core.num.U64.MAX
   · obtain ⟨r, hns, hns', hm⟩ := hnext_of s hs.count
-    refine ⟨s, r, by simp [hdef, hns], hs, rfl, rfl, rfl, Or.inl hdef,
-      fun h => absurd hdef h,
-      fun u hr ht hd => by simp [hd, hdef, hns' u hr ht], ?_⟩
+    refine ⟨s, r, { sel := (by simp [hdef, hns]), sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inl hdef, cleared := (fun h => absurd hdef h), idem := (fun u hr ht hd => by simp [hd, hdef, hns' u hr ht]), found := ?_ }⟩
     rcases r with _ | at'
     · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
     · exact hm
@@ -344,8 +403,7 @@ theorem select_sender_spec
           rw [ha0]; split <;> rfl, bind_ok]
         exact hr
       have hbne : (now != s.deferred_at) = false := by simp [hnow]
-      refine ⟨s, r, ?_, hs, rfl, rfl, rfl, Or.inr hnow.symm,
-        fun _ hne => absurd hnow hne, fun u hr' ht' hd' => ?_, ?_⟩
+      refine ⟨s, r, { sel := ?_, sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inr hnow.symm, cleared := (fun _ hne => absurd hnow hne), idem := (fun u hr' ht' hd' => ?_), found := ?_ }⟩
       · simp only [hdef, ↓reduceIte]
         unfold Udp.next_sender_maybe_deferred
         simp [hbne, hnsd s rfl rfl]
@@ -359,12 +417,17 @@ theorem select_sender_spec
           · exact Or.inl h0
           · exact Or.inr ⟨hnow.symm, hdef, hd⟩
         · exact ⟨hm.1, let ⟨sock, hsock, hne, _⟩ := hm.2; ⟨sock, hsock, hne⟩⟩
-    · obtain ⟨s1, hclr, hsim1, hd1, ht1, -, hse1, hsea1, -⟩ :=
+    · obtain ⟨s1, hcd⟩ :=
         clear_deferred_spec mem hRows hs
+      have hclr := hcd.clear
+      have hsim1 := hcd.sim
+      have hd1 := hcd.deferred_at
+      have ht1 := hcd.turn
+      have hse1 := hcd.send_error
+      have hsea1 := hcd.send_error_at
       obtain ⟨r, hns, hns', hm⟩ := hnext_of s1 hsim1.count
       have hbne : (now != s.deferred_at) = true := by simp [hnow]
-      refine ⟨s1, r, ?_, hsim1, hse1, hsea1, ht1, Or.inl hd1, fun _ _ => hd1,
-        fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht'], ?_⟩
+      refine ⟨s1, r, { sel := ?_, sim := hsim1, send_error := hse1, send_error_at := hsea1, turn := ht1, deferred_at := Or.inl hd1, cleared := (fun _ _ => hd1), idem := (fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht']), found := ?_ }⟩
       · simp only [hdef, ↓reduceIte]
         unfold Udp.next_sender_maybe_deferred
         simp [hbne, hclr, hns]
@@ -372,24 +435,34 @@ theorem select_sender_spec
         · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
         · exact hm
 
+/-- What `Udp.wake_deferred_loop` from `at'` answers (`w`): the loop answers
+`w`; `U64.MAX` only when no deferral was seen and every queue from `at'` on is
+empty, and then always; `U64.MAX - 1` when every queue from `at'` on is empty or
+deferred and `w` is not `U64.MAX`. -/
+structure WakeDeferredLoopOut (t : R) (count : Usize) (anyDef : Bool) (at' : Usize) (w : U64) :
+    Prop where
+  /-- The loop answers `w`. -/
+  loop : Udp.wake_deferred_loop mem t count anyDef at' = ok w
+  /-- `U64.MAX` only when idle. -/
+  idle : w = core.num.U64.MAX →
+    anyDef = false ∧
+    ∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
+      sock.tx.len = 0#usize
+  /-- `U64.MAX` when idle. -/
+  idle_of : (∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
+      sock.tx.len = 0#usize) → anyDef = false → w = core.num.U64.MAX
+  /-- `U64.MAX - 1` when only deferred queues hold sends. -/
+  deferred : (∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
+      sock.tx.len = 0#usize ∨ sock.deferred = true) →
+    w ≠ core.num.U64.MAX → w.val = U64.max - 1
+
 /-- `Udp.wake_deferred_loop` returns `0` if any non-deferred socket in `[at', count)`
 has a queued datagram, `U64.MAX - 1` if only deferred sockets (or `anyDef`) do,
 and `U64.MAX` otherwise. -/
 theorem wake_deferred_loop_spec
     (t : R) (count : Usize) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize) (anyDef : Bool), count.val - at'.val = k → at'.val ≤ count.val →
-      ∃ w : U64,
-        Udp.wake_deferred_loop mem
-          t count anyDef at' = ok w ∧
-        (w = core.num.U64.MAX →
-          anyDef = false ∧
-          ∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
-            sock.tx.len = 0#usize) ∧
-        ((∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
-            sock.tx.len = 0#usize) → anyDef = false → w = core.num.U64.MAX) ∧
-        ((∀ i sock, at'.val ≤ i.val → i.val < count.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
-            sock.tx.len = 0#usize ∨ sock.deferred = true) →
-          w ≠ core.num.U64.MAX → w.val = U64.max - 1) := by
+      ∃ w : U64, WakeDeferredLoopOut mem t count anyDef at' w := by
   have hmax_sub : ∃ u : U64, core.num.U64.MAX - 1#u64 = ok u ∧ u.val = U64.max - 1 := by
     obtain ⟨u, hu, huv, -⟩ := ok_of_spec (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by
       simp [core.num.U64.MAX, U64.max_eq, U64.rMax]))
@@ -404,17 +477,14 @@ theorem wake_deferred_loop_spec
     have hlt : ¬ at' < count := by scalar_tac
     cases anyDef with
     | false =>
-      refine ⟨core.num.U64.MAX, by rw [Udp.wake_deferred_loop]; simp [hlt],
-        fun _ => ⟨rfl, fun i _ h1 h2 => by omega⟩, fun _ _ => rfl,
-        fun _ hne => absurd rfl hne⟩
+      refine ⟨core.num.U64.MAX, { loop := (by rw [Udp.wake_deferred_loop]; simp [hlt]), idle := (fun _ => ⟨rfl, fun i _ h1 h2 => by omega⟩), idle_of := (fun _ _ => rfl), deferred := (fun _ hne => absurd rfl hne) }⟩
     | true =>
       obtain ⟨u, hu, huv⟩ := hmax_sub
       have hune : u ≠ core.num.U64.MAX := fun e => by
         have := congrArg UScalar.val e
         rw [huv] at this
         simp [core.num.U64.MAX, U64.max_eq, U64.rMax] at this
-      refine ⟨u, by rw [Udp.wake_deferred_loop]; simp [hlt, hu],
-        fun e => absurd e hune, (fun _ h => by cases h), fun _ _ => huv⟩
+      refine ⟨u, { loop := (by rw [Udp.wake_deferred_loop]; simp [hlt, hu]), idle := (fun e => absurd e hune), idle_of := (fun _ h => by cases h), deferred := (fun _ _ => huv) }⟩
   | succ k ih =>
     intro at' anyDef hk hle
     have hlt : at' < count := by scalar_tac
@@ -422,9 +492,12 @@ theorem wake_deferred_loop_spec
     obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
     obtain ⟨o, ho⟩ := hrow at'
     rcases o with _ | s
-    · obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 anyDef (by omega) (by omega)
-      refine ⟨w, by rw [Udp.wake_deferred_loop]; simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hw],
-        ?_, ?_, ?_⟩
+    · obtain ⟨w, hwd''⟩ := ih at1 anyDef (by omega) (by omega)
+      have hw := hwd''.loop
+      have h1 := hwd''.idle
+      have h2 := hwd''.idle_of
+      have h3 := hwd''.deferred
+      refine ⟨w, { loop := (by rw [Udp.wake_deferred_loop]; simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hw]), idle := ?_, idle_of := ?_, deferred := ?_ }⟩
       · intro hwm
         obtain ⟨had, hall⟩ := h1 hwm
         refine ⟨had, fun i sock hi1 hi2 hsi => ?_⟩
@@ -441,30 +514,31 @@ theorem wake_deferred_loop_spec
         cases hdef : s.deferred with
         | false =>
           have h0ne : (0#u64 : U64) ≠ core.num.U64.MAX := by decide
-          refine ⟨0#u64, by
+          refine ⟨0#u64, { loop := (by
               rw [Udp.wake_deferred_loop]
-              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, Bool.false_eq_true],
-            fun e => absurd e h0ne,
-            fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0,
-            fun hall _ => by
+              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, Bool.false_eq_true]), idle := (fun e => absurd e h0ne), idle_of := (fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0), deferred := (fun hall _ => by
               rcases hall at' s (le_refl _) hltv ho with h0 | hd
               · exact absurd h0 hne0
-              · rw [hdef] at hd; cases hd⟩
+              · rw [hdef] at hd; cases hd) }⟩
         | true =>
-          obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 true (by omega) (by omega)
-          refine ⟨w, by
+          obtain ⟨w, hwd'⟩ := ih at1 true (by omega) (by omega)
+          have hw := hwd'.loop
+          have h1 := hwd'.idle
+          have h2 := hwd'.idle_of
+          have h3 := hwd'.deferred
+          refine ⟨w, { loop := (by
               rw [Udp.wake_deferred_loop]
-              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, hat1, hw],
-            (fun hwm => by obtain ⟨htr, -⟩ := h1 hwm; cases htr),
-            fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0,
-            fun hall hne => h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne⟩
+              simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hdef, hat1, hw]), idle := (fun hwm => by obtain ⟨htr, -⟩ := h1 hwm; cases htr), idle_of := (fun hall _ => absurd (hall at' s (le_refl _) hltv ho) hne0), deferred := (fun hall hne => h3 (fun i sock hi1 hi2 hsi => hall i sock (by omega) hi2 hsi) hne) }⟩
       · have hlen0 : s.tx.len = 0#usize := UScalar.eq_of_val_eq (by
           have : ¬ (0 < s.tx.len.val) := hlen; show s.tx.len.val = 0; omega)
-        obtain ⟨w, hw, h1, h2, h3⟩ := ih at1 anyDef (by omega) (by omega)
-        refine ⟨w, by
+        obtain ⟨w, hwd⟩ := ih at1 anyDef (by omega) (by omega)
+        have hw := hwd.loop
+        have h1 := hwd.idle
+        have h2 := hwd.idle_of
+        have h3 := hwd.deferred
+        refine ⟨w, { loop := (by
             rw [Udp.wake_deferred_loop]
-            simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hat1, hw],
-          ?_, ?_, ?_⟩
+            simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hat1, hw]), idle := ?_, idle_of := ?_, deferred := ?_ }⟩
         · intro hwm
           obtain ⟨had, hall⟩ := h1 hwm
           refine ⟨had, fun i sock hi1 hi2 hsi => ?_⟩

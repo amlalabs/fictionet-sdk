@@ -101,21 +101,21 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       · simp [hc4] at ha
       · simp only [hc4, ↓reduceIte, List.mem_singleton] at ha
         subst ha
-        exact ⟨hostAddr4_not_group (hcfg.2.1 hc4), hostAddr4_not_zero hc4⟩
+        exact ⟨hostAddr4_not_group (hcfg.s4_not_group hc4), hostAddr4_not_zero hc4⟩
     · by_cases hc6 : c.s6 = 0#u128
       · simp [hc6] at ha
       · simp only [hc6, ↓reduceIte, List.mem_singleton] at ha
         subst ha
-        exact ⟨hostAddr6_not_group (hcfg.2.2.1 hc6), hostAddr6_not_zero hc6⟩
+        exact ⟨hostAddr6_not_group (hcfg.s6_not_group hc6), hostAddr6_not_zero hc6⟩
     · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
       obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
-      exact ⟨hostAddr4_not_group (hcfg.2.2.2.1 x hx).1, hostAddr4_not_zero hx0⟩
+      exact ⟨hostAddr4_not_group (hcfg.addrs4 x hx).1, hostAddr4_not_zero hx0⟩
     · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
       obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
-      exact ⟨hostAddr6_not_group (hcfg.2.2.2.2.1 x hx), hostAddr6_not_zero hx0⟩
+      exact ⟨hostAddr6_not_group (hcfg.addrs6_not_group x hx), hostAddr6_not_zero hx0⟩
   refine ⟨by rw [hview, hhosts]; rfl,
-    (by rw [hset]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.1),
-    (by rw [hsbuf]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.1),
+    (by rw [hset]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.min_receive_buffer),
+    (by rw [hsbuf]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.min_receive_buffer),
     by rw [hhosts]; exact hvalid,
     ⟨by rw [hview]; exact hvalid, ?_⟩, hef, hdraw, fun ports boots req => ?_⟩
   · intro remote tos a hget
@@ -208,6 +208,30 @@ theorem not_fits_rfc (r : fictionet_core.addresses.Address) (len s4 s6 : Usize)
     · exact UdpLayerSend.fits_family_rfc (.V6 a) len s4 s6 f req h1 h2 h3 hroute h4 h5 h6 h7
   exact hf (by rw [hb3, hb3v.2 hfits])
 
+/-- The send taken off a send queue: the send `req` with its reported source
+`rep`, and the sends before (`pre`) and after (`post`) it among those taken. -/
+structure TxPop where
+  /-- The send. -/
+  req : Udp.Host.SendRequest
+  /-- Its reported source. -/
+  rep : Option Udp.Host.Address
+  /-- The sends taken before it. -/
+  pre : List (Udp.Host.SendRequest × Option Udp.Host.Address)
+  /-- The sends taken after it. -/
+  post : List (Udp.Host.SendRequest × Option Udp.Host.Address)
+
+/-- The queued entry `m`, its run in `pay`, stands for the send `o.req` taken
+between `o.pre` and `o.post`, and the state `s'` stands for the reading `q'`
+with that send gone from the sends taken. -/
+structure TxPopOut (c : Cfg) (pay : Slice U8) (m : Meta) (q : Udp.Host.Run) (s' : Udp X M P R AD)
+    (q' : Udp.Host.Run) (ups : List Up') (n : Usize) (o : TxPop) : Prop where
+  /-- The entry stands for the send. -/
+  send : SendOf c pay.val m (o.req, o.rep)
+  /-- Where the send is among those taken. -/
+  split : q.sending = o.pre ++ (o.req, o.rep) :: o.post
+  /-- The state after stands for the reading without it. -/
+  sim : Sim mem c s' { q' with sending := o.pre ++ o.post } ups n
+
 /-- Popping the oldest send from socket `at'` preserves `Sim` and removes its
 `(req, rep)` entry from `q.sending`. -/
 theorem sim_tx_pop
@@ -223,14 +247,15 @@ theorem sim_tx_pop
     (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
     (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
-    ∃ req rep pre post, SendOf c pay.val m (req, rep) ∧ q.sending = pre ++ (req, rep) :: post ∧
-      Sim mem c
-        ({ s with rows := back (some { sock with tx := q' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
-        { q with host := { q.host with sent := sent' }, sending := pre ++ post, errors := errs' }
-        ups n := by
+    ∃ o : TxPop, TxPopOut mem c pay m q
+      ({ s with rows := back (some { sock with tx := q' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
+      { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
-  obtain ⟨es0, met0, pay0, hv0, hcap0, hfa0⟩ := hr0.tx
+  obtain ⟨es0, met0, pay0, htq0⟩ := hr0.tx
+  have hv0 := htq0.view
+  have hcap0 := htq0.cap
+  have hfa0 := htq0.sends
   obtain ⟨hes, hmet, hpay⟩ := view_det hv0 hv
   rcases hes with rfl; rcases hmet with rfl; rcases hpay with rfl
   generalize hgk : g at'.val = g0 at hfa0
@@ -242,31 +267,31 @@ theorem sim_tx_pop
       perm_flatMap_tail g n.val at'.val (req, rep) grest q.sending hatn hgk hperm
     set sock1 : Socket M P := { sock with tx := q' } with hsock1
     obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows at' sock back hrm sock1
-    refine ⟨req, rep, pre, post, hsend, hsplit,
-      ⟨hs.config.1, hs.config.2.1, hs.config.2.2.1, hs.config.2.2.2.1, hs.config.2.2.2.2.1, hsea',
-        hs.config.2.2.2.2.2.2⟩,
+    refine ⟨{ req := req, rep := rep, pre := pre, post := post },
+      { send := hsend, split := hsplit, sim :=
+      ⟨{ hs.config with send_error := hsea' },
       hs.ephemeral,
       by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock1)) = ok n; rw [hcnt, hs.count],
       by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) = c.slotCount
          rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots],
       ?_, hs.nodup, ?_, hs.heldPorts, herrs', hbound', ?_, hs.far,
-      boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
+      boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩ }⟩
     · intro p
       rw [hs.ports p]
       constructor
-      · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+      · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
         by_cases e : i = at'
         · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-          exact ⟨i, sock1, hatn, (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow']; simp),
-            hpi, rfl⟩
-        · exact ⟨i, si, hi, (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow', ite_eq_right e]; exact hsi), hpi, rfl⟩
-      · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+          exact ⟨i, sock1, ⟨hatn, (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow']; simp),
+            hpi⟩, rfl⟩
+        · exact ⟨i, si, ⟨hi, (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow', ite_eq_right e]; exact hsi), hpi⟩, rfl⟩
+      · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
         dsimp only at hsi
         rw [hrow'] at hsi
         by_cases e : i = at'
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-          exact ⟨i, sock, hatn, hrow, hpi, rfl⟩
-        · rw [ite_eq_right e] at hsi; exact ⟨i, si, hi, hsi, hpi, rfl⟩
+          exact ⟨i, sock, ⟨hatn, hrow, hpi⟩, rfl⟩
+        · rw [ite_eq_right e] at hsi; exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
     · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
       dsimp only at hs1 hs2
       rw [hrow'] at hs1 hs2
@@ -287,7 +312,7 @@ theorem sim_tx_pop
         by_cases e : i = at'
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
           simp only [↓reduceIte]
-          exact ⟨hr0.handle, hr0.rx, rest, met0, pay0, hv', hcap0, hrest⟩
+          exact { handle := hr0.handle, rx := RxQueue.socket hr0.rx rfl rfl rfl rfl, tx := ⟨rest, met0, pay0, { view := hv', cap := hcap0, sends := hrest }⟩ }
         · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
           rw [ite_eq_right e] at hsi
           simp only [hev, ↓reduceIte]
@@ -321,8 +346,14 @@ theorem sim_check_source
       Sim mem c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
-  obtain ⟨sock', hck, hp, ha, hr, hrx, -, hb, htx⟩ :=
+  obtain ⟨sock', hck, hcs⟩ :=
     check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock hr0.tx c.s4 c.s6 rfl rfl
+  have hp := hcs.port
+  have ha := hcs.address
+  have hr := hcs.remote
+  have hrx := hcs.rx
+  have hb := hcs.bootstrap
+  have htx := hcs.tx
   obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows at' sock back hrm sock'
   have hpo : portOfSock sock' = portOfSock sock := by simp [portOfSock, hp, ha, hr]
   have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j =
@@ -345,16 +376,16 @@ theorem sim_check_source
     boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr, hs.bootstrapMode⟩
   · rw [hs.ports p]
     constructor
-    · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       by_cases e : i = at'
       · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-        exact ⟨i, sock', hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow']; simp,
-          by rw [hp]; exact hpi, hpo.symm⟩
-      · exact ⟨i, si, hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow', ite_eq_right e]; exact hsi,
-          hpi, rfl⟩
-    · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+        exact ⟨i, sock', ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow']; simp,
+          by rw [hp]; exact hpi⟩, hpo.symm⟩
+      · exact ⟨i, si, ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow', ite_eq_right e]; exact hsi,
+          hpi⟩, rfl⟩
+    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
-      exact ⟨i, si0, hi, hsi0, by rw [← hpi']; exact hpi, hpoi⟩
+      exact ⟨i, si0, ⟨hi, hsi0, by rw [← hpi']; exact hpi⟩, hpoi⟩
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
     obtain ⟨sj0, hsj0, hpoj, hpj'⟩ := conv j sj hsj
@@ -364,11 +395,15 @@ theorem sim_check_source
     rw [hrow'] at hsj
     by_cases e : j = at'
     · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-      obtain ⟨es, met, pay, hv, hcap, hdg, h0, hheld⟩ := hr0.rx
+      obtain ⟨es, met, pay, hrq⟩ := hr0.rx
+      have hv := hrq.view
+      have hcap := hrq.cap
+      have hdg := hrq.datagrams
+      have h0 := hrq.unbound
+      have hheld := hrq.held
       have hent : heldOfEntry sock' pay.val = heldOfEntry sock pay.val := by
         funext m; simp [heldOfEntry, hpo, hp]
-      refine ⟨by rw [hr0.handle, hp, hpo], ⟨es, met, pay, by rw [hrx]; exact hv, hcap, hdg,
-        fun e => h0 (by rw [← hp]; exact e), fun e => ?_⟩, htx⟩
+      refine ⟨by rw [hr0.handle, hp, hpo], ⟨es, met, pay, { view := (by rw [hrx]; exact hv), cap := hcap, datagrams := hdg, unbound := (fun e => h0 (by rw [← hp]; exact e)), held := (fun e => ?_) }⟩, htx⟩
       rw [hent, hpo]
       exact hheld (by rw [← hp]; exact e)
     · rw [ite_eq_right e] at hsj
@@ -420,6 +455,6 @@ theorem row_deferred_congr
     {i : Usize} {s : Socket M P} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
     (hr : Row refM refP c q ups i s g) (d : Bool) :
     Row refM refP c q ups i { s with deferred := d } g :=
-  ⟨hr.handle, hr.rx, hr.tx⟩
+  ⟨hr.handle, RxQueue.socket hr.rx rfl rfl rfl rfl, hr.tx⟩
 
 end UdpLayerSim

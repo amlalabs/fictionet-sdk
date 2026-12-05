@@ -59,15 +59,15 @@ theorem sim_set_boot
   · show p ∈ q.host.ports ↔ _
     rw [hs.ports p]
     constructor
-    · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       by_cases e : i = at'
       · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-        exact ⟨i, s1, hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp, hpi, hpo.symm⟩
-      · exact ⟨i, si, hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi,
-          hpi, rfl⟩
-    · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+        exact ⟨i, s1, ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp, hpi⟩, hpo.symm⟩
+      · exact ⟨i, si, ⟨hi, by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi,
+          hpi⟩, rfl⟩
+    · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
-      exact ⟨i, si0, hi, hsi0, by rw [← hpi']; exact hpi, hpoi⟩
+      exact ⟨i, si0, ⟨hi, hsi0, by rw [← hpi']; exact hpi⟩, hpoi⟩
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
     obtain ⟨sj0, hsj0, hpoj, hpj'⟩ := conv j sj hsj
@@ -78,7 +78,7 @@ theorem sim_set_boot
     by_cases e : j = at'
     · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
       have hr0 := hg j s0 hj hrow
-      exact ⟨by rw [hu]; exact hr0.handle, hr0.rx, hr0.tx⟩
+      exact ⟨by rw [hu]; exact hr0.handle, RxQueue.socket hr0.rx rfl rfl rfl rfl, hr0.tx⟩
     · rw [ite_eq_right e] at hsj
       exact row_congr (hg j sj hj hsj) rfl (hu j)
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j = ok none at hsj
@@ -235,14 +235,14 @@ theorem permit_sim
     have hhd : handlePort ups hd = portOfSock s0 := by
       rw [(hg hd s0 hn hro).handle, ite_eq_right hp0]
     set p := portOfSock s0 with hpdef
-    have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, hn, hro, hp0, rfl⟩
+    have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, ⟨hn, hro, hp0⟩, rfl⟩
     have hpv : ∀ x : Socket M P, (portOfSock x).port = p.port → x.port = s0.port := fun x h =>
       UScalar.eq_of_val_eq h
     have hbind : Udp.Host.BootstrapBinding q.host.ports p := by
       refine ⟨fun h => hp0 (UScalar.eq_of_val_eq (by simpa [hpdef, portOfSock] using h)),
         Or.inl (by simp [hpdef, portOfSock, hna]), by simp [hpdef, portOfSock, hnr, remoteOf], ?_⟩
       intro q' hq' hne
-      obtain ⟨j, sj, hj, hsj, hsj0, rfl⟩ := (hs.ports q').1 hq'
+      obtain ⟨j, sj, ⟨hj, hsj, hsj0⟩, rfl⟩ := (hs.ports q').1 hq'
       intro hpe
       by_cases e : j = hd
       · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
@@ -254,18 +254,23 @@ theorem permit_sim
       refine ⟨hB, fun p' => ?_, fun i si hi hsi hb => ?_⟩
       · rw [hB', List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq, hBp p']
         constructor
-        · rintro (rfl | ⟨⟨j, sj, hj, hsj, hsj0, hsjb, -, rfl⟩, hne⟩)
-          · exact ⟨hd, s1, hn, by rw [hrows]; simp, hp0, rfl, hcb, rfl⟩
-          · have e : j ≠ hd := fun e => by
+        · rintro (rfl | ⟨⟨j, sj, hbat, rfl⟩, hne⟩)
+          · exact ⟨hd, s1, { lt := hn, row := (by rw [hrows]; simp), bound := hp0, acquiring := rfl, boot := hcb }, rfl⟩
+          · have hsj := hbat.row
+            have e : j ≠ hd := fun e => by
               subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
-            exact ⟨j, sj, hj, by rw [hrows, ite_eq_right e]; exact hsj, hsj0, hsjb, hcb, rfl⟩
-        · rintro ⟨j, sj, hj, hsj, hsj0, hsjb, -, rfl⟩
+            exact ⟨j, sj, { hbat with row := by rw [hrows, ite_eq_right e]; exact hsj }, rfl⟩
+        · rintro ⟨j, sj, hbat', rfl⟩
+          have hj := hbat'.lt
+          have hsj := hbat'.row
+          have hsj0 := hbat'.bound
+          have hsjb := hbat'.acquiring
           rw [hrows] at hsj
           by_cases e : j = hd
           · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
             exact Or.inl rfl
           · rw [ite_eq_right e] at hsj
-            refine Or.inr ⟨⟨j, sj, hj, hsj, hsj0, hsjb, hcb, rfl⟩, fun hpe => ?_⟩
+            refine Or.inr ⟨⟨j, sj, { lt := hj, row := hsj, bound := hsj0, acquiring := hsjb, boot := hcb }, rfl⟩, fun hpe => ?_⟩
             exact hother j (by simp) hj sj hsj e (hpv sj (by rw [hpe]))
       · rw [hrows] at hsi
         by_cases e : i = hd
@@ -294,7 +299,8 @@ theorem end_sim
     fun j => by simp only [handlePort_append]
   have hnull : ∀ x ∈ q.host.bootstrap, x ≠ nullPort := by
     intro x hx he
-    obtain ⟨i, si, -, -, hsi0, -, -, rfl⟩ := (hs.boot.2.1 x).1 hx
+    obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.2.1 x).1 hx
+    have hsi0 := hbat.bound
     apply hsi0
     exact UScalar.eq_of_val_eq (by simpa [nullPort, portOfSock] using congrArg (·.port) he)
   have hfilt0 : q.host.bootstrap.filter (fun x => x != nullPort) = q.host.bootstrap :=

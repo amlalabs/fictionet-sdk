@@ -28,6 +28,46 @@ theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {b : β
     rw [bind_tc_div] at h
     exact absurd h.symm (by intro h'; have := congrArg Result.match h'; simp at this)
 
+/-- The slices behind a socket's receive and send queues. -/
+structure QueueSlices where
+  /-- The receive queue's metadata. -/
+  rxm : Slice Meta
+  /-- The receive queue's payload. -/
+  rxp : Slice U8
+  /-- The send queue's metadata. -/
+  txm : Slice Meta
+  /-- The send queue's payload. -/
+  txp : Slice U8
+
+/-- The slices `o` are those of socket `sock`'s queues, and meet `layout` and
+fit `half`. -/
+structure QueuesFit (sock : Socket M P) (layout : memory.Layout) (half : Usize) (o : QueueSlices) :
+    Prop where
+  /-- The receive queue's metadata. -/
+  rx_meta : refM.as_ref sock.rx.meta = ok o.rxm
+  /-- The receive queue's payload. -/
+  rx_payload : refP.as_ref sock.rx.payload = ok o.rxp
+  /-- The send queue's metadata. -/
+  tx_meta : refM.as_ref sock.tx.meta = ok o.txm
+  /-- The send queue's payload. -/
+  tx_payload : refP.as_ref sock.tx.payload = ok o.txp
+  /-- The receive metadata holds the layout's entries. -/
+  rx_entries : layout.entries.val ≤ o.rxm.length
+  /-- The receive metadata fits `half`. -/
+  rx_meta_half : o.rxm.length ≤ half.val
+  /-- The send metadata holds the layout's entries. -/
+  tx_entries : layout.entries.val ≤ o.txm.length
+  /-- The send metadata fits `half`. -/
+  tx_meta_half : o.txm.length ≤ half.val
+  /-- The receive payload holds the layout's octets. -/
+  rx_bytes : layout.payload_bytes.val ≤ o.rxp.length
+  /-- The receive payload fits `half`. -/
+  rx_payload_half : o.rxp.length ≤ half.val
+  /-- The send payload holds the layout's octets. -/
+  tx_bytes : layout.payload_bytes.val ≤ o.txp.length
+  /-- The send payload fits `half`. -/
+  tx_payload_half : o.txp.length ≤ half.val
+
 /-- When `memory.queues_fit_loop` returns `ok true`, every populated socket
 from `at'` up to `count` has receive and send queues whose metadata and payload
 slices meet `layout` and fit `half`. -/
@@ -37,13 +77,7 @@ theorem queues_fit_loop_spec
       memory.queues_fit_loop refM refP rowsI rows layout half count at' = ok true →
       ∀ (i : Usize) (sock : Socket M P), at'.val ≤ i.val → i.val < count.val →
         rowsI.row rows i = ok (some sock) →
-        ∃ rxm rxp txm txp,
-          refM.as_ref sock.rx.meta = ok rxm ∧ refP.as_ref sock.rx.payload = ok rxp ∧
-          refM.as_ref sock.tx.meta = ok txm ∧ refP.as_ref sock.tx.payload = ok txp ∧
-          layout.entries.val ≤ rxm.length ∧ rxm.length ≤ half.val ∧
-          layout.entries.val ≤ txm.length ∧ txm.length ≤ half.val ∧
-          layout.payload_bytes.val ≤ rxp.length ∧ rxp.length ≤ half.val ∧
-          layout.payload_bytes.val ≤ txp.length ∧ txp.length ≤ half.val := by
+        ∃ o : QueueSlices, QueuesFit refM refP sock layout half o := by
   intro k
   induction k with
   | zero =>
@@ -99,10 +133,33 @@ theorem queues_fit_loop_spec
           have : ¬ (Slice.len txp).val < layout.payload_bytes.val := hc4.1
           have : ¬ half.val < (Slice.len txp).val := hc4.2
           omega
-        exact ⟨rxm, rxp, txm, txp, hrxm, hrxp, htxm, htxp,
-          hb1.1, hb1.2, hb2.1, hb2.2, hb3.1, hb3.2, hb4.1, hb4.2⟩
+        exact ⟨{ rxm := rxm, rxp := rxp, txm := txm, txp := txp },
+          { rx_meta := hrxm, rx_payload := hrxp, tx_meta := htxm, tx_payload := htxp
+            rx_entries := hb1.1, rx_meta_half := hb1.2, tx_entries := hb2.1, tx_meta_half := hb2.2
+            rx_bytes := hb3.1, rx_payload_half := hb3.2, tx_bytes := hb4.1, tx_payload_half := hb4.2 }⟩
       · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
         exact ih at1 (by omega) (by omega) hloop i sock (by omega) hi2 hsi
+
+/-- What `Udp.new_loop` from `at'` leaves of the rows `rows`: the rows
+`rows'` it answers, with the same count and slot count, the places before
+`at'` unchanged, and each populated place from `at'` on a closed socket over
+the same slices. -/
+structure NewLoopOut (count : Usize) (rows : R) (at' : Usize) (rows' : R) : Prop where
+  /-- The loop answers `rows'`. -/
+  loop : Udp.new_loop mem count rows at' = ok rows'
+  /-- The row count. -/
+  row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count
+  /-- The slot count. -/
+  slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows
+  /-- The places before `at'`. -/
+  before : ∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i
+  /-- The places from `at'` on. -/
+  after : ∀ i, at'.val ≤ i.val → i.val < count.val →
+    (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
+    (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some
+      (Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
+        (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
+        (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize))))
 
 /-- `Udp.new_loop` closes and clears every populated socket from `at'` up to
 `count`, preserving row count, slot count, and every slice's backing buffer. -/
@@ -110,24 +167,13 @@ theorem new_loop_spec
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (count : Usize) :
     ∀ (k : Nat) (at' : Usize) (rows : R), count.val - at'.val = k → at'.val ≤ count.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok count →
-      ∃ rows', Udp.new_loop mem
-          count rows at' = ok rows' ∧
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count ∧
-        Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows ∧
-        (∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i) ∧
-        (∀ i, at'.val ≤ i.val → i.val < count.val →
-          (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
-          (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some
-            (Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
-              (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
-              (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize))))) := by
+      ∃ rows', NewLoopOut mem count rows at' rows' := by
   intro k
   induction k with
   | zero =>
     intro at' rows hk hle hcnt
     have hlt : ¬ at' < count := by scalar_tac
-    refine ⟨rows, by rw [Udp.new_loop]; simp [hlt], hcnt, rfl, fun _ _ => rfl,
-      fun i hi1 hi2 => by omega⟩
+    refine ⟨rows, { loop := (by rw [Udp.new_loop]; simp [hlt]), row_count := hcnt, slots := rfl, before := (fun _ _ => rfl), after := (fun i hi1 hi2 => by omega) }⟩
   | succ k ih =>
     intro at' rows hk hle hcnt
     have hlt : at' < count := by scalar_tac
@@ -136,10 +182,14 @@ theorem new_loop_spec
     obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 rows at'
     rcases o with _ | sock
     · have hback := hRows.2.2 rows at' back hrm
-      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+      obtain ⟨rows', hnl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
-      refine ⟨rows', by rw [Udp.new_loop]; simp [hlt, hrm, hback, hat1, hloop],
-        hcnt', hslots', fun i hi => hpre i (by omega), fun i hi1 hi2 => ?_⟩
+      have hloop := hnl'.loop
+      have hcnt' := hnl'.row_count
+      have hslots' := hnl'.slots
+      have hpre := hnl'.before
+      have hpost := hnl'.after
+      refine ⟨rows', { loop := (by rw [Udp.new_loop]; simp [hlt, hrm, hback, hat1, hloop]), row_count := hcnt', slots := hslots', before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
       by_cases e : i = at'
       · subst e
         exact ⟨fun _ => (hpre i (by omega)).trans hro, fun sock hs => by rw [hro] at hs; simp at hs⟩
@@ -159,9 +209,14 @@ theorem new_loop_spec
       have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
           Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows :=
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hcnt hro hrm
-      obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
+      obtain ⟨rows', hnl⟩ :=
         ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
-      refine ⟨rows', ?_, hcnt', by rw [hslots', hslots1], fun i hi => ?_, fun i hi1 hi2 => ?_⟩
+      have hloop := hnl.loop
+      have hcnt' := hnl.row_count
+      have hslots' := hnl.slots
+      have hpre := hnl.before
+      have hpost := hnl.after
+      refine ⟨rows', { loop := ?_, row_count := hcnt', slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
       · rw [Udp.new_loop]
         simp [hlt, hrm, hclose, hclear, hat1, hsock1]
         exact hloop

@@ -57,16 +57,25 @@ theorem emit_sim
       (∃ ev q2, EmitStep mem facts q hd out' c s2 ups n ev q2) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
-  obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
+  have hs4 := hs.config.source4
+  have hs6 := hs.config.source6
+  have hz4 := hs.config.size4_max
+  have hz6 := hs.config.size6_max
+  have hsA := hs.config.addresses
   obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
   rw [hsock, Result.ok.injEq] at hr'; subst hr'
   obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
     have := n.hBounds; scalar_tac))
-  obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim2⟩ :=
+  obtain ⟨tpop, htpop⟩ :=
     sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       s1.send_error s1.send_error_at (q.host.sent + 1) q.errors hs.errs
-      (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.2.2.2.2.2.1
+      (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error
+  obtain ⟨req, rep, pre, post⟩ := tpop
+  have hsendOf := htpop.send
+  have hsplit := htpop.split
+  have hsim2 := htpop.sim
+  dsimp only at hsendOf hsplit hsim2
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
   have hcase' : (initializing = false ∧ (unspecOf m.entry && acquiringOf c.boot) = false ∧
@@ -76,11 +85,19 @@ theorem emit_sim
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
     · exact Or.inl ⟨h1, h2 c.boot hs.boot.1, by rw [← hs4, ← hs6]; exact h3⟩
     · exact Or.inr ⟨h1, h2, h3, bootstrap_of_bootsNow hs h4 h5 hsendOf _⟩
-  obtain ⟨A, sp, hA, hsp, hdlen_eq, -, hmk⟩ :=
-    sendable_ipSend (st := q.host) hz4 hz6 hsU.2 hfam hadd hrq hsendOf hfit hcase'
-  obtain ⟨⟨sp', _, tos, hl, df, hent, hsp', _, _, _, _⟩, _, hdp, hdata, _⟩ := hsendOf
+  obtain ⟨A, sp, hsd⟩ :=
+    sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'
+  have hA := hsd.same_ip
+  have hsp := hsd.src_port
+  have hdlen_eq := hsd.len
+  have hmk := hsd.sends
+  obtain ⟨ob, hob⟩ := hsendOf.outbound
+  have hent := hob.entry
+  have hsp' := hob.src_port
+  have hdp := hsendOf.dst_port
+  have hdata := hsendOf.data
   dsimp only at hsp' hdp hdata
-  have hsp_eq : sp' = sp := UScalar.eq_of_val_eq (by omega)
+  have hsp_eq : ob.srcPort = sp := UScalar.eq_of_val_eq (by omega)
   rcases hsp_eq with rfl
   have hne : sock.tx.len ≠ 0#usize := by intro h; have := hv.len; rw [h] at this; simp at this
   have hst' : sock.tx.start.val < met.length := hv.start
@@ -107,13 +124,13 @@ theorem emit_sim
     obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
     rw [hfam, Result.ok.injEq] at hb2; exact hb2v hb2.symm
   obtain ⟨sum0, sum1, s2', s3, out2, imb, cnt, hbegin, hs2', hcopy, hseal, hout2_lay, -⟩ :=
-    begin_copy_seal_rfc x A hsame sp' m.port hd.len d out (by omega) hout
+    begin_copy_seal_rfc x A hsame ob.srcPort m.port hd.len d out (by omega) hout
       (by simp only [Udp.maxLength] at hsmall; omega)
   rw [hdv] at hout2_lay
   have hout2_eq : octs out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
       (Udp.transmittedChecksum (Udp.computedChecksum A
         (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) := by
-    have hdgram : (⟨sp'.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
+    have hdgram : (⟨ob.srcPort.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
         Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
       rw [hsp', hdp]; exact congrArg (Udp.Datagram.mk _ _) hdata
     rw [hout2_lay, hdgram]

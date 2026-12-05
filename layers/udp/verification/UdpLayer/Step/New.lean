@@ -119,8 +119,9 @@ theorem new_sim
     · exact h
     · rw [(hbgv rfl).1 x hx, Result.ok.injEq] at h; cases h
   have hcfgok : CfgOk c :=
-    ⟨hmin_cap, hi4ok, hs6_ok, fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩, (hbgv rfl).2,
-      hany⟩
+    { min_receive_buffer := hmin_cap, s4_not_group := hi4ok, s6_not_group := hs6_ok,
+      addrs4 := fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩,
+      addrs6_not_group := (hbgv rfl).2, no_any_ip := hany }
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok hnew
   have hneed_fields : need.entries = config.entries ∧ need.payload_bytes = config.payload_bytes := by
     unfold memory.layout at hlay
@@ -145,9 +146,13 @@ theorem new_sim
     rw [hhalf, bind_ok, hcnt, bind_ok] at hqf
     have hfit := queues_fit_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows need half n n.val 0#usize
       (by simp) (by simp) hqf
-    obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
+    obtain ⟨rows', hnl⟩ :=
       new_loop_spec (X := X) mem hRows n n.val 0#usize arenas.rows
         (by simp) (by simp) hcnt
+    have hloop := hnl.loop
+    have hcnt' := hnl.row_count
+    have hslots' := hnl.slots
+    have hpost := hnl.after
     rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
         mem =
@@ -163,7 +168,7 @@ theorem new_sim
       (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩, rfl⟩
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
-      intro i sock hi hsi hp0
+      intro i sock ⟨hi, hsi, hp0⟩
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
       obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
       rcases o with _ | sock0
@@ -184,41 +189,64 @@ theorem new_sim
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
         subst hsi
-        obtain ⟨rxm, rxp, txm, txp, hrxm, hrxp, htxm, htxp,
-          h1, h2, h3, h4, h5, h6, h7, h8⟩ := hfit i sock0 (by simp) hi hro
+        obtain ⟨qs, hqf⟩ := hfit i sock0 (by simp) hi hro
+        have hrxm := hqf.rx_meta
+        have hrxp := hqf.rx_payload
+        have htxm := hqf.tx_meta
+        have htxp := hqf.tx_payload
+        have h1 := hqf.rx_entries
+        have h2 := hqf.rx_meta_half
+        have h3 := hqf.tx_entries
+        have h4 := hqf.tx_meta_half
+        have h5 := hqf.rx_bytes
+        have h6 := hqf.rx_payload_half
+        have h7 := hqf.tx_bytes
+        have h8 := hqf.tx_payload_half
         rw [hneed_fields.1] at h1 h3
         rw [hneed_fields.2] at h5 h7
         have hpay_pos : 0 < config.payload_bytes.val := by
           have : Udp.Host.minReceiveBuffer false = 1452 := rfl
           omega
-        refine ⟨by simp [handlePort],
-          ⟨[], rxm, rxp,
-              { hmeta := hrxm,
-                hpay := hrxp,
-                entries := by omega,
-                len := by simp,
-                room := by simp,
-                start := by change 0 < rxm.length; omega,
-                slots := fun _ hk => by simp at hk,
-                layout := by simp [UdpRing.Layout],
-                fitsP := by omega,
-                fitsM := by omega },
-            h5, (fun _ h => by cases h), (fun _ => rfl), (fun h => absurd rfl h)⟩,
-          ⟨[], txm, txp,
-              { hmeta := htxm,
-                hpay := htxp,
-                entries := by omega,
-                len := by simp,
-                room := by simp,
-                start := by change 0 < txm.length; omega,
-                slots := fun _ hk => by simp at hk,
-                layout := by simp [UdpRing.Layout],
-                fitsP := by omega,
-                fitsM := by omega },
-            h7, .nil⟩⟩
+        refine
+          { handle := by simp [handlePort]
+            rx :=
+              ⟨[], qs.rxm, qs.rxp,
+                { view :=
+                    { hmeta := hrxm
+                      hpay := hrxp
+                      entries := by omega
+                      len := by simp
+                      room := by simp
+                      start := by change 0 < qs.rxm.length; omega
+                      slots := fun _ hk => by simp at hk
+                      layout := by simp [UdpRing.Layout]
+                      fitsP := by omega
+                      fitsM := by omega }
+                  cap := h5
+                  datagrams := fun _ h => by cases h
+                  unbound := fun _ => rfl
+                  held := fun h => absurd rfl h }⟩
+            tx :=
+              ⟨[], qs.txm, qs.txp,
+                { view :=
+                    { hmeta := htxm
+                      hpay := htxp
+                      entries := by omega
+                      len := by simp
+                      room := by simp
+                      start := by change 0 < qs.txm.length; omega
+                      slots := fun _ hk => by simp at hk
+                      layout := by simp [UdpRing.Layout]
+                      fitsP := by omega
+                      fitsM := by omega }
+                  cap := h7
+                  sends := .nil }⟩ }
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
-      intro i sock hi hsi hp0
+      intro i sock hbat
+      have hi := hbat.lt
+      have hsi := hbat.row
+      have hp0 := hbat.bound
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
       obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
       rcases o with _ | sock0

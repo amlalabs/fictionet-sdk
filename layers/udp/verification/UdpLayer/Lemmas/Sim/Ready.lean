@@ -17,6 +17,21 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- A queued send from 0.0.0.0 under the bootstrap permission, while its
+port's binding holds it: valid as an initialization send. -/
+structure SourceBoot (c : Cfg) (f : Udp.Host.SendFacts) (m : Meta) (req : Udp.Host.SendRequest) :
+    Prop where
+  /-- The entry carries the bootstrap mark. -/
+  unspec : unspecOf m.entry = true
+  /-- The configuration acquires the bootstrap permission. -/
+  acquiring : c.boot = .Acquiring
+  /-- The send facts read the permission. -/
+  permitted : f.bootstrap = true
+  /-- `rfc/udp` finds the source valid. -/
+  source_ok : Udp.Host.SourceOk f (toAddress m.local) req.destination
+  /-- It is an initialization send. -/
+  init : Udp.Host.InitializationSend f (toAddress m.local) req.destination = true
+
 /-- A queued send's source as `rfc/udp` judges it, with `f`'s bootstrap
 permission (`f.bootstrap`): one of the host's addresses, valid and not an
 initialization send; or 0.0.0.0 under the permission while its port's
@@ -29,30 +44,37 @@ theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
       ((unspecOf m.entry = false ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
           Udp.Host.SourceOk f (toAddress m.local) req.destination ∧
           Udp.Host.InitializationSend f (toAddress m.local) req.destination = false) ∨
-        (unspecOf m.entry = true ∧ c.boot = .Acquiring ∧ f.bootstrap = true ∧
-          Udp.Host.SourceOk f (toAddress m.local) req.destination ∧
-          Udp.Host.InitializationSend f (toAddress m.local) req.destination = true) ∨
+        SourceBoot c f m req ∨
         (unspecOf m.entry = true ∧ c.boot = .Acquiring ∧ f.bootstrap = false ∧
           Udp.Host.RefusalAllowed f req .sourceNotLocal)) := by
-  obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, hdest, -, -, -, -, -, -⟩ := hsend
-  rcases hsrc with ⟨hsc, hres, hsok⟩ | ⟨hsc, hcb, hv4, hz, hbs, hreq⟩
-  · obtain ⟨A, hA, hmem, hgrp, hzero⟩ := src_facts hcfg (hsok.imp id And.left) hres
+  obtain ⟨o, ho⟩ := hsend.outbound
+  have hent := ho.entry
+  have hdest := hsend.destination
+  rcases ho.source with ⟨hsc, hres, hsok⟩ | hbs
+  · obtain ⟨A, hsf⟩ := src_facts hcfg (hsok.imp id And.left) hres
+    have hA := hsf.same_ip
+    have hmem := hsf.host
+    have hgrp := hsf.not_group
+    have hzero := hsf.not_zero
     have hun : unspecOf m.entry = false := by
-      rw [hent]; cases sc <;> first | rfl | exact absurd rfl hsc
+      rw [hent]; generalize o.check = sc at hsc; cases sc <;> first | rfl | exact absurd rfl hsc
     have hinit : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false := by
       simp [Udp.Host.InitializationSend, hzero]
     exact ⟨A, hA, Or.inl ⟨hun, hres, Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, hinit⟩⟩
-  · obtain ⟨-, -, -, hlb, A, hA⟩ := bootSendOf_true hbs
-    have hun : unspecOf m.entry = true := by rw [hent, hsc]; rfl
+  · obtain ⟨-, -, -, hlb, A, hA⟩ := bootSendOf_true hbs.boot_send
+    have hun : unspecOf m.entry = true := by rw [hent, hbs.unspecified]; rfl
     have hlb' : req.destination.limitedBroadcast = true := by rw [← hdest]; exact hlb
     cases hb : f.bootstrap
-    · refine ⟨A, hA, Or.inr (Or.inr ⟨hun, hcb, rfl, toAddress m.local, hreq, ?_⟩)⟩
-      rintro (⟨-, -, hz'⟩ | hi)
-      · rw [hz] at hz'; cases hz'
-      · simp [Udp.Host.InitializationSend, hb] at hi
+    · have hrf : Udp.Host.RefusalAllowed f req .sourceNotLocal := by
+        refine ⟨toAddress m.local, hbs.asked, ?_⟩
+        rintro (⟨-, -, hz'⟩ | hi)
+        · rw [hbs.zero] at hz'; cases hz'
+        · simp [Udp.Host.InitializationSend, hb] at hi
+      exact ⟨A, hA, Or.inr (Or.inr ⟨hun, hbs.acquiring, rfl, hrf⟩)⟩
     · have hi : Udp.Host.InitializationSend f (toAddress m.local) req.destination = true := by
-        simp [Udp.Host.InitializationSend, hb, hv4, hz, hlb']
-      exact ⟨A, hA, Or.inr (Or.inl ⟨hun, hcb, rfl, Or.inr hi, hi⟩)⟩
+        simp [Udp.Host.InitializationSend, hb, hbs.v4, hbs.zero, hlb']
+      exact ⟨A, hA, Or.inr (Or.inl
+        { unspec := hun, acquiring := hbs.acquiring, permitted := hb, source_ok := Or.inr hi, init := hi })⟩
 
 /-- The IP send of a queued send whose source `rfc/udp` finds valid and
 that fits, with the pseudo-header addresses `A` and the initialization flag
@@ -77,7 +99,10 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
                payload := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
                  (Udp.transmittedChecksum (Udp.computedChecksum A
                    (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) } rep) := by
-  obtain ⟨-, hdest, -, -, ⟨hopt, hrl⟩, hrep, hssrc, -⟩ := hsend
+  have hdest := hsend.destination
+  obtain ⟨hopt, hrl⟩ := hsend.no_options
+  have hrep := hsend.reported
+  have hssrc := hsend.source
   have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := by
     rw [← hdest]
     match m.local, m.remote, A, hA with
@@ -104,13 +129,13 @@ theorem bootstrap_of_bootsNow
     (ports : List Udp.Host.ReceivePort) :
     (sendFactsOf c ports q.host.bootstrap req).bootstrap = true := by
   obtain ⟨-, j, sj, hj, hsj, hp, hp0, hb⟩ := hbn
-  obtain ⟨⟨sp, _, _, _, _, hent, hsp, -⟩, -⟩ := hsend
+  obtain ⟨o, ho⟩ := hsend.outbound
   have hcb : c.boot = .Acquiring := by
     have h := hs.boot.1.symm.trans hB
     rw [Result.ok.injEq] at h; exact h
   simp only [sendFactsOf, List.any_eq_true, beq_iff_eq]
-  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, hj, hsj, by rw [hp]; exact hp0, hb, hcb, rfl⟩, ?_⟩
-  simp [portOfSock, hp, hent, portOfEntry, hsp]
+  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, { lt := hj, row := hsj, bound := (by rw [hp]; exact hp0), acquiring := hb, boot := hcb }, rfl⟩, ?_⟩
+  simp [portOfSock, hp, ho.entry, portOfEntry, ho.src_port]
 
 /-- `boots` of an entry without the mark, or in a memory whose sockets may
 not hold the permission: no. -/

@@ -66,13 +66,26 @@ theorem quoted_source_loop_spec (h : Slice U8) (h40 : 40 ≤ h.length) :
     simp only [hlt, ↓reduceIte, hi1, bind_ok, hidx, ha1, hi3]
     exact hloop
 
+/-- The source address `src` read from the quoted header `h` is the source
+of `rfc/udp`'s quoted addresses `q`, of the family `v4` says. -/
+structure QuotedSource (v4 : Bool) (h : Slice U8) (src : fictionet_core.addresses.Address)
+    (q : Udp.IpAddrs) : Prop where
+  /-- `rfc/udp` reads the quoted addresses `q`. -/
+  addrs : Udp.Host.quotedAddrs v4 (octs h.val) = some q
+  /-- Their source is `src`. -/
+  source : q.src = addrOcts src
+  /-- Their family. -/
+  v6 : q.isV6 = !v4
+  /-- An IPv4 source when `v4`. -/
+  v4_source : v4 = true → ∃ a, src = .V4 a
+  /-- An IPv6 source otherwise. -/
+  v6_source : v4 = false → ∃ a, src = .V6 a
+
 theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
     ∃ o, quoted_source v4 h = ok o ∧
       match o with
       | none => Udp.Host.quotedAddrs v4 (octs h.val) = none
-      | some src => ∃ q, Udp.Host.quotedAddrs v4 (octs h.val) = some q ∧
-          q.src = addrOcts src ∧ q.isV6 = !v4 ∧
-          (v4 = true → ∃ a, src = .V4 a) ∧ (v4 = false → ∃ a, src = .V6 a) := by
+      | some src => ∃ q, QuotedSource v4 h src q := by
   cases v4
   · by_cases h40 : 40 ≤ h.length
     · have h40v : 40 ≤ h.val.length := h40
@@ -83,7 +96,9 @@ theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
       have hlen : 40 ≤ (octs h.val).length := by rw [octs_length]; exact h40
       refine ⟨some (.V6 a'), ?_,
         .v6 (((octs h.val).drop 8).take 16) (((octs h.val).drop 24).take 16)
-          (by simp; omega) (by simp; omega), ?_, ?_, rfl, (fun c => by cases c), fun _ => ⟨a', rfl⟩⟩
+          (by simp; omega) (by simp; omega),
+          { addrs := ?_, source := ?_, v6 := rfl, v4_source := (fun c => by cases c),
+            v6_source := fun _ => ⟨a', rfl⟩ }⟩
       · unfold quoted_source; simp [hlt, hloop]
       · simp [Udp.Host.quotedAddrs, h40v]
       · simp only [Udp.IpAddrs.src, addrOcts, ha'v, List.map_take, List.map_drop]
@@ -104,7 +119,9 @@ theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
         Std.Array.make 4#usize [h.val[12]'h12, h.val[13]'h13, h.val[14]'h14, h.val[15]'h15] (by simp)
       refine ⟨some (.V4 a4), ?_,
         .v4 (((octs h.val).drop 12).take 4) (((octs h.val).drop 16).take 4)
-          (by simp; omega) (by simp; omega), ?_, ?_, rfl, fun _ => ⟨a4, rfl⟩, (fun c => by cases c)⟩
+          (by simp; omega) (by simp; omega),
+          { addrs := ?_, source := ?_, v6 := rfl, v4_source := fun _ => ⟨a4, rfl⟩,
+            v6_source := (fun c => by cases c) }⟩
       · unfold quoted_source
         simp [hlt, index_ok h 12#usize h12, index_ok h 13#usize h13,
           index_ok h 14#usize h14, index_ok h 15#usize h15, a4]
@@ -226,12 +243,9 @@ theorem zero_checksum_spec (q : Slice U8) :
   by_cases h8 : 8 ≤ q.length
   · have h8v : 8 ≤ q.val.length := h8
     have hlt : ¬ Slice.len q < 8#usize := by have := slice_len_val q; scalar_tac
-    obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hq⟩ :
-        ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, q.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
-      generalize q.val = l at h8v
-      rcases l with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩
-      all_goals try (simp at h8v; done)
-      exact ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, rfl⟩
+    generalize hq : q.val = l at h8v
+    rcases l with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩
+    all_goals try (simp at h8v; done)
     have h6 : Slice.index_usize q 6#usize = ok b6 := by
       rw [index_ok q 6#usize (by show 6 < q.length; omega)]; simp [hq]
     have h7 : Slice.index_usize q 7#usize = ok b7 := by
@@ -255,6 +269,22 @@ theorem zero_checksum_spec (q : Slice U8) :
     all_goals try rfl
     simp at h8v
 
+/-- Place `j` of the rows `t` holds the socket `sj` that sent from `source`
+port `port` to `destination` port `dst_port`: bound to that port, its address
+matching `source` and its remote matching the destination. -/
+structure SenderAt (t : R) (port : U16) (source destination : fictionet_core.addresses.Address)
+    (dst_port : U16) (j : Usize) (sj : Socket M P) : Prop where
+  /-- The place holds `sj`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj)
+  /-- Its port. -/
+  port_eq : sj.port = port
+  /-- A bound port. -/
+  port_ne : port ≠ 0#u16
+  /-- Its address matches the source. -/
+  bound : bound_to sj.address source = ok true
+  /-- Its remote matches the destination. -/
+  remote_ok : matches_remote sj.remote destination dst_port = ok true
+
 theorem sender_loop_spec
     (t : R) (port : U16) (source destination : fictionet_core.addresses.Address) (dst_port : U16)
     (n : Usize) (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
@@ -267,9 +297,7 @@ theorem sender_loop_spec
             ¬ (sj.port = port ∧ port ≠ 0#u16 ∧ bound_to sj.address source = ok true ∧
               matches_remote sj.remote destination dst_port = ok true)
         | some j => at'.val ≤ j.val ∧ j.val < n.val ∧ ∃ sj,
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
-            bound_to sj.address source = ok true ∧
-            matches_remote sj.remote destination dst_port = ok true := by
+            SenderAt mem t port source destination dst_port j sj := by
   intro k
   induction k with
   | zero =>
@@ -297,9 +325,10 @@ theorem sender_loop_spec
       by_cases hhit : (((s0.port = port) && (port != 0#u16)) && b) && b1 = true
       · simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hhit
         obtain ⟨⟨⟨hp, h0⟩, rfl⟩, rfl⟩ := hhit
-        refine ⟨some at', ?_, le_refl _, hltv, s0, hro, hp, h0, hb, hb1⟩
-        rw [Udp.sender_loop]
-        simp [hlt, hro, hb, hb1, hp, h0]
+        refine ⟨some at', ?_, ?_⟩
+        · rw [Udp.sender_loop]
+          simp [hlt, hro, hb, hb1, hp, h0]
+        · exact ⟨le_refl _, hltv, s0, { row := hro, port_eq := hp, port_ne := h0, bound := hb, remote_ok := hb1 }⟩
       · have hhitF : ((((s0.port = port) && (port != 0#u16)) && b) && b1) = false := by simpa using hhit
         obtain ⟨r, hr, hrm⟩ := ih at1 (by omega) (by omega)
         refine ⟨r, ?_, ?_⟩

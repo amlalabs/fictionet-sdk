@@ -50,7 +50,9 @@ theorem recoverable_udp
     rcases o with _ | sock
     · have hnil := (hgn ji (by omega) hro).1
       rw [hjv] at hnil; rw [hnil] at hpg; cases hpg
-    · obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) hro).tx
+    · obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) hro).tx
+      have hv := htq.view
+      have hfa := htq.sends
       rw [hjv] at hfa
       have hex : ∃ m ∈ es, SendOf c pay.val m p := by
         have hmem : ∀ {l1 l2}, List.Forall₂ (SendOf c pay.val) l1 l2 → p ∈ l2 →
@@ -66,7 +68,7 @@ theorem recoverable_udp
         exact hmem hfa hpg
       obtain ⟨m, -, hsm⟩ := hex
       by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap p.1) p.1
-      · rcases sendOf_sendAllowed hs.config.2.2.2.2.2.2 hsm hsf with h | h
+      · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hsf with h | h
         · exact Or.inl h
         · exact Or.inr ⟨.sourceNotLocal, h⟩
       · exact Or.inr ⟨.doesNotFit, hsf⟩

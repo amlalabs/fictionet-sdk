@@ -93,7 +93,7 @@ theorem own_spec
     obtain ⟨hb, hh, hhv⟩ := held4_spec c.addrs.v4 (core.num.U32.from_be_bytes o)
     obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes o)
     refine ⟨(((c.s4 != 0#u32) && !g) && (core.num.U32.from_be_bytes o = c.s4)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.2.2.2.2.2], ?_⟩
+      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.no_any_ip], ?_⟩
     have hv4 : toAddress (.V4 o) ∈ (c.addrs.v4.val.filter (· != 0#u32)).map
           (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) ↔
         core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val := by
@@ -121,7 +121,7 @@ theorem own_spec
         by_cases h40 : c.s4 = 0#u32
         · simp [h40] at h4
         · simp only [h40, ↓reduceIte, List.mem_singleton] at h4
-          have hgf := hcfg.2.1 h40
+          have hgf := hcfg.s4_not_group h40
           rw [hg, Result.ok.injEq] at hgf
           have ho : o = core.num.U32.to_be_bytes c.s4 := by
             have := toAddress_inj h4; cases this; rfl
@@ -138,7 +138,7 @@ theorem own_spec
     obtain ⟨hb, hh, hhv⟩ := held6_spec c.addrs.v6 (core.num.U128.from_be_bytes o)
     obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes o)
     refine ⟨(((c.s6 != 0#u128) && !g) && (core.num.U128.from_be_bytes o = c.s6)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.2.2.2.2.2], ?_⟩
+      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.no_any_ip], ?_⟩
     have hv6 : toAddress (.V6 o) ∈ (c.addrs.v6.val.filter (· != 0#u128)).map
           (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) ↔
         core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val := by
@@ -171,7 +171,7 @@ theorem own_spec
         by_cases h60 : c.s6 = 0#u128
         · simp [h60] at h6
         · simp only [h60, ↓reduceIte, List.mem_singleton] at h6
-          have hgf := hcfg.2.2.1 h60
+          have hgf := hcfg.s6_not_group h60
           rw [hg, Result.ok.injEq] at hgf
           have ho : o = core.num.U128.to_be_bytes c.s6 := by
             have := toAddress_inj h6; cases this; rfl
@@ -408,7 +408,7 @@ theorem no_free_row_slotCount_le
     have hsi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
     have huiv : ui.val = i := UScalar.ofNatCore_val_eq _
     have hne_i : si.port ≠ 0#u16 := fun h0 => hnofree ui (by omega) ⟨si, hsi, h0⟩
-    exact (hs.ports _).2 ⟨ui, si, by omega, hsi, hne_i, rfl⟩
+    exact (hs.ports _).2 ⟨ui, si, ⟨by omega, hsi, hne_i⟩, rfl⟩
   have hle := hnodup_map.length_le_of_subset hsub
   simpa [idxList] using hle
 
@@ -476,8 +476,9 @@ theorem find_free_row_loop_spec
         · exact hm j (by have : j.val ≠ at'.val := fun h => e (UScalar.eq_of_val_eq h); omega) hj2 hfr
       · exact ⟨by omega, hm.2.1, hm.2.2⟩
     · by_cases hp0 : s.port = 0#u16
-      · refine ⟨some at', by rw [Udp.find_free_row_loop]; simp [hlt, hro, hp0],
-          le_refl _, hltv, ⟨s, hro, hp0⟩⟩
+      · have hfree : Free mem.fictionet_corelayerRowsSelf_RowsSocketInst t at' := ⟨s, hro, hp0⟩
+        refine ⟨some at', by rw [Udp.find_free_row_loop]; simp [hlt, hro, hp0], ?_⟩
+        exact ⟨le_refl _, hltv, hfree⟩
       · obtain ⟨r, hr, hm⟩ := ih at1 (by omega) (by omega)
         refine ⟨r, by rw [Udp.find_free_row_loop]; simp [hlt, hro, hp0, hat1, hr], ?_⟩
         rcases r with _ | j
@@ -547,7 +548,8 @@ theorem port_overlaps_loop_spec
               rw [Udp.port_overlaps_loop]
               simp only [hlt, ↓reduceIte, hro, bind_ok, hne0, hrp, hov], ?_⟩
           simp only [true_iff]
-          exact ⟨at', le_refl _, hltv, ⟨s, hro, hp0, hovv.1 rfl⟩⟩
+          have hclash : Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst t req at' := ⟨s, hro, hp0, hovv.1 rfl⟩
+          exact ⟨at', le_refl _, hltv, hclash⟩
 
 theorem select_ephemeral_loop_spec
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
@@ -593,11 +595,13 @@ theorem select_ephemeral_loop_spec
       rw [hbv]
       simp only [Udp.Host.ReceivePort.Unique, not_forall, not_not]
       constructor
-      · rintro ⟨j, -, hj, sj, hsj, hpj, hov⟩
-        exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, hj, hsj, hpj, rfl⟩, hov⟩
+      · rintro ⟨j, -, hj, hcl⟩
+        obtain ⟨sj, hsj, hpj, hov⟩ := hcl
+        exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩, hov⟩
       · rintro ⟨p, hpm, hov⟩
-        obtain ⟨j, sj, hj, hsj, hpj, rfl⟩ := (hs.ports p).1 hpm
-        exact ⟨j, by simp, hj, sj, hsj, hpj, hov⟩
+        obtain ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩ := (hs.ports p).1 hpm
+        refine ⟨j, by simp, hj, ?_⟩
+        exact ⟨sj, hsj, hpj, hov⟩
     have hrange_succ : ((List.range (k + 1)).map fun j =>
         1024 + (start + (64512 - (k + 1) + j)) % 64512) =
         port.val :: ((List.range k).map fun j => 1024 + (start + (64512 - k + j)) % 64512) := by

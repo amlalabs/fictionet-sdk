@@ -45,6 +45,55 @@ theorem perm_flatMap_set {α : Type} (g : Nat → List α) (n k : Nat) (x : α) 
         exact List.Perm.append_left _ (List.perm_append_comm)
       exact h1.trans h2
 
+/-- A send queue `tx` reads as `es`, `met`, `pay` and has room for `data`. -/
+structure TxRoom (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
+    Prop where
+  /-- The queue reads as `es`, `met`, `pay`. -/
+  view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
+  /-- Its payload and `data` fit a `usize`. -/
+  room : pay.length + data.length ≤ Usize.max
+
+/-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take `data`: it
+holds an entry or its payload is shorter than `data`. -/
+structure TxFull (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
+    Prop where
+  /-- The queue reads as `es`, `met`, `pay`. -/
+  view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
+  /-- It holds an entry or is too short. -/
+  full : es ≠ [] ∨ pay.length < data.length
+
+/-- `data` was queued from `at'` on at row `j` of `t`, its socket `s0` and the
+queue `q'` after the push, the rows `t'` holding `s0` with `q'` there. -/
+structure QueuedAt (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
+    (data : Slice U8) (n at' : Usize) (t t' : R) (j : Usize) (s0 : Socket M P) (q' : Queue M P) : Prop where
+  /-- The row is from `at'` on. -/
+  ge : at'.val ≤ j.val
+  /-- The row is one of the first `n`. -/
+  lt : j.val < n.val
+  /-- It holds `s0`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s0)
+  /-- The push onto its send queue. -/
+  push : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc dst dport e data = ok (true, q')
+  /-- The rows after. -/
+  rows : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = if i = j then ok (some { s0 with tx := q' }) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i
+
+/-- What `Udp.queue_anywhere_loop` from `at'` answers (`b`, `t'`): the loop
+answers them with the same count, and either `data` was queued at one row, or
+the rows are unchanged and every send queue from `at'` on is full. -/
+structure QueueAnywhereOut (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
+    (data : Slice U8) (n at' : Usize) (t t' : R) (b : Bool) : Prop where
+  /-- The loop answers `b` and `t'`. -/
+  loop : Udp.queue_anywhere_loop mem t loc dst dport e data n at' = ok (b, t')
+  /-- The row count. -/
+  row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n
+  /-- Queued at one row, or every queue from `at'` on full. -/
+  queued : match b with
+    | true => ∃ j s0 q', QueuedAt mem dst loc dport e data n at' t t' j s0 q'
+    | false =>
+      (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i) ∧
+      (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
+        ∃ es met pay, TxFull mem s.tx data es met pay)
+
 /-- `queue_anywhere_loop` pushes the send onto the first row with room and returns `true`,
 or returns `false` leaving every row unchanged when every populated row's send
 queue either already holds an entry or has payload buffer shorter than `data`. -/
@@ -55,28 +104,14 @@ theorem queue_anywhere_loop_spec
     ∀ (k : Nat) (at' : Usize) (t : R), n.val - at'.val = k → at'.val ≤ n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n →
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
-        ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay ∧ pay.length + data.length ≤ Usize.max) →
-      ∃ t' b, Udp.queue_anywhere_loop mem
-          t loc dst dport e data n at' = ok (b, t') ∧
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n ∧
-        match b with
-        | true =>
-          ∃ j s0 q', at'.val ≤ j.val ∧ j.val < n.val ∧
-            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s0) ∧
-            Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc dst dport e data =
-              ok (true, q') ∧
-            (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = if i = j then ok (some { s0 with tx := q' }) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i)
-        | false =>
-          (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i) ∧
-          (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
-            ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay ∧ (es ≠ [] ∨ pay.length < data.length)) := by
+        ∃ es met pay, TxRoom mem s.tx data es met pay) →
+      ∃ t' b, QueueAnywhereOut mem dst loc dport e data n at' t t' b := by
   intro k
   induction k with
   | zero =>
     intro at' t hk hle hcnt _
     have hlt : ¬ at' < n := by scalar_tac
-    refine ⟨t, false, by rw [Udp.queue_anywhere_loop]; simp [hlt], hcnt, fun _ => rfl,
-      fun i _ hi1 hi2 _ => by omega⟩
+    refine ⟨t, false, { loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt]), row_count := hcnt, queued := ⟨fun _ => rfl, fun i _ hi1 hi2 _ => by omega⟩ }⟩
   | succ k ih =>
     intro at' t hk hle hcnt hviews
     have hlt : at' < n := by scalar_tac
@@ -85,14 +120,22 @@ theorem queue_anywhere_loop_spec
     obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 t at'
     rcases o with _ | s0
     · have hback := hRows.2.2 t at' back hrm
-      obtain ⟨t', b, hloop, hcnt', hbm⟩ :=
+      obtain ⟨t', b, hqa'⟩ :=
         ih at1 t (by omega) (by omega) hcnt
           (fun i s hi1 hi2 hs => hviews i s (by omega) hi2 hs)
-      refine ⟨t', b, by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hat1, hback, hloop], hcnt', ?_⟩
+      have hloop := hqa'.loop
+      have hcnt' := hqa'.row_count
+      have hbm := hqa'.queued
+      refine ⟨t', b, { loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hat1, hback, hloop]), row_count := hcnt', queued := ?_ }⟩
       cases b with
       | true =>
-        obtain ⟨j', s0', q', hj'1, hj'2, hj'r, hj'p, hrows'⟩ := hbm
-        exact ⟨j', s0', q', by omega, hj'2, hj'r, hj'p, hrows'⟩
+        obtain ⟨j', s0', q', hqat'⟩ := hbm
+        have hj'1 := hqat'.ge
+        have hj'2 := hqat'.lt
+        have hj'r := hqat'.row
+        have hj'p := hqat'.push
+        have hrows' := hqat'.rows
+        exact ⟨j', s0', q', { ge := (by omega), lt := hj'2, row := hj'r, push := hj'p, rows := hrows' }⟩
       | false =>
         obtain ⟨hsame', hfull'⟩ := hbm
         refine ⟨hsame', fun i s hi1 hi2 hs => ?_⟩
@@ -100,7 +143,9 @@ theorem queue_anywhere_loop_spec
         · subst e; rw [hro] at hs; simp at hs
         · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
           exact hfull' i s (by omega) hi2 hs
-    · obtain ⟨es, met, pay, hv, hover⟩ := hviews at' s0 (le_refl _) hltv hro
+    · obtain ⟨es, met, pay, hroom⟩ := hviews at' s0 (le_refl _) hltv hro
+      have hv := hroom.view
+      have hover := hroom.room
       obtain ⟨b, q', hpush, hfalse, htrue⟩ :=
         push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data hover
       cases b
@@ -108,26 +153,35 @@ theorem queue_anywhere_loop_spec
         obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm s0
         have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i := by
           intro i; rw [hrow1]; by_cases e : i = at' <;> simp [e, hro]
-        obtain ⟨t', b', hloop, hcnt', hbm⟩ :=
+        obtain ⟨t', b', hqa⟩ :=
           ih at1 (back (some s0)) (by omega) (by omega) (by rw [hcnt1, hcnt])
             (fun i s hi1 hi2 hs => by rw [hsame] at hs; exact hviews i s (by omega) hi2 hs)
-        refine ⟨t', b', by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush, hat1, hloop], hcnt', ?_⟩
+        have hloop := hqa.loop
+        have hcnt' := hqa.row_count
+        have hbm := hqa.queued
+        refine ⟨t', b', { loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush, hat1, hloop]), row_count := hcnt', queued := ?_ }⟩
         cases b' with
         | true =>
-          obtain ⟨j', s0', q'', hj'1, hj'2, hj'r, hj'p, hrows'⟩ := hbm
-          exact ⟨j', s0', q'', by omega, hj'2, by rw [← hsame]; exact hj'r, hj'p,
-            fun i => by rw [hrows', hsame]⟩
+          obtain ⟨j', s0', q'', hqat⟩ := hbm
+          have hj'1 := hqat.ge
+          have hj'2 := hqat.lt
+          have hj'r := hqat.row
+          have hj'p := hqat.push
+          have hrows' := hqat.rows
+          exact ⟨j', s0', q'', { ge := (by omega), lt := hj'2, row := (by rw [← hsame]; exact hj'r), push := hj'p, rows := (fun i => by rw [hrows', hsame]) }⟩
         | false =>
           obtain ⟨hsame', hfull'⟩ := hbm
           refine ⟨fun i => by rw [hsame', hsame], fun i s hi1 hi2 hs => ?_⟩
           by_cases e : i = at'
           · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs
-            exact ⟨es, met, pay, hv, hfull0⟩
+            exact ⟨es, met, pay, { view := hv, full := hfull0 }⟩
           · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
             exact hfull' i s (by omega) hi2 (by rw [hsame]; exact hs)
       · obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm { s0 with tx := q' }
-        refine ⟨back (some { s0 with tx := q' }), true, by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush],
-          by rw [hcnt1, hcnt], at', s0, q', le_refl _, hltv, hro, hpush, hrow1⟩
+        refine ⟨back (some { s0 with tx := q' }), true,
+          { loop := by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush]
+            row_count := by rw [hcnt1, hcnt]
+            queued := ⟨at', s0, q', { ge := le_refl _, lt := hltv, row := hro, push := hpush, rows := hrow1 }⟩ }⟩
 
 theorem u32_zero_to_be_bytes :
     octs (core.num.U32.to_be_bytes 0#u32).val = [0, 0, 0, 0] := by
@@ -205,10 +259,11 @@ theorem choose_source_spec
           by unfold Udp.choose_source; rw [hs4, hg]; simp [hc4], ?_⟩
         exact ⟨by simp [sendOf, hsrc], by simp [sendFactsOf, sendOf, hdst, toAddress,
           Udp.Host.Address.isV4, hc4]⟩
-      · have hg0 := hcfg.2.1 hc4
+      · have hg0 := hcfg.s4_not_group hc4
         refine ⟨.Ok (.V4 (core.num.U32.to_be_bytes c.s4)),
           by unfold Udp.choose_source fictionet_core.addresses.Address.v4; simp [hs4, hg0, hc4, lift],
-          ?_, ?_, ?_⟩
+          ?_⟩
+        refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,
             Udp.Host.Address.isV4, hc4]
         · unfold source_ok; simp [hg0, hc4, lift, from_to_u32]
@@ -220,10 +275,11 @@ theorem choose_source_spec
           by unfold Udp.choose_source; rw [hs6, hg]; simp [hc6], ?_⟩
         exact ⟨by simp [sendOf, hsrc], by simp [sendFactsOf, sendOf, hdst, toAddress,
           Udp.Host.Address.isV4, hc6]⟩
-      · have hg0 := hcfg.2.2.1 hc6
+      · have hg0 := hcfg.s6_not_group hc6
         refine ⟨.Ok (.V6 (core.num.U128.to_be_bytes c.s6)),
           by unfold Udp.choose_source fictionet_core.addresses.Address.v6; simp [hs6, hg0, hc6, lift],
-          ?_, ?_, ?_⟩
+          ?_⟩
+        refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,
             Udp.Host.Address.isV4, hc6]
         · unfold source_ok; simp [hg0, hc6, lift, from_to_u128]
@@ -246,8 +302,8 @@ theorem choose_source_spec
         refine ⟨.Err .FamilyMismatch, by unfold Udp.choose_source; simp [hown, hsf], ?_⟩
         exact ⟨toAddress a, by simp [Udp.Host.sendSource, sendOf, hsrc], hsfv⟩
       · rw [hsfv] at hsf
-        refine ⟨.Ok a, by unfold Udp.choose_source; simp [hown, hsf],
-          by simp [Udp.Host.sendSource, sendOf, hsrc], ?_, ?_⟩
+        refine ⟨.Ok a, by unfold Udp.choose_source; simp [hown, hsf], ?_⟩
+        refine ⟨by simp [Udp.Host.sendSource, sendOf, hsrc], ?_, ?_⟩
         · cases a with
           | V4 o =>
             cases hdst : req.destination with
@@ -255,7 +311,7 @@ theorem choose_source_spec
             | V4 _ =>
               rcases (mem_hostAddressesOf_v4 c o).1 hmem with ⟨hc4, hu⟩ | hoth
               · left
-                have hg0 := hcfg.2.1 hc4
+                have hg0 := hcfg.s4_not_group hc4
                 unfold source_ok; simp [hg0, hc4, lift, hu]
               · right; exact hoth
           | V6 o =>
@@ -264,7 +320,7 @@ theorem choose_source_spec
             | V6 _ =>
               rcases (mem_hostAddressesOf_v6 c o).1 hmem with ⟨hc6, hu⟩ | hoth
               · left
-                have hg0 := hcfg.2.2.1 hc6
+                have hg0 := hcfg.s6_not_group hc6
                 unfold source_ok; simp [hg0, hc6, lift, hu]
               · right; exact hoth
         · cases a with
@@ -281,6 +337,18 @@ theorem choose_source_spec
               · exact h0
             unfold resolved; simp [h0, lift]
 
+/-- A checked source `loc` of a send to `dst`: the pseudo-header addresses `A`,
+one of the host's addresses, not a group address and not zero. -/
+structure SourceFacts (c : Cfg) (loc dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs) : Prop where
+  /-- The pseudo-header addresses. -/
+  same_ip : SameIp loc dst A
+  /-- One of the host's addresses. -/
+  host : toAddress loc ∈ hostAddressesOf c
+  /-- Not a group address. -/
+  not_group : (toAddress loc).groupAddress = false
+  /-- Not zero. -/
+  not_zero : (toAddress loc).zero = false
+
 /-- A source `sendable` accepts (the interface's, `source_ok`, or another of
 the host's addresses, `OtherAddr`), as `resolved` leaves it: of the remote's
 family, one of the host's addresses, not a group address, not zero. -/
@@ -288,11 +356,10 @@ theorem src_facts {c : Cfg} (hcfg : CfgOk c)
     {loc dst : fictionet_core.addresses.Address}
     (hsrc : source_ok loc dst c.s4 c.s6 = ok true ∨ OtherAddr c.addrs loc dst)
     (hres : resolved loc c.s4 c.s6 = ok loc) :
-    ∃ A, SameIp loc dst A ∧ toAddress loc ∈ hostAddressesOf c ∧
-      (toAddress loc).groupAddress = false ∧ (toAddress loc).zero = false := by
+    ∃ A, SourceFacts c loc dst A := by
   rcases hsrc with hsok | hoth
   · obtain ⟨⟨A, hA⟩, hnum, hgrp, hzero⟩ := source_facts loc dst c.s4 c.s6 hsok loc hres
-    refine ⟨A, hA, ?_, hgrp, hzero⟩
+    refine ⟨A, { same_ip := hA, host := ?_, not_group := hgrp, not_zero := hzero }⟩
     cases hml : loc with
     | V4 u =>
       rw [hml] at hnum; obtain ⟨hu, hs40⟩ := hnum
@@ -301,11 +368,35 @@ theorem src_facts {c : Cfg} (hcfg : CfgOk c)
       rw [hml] at hnum; obtain ⟨hu, hs60⟩ := hnum
       exact (mem_hostAddressesOf_v6 c u).2 (Or.inl ⟨hs60, hu⟩)
   · obtain ⟨-, ⟨A, hA⟩, hmem, hgrp, hzero⟩ :=
-      other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.2.2.2.1 hcfg.2.2.2.2.1 loc hres
-    refine ⟨A, hA, ?_, hgrp, hzero⟩
+      other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.addrs4 hcfg.addrs6_not_group loc hres
+    refine ⟨A, { same_ip := hA, host := ?_, not_group := hgrp, not_zero := hzero }⟩
     cases loc with
     | V4 u => exact (mem_hostAddressesOf_v4 c u).2 (Or.inr hmem)
     | V6 u => exact (mem_hostAddressesOf_v6 c u).2 (Or.inr hmem)
+
+/-- A send from `src` (the address `a`) to `dst` port `port` under the
+bootstrap permission: `bootSendOf` allows it, and row `j` of `t`, one of the
+first `n`, holds the socket `sj` bound to that port and holding the
+permission the configuration acquires. -/
+structure AcquiringSender (c : Cfg) (t : R) (n : Usize) (src : Option fictionet_core.addresses.Address)
+    (port : U16) (dst : fictionet_core.addresses.Address) (j : Usize) (a : fictionet_core.addresses.Address)
+    (sj : Socket M P) : Prop where
+  /-- The send is from `a`. -/
+  src : src = some a
+  /-- `bootSendOf` allows it. -/
+  boot_send : bootSendOf .Acquiring a dst = true
+  /-- The row is one of the first `n`. -/
+  lt : j.val < n.val
+  /-- It holds `sj`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj)
+  /-- Bound to the send's port. -/
+  port_eq : sj.port = port
+  /-- A bound port. -/
+  port_ne : port ≠ 0#u16
+  /-- `sj` holds the permission. -/
+  acquiring : sj.bootstrap = .Acquiring
+  /-- The configuration acquires it. -/
+  boot : c.boot = .Acquiring
 
 variable {mem} in
 /-- What `acquiring_of` answers: the socket that holds the bootstrap
@@ -320,9 +411,7 @@ theorem acquiring_of_spec
         s src port dst = ok r ∧
       (r = none → ∀ a, src = some a → bootSendOf .Acquiring a dst = true →
         q.host.bootstrap.any (fun p => p.port == port.val) = false) ∧
-      (∀ j, r = some j → ∃ a sj, src = some a ∧ bootSendOf .Acquiring a dst = true ∧
-        j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
-        sj.bootstrap = .Acquiring ∧ c.boot = .Acquiring) := by
+      (∀ j, r = some j → ∃ a sj, AcquiringSender mem c s.rows n src port dst j a sj) := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i
     exact ⟨o, h⟩
@@ -347,7 +436,12 @@ theorem acquiring_of_spec
         · exfalso
           rw [List.any_eq_true] at hany
           obtain ⟨p, hp, hpp⟩ := hany
-          obtain ⟨i, si, hi, hsi, hpi, hbi, hcb, rfl⟩ := (hs.boot.2.1 p).1 hp
+          obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.2.1 p).1 hp
+          have hi := hbat.lt
+          have hsi := hbat.row
+          have hpi := hbat.bound
+          have hbi := hbat.acquiring
+          have hcb := hbat.boot
           have hport : si.port = port := by
             simp only [portOfSock, beq_iff_eq] at hpp
             exact UScalar.eq_of_val_eq hpp
@@ -355,7 +449,9 @@ theorem acquiring_of_spec
           simp at this
       · obtain ⟨hjn, sj, hsj, hjp, hp0, hjb⟩ := hsome j hj
         have hacq : acquiringOf c.boot = true := (hiff.1 (by rw [hj]; rfl)).1
-        refine ⟨a, sj, rfl, hbs, hjn, hsj, hjp, hp0, hjb, ?_⟩
+        refine ⟨a, sj,
+          { src := rfl, boot_send := hbs, lt := hjn, row := hsj, port_eq := hjp, port_ne := hp0
+            acquiring := hjb, boot := ?_ }⟩
         cases hcb : c.boot
         · rw [hcb] at hacq; cases hacq
         · rfl

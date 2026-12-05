@@ -61,7 +61,7 @@ theorem pull_sim
     have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
     have hpos : 0 < q.host.sent := by have := hs.sentBound; rw [herrs] at this; simp at this; omega
     have hU : s.send_error_at ≠ UNFIT := by
-      rcases hs.config.2.2.2.2.2.1 with h | h
+      rcases hs.config.send_error with h | h
       · rw [hse] at h; cases h
       · exact h
     let st0 := q.host
@@ -81,14 +81,17 @@ theorem pull_sim
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, hU]
     · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-      refine ⟨⟨hs.config.1, hs.config.2.1, hs.config.2.2.1, hs.config.2.2.2.1, hs.config.2.2.2.2.1,
-          Or.inl rfl, hs.config.2.2.2.2.2.2⟩, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts, rfl,
+      refine ⟨{ hs.config with send_error := Or.inl rfl }, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts, rfl,
         by simp [q'], ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
           fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩,
         fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot, hs.bootstrapMode⟩
   | none =>
-    obtain ⟨s1, r, hsel, hsim1, hse1, -, -, -, -, -, hm⟩ :=
+    obtain ⟨s1, r, hss⟩ :=
       select_sender_spec mem hRows hs now
+    have hsel := hss.sel
+    have hsim1 := hss.sim
+    have hse1 := hss.send_error
+    have hm := hss.found
     rcases r with _ | at'
     · refine ⟨.Nothing, s1,
         { returns := ?_,
@@ -107,7 +110,9 @@ theorem pull_sim
       rw [hsel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
       obtain ⟨g, hg, hgn, hperm⟩ := hsim1.rows
-      obtain ⟨es0, met, pay, hv, -, hfa⟩ := (hg at' sock hatn hsock).tx
+      obtain ⟨es0, met, pay, htq⟩ := (hg at' sock hatn hsock).tx
+      have hv := htq.view
+      have hfa := htq.sends
       cases es0 with
       | nil =>
         exfalso; apply hne; apply UScalar.eq_of_val_eq; simpa using hv.len
@@ -131,28 +136,44 @@ theorem pull_sim
           cases b
           · -- Its port's binding no longer holds the permission, or it no longer fits:
             -- `unsendable` drops it and refuses it up (`failSend`).
-            obtain ⟨hs4, hs6, hz4, hz6, hA1, -⟩ := hsim1.config
+            have hs4 := hsim1.config.source4
+            have hs6 := hsim1.config.source6
+            have hz4 := hsim1.config.size4_max
+            have hz6 := hsim1.config.size6_max
+            have hA1 := hsim1.config.addresses
             obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
             rw [hsock, Result.ok.injEq] at hr'; subst hr'
             obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
             have href := refuse_spec mem s1 at' sock back hrm q' hpop
             have hsim1' : Sim mem c s1 q ups n := hsim1
-            obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
+            obtain ⟨tpop, htpop⟩ :=
               sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
                 s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
-                hsim1.config.2.2.2.2.2.1
-            obtain ⟨⟨sp, sc, _, _, _, hent, hsp, -, -, -, hsrc⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ :=
-              hsendOf
-            have hsc : sc = SourceCheck.Unspecified := by
+                hsim1.config.send_error
+            obtain ⟨req, rep, pre, post⟩ := tpop
+            have hsendOf := htpop.send
+            have hsplit := htpop.split
+            have hsim_pop := htpop.sim
+            dsimp only at hsendOf hsplit hsim_pop
+            obtain ⟨ob, hob⟩ := hsendOf.outbound
+            have hent := hob.entry
+            have hsp := hob.src_port
+            have hsrc := hob.source
+            have hdest := hsendOf.destination
+            have hdp := hsendOf.dst_port
+            have hdata := hsendOf.data
+            obtain ⟨hopt, -⟩ := hsendOf.no_options
+            have hsc : ob.check = SourceCheck.Unspecified := by
               have h1 : unspecOf m.entry = true := by
                 simp only [Bool.and_eq_true] at hU; exact hU.1
               rw [hent] at h1
+              generalize ob.check = sc at h1 ⊢
               cases sc <;> first | rfl | simp [unspecOf] at h1
             obtain ⟨hzl, hbsl, hreqsrc⟩ : (toAddress m.local).zero = true ∧
                 bootSendOf .Acquiring m.local m.remote = true ∧ req.source = some (toAddress m.local) := by
-              rcases hsrc with ⟨hne, -⟩ | ⟨-, -, -, h⟩
+              rcases hsrc with ⟨hne, -⟩ | hb
               · exact absurd hsc hne
-              · exact h
+              · exact ⟨hb.zero, hb.boot_send, hb.asked⟩
             set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
             have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n :=
               hsim_pop
@@ -228,15 +249,19 @@ theorem pull_sim
                 intro hany
                 rw [List.any_eq_true] at hany
                 obtain ⟨p, hp, hpp⟩ := hany
-                obtain ⟨i, si, hi, hsi, hs0', hsib, -, rfl⟩ := (hBp p).1 hp
-                have hsip : si.port = sp := by
+                obtain ⟨i, si, hbat, rfl⟩ := (hBp p).1 hp
+                have hi := hbat.lt
+                have hsi := hbat.row
+                have hs0' := hbat.bound
+                have hsib := hbat.acquiring
+                have hsip : si.port = ob.srcPort := by
                   apply UScalar.eq_of_val_eq
                   rw [hsp]
                   simpa [portOfSock] using hpp
                 apply hnb
                 refine ⟨hbsl, i, si, hi, hsi, ?_, ?_, hsib⟩
                 · rw [hent, hsip]; rfl
-                · rw [hent]; show sp ≠ 0#u16; rw [← hsip]; exact hs0'
+                · rw [hent]; show ob.srcPort ≠ 0#u16; rw [← hsip]; exact hs0'
               have hnotlocal : Udp.Host.RefusalAllowed (sendFactsOf c q.host.ports q.host.bootstrap req) req
                   .sourceNotLocal := by
                 refine ⟨toAddress m.local, hreqsrc, ?_⟩
@@ -293,13 +318,19 @@ theorem pull_sim
           generalize hgk : g at'.val = g0 at hfa
           cases hfa with
           | cons hsendOf0 _ =>
-          obtain ⟨hs4, hs6, hz4, hz6, hA1, -⟩ := hsim1.config
+          have hs4 := hsim1.config.source4
+          have hs6 := hsim1.config.source6
+          have hz4 := hsim1.config.size4_max
+          have hz6 := hsim1.config.size6_max
+          have hA1 := hsim1.config.addresses
           have hf0 : fits_family m.remote m.len s1.size4_max s1.size6_max = ok false := by
             obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
             cases f
             · exact hf
             · exfalso
-              obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, -⟩ := hsendOf0
+              obtain ⟨ob', hob'⟩ := hsendOf0.outbound
+              have hent := hob'.entry
+              have hsrc := hob'.source
               have hne := hbv.1
               apply Bool.false_ne_true
               apply hbv.2
@@ -313,12 +344,23 @@ theorem pull_sim
           obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
           have href := refuse_spec mem s1 at' sock back hrm q' hpop
           have hsim1' : Sim mem c s1 q ups n := hsim1
-          obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
+          obtain ⟨tpop, htpop⟩ :=
             sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
               s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
-              hsim1.config.2.2.2.2.2.1
+              hsim1.config.send_error
+          obtain ⟨req, rep, pre, post⟩ := tpop
+          have hsendOf := htpop.send
+          have hsplit := htpop.split
+          have hsim_pop := htpop.sim
+          dsimp only at hsendOf hsplit hsim_pop
           have hnotfit : ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap req) req := by
-            obtain ⟨⟨sp, _, _, _, _, hent, hsp, -, -, -, -⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ := hsendOf
+            obtain ⟨ob'', hob''⟩ := hsendOf.outbound
+            have hent := hob''.entry
+            have hsp := hob''.src_port
+            have hdest := hsendOf.destination
+            have hdp := hsendOf.dst_port
+            have hdata := hsendOf.data
+            obtain ⟨hopt, -⟩ := hsendOf.no_options
             have hfit_buf : m.offset.val + m.len.val ≤ pay.length :=
               UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
             have hfit_buf' : m.offset.val + m.len.val ≤ pay.val.length := hfit_buf

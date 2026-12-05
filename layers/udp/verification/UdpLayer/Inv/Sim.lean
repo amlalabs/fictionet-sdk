@@ -225,13 +225,20 @@ group address (RFC 1122 3.2.1.3), nor any of the host's other addresses,
 the host holds no other IPv4 address while the interface has none, and the
 addresses do not carry `any_ip` (`Udp::new` refuses it): every address a
 datagram goes from is one the host holds. -/
-def CfgOk (c : Cfg) : Prop :=
-  Udp.Host.minReceiveBuffer false ≤ c.cap ∧
-  (c.s4 ≠ 0#u32 → group4 c.s4 = ok false) ∧
-  (c.s6 ≠ 0#u128 → group6 c.s6 = ok false) ∧
-  (∀ x ∈ c.addrs.v4.val, group4 x = ok false ∧ (c.s4 = 0#u32 → x = 0#u32)) ∧
-  (∀ x ∈ c.addrs.v6.val, group6 x = ok false) ∧
-  c.addrs.any_ip = false
+structure CfgOk (c : Cfg) : Prop where
+  /-- Each receive queue holds at least the RFC minimum receive buffer size. -/
+  min_receive_buffer : Udp.Host.minReceiveBuffer false ≤ c.cap
+  /-- A configured IPv4 interface address is not a group address. -/
+  s4_not_group : c.s4 ≠ 0#u32 → group4 c.s4 = ok false
+  /-- A configured IPv6 interface address is not a group address. -/
+  s6_not_group : c.s6 ≠ 0#u128 → group6 c.s6 = ok false
+  /-- Each other IPv4 address of the host is not a group address, and the host
+  holds none while the interface has no IPv4 address. -/
+  addrs4 : ∀ x ∈ c.addrs.v4.val, group4 x = ok false ∧ (c.s4 = 0#u32 → x = 0#u32)
+  /-- Each other IPv6 address of the host is not a group address. -/
+  addrs6_not_group : ∀ x ∈ c.addrs.v6.val, group6 x = ok false
+  /-- The addresses do not carry `any_ip`. -/
+  no_any_ip : c.addrs.any_ip = false
 
 /-- The host view configured for `c`: `GET_SRCADDR` returns `c.s4` or `c.s6`
 when nonzero; `GET_MAXSIZES` returns `(65515, c.z4)` for IPv4 and
@@ -311,28 +318,121 @@ def heldOfEntry {M P : Type} (s : Socket M P) (pay : List U8) (m : Meta) : Udp.H
     options := octs ((octetsOf pay m).take (optLen m))
     tos := none }
 
-/-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
-`(req, reportedSource)`: its Source Port, TOS, TTL, and DF flag, destination
-and port, data, empty IP options, and its synchronously validated and resolved
-source address (`m.local`): one `source_ok` accepts, or another of the host's
-addresses, its source check then set (`Entry::Outbound`'s `source`). -/
-def SendOf (c : Cfg) (pay : List U8) (m : Meta)
-    (p : Udp.Host.SendRequest × Option Udp.Host.Address) : Prop :=
-  let req := p.1
-  (∃ sp sc tos hl df, m.entry = .Outbound sp sc tos hl df ∧ sp.val = req.srcPort ∧
-    tos.val = Udp.Host.sendTos req.tos ∧ hl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl ∧
-    df = req.dontFragment ∧
-    ((sc ≠ SourceCheck.Unspecified ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
+/-- The parts an `Entry::Outbound` carries: Source Port, source check, TOS,
+TTL and DF flag. -/
+structure Outbound where
+  srcPort : U16
+  check : SourceCheck
+  tos : U8
+  ttl : Option U8
+  df : Bool
+
+/-- The entry `m` of a send queue under the bootstrap permission stands for
+`req`: no source check (`SourceCheck::Unspecified`), the permission acquiring,
+from the IPv4 zero address as `bootSendOf` allows, and `req` asked for that
+source. -/
+structure BootSource (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (check : SourceCheck) :
+    Prop where
+  /-- The entry carries no source check. -/
+  unspecified : check = SourceCheck.Unspecified
+  /-- The configuration acquires the bootstrap permission. -/
+  acquiring : c.boot = .Acquiring
+  /-- The source is IPv4. -/
+  v4 : (toAddress m.local).isV4 = true
+  /-- The source is the zero address. -/
+  zero : (toAddress m.local).zero = true
+  /-- `bootSendOf` allows the send. -/
+  boot_send : bootSendOf .Acquiring m.local m.remote = true
+  /-- The send asked for that source. -/
+  asked : req.source = some (toAddress m.local)
+
+/-- The entry `m` carries the parts `o` of the send `req`: its Source Port,
+TOS, TTL and DF flag, and its synchronously validated and resolved source
+address (`m.local`): one `source_ok` accepts, or another of the host's
+addresses, its source check then set; or the bootstrap source (`BootSource`). -/
+structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outbound) : Prop where
+  /-- The entry is `Entry::Outbound` with the parts `o`. -/
+  entry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
+  /-- Its Source Port. -/
+  src_port : o.srcPort.val = req.srcPort
+  /-- Its TOS. -/
+  tos : o.tos.val = Udp.Host.sendTos req.tos
+  /-- Its TTL. -/
+  ttl : o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl
+  /-- Its DF flag. -/
+  df : o.df = req.dontFragment
+  /-- Its source: checked and resolved, or the bootstrap source. -/
+  source : (o.check ≠ SourceCheck.Unspecified ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
       (source_ok m.local m.remote c.s4 c.s6 = ok true ∨
-        (OtherAddr c.addrs m.local m.remote ∧ sc = SourceCheck.Held))) ∨
-     (sc = SourceCheck.Unspecified ∧ c.boot = .Acquiring ∧
-      (toAddress m.local).isV4 = true ∧ (toAddress m.local).zero = true ∧
-      bootSendOf .Acquiring m.local m.remote = true ∧ req.source = some (toAddress m.local)))) ∧
-  toAddress m.remote = req.destination ∧ m.port.val = req.dstPort ∧
-  octs (octetsOf pay m) = req.data ∧ (req.options = [] ∧ req.receiverLimit = none) ∧
-  p.2 = some (toAddress m.local) ∧
-  Udp.Host.sendSource (sendFactsOf c [] [] req) req = some (toAddress m.local) ∧
-  m.len.val + 8 ≤ Udp.maxLength
+        (OtherAddr c.addrs m.local m.remote ∧ o.check = SourceCheck.Held))) ∨
+    BootSource c m req o.check
+
+/-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
+`(req, reportedSource)`: its Source Port, TOS, TTL, and DF flag (`OutboundOk`),
+destination and port, data, empty IP options, and its synchronously validated
+and resolved source address (`m.local`, `Entry::Outbound`'s `source`). -/
+structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
+    (p : Udp.Host.SendRequest × Option Udp.Host.Address) : Prop where
+  /-- The entry is `Entry::Outbound` and carries the send's parts. -/
+  outbound : ∃ o : Outbound, OutboundOk c m p.1 o
+  /-- Its destination. -/
+  destination : toAddress m.remote = p.1.destination
+  /-- Its Destination Port. -/
+  dst_port : m.port.val = p.1.dstPort
+  /-- Its data. -/
+  data : octs (octetsOf pay m) = p.1.data
+  /-- No IP options and no receiver limit. -/
+  no_options : p.1.options = [] ∧ p.1.receiverLimit = none
+  /-- The reported source. -/
+  reported : p.2 = some (toAddress m.local)
+  /-- `rfc/udp`'s source for the send. -/
+  source : Udp.Host.sendSource (sendFactsOf c [] [] p.1) p.1 = some (toAddress m.local)
+  /-- The datagram fits UDP's length. -/
+  fits : m.len.val + 8 ≤ Udp.maxLength
+
+/-- A socket's receive queue `s.rx` reads as the entries `es`, `met`, `pay`
+and stands for its part of the datagrams `kept` that `rfc/udp` holds: at
+least `c.cap` octets; each entry a datagram; none when unbound; oldest
+first, the datagrams of `kept` for its port. -/
+structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : List Meta) (met : Slice Meta)
+    (pay : Slice U8) : Prop where
+  /-- The queue reads as `es`, `met`, `pay`. -/
+  view : View refM refP s.rx es met pay
+  /-- It holds at least `c.cap` octets. -/
+  cap : c.cap ≤ pay.length
+  /-- Each entry is a datagram whose IP options fit in it. -/
+  datagrams : ∀ m ∈ es, ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val
+  /-- An unbound socket holds no datagram. -/
+  unbound : s.port = 0#u16 → es = []
+  /-- A bound socket holds, oldest first, the datagrams `rfc/udp` holds for its port. -/
+  held : s.port ≠ 0#u16 →
+    kept.filter (fun h => decide (h.port = portOfSock s)) = es.map (heldOfEntry s pay.val)
+
+/-- A send queue `tx` reads as the entries `es`, `met`, `pay`, holds at least
+`c.cap` octets, and stands for the sends `g`, one entry each. -/
+structure TxQueue (c : Cfg) (tx : Queue M P) (g : List (Udp.Host.SendRequest × Option Udp.Host.Address))
+    (es : List Meta) (met : Slice Meta) (pay : Slice U8) : Prop where
+  /-- The queue reads as `es`, `met`, `pay`. -/
+  view : View refM refP tx es met pay
+  /-- It holds at least `c.cap` octets. -/
+  cap : c.cap ≤ pay.length
+  /-- Each entry stands for one send of `g`. -/
+  sends : List.Forall₂ (SendOf c pay.val) es g
+
+variable {refM} {refP} in
+/-- `RxQueue` reads only the socket's receive queue, port, address and remote. -/
+theorem RxQueue.socket {c : Cfg} {kept : List Udp.Host.Held} {s s' : Socket M P}
+    (h : ∃ es met pay, RxQueue refM refP c kept s es met pay) (e1 : s'.rx = s.rx)
+    (e2 : s'.port = s.port) (e3 : s'.address = s.address) (e4 : s'.remote = s.remote) :
+    ∃ es met pay, RxQueue refM refP c kept s' es met pay := by
+  obtain ⟨es, met, pay, h⟩ := h
+  have hp : portOfSock s' = portOfSock s := by simp [portOfSock, e2, e3, e4]
+  have he : heldOfEntry s' pay.val = heldOfEntry s pay.val := by
+    funext m; simp [heldOfEntry, hp, e2]
+  exact ⟨es, met, pay,
+    { view := by rw [e1]; exact h.view, cap := h.cap, datagrams := h.datagrams,
+      unbound := fun e => h.unbound (by rw [← e2]; exact e),
+      held := fun e => by rw [hp, he]; exact h.held (by rw [← e2]; exact e) }⟩
 
 /-- One socket stands for its part of the reading's state: its handle names
 its receive port (none when unbound); its receive queue holds, oldest first,
@@ -344,20 +444,44 @@ structure Row
     (i : Usize) (s : Socket M P) (g : List (Udp.Host.SendRequest × Option Udp.Host.Address)) :
     Prop where
   handle : handlePort ups i = if s.port = 0#u16 then nullPort else portOfSock s
-  rx : ∃ es met pay, View refM refP s.rx es met pay ∧ c.cap ≤ pay.length ∧
-    (∀ m ∈ es, ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val) ∧
-    (s.port = 0#u16 → es = []) ∧
-    (s.port ≠ 0#u16 →
-      q.host.held.filter (fun h => decide (h.port = portOfSock s)) = es.map (heldOfEntry s pay.val))
-  tx : ∃ es met pay, View refM refP s.tx es met pay ∧ c.cap ≤ pay.length ∧
-    List.Forall₂ (SendOf c pay.val) es g
+  rx : ∃ es met pay, RxQueue refM refP c q.host.held s es met pay
+  tx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay
+
+/-- Place `i` of the rows `t`, one of the first `n`, holds the bound socket `s'`. -/
+structure BoundAt (t : R) (n : Usize) (i : Usize) (s' : Socket M P) : Prop where
+  /-- The place is one of the first `n`. -/
+  lt : i.val < n.val
+  /-- It holds `s'`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s')
+  /-- `s'` is bound. -/
+  bound : s'.port ≠ 0#u16
+
+variable {mem} in
+/-- `BoundAt` reads only the rows at each place. -/
+theorem BoundAt.rows_iff {t t' : R} {n i : Usize} {s' : Socket M P}
+    (h : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j) :
+    BoundAt mem t' n i s' ↔ BoundAt mem t n i s' :=
+  ⟨fun b => { b with row := by rw [← h]; exact b.row }, fun b => { b with row := by rw [h]; exact b.row }⟩
+
+/-- Place `i` of the rows `t`, one of the first `n`, holds the bound socket
+`s'`, which holds the bootstrap permission the configuration acquires. -/
+structure BootAt (c : Cfg) (t : R) (n : Usize) (i : Usize) (s' : Socket M P) : Prop where
+  /-- The place is one of the first `n`. -/
+  lt : i.val < n.val
+  /-- It holds `s'`. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s')
+  /-- `s'` is bound. -/
+  bound : s'.port ≠ 0#u16
+  /-- `s'` holds the bootstrap permission. -/
+  acquiring : s'.bootstrap = .Acquiring
+  /-- The configuration acquires the bootstrap permission. -/
+  boot : c.boot = .Acquiring
 
 /-- What `Sim.boot` says of rows `t` and the bootstrap ports `B`. -/
 abbrev BootOk
     (c : Cfg) (t : R) (B : List Udp.Host.ReceivePort) (n : Usize) : Prop :=
   mem.BOOTSTRAP = ok c.boot ∧
-    (∀ p, p ∈ B ↔ ∃ i s', i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') ∧
-      s'.port ≠ 0#u16 ∧ s'.bootstrap = .Acquiring ∧ c.boot = .Acquiring ∧ p = portOfSock s') ∧
+    (∀ p, p ∈ B ↔ ∃ i s', BootAt mem c t n i s' ∧ p = portOfSock s') ∧
     (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') → s'.bootstrap = .Acquiring →
       s'.port ≠ 0#u16 ∧ s'.address = none ∧ s'.remote = none)
 
@@ -375,21 +499,25 @@ theorem boot_replace
   refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
   · rw [hB, h.2.1 p]
     constructor
-    · rintro ⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩
+    · rintro ⟨j, sj, hj, rfl⟩
       by_cases e : j = i
       · subst e
+        have hsj := hj.row
         rw [hi, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj
-        exact ⟨j, s1, hj, by rw [hrow']; simp, by rw [hp]; exact hpj, by rw [hb]; exact hbj, hc, hps.symm⟩
-      · exact ⟨j, sj, hj, by rw [hrow', ite_eq_right e]; exact hsj, hpj, hbj, hc, rfl⟩
-    · rintro ⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩
+        exact ⟨j, s1, { lt := hj.lt, row := (by rw [hrow']; simp), bound := (by rw [hp]; exact hj.bound),
+                        acquiring := (by rw [hb]; exact hj.acquiring), boot := hj.boot }, hps.symm⟩
+      · exact ⟨j, sj, { hj with row := by rw [hrow', ite_eq_right e]; exact hj.row }, rfl⟩
+    · rintro ⟨j, sj, hj, rfl⟩
+      have hsj := hj.row
       rw [hrow'] at hsj
       by_cases e : j = i
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; subst e
-        exact ⟨j, s0, hj, hi, by rw [← hp]; exact hpj, by rw [← hb]; exact hbj, hc, hps⟩
+        exact ⟨j, s0, { lt := hj.lt, row := hi, bound := (by rw [← hp]; exact hj.bound),
+                        acquiring := (by rw [← hb]; exact hj.acquiring), boot := hj.boot }, hps⟩
       · rw [ite_eq_right e] at hsj
-        exact ⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩
+        exact ⟨j, sj, { hj with row := hsj }, rfl⟩
   · rw [hrow'] at hsj
     by_cases e : j = i
     · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
@@ -414,19 +542,21 @@ theorem boot_close
   refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
   · rw [hB, h.2.1 p]
     constructor
-    · rintro ⟨⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩, hne⟩
+    · rintro ⟨⟨j, sj, hj, rfl⟩, hne⟩
       have e : j ≠ i := by
         intro e; subst e
+        have hsj := hj.row
         rw [hi, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; exact hne rfl
-      exact ⟨j, sj, hj, by rw [hrow', ite_eq_right e]; exact hsj, hpj, hbj, hc, rfl⟩
-    · rintro ⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩
+      exact ⟨j, sj, { hj with row := by rw [hrow', ite_eq_right e]; exact hj.row }, rfl⟩
+    · rintro ⟨j, sj, hj, rfl⟩
+      have hsj := hj.row
       rw [hrow'] at hsj
       by_cases e : j = i
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
-        subst hsj; rw [h1b] at hbj; cases hbj
+        subst hsj; have hbj := hj.acquiring; rw [h1b] at hbj; cases hbj
       · rw [ite_eq_right e] at hsj
-        exact ⟨⟨j, sj, hj, hsj, hpj, hbj, hc, rfl⟩, hother j sj hj hsj hpj e⟩
+        exact ⟨⟨j, sj, { hj with row := hsj }, rfl⟩, hother j sj hj.lt hsj hj.bound e⟩
   · rw [hrow'] at hsj
     by_cases e : j = i
     · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
@@ -441,9 +571,30 @@ theorem boot_same
     (h : BootOk mem c t B n) (hB : B' = B) (hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j) :
     BootOk mem c t' B' n := by
   subst hB
-  refine ⟨h.1, fun p => by rw [h.2.1 p]; simp [hsame], fun j sj hj hsj hbj => ?_⟩
+  refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
+  · rw [h.2.1 p]
+    exact ⟨fun ⟨i, s', hb, he⟩ => ⟨i, s', { hb with row := by rw [hsame]; exact hb.row }, he⟩,
+      fun ⟨i, s', hb, he⟩ => ⟨i, s', { hb with row := by rw [← hsame]; exact hb.row }, he⟩⟩
   rw [hsame] at hsj
   exact h.2.2 j sj hj hsj hbj
+
+/-- Socket `s1` keeps the port, bootstrap permission, address and remote of `s0`. -/
+structure SameSocket (s1 s0 : Socket M P) : Prop where
+  /-- The port. -/
+  port : s1.port = s0.port
+  /-- The bootstrap permission. -/
+  bootstrap : s1.bootstrap = s0.bootstrap
+  /-- The address. -/
+  address : s1.address = s0.address
+  /-- The remote. -/
+  remote : s1.remote = s0.remote
+
+/-- A socket keeps its own port, permission, address and remote. -/
+theorem SameSocket.refl (s : Socket M P) : SameSocket s s := ⟨rfl, rfl, rfl, rfl⟩
+
+theorem SameSocket.portOfSock {s1 s0 : Socket M P} (h : SameSocket s1 s0) :
+    UdpLayerSim.portOfSock s1 = UdpLayerSim.portOfSock s0 := by
+  simp [UdpLayerSim.portOfSock, h.port, h.address, h.remote]
 
 variable {mem} in
 /-- `Sim.boot` holds of rows whose sockets correspond one for one, each
@@ -452,25 +603,46 @@ theorem boot_congr
     {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
     (h : BootOk mem c t B n) (hB : B' = B)
     (hfw : ∀ i s0, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) → ∃ s1, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) ∧
-      s1.port = s0.port ∧ s1.bootstrap = s0.bootstrap ∧ s1.address = s0.address ∧ s1.remote = s0.remote)
+      SameSocket s1 s0)
     (hbw : ∀ i s1, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) → ∃ s0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) ∧
-      s1.port = s0.port ∧ s1.bootstrap = s0.bootstrap ∧ s1.address = s0.address ∧ s1.remote = s0.remote) :
+      SameSocket s1 s0) :
     BootOk mem c t' B' n := by
   subst hB
   refine ⟨h.1, fun p => ?_, fun i s1 hi hs1 hb1 => ?_⟩
   · rw [h.2.1 p]
     constructor
-    · rintro ⟨i, s0, hi, hs0, hp, hb, hc, rfl⟩
-      obtain ⟨s1, hs1, e1, e2, e3, e4⟩ := hfw i s0 hi hs0
-      exact ⟨i, s1, hi, hs1, by rw [e1]; exact hp, by rw [e2]; exact hb, hc,
-        by simp [portOfSock, e1, e3, e4]⟩
-    · rintro ⟨i, s1, hi, hs1, hp, hb, hc, rfl⟩
-      obtain ⟨s0, hs0, e1, e2, e3, e4⟩ := hbw i s1 hi hs1
-      exact ⟨i, s0, hi, hs0, by rw [← e1]; exact hp, by rw [← e2]; exact hb, hc,
-        by simp [portOfSock, e1, e3, e4]⟩
-  · obtain ⟨s0, hs0, e1, e2, e3, e4⟩ := hbw i s1 hi hs1
-    obtain ⟨a, b, c'⟩ := h.2.2 i s0 hi hs0 (by rw [← e2]; exact hb1)
-    exact ⟨by rw [e1]; exact a, by rw [e3]; exact b, by rw [e4]; exact c'⟩
+    · rintro ⟨i, s0, hi, rfl⟩
+      obtain ⟨s1, hs1, e⟩ := hfw i s0 hi.lt hi.row
+      exact ⟨i, s1, { lt := hi.lt, row := hs1, bound := (by rw [e.port]; exact hi.bound),
+                      acquiring := (by rw [e.bootstrap]; exact hi.acquiring), boot := hi.boot }, e.portOfSock.symm⟩
+    · rintro ⟨i, s1, hi, rfl⟩
+      obtain ⟨s0, hs0, e⟩ := hbw i s1 hi.lt hi.row
+      exact ⟨i, s0, { lt := hi.lt, row := hs0, bound := (by rw [← e.port]; exact hi.bound),
+                      acquiring := (by rw [← e.bootstrap]; exact hi.acquiring), boot := hi.boot }, e.portOfSock⟩
+  · obtain ⟨s0, hs0, e⟩ := hbw i s1 hi hs1
+    obtain ⟨a, b, c'⟩ := h.2.2 i s0 hi hs0 (by rw [← e.bootstrap]; exact hb1)
+    exact ⟨by rw [e.port]; exact a, by rw [e.address]; exact b, by rw [e.remote]; exact c'⟩
+
+/-- The layer's interface addresses `s4`, `s6`, sizes `z4`, `z6`, host
+addresses `ad`, and pending IP SEND error `se` at `seAt` hold the
+configuration `c`: the same addresses and sizes, an error not at `UNFIT` (or
+none), and `c` valid. -/
+structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) (se : Option Nr)
+    (seAt : Usize) : Prop where
+  /-- The IPv4 interface address. -/
+  source4 : s4 = c.s4
+  /-- The IPv6 interface address. -/
+  source6 : s6 = c.s6
+  /-- IPv4's `MMS_S`. -/
+  size4_max : z4 = c.z4
+  /-- IPv6's `MMS_S`. -/
+  size6_max : z6 = c.z6
+  /-- The host's other addresses. -/
+  addresses : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref ad = ok c.addrs
+  /-- No pending IP SEND error, or one not at `UNFIT`. -/
+  send_error : se = none ∨ seAt ≠ UNFIT
+  /-- The configuration is valid. -/
+  cfg_ok : CfgOk c
 
 /-- The layer's state `s`, with its `n` rows, stands for the reading's state
 `q`, what it handed up so far being `ups`: the configuration's addresses and
@@ -486,15 +658,12 @@ permission are the bound sockets that hold it, each bound to no address and
 no remote. -/
 structure Sim
     (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
-  config : s.source4 = c.s4 ∧ s.source6 = c.s6 ∧
-    s.size4_max = c.z4 ∧ s.size6_max = c.z6 ∧
-    mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs ∧ (s.send_error = none ∨ s.send_error_at ≠ UNFIT) ∧
-    CfgOk c
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error
+    s.send_error_at
   ephemeral : s.ephemeral_seed = c.ephemeralSeed ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 32
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
-  ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') ∧
-    s'.port ≠ 0#u16 ∧ p = portOfSock s'
+  ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
   nodup : q.host.ports.Nodup
   apart : ∀ i j si sj, i.val < n.val → j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) → si.port ≠ 0#u16 → sj.port ≠ 0#u16 → i ≠ j →

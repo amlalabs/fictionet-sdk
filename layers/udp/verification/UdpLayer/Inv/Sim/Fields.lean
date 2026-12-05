@@ -76,15 +76,12 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- Field `f` of `Sim`, word for word. -/
 def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) :
     Fld → Prop
-  | .config => s.source4 = c.s4 ∧ s.source6 = c.s6 ∧
-    s.size4_max = c.z4 ∧ s.size6_max = c.z6 ∧
-    mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs ∧ (s.send_error = none ∨ s.send_error_at ≠ UNFIT) ∧
-    CfgOk c
+  | .config => SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error
+    s.send_error_at
   | .ephemeral => s.ephemeral_seed = c.ephemeralSeed ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 32
   | .count => mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   | .slots => Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
-  | .ports => ∀ p, p ∈ q.host.ports ↔ ∃ i s', i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') ∧
-    s'.port ≠ 0#u16 ∧ p = portOfSock s'
+  | .ports => ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
   | .nodup => q.host.ports.Nodup
   | .apart => ∀ i j si sj, i.val < n.val → j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) → si.port ≠ 0#u16 → sj.port ≠ 0#u16 → i ≠ j →

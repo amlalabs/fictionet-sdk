@@ -20,6 +20,39 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- How `rfc/udp` steps on an arrival as the layer's take answered `a` with
+the state `s'`: the step to `host'` on the result `r`, a refusal only when
+`rfc/udp` may send Port Unreachable, the answer matching the result, and `s'`
+standing for the reading after the step. -/
+structure TakeRun (c : Cfg) (q : Udp.Host.Run) (ups : List Up') (n : Usize)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (a : fictionet_core.layer.Arrival Ab Rf) (s' : Udp X M P R AD)
+    (r : Udp.Host.ArrivalResult) (host' : Udp.Host.State) : Prop where
+  /-- `rfc/udp`'s step. -/
+  step : Udp.Host.Step (Message := Msg) q.host
+    (.arrival { receiveBuffer := some c.cap } (arrivalOf dg)) (.arrival r) host'
+  /-- An unclaimed datagram that may draw Port Unreachable is refused. -/
+  unclaimed : ∀ pu ctx, r = .unclaimed pu →
+    (arrivalOf dg).ctx { receiveBuffer := some c.cap } = some ctx →
+    ¬ Udp.Host.IcmpErrorForbidden (arrivalOf dg) ctx.addrs → pu = true
+  /-- The answer matches the result. -/
+  outcome : match a with
+    | .Done => r ≠ .unclaimed true
+    | .Refused _ => r = .unclaimed true
+    | _ => False
+  /-- `s'` stands for the reading after the step. -/
+  sim : Sim mem c s' { q with host := host' } ups n
+
+/-- What the layer's take of `dg` from `s` answers (`a`, `s'`): a refusal
+carries `dg`, and `rfc/udp` steps on the arrival to match (`TakeRun`). -/
+structure TakeOut (c : Cfg) (q : Udp.Host.Run) (ups : List Up') (n : Usize) (s : Udp X M P R AD)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (a : fictionet_core.layer.Arrival Ab Rf) (s' : Udp X M P R AD) : Prop where
+  /-- The take answers `a` and `s'`. -/
+  take : Udp.take mem s dg = ok (a, s')
+  /-- A refusal carries `dg`. -/
+  refused : ∀ pu, a = .Refused pu → pu.datagram = dg
+  /-- `rfc/udp`'s step on the arrival. -/
+  run : ∃ r host', TakeRun mem c q ups n dg a s' r host'
+
 /-- A datagram arrival from IP is `rfc/udp`'s `Step` on `.arrival` and keeps
 `Sim`, for any configured receive buffer capacity `c.cap` meeting the RFC
 minimum (`Udp.Host.minReceiveBuffer false ≤ c.cap`). -/
@@ -28,19 +61,7 @@ theorem take_sim
     {c : Cfg} (hcap : Udp.Host.minReceiveBuffer false ≤ c.cap) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific ≠ .Acquiring) :
-    ∃ a s', Udp.take mem s dg = ok (a, s') ∧
-      (∀ pu, a = .Refused pu → pu.datagram = dg) ∧
-      ∃ r host', Udp.Host.Step (Message := Msg) q.host
-          (.arrival { receiveBuffer := some c.cap } (arrivalOf dg))
-          (.arrival r) host' ∧
-        (∀ pu ctx, r = .unclaimed pu →
-          (arrivalOf dg).ctx { receiveBuffer := some c.cap } = some ctx →
-          ¬ Udp.Host.IcmpErrorForbidden (arrivalOf dg) ctx.addrs → pu = true) ∧
-        (match a with
-          | .Done => r ≠ .unclaimed true
-          | .Refused _ => r = .unclaimed true
-          | _ => False) ∧
-        Sim mem c s' { q with host := host' } ups n := by
+    ∃ a s', TakeOut mem c q ups n s dg a s' := by
   have hacq : acquiring dg.specific = ok false := acquiring_false hspec
   set a := arrivalOf dg with hadef
   set rset : Udp.Host.ReceiveSettings := { receiveBuffer := some c.cap } with hrsetdef
@@ -81,15 +102,17 @@ theorem take_sim
     obtain ⟨chk, hchk, hcf, hct⟩ := hcheck s0 hs0eq
     cases chk
     · obtain ⟨-, e, he⟩ := hcf rfl
-      refine ⟨.Done, s, ?_, (fun _ h => by cases h), .reject e false false, q.host,
-        ⟨⟨ctx, hctx, Udp.rejectWithoutLogs he⟩, rfl⟩, (fun _ _ h => by cases h), (fun h => by cases h), hs⟩
+      refine ⟨.Done, s,
+          { take := ?_, refused := (fun _ h => by cases h),
+            run := ⟨.reject e false false, q.host, { step := ⟨⟨ctx, hctx, Udp.rejectWithoutLogs he⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
       unfold Udp.take; simp [hacq, hends, hbin, hr, hs0, hchk]
     · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts rfl rfl
       have hsvctx : ctx.sourceInvalid = sv := hsvv.symm
       by_cases hst : sv = true
       · subst hst
-        refine ⟨.Done, s, ?_, (fun _ h => by cases h), .reject .invalidSource false false, q.host,
-          ⟨⟨ctx, hctx, Udp.rejectWithoutLogs hsvctx⟩, rfl⟩, (fun _ _ h => by cases h), (fun h => by cases h), hs⟩
+        refine ⟨.Done, s,
+          { take := ?_, refused := (fun _ h => by cases h),
+            run := ⟨.reject .invalidSource false false, q.host, { step := ⟨⟨ctx, hctx, Udp.rejectWithoutLogs hsvctx⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
         unfold Udp.take; simp [hacq, hends, hbin, hr, hs0, hchk, hsv]
       have hsf : sv = false := by simpa using hst
       subst hsf
@@ -192,9 +215,10 @@ theorem take_sim
         sport n hrow n.val 0#usize (by simp)
       have hfind : Udp.find mem s port sp src sport = ok fr := by
         unfold Udp.find; simp [hs.count, hfr]
-      let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
-        Udp.datagramData a.bytes H, ctx.addrs,
-        if H.checksum = 0 then false else true, ctx.specificDestination⟩
+      let D : Udp.Delivered :=
+        { srcPort := Udp.replyPort H.srcPort, dstPort := H.dstPort, data := Udp.datagramData a.bytes H
+          addrs := ctx.addrs, checksummed := if H.checksum = 0 then false else true
+          specificDestination := ctx.specificDestination }
       have hD : Udp.Receive ctx a.bytes (.accept D) :=
         hacc D rfl rfl (by show Udp.datagramData a.bytes H = _; rw [hbytes]) rfl rfl rfl hdel'
       have hDsrc : D.addrs.src = addrOcts src := sameIp_src hA
@@ -202,7 +226,7 @@ theorem take_sim
       rcases fr with _ | j
       · have hun : ∀ p ∈ q.host.ports, ¬ p.Receives D := by
           intro p hpm hrc
-          obtain ⟨i, si, hin, hsi, hs0', rfl⟩ := (hs.ports p).1 hpm
+          obtain ⟨i, si, ⟨hin, hsi, hs0'⟩, rfl⟩ := (hs.ports p).1 hpm
           have hpa : (portOfSock si).address.map Udp.Host.Address.octets = localOcts si.address :=
             toAddress_octets si.address
           have := (receives_iff ctx si sp hsd src sport (portOfSock si) port D rfl rfl hDsrc hDsp
@@ -211,12 +235,15 @@ theorem take_sim
         obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a rfl rfl rfl rfl
         by_cases hut : u = true
         · subst hut
-          refine ⟨.Done, s, ?_, (fun _ h => by cases h), .unclaimed false, q.host,
-            ⟨⟨ctx, hctx, ⟨D, hD, hun⟩, fun h => by cases h⟩, rfl⟩,
-            (fun pu ctx' hpu hctx_in hnf => by
-              rw [hctx', Option.some.injEq] at hctx_in; subst hctx_in
-              exact absurd (huv.1 rfl) hnf),
-            (fun h => by cases h), hs⟩
+          refine ⟨.Done, s,
+          { take := ?_, refused := (fun _ h => by cases h),
+            run := ⟨.unclaimed false, q.host,
+              { step := ⟨⟨ctx, hctx, ⟨D, hD, hun⟩, fun h => by cases h⟩, rfl⟩
+                unclaimed := fun pu ctx' hpu hctx_in hnf => by
+                  rw [hctx', Option.some.injEq] at hctx_in; subst hctx_in
+                  exact absurd (huv.1 rfl) hnf
+                outcome := fun h => by cases h
+                sim := hs }⟩ }⟩
           unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
             ← hsportdef, hspc, hfind, hu]
@@ -224,9 +251,9 @@ theorem take_sim
           subst huf
           have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
             have := huv.2 h; cases this
-          refine ⟨.Refused { datagram := dg }, s, ?_, (fun pu h => by cases h; rfl),
-            .unclaimed true, q.host, ⟨⟨ctx, hctx, ⟨D, hD, hun⟩, fun _ => hnf⟩, rfl⟩,
-            (fun pu _ hpu _ _ => by cases hpu; rfl), rfl, hs⟩
+          refine ⟨.Refused { datagram := dg }, s,
+          { take := ?_, refused := (fun pu h => by cases h; rfl),
+            run := ⟨.unclaimed true, q.host, { step := ⟨⟨ctx, hctx, ⟨D, hD, hun⟩, fun _ => hnf⟩, rfl⟩, unclaimed := (fun pu _ hpu _ _ => by cases hpu; rfl), outcome := rfl, sim := hs }⟩ }⟩
           unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
             ← hsportdef, hspc, hfind, hu]
@@ -236,7 +263,12 @@ theorem take_sim
         rw [hsj, Result.ok.injEq] at hrow'; subst hrow'
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
         have hrj := hg j sj hjn hsj
-        obtain ⟨es, met, pay, hv, hpaycap, hdg, hes0, hheld⟩ := hrj.rx
+        obtain ⟨es, met, pay, hrq⟩ := hrj.rx
+        have hv := hrq.view
+        have hpaycap := hrq.cap
+        have hdg := hrq.datagrams
+        have hes0 := hrq.unbound
+        have hheld := hrq.held
         have hHmax : (spec dd.header).length ≤ Udp.maxLength := by
           have hlt16 : (core.num.U16.from_be_bytes dd.header.length).val < 65536 :=
             (core.num.U16.from_be_bytes dd.header.length).bv.isLt
@@ -280,7 +312,7 @@ theorem take_sim
         set p := portOfSock sj with hpdef
         have hpa : p.address.map Udp.Host.Address.octets = localOcts sj.address :=
           toAddress_octets sj.address
-        have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨j, sj, hjn, hsj, hsj0, rfl⟩
+        have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨j, sj, ⟨hjn, hsj, hsj0⟩, rfl⟩
         have hrecv : p.Receives D :=
           (receives_iff ctx sj sp hsd src sport p port D rfl rfl hDsrc hDsp rfl rfl hpa hsj0).2 hT
         have htake : Udp.take mem s dg =
@@ -315,13 +347,14 @@ theorem take_sim
           obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
           have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
-          refine ⟨.Done, _, htake, (fun _ h => by cases h), .lost p D, q.host,
-            ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, (fun _ _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Done, _,
+          { take := htake, refused := (fun _ h => by cases h),
+            run := ⟨.lost p D, q.host, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
           refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
               back (some sj) from rfl, hcnt, hs.count],
             by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows = back (some sj) from rfl,
               udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots],
-            fun p' => by rw [hs.ports p']; simp [hsame], hs.nodup,
+            fun p' => by rw [hs.ports p']; simp [BoundAt.rows_iff hsame], hs.nodup,
             fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
             hs.heldPorts, hs.errs, hs.sentBound,
             ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
@@ -358,10 +391,9 @@ theorem take_sim
               si.port ≠ 0#u16 → i ≠ j → portOfSock si ≠ p := by
             intro i si hi hsi hpi e he
             exact hs.apart i j si sj hi hjn hsi hsj hpi hsj0 e (by rw [he]; exact overlaps_refl _)
-          refine ⟨.Done, _, htake, (fun _ h => by cases h), .deliver p D a.options none,
-            { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] },
-            ⟨⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, rfl⟩,
-            (fun _ _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Done, _,
+          { take := htake, refused := (fun _ h => by cases h),
+            run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
           refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
               back (some sj1) from rfl, hcnt, hs.count],
             by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
@@ -371,17 +403,17 @@ theorem take_sim
           · intro p'
             rw [hs.ports p']
             constructor
-            · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+            · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
               by_cases e : i = j
               · subst e; rw [hsj, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                exact ⟨i, sj1, hjn, by rw [hrow']; simp, hpi, rfl⟩
-              · exact ⟨i, si, hi, by rw [hrow', ite_eq_right e]; exact hsi, hpi, rfl⟩
-            · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+                exact ⟨i, sj1, ⟨hjn, by rw [hrow']; simp, hpi⟩, rfl⟩
+              · exact ⟨i, si, ⟨hi, by rw [hrow', ite_eq_right e]; exact hsi, hpi⟩, rfl⟩
+            · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
               rw [hrow'] at hsi
               by_cases e : i = j
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                exact ⟨i, sj, hjn, hsj, hpi, rfl⟩
-              · rw [ite_eq_right e] at hsi; exact ⟨i, si, hi, hsi, hpi, rfl⟩
+                exact ⟨i, sj, ⟨hjn, hsj, hpi⟩, rfl⟩
+              · rw [ite_eq_right e] at hsi; exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
           · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
             rw [hrow'] at hs1 hs2
             by_cases e1 : i1 = j
@@ -403,13 +435,13 @@ theorem take_sim
                 from rfl, hrow'] at hsi
               by_cases e : i = j
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                refine ⟨hrj.handle, ⟨es ++ [m1], met', pay', hv', by rw [hpaylen]; exact hpaycap,
-                  ?_, fun h => absurd h hsj0, fun _ => ?_⟩, hrj.tx⟩
+                refine ⟨hrj.handle, ⟨es ++ [m1], met', pay', { view := hv', cap := (by rw [hpaylen]; exact hpaycap), datagrams := ?_, unbound := (fun h => absurd h hsj0), held := (fun _ => ?_) }⟩, hrj.tx⟩
                 · intro m' hm'
                   rcases List.mem_append.1 hm' with h1 | h2
                   · exact hdg m' h1
                   · rw [List.mem_singleton] at h2; subst h2
-                    exact ⟨sp, ch, Slice.len opts, rfl, by rw [slice_len_val, hlenv]; omega⟩
+                    refine ⟨sp, ch, Slice.len opts, ?_⟩
+                    exact ⟨rfl, by rw [slice_len_val, hlenv]; omega⟩
                 · show (q.host.held ++ [(⟨p, D, a.options, none⟩ : Udp.Host.Held)]).filter
                     (fun h => decide (h.port = p)) = (es ++ [m1]).map (heldOfEntry sj1 pay'.val)
                   rw [List.filter_append, List.map_append, List.map_singleton, hnew_held,
@@ -422,8 +454,13 @@ theorem take_sim
               · rw [ite_eq_right e] at hsi
                 have hri := hg i si hi hsi
                 refine ⟨hri.handle, ?_, hri.tx⟩
-                obtain ⟨es', met'', pay'', hv'', hcap'', hdg'', hes0'', hheld''⟩ := hri.rx
-                refine ⟨es', met'', pay'', hv'', hcap'', hdg'', hes0'', fun hpi => ?_⟩
+                obtain ⟨es', met'', pay'', hrq''⟩ := hri.rx
+                have hv'' := hrq''.view
+                have hcap'' := hrq''.cap
+                have hdg'' := hrq''.datagrams
+                have hes0'' := hrq''.unbound
+                have hheld'' := hrq''.held
+                refine ⟨es', met'', pay'', { view := hv'', cap := hcap'', datagrams := hdg'', unbound := hes0'', held := (fun hpi => ?_) }⟩
                 show (q.host.held ++ [(⟨p, D, a.options, none⟩ : Udp.Host.Held)]).filter
                   (fun h => decide (h.port = portOfSock si)) = _
                 rw [List.filter_append, hheld'' hpi]
@@ -435,8 +472,9 @@ theorem take_sim
               · rw [ite_eq_left e] at hsi; simp at hsi
               · rw [ite_eq_right e] at hsi; exact hgn i hi hsi
   · obtain ⟨-, e', he'⟩ := hm
-    refine ⟨.Done, s, ?_, (fun _ h => by cases h), .reject e' false false, q.host,
-      ⟨⟨ctx, hctx, Udp.rejectWithoutLogs he'⟩, rfl⟩, (fun _ _ h => by cases h), (fun h => by cases h), hs⟩
+    refine ⟨.Done, s,
+          { take := ?_, refused := (fun _ h => by cases h),
+            run := ⟨.reject e' false false, q.host, { step := ⟨⟨ctx, hctx, Udp.rejectWithoutLogs he'⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := hs }⟩ }⟩
     unfold Udp.take; simp [hacq, hends, hbin, hr]
 
 end UdpLayerSim

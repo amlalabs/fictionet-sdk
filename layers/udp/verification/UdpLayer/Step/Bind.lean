@@ -272,10 +272,8 @@ private theorem sim_bind_free
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (h1tx : ∀ g : List (Udp.Host.SendRequest × Option Udp.Host.Address),
-      (∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s0.tx es met pay ∧ c.cap ≤ pay.length ∧
-        List.Forall₂ (SendOf c pay.val) es g) →
-      ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s1.tx es met pay ∧ c.cap ≤ pay.length ∧
-        List.Forall₂ (SendOf c pay.val) es g) :
+      (∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s0.tx g es met pay) →
+      ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s1.tx g es met pay) :
     let p := (bindOf chosen).receivePort
     p ∉ q.host.ports ∧
     Sim mem c
@@ -299,7 +297,7 @@ private theorem sim_bind_free
     exact hpj hp0
   have hnotin : p ∉ q.host.ports := by
     intro hin
-    obtain ⟨j, sj, hj, hsj, hpj, he⟩ := (hs.ports p).1 hin
+    obtain ⟨j, sj, ⟨hj, hsj, hpj⟩, he⟩ := (hs.ports p).1 hin
     exact hnc j hj ⟨sj, hsj, hpj, by rw [← he]; exact overlaps_refl p⟩
   have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j =
       if j = F then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := hrows
@@ -320,16 +318,16 @@ private theorem sim_bind_free
     show p' ∈ p :: q.host.ports ↔ _
     rw [List.mem_cons, hs.ports p']
     constructor
-    · rintro (rfl | ⟨j, sj, hj, hsj, hpj, rfl⟩)
-      · exact ⟨F, s1, hFn, by rw [hrow']; simp, by rw [hs1p]; exact h0, hp1.symm⟩
-      · refine ⟨j, sj, hj, ?_, hpj, rfl⟩
+    · rintro (rfl | ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩)
+      · exact ⟨F, s1, ⟨hFn, by rw [hrow']; simp, by rw [hs1p]; exact h0⟩, hp1.symm⟩
+      · refine ⟨j, sj, ⟨hj, ?_, hpj⟩, rfl⟩
         rw [hrow', ite_eq_right (hold j hj sj hsj hpj)]; exact hsj
-    · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
+    · rintro ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
       rw [hrow'] at hsj
       by_cases e : j = F
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; exact Or.inl hp1
-      · rw [ite_eq_right e] at hsj; exact Or.inr ⟨j, sj, hj, hsj, hpj, rfl⟩
+      · rw [ite_eq_right e] at hsj; exact Or.inr ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
   · intro i j si sj hi hj hsi hsj hpi hpj hij
     show ¬ (portOfSock si).Overlaps (portOfSock sj)
     rw [hrow'] at hsi hsj
@@ -358,9 +356,13 @@ private theorem sim_bind_free
         subst hsj
         have h0' := hg j s0 hFn hs0
         refine ⟨by rw [hupF, hs1p]; simp [h0, hp1], ?_, h1tx _ h0'.tx⟩
-        obtain ⟨es, met, pay, hv, hcap, hdg, hes0, -⟩ := h0'.rx
+        obtain ⟨es, met, pay, hrq⟩ := h0'.rx
+        have hv := hrq.view
+        have hcap := hrq.cap
+        have hdg := hrq.datagrams
+        have hes0 := hrq.unbound
         rw [← h1rx] at hv
-        refine ⟨es, met, pay, hv, hcap, hdg, fun e => absurd e (by rw [hs1p]; exact h0), fun _ => ?_⟩
+        refine ⟨es, met, pay, { view := hv, cap := hcap, datagrams := hdg, unbound := (fun e => absurd e (by rw [hs1p]; exact h0)), held := (fun _ => ?_) }⟩
         rw [hes0 hp0, List.map_nil]
         show q.host.held.filter (fun h => decide (h.port = portOfSock s1)) = []
         rw [List.filter_eq_nil_iff]
@@ -387,15 +389,25 @@ private theorem sim_bind_free
     · show p' ∈ q.host.bootstrap ↔ _
       rw [hs.boot.2.1 p']
       constructor
-      · rintro ⟨j, sj, hj, hsj, hpj, hb, hc, rfl⟩
-        refine ⟨j, sj, hj, ?_, hpj, hb, hc, rfl⟩
+      · rintro ⟨j, sj, hbat', rfl⟩
+        have hj := hbat'.lt
+        have hsj := hbat'.row
+        have hpj := hbat'.bound
+        have hb := hbat'.acquiring
+        have hc := hbat'.boot
+        refine ⟨j, sj, { lt := hj, row := ?_, bound := hpj, acquiring := hb, boot := hc }, rfl⟩
         rw [hrow', ite_eq_right (hold j hj sj hsj hpj)]; exact hsj
-      · rintro ⟨j, sj, hj, hsj, hpj, hb, hc, rfl⟩
+      · rintro ⟨j, sj, hbat, rfl⟩
+        have hj := hbat.lt
+        have hsj := hbat.row
+        have hpj := hbat.bound
+        have hb := hbat.acquiring
+        have hc := hbat.boot
         rw [hrow'] at hsj
         by_cases e : j = F
         · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
           subst hsj; rw [h1b] at hb; cases hb
-        · rw [ite_eq_right e] at hsj; exact ⟨j, sj, hj, hsj, hpj, hb, hc, rfl⟩
+        · rw [ite_eq_right e] at hsj; exact ⟨j, sj, { lt := hj, row := hsj, bound := hpj, acquiring := hb, boot := hc }, rfl⟩
     · rw [hrow'] at hsj
       by_cases e : j = F
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
@@ -440,7 +452,8 @@ private theorem bind_ephemeral_sim
                     answer := rfl,
                     sim := ?_ }⟩ }⟩
     exact sim_ups hs (fun j => by rw [handlePort_append])
-  · obtain ⟨-, hFn, s0, hs0, hs0p⟩ := hflm
+  · obtain ⟨-, hFn, hfree⟩ := hflm
+    obtain ⟨s0, hs0, hs0p⟩ := hfree
     obtain ⟨rand, hrand⟩ := ephemeral_draw_total s.ephemeral_seed s.ephemeral_binds
     have hrand_c : ephemeral_draw c.ephemeralSeed s.ephemeral_binds = ok rand := by
       rw [← hs.ephemeral.1]; exact hrand
@@ -480,26 +493,33 @@ private theorem bind_ephemeral_sim
       obtain ⟨o', back, hro', hrm⟩ := hRows.1.1 s.rows F
       rw [hs0, Result.ok.injEq] at hro'; subst hro'
       have hsb := socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 { req with port := port } hpne0
-      obtain ⟨s2, hck, h2p, h2a, h2r, h2rx, -, h2b, h2tx⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
+      obtain ⟨s2, hck, hcs2⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
         { s0 with
           port := port
           address := req.address
           checked4 := SourceCheck.Unchecked
           checked6 := SourceCheck.Unchecked
           remote := req.remote
-          bootstrap := Bootstrap.Off } (hg0 F s0 hFn hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1
+          bootstrap := Bootstrap.Off } (hg0 F s0 hFn hs0).tx s.source4 s.source6 hs.config.source4 hs.config.source6
+      have h2p := hcs2.port
+      have h2a := hcs2.address
+      have h2r := hcs2.remote
+      have h2rx := hcs2.rx
+      have h2b := hcs2.bootstrap
+      have h2tx := hcs2.tx
       obtain ⟨hnotin, hsim'⟩ := sim_bind_free mem hRows hs { req with port := port } out
         hpne0 hFn hs0 hs0p hrm hnc eb1 (q.ephemeralBinds + 1) heb1_val s2 h2p h2a h2r h2rx h2b
         (fun g' htx => by
           obtain ⟨es, met, pay, v, hcap, hf⟩ := htx
-          obtain ⟨s3, hck3, -, -, -, -, -, -, h3tx⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
+          obtain ⟨s3, hck3, hcs3⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
             { s0 with
               port := port
               address := req.address
               checked4 := SourceCheck.Unchecked
               checked6 := SourceCheck.Unchecked
               remote := req.remote
-              bootstrap := Bootstrap.Off } ⟨es, met, pay, v, hcap, hf⟩ s.source4 s.source6 hs.config.1 hs.config.2.1
+              bootstrap := Bootstrap.Off } ⟨es, met, pay, { view := v, cap := hcap, sends := hf }⟩ s.source4 s.source6 hs.config.source4 hs.config.source6
+          have h3tx := hcs3.tx
           rw [hck, Result.ok.injEq] at hck3
           subst hck3
           exact h3tx)
@@ -509,7 +529,7 @@ private theorem bind_ephemeral_sim
             { s with rows := back (some s2), ephemeral_binds := eb1 }) := by
         unfold Udp.bind_ephemeral
         dsimp only [chosen] at hsb
-        simp [hffr, hrand, lift, ← heb1, hsel, hrm, hsb, hs.config.2.2.2.2.1, hck]
+        simp [hffr, hrand, lift, ← heb1, hsel, hrm, hsb, hs.config.addresses, hck]
       refine ⟨_, _,
           { returns := hbe,
             after := ⟨.bound (bindOf chosen).receivePort,
@@ -581,7 +601,7 @@ theorem bind_sim
       refine ⟨some (.Bound (.Refused .InUse) none), _,
           { returns := hcall _ _ hbind,
             after := ⟨.refused .inUse, q.host,
-              { step := ⟨⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, hj, hsj, hpj, rfl⟩, hoj⟩, hh.symm⟩,
+              { step := ⟨⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩, hoj⟩, hh.symm⟩,
                 answer := rfl,
                 sim := ?_ }⟩ }⟩
       exact sim_ups hs (fun hd => by rw [handlePort_append])
@@ -608,30 +628,36 @@ theorem bind_sim
         rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
         obtain ⟨rfl, -⟩ := hrm'
         rw [hs0, Result.ok.injEq, Option.some.injEq] at hro; subst s0'
-        rw [hs.config.2.2.2.2.1, Result.ok.injEq] at ha
+        rw [hs.config.addresses, Result.ok.injEq] at ha
         subst ha
         have hrow0 := (hs.rows.choose_spec.1 F s0 hFn hs0).tx
-        obtain ⟨s3, hck3, h3p, h3a, h3r, h3rx, -, h3b, -⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
+        obtain ⟨s3, hck3, hcs3⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
           { s0 with
             port := req.port
             address := req.address
             checked4 := SourceCheck.Unchecked
             checked6 := SourceCheck.Unchecked
             remote := req.remote
-            bootstrap := Bootstrap.Off } hrow0 s.source4 s.source6 hs.config.1 hs.config.2.1
+            bootstrap := Bootstrap.Off } hrow0 s.source4 s.source6 hs.config.source4 hs.config.source6
+        have h3p := hcs3.port
+        have h3a := hcs3.address
+        have h3r := hcs3.remote
+        have h3rx := hcs3.rx
+        have h3b := hcs3.bootstrap
         rw [hck, Result.ok.injEq] at hck3
         subst hck3
         obtain ⟨hnotin, hsim'⟩ := sim_bind_free mem hRows hs req out h0 hFn hs0 hp0 hrm
           (fun j hj => hnc j (by simp) hj) s.ephemeral_binds q.ephemeralBinds hs.ephemeral.2 s2 h3p h3a h3r
           h3rx h3b (fun g' htx => by
-            obtain ⟨s4, hck4, -, -, -, -, -, -, h4tx⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
+            obtain ⟨s4, hck4, hcs4⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
               { s0 with
                 port := req.port
                 address := req.address
                 checked4 := SourceCheck.Unchecked
                 checked6 := SourceCheck.Unchecked
                 remote := req.remote
-                bootstrap := Bootstrap.Off } htx s.source4 s.source6 hs.config.1 hs.config.2.1
+                bootstrap := Bootstrap.Off } htx s.source4 s.source6 hs.config.source4 hs.config.source6
+            have h4tx := hcs4.tx
             rw [hck, Result.ok.injEq] at hck4
             subst hck4
             exact h4tx)
@@ -659,8 +685,8 @@ theorem bind_sim
         checked4 := SourceCheck.Unchecked
         checked6 := SourceCheck.Unchecked
         remote := rq.remote
-        bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1
-    exact ⟨c.addrs, s2, hs.config.2.2.2.2.1, hck⟩
+        bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx s.source4 s.source6 hs.config.source4 hs.config.source6
+    exact ⟨c.addrs, s2, hs.config.addresses, hck⟩
   rcases req with ⟨addr, port, rem⟩
   cases rem with
   | none =>
@@ -689,7 +715,7 @@ theorem bind_sim
           (fun _ _ h => by simp [bindOf, remoteOf] at h) hm
     | some a =>
       obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
-        hs.config.1 hs.config.2.1 hs.config.2.2.2.2.1 a
+        hs.config.source4 hs.config.source6 hs.config.addresses a
       cases bown
       · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
           { returns := hcall _ _ (by unfold Udp.bind; simp [hown]),
@@ -767,7 +793,7 @@ theorem bind_sim
           exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla⟩
       | some a =>
         obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
-          hs.config.1 hs.config.2.1 hs.config.2.2.2.2.1 a
+          hs.config.source4 hs.config.source6 hs.config.addresses a
         cases bown
         · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
             { returns := hcall _ _ (by

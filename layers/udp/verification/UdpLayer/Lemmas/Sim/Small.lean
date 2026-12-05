@@ -46,7 +46,8 @@ theorem first_free (t : R)
   classical
   have hP : ∃ k, ∃ i : Usize, i.val = k ∧ i.val < n.val ∧ Free rowsI t i := by
     obtain ⟨i, hi, hf⟩ := h
-    exact ⟨i.val, i, rfl, hi, hf⟩
+    have hif : i.val < n.val ∧ Free rowsI t i := ⟨hi, hf⟩
+    exact ⟨i.val, i, rfl, hif⟩
   obtain ⟨F, hFk, hFn, hFf⟩ := Nat.find_spec hP
   refine ⟨F, hFn, hFf, fun j hj hjf => ?_⟩
   have := Nat.find_min hP (m := j.val) (by omega)
@@ -112,14 +113,15 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
     (hm : UdpQueue.SameBut c.s4 c.s6 c.addrs m m')
     (h : SendOf c pay m p) : SendOf c pay m' p := by
   obtain ⟨e, rfl, he⟩ := hm
-  obtain ⟨⟨sp, sc, tos, hl, df, hent, h1, h2, h3, h4, h5⟩, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  refine ⟨?_, h6, h7, h8, h9, h10, h11, h12⟩
+  obtain ⟨o, ho⟩ := h.outbound
+  refine { h with outbound := ?_ }
   rcases he with rfl | ⟨sp', sc', tos', hl', df', sc'', he1, hnu, rfl, hchk⟩
-  · exact ⟨sp, sc, tos, hl, df, hent, h1, h2, h3, h4, h5⟩
-  · rw [hent] at he1
+  · exact ⟨o, ho⟩
+  · have hent := ho.entry
+    rw [hent] at he1
     cases he1
-    refine ⟨sp, sc'', tos, hl, df, rfl, h1, h2, h3, h4, ?_⟩
-    rcases h5 with ⟨-, hres, h5 | ⟨ho, -⟩⟩ | ⟨hU, -⟩
+    refine ⟨{ o with check := sc'' }, { ho with entry := rfl, source := ?_ }⟩
+    rcases ho.source with ⟨-, hres, h5 | ⟨hoth, -⟩⟩ | hb
     · refine Or.inl ⟨?_, hres, Or.inl h5⟩
       intro hU
       subst hU
@@ -128,11 +130,11 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
         rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
       have := hchk hsf
       exact absurd this (check_not_unspecified c.s4 c.s6 c.addrs m.local)
-    · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote ho
+    · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth
       have := hchk hsf
       rw [hck, Result.ok.injEq] at this
-      exact Or.inl ⟨(by rw [← this]; intro h; cases h), hres, Or.inr ⟨ho, this.symm⟩⟩
-    · exact absurd hU hnu
+      exact Or.inl ⟨(by rw [← this]; intro h; cases h), hres, Or.inr ⟨hoth, this.symm⟩⟩
+    · exact absurd hb.unspecified hnu
 
 theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
     ∀ {es es' : List Meta} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
@@ -142,25 +144,43 @@ theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
   | _ :: _, _ :: _, _ :: _, .cons h1 h2, .cons h3 h4 =>
     .cons (sendOf_sameBut h1 h3) (forall₂_sendOf_sameBut h2 h4)
 
+/-- What `Socket::check_source` leaves of the socket `s`: `s'`, its port,
+addresses, receive queue, deferral and permission unchanged and its send queue
+standing for the same sends `g`. -/
+structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
+    (g : List (Udp.Host.SendRequest × Option Udp.Host.Address)) : Prop where
+  /-- The port. -/
+  port : s'.port = s.port
+  /-- The address. -/
+  address : s'.address = s.address
+  /-- The remote. -/
+  remote : s'.remote = s.remote
+  /-- The receive queue. -/
+  rx : s'.rx = s.rx
+  /-- The deferral. -/
+  deferred : s'.deferred = s.deferred
+  /-- The bootstrap permission. -/
+  bootstrap : s'.bootstrap = s.bootstrap
+  /-- The send queue stands for the same sends. -/
+  tx : ∃ es met pay, TxQueue refM refP c s'.tx g es met pay
+
 /-- `Socket::check_source` on a socket whose send queue stands for the sends
 `g` leaves one whose send queue stands for them too, its port, addresses
 and receive queue unchanged. -/
 theorem check_source_row
     (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
     {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
-    (htx : ∃ es met pay, View refM refP s.tx es met pay ∧ c.cap ≤ pay.length ∧
-      List.Forall₂ (SendOf c pay.val) es g)
+    (htx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay)
     (s4 : U32) (s6 : U128) (h4 : s4 = c.s4) (h6 : s6 = c.s6) :
-    ∃ s', Socket.check_source refM mutM refP mutP s s4 s6 c.addrs = ok s' ∧ s'.port = s.port ∧
-      s'.address = s.address ∧ s'.remote = s.remote ∧ s'.rx = s.rx ∧ s'.deferred = s.deferred ∧
-      s'.bootstrap = s.bootstrap ∧
-      ∃ es met pay, View refM refP s'.tx es met pay ∧ c.cap ≤ pay.length ∧
-        List.Forall₂ (SendOf c pay.val) es g := by
-  obtain ⟨es, met, pay, v, hcap, hf⟩ := htx
+    ∃ s', Socket.check_source refM mutM refP mutP s s4 s6 c.addrs = ok s' ∧
+      CheckSourceOut refM refP c s s' g := by
+  obtain ⟨es, met, pay, ht⟩ := htx
   obtain ⟨s', es', met', hck, hp, ha, hr, hrx, hd, hb, -, -, -, -, v', hsb⟩ :=
-    UdpQueue.check_source_view refM mutM refP mutP hM s v s4 s6 c.addrs
+    UdpQueue.check_source_view refM mutM refP mutP hM s ht.view s4 s6 c.addrs
   subst h4 h6
-  exact ⟨s', hck, hp, ha, hr, hrx, hd, hb, es', met', pay, v', hcap, forall₂_sendOf_sameBut hsb hf⟩
+  exact ⟨s', hck,
+    { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,
+      tx := ⟨es', met', pay, { view := v', cap := ht.cap, sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
 
 
 theorem udp_bind_some_ne_zero

@@ -75,8 +75,10 @@ theorem arrive_sim
     cases u with
     | Transport proto dg =>
       by_cases hsp : dg.specific = .Acquiring
-      · obtain ⟨s', htake, r, host', hstep, hsim⟩ :=
-          take_acquiring_sim mem hM hP hRows hcfg.1 hs dg hsp
+      · obtain ⟨s', hta⟩ :=
+          take_acquiring_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp
+        have htake := hta.take
+        obtain ⟨r, host', hstep, hsim⟩ := hta.run
         refine ⟨.Done, s',
             { arrive := htake,
               not_held := (fun h => by cases h),
@@ -90,8 +92,15 @@ theorem arrive_sim
                         up := .nil,
                         down := .nil,
                         sim := by simpa using hsim }⟩ }⟩
-      obtain ⟨a, s', htake, hpu, r, host', hstep, hd8, hmatch, hsim⟩ :=
-        take_sim mem hM hP hRows hcfg.1 hs dg hsp
+      obtain ⟨a, s', hto⟩ :=
+        take_sim mem hM hP hRows hcfg.min_receive_buffer hs dg hsp
+      have htake := hto.take
+      have hpu := hto.refused
+      obtain ⟨r, host', htr⟩ := hto.run
+      have hstep := htr.step
+      have hd8 := htr.unclaimed
+      have hmatch := htr.outcome
+      have hsim := htr.sim
       refine ⟨a, s',
           { arrive := htake,
             not_held := (fun h => by subst h; exact hmatch),
@@ -130,7 +139,9 @@ theorem arrive_sim
         | Up _ => exact False.elim hmatch
         | Held => exact False.elim hmatch
     | Error proto te =>
-      obtain ⟨a, hrep, r, hstep, hmatch⟩ := report_sim mem hRows hcfg hs te
+      obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te
+      have hrep := hro.report
+      obtain ⟨r, hstep, hmatch⟩ := hro.run
       refine ⟨a, s,
           { arrive := by dsimp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]; simp [hrep],
             not_held := (fun h => by subst h; exact hmatch),

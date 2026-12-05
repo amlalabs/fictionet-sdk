@@ -65,20 +65,20 @@ theorem deferred_sim
         · intro p
           rw [hs.ports p]
           constructor
-          · rintro ⟨i, s0, hi, hri, hp0, hp⟩
+          · rintro ⟨i, s0, ⟨hi, hri, hp0⟩, hp⟩
             by_cases e : i = s.chosen
             · subst e
               rw [hro, Result.ok.injEq, Option.some.injEq] at hri; subst hri
-              exact ⟨s.chosen, sock1, hi, by rw [hrow1]; simp, hp0, hp⟩
-            · exact ⟨i, s0, hi, by rw [hrow1]; simp [e, hri], hp0, hp⟩
-          · rintro ⟨i, s', hi, hri', hp0, hp⟩
+              exact ⟨s.chosen, sock1, ⟨hi, by rw [hrow1]; simp, hp0⟩, hp⟩
+            · exact ⟨i, s0, ⟨hi, by rw [hrow1]; simp [e, hri], hp0⟩, hp⟩
+          · rintro ⟨i, s', ⟨hi, hri', hp0⟩, hp⟩
             rw [hrow1] at hri'
             by_cases e : i = s.chosen
             · subst e
               simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hri'; subst hri'
-              exact ⟨s.chosen, sock, hi, hro, hp0, hp⟩
+              exact ⟨s.chosen, sock, ⟨hi, hro, hp0⟩, hp⟩
             · simp only [e, ↓reduceIte] at hri'
-              exact ⟨i, s', hi, hri', hp0, hp⟩
+              exact ⟨i, s', ⟨hi, hri', hp0⟩, hp⟩
         · intro i j si sj hi hj hsi hsj hpi hpj hij
           rw [hrow1] at hsi hsj
           by_cases ei : i = s.chosen <;> by_cases ej : j = s.chosen
@@ -127,7 +127,9 @@ theorem unblocked_sim
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
   by_cases hdef : s.deferred_at = core.num.U64.MAX
   · exact ⟨s, by simp [hdef], hs⟩
-  · obtain ⟨s', hclr, hsim', -⟩ := clear_deferred_spec mem hRows hs
+  · obtain ⟨s', hcd⟩ := clear_deferred_spec mem hRows hs
+    have hclr := hcd.clear
+    have hsim' := hcd.sim
     exact ⟨s', by simp [hdef, hclr], hsim'⟩
 
 end UdpLayerSim

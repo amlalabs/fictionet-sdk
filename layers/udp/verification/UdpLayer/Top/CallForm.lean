@@ -677,9 +677,11 @@ theorem udp_meets_rfc
             have hchoose : Classical.choose hex = sock :=
               Option.some.inj ((Result.ok.injEq ..).mp (hspec.symm.trans hro))
             rw [hchoose]
-            obtain ⟨es, met, pay, hv, hfa⟩ := (hg ji sock (by omega) hro).tx
+            obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) hro).tx
+            have hv := htq.view
+            have hfa := htq.sends
             rw [hjiv] at hfa
-            exact hv.len.trans hfa.2.length_eq
+            exact hv.len.trans hfa.length_eq
           · rename_i hno
             exact absurd ⟨sock, hro⟩ hno
       refine ⟨fun _ => 0, burst, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -794,7 +796,9 @@ theorem udp_meets_rfc
                 rcases o with _ | sock
                 · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
                 · have htx0' := hall3_0 ji sock (by omega) ho
-                  obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
+                  obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) ho).tx
+                  have hv := htq.view
+                  have hfa := htq.sends
                   have hes0 : es = [] := List.eq_nil_of_length_eq_zero
                     (by have := hv.len; rw [htx0'] at this; simpa using this.symm)
                   subst hes0

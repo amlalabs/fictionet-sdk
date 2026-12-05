@@ -54,16 +54,25 @@ theorem unsent_sim
       (∃ es q2, UnsentSteps mem facts q f hd c s2 ups n es q2) := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
-  obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
+  have hs4 := hs.config.source4
+  have hs6 := hs.config.source6
+  have hz4 := hs.config.size4_max
+  have hz6 := hs.config.size6_max
+  have hsA := hs.config.addresses
   have herrs0 : q.errors = [] := by rw [hs.errs, hse]
   obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
   rw [hsock, Result.ok.injEq] at hr'; subst hr'
   obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
     have := n.hBounds; scalar_tac))
-  obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim2⟩ :=
+  obtain ⟨tpop, htpop⟩ :=
     sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
+  obtain ⟨req, rep, pre, post⟩ := tpop
+  have hsendOf := htpop.send
+  have hsplit := htpop.split
+  have hsim2 := htpop.sim
+  dsimp only at hsendOf hsplit hsim2
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
   have hcase' : (initializing = false ∧ (unspecOf m.entry && acquiringOf c.boot) = false ∧
@@ -73,8 +82,9 @@ theorem unsent_sim
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
     · exact Or.inl ⟨h1, h2 c.boot hs.boot.1, by rw [← hs4, ← hs6]; exact h3⟩
     · exact Or.inr ⟨h1, h2, h3, bootstrap_of_bootsNow hs h4 h5 hsendOf _⟩
-  obtain ⟨A, sp, -, -, -, -, hmk⟩ :=
-    sendable_ipSend (st := q.host) hz4 hz6 hsU.2 hfam hadd hrq hsendOf hfit hcase'
+  obtain ⟨A, sp, hsd⟩ :=
+    sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'
+  have hmk := hsd.sends
   set outBytes : Udp.Bytes := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
     (Udp.transmittedChecksum (Udp.computedChecksum A
       (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) with houtBytes

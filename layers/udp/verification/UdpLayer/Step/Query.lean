@@ -26,7 +26,11 @@ theorem query_sim
     ∃ x s', Returns (Udp.call mem s now (.Query qy) out) (x, s', out)
       (∃ r, HostAnswer mem c q.host (.query (hostViewOf c) (queryOf qy)) (.reply r) q.host
         (x, out) s' q ups n) := by
-  obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
+  have hs4 := hs.config.source4
+  have hs6 := hs.config.source6
+  have hz4 := hs.config.size4_max
+  have hz6 := hs.config.size6_max
+  have hsA := hs.config.addresses
   cases qy with
   | Advise p l r t =>
     refine ⟨some (.Reply (.Advise p l r t)), s,
@@ -47,7 +51,7 @@ theorem query_sim
                       Udp.Host.Address.isV4, h0], rfl⟩,
                     answer := rfl,
                     sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
-      · have hg0 := hcfg.2.1 h0
+      · have hg0 := hcfg.s4_not_group h0
         refine ⟨some (.Reply (.SrcAddr (some (.V4 (core.num.U32.to_be_bytes c.s4))))), s,
             { returns := by simp [Udp.call, Udp.query, fictionet_core.addresses.Address.v4, lift, hs4, h0, hg0],
               after := ⟨.srcAddr (some (toAddress (.V4 (core.num.U32.to_be_bytes c.s4)))),
@@ -65,7 +69,7 @@ theorem query_sim
                       Udp.Host.Address.isV4, h0], rfl⟩,
                     answer := rfl,
                     sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
-      · have hg0 := hcfg.2.2.1 h0
+      · have hg0 := hcfg.s6_not_group h0
         refine ⟨some (.Reply (.SrcAddr (some (.V6 (core.num.U128.to_be_bytes c.s6))))), s,
             { returns := by simp [Udp.call, Udp.query, fictionet_core.addresses.Address.v6, lift, hs6, h0, hg0],
               after := ⟨.srcAddr (some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))),

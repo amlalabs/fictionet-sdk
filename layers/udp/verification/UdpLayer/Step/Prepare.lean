@@ -68,7 +68,7 @@ theorem prepare_sim
           clears_deferral := (fun h => by rw [hse] at h; cases h),
           idle := fun _ s'' hpull => by
             have hU : s.send_error_at ≠ UNFIT := by
-              rcases hs.config.2.2.2.2.2.1 with h | h
+              rcases hs.config.send_error with h | h
               · rw [hse] at h; cases h
               · exact h
             simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
@@ -79,8 +79,14 @@ theorem prepare_sim
     simp [hse]
   | none =>
     have herrs : q.errors = [] := by rw [hs.errs, hse]
-    obtain ⟨s0, r, hsel, hsim0, hse0, -, -, -, hclr_def, hidem, hm⟩ :=
+    obtain ⟨s0, r, hss⟩ :=
       select_sender_spec mem hRows hs now
+    have hsel := hss.sel
+    have hsim0 := hss.sim
+    have hse0 := hss.send_error
+    have hclr_def := hss.cleared
+    have hidem := hss.idem
+    have hm := hss.found
     have hse0' : s0.send_error = none := hse0.trans hse
     rcases r with _ | at'
     · refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
@@ -95,7 +101,10 @@ theorem prepare_sim
       rw [hsel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hm
       obtain ⟨g, hg, hgn, hperm⟩ := hsim0.rows
-      obtain ⟨es, met, pay, hv, hcap, hfa⟩ := (hg at' sock hatn hsock).tx
+      obtain ⟨es, met, pay, htq⟩ := (hg at' sock hatn hsock).tx
+      have hv := htq.view
+      have hcap := htq.cap
+      have hfa := htq.sends
       cases es with
       | nil =>
         exfalso; apply hne; apply UScalar.eq_of_val_eq; simpa using hv.len
@@ -138,13 +147,15 @@ theorem prepare_sim
                 simp only [hse, bind_ok]
                 rw [hsel]; simp [hfirst, hus, Udp.prepare_unspecified, hb]
               · exfalso
-                obtain ⟨hs4, hs6, -, -, hA0, -⟩ := hsim0.config
+                have hs4 := hsim0.config.source4
+                have hs6 := hsim0.config.source6
+                have hA0 := hsim0.config.addresses
                 have hsel' := hidem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
                 have hfirst' : Udp.first mem
                     { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
                 have hb' : Udp.sendable_unspecified mem { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                  { sock with tx := q' } ⟨rest, met, pay, hv', hcap, hrestfa⟩ s0.source4 s0.source6 hs4 hs6
+                  { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
                 obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
                 have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' =
                     ok (some { sock with tx := q' }) := by
@@ -228,13 +239,17 @@ theorem prepare_sim
               simp only [hse, bind_ok]
               rw [hsel]; simp [hfirst, hus, hb]
             · exfalso
-              obtain ⟨hs4, hs6, -, -, hA0, -⟩ := hsim0.config
+              have hs4 := hsim0.config.source4
+              have hs6 := hsim0.config.source6
+              have hA0 := hsim0.config.addresses
               have hf0 : fits_family m.remote m.len s0.size4_max s0.size6_max = ok false := by
                 obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
                 cases f
                 · exact hf
                 · exfalso
-                  obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, -⟩ := hsendOf
+                  obtain ⟨ob, hob⟩ := hsendOf.outbound
+                  have hent := hob.entry
+                  have hsrc := hob.source
                   apply Bool.false_ne_true
                   apply hbv.2
                   refine ⟨?_, hf⟩
@@ -254,7 +269,7 @@ theorem prepare_sim
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                { sock with tx := q' } ⟨rest, met, pay, hv', hcap, hrestfa⟩ s0.source4 s0.source6 hs4 hs6
+                { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
               obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
               have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = ok (some { sock with tx := q' }) := by
                 obtain ⟨-, hrows⟩ := hRows.1.2 s0.rows at' sock back hrm { sock with tx := q' }
@@ -276,7 +291,10 @@ theorem prepare_sim
               rw [hsel'] at hpull'
               simp [hfirst', hus, hb', hun] at hpull'
           · -- Sendable: prepare header for `emit` / `unsent`.
-            obtain ⟨hs4, hs6, -, -, hA0, -, hcfg⟩ := hsim0.config
+            have hs4 := hsim0.config.source4
+            have hs6 := hsim0.config.source6
+            have hA0 := hsim0.config.addresses
+            have hcfg := hsim0.config.cfg_ok
             obtain ⟨-, hfam⟩ := hbv.1 rfl
             have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
               obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
@@ -285,7 +303,9 @@ theorem prepare_sim
             obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
               simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
             have haddrR : resolved m.local s0.source4 s0.source6 = ok m.local := by
-              obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, -⟩ := hsendOf
+              obtain ⟨ob', hob'⟩ := hsendOf.outbound
+              have hent := hob'.entry
+              have hsrc := hob'.source
               rcases hsrc with ⟨-, hres0, -⟩ | ⟨hsc, hcb, -⟩
               · rw [hs4, hs6]; exact hres0
               · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by

@@ -32,7 +32,11 @@ theorem send_sim
     (hmaxp : facts.maxPorts = some c.slotCount) :
     ∃ x s', Returns (Udp.call mem s now (.Send req) out) (x, s', out)
       (∃ ev q', SendStep mem facts q req x out c s' ups n ev q') := by
-  obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
+  have hs4 := hs.config.source4
+  have hs6 := hs.config.source6
+  have hz4 := hs.config.size4_max
+  have hz6 := hs.config.size6_max
+  have hsA := hs.config.addresses
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   set busy : Bool := !q.sending.isEmpty || facts.maxPorts == some 0 with hbusydef
   set stepF : Udp.Host.SendFacts :=
@@ -179,19 +183,27 @@ theorem send_sim
         have hmx : 4294967295 ≤ Usize.max := by scalar_tac
         simp only [Udp.maxLength] at hsmall_req
         omega
-      obtain ⟨A, hA, hmemA, hgrpA, hzeroA⟩ := src_facts hcfg hsok hres
+      obtain ⟨A, hsf⟩ := src_facts hcfg hsok hres
+      have hA := hsf.same_ip
+      have hmemA := hsf.host
+      have hgrpA := hsf.not_group
+      have hzeroA := hsf.not_zero
       set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
       have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
       have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
       obtain ⟨sc, hsc⟩ := UdpQueue.check_total c.s4 c.s6 c.addrs loc
-      obtain ⟨t', bq, hloop, hcnt', hbm⟩ :=
+      obtain ⟨t', bq, hqa⟩ :=
         queue_anywhere_loop_spec (X := X) mem hM hP hRows req.destination loc
           req.dst_port (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data n n.val 0#usize s.rows
           (by simp) (by simp) hs.count
           (fun i si _ hi hsi => by
-            obtain ⟨es, met, pay, hv, -, -⟩ := (hg i si hi hsi).tx
+            obtain ⟨es, met, pay, htq⟩ := (hg i si hi hsi).tx
+            have hv := htq.view
             have := hv.fitsP
-            exact ⟨es, met, pay, hv, by omega⟩)
+            exact ⟨es, met, pay, { view := hv, room := by omega }⟩)
+      have hloop := hqa.loop
+      have hcnt' := hqa.row_count
+      have hbm := hqa.queued
       cases bq
       · -- Every send queue is busy or too small, or there are zero socket rows: `BufferFull`.
         obtain ⟨hsame, hfull⟩ := hbm
@@ -214,8 +226,13 @@ theorem send_sim
             obtain ⟨hkb, s0, hs0⟩ := @of_decide_eq_true _ (Classical.propDecidable _) hk2
             let i0 : Usize := UScalar.ofNatCore k hkb
             have hi0v : i0.val = k := UScalar.ofNatCore_val_eq hkb
-            obtain ⟨es1, met1, pay1, hv1, hcase⟩ := hfull i0 s0 (by simp) (by omega) hs0
-            obtain ⟨es0, met0, pay0, hv0, hcap0, hfa0⟩ := (hg i0 s0 (by omega) hs0).tx
+            obtain ⟨es1, met1, pay1, hfull1⟩ := hfull i0 s0 (by simp) (by omega) hs0
+            have hv1 := hfull1.view
+            have hcase := hfull1.full
+            obtain ⟨es0, met0, pay0, htq0⟩ := (hg i0 s0 (by omega) hs0).tx
+            have hv0 := htq0.view
+            have hcap0 := htq0.cap
+            have hfa0 := htq0.sends
             obtain ⟨rfl, -, rfl⟩ := view_det hv1 hv0
             rcases hcase with hne | hlt
             · left
@@ -255,14 +272,18 @@ theorem send_sim
                         down := rfl,
                         sim := ?_ }⟩ }⟩
         refine ⟨hs.config, hs.ephemeral, hcnt', hslots',
-          fun p => by rw [hs.ports p]; simp [hsame], hs.nodup,
+          fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame], hs.nodup,
           fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
           hs.heldPorts, hs.errs, hs.sentBound,
           ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
             fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩,
           fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
       · -- Queued onto row `j`: `.take` event.
-        obtain ⟨j, s0, q', -, hjn, hjs0, hpush, hrow'⟩ := hbm
+        obtain ⟨j, s0, q', hqat⟩ := hbm
+        have hjn := hqat.lt
+        have hjs0 := hqat.row
+        have hpush := hqat.push
+        have hrow' := hqat.rows
         set o : fictionet_interface_datagrams.IpSend Unit Unit :=
           { source := loc, destination := req.destination, protocol := PROTOCOL, tos := tos,
             hop_limit := req.ttl, dont_fragment := req.dont_fragment, options := (), payload := (),
@@ -281,7 +302,10 @@ theorem send_sim
           | none => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef]
           | some t => simp [hracq, hrc, hs4, hs6, hsA, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef]
         have h0 := hg j s0 hjn hjs0
-        obtain ⟨es0, met0, pay0, hv0, hcap0, hfa0⟩ := h0.tx
+        obtain ⟨es0, met0, pay0, htq0⟩ := h0.tx
+        have hv0 := htq0.view
+        have hcap0 := htq0.cap
+        have hfa0 := htq0.sends
         have hover0 : pay0.length + req.data.length ≤ Usize.max := by have := hv0.fitsP; omega
         obtain ⟨b, q1, hpush1, -, htrue1⟩ :=
           push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port
@@ -292,13 +316,16 @@ theorem send_sim
         have hsendOf : SendOf c pay'.val ⟨loc, req.destination, req.dst_port, at', Slice.len req.data,
             .Outbound req.src_port sc tos req.ttl req.dont_fragment⟩
             (sendOf req, some (toAddress loc)) := by
-          refine ⟨⟨req.src_port, sc, tos, req.ttl, req.dont_fragment, rfl, rfl, ?_, ?_, rfl,
-            Or.inl ⟨fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc, hres,
-              hsok.imp id (fun ho => ⟨ho, by
-                rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
-                  Result.ok.injEq] at hsc
-                exact hsc.symm⟩)⟩⟩,
-            rfl, rfl, ?_, ⟨hopt_nil, rfl⟩, rfl, hssrc, hsmall_req⟩
+          refine
+            { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := req.dont_fragment },
+                { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := rfl
+                  source := Or.inl ⟨fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc, hres,
+                    hsok.imp id (fun ho => ⟨ho, by
+                      rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
+                        Result.ok.injEq] at hsc
+                      exact hsc.symm⟩)⟩ }⟩
+              destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
+              source := hssrc, fits := hsmall_req }
           · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [h, sendOf]
           · rw [hread]; rfl
@@ -361,18 +388,18 @@ theorem send_sim
         · intro p
           rw [hs.ports p]
           constructor
-          · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+          · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
             by_cases e : i = j
             · subst e; rw [hjs0, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-              exact ⟨i, { s0 with tx := q' }, hjn, by rw [hrow']; simp, hpi, rfl⟩
-            · exact ⟨i, si, hi, by rw [hrow', ite_eq_right e]; exact hsi, hpi, rfl⟩
-          · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
+              exact ⟨i, { s0 with tx := q' }, ⟨hjn, by rw [hrow']; simp, hpi⟩, rfl⟩
+            · exact ⟨i, si, ⟨hi, by rw [hrow', ite_eq_right e]; exact hsi, hpi⟩, rfl⟩
+          · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
             rw [hrow'] at hsi
             by_cases e : i = j
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-              exact ⟨i, s0, hjn, hjs0, hpi, rfl⟩
+              exact ⟨i, s0, ⟨hjn, hjs0, hpi⟩, rfl⟩
             · rw [ite_eq_right e] at hsi
-              exact ⟨i, si, hi, hsi, hpi, rfl⟩
+              exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
         · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
           rw [hrow'] at hs1 hs2
           by_cases e1 : i1 = j
@@ -391,7 +418,7 @@ theorem send_sim
             by_cases e : i = j
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
               simp only [↓reduceIte]
-              refine ⟨by rw [hup]; exact h0.handle, h0.rx, _, met', pay', hv', by rw [hpaylen']; exact hcap0, ?_⟩
+              refine { handle := (by rw [hup]; exact h0.handle), rx := RxQueue.socket h0.rx rfl rfl rfl rfl, tx := ⟨_, met', pay', { view := hv', cap := (by rw [hpaylen']; exact hcap0), sends := ?_ }⟩ }
               have hkeep_fa : ∀ {l1 : List Meta} {l2 : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
                   List.Forall₂ (SendOf c pay0.val) l1 l2 →
                   (∀ e ∈ l1, octetsOf pay'.val e = octetsOf pay0.val e) →
@@ -401,8 +428,7 @@ theorem send_sim
                 | nil => exact .nil
                 | cons h _ ih =>
                   refine .cons ?_ (ih fun e he => hk e (List.mem_cons_of_mem _ he))
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-                  exact ⟨h1, h2, h3, by rw [hk _ List.mem_cons_self]; exact h4, h5, h6, h7, h8⟩
+                  exact { h with data := by rw [hk _ List.mem_cons_self]; exact h.data }
               have hfa_app : ∀ {l1 l1' : List Meta}
                   {l2 l2' : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
                   List.Forall₂ (SendOf c pay'.val) l1 l2 → List.Forall₂ (SendOf c pay'.val) l1' l2' →

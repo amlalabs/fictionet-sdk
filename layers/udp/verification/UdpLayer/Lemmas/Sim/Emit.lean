@@ -32,6 +32,31 @@ theorem datagrams_length_val {len : Usize} {l : U32} (h : len.val ≤ 65535)
   simp only [UScalar.cast, UScalar.val, UScalarTy.numBits, BitVec.zeroExtend, BitVec.toNat_setWidth]
   exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt h (by decide))
 
+/-- What a queued send that fits gives IP: the pseudo-header addresses `A` of
+`addrR` and the destination, its Source Port `sp`, its length, `rfc/udp`'s
+`SendFits`, and for its datagram an IP send `rfc/udp` allows that matches
+`downRel` both for `.unit` and `.request`. -/
+structure SendableOut (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendRequest)
+    (rep : Option Udp.Host.Address) (addrR : fictionet_core.addresses.Address) (m : Meta)
+    (hdLen : Usize) (rq : Rd) (A : Udp.IpAddrs) (sp : U16) : Prop where
+  /-- The pseudo-header addresses. -/
+  same_ip : SameIp addrR m.remote A
+  /-- The Source Port. -/
+  src_port : sp.val = req.srcPort
+  /-- The datagram's length. -/
+  len : hdLen.val = 8 + req.data.length
+  /-- `rfc/udp` finds that the send fits. -/
+  fits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
+  /-- The datagram's IP send. -/
+  sends : ∀ outBytes : Udp.Bytes,
+    outBytes = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
+      (Udp.transmittedChecksum (Udp.computedChecksum A
+        (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) →
+    ∃ o : Udp.Host.IpSend,
+      Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep) ∧
+      downRel (.request rq) (.send o) ∧
+      (∀ raw : List U8, octs raw = outBytes → downRel (.unit rq raw) (.send o))
+
 /-- A sendable entry, given any valid computed-checksum UDP encoding of its
 datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 (with its reported source) and matches `downRel` both for `.unit`
@@ -49,34 +74,33 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
         resolved m.local c.s4 c.s6 = ok addrR) ∨
       (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧
         (sendFactsOf c st.ports st.bootstrap req).bootstrap = true)) :
-    ∃ (A : Udp.IpAddrs) (sp : U16),
-      SameIp addrR m.remote A ∧ sp.val = req.srcPort ∧
-      hdLen.val = 8 + req.data.length ∧
-      Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req ∧
-      ∀ outBytes : Udp.Bytes,
-        outBytes = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
-          (Udp.transmittedChecksum (Udp.computedChecksum A
-            (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) →
-        ∃ o : Udp.Host.IpSend,
-          Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep) ∧
-          downRel (.request rq) (.send o) ∧
-          (∀ raw : List U8, octs raw = outBytes → downRel (.unit rq raw) (.send o)) := by
+    ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
   obtain ⟨A, hA, hsrc3⟩ := sendOf_source hcfg effF rfl hsend
-  have hsend' := hsend
-  obtain ⟨⟨sp, sc, tos, hl, df, hent, hsp, htos, hhl, hdf, -⟩, hdest, hdp, hdata, ⟨hopt, hrl⟩, hrep,
-    hssrc, -⟩ := hsend'
+  obtain ⟨ob, hob⟩ := hsend.outbound
+  have hent := hob.entry
+  have hsp := hob.src_port
+  have htos := hob.tos
+  have hhl := hob.ttl
+  have hdf := hob.df
+  have hdest := hsend.destination
+  have hdp := hsend.dst_port
+  have hdata := hsend.data
+  obtain ⟨hopt, hrl⟩ := hsend.no_options
+  have hssrc := hsend.source
   obtain ⟨haddr_eq, hsrcOk, hinit_val⟩ : addrR = m.local ∧
       Udp.Host.SourceOk effF (toAddress m.local) req.destination ∧
       Udp.Host.InitializationSend effF (toAddress m.local) req.destination = initializing := by
     rcases hcase with ⟨rfl, hU, hres⟩ | ⟨rfl, hadr, hun, hbt⟩
-    · rcases hsrc3 with ⟨-, hres0, hok, hi⟩ | ⟨hun, hcb, -⟩ | ⟨hun, hcb, -⟩
+    · rcases hsrc3 with ⟨-, hres0, hok, hi⟩ | hb | ⟨hun, hcb, -⟩
       · rw [hres0, Result.ok.injEq] at hres; exact ⟨hres.symm, hok, hi⟩
-      all_goals exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
-        rw [hun, hcb]; rfl) (by rw [hU]; simp)
-    · rcases hsrc3 with ⟨hun', -⟩ | ⟨-, -, -, hok, hi⟩ | ⟨-, -, hbf, -⟩
+      · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
+          rw [hb.unspec, hb.acquiring]; rfl) (by rw [hU]; simp)
+      · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
+          rw [hun, hcb]; rfl) (by rw [hU]; simp)
+    · rcases hsrc3 with ⟨hun', -⟩ | hb | ⟨-, -, hbf, -⟩
       · rw [hun] at hun'; cases hun'
-      · exact ⟨hadr, hok, hi⟩
+      · exact ⟨hadr, hb.source_ok, hb.init⟩
       · rw [hbt] at hbf; cases hbf
   subst haddr_eq
   have hdatalen : req.data.length = m.len.val := by
@@ -127,9 +151,9 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     match m.local, m.remote, A, hA with
     | .V4 _, .V4 _, .v4 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
     | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
-  have hhl_map : req.ttl.map UInt8.toNat = hl.map (·.val) := by
-    rw [← hhl]; cases hl <;> rfl
-  refine ⟨A, sp, hA, hsp, by omega, hsfits, fun outBytes hout => ?_⟩
+  have hhl_map : req.ttl.map UInt8.toNat = ob.ttl.map (·.val) := by
+    rw [← hhl]; cases ob.ttl <;> rfl
+  refine ⟨A, ob.srcPort, { same_ip := hA, src_port := hsp, len := by omega, fits := hsfits, sends := fun outBytes hout => ?_ }⟩
   set o : Udp.Host.IpSend :=
     { ipv6 := !req.destination.isV4
       source := (toAddress m.local).octets
@@ -172,9 +196,9 @@ theorem sendOf_sendAllowed {c : Cfg} (hcfg : CfgOk c) {st : Udp.Host.State} {pay
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
     Udp.Host.RefusalAllowed (sendFactsOf c st.ports st.bootstrap req) req .sourceNotLocal := by
   obtain ⟨A, hA, h3⟩ := sendOf_source hcfg (sendFactsOf c st.ports st.bootstrap req) rfl hsend
-  rcases h3 with ⟨-, -, hok, -⟩ | ⟨-, -, -, hok, -⟩ | ⟨-, -, -, hrf⟩
+  rcases h3 with ⟨-, -, hok, -⟩ | hb | ⟨-, -, -, hrf⟩
   · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hok hsfits⟩
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hok hsfits⟩
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok hsfits⟩
   · exact Or.inr hrf
 
 end UdpLayerSim
