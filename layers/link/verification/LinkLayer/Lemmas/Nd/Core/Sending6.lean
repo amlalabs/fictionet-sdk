@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -61,11 +62,11 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
     apply6_spec hinv_qd address after1 nd.NO_ACTIONS discovery.Confirmed.No m hm_qd
       haddr_nz haddr_nm
       (fun _ _ _ => haddr_ne1)
-      ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
+      ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
       (fun en' ha' h => by simp [after1] at ha'; subst ha'; rcases h with h | h <;> cases h)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (fun _ _ _ _ => hact_b)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (fun _ _ hall => absurd hrow.2 (hall nb hrow.1)) false
       (by
         intro _
@@ -82,12 +83,12 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
   have hqsend_eq : apply6QBase s1 q_d address after1 nd.NO_ACTIONS discovery.Confirmed.No m =
       (let r := _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter)
        { q_d with nd := (q_d.nd.setEntry s1.now.val (ip6Of address) r.1 false).act (ip6Of address) r.2 }) := by
-    have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
+    have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, LinkEffect.no_actions_eq]
     dsimp only [apply6QBase, readConfirmed, after1]
     rw [hno, hnud_rfc]
     simp only [Option.map_some, Bool.false_and, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
       List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true,
-      nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hmd_qd, _root_.Link.Calls.pushOwedUp_nil]
+      LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hmd_qd, _root_.Link.Calls.pushOwedUp_nil]
   refine ⟨s', es_post, q', happly, ?_⟩
   dsimp only; rw [← hqsend_eq]; exact ⟨hruns_post, fun e he => (hsil_post e he).1, hinv'⟩
 
@@ -892,7 +893,7 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
         have ha : nb.address = n.address := ip6Of_inj heq
         rw [huniq nb hnb ha, hwn] at hwn'; cases hwn'
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
-  have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
+  have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, LinkEffect.no_actions_eq]
   have hqb : apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m =
       { q.at s.now.val with nd := { q.nd with missedDeadline := m } } := by
     rw [state_at_self q s.now.val inv.clock_eq]
@@ -908,15 +909,15 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       · rfl
     have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of n.address then false else true) = q.nd.owedNs := by
       rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
-    simp only [hch_f, Bool.or_false, Bool.false_eq_true, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false,
+    simp only [hch_f, Bool.or_false, Bool.false_eq_true, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false,
       ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
   have hstep : _root_.Link.Calls.Step c q (.tick s.now.val)
       (apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m) := by
     rw [hqb]; exact ⟨by rw [inv.clock_eq], m, hm, rfl⟩
   obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
     apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
-      (fun _ h => by cases h) ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
-      (fun _ h => by cases h) (by simp [nd.NO_ACTIONS]) (fun _ h => by cases h) (by simp [nd.NO_ACTIONS])
+      (fun _ h => by cases h) ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
+      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq])
       (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
   have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer

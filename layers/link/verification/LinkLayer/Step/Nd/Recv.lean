@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Recv.Solicited
 import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -73,7 +74,7 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
     rwa [hv8] at hv
   have happ : discovery.Link.apply6 Mem s s.now addr (some en) nd.NO_ACTIONS confirmed = ok s := by
     unfold discovery.Link.apply6
-    simp [nd.NO_ACTIONS, hplace, LinkLayerNdCore.cache_len_eq, hvic]
+    simp [LinkEffect.no_actions_eq, hplace, LinkLayerNdCore.cache_len_eq, hvic]
   have hclk : q.arp.clock = s.now.val := inv.clock_eq
   have hq_none : q.nd.cache (ip6Of addr) = none := by
     rw [inv.cache_eq]

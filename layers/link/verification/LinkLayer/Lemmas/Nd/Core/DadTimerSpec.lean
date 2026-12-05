@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -460,7 +461,7 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
     rw [arrayMutBack_val s.nd.cache updated (by rw [hbuf, List.length_set, cache_len_8]; rfl), hbuf]
   have hfalse : decide False = false := rfl
   simp only [discovery.Link.neighbour_timer, failed, ↓reduceIte, discovery.Link.apply6,
-    nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, hfalse, hplace, cache_len_eq, hsmall,
+    LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, hfalse, hplace, cache_len_eq, hsmall,
     mem_cache_ref, array_as_ref_eq, hget, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq,
     uncurry_apply_pair, hupdate, ok.injEq] at run
   subst s'

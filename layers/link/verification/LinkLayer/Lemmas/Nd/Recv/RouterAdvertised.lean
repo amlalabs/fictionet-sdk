@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -118,7 +119,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   obtain ⟨s1, es1, q1, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, inv1⟩ :=
     deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
       (fun _ => ⟨hsrc_nz, hsrc_nm⟩) (fun _ _ _ => hsrc_nlb)
-      (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS]) hafter_existing (fun _ _ _ => rfl)
+      (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing (fun _ _ _ => rfl)
   obtain ⟨hs1_routers, hs1_dests, hs1_gen, hs1_up, hs1_up_len, -, -⟩ := hs1_noact rfl
   have hs1_f : s1.now = s.now ∧ s1.nd.cur_hop_limit = s.nd.cur_hop_limit ∧
       s1.nd.base_reachable_ms = s.nd.base_reachable_ms ∧ s1.nd.reachable_ms = s.nd.reachable_ms ∧

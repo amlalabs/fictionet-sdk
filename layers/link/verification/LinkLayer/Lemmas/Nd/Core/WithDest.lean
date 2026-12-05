@@ -11,6 +11,10 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.InState
+import LinkLayer.Effect.Nd.Same
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -79,11 +83,14 @@ theorem nud_step_upperConfirm_spec (before : Option nd.Entry) :
         | _ => { en with reach := .Reachable }) := by
   cases before with
   | none =>
-    refine ⟨none, ?_, rfl⟩
-    unfold nd.nud_step; rfl
+    exact ⟨none, LinkEffect.nud_step_none_confirm, rfl⟩
   | some en =>
-    rcases en with ⟨rc, lk, rt⟩
-    cases rc <;> (refine ⟨some _, ?_, rfl⟩; unfold nd.nud_step nd.same nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok])
+    by_cases incomplete : en.reach = .Incomplete
+    · exact ⟨some en, (LinkEffect.nud_step_effect _ _ _).mpr
+        (.confirmSame incomplete (LinkEffect.same_eq _)), by simp [incomplete]⟩
+    · refine ⟨some { en with reach := .Reachable }, (LinkEffect.nud_step_effect _ _ _).mpr
+        (.confirmReachable incomplete (LinkEffect.in_state_eq _ _)), ?_⟩
+      rcases hrc : en.reach <;> simp_all
 
 theorem pending_nd_fields (row : nd.Neighbour6) :
     isPendingNd row = true ↔
@@ -141,7 +148,7 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
     (cap : ResolutionCapacity s) : ResolutionCapacity later := by
   obtain ⟨_, _, other, selected, _, _, _, noNotices, _⟩ := post
   have upper : later.owed_up_len = s.owed_up_len :=
-    (noNotices (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])).2.2.2.2
+    (noNotices (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).2.2.2.2
   have count : pendingNdCount later ≤ pendingNdCount s := by
     apply pending_nd_count_le_of_addresses valid
     intro row member pending
@@ -177,8 +184,7 @@ theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
 theorem nud_step_send_stale (en : nd.Entry) (hr : en.reach = .Stale) :
     nd.nud_step (some en) (nd.Event.Send en.router) =
       ok (some { en with reach := .Delay }, nd.NO_ACTIONS) := by
-  rcases en with ⟨rc, lk, rt⟩; dsimp only at hr; subst hr
-  unfold nd.nud_step nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok]
+  exact LinkEffect.nud_step_send_stale en.router hr
 
 /-- Helper: `nudStep` on `Send` for a `Reachable`/`Delay`/`Probe` entry leaves `q` unchanged. -/
 theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}

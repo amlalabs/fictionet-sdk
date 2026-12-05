@@ -6,6 +6,8 @@ import LinkLayer.Lemmas.Arp.Request
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.ResCap.Nd
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -50,7 +52,7 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
           · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; exact ⟨b, rfl, hinc⟩
           · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; cases hinc
     obtain ⟨s1, hap, h⟩ := result_bind_eq_ok h
-    have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [nd.NO_ACTIONS]) (Or.inl fun en heq hinc => by
+    have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun en heq hinc => by
       obtain ⟨b, hb, hbinc⟩ := hra en heq hinc
       exact entry_some_pending (hb ▸ hbef) hbinc) hap).1
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -123,7 +125,7 @@ private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         | true => simp only [↓reduceIte, ok.injEq] at haft1; rw [← haft1] at heq; cases heq; exact ⟨b, rfl, hinc⟩
         | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at haft1; rw [← haft1] at heq; cases heq; cases hinc
   obtain ⟨s1, hap, h⟩ := result_bind_eq_ok h
-  have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [nd.NO_ACTIONS]) (Or.inl fun en heq hinc => by
+  have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun en heq hinc => by
     obtain ⟨b, hb, hbinc⟩ := hred en heq hinc
     exact entry_some_pending (hb ▸ hbef) hbinc) hap).1
   obtain ⟨n1, hsd, h⟩ := result_bind_eq_ok h
@@ -579,10 +581,10 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
               subst hr1_st
               obtain ⟨⟨aft, act⟩, hnud, hw6⟩ := result_bind_eq_ok hw6
               simp only [uncurry_apply_pair] at hw6
-              unfold nd.nud_step nd.in_state at hnud
-              simp only [Std.bind_ok, ↓reduceIte, uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hnud
+              rw [LinkEffect.nud_step_send_stale (en := { n1.entry with reach := .Stale }) _ rfl,
+                ok.injEq, Prod.mk.injEq] at hnud
               rcases hnud with ⟨rfl, rfl⟩
-              exact (apply6_resCapInv hrb (by simp [nd.NO_ACTIONS])
+              exact (apply6_resCapInv hrb (by simp [LinkEffect.no_actions_eq])
                 (Or.inl fun _ heq hinc => by cases heq; cases hinc) hw6).1.1
 
 /-- `Link.emit` preserves `ResolutionCapacity`. -/

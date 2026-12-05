@@ -8,6 +8,9 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.RetransTimeout
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -91,11 +94,11 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
   cases hfl : n.failed with
   | true =>
     obtain ⟨s1, a6⟩ :=
-      apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
+      apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
         (by simp)
-        ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+        ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
         (fun _ h => by cases h)
-    obtain ⟨hslot0, hs1_eq⟩ := a6.none_slot (by simp [nd.NO_ACTIONS]) rfl
+    obtain ⟨hslot0, hs1_eq⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
     refine ⟨s1, {
       run := ?_
       cache_pure := a6.cache_pure
@@ -144,16 +147,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
       · let en' : nd.Entry := { n.entry with reach := .Stale }
         have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some en', nd.NO_ACTIONS) := by
-          unfold nd.nud_step nd.in_state
-          cases he : n.entry with
-          | mk rc lk rt =>
-            simp only [he] at hrc; subst hrc; simp [en', he, nd.NO_ACTIONS, Std.bind_ok]
+          exact LinkEffect.nud_step_reachable_timeout hrc
         obtain ⟨s1, a6⟩ :=
-          apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
+          apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
             (fun _ => hfl)
-            ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+            ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
             (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
-        obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, hnb1_w0⟩ := a6.some_slot (by simp [nd.NO_ACTIONS]) en' rfl
+        obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, hnb1_w0⟩ := a6.some_slot (by simp [LinkEffect.no_actions_eq]) en' rfl
         refine ⟨s1, {
           run := ?_
           cache_pure := a6.cache_pure
@@ -207,16 +207,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       · let en' : nd.Entry := { n.entry with reach := .Probe }
         let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
         have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some en', acts) := by
-          unfold nd.nud_step nd.in_state nd.soliciting
-          cases he : n.entry with
-          | mk rc lk rt =>
-            simp only [he] at hrc; subst hrc; simp [en', he, acts, nd.NO_ACTIONS, Std.bind_ok]
+          exact LinkEffect.nud_step_delay_timeout hrc
         obtain ⟨s1, a6⟩ :=
-          apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') acts (by simp [acts, nd.NO_ACTIONS])
+          apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') acts (by simp [acts, LinkEffect.no_actions_eq])
             (fun _ => hfl)
             ⟨fun h => by simp [acts] at h, fun _ => ⟨en', rfl, rfl⟩⟩
             (fun _ _ _ _ h => by simp [acts] at h)
-        obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, nd.NO_ACTIONS]) en' rfl
+        obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) en' rfl
         have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
         refine ⟨s1, {
           run := ?_
@@ -274,16 +271,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         · have hlt3_nat : n.sent.val < 3 := by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3
           let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
-            unfold nd.nud_step nd.retrans_timeout nd.soliciting
-            cases he : n.entry with
-            | mk rc lk rt =>
-              simp only [he] at hrc; subst hrc; simp [hlt3, acts, nd.NO_ACTIONS, Std.bind_ok]
+            exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
           obtain ⟨s1, a6⟩ :=
-            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, nd.NO_ACTIONS])
+            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, LinkEffect.no_actions_eq])
               (fun _ => hfl)
               ⟨fun _ => ⟨n.entry, rfl, hrc⟩, fun h => by simp [acts] at h⟩
               (fun _ _ _ _ h => by simp [acts] at h)
-          obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, nd.NO_ACTIONS]) n.entry rfl
+          obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
           have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
           refine ⟨s1, {
             run := ?_
@@ -314,14 +308,11 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [nd.MAX_MULTICAST_SOLICIT] using h)
           let acts : nd.Actions := { nd.NO_ACTIONS with queued := .Unreachable }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, acts) := by
-            unfold nd.nud_step nd.retrans_timeout
-            cases he : n.entry with
-            | mk rc lk rt =>
-              simp only [he] at hrc; subst hrc; simp [hlt3, acts, nd.NO_ACTIONS, Std.bind_ok]
+            exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc hlt3)
           obtain ⟨s1, a6⟩ :=
-            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none acts (by simp [acts, nd.NO_ACTIONS])
+            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none acts (by simp [acts, LinkEffect.no_actions_eq])
               (by simp)
-              ⟨fun h => by simp [acts, nd.NO_ACTIONS] at h, fun h => by simp [acts, nd.NO_ACTIONS] at h⟩
+              ⟨fun h => by simp [acts, LinkEffect.no_actions_eq] at h, fun h => by simp [acts, LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
           obtain ⟨hroom_case, hfull_case⟩ := a6.unreachable_slot rfl
           refine ⟨s1, {
@@ -403,16 +394,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         · have hlt3_nat : n.sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3
           let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
-            unfold nd.nud_step nd.retrans_timeout nd.soliciting
-            cases he : n.entry with
-            | mk rc lk rt =>
-              simp only [he] at hrc; subst hrc; simp [hlt3, acts, nd.NO_ACTIONS, Std.bind_ok]
+            exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
           obtain ⟨s1, a6⟩ :=
-            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, nd.NO_ACTIONS])
+            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, LinkEffect.no_actions_eq])
               (fun _ => hfl)
               ⟨fun h => by simp [acts] at h, fun _ => ⟨n.entry, rfl, hrc⟩⟩
               (fun _ _ _ _ h => by simp [acts] at h)
-          obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, nd.NO_ACTIONS]) n.entry rfl
+          obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s, hnb1_w0⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
           have hnb1_since : nb1.since = s.now := hnb1_s (Or.inr (by simp [acts]))
           refine ⟨s1, {
             run := ?_
@@ -442,16 +430,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           · intro _ _ _ _; exact ⟨nb1, hnb1_get, hnb1_a ▸ hnz, hnb1_fl, Or.inr (Or.inr ⟨by rw [hnb1_e, hrc], Or.inr (Or.inr (by rw [hnb1_since]; omega))⟩)⟩
         · have hge3 : ¬ (n.sent.val < 3) := fun h => hlt3 (by simpa [nd.MAX_UNICAST_SOLICIT] using h)
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
-            unfold nd.nud_step nd.retrans_timeout
-            cases he : n.entry with
-            | mk rc lk rt =>
-              simp only [he] at hrc; subst hrc; simp [hlt3, nd.NO_ACTIONS, Std.bind_ok]
+            exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
           obtain ⟨s1, a6⟩ :=
-            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
+            apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
               (by simp)
-              ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+              ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
-          obtain ⟨hslot0, _⟩ := a6.none_slot (by simp [nd.NO_ACTIONS]) rfl
+          obtain ⟨hslot0, _⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
           refine ⟨s1, {
             run := ?_
             cache_pure := a6.cache_pure
@@ -529,18 +514,15 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
   · by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
     · let en' : nd.Entry := { n.entry with reach := .Stale }
       have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some en', nd.NO_ACTIONS) := by
-        unfold nd.nud_step nd.in_state
-        cases he : n.entry with
-        | mk rc lk rt =>
-          simp only [he] at hrc; subst hrc; simp [en', he, nd.NO_ACTIONS, Std.bind_ok]
+        exact LinkEffect.nud_step_reachable_timeout hrc
       obtain ⟨s1', apply6_existing_slot_pure_post⟩ :=
-        apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
+        apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
           (fun _ => hn_live)
-          ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+          ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
           (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
       have happ := apply6_existing_slot_pure_post.run
       have hpl1 := apply6_existing_slot_pure_post.some_slot
-      obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, _⟩ := hpl1 (by simp [nd.NO_ACTIONS]) en' rfl
+      obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _, _⟩ := hpl1 (by simp [LinkEffect.no_actions_eq]) en' rfl
       have hexec : discovery.Link.neighbour_timer Mem s s.now n = ok s1' := by
         unfold discovery.Link.neighbour_timer
         simp only [hn_live, Bool.false_eq_true, ↓reduceIte, hrc, elapsed_spec, decide_eq_true hel, hnud,

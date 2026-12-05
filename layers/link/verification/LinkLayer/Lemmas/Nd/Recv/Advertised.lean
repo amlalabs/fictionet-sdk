@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -321,7 +322,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq)))
   obtain ⟨s1, es2, q1, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, inv1⟩ :=
     deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after nd.NO_ACTIONS .No
-      (fun _ => htar_nz_nm) hafter_lb (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS]) hafter_existing
+      (fun _ => htar_nz_nm) hafter_lb (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing
       (fun _ _ _ => rfl)
   obtain ⟨hs1_routers, hs1_dests, -, -, -, -, -⟩ := hs1_noact rfl
   let dest_new := q.nd.dest.redirect (ip6Of destination) (ip6Of target)

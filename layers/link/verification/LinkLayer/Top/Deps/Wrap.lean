@@ -25,6 +25,8 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -734,8 +736,9 @@ private theorem resolve6_now_eq_of_place_8_all_stale {c : _root_.Link.Calls.Conf
             some { reach := .Incomplete, link := nd.NO_NEIGHBOUR6.entry.link, router := router }
           let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
           have hnud : nd.nud_step none (nd.Event.Send router) = ok (after1, acts) := by
-            dsimp only [after1, acts]; unfold nd.nud_step nd.soliciting
-            simp [nd.NO_NEIGHBOUR6, nd.NO_ACTIONS, Std.bind_ok]
+            dsimp only [after1, acts]
+            rw [LinkEffect.nud_step_none_send]
+            simp [nd.NO_NEIGHBOUR6]
           rw [hnud, Std.bind_ok] at hr
           change discovery.Link.apply6 Mem s s.now addr after1 acts discovery.Confirmed.No = ok s' at hr
           have hno_cache : ∀ nb ∈ s.nd.cache.val, nb.address ≠ addr := by
@@ -753,7 +756,7 @@ private theorem resolve6_now_eq_of_place_8_all_stale {c : _root_.Link.Calls.Conf
               (fun _ _ _ => hne1)
               ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by cases h⟩
               (fun _ _ _ _ h => by cases h)
-              (fun h => by simp [acts, nd.NO_ACTIONS] at h)
+              (fun h => by simp [acts, LinkEffect.no_actions_eq] at h)
               (fun _ _ _ _ => hact_lt)
               (fun _ nb hnb ha => absurd ha (hno_cache nb hnb))
               (fun _ _ _ => ⟨nb_v, List.mem_of_getElem? hnb_v_get, hnb_v_ok⟩)

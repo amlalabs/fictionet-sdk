@@ -14,6 +14,8 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -2934,8 +2936,8 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
   have hnud : nd.nud_step none (nd.Event.Send router) = ok (after1, acts) := by
     dsimp only [after1, acts]
-    unfold nd.nud_step nd.soliciting
-    simp [nd.NO_NEIGHBOUR6, nd.NO_ACTIONS, Std.bind_ok]
+    rw [LinkEffect.nud_step_none_send]
+    simp [nd.NO_NEIGHBOUR6]
   have hnone : q.nd.cache (ip6Of address) = none := cache_none_of_absent inv address hno_cache_s
   by_cases hv_lt : v.val < 8
   swap
@@ -2985,10 +2987,10 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
         (after1.map readEntry, readActions acts) := by
       dsimp only [after1, acts, router]
       change _root_.Link.Nd.Host.nudStep none (.send b1) = _
-      cases b1 <;> simp [readEntry, readReach, readActions, nd.NO_ACTIONS, _root_.Link.Nd.Host.nudStep]
+      cases b1 <;> simp [readEntry, readReach, readActions, LinkEffect.no_actions_eq, _root_.Link.Nd.Host.nudStep]
     rw [hnud_r]; simp only [Bool.false_and]
     have hcap_none : (if acts.queued = .Unreachable then some 32 else none) = none := by
-      simp [acts, nd.NO_ACTIONS]
+      simp [acts, LinkEffect.no_actions_eq]
     rw [hcap_none]
     have hsince_eq : (fun x => if x = ip6Of address ∧ acts.solicit ≠ .Nothing then s.now.val
         else ((q.nd.setEntry s.now.val (ip6Of address) (after1.map readEntry) false).act (ip6Of address) (readActions acts)).since x) =
@@ -3003,7 +3005,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       (fun _ _ _ => haddr_ne1)
       ⟨fun _ => ⟨_, rfl, rfl⟩, by simp [acts]⟩
       (fun _ _ _ _ => by simp [acts])
-      (by simp [acts, nd.NO_ACTIONS])
+      (by simp [acts, LinkEffect.no_actions_eq])
       (fun _ _ _ _ => hact)
       (fun _ nb hnb hna _ => absurd hna (hno_cache_s nb hnb))
       (fun _ _ _ => ⟨nbv, List.mem_of_getElem? hnbv, hkind⟩) false
@@ -3020,7 +3022,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     have hr_bind : (if b1 then ok nd.IsRouter.Yes else ok nd.IsRouter.No) = ok router := by
       dsimp only [router]; cases b1 <;> rfl
     rw [hr_bind, Std.bind_ok, hnud, Std.bind_ok]; exact happly
-  have howed := hpost.owed_unchanged (by simp [acts, nd.NO_ACTIONS]) (fun en ha => by simp [after1] at ha; subst ha; rfl)
+  have howed := hpost.owed_unchanged (by simp [acts, LinkEffect.no_actions_eq]) (fun en ha => by simp [after1] at ha; subst ha; rfl)
   have hdue_lt_max : s'.due.val < U64.max := by
     obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost.target_cache_exists _ rfl
     have hnb'_nz : nb'.address ≠ 0#u128 := hnb'_addr ▸ haddr_nz
@@ -3044,7 +3046,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       have hact_le : activeAt (whenReady nb'.ns_spaced_from s'.nd.retrans_ms.val) ≤ U64.max - 1 :=
         Nat.min_le_right _ _
       have := u64_max_nat; omega
-  have hno_mut := hpost.routers_kept (by simp [acts, nd.NO_ACTIONS]) (by simp [acts, nd.NO_ACTIONS])
+  have hno_mut := hpost.routers_kept (by simp [acts, LinkEffect.no_actions_eq]) (by simp [acts, LinkEffect.no_actions_eq])
   have hs'_struct : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } := by
     conv_lhs => rw [hs'_eq]
     rw [howed.1, howed.2.1, howed.2.2, hno_mut.1, hno_mut.2.1, hno_mut.2.2.1, hno_mut.2.2.2.1, hno_mut.2.2.2.2]

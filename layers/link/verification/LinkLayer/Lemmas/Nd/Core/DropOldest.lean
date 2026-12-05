@@ -15,6 +15,8 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -523,9 +525,9 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
     dsimp only [_root_.Link.Nd.Host.Confirm.event, apply6QBase, readConfirmed, _root_.Link.Calls.NdState.setObservedEntry]
     rw [state_at_self q s.now.val inv.clock_eq, ← hread_en]
     have hcap_none : (if nd.NO_ACTIONS.queued = .Unreachable then some 32 else none) = none := by
-      simp [nd.NO_ACTIONS]
+      simp [LinkEffect.no_actions_eq]
     rw [hcap_none]
-    simp [nd.NO_ACTIONS, readActions, _root_.Link.Calls.NdState.act,
+    simp [LinkEffect.no_actions_eq, readActions, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry]
   cases hbef : before with
   | none =>
@@ -545,8 +547,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
       obtain ⟨s', es, q', happly, hs'_eq, post, hruns, hsil, hinv'⟩ :=
         apply6_spec inv confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m hm
           haddr_nz haddr_nm (fun _ h => by cases h)
-          ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
-          (fun _ h => by cases h) (by simp [nd.NO_ACTIONS]) (fun _ h => by cases h) (by simp [nd.NO_ACTIONS])
+          ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
+          (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq])
           (fun _ h => by cases h) true (by simp)
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         unfold discovery.Link.confirm6
@@ -576,7 +578,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           rwa [h8] at hpl
       have happly_id : discovery.Link.apply6 Mem s s.now confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s := by
         unfold discovery.Link.apply6
-        simp only [nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
+        simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
         rw [ite_eq_right_of_eq_false _ _ (by decide)]
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s := by
         unfold discovery.Link.confirm6
@@ -594,7 +596,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           · cases hfp
           · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
           · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
-      have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
+      have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, LinkEffect.no_actions_eq]
       let hop := ip6Of confirm.neighbor
       have hqb_eq : apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m true =
           { q with nd := { q.nd with missedDeadline := m, failedUntil := fun a =>
@@ -610,7 +612,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           · rfl
         have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of confirm.neighbor then false else true) = q.nd.owedNs := by
           rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
-        simp only [hch_f, Bool.or_false, Bool.false_eq_true, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil, hop]
+        simp only [hch_f, Bool.or_false, Bool.false_eq_true, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil, hop]
       have hinv_m : StateInv c s (apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m true) := by
         rw [hqb_eq]
         refine { inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) with nd_cooldown := ?_ }
@@ -680,8 +682,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
       obtain ⟨s', es, q', happly, hs'_eq, post, hruns, hsil, hinv'⟩ :=
         apply6_spec inv confirm.neighbor after1 nd.NO_ACTIONS discovery.Confirmed.Yes m hm
           haddr_nz haddr_nm haddr_active
-          ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
-          hinc_sol (by simp [nd.NO_ACTIONS]) hactive_bound (by simp [nd.NO_ACTIONS])
+          ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
+          hinc_sol (by simp [LinkEffect.no_actions_eq]) hactive_bound (by simp [LinkEffect.no_actions_eq])
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem)) true (by simp)
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         unfold discovery.Link.confirm6
@@ -762,11 +764,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [elapsed_spec, decide_eq_true hel]
   let after1 : Option nd.Entry := some { n.entry with reach := .Stale }
   have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (after1, nd.NO_ACTIONS) := by
-    dsimp only [after1]
-    cases hne : n.entry with
-    | mk rc lk rt =>
-      rw [hne] at hrc; dsimp only at hrc; subst hrc
-      unfold nd.nud_step nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok]
+    exact LinkEffect.nud_step_reachable_timeout hrc
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .reachableTimeout)
       (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m) := by
@@ -780,8 +778,8 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases hne : n.entry with
         | mk rc lk rt =>
           rw [hne] at hrc; dsimp only at hrc; subst hrc
-          simp [readEntry, readReach, readActions, nd.NO_ACTIONS, _root_.Link.Nd.Host.nudStep]
-      rw [hnud_r]; simp only [Bool.false_and, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false, ↓reduceIte,
+          simp [readEntry, readReach, readActions, LinkEffect.no_actions_eq, _root_.Link.Nd.Host.nudStep]
+      rw [hnud_r]; simp only [Bool.false_and, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte,
         _root_.Link.Calls.NdState.act, readActions, _root_.Link.Calls.pushOwedUp,
         List.contains_nil, List.append_nil]
       simp [inv.maxOwedUp_eq]
@@ -789,11 +787,11 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     apply6_spec inv n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m hm
       hnz hn_nm
       (fun en' ha' h => by simp [after1] at ha'; subst ha'; rcases h with h | h | h <;> cases h)
-      ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
+      ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
       (fun en' ha' h _ => by simp [after1] at ha'; subst ha'; rcases h with h | h <;> cases h)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (fun en' ha' h _ => by simp [after1] at ha'; subst ha'; rcases h with h | h | h <;> cases h)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (fun _ _ hall => absurd rfl (hall n hn_mem)) false
       (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
   have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by

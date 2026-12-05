@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -186,7 +187,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   have hreach : s'.nd.reachable_ms = s.nd.reachable_ms := by rw [hs'_eq]
   have hown : s'.nd.own = s.nd.own := by rw [hs'_eq]
   have hown_len : s'.nd.own_len = s.nd.own_len := by rw [hs'_eq]
-  have hno_mut := hpost.routers_kept (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+  have hno_mut := hpost.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
   have hup_eq : s'.owed_up_len = s.owed_up_len := hno_mut.2.2.2.2
   have hret_pos : 0 < s.nd.retrans_ms.val := by have := inv.retrans_bounds.1; omega
   have hreach_pos : 0 < s.nd.reachable_ms.val := by have := inv.reachable_bounds.1; omega
@@ -350,7 +351,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         fun e he => (hsil e he).2.elim Or.inl (fun ⟨h, _⟩ => Or.inr h), hinv'⟩
       intro hno
       subst hno
-      have hnm := hpost.routers_kept (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+      have hnm := hpost.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
       exact ⟨hnm.1, hnm.2.1, hnm.2.2.1, hnm.2.2.2.1, hnm.2.2.2.2, hpost.owed_len_le,
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · -- Fresh insert into a cache with no victim (`victim = 8`): physical `apply6` is a no-op; model takes one `.collect`!
@@ -389,7 +390,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         exact habs nb (List.mem_of_getElem? hnb_get) hnb_a
       have happ_noop : discovery.Link.apply6 Mem s s.now addr (some en) nd.NO_ACTIONS confirmed = ok s := by
         unfold discovery.Link.apply6
-        simp only [nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
+        simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
           hpl, hpl8, cache_len_eq, hv, hv8]
       have hq_cache_none : q.nd.cache (ip6Of addr) = none := by
         have hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of addr)) = none := by
@@ -413,20 +414,20 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       have hstep_col : _root_.Link.Calls.Step c q_app (.collect s.now.val (ip6Of addr)) q_col := by
         refine LinkStep.collect_iff.mpr ⟨readEntry en, mc, { clock_le := Nat.le_of_eq inv.clock_eq, cache_eq := ?_, collectable := ?_, missed := hmc, next := rfl }⟩
         · dsimp only [q_app, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
-            _root_.Link.Calls.NdState.setEntry, LinkLayerNdRecv.readActions, nd.NO_ACTIONS]
+            _root_.Link.Calls.NdState.setEntry, LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq]
           simp
         · rcases hen_inact with h | h <;> simp [readEntry, readReach, h]
       have hq_col_cache : q_col.nd.cache = q.nd.cache := by
         funext a
         dsimp only [q_col, q_app, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.setObservedEntry,
-          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, nd.NO_ACTIONS]
+          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq]
         split_ifs with ha
         · subst ha; exact hq_cache_none.symm
         · rfl
       have hq_col_owedNs : q_col.nd.owedNs = q.nd.owedNs := by
         dsimp only [q_col, q_app, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.setObservedEntry,
           _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions]
-        simp only [nd.NO_ACTIONS, List.filter_nil, List.map_nil, List.append_nil, List.filter_filter]
+        simp only [LinkEffect.no_actions_eq, List.filter_nil, List.map_nil, List.append_nil, List.filter_filter]
         rw [List.filter_eq_self]
         intro p hp; cases p with | mk a act =>
           by_cases ha : a = ip6Of addr
@@ -436,13 +437,13 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         intro nb hnb _
         have hne : ip6Of nb.address ≠ ip6Of addr := fun h => habs nb hnb (ip6Of_inj h)
         dsimp only [q_col, q_app, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.setObservedEntry,
-          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, nd.NO_ACTIONS]
+          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq]
         simp [hne]
       have hq_col_sent : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → q_col.nd.sent (ip6Of nb.address) = q.nd.sent (ip6Of nb.address) := by
         intro nb hnb _
         have hne : ip6Of nb.address ≠ ip6Of addr := fun h => habs nb hnb (ip6Of_inj h)
         dsimp only [q_col, q_app, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.setObservedEntry,
-          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, nd.NO_ACTIONS]
+          _root_.Link.Calls.NdState.act, LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq]
         simp [hne]
       have hq_col_arp : q_col.arp = q.arp := by
         dsimp only [q_col, q_app, _root_.Link.Calls.State.at]
@@ -460,7 +461,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             cases nd0
             simp only [q_col, q_app, _root_.Link.Calls.State.at, _root_.Link.Calls.NdState.setEntry,
               _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.act,
-              LinkLayerNdRecv.readActions, nd.NO_ACTIONS, _root_.Link.Calls.pushOwedUp,
+              LinkLayerNdRecv.readActions, LinkEffect.no_actions_eq, _root_.Link.Calls.pushOwedUp,
               List.append_nil, List.contains_nil, Bool.false_eq_true, ↓reduceIte,
               _root_.Link.Calls.NdState.mk.injEq, true_and, and_true] at hq_col_cache hq_col_owedNs ⊢
             exact ⟨hq_col_cache, hq_col_owedNs, by simp⟩
@@ -790,7 +791,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             ite_eq_right_of_eq_false _ _ (eq_false hlt_f)]
     refine ⟨s1, [], q_app, happ_ok, by rw [hs1_eq], ?_, .nil rfl, by simp, hinv_app⟩
     intro hno
-    have hs1_id := hs1_keep (by rw [hno]; simp [nd.NO_ACTIONS])
+    have hs1_id := hs1_keep (by rw [hno]; simp [LinkEffect.no_actions_eq])
     subst hs1_id
     exact ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, fun hq _ => hq⟩
 

@@ -18,6 +18,9 @@ import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.RetransTimeout
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -137,11 +140,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       let after1 : Option nd.Entry := some { n.entry with reach := .Probe }
       let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
       have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (after1, acts) := by
-        dsimp only [after1, acts]
-        cases hne : n.entry with
-        | mk rc lk rt =>
-          rw [hne] at hrc; dsimp only at hrc; subst hrc
-          unfold nd.nud_step nd.soliciting nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok]
+        exact LinkEffect.nud_step_delay_timeout hrc
       obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
       have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .delayTimeout)
           (apply6QBase s q n.address after1 acts discovery.Confirmed.No m) := by
@@ -156,10 +155,10 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             cases hne : n.entry with
             | mk rc lk rt =>
               rw [hne] at hrc; dsimp only at hrc; subst hrc
-              simp [readEntry, readReach, readActions, nd.NO_ACTIONS, _root_.Link.Nd.Host.nudStep]
+              simp [readEntry, readReach, readActions, LinkEffect.no_actions_eq, _root_.Link.Nd.Host.nudStep]
           rw [hnud_r]
           have hnotFail : (readActions acts).contains .addressUnreachable = false := by
-            rw [readActions_contains_unreach]; simp [acts, nd.NO_ACTIONS]
+            rw [readActions_contains_unreach]; simp [acts, LinkEffect.no_actions_eq]
           simp only [Bool.false_and, hnotFail, Bool.false_eq_true, ↓reduceIte]
           have hsince_eq : (fun x => if x = ip6Of n.address ∧ acts.solicit ≠ .Nothing then s.now.val
               else ((q.nd.setEntry s.now.val (ip6Of n.address) (after1.map readEntry) false).act (ip6Of n.address) (readActions acts) c.resolutionOwedUp).since x) =
@@ -169,7 +168,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             · rfl
           have hact_eq : (q.nd.setEntry s.now.val (ip6Of n.address) (after1.map readEntry) false).act (ip6Of n.address) (readActions acts) (if acts.queued = .Unreachable then some 32 else none) =
               (q.nd.setEntry s.now.val (ip6Of n.address) (after1.map readEntry) false).act (ip6Of n.address) (readActions acts) c.resolutionOwedUp := by
-            simp [acts, nd.NO_ACTIONS, readActions, _root_.Link.Calls.NdState.act]
+            simp [acts, LinkEffect.no_actions_eq, readActions, _root_.Link.Calls.NdState.act]
           rw [hact_eq]; simp only [hsince_eq]
       have hne1 : n.address ≠ 1#u128 := hn_cf.2.2.2.2.2.2.2.1 (Or.inr (Or.inl hrc))
       obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
@@ -178,7 +177,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           (fun _ _ _ => hne1)
           ⟨by simp [acts], fun _ => ⟨{ n.entry with reach := .Probe }, rfl, rfl⟩⟩
           (fun _ _ _ _ => by simp [acts])
-          (by simp [acts, nd.NO_ACTIONS])
+          (by simp [acts, LinkEffect.no_actions_eq])
           (fun _ _ _ hall => by
             have h := hall n hn_mem rfl; rw [hrc] at h
             rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
@@ -218,12 +217,12 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           dsimp only [acts, sol]; rw [hrc]; intro h; cases h
         have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
           dsimp only [acts, sol]
-          have hlt_u8 : n.sent < 3#u8 := hlt3
-          rcases hne : n.entry with ⟨rc, lk, rt⟩
-          rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
-          unfold nd.nud_step nd.retrans_timeout nd.soliciting
-          simp only [nd.NO_ACTIONS, nd.MAX_MULTICAST_SOLICIT, nd.MAX_UNICAST_SOLICIT, Std.bind_ok]
-          rw [ite_eq_left hlt_u8]
+          rw [hrc]
+          first
+            | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc
+                (by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3))
+            | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
+                (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
@@ -237,17 +236,17 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               dsimp only [acts, sol]
               rcases hne : n.entry with ⟨rc, lk, rt⟩
               rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
-              simp [readEntry, readReach, readActions, nd.NO_ACTIONS, _root_.Link.Nd.Host.nudStep,
+              simp [readEntry, readReach, readActions, LinkEffect.no_actions_eq, _root_.Link.Nd.Host.nudStep,
                 _root_.Link.Nd.Host.maxMulticastSolicit, _root_.Link.Nd.Host.maxUnicastSolicit, hlt3]
             rw [hnud_r]
             have hnotFail : (readActions acts).contains .addressUnreachable = false := by
-              rw [readActions_contains_unreach]; simp [acts, nd.NO_ACTIONS]
+              rw [readActions_contains_unreach]; simp [acts, LinkEffect.no_actions_eq]
             simp only [Option.map_some, Bool.false_and, eq_true hsol_ne, and_true,
               hnotFail, Bool.false_eq_true, ↓reduceIte]
             have hact_eq : (q.nd.setEntry s.now.val (ip6Of n.address) (some (readEntry n.entry)) false).act (ip6Of n.address) (readActions acts) (if acts.queued = .Unreachable then some 32 else none) =
                 (q.nd.setEntry s.now.val (ip6Of n.address) (some (readEntry n.entry)) false).act (ip6Of n.address) (readActions acts) c.resolutionOwedUp := by
               have hnu : (readActions acts).contains .addressUnreachable = false := by
-                rw [readActions_contains_unreach]; simp [acts, nd.NO_ACTIONS]
+                rw [readActions_contains_unreach]; simp [acts, LinkEffect.no_actions_eq]
               have hnu' : _root_.Link.Nd.Host.Action.addressUnreachable ∉ readActions acts := by
                 simpa [List.contains_iff_mem] using hnu
               simp [_root_.Link.Calls.NdState.act, hnu']
@@ -261,7 +260,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             ⟨fun h => ⟨n.entry, rfl, by simp [acts, sol, hrc] at h ⊢⟩,
              fun h => ⟨n.entry, rfl, by simp [acts, sol, hrc] at h ⊢⟩⟩
             (fun _ _ _ _ => hsol_ne)
-            (by simp [acts, nd.NO_ACTIONS])
+            (by simp [acts, LinkEffect.no_actions_eq])
             (fun _ _ _ hall => by
             have h := hall n hn_mem rfl; rw [hrc] at h
             rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
@@ -286,10 +285,13 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             solicit := .Nothing
             queued := match n.entry.reach with | .Incomplete => .Unreachable | _ => .Keep }
         have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, acts) := by
-          rw [hsent3]; dsimp only [acts]
-          rcases hne : n.entry with ⟨rc, lk, rt⟩
-          rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
-          unfold nd.nud_step nd.retrans_timeout; simp [nd.NO_ACTIONS, nd.MAX_MULTICAST_SOLICIT, nd.MAX_UNICAST_SOLICIT, Std.bind_ok]
+          dsimp only [acts]
+          rw [hrc]
+          first
+            | exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc
+                (by rw [hsent3, nd.MAX_MULTICAST_SOLICIT]; decide))).trans (by simp [LinkEffect.no_actions_eq])
+            | exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc
+                (by rw [hsent3, nd.MAX_UNICAST_SOLICIT]; decide))).trans (by simp [LinkEffect.no_actions_eq])
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         let qNext :=
           if acts.queued = .Unreachable then apply6FailureQBase s q n.address m

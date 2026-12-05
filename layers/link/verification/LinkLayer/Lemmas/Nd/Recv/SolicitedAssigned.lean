@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.SolicitedDrop
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -155,7 +156,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   obtain ⟨s1, es1, q1, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, inv1⟩ :=
     deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
       hafter_nz (fun _ _ _ => hsrc_nlb)
-      (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
       (active_existing_of_find (fun en ha => (hafter_reach en ha).elim Or.inl (fun h => Or.inr (Or.inr h))))
       (fun _ _ _ => rfl)
   obtain ⟨-, -, -, -, -, hs1_owed_le, hs1_quiesc_fn⟩ := hs1_noact rfl

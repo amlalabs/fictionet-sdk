@@ -15,6 +15,8 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -686,7 +688,7 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                 rw [hrtr_eq, Std.bind_ok] at hrn'
                 have hnud : nd.nud_step none (nd.Event.Send rtr) =
                     ok (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
-                  unfold nd.nud_step nd.soliciting; simp [nd.NO_ACTIONS, Std.bind_ok]
+                  exact LinkEffect.nud_step_none_send rtr
                 rw [hnud, Std.bind_ok] at hrn'
                 change discovery.Link.apply6 Mem s s.now addr
                   (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
@@ -696,9 +698,9 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                   (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                   { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No m_a hm_a
                   h0 hm (fun _ _ _ => h1)
-                  ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
-                  (fun _ _ _ _ => by simp [nd.NO_ACTIONS])
-                  (by simp [nd.NO_ACTIONS])
+                  ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
+                  (fun _ _ _ _ => by simp [LinkEffect.no_actions_eq])
+                  (by simp [LinkEffect.no_actions_eq])
                   (fun _ _ _ _ => hac_lt7)
                   (fun _ nb hnb heq => absurd heq (habs_addr nb hnb))
                   (fun _ _ _ => let ⟨nbv, hnbv, hcond⟩ := hv_lt hv_lt8; ⟨nbv, List.mem_of_getElem? hnbv, hcond⟩)
@@ -706,7 +708,7 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                 rw [happa, ok.injEq] at hrn'; subst hrn'
                 obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl
                 obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
-                have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass_ex (by simp [nd.NO_ACTIONS])
+                have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass_ex (by simp [LinkEffect.no_actions_eq])
                 have hnb'_live : nb'.failed = false := by
                   cases hfl : nb'.failed
                   · rfl

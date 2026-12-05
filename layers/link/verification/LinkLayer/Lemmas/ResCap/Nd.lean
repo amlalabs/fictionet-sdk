@@ -5,6 +5,9 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.RetransTimeout
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations -/
 
@@ -203,7 +206,7 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   cases hnf : n.failed with
   | true =>
     simp only [hnf, ↓reduceIte] at h
-    exact (apply6_resCapInv hr (by simp [nd.NO_ACTIONS]) (Or.inl fun _ hc => by cases hc) h).1
+    exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun _ hc => by cases hc) h).1
   | false =>
     simp only [hnf, Bool.false_eq_true, ↓reduceIte] at h
     cases hrc : n.entry.reach with
@@ -213,18 +216,20 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       split_ifs at h
       · obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
         simp only [uncurry_apply_pair] at h
-        unfold nd.nud_step nd.retrans_timeout at hnud
-        simp only [hrc] at hnud
-        split_ifs at hnud
-        · obtain ⟨act', hact', hnud⟩ := result_bind_eq_ok hnud
-          rw [ok.injEq, Prod.mk.injEq] at hnud; rcases hnud with ⟨rfl, rfl⟩
+        by_cases below : n.sent < nd.MAX_MULTICAST_SOLICIT
+        · rw [LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc below),
+            ok.injEq, Prod.mk.injEq] at hnud
+          rcases hnud with ⟨rfl, rfl⟩
           have hpend : isPendingNd n0 = true := by
             unfold isPendingNd; rw [← haddr, ← hfl, ← hreach, hnf, hrc]
             simp [hnz]
-          have hno_u : act'.queued ≠ .Unreachable := by
-            unfold nd.soliciting at hact'; rw [ok.injEq] at hact'; subst hact'; simp [nd.NO_ACTIONS]
+          have hno_u : ({ nd.NO_ACTIONS with solicit := .Multicast } : nd.Actions).queued ≠ .Unreachable := by
+            simp [LinkEffect.no_actions_eq]
           exact (apply6_resCapInv hr hno_u (Or.inl fun _ _ _ => ⟨j, hj, n0, hread, hpend, haddr.symm⟩) h).1
-        · rw [ok.injEq, Prod.mk.injEq] at hnud; rcases hnud with ⟨rfl, rfl⟩
+        · rw [LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc below),
+            ok.injEq, Prod.mk.injEq] at hnud
+          rcases hnud with ⟨rfl, rfl⟩
+          simp only [LinkEffect.no_actions_eq] at h
           unfold discovery.Link.apply6 at h
           simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
           have hpend : isPendingNd n0 = true := by
@@ -238,10 +243,9 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       split_ifs at h
       · obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
         simp only [uncurry_apply_pair] at h
-        unfold nd.nud_step nd.in_state at hnud
-        simp only [hrc, Std.bind_ok, ↓reduceIte, uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hnud
+        rw [LinkEffect.nud_step_reachable_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
         rcases hnud with ⟨rfl, rfl⟩
-        exact (apply6_resCapInv hr (by simp [nd.NO_ACTIONS])
+        exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq])
           (Or.inl fun _ heq hinc => by cases heq; simp at hinc) h).1
       · rw [ok.injEq] at h; subst h; exact hr
     | Stale =>
@@ -252,10 +256,9 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       split_ifs at h
       · obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
         simp only [uncurry_apply_pair] at h
-        unfold nd.nud_step at hnud; simp only [hrc, Std.bind_ok, ↓reduceIte, uncurry_apply_pair] at hnud
-        unfold nd.in_state nd.soliciting at hnud; simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq, uncurry_apply_pair] at hnud
+        rw [LinkEffect.nud_step_delay_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
         rcases hnud with ⟨rfl, rfl⟩
-        exact (apply6_resCapInv hr (by simp [nd.NO_ACTIONS])
+        exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq])
           (Or.inl fun _ heq hinc => by cases heq; simp at hinc) h).1
       · rw [ok.injEq] at h; subst h; exact hr
     | Probe =>
@@ -264,16 +267,18 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       split_ifs at h
       · obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
         simp only [uncurry_apply_pair] at h
-        unfold nd.nud_step nd.retrans_timeout at hnud; simp only [hrc] at hnud
-        split_ifs at hnud
-        · obtain ⟨act', hact', hnud⟩ := result_bind_eq_ok hnud
-          rw [ok.injEq, Prod.mk.injEq] at hnud; rcases hnud with ⟨rfl, rfl⟩
-          have hno_u : act'.queued ≠ .Unreachable := by
-            unfold nd.soliciting at hact'; rw [ok.injEq] at hact'; subst hact'; simp [nd.NO_ACTIONS]
+        by_cases below : n.sent < nd.MAX_UNICAST_SOLICIT
+        · rw [LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc below),
+            ok.injEq, Prod.mk.injEq] at hnud
+          rcases hnud with ⟨rfl, rfl⟩
+          have hno_u : ({ nd.NO_ACTIONS with solicit := .Unicast } : nd.Actions).queued ≠ .Unreachable := by
+            simp [LinkEffect.no_actions_eq]
           exact (apply6_resCapInv hr hno_u
             (Or.inl fun _ heq hinc => by cases heq; rw [hrc] at hinc; cases hinc) h).1
-        · rw [ok.injEq, Prod.mk.injEq] at hnud; rcases hnud with ⟨rfl, rfl⟩
-          exact (apply6_resCapInv hr (by simp [nd.NO_ACTIONS]) (Or.inl fun _ hc => by cases hc) h).1
+        · rw [LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc below),
+            ok.injEq, Prod.mk.injEq] at hnud
+          rcases hnud with ⟨rfl, rfl⟩
+          exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun _ hc => by cases hc) h).1
       · rw [ok.injEq] at h; subst h; exact hr
 
 theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
@@ -507,8 +512,8 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
               obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
               simp only [uncurry_apply_pair] at h
               have hno_u : act.queued ≠ .Unreachable := by
-                unfold nd.nud_step nd.soliciting at hnud; simp [nd.NO_ACTIONS, Std.bind_ok] at hnud
-                rw [← hnud.2]; simp [nd.NO_ACTIONS]
+                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
+                rw [← hnud.2]; simp [LinkEffect.no_actions_eq]
               have hap := apply6_resCapInv hr2 hno_u (Or.inr hroom2) h
               exact ⟨hap.1, by have := hap.2.2.2; change s'.owed_len.val ≤ s1.owed_len.val at this; rw [hne_f.2.2.2] at this; exact this⟩
       · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
@@ -533,8 +538,8 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
               obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
               simp only [uncurry_apply_pair] at h
               have hno_u : act.queued ≠ .Unreachable := by
-                unfold nd.nud_step nd.soliciting at hnud; simp [nd.NO_ACTIONS, Std.bind_ok] at hnud
-                rw [← hnud.2]; simp [nd.NO_ACTIONS]
+                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
+                rw [← hnud.2]; simp [LinkEffect.no_actions_eq]
               have hap := apply6_resCapInv hr hno_u (Or.inr hbcr.2.2) h
               exact ⟨hap.1, hap.2.2.2⟩
 
@@ -651,7 +656,7 @@ theorem advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64} {target : 
       cases before with
       | none =>
         rw [ok.injEq, Prod.mk.injEq] at hupd; rcases hupd with ⟨rfl, rfl⟩
-        exact ⟨by simp [nd.NO_ACTIONS], fun _ hc => by cases hc⟩
+        exact ⟨by simp [LinkEffect.no_actions_eq], fun _ hc => by cases hc⟩
       | some b =>
         dsimp only at hupd
         obtain ⟨⟨ir, _⟩, -, hupd⟩ := result_bind_eq_ok hupd; simp only [uncurry_apply_pair] at hupd
@@ -665,7 +670,7 @@ theorem advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64} {target : 
           cases tlla with
           | none =>
             rw [ok.injEq, Prod.mk.injEq] at hupd; rcases hupd with ⟨rfl, rfl⟩
-            exact ⟨by simp [nd.NO_ACTIONS], fun _ _ _ => ⟨b, rfl, hbrc⟩⟩
+            exact ⟨by simp [LinkEffect.no_actions_eq], fun _ _ _ => ⟨b, rfl, hbrc⟩⟩
           | some _ =>
             dsimp only at hupd
             obtain ⟨rch, -, hupd⟩ := result_bind_eq_ok hupd
@@ -691,7 +696,7 @@ theorem advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64} {target : 
           obtain ⟨act1, hact1, hupd⟩ := result_bind_eq_ok hupd
           have hno_u : act1.queued ≠ .Unreachable := by
             by_cases hcnd : ((¬ ov) && ch1) = true
-            · rw [ite_eq_left hcnd, ok.injEq] at hact1; subst hact1; simp [nd.NO_ACTIONS]
+            · rw [ite_eq_left hcnd, ok.injEq] at hact1; subst hact1; simp [LinkEffect.no_actions_eq]
             · rw [ite_eq_right hcnd, ok.injEq] at hact1; subst hact1; intro hc; cases hc
           obtain ⟨⟨_, rch⟩, hrch, hupd⟩ := result_bind_eq_ok hupd
           simp only [uncurry_apply_pair] at hupd
@@ -926,7 +931,7 @@ theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           rcases p with ⟨full, aft⟩
           obtain ⟨s2, hap, h⟩ := result_bind_eq_ok h
           have hr2 : ResCapInv s2 :=
-            (apply6_resCapInv hadm_props.1 (by simp [nd.NO_ACTIONS])
+            (apply6_resCapInv hadm_props.1 (by simp [LinkEffect.no_actions_eq])
               (Or.inl fun en heq hinc => hadm_props.2 full aft rfl en heq hinc) hap).1
           cases full with
           | true =>

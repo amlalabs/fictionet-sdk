@@ -12,6 +12,8 @@ import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc` -/
 
@@ -585,11 +587,11 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       unfold discovery.Link.confirm6
       rw [hentry, Std.bind_ok]
       have hnud : nd.nud_step none nd.Event.UpperConfirm = ok (none, nd.NO_ACTIONS) := by
-        unfold nd.nud_step; rfl
+        exact LinkEffect.nud_step_none_confirm
       rw [hnud, Std.bind_ok]
       change discovery.Link.apply6 Mem s1 s1.now cf.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s1
       unfold discovery.Link.apply6
-      simp only [nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, LinkLayerNdCore.cache_len_eq,
+      simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, LinkLayerNdCore.cache_len_eq,
         show ¬ (8#usize < 8#usize) by decide]
     rw [hcf, Std.bind_ok]
     have hmiss : _root_.Link.Calls.missedAt c q1.nd now1.val false := by

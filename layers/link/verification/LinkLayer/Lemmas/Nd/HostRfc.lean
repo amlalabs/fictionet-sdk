@@ -1,5 +1,11 @@
 import FictionetLayerLink
 import Link.Facts.NdHost
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.Soliciting
+import LinkLayer.Effect.Nd.InState
+import LinkLayer.Effect.Nd.Same
+import LinkLayer.Effect.Nd.RetransTimeout
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # The link's Neighbor Discovery against RFC 4861 and RFC 4862
 
@@ -333,10 +339,10 @@ theorem na_update_incomplete (router solicited overrides : Bool)
   unfold nd.na_update Link.Nd.Host.naUpdate nd.na_incomplete nd.na_complete nd.router_of
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, nd.NO_ACTIONS]
+      simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, nd.NO_ACTIONS] <;> simp_all
+      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_reachable (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Reachable) :
@@ -346,10 +352,10 @@ theorem na_update_reachable (router solicited overrides : Bool)
   unfold nd.na_update Link.Nd.Host.naUpdate nd.na_incomplete nd.na_complete nd.router_of
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, nd.NO_ACTIONS]
+      simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, nd.NO_ACTIONS] <;> simp_all
+      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_stale (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Stale) :
@@ -359,10 +365,10 @@ theorem na_update_stale (router solicited overrides : Bool)
   unfold nd.na_update Link.Nd.Host.naUpdate nd.na_incomplete nd.na_complete nd.router_of
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, nd.NO_ACTIONS]
+      simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, nd.NO_ACTIONS] <;> simp_all
+      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_delay (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Delay) :
@@ -372,10 +378,10 @@ theorem na_update_delay (router solicited overrides : Bool)
   unfold nd.na_update Link.Nd.Host.naUpdate nd.na_incomplete nd.na_complete nd.router_of
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, nd.NO_ACTIONS]
+      simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, nd.NO_ACTIONS] <;> simp_all
+      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 theorem na_update_probe (router solicited overrides : Bool)
     (tlla : Option (Array U8 6#usize)) (en : nd.Entry) (hr : en.reach = nd.Reach.Probe) :
@@ -385,10 +391,10 @@ theorem na_update_probe (router solicited overrides : Bool)
   unfold nd.na_update Link.Nd.Host.naUpdate nd.na_incomplete nd.na_complete nd.router_of
   rcases tlla with _ | m
   · rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, nd.NO_ACTIONS]
+      simp [hr, hi, LinkEffect.no_actions_eq]
   · by_cases hm : mac⟦m⟧ = mac⟦en.link⟧ <;>
       rcases hi : en.router <;> cases router <;> cases solicited <;> cases overrides <;>
-      simp [hr, hi, hm, same_link_eq, nd.NO_ACTIONS] <;> simp_all
+      simp [hr, hi, hm, same_link_eq, LinkEffect.no_actions_eq] <;> simp_all
 
 /-- A valid Neighbor Advertisement with flags R, S and O and Target
 Link-Layer Address `tlla`: the target's entry, and what the node does,
@@ -400,7 +406,7 @@ theorem na_update_rfc (router solicited overrides : Bool) (tlla : Option (Array 
         Link.Nd.Host.naUpdate router solicited overrides (tlla.map fun m => mac⟦m⟧) entry⟦e⟧ ⦄ := by
   rcases e with _ | en
   · unfold nd.na_update Link.Nd.Host.naUpdate
-    simp [nd.NO_ACTIONS]
+    simp [LinkEffect.no_actions_eq]
   · rcases hr : en.reach
     · exact na_update_incomplete router solicited overrides tlla en hr
     · exact na_update_reachable router solicited overrides tlla en hr
@@ -425,16 +431,81 @@ theorem nud_step_rfc (e : Option nd.Entry) (ev : nd.Event) :
           | nd.Event.DelayTimeout => Link.Nd.Host.Event.delayTimeout
           | nd.Event.RetransTimeout sent => Link.Nd.Host.Event.retransTimeout sent.val
           | nd.Event.LinkFailure => Link.Nd.Host.Event.linkFailure) ⦄ := by
-  unfold nd.nud_step Link.Nd.Host.nudStep
-  rcases e with _ | en
-  · rcases ev with router | _ | _ | _ | sent | _ <;> try rcases router
-    all_goals (step* <;> simp_all [nd.soliciting, nd.NO_ACTIONS])
-  · unfold nd.retrans_timeout nd.same nd.in_state nd.soliciting
-    rcases ev with router | _ | _ | _ | sent | _ <;> rcases hr : en.reach <;>
-      step* <;> simp_all [nd.NO_ACTIONS, nd.MAX_MULTICAST_SOLICIT, nd.MAX_UNICAST_SOLICIT,
-        Link.Nd.Host.maxMulticastSolicit, Link.Nd.Host.maxUnicastSolicit] <;>
-      (have : ¬ (sent.val < 3) := by omega
-       simp [this])
+  obtain ⟨r, hr⟩ := LinkEffect.nud_step_total e ev
+  rw [hr]
+  have run := (LinkEffect.nud_step_effect e ev r).mp hr
+  clear hr
+  cases run with
+  | @create router a solicit =>
+    rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
+    subst solicit
+    rcases router <;> simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @absent ev notSend =>
+    rcases ev with router | _ | _ | _ | sent | _
+    · exact absurd rfl (notSend router)
+    all_goals simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @sendDelay en router e1 stale enter =>
+    rw [LinkEffect.in_state_eq, ok.injEq] at enter
+    subst enter
+    rcases router <;> simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq, stale]
+  | @sendSame en router r notStale same =>
+    rw [LinkEffect.same_eq, ok.injEq] at same
+    subst same
+    rcases router <;> rcases hrc : en.reach <;>
+      simp_all [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @confirmSame en r incomplete same =>
+    rw [LinkEffect.same_eq, ok.injEq] at same
+    subst same
+    simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq, incomplete]
+  | @confirmReachable en e1 notIncomplete enter =>
+    rw [LinkEffect.in_state_eq, ok.injEq] at enter
+    subst enter
+    rcases hrc : en.reach <;> simp_all [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @reachableStale en e1 reachable enter =>
+    rw [LinkEffect.in_state_eq, ok.injEq] at enter
+    subst enter
+    simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq, reachable]
+  | @reachableSame en r notReachable same =>
+    rw [LinkEffect.same_eq, ok.injEq] at same
+    subst same
+    rcases hrc : en.reach <;> simp_all [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @delayProbe en e1 a delay enter solicit =>
+    rw [LinkEffect.in_state_eq, ok.injEq] at enter
+    subst enter
+    rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
+    subst solicit
+    simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq, delay]
+  | @delaySame en r notDelay same =>
+    rw [LinkEffect.same_eq, ok.injEq] at same
+    subst same
+    rcases hrc : en.reach <;> simp_all [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
+  | @retrans en sent r retrans =>
+    cases (LinkEffect.retrans_timeout_effect en sent r).mp retrans with
+    | @incompleteResend a incomplete below solicit =>
+      rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
+      subst solicit
+      have below3 : sent.val < 3 := by simpa [nd.MAX_MULTICAST_SOLICIT] using below
+      simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxMulticastSolicit, LinkEffect.no_actions_eq,
+        incomplete, below3]
+    | incompleteUnreachable incomplete spent =>
+      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [nd.MAX_MULTICAST_SOLICIT] using h)
+      simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxMulticastSolicit, LinkEffect.no_actions_eq,
+        incomplete, spent3]
+    | idle idle =>
+      rcases idle with reach | reach | reach <;>
+        simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq, reach]
+    | @probeResend a probe below solicit =>
+      rw [LinkEffect.soliciting_eq, ok.injEq] at solicit
+      subst solicit
+      have below3 : sent.val < 3 := by simpa [nd.MAX_UNICAST_SOLICIT] using below
+      simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxUnicastSolicit, LinkEffect.no_actions_eq,
+        probe, below3]
+    | probeUnreachable probe spent =>
+      have spent3 : ¬ sent.val < 3 := fun h => spent (by simpa [nd.MAX_UNICAST_SOLICIT] using h)
+      simp [Link.Nd.Host.nudStep, Link.Nd.Host.maxUnicastSolicit, LinkEffect.no_actions_eq,
+        probe, spent3]
+  | linkFailure =>
+    simp [Link.Nd.Host.nudStep, LinkEffect.no_actions_eq]
 
 /-! ## Sending solicited Neighbor Advertisements (RFC 4861 section 7.2.4) -/
 

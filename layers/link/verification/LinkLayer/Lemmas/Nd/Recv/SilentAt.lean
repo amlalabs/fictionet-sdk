@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -109,7 +110,7 @@ def readActions (a : nd.Actions) : List _root_.Link.Nd.Host.Action :=
   (match a.queued with | .Send => [.sendQueued] | .Unreachable => [.addressUnreachable] | .Keep => [])
 
 @[simp] theorem readActions_noActions : readActions nd.NO_ACTIONS = [] := by
-  simp [readActions, nd.NO_ACTIONS]
+  simp [readActions, LinkEffect.no_actions_eq]
 
 /-- DAD and router timers are in the future. The live cache timer may be due
 when an exhausted incomplete entry is waiting for space in the upward queue. -/

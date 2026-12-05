@@ -15,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -190,7 +191,7 @@ private theorem apply6_clear_replyQueue {s s' : ArrayLink} (queue : ArrayLink) (
     discovery.Link.apply6 Mem (withReplyQueue s queue) s.now source none nd.NO_ACTIONS
       discovery.Confirmed.No = ok (withReplyQueue s' queue) := by
   obtain ⟨index, hindex, hle, _, _⟩ := LinkLayerNdCore.place_spec s.nd source
-  simp only [discovery.Link.apply6, nd.NO_ACTIONS, withReplyQueue, Std.bind_ok, Bool.false_eq_true,
+  simp only [discovery.Link.apply6, LinkEffect.no_actions_eq, withReplyQueue, Std.bind_ok, Bool.false_eq_true,
     ↓reduceIte, hindex, LinkLayerNdCore.cache_len_eq] at run ⊢
   by_cases fits : index < 8#usize
   · simp only [fits, ↓reduceIte, mem_cache_ref, array_as_ref_eq] at run ⊢
@@ -262,13 +263,13 @@ private theorem apply6_incomplete_replyQueue {s s' : ArrayLink} (queue : ArrayLi
   have hnot_true : decide (¬ True) = false := rfl
   have hnot_false : decide (¬ False) = true := rfl
   have cleaned : ({ row with failed := false } : nd.Neighbour6) = row := by cases row; simp_all
-  simp only [discovery.Link.apply6, nd.NO_ACTIONS, place, LinkLayerNdCore.cache_len_eq, hslot,
+  simp only [discovery.Link.apply6, LinkEffect.no_actions_eq, place, LinkLayerNdCore.cache_len_eq, hslot,
     Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, mem_cache_ref, array_as_ref_eq,
     hrow, LinkLayerNdCore.same_reach_spec, decide_true, live, incomplete, Bool.false_or,
     Bool.or_false, Bool.false_and, Bool.and_false, Bool.not_true, Bool.not_false,
     hfalse, htrue, hnot_true, hnot_false, cleaned] at run
   change discovery.Link.finish_apply6 Mem s s.now index row = ok s' at run
-  simpa only [discovery.Link.apply6, nd.NO_ACTIONS, place, LinkLayerNdCore.cache_len_eq, hslot,
+  simpa only [discovery.Link.apply6, LinkEffect.no_actions_eq, place, LinkLayerNdCore.cache_len_eq, hslot,
     Std.bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, mem_cache_ref, array_as_ref_eq,
     hrow, LinkLayerNdCore.same_reach_spec, decide_true, live, incomplete, Bool.false_or,
     Bool.or_false, Bool.false_and, Bool.and_false, Bool.not_true, Bool.not_false,
@@ -321,14 +322,14 @@ private theorem unresolved_source_after_apply {c : _root_.Link.Calls.Config}
   obtain ⟨out, _, _, happlied, _, post, _, _, _⟩ :=
     LinkLayerNdCore.apply6_spec inv source learned nd.NO_ACTIONS .No m hm nonzero nonmulticast
       (fun _ _ _ => nonloopback)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (by
         intro en he _ different
         obtain ⟨row, member, same, live, entry⟩ := retained en he
         exact (different row member same).elim
           (fun failed => Bool.noConfusion (live.symm.trans failed))
           (fun differentReach => (differentReach (congrArg nd.Entry.reach entry)).elim))
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (by
         intro en he _ inactive
         obtain ⟨row, member, same, live, entry⟩ := retained en he
@@ -338,7 +339,7 @@ private theorem unresolved_source_after_apply {c : _root_.Link.Calls.Config}
           cases reachable
         · rw [entry, incomplete en he] at stale
           cases stale)
-      (by simp [nd.NO_ACTIONS])
+      (by simp [LinkEffect.no_actions_eq])
       (by
         intro en he absent
         obtain ⟨row, member, same, _, _⟩ := retained en he
@@ -346,7 +347,7 @@ private theorem unresolved_source_after_apply {c : _root_.Link.Calls.Config}
       true (by simp)
   have same := Result.ok_injective (happlied.symm.trans run)
   subst out
-  have queue := post.owed_unchanged (by simp [nd.NO_ACTIONS]) incomplete
+  have queue := post.owed_unchanged (by simp [LinkEffect.no_actions_eq]) incomplete
   refine ⟨?_, ?_⟩
   · obtain ⟨resolved, hresolved, value⟩ := LinkLayerNdCore.resolved_spec applied.nd source
     suffices resolved = none from this ▸ hresolved
@@ -424,7 +425,7 @@ theorem replace_pending_reply_no_cache_slot {s admitted : ArrayLink} {source : U
   obtain ⟨_, hslot, hframe, _⟩ := hyes rfl
   obtain ⟨hplace, hvictim⟩ := hslot entry rfl hreach
   have hnd : admitted.nd = s.nd := by rw [hframe]
-  simp [discovery.Link.apply6, nd.NO_ACTIONS, hnd, hplace, LinkLayerNdCore.cache_len_eq, hvictim]
+  simp [discovery.Link.apply6, LinkEffect.no_actions_eq, hnd, hplace, LinkLayerNdCore.cache_len_eq, hvictim]
 
 /-- The full-ring preflight and the observed source update commute on
 the admitted path. The same pending reply is removed, and the accepted source
@@ -506,7 +507,7 @@ theorem replace_pending_reply_apply {c : _root_.Link.Calls.Config}
     · obtain ⟨place, victim⟩ := slots entry rfl incomplete
       have identity : discovery.Link.apply6 Mem s s.now source (some entry) nd.NO_ACTIONS
           discovery.Confirmed.No = ok s := by
-        simp [discovery.Link.apply6, nd.NO_ACTIONS, place, victim, LinkLayerNdCore.cache_len_eq]
+        simp [discovery.Link.apply6, LinkEffect.no_actions_eq, place, victim, LinkLayerNdCore.cache_len_eq]
       have identical := Result.ok_injective (identity.symm.trans apply)
       subst applied
       have noEntry : nd.Nd.entry Mem s.nd source = ok none := by

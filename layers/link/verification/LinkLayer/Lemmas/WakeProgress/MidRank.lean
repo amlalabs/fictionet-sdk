@@ -15,6 +15,8 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>` -/
 
@@ -174,8 +176,9 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
         let after1 : Option nd.Entry := some { reach := .Incomplete, link := nd.NO_NEIGHBOUR6.entry.link, router := router }
         let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
         have hnud : nd.nud_step none (nd.Event.Send router) = ok (after1, acts) := by
-          dsimp only [after1, acts]; unfold nd.nud_step nd.soliciting
-          simp [nd.NO_NEIGHBOUR6, nd.NO_ACTIONS, Std.bind_ok]
+          dsimp only [after1, acts]
+          rw [LinkEffect.nud_step_none_send]
+          simp [nd.NO_NEIGHBOUR6]
         have happly : discovery.Link.apply6 Mem s s.now address after1 acts discovery.Confirmed.No = ok s' := by
           unfold discovery.Link.resolve6_now at hr
           rw [hmcast, Std.bind_ok] at hr
@@ -213,8 +216,8 @@ private theorem resolve6_now_miss_midRank_post {c : _root_.Link.Calls.Config} {s
             ns_spaced_from := s3.nd.ns_unheld }
         have hfin_eq : discovery.Link.finish_apply6 Mem s3 s.now v place = ok s' := by
           unfold discovery.Link.apply6 at happly
-          have hact_r : acts.routers = .Keep := by simp [acts, nd.NO_ACTIONS]
-          have hact_q : acts.queued = .Keep := by simp [acts, nd.NO_ACTIONS]
+          have hact_r : acts.routers = .Keep := by simp [acts, LinkEffect.no_actions_eq]
+          have hact_q : acts.queued = .Keep := by simp [acts, LinkEffect.no_actions_eq]
           have hact_s : acts.solicit = .Multicast := rfl
           simp only [hact_r, hact_q, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, hpl_eq8, after1,
             cache_len_eq, hv_exec, ite_eq_right_of_eq_false _ _ (eq_false hv_ne8),

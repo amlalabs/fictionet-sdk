@@ -15,6 +15,9 @@ import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.Rank
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.RetransTimeout
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
@@ -215,10 +218,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [elapsed_spec, decide_eq_true hel]
       let after1 : nd.Entry := { n.entry with reach := .Stale }
       have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some after1, nd.NO_ACTIONS) := by
-        dsimp only [after1]
-        rcases hne : n.entry with ⟨rc, lk, rt⟩
-        rw [hne] at hrc; dsimp only at hrc; subst hrc
-        unfold nd.nud_step nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok]
+        exact LinkEffect.nud_step_reachable_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
           { address := n.address, entry := after1, since := s.now, deadline := core.num.U64.MAX,
             sent := 0#u8, failed := false, want_ns := .Nothing, ns_spaced_from := n.ns_spaced_from } = ok s' := by
@@ -226,9 +226,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hrc, hel_t, Std.bind_ok] at hnt
         simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
         unfold discovery.Link.apply6 at hnt
-        have hq : nd.NO_ACTIONS.queued = .Keep := by simp [nd.NO_ACTIONS]
-        have hnr : nd.NO_ACTIONS.routers = .Keep := by simp [nd.NO_ACTIONS]
-        have hns : nd.NO_ACTIONS.solicit = .Nothing := by simp [nd.NO_ACTIONS]
+        have hq : nd.NO_ACTIONS.queued = .Keep := by simp [LinkEffect.no_actions_eq]
+        have hnr : nd.NO_ACTIONS.routers = .Keep := by simp [LinkEffect.no_actions_eq]
+        have hns : nd.NO_ACTIONS.solicit = .Nothing := by simp [LinkEffect.no_actions_eq]
         have hne8 : place ≠ 8#usize := fun h => by rw [h] at hpl; simp at hpl
         have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
           simp [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
@@ -309,10 +309,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       let after1 : nd.Entry := { n.entry with reach := .Probe }
       let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Unicast }
       have hnud : nd.nud_step (some n.entry) nd.Event.DelayTimeout = ok (some after1, acts) := by
-        dsimp only [after1, acts]
-        rcases hne : n.entry with ⟨rc, lk, rt⟩
-        rw [hne] at hrc; dsimp only at hrc; subst hrc
-        unfold nd.nud_step nd.soliciting nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok]
+        exact LinkEffect.nud_step_delay_timeout hrc
       have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
           { address := n.address, entry := after1, since := s.now, deadline := core.num.U64.MAX,
             sent := 0#u8, failed := false, want_ns := .Unicast, ns_spaced_from := n.ns_spaced_from } = ok s' := by
@@ -320,8 +317,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [hrc, hel_t, Std.bind_ok] at hnt
         simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
         unfold discovery.Link.apply6 at hnt
-        have hq : acts.queued = .Keep := by simp [acts, nd.NO_ACTIONS]
-        have hnr : acts.routers = .Keep := by simp [acts, nd.NO_ACTIONS]
+        have hq : acts.queued = .Keep := by simp [acts, LinkEffect.no_actions_eq]
+        have hnr : acts.routers = .Keep := by simp [acts, LinkEffect.no_actions_eq]
         have hns : acts.solicit = .Unicast := by simp [acts]
         have hne8 : place ≠ 8#usize := fun h => by rw [h] at hpl; simp at hpl
         have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
@@ -417,12 +414,12 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hsol_nz : sol_a ≠ .Nothing := by dsimp only [sol_a]; rw [hrc]; intro h; cases h
         have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, acts) := by
           dsimp only [acts, sol_a]
-          have hlt_u8 : n.sent < 3#u8 := hlt3
-          rcases hne : n.entry with ⟨rc, lk, rt⟩
-          rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
-          unfold nd.nud_step nd.retrans_timeout nd.soliciting
-          simp only [nd.NO_ACTIONS, nd.MAX_MULTICAST_SOLICIT, nd.MAX_UNICAST_SOLICIT, Std.bind_ok]
-          rw [ite_eq_left hlt_u8]
+          rw [hrc]
+          first
+            | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc
+                (by simpa [nd.MAX_MULTICAST_SOLICIT] using hlt3))
+            | exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc
+                (by simpa [nd.MAX_UNICAST_SOLICIT] using hlt3))
         have hs_fin : discovery.Link.finish_apply6 Mem s s.now place
             { address := n.address, entry := n.entry, since := s.now, deadline := core.num.U64.MAX,
               sent := n.sent, failed := false, want_ns := sol_a, ns_spaced_from := n.ns_spaced_from } = ok s' := by
@@ -430,8 +427,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hrc, hel_t, Std.bind_ok] at hnt
           simp only [hlive, Bool.false_or, Bool.or_false, ↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair] at hnt
           unfold discovery.Link.apply6 at hnt
-          have hq : acts.queued = .Keep := by simp [acts, nd.NO_ACTIONS]
-          have hnr : acts.routers = .Keep := by simp [acts, nd.NO_ACTIONS]
+          have hq : acts.queued = .Keep := by simp [acts, LinkEffect.no_actions_eq]
+          have hnr : acts.routers = .Keep := by simp [acts, LinkEffect.no_actions_eq]
           have hns : acts.solicit = sol_a := by simp [acts]
           have hne8 : place ≠ 8#usize := fun h => by rw [h] at hpl; simp at hpl
           have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
@@ -509,12 +506,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rcases hrc_or with hrc_i | hrc_p
         · let acts : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
           have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, acts) := by
-            rw [hsent3]; dsimp only [acts]
-            rcases hne : n.entry with ⟨rc, lk, rt⟩
-            rw [hne] at hrc_i; dsimp only at hrc_i; subst hrc_i
-            unfold nd.nud_step nd.retrans_timeout
-            simp only [nd.MAX_MULTICAST_SOLICIT, Std.bind_ok]
-            rw [ite_eq_right (show ¬ (3#u8 < 3#u8) by decide)]
+            exact (LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc_i
+              (by rw [hsent3, nd.MAX_MULTICAST_SOLICIT]; decide))).trans (by simp [acts, LinkEffect.no_actions_eq])
           have hfailure : discovery.Link.fail_resolution6 Mem s s.now n.address = ok s' := by
             unfold discovery.Link.neighbour_timer at hnt
             simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
@@ -597,12 +590,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             · intro empty _
               omega
         · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
-            rw [hsent3]
-            rcases hne : n.entry with ⟨rc, lk, rt⟩
-            rw [hne] at hrc_p; dsimp only at hrc_p; subst hrc_p
-            unfold nd.nud_step nd.retrans_timeout
-            simp only [nd.MAX_UNICAST_SOLICIT, Std.bind_ok]
-            rw [ite_eq_right (show ¬ (3#u8 < 3#u8) by decide)]
+            exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc_p
+              (by rw [hsent3, nd.MAX_UNICAST_SOLICIT]; decide))
           have happly : discovery.Link.apply6 Mem s s.now n.address none nd.NO_ACTIONS .No = ok s' := by
             unfold discovery.Link.neighbour_timer at hnt; simp only [hlive, Bool.false_eq_true, ↓reduceIte] at hnt
             rw [hrc_p, hel_t, Std.bind_ok] at hnt
@@ -622,8 +611,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               rw [hsl2v, slice_set_val, Array.val_to_slice]
             exact (arrayMutBack_val s4.nd.cache sl2 (by rw [hb, List.length_set, hcache8]; rfl)).trans hb
           have hs'_val : s' = { s4 with nd := { s4.nd with cache := c_arr } } := by
-            have hr0 : nd.NO_ACTIONS.routers = .Keep := by simp [nd.NO_ACTIONS]
-            have hq0 : nd.NO_ACTIONS.queued = .Keep := by simp [nd.NO_ACTIONS]
+            have hr0 : nd.NO_ACTIONS.routers = .Keep := by simp [LinkEffect.no_actions_eq]
+            have hq0 : nd.NO_ACTIONS.queued = .Keep := by simp [LinkEffect.no_actions_eq]
             simp only [hr0, hq0, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
               hplace_ok, cache_len_eq, hpl_lt8, mem_cache_ref, array_as_ref_eq, hidx, hnote,
               mem_cache_mut, array_as_mut_eq, uncurry_apply_pair, hsl2, ok.injEq] at happly

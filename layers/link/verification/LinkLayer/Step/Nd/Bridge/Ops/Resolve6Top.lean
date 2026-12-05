@@ -25,6 +25,8 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Effect.Nd.NudStep
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -487,12 +489,12 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   rw [hrtr_eq, Std.bind_ok] at hrn1
                   have hnud : nd.nud_step none (nd.Event.Send rtr) =
                       ok (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
-                    unfold nd.nud_step nd.soliciting; simp [nd.NO_ACTIONS, Std.bind_ok]
+                    exact LinkEffect.nud_step_none_send rtr
                   rw [hnud, Std.bind_ok] at hrn1
                   change discovery.Link.apply6 Mem { s1 with nd := nd_t } s1.now addr
                     (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                     { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No = ok s' at hrn1
-                  obtain ⟨-, -, -, hres_a⟩ := apply6_some_inc_makes_inc h0 rfl (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS]) hrn1
+                  obtain ⟨-, -, -, hres_a⟩ := apply6_some_inc_makes_inc h0 rfl (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hrn1
                   rcases hres_a with ⟨_, _, hvac⟩ | ⟨j, hj8, nb, hnb, hnz, hnf, hinc⟩
                   · exact absurd (hvac v_r hv') hv'_ne8
                   · exact Or.inr (Or.inl ⟨j, hj8, nb, hnb, hnz, Or.inr ⟨hnf, Or.inl hinc⟩⟩)
@@ -856,7 +858,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               rw [hrtr_eq, Std.bind_ok] at hres_u'
               have hnud : nd.nud_step none (nd.Event.Send rtr) =
                   ok (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr }, { nd.NO_ACTIONS with solicit := .Multicast }) := by
-                unfold nd.nud_step nd.soliciting; simp [nd.NO_ACTIONS, Std.bind_ok]
+                exact LinkEffect.nud_step_none_send rtr
               rw [hnud, Std.bind_ok] at hres_u'
               change discovery.Link.apply6 Mem s1 s1.now addr
                 (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
@@ -866,9 +868,9 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 (some { reach := .Incomplete, link := Std.Array.repeat 6#usize 0#u8, router := rtr })
                 { nd.NO_ACTIONS with solicit := .Multicast } discovery.Confirmed.No m_a hm_a
                 h0 hm (fun _ _ _ => h1)
-                ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [nd.NO_ACTIONS] at h⟩
-                (fun _ _ _ _ => by simp [nd.NO_ACTIONS])
-                (by simp [nd.NO_ACTIONS])
+                ⟨fun _ => ⟨_, rfl, rfl⟩, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
+                (fun _ _ _ _ => by simp [LinkEffect.no_actions_eq])
+                (by simp [LinkEffect.no_actions_eq])
                 (fun _ _ _ _ => by rw [hac1_zero hhat1]; omega)
                 (fun _ nb hnb heq => absurd heq (habs1 nb hnb))
                 (fun _ _ _ => let ⟨nbv, hnbv, hcond⟩ := hv_lt hv_lt8; ⟨nbv, List.mem_of_getElem? hnbv, hcond⟩)
@@ -883,7 +885,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 exact ⟨i, hi_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem (by rw [s1.nd.own.property]; have := inv1.own_len_le; omega)], ho_st⟩
               obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl
               obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
-              have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass1_ex (by simp [nd.NO_ACTIONS])
+              have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass1_ex (by simp [LinkEffect.no_actions_eq])
               have hnb'_live : nb'.failed = false := by
                 cases hfl : nb'.failed
                 · rfl
