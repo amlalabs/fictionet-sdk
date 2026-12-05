@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.BroadcastTried
 import DhcpEngine.Effect.Client.GiveUpInform
 import DhcpEngine.Effect.Client.ConfigurationClone
 import DhcpEngine.Effect.Client.LeaseClone
@@ -31,9 +32,8 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 
 /-- `Client.broadcast_tried` is `triedOf`. -/
 theorem broadcast_tried_eq (c : Client B M V D W S OFFERS OUT) :
-    Client.broadcast_tried asRef cl inst c = ok (triedOf c) := by
-  unfold Client.broadcast_tried triedOf
-  cases hph : c.phase <;> cases hk : c.config.known_server <;> simp_all
+    Client.broadcast_tried asRef cl inst c = ok (triedOf c) :=
+  DhcpClientTimers.broadcast_tried_eq asRef cl inst c
 
 /-- `Client.notice` answering `ok`: the notice is queued after `xs`. -/
 theorem notice_ok (d c' : Client B M V D W S OFFERS OUT) (n : Notice B)

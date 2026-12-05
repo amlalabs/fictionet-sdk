@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Ack
+import DhcpEngine.Effect.Client.Fuzz
 
 /-! # The fuzzed lease times of an accepted DHCPACK
 
@@ -47,141 +48,60 @@ theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fa
       (times.expires.map UScalar.val))
     (hf : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed) :
     FuzzFrame facts times fuzzed := by
-  obtain ⟨srv, t1, t2, ex⟩ := times
-  unfold Client.fuzz at hf
-  dsimp only at hf hok
-  cases t1 with
-  | none =>
-    rw [Result.ok.injEq] at hf
-    subst hf
+  cases (DhcpEffect.fuzz_effect asRef cl inst EInst c entropy facts times fuzzed).mp hf with
+  | unset _ =>
     exact {
       server := rfl, expires := rfl, times_ok := hok,
       keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
-      t1_ge := fun x hx => by simp at hx,
+      t1_ge := fun x hx => ⟨x, hx, le_refl _⟩,
       none_same := fun _ => rfl
     }
-  | some a =>
-    dsimp only at hf
-    cases t2 with
-    | none =>
-      rw [Result.ok.injEq] at hf
-      subst hf
-      exact {
-        server := rfl, expires := rfl, times_ok := hok,
-        keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
-        t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; exact ⟨a, rfl, by rw [hx]⟩,
-        none_same := fun _ => rfl
-      }
-    | some b =>
-      dsimp only at hf
-      cases ex with
-      | none =>
-        rw [Result.ok.injEq] at hf
-        subst hf
-        exact {
-          server := rfl, expires := rfl, times_ok := hok,
-          keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
-          t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; exact ⟨a, rfl, by rw [hx]⟩,
-          none_same := fun h => by simp at h
-        }
-      | some e =>
-        dsimp only at hf
-        have habc : a.val < b.val ∧ b.val < e.val := by
-          unfold Dhcp.LeaseTimesOk at hok
-          rcases hok with ⟨h12, h23⟩ | ⟨hnone, _, _⟩
-          · simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq] at h12 h23
-            exact ⟨h12, h23⟩
-          · simp at hnone
-        obtain ⟨hab, hbe⟩ := habc
-        have hba : b >= a := by change a.val ≤ b.val; omega
-        have heb : e >= b := by change b.val ≤ e.val; omega
-        obtain ⟨first, hfirst, hf⟩ := bind_eq_ok _ _ _ hf
-        simp only [hba, ↓reduceIte] at hfirst
-        obtain ⟨first', hfirst', hfv⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := b) (y := a) (by scalar_tac))
-        have h1 := ok_unique hfirst hfirst'
-        subst h1
-        obtain ⟨second, hsecond, hf⟩ := bind_eq_ok _ _ _ hf
-        simp only [heb, ↓reduceIte] at hsecond
-        obtain ⟨second', hsecond', hsv⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := e) (y := b) (by scalar_tac))
-        have h2 := ok_unique hsecond hsecond'
-        subst h2
-        obtain ⟨smaller, hsm, hf⟩ := bind_eq_ok _ _ _ hf
-        have hsmv : smaller.val = min (b.val - a.val) (e.val - b.val) := by
-          by_cases h : first <= second
-          · simp only [h, ↓reduceIte, Result.ok.injEq] at hsm
-            have hle : first.val ≤ second.val := h
-            rw [← hsm]; omega
-          · simp only [h, ↓reduceIte, Result.ok.injEq] at hsm
-            have hgt : ¬ first.val ≤ second.val := h
-            rw [← hsm]; omega
-        obtain ⟨radius, hrad, hf⟩ := bind_eq_ok _ _ _ hf
-        obtain ⟨radius', hrad', hrv⟩ := Library.ok_of_spec
-          (U64.div_spec (x := smaller) (y := 4#u64) (by scalar_tac))
-        have h3 := ok_unique hrad hrad'
-        subst h3
-        have hrv' : radius.val = min (b.val - a.val) (e.val - b.val) / 4 := by
-          simpa [hsmv] using hrv
-        obtain ⟨f, hfz, hf⟩ := bind_eq_ok _ _ _ hf
-        have hflt : f.val < min (b.val - a.val) (e.val - b.val) := by
-          by_cases hr0 : radius = 0#u64
-          · simp only [hr0, ↓reduceIte, Result.ok.injEq] at hfz
-            rw [← hfz]
-            have : (0#u64).val = 0 := rfl
-            omega
-          · simp only [hr0, ↓reduceIte] at hfz
-            obtain ⟨i, hi, hfz⟩ := bind_eq_ok _ _ _ hfz
-            have hrpos : 0 < radius.val := by
-              have : radius.val ≠ 0 := fun h => hr0 (UScalar.eq_of_val_eq (by simpa using h))
-              omega
-            obtain ⟨i', hi', hiv⟩ := Library.ok_of_spec
-              (U64.sub_spec (x := radius) (y := 1#u64) (by scalar_tac))
-            have h4 := ok_unique hi hi'
-            subst h4
-            have hiv' : i.val = radius.val - 1 := by simpa using hiv.1
-            have := draw_le EInst hfz
-            omega
-        obtain ⟨t1', ht1', hf⟩ := bind_eq_ok _ _ _ hf
-        have ht1v : a.val ≤ t1'.val ∧ t1'.val ≤ a.val + f.val ∧
-            (facts.renewal ≠ none → t1' = a) := by
+  | fuzzed a b e f t1 t2 h1 h2 h3 amount ht1 ht2 =>
+    obtain ⟨srv, t1o, t2o, exo⟩ := times
+    dsimp only at h1 h2 h3 hok
+    subst h1 h2 h3
+    have habc : a.val < b.val ∧ b.val < e.val := by
+      unfold Dhcp.LeaseTimesOk at hok
+      rcases hok with ⟨h12, h23⟩ | ⟨hnone, _, _⟩
+      · simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq] at h12 h23
+        exact ⟨h12, h23⟩
+      · simp at hnone
+    obtain ⟨hab, hbe⟩ := habc
+    have hflt : f.val < min (b.val - a.val) (e.val - b.val) := by
+      have hr : DhcpEffect.fuzzRadius a b e = min (b.val - a.val) (e.val - b.val) / 4 := rfl
+      cases amount with
+      | still _ =>
+        have : (0#u64).val = 0 := rfl
+        omega
+      | drawn i _ _ hi hd =>
+        have := draw_le EInst hd
+        omega
+    have hf1 : t1.val ≤ a.val + f.val ∧ a.val ≤ t1.val := by
+      rw [ht1]; unfold DhcpEffect.fuzzedBy; split <;> omega
+    have hf2 : t2.val ≤ b.val + f.val ∧ b.val ≤ t2.val := by
+      rw [ht2]; unfold DhcpEffect.fuzzedBy; split <;> omega
+    exact {
+      server := rfl, expires := rfl
+      times_ok := by
+        left; simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]; omega
+      keep_t1 := fun hn => by
+        have : t1 = a := UScalar.eq_of_val_eq (by
+          rw [ht1]; unfold DhcpEffect.fuzzedBy
           cases hren : facts.renewal with
-          | none =>
-            rw [hren] at ht1'
-            have := add_val ht1'
-            exact ⟨by omega, by omega, fun h => absurd rfl h⟩
-          | some _ =>
-            rw [hren, Result.ok.injEq] at ht1'
-            subst ht1'
-            exact ⟨le_refl _, by omega, fun _ => rfl⟩
-        obtain ⟨hlo1, hhi1, hren1⟩ := ht1v
-        cases hreb : facts.rebinding with
-        | none =>
-          rw [hreb] at hf
-          dsimp only at hf
-          obtain ⟨t2', ht2', hf⟩ := bind_eq_ok _ _ _ hf
-          have ht2v := add_val ht2'
-          rw [Result.ok.injEq] at hf
-          subst hf
-          exact {
-            server := rfl, expires := rfl
-            times_ok := by left; simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]; omega
-            keep_t1 := fun h => by simp [hren1 h]
-            keep_t2 := fun h => absurd hreb h
-            t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; subst hx; exact ⟨a, rfl, hlo1⟩
-            none_same := fun h => by simp at h
-          }
-        | some _ =>
-          rw [hreb, Result.ok.injEq] at hf
-          subst hf
-          exact {
-            server := rfl, expires := rfl
-            times_ok := by left; simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]; omega
-            keep_t1 := fun h => by simp [hren1 h]
-            keep_t2 := fun _ => rfl
-            t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; subst hx; exact ⟨a, rfl, hlo1⟩
-            none_same := fun h => by simp at h
-          }
+          | none => exact absurd hren hn
+          | some _ => rfl)
+        rw [this]
+      keep_t2 := fun hn => by
+        have : t2 = b := UScalar.eq_of_val_eq (by
+          rw [ht2]; unfold DhcpEffect.fuzzedBy
+          cases hreb : facts.rebinding with
+          | none => exact absurd hreb hn
+          | some _ => rfl)
+        rw [this]
+      t1_ge := fun x hx => by
+        simp only [Option.some.injEq] at hx; subst hx; exact ⟨a, rfl, hf1.2⟩
+      none_same := fun h => by simp at h
+    }
 
 /-- The fuzzed times of a lease that meets `Dhcp.LeaseFrom` still do. -/
 theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}

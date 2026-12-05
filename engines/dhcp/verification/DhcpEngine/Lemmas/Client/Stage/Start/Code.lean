@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Client.Start
+import DhcpEngine.Effect.Client.RebootAddress
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Timer
@@ -134,19 +135,21 @@ lease. -/
 theorem reboot_address_none (d : Client B M V D W S OFFERS OUT) (o : Option U32)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (h : d.phase = .InitReboot → d.remembered = none) : o = none := by
-  unfold Client.reboot_address at ho
-  cases hp : d.phase <;> rw [hp] at ho
-  case InitReboot => rw [h hp] at ho; exact (ok_inj ho).symm
-  all_goals exact (ok_inj ho).symm
+  rw [DhcpEffect.reboot_address_eq, Result.ok.injEq] at ho
+  subst ho
+  unfold DhcpEffect.rebootOf
+  cases hp : d.phase <;> try rfl
+  rw [h hp]; rfl
 
 /-- `Client.reboot_address` in INIT-REBOOT with a remembered lease. -/
 theorem reboot_address_some (d : Client B M V D W S OFFERS OUT) (o : Option U32) (l : Lease B)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (hp : d.phase = .InitReboot) (hl : d.remembered = some l) :
     o = some l.configuration.address := by
-  unfold Client.reboot_address at ho
-  rw [hp, hl] at ho
-  exact (ok_inj ho).symm
+  rw [DhcpEffect.reboot_address_eq, Result.ok.injEq] at ho
+  subst ho
+  unfold DhcpEffect.rebootOf
+  rw [hp, hl]; rfl
 
 /-- `Client.start` with no remembered lease to reboot sends a DHCPDISCOVER. -/
 theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)

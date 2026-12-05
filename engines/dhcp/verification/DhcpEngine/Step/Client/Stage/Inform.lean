@@ -136,7 +136,9 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hbt : (dst.dstIp == Dhcp.limitedBroadcast) = c.config.known_server.isNone := by
     rw [hdst]
     cases hk : c.config.known_server with
-    | none => simp [DhcpEngineSend.knownDest, BROADCAST]; decide
+    | none =>
+      have e : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
+      simp [DhcpEngineSend.knownDest, e]
     | some s =>
       have hs := hknown s hk
       simp only [DhcpEngineSend.knownDest, Bool.false_eq_true, ↓reduceIte, Option.isNone_some,
