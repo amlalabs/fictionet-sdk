@@ -1520,9 +1520,10 @@ fn upward_pull_urgent_and_normal_close() {
     assert!(got_normal, "clean close must report Report::ClosedNormally");
 }
 
-/// Gap 5 (RFC 9293 MUST-41/42): host-level OPEN refuses duplicate 4-tuple
-/// `connect` and duplicate `(port, bound)` `listen`, while permitting a
-/// listener alongside a `SynSent` / `SynReceived` row on the same port.
+/// Gap 5 (RFC 9293 MUST-41/42): host-level OPEN refuses a duplicate
+/// 4-tuple `connect`; a passive OPEN is taken beside a `SynSent` row and
+/// beside another listener on the same port ("several pending passive
+/// OPENs ... with the same local socket", RFC 793 section 2.7).
 #[test]
 fn host_open_collision_and_must42() {
     use fictionet_interface_streams::tcp::TcpError;
@@ -1543,8 +1544,8 @@ fn host_open_collision_and_must42() {
     );
     // MUST-42: passive OPEN on same port as SYN-SENT is permitted.
     assert!(h.listen(1, 8080, Bound::Any).is_ok());
-    // Duplicate passive OPEN on overlapping bound is refused.
-    assert_eq!(h.listen(2, 8080, Bound::V4(A)), Err(TcpError::PortInUse));
+    // A second passive OPEN on an overlapping bound is taken too.
+    assert!(h.listen(2, 8080, Bound::V4(A)).is_ok());
 }
 
 /// Gap 6 (RFC 5961 §7 & RFC 6191): challenge-ACKs are rate-limited per

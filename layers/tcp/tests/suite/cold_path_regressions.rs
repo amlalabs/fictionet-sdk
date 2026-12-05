@@ -6979,12 +6979,11 @@ fn listeners_on(srv: &Host, port: u16) -> usize {
         .count()
 }
 
-/// v2.2 unique_listen (Claude 18:30:06, option (a)): a passive SYN-RECEIVED
-/// reset back toward LISTEN (RFC 9293 §3.10.7.4) closes, with no report,
-/// when another row already listens on an overlapping bound of the port;
-/// without such a row it returns to LISTEN.
+/// Several listeners on one port (#307): a passive SYN-RECEIVED reset back
+/// to LISTEN (RFC 9293 §3.10.7.4) returns to LISTEN beside another row that
+/// listens on the same port, as it does alone.
 #[test]
-fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
+fn reset_in_syn_received_returns_to_listen_beside_another_listener() {
     let (mut srv, net_ba) = syn_received_with_second_listener(267, true);
     let rst = build_seg(
         &net_ba,
@@ -6997,10 +6996,10 @@ fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
         &[],
     );
     let _ = srv.take(&net_ba, &rst, Syns::Taken, 20);
-    assert_eq!(srv.rows[0].incarnation.state, State::Closed);
+    assert_eq!(srv.rows[0].incarnation.state, State::Listen);
     assert!(!srv.rows[0].reports.pending, "no report");
     assert_eq!(srv.rows[1].incarnation.state, State::Listen);
-    assert_eq!(listeners_on(&srv, 80), 1);
+    assert_eq!(listeners_on(&srv, 80), 2);
 
     let (mut alone, net_ba) = syn_received_with_second_listener(268, false);
     let rst = build_seg(
@@ -7017,10 +7016,10 @@ fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
     assert_eq!(alone.rows[0].incarnation.state, State::Listen);
 }
 
-/// v2.2 unique_listen: the same when R2 for the SYN,ACK expires, through
-/// `Tcp::tick` and through a pull.
+/// The same when R2 for the SYN,ACK expires, through `Tcp::tick` and
+/// through a pull.
 #[test]
-fn reg_v22_unique_listen_r2_expiry_closes_row_when_another_row_listens() {
+fn r2_expiry_in_syn_received_returns_to_listen_beside_another_listener() {
     let mut out = [0u8; 1600];
     let (mut ticked, _) = syn_received_with_second_listener(269, true);
     for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
@@ -7028,8 +7027,8 @@ fn reg_v22_unique_listen_r2_expiry_closes_row_when_another_row_listens() {
         ticked.pull(&mut out, at).expect("retransmit the SYN,ACK");
     }
     ticked.tick(10 + 200_000);
-    assert_eq!(ticked.rows[0].incarnation.state, State::Closed);
-    assert_eq!(listeners_on(&ticked, 80), 1);
+    assert_eq!(ticked.rows[0].incarnation.state, State::Listen);
+    assert_eq!(listeners_on(&ticked, 80), 2);
 
     let (mut pulled, _) = syn_received_with_second_listener(270, true);
     let mut t = 10;
@@ -7037,8 +7036,34 @@ fn reg_v22_unique_listen_r2_expiry_closes_row_when_another_row_listens() {
         t += 1_000;
         while pulled.pull(&mut out, t).is_some() {}
     }
-    assert_eq!(pulled.rows[0].incarnation.state, State::Closed);
-    assert_eq!(listeners_on(&pulled, 80), 1);
+    assert_eq!(pulled.rows[0].incarnation.state, State::Listen);
+    assert_eq!(listeners_on(&pulled, 80), 2);
+}
+
+/// Several listeners on one port (#307): each SYN goes to the lowest row
+/// that listens, so two SYNs from two peers between two polls are both
+/// taken, one by each listener; with one listener the second gets a reset.
+#[test]
+fn two_listeners_on_one_port_take_two_handshakes() {
+    let mut srv = make_host(2, RESETS, 271);
+    srv.listen(0, 80, Bound::Any).expect("first listener");
+    srv.listen(1, 80, Bound::Any).expect("second listener on the same port");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let first = build_seg(&net_ba, 19103, 80, 7000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &first, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    let second = build_seg(&net_ba, 19104, 80, 9000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &second, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(1)
+    );
+    assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(srv.rows[1].incarnation.state, State::SynReceived);
 }
 
 /// A in TIME-WAIT with B (both closed at t = 1_000), and the reopening SYN's
