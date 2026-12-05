@@ -1,4 +1,7 @@
-import DhcpEngine.Effect.Server.Drop
+import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Table.DropDeclined
+import DhcpEngine.Effect.Server.Table.DropOffers
+import DhcpEngine.Effect.Server.Table.DropKeyOffers
 import DhcpEngine.Lemmas.Server.Step
 import DhcpEngine.Lemmas.Server.Draft
 
@@ -21,73 +24,6 @@ open DhcpServerSound (bind_ok_inv)
 namespace DhcpServerTotalTick
 
 variable {M B O D J : Type}
-
-/-- `probation_over` returns on a row not marked after `now`. -/
-theorem probation_over_total (d : server.Declined) (now : U64) (probation : Option U64)
-    (h : d.at_s.val ≤ now.val) :
-    ∃ b, server.table.probation_over d now probation = ok b := by
-  unfold server.table.probation_over
-  cases probation with
-  | none => exact ⟨_, rfl⟩
-  | some p =>
-    obtain ⟨z, hz, -⟩ := Library.ok_of_spec (U64.sub_spec (x := now) (y := d.at_s) (by scalar_tac))
-    simp only [hz, bind_ok]
-    exact ⟨_, rfl⟩
-
-theorem drop_declined_loop_total (orig : List server.Declined) (len : Usize) (now : U64)
-    (probation : Option U64) (hlen : len.val ≤ orig.length)
-    (hat : ∀ d ∈ orig.take len.val, d.at_s.val ≤ now.val) :
-    ∀ (n : Nat) (rows : Slice server.Declined) (kept i : Usize), len.val - i.val = n →
-      i.val ≤ len.val → Compacted (declinedKept now probation) orig rows.val kept.val i.val →
-      ∃ r, server.table.drop_declined_loop rows len now probation kept i = ok r := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows kept i hn hi hc
-    rw [server.table.drop_declined_loop]
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    simp only [hnlt, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  | succ k ih =>
-    intro rows kept i hn hi hc
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 (by omega)
-    have hio : i.val < orig.length := by omega
-    have hir : i.val < rows.val.length := by rw [hc.len]; exact hio
-    have hget := hc.get hio
-    have hidx : Slice.index_usize rows i = ok orig[i.val] := by
-      rw [← hget]; simp [Slice.index_usize, List.getElem?_eq_getElem hir]
-    have hmax : rows.val.length ≤ Usize.max := rows.property
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have h1 : (1#usize).val = 1 := rfl
-    have hd : orig[i.val].at_s.val ≤ now.val :=
-      hat _ (List.mem_iff_getElem.2 ⟨i.val, by simp; omega, by simp⟩)
-    obtain ⟨b, hb⟩ := probation_over_total orig[i.val] now probation hd
-    have hbv := probation_over_ok _ _ _ _ hb
-    rw [server.table.drop_declined_loop]
-    simp only [hlt, ↓reduceIte, hidx, bind_ok, hb]
-    cases b with
-    | true =>
-      simp only [↓reduceIte, hi1, bind_ok]
-      have hskip := hc.skip hio (by simp [declinedKept, ← hbv])
-      exact ih rows kept i1 (by omega) (by omega) (by rw [hi1v, h1]; exact hskip)
-    | false =>
-      have hk : kept.val < rows.val.length := by have := hc.le; omega
-      obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec (Slice.update_spec rows kept orig[i.val] hk)
-      obtain ⟨k1, hk1, hk1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := kept) (y := 1#usize) (by have := hc.le; scalar_tac))
-      simp only [Bool.false_eq_true, ↓reduceIte, hs, hk1, hi1, bind_ok]
-      have hkeep := hc.keep hio (by simp [declinedKept, ← hbv])
-      rw [← Slice.set_val_eq, ← hsv] at hkeep
-      exact ih s k1 i1 (by omega) (by omega) (by rw [hk1v, hi1v, h1]; exact hkeep)
-
-/-- `drop_declined` returns when no row in use is marked after `now`. -/
-theorem drop_declined_total (rows : Slice server.Declined) (len : Usize) (now : U64)
-    (probation : Option U64) (hlen : len.val ≤ rows.val.length)
-    (hat : ∀ d ∈ rows.val.take len.val, d.at_s.val ≤ now.val) :
-    ∃ r, server.table.drop_declined rows len now probation = ok r :=
-  drop_declined_loop_total rows.val len now probation hlen hat len.val rows 0#usize 0#usize
-    (by simp) (by simp) (Compacted.start _ _)
 
 /-- `tick` returns from every invariant state. -/
 theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)

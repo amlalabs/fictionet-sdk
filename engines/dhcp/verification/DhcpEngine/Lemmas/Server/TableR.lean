@@ -5,6 +5,7 @@ import DhcpEngine.Effect.Server.Table.BindingFor
 import DhcpEngine.Effect.Server.Table.DeclinedRow
 import DhcpEngine.Effect.Server.Table.BoundElsewhere
 import DhcpEngine.Effect.Server.Table.InactiveRow
+import DhcpEngine.Effect.Server.Table.DropKeyOffers
 
 /-! # The server's tables as the spec's database
 
@@ -466,93 +467,21 @@ theorem inactive_row_spec (rows : Slice server.Binding) (len : Usize) (t : U64)
 
 /-! ## Letting go of a client's offers -/
 
-theorem set_take_succ {α : Type _} (l : List α) (k : Nat) (x : α) (hk : k < l.length) :
-    (l.set k x).take (k + 1) = l.take k ++ [x] := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro i h1 h2
-    simp only [List.length_take, List.length_set] at h1
-    rw [List.getElem_take, List.getElem_set]
-    by_cases hi : i = k
-    · subst hi
-      simp
-    · have hik : i < k := by omega
-      rw [ite_eq_right (Ne.symm hi), List.getElem_append_left (by simp; omega), List.getElem_take]
-
-theorem drop_set_lt {α : Type _} (l : List α) (k n : Nat) (x : α) (h : k < n) :
-    (l.set k x).drop n = l.drop n := by
-  apply List.ext_getElem?
-  intro i
-  rw [List.getElem?_drop, List.getElem?_drop, List.getElem?_set_ne (by omega)]
-
 /-- What `drop_key_offers` keeps of an offer: one not of the key. -/
 def keepOffer (key : server.Key) (o : server.Offer) : Bool :=
   match (server.table.same_key o.key key).match with
   | .ok b => !b
   | _ => true
 
-theorem drop_key_offers_loop_spec (orig : List server.Offer) (len : Usize) (key : server.Key)
-    (hlen : len.val ≤ orig.length) :
-    ∀ n (rows : Slice server.Offer) (kept i : Usize), len.val - i.val = n →
-      kept.val ≤ i.val → i.val ≤ len.val → rows.val.length = orig.length →
-      rows.val.drop i.val = orig.drop i.val →
-      rows.val.take kept.val = (orig.take i.val).filter (keepOffer key) →
-      ∀ kept' rows', server.table.drop_key_offers_loop rows len key kept i = ok (kept', rows') →
-        rows'.val.length = orig.length ∧ kept'.val ≤ len.val ∧
-        rows'.val.take kept'.val = (orig.take len.val).filter (keepOffer key) := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows kept i hn hki hi hrl hdrop htake kept' rows' h
-    have hnlt : ¬ (i < len) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
-    rw [server.table.drop_key_offers_loop, ite_eq_right hnlt] at h
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨h1, h2⟩ := h
-    subst h1 h2
-    have hil : i.val = len.val := by omega
-    exact ⟨hrl, by omega, by rw [htake, hil]⟩
-  | succ n ih =>
-    intro rows kept i hn hki hi hrl hdrop htake kept' rows' h
-    have hlt : i < len := (UScalar.lt_equiv _ _).2 (by omega)
-    have hio : i.val < orig.length := by omega
-    have hx : rows.val[i.val]? = some orig[i.val] := by
-      have := congrArg (fun l => l[0]?) hdrop
-      simp only [List.getElem?_drop, Nat.add_zero] at this
-      rw [this, List.getElem?_eq_getElem hio]
-    have htakei : orig.take (i.val + 1) = orig.take i.val ++ [orig[i.val]] :=
-      List.take_succ_eq_append_getElem hio
-    rw [server.table.drop_key_offers_loop, ite_eq_left hlt] at h
-    simp only [index_of rows i _ hx, bind_ok] at h
-    obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
-    have hkeep : keepOffer key orig[i.val] = !b := by simp only [keepOffer, hb, Result.match.ok]
-    obtain ⟨i1, hi1, hv⟩ := succ_of i len hlt
-    cases b with
-    | true =>
-      simp only [↓reduceIte, hi1, bind_ok] at h
-      refine ih rows kept i1 (by omega) (by omega) (by omega) hrl ?_ ?_ kept' rows' h
-      · rw [hv, ← List.drop_drop, hdrop, List.drop_drop]
-      · rw [htake, hv, htakei, List.filter_append]
-        simp [hkeep]
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      have hkr : kept.val < rows.val.length := by omega
-      obtain ⟨s, hs, hsv⟩ := okOf (Slice.update_spec rows kept orig[i.val] hkr)
-      obtain ⟨k1, hk1, hkv⟩ := succ_of kept len (by omega)
-      simp only [hs, bind_ok, hk1, hi1] at h
-      have hsl : s.val = rows.val.set kept.val orig[i.val] := by rw [hsv, Slice.set_val_eq]
-      refine ih s k1 i1 (by omega) (by omega) (by omega) (by rw [hsl, List.length_set, hrl])
-        ?_ ?_ kept' rows' h
-      · rw [hsl, hv, drop_set_lt _ _ _ _ (by omega), ← List.drop_drop, hdrop,
-          List.drop_drop]
-      · rw [hsl, hkv, set_take_succ _ _ _ hkr, htake, hv, htakei, List.filter_append]
-        simp [hkeep]
+theorem keepOffer_of {key : server.Key} (o : server.Offer) (b : Bool)
+    (h : server.table.same_key o.key key = ok b) : keepOffer key o = !b := by
+  simp only [keepOffer, h, Result.match.ok]
 
 theorem drop_key_offers_spec (rows : Slice server.Offer) (len : Usize) (key : server.Key)
     (hlen : len.val ≤ rows.val.length) (kept : Usize) (rows' : Slice server.Offer)
     (h : server.table.drop_key_offers rows len key = ok (kept, rows')) :
     rows'.val.length = rows.val.length ∧ kept.val ≤ len.val ∧
       rows'.val.take kept.val = (rows.val.take len.val).filter (keepOffer key) :=
-  drop_key_offers_loop_spec rows.val len key hlen _ rows 0#usize 0#usize rfl (le_refl _)
-    (Nat.zero_le _) rfl rfl (by simp) kept rows' h
+  DhcpServerDrop.drop_key_offers_ok rows len key hlen (keepOffer key) keepOffer_of kept rows' h
 
 end DhcpServerTableR

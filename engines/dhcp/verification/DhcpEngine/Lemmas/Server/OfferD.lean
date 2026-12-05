@@ -1,5 +1,7 @@
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Inv.Server.Frame
+import DhcpEngine.Effect.Server.Table.DropClientOffers
+import DhcpEngine.Effect.Server.Table.Hold
 
 /-! # Holding an offer keeps the invariant
 
@@ -18,100 +20,10 @@ namespace DhcpServerOfferD
 
 variable {M B O D J : Type}
 
-/-- Whether offer row `o` stays when `key`'s offers on pool row `pool` and
-the offers of `address` go. -/
-def keptB (pool : Usize) (key : server.Key) (address : U32) (o : server.Offer) : Bool :=
-  !(decide (o.address = address) || (decide (o.pool = pool) && decide (keyOf o.key = keyOf key)))
-
-theorem replaced_spec (o : server.Offer) (pool : Usize) (key : server.Key) (address : U32)
-    (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    server.table.replaced o pool key address = ok (!keptB pool key address o) := by
-  unfold server.table.replaced keptB
-  by_cases ha : o.address = address
-  · simp [ha]
-  · by_cases hp : o.pool = pool
-    · simp [ha, hp, same_key_spec _ _ ho hk]
-    · have hne : (o.pool != pool) = true := by simpa using hp
-      simp [ha, hp, hne]
-
 theorem take_set_succ {α : Type} (l : List α) (k : Nat) (x : α) (hk : k < l.length) :
     (l.set k x).take (k + 1) = l.take k ++ [x] := by
   rw [List.take_add_one, List.take_set_of_le (Nat.le_refl k), List.getElem?_set_self hk]
   rfl
-
-theorem take_succ_get {α : Type} (l : List α) (k : Nat) (hk : k < l.length) :
-    l.take (k + 1) = l.take k ++ [l[k]] := by
-  rw [List.take_add_one, List.getElem?_eq_getElem hk]
-  rfl
-
-theorem drop_client_offers_loop_spec (rows0 : Slice server.Offer) (len pool : Usize)
-    (key : server.Key) (address : U32) (hlen : len.val ≤ rows0.val.length)
-    (hrows : ∀ o ∈ rows0.val.take len.val, o.key.length.val ≤ 255)
-    (hk : key.length.val ≤ 255) :
-    ∀ n (rows : Slice server.Offer) (kept i : Usize), len.val - i.val = n →
-      kept.val ≤ i.val → i.val ≤ len.val → rows.val.length = rows0.val.length →
-      rows.val.take kept.val = (rows0.val.take i.val).filter (keptB pool key address) →
-      rows.val.drop i.val = rows0.val.drop i.val →
-      ∃ kept' rows', server.table.drop_client_offers_loop rows len pool key address kept i =
-          ok (kept', rows') ∧
-        rows'.val.length = rows0.val.length ∧ kept'.val ≤ len.val ∧
-        rows'.val.take kept'.val = (rows0.val.take len.val).filter (keptB pool key address) := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows kept i hn hki hi hl ht hd
-    have hil : i.val = len.val := by omega
-    refine ⟨kept, rows, ?_, ⟨hl, by omega, by rw [ht, hil]⟩⟩
-    rw [server.table.drop_client_offers_loop]
-    have : ¬ (i < len) := by show ¬ (i.val < len.val); omega
-    simp only [this, ↓reduceIte]
-  | succ n ih =>
-    intro rows kept i hn hki hi hl ht hd
-    have hlt : i.val < len.val := by omega
-    have hilt : i < len := hlt
-    have hrl : i.val < rows.val.length := by omega
-    have hrl0 : i.val < rows0.val.length := by omega
-    have hr0 : rows.val[i.val] = rows0.val[i.val] := by
-      have := congrArg List.head? hd
-      rw [List.head?_drop, List.head?_drop, List.getElem?_eq_getElem hrl,
-        List.getElem?_eq_getElem hrl0] at this
-      exact Option.some.inj this
-    obtain ⟨o, ho, hov⟩ := Library.ok_of_spec (Slice.index_usize_spec rows i hrl)
-    have hov0 : o = rows0.val[i.val] := hov.trans hr0
-    have hok : o.key.length.val ≤ 255 := by
-      rw [hov0]
-      exact hrows _ (getElem_mem_take _ _ _ hlt hrl0)
-    have hfilt : (rows0.val.take (i.val + 1)).filter (keptB pool key address) =
-        (rows0.val.take i.val).filter (keptB pool key address) ++
-          [o].filter (keptB pool key address) := by
-      rw [take_succ_get _ _ hrl0, List.filter_append, hov0]
-    have hdrop : ∀ (l : List server.Offer), l.drop i.val = rows0.val.drop i.val →
-        l.drop (i.val + 1) = rows0.val.drop (i.val + 1) := by
-      intro l h
-      rw [← List.drop_drop, h, List.drop_drop]
-    obtain ⟨i2, hi2, hi2v⟩ := add_one i len hlt
-    rw [server.table.drop_client_offers_loop]
-    simp only [hilt, ↓reduceIte, ho, bind_ok, replaced_spec o pool key address hok hk]
-    cases hkb : keptB pool key address o with
-    | false =>
-      simp only [Bool.not_false, ↓reduceIte, hi2, bind_ok]
-      apply ih rows kept i2 (by omega) (by omega) (by omega) hl
-      · rw [ht, hi2v, hfilt]
-        simp [hkb]
-      · rw [hi2v]; exact hdrop _ hd
-    | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have hkl : kept.val < rows.val.length := by omega
-      obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec (Slice.update_spec rows kept o hkl)
-      obtain ⟨k2, hk2, hk2v⟩ := add_one kept len (by omega)
-      rw [hs, bind_ok, hk2, bind_ok, hi2, bind_ok]
-      have hsval : s.val = rows.val.set kept.val o := by rw [hsv, Slice.set_val_eq]
-      apply ih s k2 i2 (by omega) (by omega) (by omega)
-      · rw [hsval, List.length_set, hl]
-      · rw [hsval, hk2v, take_set_succ _ _ _ hkl, ht, hi2v, hfilt]
-        simp [hkb]
-      · rw [hsval, hi2v, List.drop_set_of_lt (by omega)]
-        exact hdrop _ hd
 
 /-- `table::hold`: with room, the rows kept are some of the earlier ones,
 none of the new offer's address or of its client, then the new offer;
@@ -125,28 +37,26 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
       match res with
       | some n => n.val ≤ rows'.val.length ∧
         ∃ kept : List server.Offer, rows'.val.take n.val = kept ++ [offer] ∧
-          kept.Sublist (rows.val.take len.val) ∧ ∀ o ∈ kept, keptB offer.pool offer.key offer.address o = true
+          kept.Sublist (rows.val.take len.val) ∧
+          ∀ o ∈ kept, DhcpServerEffect.replacedKept offer.pool offer.key offer.address o = true
       | none => rows'.val.take len.val = rows.val.take len.val := by
-  obtain ⟨kept, rows1, h1, ⟨hl1, hkl, ht1⟩⟩ := drop_client_offers_loop_spec rows len offer.pool
-    offer.key offer.address hlen hrows hk _ rows 0#usize 0#usize rfl (by simp) (by simp) rfl
-    (by simp) (by simp)
-  unfold server.table.hold
-  rw [server.table.drop_client_offers, h1, bind_ok]
-  by_cases hroom : kept < Slice.len rows1
-  · have hroom' : kept.val < rows1.val.length := (len_lt rows1 kept).mp hroom
-    obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec (Slice.update_spec rows1 kept offer hroom')
-    obtain ⟨k2, hk2, hk2v⟩ := add_one kept (Slice.len rows1) hroom
-    have hsval : s.val = rows1.val.set kept.val offer := by rw [hsv, Slice.set_val_eq]
-    refine ⟨some k2, s, by simp [hroom', hs, hk2], ⟨?_, ?_, _, ⟨?_, List.filter_sublist,
-      fun o ho => (List.mem_filter.mp ho).2⟩⟩⟩
-    · rw [hsval, List.length_set, hl1]
-    · rw [hsval, List.length_set]; omega
-    · rw [hsval, hk2v, take_set_succ _ _ _ hroom', ht1]
-  · have hroom' : ¬ kept.val < rows1.val.length := fun h => hroom ((len_lt _ _).mpr h)
-    refine ⟨none, rows1, by simp [hroom'], ⟨hl1, ?_⟩⟩
+  obtain ⟨kept, rows1, h1, hl1, hkl, ht1⟩ := DhcpServerDrop.drop_client_offers_spec rows len
+    offer.pool offer.key offer.address hlen hrows hk
+  by_cases hroom' : kept.val < rows1.val.length
+  · obtain ⟨k2, -, hk2v⟩ := DhcpServerEffect.next kept (by have := rows1.property; omega)
+    have hrun := DhcpServerEffect.HoldRun.room kept rows1 h1 hroom' k2 hk2v
+      (rows1.set kept offer) (by rw [Slice.set_val_eq])
+    refine ⟨some k2, rows1.set kept offer, (DhcpServerEffect.hold_effect rows len offer _).2 hrun,
+      ⟨?_, ?_, _, ⟨?_, List.filter_sublist, fun o ho => (List.mem_filter.mp ho).2⟩⟩⟩
+    · rw [Slice.set_val_eq, List.length_set, hl1]
+    · rw [Slice.set_val_eq, List.length_set]; omega
+    · rw [Slice.set_val_eq, hk2v, take_set_succ _ _ _ hroom', ht1]
+  · have hrun := DhcpServerEffect.HoldRun.full kept rows1 h1 (by omega)
+    refine ⟨none, rows1, (DhcpServerEffect.hold_effect rows len offer _).2 hrun, ⟨hl1, ?_⟩⟩
     -- no row went: every row was kept
     have hkeq : kept.val = len.val := by omega
-    have hlenf : ((rows.val.take len.val).filter (keptB offer.pool offer.key offer.address)).length =
+    have hlenf : ((rows.val.take len.val).filter
+        (DhcpServerEffect.replacedKept offer.pool offer.key offer.address)).length =
         (rows.val.take len.val).length := by
       rw [← ht1, List.length_take, List.length_take]
       omega
@@ -164,7 +74,7 @@ structure HoldSpec (inst : server.Memory M B O D J)
   now_ms : s'.now_ms = s.now_ms
   same_leases : (dbOf inst s).sameLeases (dbOf inst s')
   when_held : held = true → offer ∈ offersOf inst s' ∧ ∀ o ∈ offersOf inst s', o = offer ∨
-    (o ∈ offersOf inst s ∧ keptB offer.pool offer.key offer.address o = true)
+    (o ∈ offersOf inst s ∧ DhcpServerEffect.replacedKept offer.pool offer.key offer.address o = true)
   when_not_held : held = false → offersOf inst s' = offersOf inst s
 
 /-- `Server::hold` keeps the invariant and the clock and changes only the
@@ -250,7 +160,7 @@ theorem hold_spec (inst : server.Memory M B O D J)
     have hka' : ∀ o ∈ kept, o.address ≠ offer.address := by
       intro o ho he
       have := hka o ho
-      simp [keptB, he] at this
+      simp [DhcpServerEffect.replacedKept, he] at this
     refine {
       inv := DhcpServerInvFrame.inv_frame inst inv [.offersLen, .arenasOffers]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)

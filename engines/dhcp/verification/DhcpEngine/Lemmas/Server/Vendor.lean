@@ -7,6 +7,8 @@ import DhcpEngine.Effect.Server.Config.ExplicitVendor
 import DhcpEngine.Effect.Server.Config.SubnetsVendor
 import DhcpEngine.Effect.Server.Config.VendorSound
 import DhcpEngine.Effect.Server.Config.VendorValueSound
+import DhcpEngine.Effect.Server.Table.StoredSound
+import DhcpEngine.Effect.Server.Table.ParamsVendor
 
 /-! # The vendor rules of RFC 2132 sections 8.4 and 9.13
 
@@ -329,78 +331,6 @@ theorem db_enc (inst : server.Memory M B O D J) (config : server.config.Config)
 
 /-! ## Restored parameters (`stored_sound`) -/
 
-theorem stored_len (a : Array server.Stored 154#usize) : a.val.length = 154 := by simp
-
-theorem cast_usize_val {ty : UScalarTy} (x : UScalar ty) (hx : x.val < 2 ^ 32) :
-    (UScalar.cast .Usize x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  apply Nat.mod_eq_of_lt
-  have := DhcpEngineValues.usize_big32
-  simp only [UScalarTy.numBits] at *
-  omega
-
-/-- What `params_vendor` passed: with several items, every entry of code
-43 holds an encapsulated value. -/
-theorem params_vendor_loop_ok (p : server.Params) (hc : p.count.val ≤ 154)
-    (hent : ∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308) :
-    ∀ (n : Nat) (i : Usize), p.count.val - i.val = n →
-      server.table.params_vendor_loop .Several p i = ok true →
-      ∀ k (hk : k < p.count.val), i.val ≤ k →
-        (p.entries.val[k]'(by rw [stored_len]; omega)).code = 43#u8 →
-        VendorEnc (octs ((p.octets.val.drop (p.entries.val[k]'(by rw [stored_len]; omega)).start.val).take
-          (p.entries.val[k]'(by rw [stored_len]; omega)).length.val)) := by
-  have halen : p.entries.val.length = 154 := stored_len _
-  intro n
-  induction n with
-  | zero => intro i hn _ k hk hik; omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < p.count.val := by omega
-    have hlt : i < p.count := (UScalar.lt_equiv _ _).2 hi
-    rw [server.table.params_vendor_loop] at h
-    have hidx : Array.index_usize p.entries i = ok (p.entries.val[i.val]'(by omega)) := by
-      simp [Array.index_usize, List.getElem?_eq_getElem (show i.val < p.entries.val.length by omega)]
-    simp only [hlt, ↓reduceIte, hidx, lift, bind_ok] at h
-    set e := p.entries.val[i.val]'(by omega) with he
-    have heb : e.start.val + e.length.val ≤ 308 := hent e (by
-      rw [he]; exact List.mem_iff_getElem.2 ⟨i.val, by simp; omega, by simp⟩)
-    have hs16 : e.start.val < 2 ^ 16 := by scalar_tac
-    have hl8 : e.length.val < 2 ^ 8 := by scalar_tac
-    have hcs := cast_usize_val e.start (by omega)
-    have hcl := cast_usize_val e.length (by omega)
-    obtain ⟨en, hen, henv⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := UScalar.cast .Usize e.start) (y := UScalar.cast .Usize e.length)
-        (by have := DhcpEngineValues.usize_big32; scalar_tac))
-    rw [hen, bind_ok] at h
-    obtain ⟨sl, hsl, hslv⟩ := Library.ok_of_spec
-      (Array.index_SliceIndexRangeUsizeSlice.step p.octets
-        { start := UScalar.cast .Usize e.start, «end» := en }
-        (by change (UScalar.cast .Usize e.start).val ≤ en.val; omega)
-        (by change en.val ≤ (308#usize).val; simp; omega))
-    rw [hsl, bind_ok] at h
-    obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [hi2, bind_ok] at h
-      rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-      · exact ih i2 (by omega) h k hk (by omega)
-      · subst heq
-        intro h43
-        rw [← he] at h43 ⊢
-        rw [h43] at hb
-        have := value_enc sl hb
-        rw [hslv.1] at this
-        simp only [List.slice] at this
-        rw [henv, hcs, hcl] at this
-        have e2 : e.start.val + e.length.val - e.start.val = e.length.val := by omega
-        rw [e2] at this
-        exact this
-
 /-- A stored parameter set `stored_sound` passed: what `params_sound`
 checks, and with several items an encapsulated option 43 value. -/
 theorem stored_sound_ok (items : server.config.VendorItems) (p : server.Params)
@@ -409,15 +339,10 @@ theorem stored_sound_ok (items : server.config.VendorItems) (p : server.Params)
       (items = .Several → (p.count.val ≤ 154 ∧
         ∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308) →
         ∀ v, paramsOf p 43 = some v → VendorEnc v) := by
-  unfold server.table.stored_sound at h
-  obtain ⟨b, hb, h⟩ := DhcpServerSound.bind_ok_inv h
-  cases b with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  refine ⟨hb, fun hsev ⟨hc, hent⟩ v hv => ?_⟩
+  obtain ⟨hb, hpv⟩ := (DhcpServerEffect.stored_sound_true items p).1 h
+  refine ⟨hb, fun hsev _ v hv => ?_⟩
   subst hsev
-  unfold server.table.params_vendor at h
+  obtain ⟨_, hrow⟩ := (DhcpServerEffect.params_vendor_true .Several p).1 hpv
   simp only [paramsOf, Option.map_eq_some_iff] at hv
   obtain ⟨e, he, rfl⟩ := hv
   obtain ⟨k, hk, hke⟩ := List.mem_iff_getElem.1 (List.mem_of_find?_eq_some he)
@@ -425,11 +350,13 @@ theorem stored_sound_ok (items : server.config.VendorItems) (p : server.Params)
   simp only [beq_iff_eq] at hcode
   simp only [List.length_take] at hk
   have hk' : k < p.count.val := by omega
-  have hget : p.entries.val[k]'(by rw [stored_len]; omega) = e := by
+  have hget : p.entries.val[k]'(by rw [DhcpServerEffect.stored_entries_len]; omega) = e := by
     rw [← hke]; simp
-  have := params_vendor_loop_ok p hc hent _ 0#usize rfl h k hk' (by simp)
-    (by rw [hget]; exact oct_43 hcode)
-  rw [hget] at this
+  obtain ⟨-, s, hsv, hvs⟩ := hrow k hk'
+  rw [hget, oct_43 hcode] at hvs
+  rw [hget] at hsv
+  have := value_enc s hvs
+  rw [hsv] at this
   exact this
 
 end DhcpServerVendor

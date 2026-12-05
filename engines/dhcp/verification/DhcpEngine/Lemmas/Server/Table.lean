@@ -3,6 +3,7 @@ import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.BindingFor
 import DhcpEngine.Effect.Server.Table.DeclinedRow
+import DhcpEngine.Effect.Server.Table.MarkDeclined
 
 /-! # The server's tables as the spec's database
 
@@ -284,48 +285,33 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       | some n => n.val ≤ rows.val.length ∧
           Marked (rows.val.take len.val) (rows'.val.take n.val) a t := by
   obtain ⟨o, ho, hf⟩ := declined_row_spec rows len a hlen
-  unfold server.table.mark_declined
-  rw [ho, bind_ok]
   cases o with
   | none =>
-    simp only
-    by_cases hlt : len < Slice.len rows
-    · have hl : len.val < rows.val.length := by
-        have := (UScalar.lt_equiv _ _).1 hlt; rwa [len_val] at this
-      simp only [hlt, ↓reduceIte]
-      -- the row the code writes
-      generalize hU : Slice.update rows len _ = U
-      obtain ⟨e, hU, he⟩ : ∃ e : server.Declined, Slice.update rows len e = U ∧
-          DeclinedIs e a t := ⟨_, hU, { address := rfl, at_s := rfl }⟩
-      subst hU
-      obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.update_spec rows len e hl)
-      obtain ⟨n, hn, hnv⟩ := usize_succ len (by scalar_tac)
-      rw [hr1, bind_ok, hn, bind_ok]
-      refine ⟨some n, r1, rfl, ⟨by rw [hr1v]; simp, by omega, Or.inr ⟨?_, e, he, ?_⟩⟩⟩
-      · intro x hx hxa
-        obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
-        rw [List.getElem_take] at hjx
-        simp only [List.length_take] at hj
-        exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
-      · rw [hr1v, hnv, Slice.set_val_eq, List.take_succ_eq_append_getElem (by simp; omega),
-          List.take_set_of_le (Nat.le_refl _)]
-        simp
-    · simp only [hlt, ↓reduceIte]
-      refine ⟨none, rows, rfl, ⟨rfl, rfl, ?_, ?_⟩⟩
-      · have : ¬ len.val < rows.val.length := by
-          intro hl; exact hlt ((UScalar.lt_equiv _ _).2 (by rwa [len_val]))
-        omega
-      · intro x hx hxa
-        obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
-        rw [List.getElem_take] at hjx
-        simp only [List.length_take] at hj
-        exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
+    have hnone : ∀ x ∈ rows.val.take len.val, x.address ≠ a := by
+      intro x hx hxa
+      obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
+      rw [List.getElem_take] at hjx
+      simp only [List.length_take] at hj
+      exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
+    by_cases hl : len.val < rows.val.length
+    · obtain ⟨n, -, hnv⟩ := usize_succ len (by scalar_tac)
+      let e : server.Declined := { address := a, at_s := t }
+      have hrun := DhcpServerEffect.MarkDeclinedRun.append ho hl n hnv (rows.set len e)
+        (by rw [Slice.set_val_eq])
+      refine ⟨some n, rows.set len e, (DhcpServerEffect.mark_declined_effect rows len a t _).2 hrun,
+        ⟨by rw [Slice.set_val_eq]; simp, by omega, Or.inr ⟨hnone, e, ⟨rfl, rfl⟩, ?_⟩⟩⟩
+      rw [Slice.set_val_eq, hnv, List.take_succ_eq_append_getElem (by simp; omega),
+        List.take_set_of_le (Nat.le_refl _)]
+      simp
+    · have hrun := DhcpServerEffect.MarkDeclinedRun.full (now := t) ho (by omega)
+      exact ⟨none, rows, (DhcpServerEffect.mark_declined_effect rows len a t _).2 hrun,
+        ⟨rfl, rfl, by omega, hnone⟩⟩
   | some i =>
     obtain ⟨-, hin, hil, ⟨hiP, hib⟩⟩ := hf
-    obtain ⟨⟨d, back⟩, hm, hd, hback⟩ := ok_of_spec (Slice.index_mut_usize_spec rows i hil)
-    dsimp only
-    rw [hm, bind_ok]
-    refine ⟨some len, back { d with at_s := t }, rfl, ⟨by rw [hback]; simp, hlen, Or.inl ?_⟩⟩
+    have hrun := DhcpServerEffect.MarkDeclinedRun.restamp (now := t) i ho hil
+      (rows.set i { rows.val[i.val] with at_s := t }) (by rw [Slice.set_val_eq])
+    refine ⟨some len, _, (DhcpServerEffect.mark_declined_effect rows len a t _).2 hrun,
+      ⟨by rw [Slice.set_val_eq]; simp, hlen, Or.inl ?_⟩⟩
     have hit : i.val < (rows.val.take len.val).length := by simp; omega
     refine ⟨i.val, hit, by simpa using hiP, ⟨?_, ?_⟩⟩
     · intro x hx hxa
@@ -334,7 +320,7 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       rw [List.getElem_take] at hjx
       simp only [List.length_take] at hj
       exact hib j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
-    · rw [hback, hd, Slice.set_val_eq, List.take_set]
+    · rw [Slice.set_val_eq, List.take_set]
       simp
 
 theorem unavailableIn_iff (decl : List server.Declined) (x : Dhcp.IPv4) :

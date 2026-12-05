@@ -1,4 +1,7 @@
-import DhcpEngine.Effect.Server.Drop
+import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Table.DropDeclined
+import DhcpEngine.Effect.Server.Table.DropOffers
+import DhcpEngine.Effect.Server.Table.DropKeyOffers
 import DhcpEngine.Lemmas.Server.Step
 import DhcpEngine.Inv.Server.Frame
 

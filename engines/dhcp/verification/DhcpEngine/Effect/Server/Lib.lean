@@ -522,4 +522,10 @@ theorem FirstAt.exists {α : Type} (rows : List α) (hn : rows.length ≤ Usize.
         · exact miss j hj (by omega) hjk
     · exact ⟨Option.some i, .some (Nat.le_refl _) hi hp fun j hj hij hjk => by omega⟩
 
+/-- A row below `n` is a row of the first `n`. -/
+theorem mem_take_at {α : Type} (l : List α) {n i : Nat} (hi : i < n) (hl : i < l.length) :
+    l[i] ∈ l.take n := by
+  have h := List.getElem_mem (show i < (l.take n).length by rw [List.length_take]; omega)
+  rwa [List.getElem_take] at h
+
 end DhcpServerEffect

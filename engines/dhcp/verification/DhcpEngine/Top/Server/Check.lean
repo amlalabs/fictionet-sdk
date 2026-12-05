@@ -26,6 +26,10 @@ import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Request.JoinedBytes
 import DhcpEngine.Effect.Server.Budget.ControlBytes
 import DhcpEngine.Effect.Server.Table.BindingsSound
+import DhcpEngine.Effect.Server.Table.BindingSound
+import DhcpEngine.Effect.Server.Table.StoredSound
+import DhcpEngine.Effect.Server.Table.ParamsSound
+import DhcpEngine.Effect.Server.Table.ParamsVendor
 import DhcpEngine.Effect.Server.Table.FirstOfClient
 import DhcpEngine.Effect.Server.Table.SoleHolder
 import DhcpEngine.Effect.Server.Table.DeclinedSound
@@ -395,20 +399,25 @@ theorem rows0_len : Slice.len rows0 = 1#usize := len_one _ _
 
 theorem rows0_idx : Slice.index_usize rows0 0#usize = ok row0 := index_one _ _
 
-theorem params_ok : server.table.params_sound params0 = ok true := by
-  unfold server.table.params_sound
-  rw [server.table.params_sound_loop]
-  simp +decide
+theorem params_ok : server.table.params_sound params0 = ok true :=
+  (DhcpServerEffect.params_sound_true params0).2
+    ⟨by simp [params0], fun k hk => by simp [params0] at hk⟩
 
-theorem stored_ok : server.table.stored_sound .Several params0 = ok true := by
-  unfold server.table.stored_sound server.table.params_vendor
-  rw [params_ok, bind_ok, server.table.params_vendor_loop]
-  simp +decide
+theorem stored_ok : server.table.stored_sound .Several params0 = ok true :=
+  (DhcpServerEffect.stored_sound_true .Several params0).2
+    ⟨params_ok, (DhcpServerEffect.params_vendor_true .Several params0).2
+      ⟨by simp [params0], fun k hk => by simp [params0] at hk⟩⟩
 
-theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
-  unfold server.table.binding_sound
-  simp +decide only [cfg, pools0_idx, row0, key0, KEY_BYTES_MAX_eq, bind_ok,
-    ↓reduceIte, on_pool_eq, pool0, stored_ok]
+theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true :=
+  (DhcpServerEffect.binding_sound_true cfgR row0 1#u64).2
+    { pool := by simp [cfg, pools0_val, row0]
+      key := by simp [row0, key0]
+      hardware := fun _ => by simp [row0, key0]
+      on_pool := by
+        rw [on_pool_eq]
+        simp +decide
+      expiry := fun t ht => by simp [row0] at ht
+      stored := stored_ok }
 
 theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true :=
   (DhcpServerEffect.sole_holder_true rows0 0#usize 1#u64 (by simp [rows0_val])).2

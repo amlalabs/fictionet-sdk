@@ -268,7 +268,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
                 have hop : o.pool.val < s.config.pools.val.length := (inv.offers o hold).pool
                 rw [hK, scopedOf, scopedOf, Dhcp.ClientKey.scoped.injEq] at hko
                 have hpo : o.pool = p := networkOf_inj inv.sound o.pool p hop hp hko.1
-                simp [keptB, hpo, hko.2, hof.pool, hof.key] at hkept
+                simp [DhcpServerEffect.replacedKept, hpo, hko.2, hof.pool, hof.key] at hkept
           · intro hno
             exact absurd hsend (hno _ rfl)
 

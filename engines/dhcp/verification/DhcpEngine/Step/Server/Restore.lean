@@ -1,6 +1,8 @@
 import DhcpEngine.Effect.Server.Sound
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.BindingsSound
+import DhcpEngine.Effect.Server.Table.BindingSound
+import DhcpEngine.Effect.Server.Table.ParamsSound
 import DhcpEngine.Effect.Server.Table.FirstOfClient
 import DhcpEngine.Effect.Server.Table.DeclinedSound
 import DhcpEngine.Effect.Server.Table.DeclinedRow
@@ -9,10 +11,6 @@ import DhcpEngine.Lemmas.Server.Grant.Dest
 import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Effect.Server.Config.OnPool
-import DhcpEngine.Effect.Server.Top.KeyBytesMax
-import DhcpEngine.Effect.Server.Top.ParamsMax
-import DhcpEngine.Effect.Server.Top.ParamBytesMax
-import DhcpEngine.Effect.Server.Table.RemainingS
 import DhcpEngine.Effect.Server.Request.JoinedBytes
 
 /-! # `Server::new` establishes the invariant
@@ -46,166 +44,44 @@ theorem is_client_eq (b : server.Binding) (pool : Usize) (key : server.Key)
 
 /-! ## Restored binding rows -/
 
-theorem key_bytes_max : server.KEY_BYTES_MAX = 255#usize :=
-  DhcpServerEffect.KEY_BYTES_MAX_eq
-
-theorem params_max : server.PARAMS_MAX = 154#usize :=
-  DhcpServerEffect.PARAMS_MAX_eq
-
-theorem param_bytes_max : server.PARAM_BYTES_MAX = 308#usize :=
-  DhcpServerEffect.PARAM_BYTES_MAX_eq
-
-theorem remaining_s : server.table.REMAINING_S = 4294967295#u64 :=
-  DhcpServerEffect.REMAINING_S_eq
-
-theorem cast_usize_val {ty : UScalarTy} (x : UScalar ty) (hx : x.val < 2 ^ 32) :
-    (UScalar.cast .Usize x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  apply Nat.mod_eq_of_lt
-  have := DhcpEngineValues.usize_big32
-  simp only [UScalarTy.numBits] at *
-  omega
-
-theorem stored_len (a : Array server.Stored 154#usize) : a.val.length = 154 := by simp
-
-/-- Every entry `params_sound` passed lies in the parameter octets and has a
-configuration code (`select::config_param`). -/
-theorem params_sound_loop_ok (cnt : Usize) (a : Array server.Stored 154#usize)
-    (o : Array U8 308#usize) (hc : cnt.val ≤ 154) :
-    ∀ (n : Nat) (i : Usize), cnt.val - i.val = n →
-      server.table.params_sound_loop cnt a o i = ok true →
-      ∀ k (hk : k < cnt.val), i.val ≤ k →
-        (a.val[k]'(by rw [stored_len a]; omega)).start.val +
-          (a.val[k]'(by rw [stored_len a]; omega)).length.val ≤ 308 ∧
-        Dhcp.isConfigParam (oct (a.val[k]'(by rw [stored_len a]; omega)).code) = true := by
-  have halen : a.val.length = 154 := stored_len a
-  intro n
-  induction n with
-  | zero =>
-    intro i hn _ k hk hik
-    omega
-  | succ m ih =>
-    intro i hn h k hk hik
-    have hi : i.val < cnt.val := by omega
-    have hlt : i < cnt := (UScalar.lt_equiv _ _).2 hi
-    rw [server.table.params_sound_loop] at h
-    have hidx : Array.index_usize a i = ok (a.val[i.val]'(by omega)) := by
-      simp [Array.index_usize, List.getElem?_eq_getElem (show i.val < a.val.length by omega)]
-    simp only [hlt, ↓reduceIte, hidx, lift, bind_ok] at h
-    set e := a.val[i.val]'(by omega) with he
-    have hs16 : e.start.val < 2 ^ 16 := by scalar_tac
-    have hl8 : e.length.val < 2 ^ 8 := by scalar_tac
-    have hcs := cast_usize_val e.start (by omega)
-    have hcl := cast_usize_val e.length (by omega)
-    obtain ⟨en, hen, henv⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := UScalar.cast .Usize e.start) (y := UScalar.cast .Usize e.length)
-        (by have := DhcpEngineValues.usize_big32; scalar_tac))
-    rw [hen, bind_ok, param_bytes_max] at h
-    split_ifs at h with hgt
-    · simp at h
-    have hend : en.val ≤ 308 := by
-      have := val_le_of_not_lt hgt; simpa using this
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    cases b with
-    | false => simp at h
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      cases b1 with
-      | false => simp at h
-      | true =>
-        simp only [↓reduceIte] at h
-        obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-          (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-        have h1 : (1#usize).val = 1 := rfl
-        rw [hi3, bind_ok] at h
-        rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-        · exact ih i3 (by omega) h k hk (by omega)
-        · subst heq
-          rw [henv, hcs, hcl] at hend
-          rw [DhcpServerRecorded.config_param_spec, ok.injEq] at hb
-          exact ⟨hend, hb⟩
-
 /-- What `params_sound` checks: at most `PARAMS_MAX` entries, each inside
 the parameter octets and of a configuration code. -/
 theorem params_sound_ok (p : server.Params) (h : server.table.params_sound p = ok true) :
     p.count.val ≤ 154 ∧
       (∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308) ∧
       ∀ e ∈ p.entries.val.take p.count.val, Dhcp.isConfigParam (oct e.code) = true := by
-  unfold server.table.params_sound at h
-  rw [params_max] at h
-  split_ifs at h with hgt
-  · simp at h
-  have hc : p.count.val ≤ 154 := by
-    have := val_le_of_not_lt hgt; simpa using this
+  obtain ⟨hc, hrow⟩ := (DhcpServerEffect.params_sound_true p).1 h
   have hall : ∀ e ∈ p.entries.val.take p.count.val,
       e.start.val + e.length.val ≤ 308 ∧ Dhcp.isConfigParam (oct e.code) = true := by
     intro e he
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he
     simp only [List.length_take] at hk
     simp only [List.getElem_take]
-    exact params_sound_loop_ok p.count p.entries p.octets hc _ 0#usize rfl h k (by omega)
-      (by simp)
+    have r := hrow k (by omega)
+    have hb := r.code
+    rw [DhcpServerRecorded.config_param_spec, ok.injEq] at hb
+    exact ⟨r.inside, hb⟩
   exact ⟨hc, fun e he => (hall e he).1, fun e he => (hall e he).2⟩
 
 /-- A restored row `binding_sound` passed is one the server writes. -/
 theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (now : U64)
     (h : server.table.binding_sound config b now = ok true) : RowOk config now.val b := by
-  unfold server.table.binding_sound at h
-  dsimp only at h
-  rw [key_bytes_max] at h
-  have hplen : (Slice.len config.pools).val = config.pools.val.length := by simp [Slice.len]
-  split_ifs at h with h1 h2
-  · simp at h
-  · simp at h
-  have hpool : b.pool.val < config.pools.val.length := by
-    have := val_lt_of_not_le h1; omega
-  have hkey : b.key.length.val ≤ 255 := by
-    have := val_le_of_not_lt h2; simpa using this
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  split_ifs at h with h3
-  · simp at h
-  rw [index_ok config.pools b.pool hpool, bind_ok, DhcpServerEffect.on_pool_eq, bind_ok] at h
-  split_ifs at h with h4
-  swap
-  · simp at h
-  have hexp : (∀ t, b.expires_s = some t → t.val < now.val + 4294967295) ∧
-      server.table.stored_sound config.vendor_items b.params = ok true := by
-    cases hx : b.expires_s with
-    | none =>
-      rw [hx] at h
-      exact ⟨fun _ ht => absurd ht (by simp), h⟩
-    | some t =>
-      rw [hx] at h
-      simp only at h
-      split_ifs at h with h5
-      · obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-        obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
-          (U64.sub_spec (x := t) (y := now) (by have := (UScalar.lt_equiv _ _).1 h5; omega))
-        rw [hz, Result.ok.injEq] at hi1
-        subst hi1
-        rw [remaining_s] at h
-        split_ifs at h with h6
-        · simp at h
-        have : z.val < 4294967295 := by
-          have := val_lt_of_not_le h6; simpa using this
-        refine ⟨fun t' ht' => ?_, h⟩
-        cases ht'
-        omega
-      · refine ⟨fun t' ht' => ?_, h⟩
-        cases ht'
-        have := val_le_of_not_lt h5
-        omega
-  obtain ⟨hps, hven⟩ := DhcpServerVendor.stored_sound_ok _ _ hexp.2
+  have r := (DhcpServerEffect.binding_sound_true config b now).1 h
+  have hexp : ∀ t, b.expires_s = some t → t.val < now.val + 4294967295 := by
+    intro t ht
+    by_cases hlt : now.val < t.val
+    · have := r.expiry t ht hlt
+      omega
+    · omega
+  obtain ⟨hps, hven⟩ := DhcpServerVendor.stored_sound_ok _ _ r.stored
   obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hps
   exact
-    { pool := hpool
-      key := hkey
+    { pool := r.pool
+      key := r.key
       count := hcount
       entries := hentries
       codes := hcodes
-      expiry := hexp.1
+      expiry := hexp
       vendor := fun hsev => hven hsev ⟨hcount, hentries⟩ }
 
 theorem usize_exists (k : Nat) (len : Usize) (h : k < len.val) : ∃ u : Usize, u.val = k :=

@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Lemmas.Server.Choice
 import DhcpEngine.Effect.Server.Table.OfferRow
+import DhcpEngine.Effect.Server.Table.Conflicts
 
 /-! # The offer a SELECTING DHCPREQUEST answers (RFC 2131 section 3.1 step 4)
 
@@ -90,106 +91,6 @@ theorem answered_spec (inst : server.Memory M B O D J)
 
 /-! ## Conflicting parameters -/
 
-/-- The octets entry `e` of `a` gives its code. -/
-def entryOf (a : server.Params) (e : server.Stored) : Dhcp.Bytes :=
-  octs ((a.octets.val.drop e.start.val).take e.length.val)
-
-theorem entry_conflicts_spec (a : server.Params) (e : server.Stored) (b : server.Params)
-    (he : e.start.val + e.length.val ≤ 308) (hb : b.count.val ≤ 154)
-    (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
-    ∃ r, server.table.entry_conflicts a e b = ok r ∧
-      (r = false → ∀ w, paramsOf b (oct e.code) = some w → entryOf a e = w) := by
-  unfold server.table.entry_conflicts
-  rw [DhcpServerEffect.param_of_eq b e.code hb]
-  simp only [DhcpServerEffect.paramOf]
-  have hcongr : (b.entries.val.take b.count.val).find? (fun x => oct x.code == oct e.code) =
-      (b.entries.val.take b.count.val).find? (fun x => x.code == e.code) :=
-    DhcpServerChoice.find?_congr _ _ _ (fun x _ => DhcpServerPicks.oct_beq x.code e.code)
-  cases hf : (b.entries.val.take b.count.val).find? (fun x => x.code == e.code) with
-  | none =>
-    simp only [Option.map_none, bind_ok]
-    refine ⟨false, rfl, fun _ w hw => ?_⟩
-    unfold paramsOf at hw
-    rw [hcongr, hf] at hw
-    cases hw
-  | some x =>
-    have hx := hbw x (DhcpServerChoice.find?_mem _ _ x hf)
-    have hmax := DhcpEncode.usize_max_ge_2_32
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.add_spec
-      (x := UScalar.cast .Usize e.start) (y := UScalar.cast .Usize e.length) (by
-        rw [DhcpServerChoice.cast16_val, DhcpServerChoice.cast8_val]; omega))
-    rw [DhcpServerChoice.cast16_val, DhcpServerChoice.cast8_val] at hi1v
-    obtain ⟨mine, hmine, hminev⟩ := Library.ok_of_spec
-      (Array.index_SliceIndexRangeUsizeSlice.step a.octets
-        { start := UScalar.cast .Usize e.start, «end» := i1 }
-        (by change (UScalar.cast .Usize e.start).val ≤ i1.val
-            rw [DhcpServerChoice.cast16_val]; omega)
-        (by change i1.val ≤ (308#usize).val; simp; omega))
-    obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (Usize.add_spec
-      (x := UScalar.cast .Usize x.start) (y := UScalar.cast .Usize x.length) (by
-        rw [DhcpServerChoice.cast16_val, DhcpServerChoice.cast8_val]; omega))
-    rw [DhcpServerChoice.cast16_val, DhcpServerChoice.cast8_val] at hi2v
-    obtain ⟨sb, hsb, hsbv⟩ := Library.ok_of_spec
-      (Array.index_SliceIndexRangeUsizeSlice.step b.octets
-        { start := UScalar.cast .Usize x.start, «end» := i2 }
-        (by change (UScalar.cast .Usize x.start).val ≤ i2.val
-            rw [DhcpServerChoice.cast16_val]; omega)
-        (by change i2.val ≤ (308#usize).val; simp; omega))
-    have hmine' := hmine
-    have hsb' := hsb
-    simp only [Array.index_SliceIndexRangeUsizeSlice] at hmine' hsb'
-    simp [lift, hi1, hmine', hi2, hsb', DhcpServerPicks.same_octets_spec]
-    by_cases heq : mine.val = sb.val
-    swap
-    · exact Or.inr heq
-    refine Or.inl ⟨heq, fun w hw => ?_⟩
-    unfold paramsOf at hw
-    rw [hcongr, hf, Option.map_some, Option.some.injEq] at hw
-    rw [← hw, entryOf]
-    congr 1
-    rw [hminev.1, hsbv.1] at heq
-    simp only [List.slice, DhcpServerChoice.cast16_val, hi1v, hi2v] at heq
-    simpa using heq
-
-theorem conflicts_loop_spec (a b : server.Params) (ha : a.count.val ≤ 154)
-    (haw : ∀ x ∈ a.entries.val.take a.count.val, x.start.val + x.length.val ≤ 308)
-    (hb : b.count.val ≤ 154)
-    (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
-    ∀ n (i : Usize), a.count.val - i.val = n → i.val ≤ a.count.val →
-      ∃ r, server.table.conflicts_loop a b i = ok r ∧
-        (r = false → ∀ k (hk : k < a.entries.val.length), i.val ≤ k → k < a.count.val →
-          ∀ w, paramsOf b (oct (a.entries.val[k]'hk).code) = some w →
-            entryOf a (a.entries.val[k]'hk) = w) := by
-  have hel : a.entries.val.length = 154 := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro i hn hi
-    refine ⟨false, ?_, fun _ k hk hik hka => by omega⟩
-    rw [server.table.conflicts_loop]
-    have : ¬ (i < a.count) := by show ¬ (i.val < a.count.val); omega
-    simp only [this, ↓reduceIte]
-  | succ n ih =>
-    intro i hn hi
-    have hlt : i.val < a.count.val := by omega
-    have hilt : i < a.count := hlt
-    rw [server.table.conflicts_loop]
-    simp only [hilt, ↓reduceIte, DhcpEncode.array_idx a.entries i (by simp; omega), bind_ok]
-    have hiw := haw a.entries.val[i.val]
-      (getElem_mem_take _ _ _ hlt (by rw [hel]; omega))
-    obtain ⟨r1, hr1, hr1v⟩ := entry_conflicts_spec a a.entries.val[i.val] b hiw hb hbw
-    rw [hr1, bind_ok]
-    cases r1 with
-    | true => exact ⟨true, rfl, fun h => by cases h⟩
-    | false =>
-      obtain ⟨i2, hi2, hi2v⟩ := DhcpServerTableD.add_one i a.count hlt
-      obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
-      refine ⟨r, by simp [hi2, hr], fun hrf k hk hik hka w hw => ?_⟩
-      by_cases hki : k = i.val
-      · subst hki
-        exact hr1v rfl w hw
-      · exact hrv hrf k hk (by omega) hka w hw
-
 /-- `conflicts a b`: `false` only when every code both give has one value. -/
 theorem conflicts_spec (a b : server.Params) (ha : a.count.val ≤ 154)
     (haw : ∀ x ∈ a.entries.val.take a.count.val, x.start.val + x.length.val ≤ 308)
@@ -197,18 +98,22 @@ theorem conflicts_spec (a b : server.Params) (ha : a.count.val ≤ 154)
     (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
     ∃ r, server.table.conflicts a b = ok r ∧
       (r = false → ∀ c v w, paramsOf a c = some v → paramsOf b c = some w → v = w) := by
-  obtain ⟨r, hr, hrv⟩ := conflicts_loop_spec a b ha haw hb hbw _ 0#usize rfl (by simp)
-  refine ⟨r, hr, fun hrf c v w hv hw => ?_⟩
-  unfold paramsOf at hv
-  obtain ⟨x, hx, hxv⟩ := Option.map_eq_some_iff.mp hv
-  obtain ⟨k, hk, hkx⟩ := List.mem_iff_getElem.mp (List.mem_of_find?_eq_some hx)
-  have hkc : k < a.count.val := by rw [List.length_take] at hk; omega
-  have hkl : k < a.entries.val.length := by rw [List.length_take] at hk; omega
-  have hxk : (a.entries.val.take a.count.val)[k] = a.entries.val[k] := by simp
-  have hcode : oct x.code = c := by simpa using List.find?_some hx
-  rw [← hkx, hxk] at hxv hcode
-  rw [← hcode] at hw
-  rw [← hxv]
-  exact hrv hrf k hkl (by simp) hkc w hw
+  refine ⟨_, DhcpServerEffect.conflicts_eq a b ha haw hb hbw, fun hrf c v w hv hw => ?_⟩
+  unfold paramsOf at hv hw
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
+  obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
+  have hxm := List.mem_of_find?_eq_some hx
+  have hcx : oct x.code = c := by simpa using List.find?_some hx
+  have hno := List.any_eq_false.1 hrf x hxm
+  have hcongr : (b.entries.val.take b.count.val).find? (fun e => oct e.code == c) =
+      DhcpServerEffect.storedOf b x.code := by
+    unfold DhcpServerEffect.storedOf
+    exact DhcpServerChoice.find?_congr _ _ _ (fun e _ => by
+      rw [← hcx, DhcpServerPicks.oct_beq])
+  rw [hcongr] at hy
+  have hno' : DhcpServerEffect.storedOctets a x = DhcpServerEffect.storedOctets b y := by
+    simpa [DhcpServerEffect.entryConflicts, hy] using hno
+  simp only [DhcpServerEffect.storedOctets] at hno'
+  rw [hno']
 
 end DhcpServerAnswered
