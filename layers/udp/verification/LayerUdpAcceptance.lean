@@ -28,31 +28,31 @@ namespace UdpLayerAcceptance
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 #rfc_acceptance take_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd,
-    ok .Off, exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne,
+    exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
     ex_addr, ex_facts, ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
   (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused { datagram := d }, self))
   (refutes := fun claim => by
-    obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd
-      (ok .Off) exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
+    obtain ⟨r, self', hr, ctx, -, hm⟩ := claim memOne
+      exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
       ex_facts ex_del ex_opt ex_not_acquiring (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
       ex_queues
     rw [Result.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 1664721028993332438)
+  (pin := 15740821853789048782)
 
 /-! ## Send -/
 
 #rfc_acceptance send_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne,
     .Off, sendLayer, rfl, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, send_addrs, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun {X M P R AD} _ self _ out => ok (self, out))
   (refutes := fun claim => by
-    obtain ⟨o, self1, -, hrows1, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd
+    obtain ⟨o, self1, -, hrows1, hm⟩ := claim memOne
       .Off sendLayer rfl 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl send_queues send_addrs
     rcases o with _ | h
     · rcases hm with hall | ⟨i, s, met, m, hi, hrow, -, hmet, hmm, huns⟩
@@ -62,7 +62,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
         obtain ⟨-, hs⟩ := oneRow_some hi hrow
         simp only [sendLayer, Option.some.injEq] at hs
         subst hs
-        simp only [refS, Result.ok.injEq, sock1234, exTx] at hmet
+        simp only [memOne, refS, Result.ok.injEq, sock1234, exTx] at hmet
         subst hmet
         have hm1 : m = exMeta := by
           have := List.mem_of_getElem? hmm
@@ -84,7 +84,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
       obtain ⟨-, hs⟩ := oneRow_some hi hrow
       simp only [sendLayer, Option.some.injEq] at hs
       subst hs
-      simp only [refS, Result.ok.injEq, sock1234, exTx] at hmet
+      simp only [memOne, refS, Result.ok.injEq, sock1234, exTx] at hmet
       subst hmet
       have hm1 : m = exMeta := by
         have := List.mem_of_getElem? hmm
@@ -99,7 +99,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 11775720732486353800)
+  (pin := 9413702963688767420)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 

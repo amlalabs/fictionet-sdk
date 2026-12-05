@@ -376,20 +376,17 @@ theorem send_rfc_core
 queued from 0.0.0.0 under the bootstrap permission named by its entry
 (`SourceCheck::Unspecified`) and the memory's bound (`Bootstrap::Acquiring`),
 and the socket holding the permission named by its rows. -/
-theorem send_rfc {X M P R A : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses) (b : Bootstrap)
-    (self : Udp X M P R A) (hmode : self.bootstrap.mode = b) (now : U64) (n : Usize)
-    (hM : lawful refM mutM) (hP : lawful refP mutP) (hRows : rowsLaw rowsI)
-    (hn : rowsI.count self.rows = ok n) (hse : self.send_error = none)
+theorem send_rfc (b : Bootstrap)
+    (self : Udp X M P R AD) (hmode : self.bootstrap.mode = b) (now : U64) (n : Usize)
+    (hM : lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : rowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n) (hse : self.send_error = none)
     (hdef : self.deferred_at = core.num.U64.MAX)
-    (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → txInv refM refP s.tx)
-    (haddrs : ∃ ad, refA.as_ref self.addresses = ok ad ∧
+    (hq : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → txInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx)
+    (haddrs : ∃ ad, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad ∧
       (∀ x ∈ ad.v4.val, group4 x = ok false ∧ (self.source4 = 0#u32 → x = 0#u32)) ∧
       (∀ x ∈ ad.v6.val, group6 x = ok false) ∧
-      ∀ i s met m, i.val < n.val → rowsI.row self.rows i = ok (some s) → s.tx.len ≠ 0#usize →
-        refM.as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
+      ∀ i s met m, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → s.tx.len ≠ 0#usize →
+        mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
         ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) ∨
         source_ok m.local m.remote self.source4 self.source6 = ok true ∨
           (match (generalizing := false) m.local, m.remote with
@@ -399,20 +396,20 @@ theorem send_rfc {X M P R A : Type}
                 core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
             | _, _ => False)) :
     ∃ o self1,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self now = ok (o, self1) ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare { mem with BOOTSTRAP := ok b } self now = ok (o, self1) ∧
       self1.rows = self.rows ∧
       match o with
       | none =>
-          (∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize) ∨
-          ∃ i s met m, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
-            s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
+          (∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) → s.tx.len = 0#usize) ∨
+          ∃ i s met m, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) ∧
+            s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
             met.val[s.tx.start.val]? = some m ∧
             (¬ ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) ∧
                 source_ok m.local m.remote self.source4 self.source6 = ok false ∨
               ((∃ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df) ∧ b = .Acquiring) ∧
                 (∀ sp tos hl df, m.entry = .Outbound sp .Unspecified tos hl df →
                   ¬ (bootstrap_send .Acquiring m.local m.remote = ok true ∧
-                    ∃ j s, j.val < n.val ∧ rowsI.row self.rows j = ok (some s) ∧ s.port = sp ∧
+                    ∃ j s, j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) ∧ s.port = sp ∧
                       sp ≠ 0#u16 ∧ s.bootstrap = .Acquiring)) ∨
               ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
                 req.destination.isV4 = (match (generalizing := false) m.remote with
@@ -423,25 +420,25 @@ theorem send_rfc {X M P R A : Type}
                   | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
                 ¬ Udp.Host.SendFits f req)
       | some h => h.requested.protocol.val = Udp.protocolNumber.toNat ∧
-          ∃ i s met pay m sp sc tos hl df, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
-            s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
-            refP.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
+          ∃ i s met pay m sp sc tos hl df, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) ∧
+            s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
+            mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
             m.entry = .Outbound sp sc tos hl df ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
             h.requested.dont_fragment = df ∧ h.requested.destination = m.remote ∧
             ((resolved m.local self.source4 self.source6 = ok h.requested.source ∧
               (match (generalizing := false) h.requested.source with
                 | .V4 u => (core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32) ∨
-                    ∃ ad, refA.as_ref self.addresses = ok ad ∧ core.num.U32.from_be_bytes u ≠ 0#u32 ∧
+                    ∃ ad, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad ∧ core.num.U32.from_be_bytes u ≠ 0#u32 ∧
                       core.num.U32.from_be_bytes u ∈ ad.v4.val
                 | .V6 u => (core.num.U128.from_be_bytes u = self.source6 ∧ self.source6 ≠ 0#u128) ∨
-                    ∃ ad, refA.as_ref self.addresses = ok ad ∧ core.num.U128.from_be_bytes u ≠ 0#u128 ∧
+                    ∃ ad, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad ∧ core.num.U128.from_be_bytes u ≠ 0#u128 ∧
                       core.num.U128.from_be_bytes u ∈ ad.v6.val) ∧
               h.requested.initializing = false ∧
               (∀ f : Udp.Host.SendFacts, (hostAddr h.requested.source) ∈ f.hostAddresses →
                 Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination))) ∨
              (h.requested.source = m.local ∧ h.requested.initializing = true ∧
               sc = .Unspecified ∧ b = .Acquiring ∧
-              (∃ j s, j.val < n.val ∧ rowsI.row self.rows j = ok (some s) ∧ s.port = sp ∧
+              (∃ j s, j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) ∧ s.port = sp ∧
                 sp ≠ 0#u16 ∧ s.bootstrap = .Acquiring) ∧
               (∀ f : Udp.Host.SendFacts, f.bootstrap = true →
                 Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination)))) ∧
@@ -457,7 +454,7 @@ theorem send_rfc {X M P R A : Type}
             ∃ A : Udp.IpAddrs, ipOf h.requested.source h.requested.destination A ∧
             ∀ out : Slice U8, out.length = h.len.val →
               ∃ self2 out',
-                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self1 now out = ok (self2, out') ∧
+                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit { mem with BOOTSTRAP := ok b } self1 now out = ok (self2, out') ∧
                 octs out'.val = Udp.layout ⟨sp.val, m.port.val,
                     octs ((pay.val.drop m.offset.val).take m.len.val)⟩
                   (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨sp.val,
@@ -477,7 +474,7 @@ theorem send_rfc {X M P R A : Type}
       · simp [unspecOf] at h1
     · rintro ⟨⟨sp, tos, hl, df, rfl⟩, rfl⟩; rfl
   obtain ⟨ad, had, h4, h6, hsrc⟩ := haddrs
-  obtain ⟨o, self1, h1, h2, h3⟩ := send_rfc_core ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ b self hmode now n hM hP hRows
+  obtain ⟨o, self1, h1, h2, h3⟩ := send_rfc_core mem b self hmode now n hM hP hRows
     hn hse hdef hq ⟨ad, had, h4, h6, fun i s met m hi hs hne hmet hmm => by
       rcases hsrc i s met m hi hs hne hmet hmm with h | h
       · exact Or.inl ((hU _).2 h)

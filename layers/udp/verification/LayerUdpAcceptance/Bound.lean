@@ -103,7 +103,7 @@ theorem bound53_not_owes :
       fun h => absurd rfl h,
       fun k hk => by simp only [sock53Top, netQueue8192] at hk; exact absurd hk (Nat.not_lt_zero k)⟩
   obtain ⟨o, self1, hprep, hrows1, hm⟩ :=
-    send_rfc (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd .Off bound53Layer rfl 0#u64 1#usize
+    send_rfc memOne .Off bound53Layer rfl 0#u64 1#usize
       (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl hq (by
         obtain ⟨ad, had, h4, h6⟩ := noAddrs_ok bound53Layer.source4
         refine ⟨ad, had, h4, h6, fun i s met m hi hrow hne _ _ => absurd ?_ hne⟩

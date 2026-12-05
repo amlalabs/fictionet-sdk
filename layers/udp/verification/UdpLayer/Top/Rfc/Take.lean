@@ -78,11 +78,8 @@ namespace UdpLayerRfc
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-theorem take_rfc {X M P R A : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses) (BOOT : Result Bootstrap)
-    (self : Udp X M P R A) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+theorem take_rfc
+    (self : Udp X M P R AD) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
     (st : Udp.Host.State) (a : Udp.Host.Arrival) (n : Usize)
     (hends : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -93,23 +90,23 @@ theorem take_rfc {X M P R A : Type}
     (hdel : ∀ ctx, a.ctx {} = some ctx → Udp.IpDelivery ctx)
     (hopt : a.options = (optionsOf dg))
     (hspec : dg.specific ≠ .Acquiring)
-    (hM : lawful refM mutM) (hP : lawful refP mutP)
-    (hR : ∀ i, ∃ o back, rowsI.row self.rows i = ok o ∧ rowsI.row_mut self.rows i = ok (o, back))
-    (hn : rowsI.count self.rows = ok n)
-    (hports : ∀ p, p ∈ st.ports ↔ ∃ i s, i.val < n.val ∧ rowsI.row self.rows i = ok (some s) ∧
+    (hM : lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hR : ∀ i, ∃ o back, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows i = ok (o, back))
+    (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
+    (hports : ∀ p, p ∈ st.ports ↔ ∃ i s, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) ∧
       s.port ≠ 0#u16 ∧ p.port = s.port.val ∧ p.remote = (remoteOfN s.remote) ∧
       p.address.map Udp.Host.Address.octets = localOf s.address)
-    (hwait : ∀ i s p, i.val < n.val → rowsI.row self.rows i = ok (some s) → s.rx.len ≠ 0#usize →
+    (hwait : ∀ i s p, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → s.rx.len ≠ 0#usize →
       p ∈ st.ports → p.port = s.port.val → p.remote = (remoteOfN s.remote) →
       p.address.map Udp.Host.Address.octets = localOf s.address → st.Waiting p)
-    (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → ∀ met pay,
-      refM.as_ref s.rx.meta = ok met → refP.as_ref s.rx.payload = ok pay →
+    (hq : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → ∀ met pay,
+      mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.rx.meta = ok met → mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.rx.payload = ok pay →
       0 < met.length ∧ (optionsOf dg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
       pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
-    ∃ r self', Udp.take ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self dg =
+    ∃ r self', Udp.take mem self dg =
         ok (r, self') ∧
       ∃ ctx, a.ctx {} = some ctx ∧
       match r with
@@ -123,20 +120,20 @@ theorem take_rfc {X M P R A : Type}
             ∀ d, ¬ Udp.Receive ctx a.bytes (.accept d)) ∨
           (self' = self ∧ Udp.Host.ArrivalRecommended st {} a (.unclaimed false) ∧
             ∀ e, ¬ Udp.RejectAllowed ctx a.bytes e) ∨
-          (∃ i s back p d, rowsI.row_mut self.rows i = ok (some s, back) ∧
+          (∃ i s back p d, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows i = ok (some s, back) ∧
             self' = { self with rows := back (some s) } ∧
             p.port = s.port.val ∧ p.address.map Udp.Host.Address.octets = localOf s.address ∧
             Udp.Host.ArrivalAllowed st {} a (.lost p d) ∧
             ∀ e, ¬ Udp.RejectAllowed ctx a.bytes e) ∨
-          (∃ i s back p d q, rowsI.row_mut self.rows i = ok (some s, back) ∧
+          (∃ i s back p d q, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows i = ok (some s, back) ∧
             self' = { self with rows := back (some { s with rx := q }) } ∧
             p.port = s.port.val ∧ p.address.map Udp.Host.Address.octets = localOf s.address ∧
             Udp.Host.ArrivalAllowed st {} a (.deliver p d a.options none) ∧
             (∀ e, ¬ Udp.RejectAllowed ctx a.bytes e) ∧
             ∃ (met : Slice Meta) (pay : Slice U8) (at' : Usize) (data : List U8),
-              refM.as_ref s.rx.meta = ok met ∧ refP.as_ref s.rx.payload = ok pay ∧
+              mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.rx.meta = ok met ∧ mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.rx.payload = ok pay ∧
               octs data = a.options ++ d.data ∧ at'.val + data.length ≤ pay.length ∧
-              (∃ met' m sp c k, refM.as_ref q.meta = ok met' ∧
+              (∃ met' m sp c k, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref q.meta = ok met' ∧
                 met'.val = met.val.set ((s.rx.start.val + s.rx.len.val) % met.length) m ∧
                 m.local = dst ∧ m.remote = src ∧ m.offset = at' ∧ m.len.val = data.length ∧
                 d.srcPort = (if m.port.val = 0 then none else some m.port.val) ∧
@@ -145,7 +142,7 @@ theorem take_rfc {X M P R A : Type}
                   | fictionet_core.addresses.Address.V4 y => octs y.val
                   | fictionet_core.addresses.Address.V6 y => octs y.val) = d.specificDestination ∧
                 (c = .Checked ↔ d.checksummed = true)) ∧
-              (∃ pay', refP.as_ref q.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data) ∧
+              (∃ pay', mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref q.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data) ∧
               q.start = s.rx.start ∧ q.len.val = s.rx.len.val + 1 ∧
               q.tail.val = at'.val + data.length) := by
   -- The notations' matches are elaborated in this file: their lemmas, restated here.
@@ -164,7 +161,7 @@ theorem take_rfc {X M P R A : Type}
   have htp : ctx.tunnelPorts = Udp.noTunnelPorts := rfl
   have hctxA : ctx.addrs = A := rfl
   rw [← hctxA] at hA
-  have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
+  have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hR i
     exact ⟨o, h⟩
   obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hrf htp octets
@@ -294,9 +291,9 @@ theorem take_rfc {X M P R A : Type}
                 rw [hd', ← hd2]
                 rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self.rows port sp src sport n hrow n.val
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) mem self.rows port sp src sport n hrow n.val
         0#usize (by simp)
-      have hfind : Udp.find ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self port sp src sport = ok fr := by
+      have hfind : Udp.find mem self port sp src sport = ok fr := by
         unfold Udp.find
         simp [hn, hfr]
       let D : Udp.Delivered :=
@@ -396,7 +393,7 @@ theorem take_rfc {X M P R A : Type}
         obtain ⟨c, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
-        obtain ⟨b, q', hpo⟩ := push_parts_spec refM mutM refP mutP hM hP s.rx
+        obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP s.rx
           ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp c (Slice.len opts)⟩ opts s2 met pay hmet
           hpay hlq hsq htq hpover hdouble
         have hpush := hpo.call
@@ -410,7 +407,7 @@ theorem take_rfc {X M P R A : Type}
           (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, by rw [remoteOf_eq], by rw [localOf_eq]; exact hpa⟩
         have hrecv : p.Receives D :=
           (hRI s p rfl rfl hpa hs0').2 hT
-        have htake : Udp.take ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self dg =
+        have htake : Udp.take mem self dg =
             ok (.Done, { self with rows := back (some { s with rx := q' }) }) := by
           unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,

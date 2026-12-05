@@ -1,5 +1,5 @@
 theorem UdpLayerRfc.send_rfc
-statement 3995664971
+statement 1516075200
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.Datagram 11887519843924714422
 spec Udp.Spec.ProtoSpec Udp.Encodes 9533689926961468554
@@ -134,7 +134,7 @@ spec Udp.Spec.HostSpec Udp.Host.Address.multicast.match_1 610231963720291934
 spec Udp.Spec.HostSpec Udp.Host.Address.octets.match_1 3799844147109484917
 
 theorem UdpLayerRfc.take_rfc
-statement 3275686140
+statement 2938399754
 spec StackBoundary StackBoundary.AddressFacts 1948774591167920401
 spec StackBoundary StackBoundary.Datagram 15444022993841244797
 spec StackBoundary StackBoundary.LinkCast 11351226671165401011
