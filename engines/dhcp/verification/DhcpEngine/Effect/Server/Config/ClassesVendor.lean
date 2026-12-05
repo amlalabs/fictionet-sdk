@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::classes_vendor`, the one place proofs read it
 
 `classes_vendor arena items rows`: every per-class parameter's code is a
-defined option and its value passes `vendor_value_sound`. -/
+defined option and its value passes `vendor_value_sound`.
+
+Form: a check answering a `Bool`. `classes_vendor_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

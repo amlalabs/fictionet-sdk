@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::stored_sound`, the one place proofs read it
 
-`stored_sound items params`: `params_sound` and then `params_vendor` pass. -/
+`stored_sound items params`: `params_sound` and then `params_vendor` pass.
+
+Form: a check answering a `Bool`. `stored_sound_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

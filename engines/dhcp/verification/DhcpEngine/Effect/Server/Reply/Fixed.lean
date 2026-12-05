@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `reply::fixed`, the one place proofs read it
 
 `fixed config request answer yiaddr`: the fixed fields of a reply (RFC 2131
-Table 3) from the answers of `flags`, `ciaddr` and `siaddr`. -/
+Table 3) from the answers of `flags`, `ciaddr` and `siaddr`.
+
+Form: straight-line (one outcome). `fixed_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

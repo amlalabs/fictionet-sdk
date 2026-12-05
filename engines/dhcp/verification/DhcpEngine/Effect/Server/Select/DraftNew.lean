@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Select.Items
 
 /-! # `select::Draft::new`, the one place proofs read it
 
-`Draft::new`: a draft with no options. -/
+`Draft::new`: a draft with no options.
+
+Form: straight-line (one outcome). `new_spec` states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

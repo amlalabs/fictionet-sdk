@@ -2,7 +2,9 @@ import DhcpEngine.Effect.Server.Table.EntryConflicts
 
 /-! # `table::conflicts`, the one place proofs read it
 
-`conflicts a b`: some entry of `a` conflicts with `b` (`entry_conflicts`). -/
+`conflicts a b`: some entry of `a` conflicts with `b` (`entry_conflicts`).
+
+Form: straight-line (one outcome). `conflicts_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

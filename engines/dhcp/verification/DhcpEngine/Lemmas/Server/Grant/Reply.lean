@@ -127,7 +127,7 @@ theorem timer_opt (l : List (U8 × List U8)) (code : U8) (t : Option Duration)
     rw [optsOf_nil, Option.none_or, optsOf_none l _ (fun x hx he => hl x hx (oct_inj he))]
   | some v =>
     simp only [tItem, Option.map_some]
-    rw [optsOf_cons, ite_t _ _ rfl, Option.some_or]
+    rw [optsOf_cons, ite_eq_left rfl, Option.some_or]
     obtain ⟨-, -, -, hv⟩ := durL_spec v
     rw [hv]
 
@@ -411,7 +411,7 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       refine ⟨⟨hct, fun he => h58n ?_⟩, fun he => h59n ?_⟩
       · have := congrArg oct he; exact this
       · have := congrArg oct he; exact this
-    rw [ite_t _ _ hs]
+    rw [ite_eq_left hs]
     obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel (DhcpRead.toW t)
     rw [pickOf_eq _ _ pk hpk]
     exact hpb
@@ -485,7 +485,7 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     rw [h61]
     split at hid
     · rename_i hpr
-      rw [ite_t _ _ hpr]; exact hid
+      rw [ite_eq_left hpr]; exact hid
     · cases hid
   have hsend : Dhcp.ServerSendMust (selfOf ctx.config) s mm := by
     refine send_must (selfOf ctx.config) s mm m hs ?_ hop hht hhl hho hxid hse ?_ ?_ ?_ hres ?_ hgi hch hmt

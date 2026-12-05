@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.AckR
 import DhcpEngine.Lemmas.Server.ShouldR
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 
 /-! # DHCPREQUEST: `RequestContract`
 

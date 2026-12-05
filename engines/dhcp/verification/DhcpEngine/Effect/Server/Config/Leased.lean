@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::leased`, the one place proofs read it
 
 `leased pools address`: some pool leases the address (it lies between the
-pool's first and last leased address). -/
+pool's first and last leased address).
+
+Form: straight-line (one outcome). `leased_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

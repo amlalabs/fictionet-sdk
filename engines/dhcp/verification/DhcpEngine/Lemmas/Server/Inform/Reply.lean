@@ -210,11 +210,11 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     rw [hopts, optsOf_append, not_ctrl_none r j.val w t h1 h2 h3 h4, Option.none_or,
       params_opts_all]
     by_cases hs : selected (DhcpRead.toW t) = true
-    · rw [ite_t _ _ hs]
+    · rw [ite_eq_left hs]
       obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hselc (DhcpRead.toW t)
       rw [pickOf_eq _ _ pk hpk, hpb, hcx.config]
       try rfl
-    · rw [ite_f _ _ hs]
+    · rw [ite_eq_right hs]
       cases hwt : want t with
       | none => rfl
       | some v =>

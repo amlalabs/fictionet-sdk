@@ -4,7 +4,10 @@ import FictionetEngineDhcp
 
 `vendor_value_sound items code value`: an option 43 value of a server that
 sends several vendor items is a run of encapsulated options
-(`encapsulated`); any other value passes. -/
+(`encapsulated`); any other value passes.
+
+Form: straight-line (one outcome). `vendor_value_sound_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

@@ -1,5 +1,5 @@
-import DhcpEngine.Effect.Server.CfgOk
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.CfgOk
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # What a pick holds (`select::Pick`)
 

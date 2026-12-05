@@ -31,11 +31,11 @@ theorem inform_opts {ctx m net} (hsel : CtxSel ctx m net none) (r : server.reque
     optsOf (ctrlItems r jl w ++ paramList ctx 1) t = wantOf ctx.config none net m t := by
   rw [optsOf_append, not_ctrl_none r jl w t h1 h2 h3 h4, Option.none_or, params_opts_all]
   by_cases hs : selected (DhcpRead.toW t) = true
-  · rw [ite_t _ _ hs]
+  · rw [ite_eq_left hs]
     obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel (DhcpRead.toW t)
     rw [pickOf_eq _ _ pk hpk]
     exact hpb
-  · rw [ite_f _ _ hs]
+  · rw [ite_eq_right hs]
     cases hwt : wantOf ctx.config none net m t with
     | none => rfl
     | some v =>

@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::probation_over`, the one place proofs read it
 
 `probation_over d now probation`: with a probation set, declined row `d`
-was marked no later than `now` and at least the probation before it. -/
+was marked no later than `now` and at least the probation before it.
+
+Form: straight-line (one outcome, `declinedOver`). `probation_over_ok` reads
+a run and `probation_over_total` gives one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

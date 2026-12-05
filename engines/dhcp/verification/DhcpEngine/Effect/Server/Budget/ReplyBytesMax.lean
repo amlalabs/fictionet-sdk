@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `budget::REPLY_BYTES_MAX`, the one place proofs read it
 
-`budget::REPLY_BYTES_MAX`: the longest reply the server writes, 548 octets. -/
+`budget::REPLY_BYTES_MAX`: the longest reply the server writes, 548 octets.
+
+Form: a constant. `REPLY_BYTES_MAX_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

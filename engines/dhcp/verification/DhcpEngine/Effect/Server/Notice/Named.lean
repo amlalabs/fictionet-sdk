@@ -1,10 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `notice::Server::named`, the one place proofs read it
 
 `named request`: whether the request names one of the server's own
 addresses as its server identifier (`own_address`); `false` without a valid
-one. -/
+one.
+
+Form: straight-line (one outcome). `named_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

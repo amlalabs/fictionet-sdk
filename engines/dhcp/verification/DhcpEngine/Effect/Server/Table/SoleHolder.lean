@@ -1,11 +1,14 @@
 import DhcpEngine.Effect.Server.Table.Active
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::sole_holder`, the one place proofs read it
 
 `sole_holder rows i now`: when row `i` holds a live lease (`active`), no row
 before it holds a live lease of the same address (RFC 2131 section 4.3.1:
-an address is bound to at most one client at a time). -/
+an address is bound to at most one client at a time).
+
+Form: a check answering a `Bool`. `sole_holder_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

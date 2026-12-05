@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `budget::default_longest`, the one place proofs read it
 
 `default_longest config code`: for a code the server recognizes, the length
 of its default as one more than its length: 5 for option 28 (a pool's
 broadcast address), else from `host_requirement_bytes` (0 when there is
-none); 0 for a code it does not recognize. -/
+none); 0 for a code it does not recognize.
+
+Form: branching. `DefaultLongestRun` has one constructor per outcome and
+`default_longest_effect` is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

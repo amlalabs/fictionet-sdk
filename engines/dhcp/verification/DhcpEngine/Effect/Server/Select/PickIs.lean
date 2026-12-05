@@ -1,11 +1,13 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 import DhcpEngine.Effect.Server.Config.Octets
 import DhcpEngine.Effect.Server.Table.SameOctets
 
 /-! # `select::pick_is`, the one place proofs read it
 
 `pick_is ctx pick value`: whether the pick holds the octets `value`
-(`same_octets` of the octets it holds). -/
+(`same_octets` of the octets it holds).
+
+Form: straight-line (one outcome). `pick_is_spec` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

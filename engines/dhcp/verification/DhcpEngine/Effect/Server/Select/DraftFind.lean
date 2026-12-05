@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEncodeBase
 
 /-! # `select::Draft::find`, the one place proofs read it
 
 `Draft::find draft code`: the start and length of the first entry of
-`code` among the draft's `count` entries, or none. -/
+`code` among the draft's `count` entries, or none.
+
+Form: straight-line (one outcome). `find_eq` is its equation lemma, through
+`find_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::no_nul`, the one place proofs read it
 
-`no_nul text`: no octet of the text is 0. -/
+`no_nul text`: no octet of the text is 0.
+
+Form: straight-line (one outcome). `no_nul_eq` is its equation lemma;
+`no_nul_true` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

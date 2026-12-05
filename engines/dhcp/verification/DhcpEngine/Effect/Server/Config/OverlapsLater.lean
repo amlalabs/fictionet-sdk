@@ -1,10 +1,13 @@
 import DhcpEngine.Effect.Server.Config.Overlap
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::overlaps_later`, the one place proofs read it
 
 `overlaps_later pools i`: some pool after row `i` overlaps pool `i`
-(`overlap`). -/
+(`overlap`).
+
+Form: straight-line (one outcome). `overlaps_later_eq` is its equation
+lemma; `overlaps_later_false` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

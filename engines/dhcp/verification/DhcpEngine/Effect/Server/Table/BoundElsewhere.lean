@@ -1,11 +1,14 @@
 import DhcpEngine.Effect.Server.Table.BoundToOther
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::bound_elsewhere`, the one place proofs read it
 
 `bound_elsewhere rows len pool key address now`: some one of the first
 `len` rows holds a live lease of `address` for another client
-(`bound_to_other`). -/
+(`bound_to_other`).
+
+Form: straight-line (one outcome). `bound_elsewhere_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

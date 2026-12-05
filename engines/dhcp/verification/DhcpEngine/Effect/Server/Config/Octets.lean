@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::octets`, the one place proofs read it
 
-`octets arena span`: the octets of the span, read from the arena. -/
+`octets arena span`: the octets of the span, read from the arena.
+
+Form: straight-line (one outcome). `octets_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

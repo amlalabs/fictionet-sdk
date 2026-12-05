@@ -1,5 +1,5 @@
-import DhcpEngine.Effect.Server.Lib
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Lib
+import DhcpEngine.Lemmas.Server.Select.Items
 
 /-! # `notice::Server::inform`, the one place proofs read it
 
@@ -9,7 +9,10 @@ import DhcpEngine.Effect.Server.Select.Items
 client's key (`Request::key` on the joined arena) and no stored
 parameters, a reply when it writes one and silent when not (RFC 2131
 sections 3.4 and 4.3.5). `inform_effect`: `inform` answers exactly as an
-`InformRun` says. -/
+`InformRun` says.
+
+Form: branching (four outcomes). `InformRun` has one constructor per outcome
+and `inform_effect` is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::hold`, the one place proofs read it
 
 `hold rows len offer`: the offers `drop_client_offers` keeps for the new
 offer, then the offer written after them when the arena has room (the new
-count), or the kept rows and no count when it has none. -/
+count), or the kept rows and no count when it has none.
+
+Form: branching. `HoldRun` has one constructor per outcome and `hold_effect`
+is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

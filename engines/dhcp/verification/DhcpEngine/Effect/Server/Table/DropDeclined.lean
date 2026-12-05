@@ -1,11 +1,15 @@
-import DhcpEngine.Effect.Server.Compact
+import DhcpEngine.Lemmas.Server.Compact
 import DhcpEngine.Effect.Server.Table.ProbationOver
 
 /-! # `table::drop_declined`, the one place proofs read it
 
 `drop_declined rows len now probation`: the declined rows in use whose
 probation is not over (`probation_over` answers `false`), copied in order
-to the front, and their number. -/
+to the front, and their number.
+
+Form: a loop with one outcome. `drop_declined_step` and `drop_declined_stop`
+are its equation lemmas; `drop_declined_spec` reads its answer and
+`drop_declined_total` gives one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

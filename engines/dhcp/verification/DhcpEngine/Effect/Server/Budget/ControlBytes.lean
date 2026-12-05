@@ -1,10 +1,12 @@
 import DhcpEncodeValidate
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `budget::CONTROL_BYTES`, the one place proofs read it
 
 `CONTROL_BYTES`: the octets of a reply outside its parameters, 273: the
-fixed header, the magic cookie and the options every reply carries. -/
+fixed header, the magic cookie and the options every reply carries.
+
+Form: a constant. `control_bytes` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

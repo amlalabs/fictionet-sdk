@@ -196,8 +196,8 @@ theorem class_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net bi
     exact ⟨fun h => h ▸ rfl, fun h => octs_inj h⟩
   rw [hcongr]
   by_cases hu : (specCfg c).understandsClass (octs (DhcpServerStep.valueOf j.val r.class)) = true
-  · rw [ite_t _ _ hu]; rfl
-  · rw [ite_f _ _ hu]
+  · rw [ite_eq_left hu]; rfl
+  · rw [ite_eq_right hu]
     have hn : c.classes.val.find? (fun x => spanOf c.values.val x.class ==
         octs (DhcpServerStep.valueOf j.val r.class) && oct x.code == oct code) = none := by
       rw [List.find?_eq_none]

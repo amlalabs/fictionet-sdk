@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `request::JOINED_BYTES`, the one place proofs read it
 
-`request::JOINED_BYTES`: the size of the joined-value arena. -/
+`request::JOINED_BYTES`: the size of the joined-value arena.
+
+Form: a constant. `JOINED_BYTES_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

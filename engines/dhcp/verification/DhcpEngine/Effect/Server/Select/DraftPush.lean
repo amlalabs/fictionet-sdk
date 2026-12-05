@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Select.Items
 import DhcpEncodeValidate
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Select.EntriesMax
@@ -6,7 +6,10 @@ import DhcpEngine.Effect.Server.Select.EntriesMax
 /-! # `select::Draft::push`, the one place proofs read it
 
 `Draft::push draft code value`: with an entry free and room for the value,
-the pair is appended; otherwise nothing changes. -/
+the pair is appended; otherwise nothing changes.
+
+Form: straight-line (one outcome, a `Bool` for whether the option fit).
+`push_spec` states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -124,16 +127,16 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         rcases he with he | rfl
         · have := hd.bounds e he; omega
         · rw [hes, hel]; omega
-      · rw [ite_t _ _ hcond]; exact hitems
+      · rw [ite_eq_left hcond]; exact hitems
     · have h2 : Slice.len v > i1 := by
         change i1.val < (Slice.len v).val; omega
       simp only [h2, ↓reduceIte]
       have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hr h.2
-      exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩⟩
+      exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
   · have h1 : d.count >= server.select.ENTRIES_MAX := by
       change server.select.ENTRIES_MAX.val ≤ d.count.val; omega
     simp only [h1, ↓reduceIte]
     have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hc h.1
-    exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩⟩
+    exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
 
 end DhcpServerDraft

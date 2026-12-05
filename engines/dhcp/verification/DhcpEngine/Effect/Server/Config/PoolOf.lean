@@ -1,10 +1,12 @@
 import DhcpEngine.Effect.Server.Config.OnPool
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::pool_of`, the one place proofs read it
 
 `pool_of pools address`: the first pool row whose subnet holds the address
-(`on_pool`), none when no pool does. -/
+(`on_pool`), none when no pool does.
+
+Form: branching. `pool_of_effect` is its iff; `pool_of_ok` reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

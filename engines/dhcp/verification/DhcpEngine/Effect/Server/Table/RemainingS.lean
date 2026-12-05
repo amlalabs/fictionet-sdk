@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `table::REMAINING_S`, the one place proofs read it
 
-`table::REMAINING_S`: the 32-bit infinity a lease time saturates at. -/
+`table::REMAINING_S`: the 32-bit infinity a lease time saturates at.
+
+Form: a constant. `REMAINING_S_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

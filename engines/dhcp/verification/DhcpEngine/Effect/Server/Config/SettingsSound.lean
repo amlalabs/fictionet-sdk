@@ -1,12 +1,15 @@
 import DhcpEngine.Effect.Client.Base
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::settings_sound`, the one place proofs read it
 
 `settings_sound config`: the default and the maximum lease are sound
 (`lease_sound`) and in order (`dur_le`), the offer hold and the decline
 probation are at most `LIMIT`, the client identifiers kept are at most 255
-octets, and the keepalive interval is at least two hours. -/
+octets, and the keepalive interval is at least two hours.
+
+Form: a check answering a `Bool`. `settings_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -4,7 +4,10 @@ import DhcpEngine.Effect.Server.Select.Or
 
 `requested_pick ctx code`: the choice for a requested code, the first of
 the client's, the class's, the subnet's, the binding's and the explicit
-value, else the Host Requirements default (`orPick` of the six picks). -/
+value, else the Host Requirements default (`orPick` of the six picks).
+
+Form: straight-line (one outcome). `requested_pick_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

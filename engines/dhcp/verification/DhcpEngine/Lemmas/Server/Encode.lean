@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.Draft
 import DhcpOrder
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
-import DhcpEngine.Effect.Server.Reply.Answer
+import DhcpEngine.Lemmas.Server.Reply.Answer
 import DhcpEngine.Effect.Server.Reply.Flags
 import DhcpEngine.Effect.Server.Reply.Ciaddr
 import DhcpEngine.Effect.Server.Reply.Siaddr

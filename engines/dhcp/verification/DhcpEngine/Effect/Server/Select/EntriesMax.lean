@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `select::ENTRIES_MAX`, the one place proofs read it
 
-`select::ENTRIES_MAX`: the most options a reply draft holds. -/
+`select::ENTRIES_MAX`: the most options a reply draft holds.
+
+Form: a constant. `ENTRIES_MAX_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

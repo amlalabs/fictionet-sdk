@@ -5,7 +5,10 @@ import DhcpEngine.Effect.Server.Table.SameKey
 `held_for_other o now pool key address`: offer row `o` still holds `address`
 at `now` (milliseconds) for a client other than `key` on pool row `pool`
 (RFC 2131 section 4.3.1: an offered address is reserved while the offer is
-held). -/
+held).
+
+Form: straight-line (one outcome). `held_for_other_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

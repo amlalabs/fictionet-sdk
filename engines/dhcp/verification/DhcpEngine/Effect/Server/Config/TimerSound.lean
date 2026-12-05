@@ -3,7 +3,10 @@ import FictionetEngineDhcp
 /-! # `config::timer_sound`, the one place proofs read it
 
 `timer_sound d`: an advertised timer, when set, is below the 32-bit
-infinity. -/
+infinity.
+
+Form: straight-line (one outcome). `timer_sound_eq` is its equation lemma
+(`timerOk`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

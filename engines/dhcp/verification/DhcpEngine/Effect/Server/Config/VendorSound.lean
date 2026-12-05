@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::vendor_sound`, the one place proofs read it
 
 `vendor_sound config`: the explicit, per-client, per-class and per-subnet
 parameters meet the vendor rules (`explicit_vendor`, `clients_vendor`,
-`classes_vendor`, `subnets_vendor`). -/
+`classes_vendor`, `subnets_vendor`).
+
+Form: a check answering a `Bool`. `vendor_sound_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

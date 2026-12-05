@@ -4,7 +4,9 @@ import DhcpEngine.Effect.Server.Table.SameKey
 
 `replaced o pool key address`: a new offer of `address` to `key` on pool
 row `pool` replaces offer row `o` when `o` offers the same address or is
-the client's offer on the same pool (`same_key`). -/
+the client's offer on the same pool (`same_key`).
+
+Form: straight-line (one outcome). `replaced_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

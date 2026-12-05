@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # Stored parameters, as the server's bodies read them
 

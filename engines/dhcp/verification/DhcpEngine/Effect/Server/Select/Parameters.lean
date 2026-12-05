@@ -7,7 +7,10 @@ import DhcpEngine.Effect.Server.Select.ConfigParam
 every configuration code but T1 and T2 (`config_param`) whose choice
 (`choice`) holds a value (`push_pick`). `paramList` is that list;
 `parameters_run`: on success the draft gains exactly `paramList`, and it
-succeeds when the list fits. -/
+succeeds when the list fits.
+
+Form: a loop with one outcome. `parameters_run` (through `params_loop_spec`)
+states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -57,13 +60,6 @@ theorem paramList_end (ctx : server.select.Context) : paramList ctx 255 = [] := 
 
 theorem cast_u8of (code : U32) : UScalar.cast .U8 code = u8of code.val :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, u8of_val]; simp)
-
-theorem paramList_cons_length (ctx : server.select.Context) (lo : Nat) (h : lo < 255) :
-    (paramList ctx lo).length =
-      (if selected (u8of lo) then
-        ((pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo))).map (fun v => (u8of lo, v))).toList.length
-       else 0) + (paramList ctx (lo + 1)).length := by
-  rw [paramList_ge ctx lo h]; split <;> simp
 
 /-- The loop of `parameters`, from code `code` on. -/
 theorem params_loop_spec (ctx : server.select.Context)

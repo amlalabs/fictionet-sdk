@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Reply.Answer
+import DhcpEngine.Lemmas.Server.Reply.Answer
 
 /-! # `reply::ciaddr`, the one place proofs read it
 
-`ciaddr request answer`: the request's 'ciaddr' in a DHCPACK, else zero. -/
+`ciaddr request answer`: the request's 'ciaddr' in a DHCPACK, else zero.
+
+Form: straight-line (one outcome). `ciaddr_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

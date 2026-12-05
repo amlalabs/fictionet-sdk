@@ -68,7 +68,7 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
   simp only [hl1, List.length_singleton] at hi1 hn1 hp1
   by_cases c1 : d.count.val < 160 ∧ 1 + d.used.val ≤ 548
   · rw [decide_eq_true c1] at hp1
-    rw [ite_t _ _ c1] at hi1
+    rw [ite_eq_left c1] at hi1
     obtain ⟨hc1, hu1⟩ := hn1 c1
     obtain ⟨w, hw, hwv⟩ := word_octets_spec own
     rw [controls_room d d1 answer own w hp1 hw]
@@ -80,7 +80,7 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
     · refine ⟨w.val, hwv, ?_⟩
       have hc2 := of_decide_eq_true hb
       rw [hw4, hwl] at hc2
-      rw [hi2, ite_t _ _ hc2, hi1]; simp
+      rw [hi2, ite_eq_left hc2, hi1]; simp
     · have hc2 : d1.count.val < 160 ∧ 4 + d1.used.val ≤ 548 := ⟨by omega, by omega⟩
       obtain ⟨h1, h2⟩ := hn2 hc2
       exact ⟨decide_eq_true (by rw [hw4, hwl]; exact hc2), by omega, by omega⟩
@@ -117,7 +117,7 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
     refine ⟨_, d1, hp1, ⟨hd1, fun hb => ?_, fun h1 h2 => ?_⟩⟩
     · have c : d.count.val < 160 ∧ (msgText answer).length + d.used.val ≤ 548 := by
         rw [hms] at hb; simpa using hb
-      rw [hi1, ite_t _ _ c]; simp [closingItems, hpr]
+      rw [hi1, ite_eq_left c]; simp [closingItems, hpr]
     · rw [hms]; simp only [decide_eq_true_eq]; omega
   · obtain ⟨cs, hcs, hcsv⟩ := value_spec r.client_id j hin
     obtain ⟨d1, hp1, hd1, ⟨hi1, hn1⟩⟩ := push_spec d 61#u8 cs hd
@@ -132,7 +132,7 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
       refine ⟨_, d2, hp2, ⟨hd2, fun hb => ?_, fun h1 h2 => ?_⟩⟩
       · have c2 : d1.count.val < 160 ∧ (msgText answer).length + d1.used.val ≤ 548 := by
           rw [hms] at hb; simpa using hb
-        rw [hi2, ite_t _ _ c2, hi1, ite_t _ _ c1, hcsv]
+        rw [hi2, ite_eq_left c2, hi1, ite_eq_left c1, hcsv]
         simp [closingItems, hpr]
       · rw [hms]; simp only [decide_eq_true_eq]; omega
     · rw [decide_eq_false c1] at hp1

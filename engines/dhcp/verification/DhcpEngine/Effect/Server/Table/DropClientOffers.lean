@@ -1,11 +1,15 @@
-import DhcpEngine.Effect.Server.Compact
+import DhcpEngine.Lemmas.Server.Compact
 import DhcpEngine.Effect.Server.Table.Replaced
 
 /-! # `table::drop_client_offers`, the one place proofs read it
 
 `drop_client_offers rows len pool key address`: the offer rows in use that
 a new offer does not replace (`replaced` answers `false`), copied in order
-to the front, and their number. -/
+to the front, and their number.
+
+Form: a loop with one outcome. `drop_client_offers_step` and
+`drop_client_offers_stop` are its equation lemmas; `drop_client_offers_spec`
+states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

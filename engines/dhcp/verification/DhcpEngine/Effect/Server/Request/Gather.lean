@@ -5,7 +5,9 @@ import DhcpEngine.Effect.Server.Request.RegionBytes
 
 `gather payload overload code arena start`: the joined value of `code`
 (`dhcp::option`) written into the region of the arena from `start`, and its
-span there (`gathered`). -/
+span there (`gathered`).
+
+Form: straight-line (one outcome). `gather_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

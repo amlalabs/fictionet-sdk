@@ -1,5 +1,5 @@
 import DhcpEngine.Inv.Server
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Config.OwnAddress
 import DhcpEngine.Effect.Server.Config.PoolOf

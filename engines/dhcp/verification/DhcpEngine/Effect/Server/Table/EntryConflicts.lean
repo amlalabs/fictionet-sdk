@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Stored
+import DhcpEngine.Lemmas.Server.Stored
 import DhcpEngine.Effect.Server.Table.ParamOf
 import DhcpEngine.Effect.Server.Table.SameOctets
 
 /-! # `table::entry_conflicts`, the one place proofs read it
 
 `entry_conflicts a e b`: entry `e` of parameter set `a` has a code `b` also
-stores (`param_of`), with other octets (`same_octets`). -/
+stores (`param_of`), with other octets (`same_octets`).
+
+Form: straight-line (one outcome). `entry_conflicts_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

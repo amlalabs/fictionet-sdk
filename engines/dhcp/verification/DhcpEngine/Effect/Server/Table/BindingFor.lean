@@ -1,5 +1,5 @@
 import DhcpEngine.Effect.Server.Table.IsClient
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::binding_for`, the one place proofs read it
 
@@ -8,7 +8,10 @@ import DhcpEngine.Effect.Server.Lib
 the server looks up the client's binding by its identity). `binding_for_effect`
 reads it through `is_client`'s answers; on keys of at most 255 octets
 (`KEY_BYTES_MAX`) `binding_for_first` reads it as the first row of the
-client (`isClientOf`). -/
+client (`isClientOf`).
+
+Form: branching. `binding_for_effect` is its iff; `binding_for_first` reads
+a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

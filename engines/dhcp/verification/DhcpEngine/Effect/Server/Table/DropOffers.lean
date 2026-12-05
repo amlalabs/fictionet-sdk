@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Compact
+import DhcpEngine.Lemmas.Server.Compact
 
 /-! # `table::drop_offers`, the one place proofs read it
 
 `drop_offers rows len now_ms`: the offer rows in use still held at `now_ms`,
-copied in order to the front, and their number. -/
+copied in order to the front, and their number.
+
+Form: a loop with one outcome. `drop_offers_step` and `drop_offers_stop` are
+its equation lemmas; `drop_offers_spec` states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

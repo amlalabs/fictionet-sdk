@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::own_address`, the one place proofs read it
 
-`own_address pools address`: the address is some pool's server address. -/
+`own_address pools address`: the address is some pool's server address.
+
+Form: straight-line (one outcome). `own_address_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

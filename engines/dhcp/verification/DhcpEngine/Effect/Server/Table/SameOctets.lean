@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::same_octets`, the one place proofs read it
 
-`same_octets a b`: the two slices hold the same octets. -/
+`same_octets a b`: the two slices hold the same octets.
+
+Form: straight-line (one outcome). `same_octets_eq` is its equation lemma,
+through `same_octets_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

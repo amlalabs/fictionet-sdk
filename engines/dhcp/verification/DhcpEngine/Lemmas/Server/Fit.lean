@@ -100,7 +100,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
               change code.val = 28 at he; rw [he]; rfl))
             simpa using this
           simp only [hne, Bool.false_eq_true, ↓reduceIte] at hv
-          rw [ite_f _ _ h28]
+          rw [ite_eq_right h28]
           unfold hrLongest
           have hoct : (oct code).toNat = code.val := rfl
           have hctx : (specCfg c).hostContext = ctxOf c.host := rfl

@@ -3,7 +3,7 @@ import DhcpEngine.Lemmas.Server.Choice
 import DhcpEngine.Effect.Server.Select.PickWord
 import DhcpEngine.Effect.Server.Select.WordOf
 import DhcpEngine.Effect.Server.Select.Timer
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.DurationOf
 
@@ -436,7 +436,7 @@ theorem push_dur (dd : server.select.Draft) (hdd : DraftOk dd) (code : U8) (v : 
   rw [ha, bind_ok]
   obtain ⟨d', hp, hd', ⟨hi, -⟩⟩ := push_spec dd code (Array.to_slice a) hdd
   refine ⟨_, d', hp, ⟨hd', fun hb => ?_⟩⟩
-  rw [hi, ite_t _ _ (of_decide_eq_true hb)]
+  rw [hi, ite_eq_left (of_decide_eq_true hb)]
   simp [Array.to_slice, hav]
 
 /-- What `lease_options` chose: the candidates `select::timer` made from the
@@ -473,7 +473,7 @@ theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
   rw [decide_eq_true hb1]
   simp only [↓reduceIte]
   have hi1' : itemsOf d1 = itemsOf d ++ [(51#u8, durL lease)] := by
-    rw [hi1, ite_t _ _ hb1]
+    rw [hi1, ite_eq_left hb1]
     simp [Array.to_slice, ha0v]
   obtain ⟨w, hw⟩ := key_word_ok ctx.key h.keyLen
   rw [hw, bind_ok]
@@ -514,7 +514,7 @@ theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
     rw [decide_eq_true hb2]
     simp only [↓reduceIte]
     have hi2' : itemsOf d2 = itemsOf d1 ++ [(58#u8, durL x)] := by
-      rw [hi2, ite_t _ _ hb2]
+      rw [hi2, ite_eq_left hb2]
       simp [Array.to_slice, ha2v]
     cases u2 with
     | none =>

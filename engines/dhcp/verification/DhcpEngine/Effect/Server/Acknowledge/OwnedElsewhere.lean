@@ -4,7 +4,10 @@ import FictionetEngineDhcp
 
 `owned_elsewhere config b now_s`: row `b` is a live lease (not released)
 that has run out (`table::active`) on an address this server is not the
-authority for (`receive::authority`). -/
+authority for (`receive::authority`).
+
+Form: straight-line (one outcome). `owned_elsewhere_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

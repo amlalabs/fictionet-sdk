@@ -6,7 +6,9 @@ import DhcpEngine.Effect.Server.Budget.Longer
 for `code` takes in a reply: the longest of the four tables' longest values
 and the default (`explicit_longest`, `clients_longest`, `classes_longest`,
 `subnets_longest`, `default_longest`, each one more than a length), plus
-the code octet; 0 when none has one. -/
+the code octet; 0 when none has one.
+
+Form: straight-line (one outcome). `code_cost_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

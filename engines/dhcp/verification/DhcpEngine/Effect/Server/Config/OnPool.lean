@@ -3,7 +3,9 @@ import FictionetEngineDhcp
 /-! # `config::on_pool`, the one place proofs read it
 
 `on_pool pool address`: the address under the pool's mask is the pool's
-subnet number. -/
+subnet number.
+
+Form: straight-line (one outcome). `on_pool_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

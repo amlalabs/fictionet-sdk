@@ -1,10 +1,14 @@
 import DhcpEngine.Effect.Server.Config.NoNul
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::boot_sound`, the one place proofs read it
 
 `boot_sound config`: 'sname' fits its 64-octet field and 'file' its
-128-octet field, each with its NUL, and neither holds a NUL (`no_nul`). -/
+128-octet field, each with its NUL, and neither holds a NUL (`no_nul`).
+
+Form: a check answering a `Bool`. `boot_sound_true` is the iff for `true`
+(`BootRun`); every other run answers `false`. `boot_sound_facts` reads a
+run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

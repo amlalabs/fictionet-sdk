@@ -3,7 +3,10 @@ import FictionetEngineDhcp
 /-! # `config::lease_sound`, the one place proofs read it
 
 `lease_sound d`: a lease of at least a second and below the 32-bit
-infinity, or infinite. -/
+infinity, or infinite.
+
+Form: straight-line (one outcome). `lease_sound_eq` is its equation lemma
+(`leaseOk`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

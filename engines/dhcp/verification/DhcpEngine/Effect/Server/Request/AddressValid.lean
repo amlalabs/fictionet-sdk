@@ -3,7 +3,9 @@ import FictionetEngineDhcp
 /-! # `request::Address::valid`, the one place proofs read it
 
 `valid address`: the address of a valid option, none for an absent or
-invalid one (`addressOf`). -/
+invalid one (`addressOf`).
+
+Form: straight-line (one outcome). `valid_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `select::differs`, the one place proofs read it
 
 `differs ctx pick code`: the pick, or nothing when it holds the Host
-Requirements default of `code` (`default_pick`, `is_default`). -/
+Requirements default of `code` (`default_pick`, `is_default`).
+
+Form: straight-line (one outcome). `differs_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

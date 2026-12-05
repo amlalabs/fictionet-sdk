@@ -1,11 +1,13 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 import DhcpEngine.Effect.Server.Config.Octets
 import DhcpEncodeBase
 
 /-! # `select::pick_word`, the one place proofs read it
 
 `pick_word ctx pick`: `word_of` the octets the pick holds, none for
-`Nothing`. -/
+`Nothing`.
+
+Form: straight-line (one outcome). `pick_word_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

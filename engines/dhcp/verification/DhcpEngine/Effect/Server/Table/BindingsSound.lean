@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::bindings_sound`, the one place proofs read it
 
 `bindings_sound config rows len now`: the binding rows a restart restores
 are rows the server writes: `len` within the arena, and every row sound
 (`binding_sound`), the first of its client (`first_of_client`) and the only
-live holder of its address (`sole_holder`). -/
+live holder of its address (`sole_holder`).
+
+Form: a check answering a `Bool`. `bindings_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

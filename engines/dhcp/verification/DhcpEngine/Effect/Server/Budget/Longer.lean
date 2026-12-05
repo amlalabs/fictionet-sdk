@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `budget::longer`, the one place proofs read it
 
-`longer a b`: the larger of two lengths. -/
+`longer a b`: the larger of two lengths.
+
+Form: straight-line (one outcome). `longer_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,11 +1,14 @@
 import DhcpEngine.Effect.Server.Table.HeldForOther
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::offered_elsewhere`, the one place proofs read it
 
 `offered_elsewhere rows len now pool key address`: some one of the first
 `len` offer rows still holds `address` for another client
-(`held_for_other`). -/
+(`held_for_other`).
+
+Form: straight-line (one outcome). `offered_elsewhere_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

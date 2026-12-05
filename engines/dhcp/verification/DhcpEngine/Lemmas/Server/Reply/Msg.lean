@@ -83,7 +83,7 @@ theorem optsOf_none (l : List (U8 × List U8)) (c : UInt8) (h : ∀ p ∈ l, oct
   induction l with
   | nil => rfl
   | cons p l ih =>
-    rw [optsOf_cons, ite_f _ _ (h p List.mem_cons_self)]
+    rw [optsOf_cons, ite_eq_right (h p List.mem_cons_self)]
     exact ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
 
 theorem optsOf_isSome (l : List (U8 × List U8)) (c : UInt8) :
@@ -116,7 +116,7 @@ theorem optsOf_unique (l : List (U8 × List U8)) (code : U8) (v : List U8)
     · have hne : oct p.1 ≠ oct code := by
         intro he
         exact hnd.1 ⟨(code, v), h, (oct_inj he).symm⟩
-      rw [ite_f _ _ hne]
+      rw [ite_eq_right hne]
       exact ih h hnd.2
 
 /-! ## The reply's message type and server identifier -/
@@ -217,9 +217,9 @@ theorem header_facts (c : server.config.Config) (r : server.request.Request)
   }
   simp only [replyMsg, DhcpEncode.targetMessage, hfx.flags, hreq.broadcast, hgz]
   by_cases h1 : (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
-  · rw [ite_t _ _ h1]
+  · rw [ite_eq_left h1]
     rcases h1 with h1 | h1 <;> simp [h1]
-  · rw [ite_f _ _ h1]
+  · rw [ite_eq_right h1]
     simp only [not_or, not_and, not_not] at h1
     have h0 : ¬ (32768 ≤ (0 : Nat)) := by omega
     simp only [h0, decide_false, h1.2]

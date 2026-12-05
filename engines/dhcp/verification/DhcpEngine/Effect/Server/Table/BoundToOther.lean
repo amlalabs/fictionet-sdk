@@ -5,7 +5,10 @@ import DhcpEngine.Effect.Server.Table.BindingFor
 
 `bound_to_other b pool key address now`: row `b` holds a live lease
 (`active`) of `address` for a client other than `key` on pool row `pool`
-(`is_client`), so the address is not free to give (RFC 2131 section 4.3.1). -/
+(`is_client`), so the address is not free to give (RFC 2131 section 4.3.1).
+
+Form: straight-line (one outcome). `bound_to_other_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

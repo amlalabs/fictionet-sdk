@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::param_sound`, the one place proofs read it
 
 `param_sound arena code value`: a configured parameter is a configuration
 code other than T1 (58) and T2 (59), its value lies in the arena
 (`inside`), is at most 255 octets, and is valid for its code
-(`option_valid` of its `octets`). -/
+(`option_valid` of its `octets`).
+
+Form: a check answering a `Bool`. `param_sound_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

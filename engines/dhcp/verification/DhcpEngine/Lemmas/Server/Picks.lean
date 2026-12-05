@@ -2,7 +2,7 @@ import DhcpEngine.Lemmas.Server.Reply.Cfg
 import DhcpEngine.Lemmas.Server.Reply.Msg
 import DhcpEngine.Effect.Server.Config.Octets
 import DhcpEngine.Effect.Server.Table.SpanIsKey
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 
 /-! # The table lookups of the selection (`engines/dhcp/src/server/select.rs`)
 

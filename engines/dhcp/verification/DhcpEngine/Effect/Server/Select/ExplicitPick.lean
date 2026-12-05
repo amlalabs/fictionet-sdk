@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 
 /-! # `select::explicit_pick`, the one place proofs read it
 
-`explicit_pick config code`: the first explicit default of `code`. -/
+`explicit_pick config code`: the first explicit default of `code`.
+
+Form: straight-line (one outcome). `explicit_pick_eq` is its equation lemma,
+through `explicit_pick_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

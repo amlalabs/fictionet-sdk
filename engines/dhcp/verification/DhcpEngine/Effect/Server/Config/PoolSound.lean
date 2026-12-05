@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::pool_sound`, the one place proofs read it
 
@@ -6,7 +6,10 @@ import DhcpEngine.Effect.Server.Lib
 under it; the server's address is a host address; the first and last
 leased addresses are in order, on the subnet and usable; the advertised
 timers are below the 32-bit infinity. `PoolSoundRun` names each check by
-the call that makes it. -/
+the call that makes it.
+
+Form: a check answering a `Bool`. `pool_sound_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

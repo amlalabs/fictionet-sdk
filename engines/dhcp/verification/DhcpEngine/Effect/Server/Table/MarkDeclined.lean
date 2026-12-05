@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Record.Build
 
 /-! # `table::mark_declined`, the one place proofs read it
@@ -6,7 +6,10 @@ import DhcpEngine.Record.Build
 `mark_declined rows len address now_s`: the address's declined row
 (`declined_row`) restamped with `now_s`; without one, a new row of the
 address at `now_s` written after the rows in use when the arena has room
-(the new count), or nothing and no count when it has none. -/
+(the new count), or nothing and no count when it has none.
+
+Form: branching. `MarkDeclinedRun` has one constructor per outcome and
+`mark_declined_effect` is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

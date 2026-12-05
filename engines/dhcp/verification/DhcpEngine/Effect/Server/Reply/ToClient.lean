@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Reply.Dest
+import DhcpEngine.Lemmas.Server.Reply.Dest
 
 /-! # `reply::to_client`, the one place proofs read it
 
 `to_client own address`: from `own` to `address`, port 68, resolved on the
-link. -/
+link.
+
+Form: straight-line (one outcome). `to_client_eq` is its equation lemma;
+`to_client_is` reads its fields. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

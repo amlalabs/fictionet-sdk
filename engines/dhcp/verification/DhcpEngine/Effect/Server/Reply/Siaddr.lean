@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Reply.Answer
+import DhcpEngine.Lemmas.Server.Reply.Answer
 
 /-! # `reply::siaddr`, the one place proofs read it
 
-`siaddr config answer`: the boot server, zero in a DHCPNAK. -/
+`siaddr config answer`: the boot server, zero in a DHCPNAK.
+
+Form: straight-line (one outcome). `siaddr_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

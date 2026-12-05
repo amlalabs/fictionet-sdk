@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `reply::BROADCAST`, the one place proofs read it
 
-`reply::BROADCAST`: the limited broadcast address, 255.255.255.255. -/
+`reply::BROADCAST`: the limited broadcast address, 255.255.255.255.
+
+Form: a constant. `BROADCAST_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

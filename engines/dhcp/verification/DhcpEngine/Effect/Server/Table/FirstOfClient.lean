@@ -3,7 +3,10 @@ import DhcpEngine.Effect.Server.Table.BindingFor
 /-! # `table::first_of_client`, the one place proofs read it
 
 `first_of_client rows i`: no row before row `i` is the binding of row `i`'s
-client (`binding_for` over the first `i` rows finds none). -/
+client (`binding_for` over the first `i` rows finds none).
+
+Form: a check answering a `Bool`. `first_of_client_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

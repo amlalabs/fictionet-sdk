@@ -3,7 +3,9 @@ import FictionetEngineDhcp
 /-! # `table::active`, the one place proofs read it
 
 `active b now`: the row holds a live lease that has not expired at `now`
-(seconds). -/
+(seconds).
+
+Form: straight-line (one outcome). `active_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

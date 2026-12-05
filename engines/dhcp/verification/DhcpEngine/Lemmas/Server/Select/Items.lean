@@ -18,12 +18,6 @@ theorem bind_ok₂ {α β γ : Type} (a : α) (b : β) (f : α → β → Result
     (do let (x, y) ← ok (a, b); f x y) = f a b := by
   rw [bind_ok]; rfl
 
-theorem ite_t {α : Type} {p : Prop} [Decidable p] (a b : α) (h : p) :
-    (if p then a else b) = a := by simp [h]
-
-theorem ite_f {α : Type} {p : Prop} [Decidable p] (a b : α) (h : ¬ p) :
-    (if p then a else b) = b := by simp [h]
-
 /-- The options a draft holds, in order: each entry's code and value. -/
 def itemsOf (d : server.select.Draft) : List (U8 × List U8) :=
   (d.entries.val.take d.count.val).map

@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 
 /-! # `select::or`, the one place proofs read it
 
-`or pick next`: `pick` when it holds a value, else `next` (`orPick`). -/
+`or pick next`: `pick` when it holds a value, else `next` (`orPick`).
+
+Form: straight-line (one outcome). `or_spec` is its equation lemma
+(`orPick`); `orPick_ok` and `orPick_bytes` read `orPick`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

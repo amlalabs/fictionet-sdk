@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Server.Table.DropDeclined
 import DhcpEngine.Effect.Server.Table.DropOffers
 import DhcpEngine.Effect.Server.Table.DropKeyOffers
@@ -68,9 +68,8 @@ theorem find?_address {α : Type} (addr : α → U32) {l : List α}
 theorem tick_false (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (ms : U64) (s' : server.Server M B O D J)
     (h : server.Server.tick inst s ms = ok (false, s')) : s' = s := by
-  rcases tick_inv inst s ms false s' h with ⟨-, h⟩ | ⟨h, -⟩
-  · exact h
-  · cases h
+  cases (tick_effect inst s ms false s').mp h with
+  | late => rfl
 
 /-! ## The spec's view of the tables -/
 
@@ -112,9 +111,11 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   intro config s ms s' laws hinv h
   have hcfg := hinv.cfg
   subst hcfg
-  rcases tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, ⟨back, offs', k2, ⟨decl, back1,
-      decl', ⟨i3, k4, hnow, ⟨hlim, hi3, hof, ⟨hdo, hde, hdd, rfl⟩⟩⟩⟩⟩⟩
-  · cases hb
+  cases (tick_effect inst s ms true s').mp h with
+  | @moves _ now offs offs' back k2 decl decl' back1 i3 k4 room within clock hof hdo hde hsec hdd =>
+    ?_
+  obtain ⟨hnow, hlim⟩ := now_val room within clock
+  have hi3 := seconds_val hsec
   -- the offers, before and after
   obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof

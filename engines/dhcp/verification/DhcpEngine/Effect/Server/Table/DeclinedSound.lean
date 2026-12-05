@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::declined_sound`, the one place proofs read it
 
 `declined_sound rows len now`: the declined rows a restart restores are
 rows the server writes: `len` within the arena, none marked after the clock,
 and no row's address held by an earlier row (`declined_row` over the rows
-before it finds none). -/
+before it finds none).
+
+Form: a check answering a `Bool`. `declined_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

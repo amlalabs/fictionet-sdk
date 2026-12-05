@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Server.Table.SameKey
 import DhcpEngine.Effect.Values.Decode
 
@@ -6,7 +6,10 @@ import DhcpEngine.Effect.Values.Decode
 
 `config_param code`: a configuration code, or the renewal and rebinding
 times (`isConfigParam`, RFC 2132 sections 3 to 9.12). `selected`: the codes
-`parameters` carries, configuration codes but T1 and T2. -/
+`parameters` carries, configuration codes but T1 and T2.
+
+Form: straight-line (one outcome). `config_param_spec` is its equation
+lemma; `config_param_sel` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

@@ -62,7 +62,7 @@ theorem default_longest_spec (c : server.config.Config) (hc : CfgOk c) (code : U
         rw [hn]
         exact ⟨_, (default_longest_effect c code _).2 (.absent (by rw [hhas, hb]) h28 a hl), rfl⟩
       · have h0' : len.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
-        rw [ite_f _ _ h0'] at hlv
+        rw [ite_eq_right h0'] at hlv
         obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Usize.add_spec (x := len) (y := 1#usize) (by
           have := DhcpEncode.usize_max_ge_2_32; simp; omega))
         have ha : a.val.length = 4 := by simp

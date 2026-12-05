@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::sound`, the one place proofs read it
 
@@ -6,7 +6,10 @@ import DhcpEngine.Effect.Server.Lib
 (`settings_sound`), 'sname' and 'file' (`boot_sound`), the four parameter
 tables (`explicit_sound`, `clients_sound`, `classes_sound`,
 `subnets_sound`), the vendor rules (`vendor_sound`) and the reply budget
-(`budget::fits`) all pass. -/
+(`budget::fits`) all pass.
+
+Form: a check answering a `Bool`. `sound_true` is the iff for `true`; every
+other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

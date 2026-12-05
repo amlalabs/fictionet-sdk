@@ -4,7 +4,9 @@ import DhcpEngine.Effect.Server.Table.SameKey
 
 `is_offer o pool key address xid`: offer row `o` is the offer of `address`
 to `key` on pool row `pool` for transaction `xid` (RFC 2131 section 4.3.2: a
-REQUEST answering an offer names its server, address and 'xid'). -/
+REQUEST answering an offer names its server, address and 'xid').
+
+Form: straight-line (one outcome). `is_offer_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

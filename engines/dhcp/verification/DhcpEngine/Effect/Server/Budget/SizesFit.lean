@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Server.Budget.ControlBytes
 
@@ -7,7 +7,10 @@ import DhcpEngine.Effect.Server.Budget.ControlBytes
 `sizes_fit config`: the control options (`CONTROL_BYTES`), the option
 overhead and the longest client identifier, plus `code_cost` of every code
 from 1 to 254, fit `REPLY_BYTES_MAX`. `sizes_fit_eq` reads it through a
-reading `f` of `code_cost`'s answers. -/
+reading `f` of `code_cost`'s answers.
+
+Form: straight-line (one outcome). `sizes_fit_eq` is its equation lemma,
+through `sizes_fit_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

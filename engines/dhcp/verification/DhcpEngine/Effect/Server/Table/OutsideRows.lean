@@ -1,10 +1,12 @@
 import DhcpEngine.Effect.Server.Config.Leased
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::outside_rows`, the one place proofs read it
 
 `outside_rows rows len pools`: how many of the first `len` declined rows
-hold an address no pool leases (`leased`). -/
+hold an address no pool leases (`leased`).
+
+Form: straight-line (one outcome). `outside_rows_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

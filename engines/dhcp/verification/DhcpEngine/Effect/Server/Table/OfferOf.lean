@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::offer_of`, the one place proofs read it
 
 `offer_of rows len address`: the first of the first `len` offer rows of
-`address`, none when no such row. -/
+`address`, none when no such row.
+
+Form: branching. `offer_of_effect` is its iff; `offer_of_ok` reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

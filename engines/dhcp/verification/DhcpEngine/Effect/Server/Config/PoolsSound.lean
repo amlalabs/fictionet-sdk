@@ -1,12 +1,16 @@
 import DhcpEngine.Effect.Server.Config.OverlapsLater
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::pools_sound`, the one place proofs read it
 
 `pools_sound pools`: every pool row is sound (`pool_sound`), no later pool
 overlaps it (`overlaps_later`), and its server address is leased by no
 pool (`leased`). `pools_sound_rows` reads it by row: every pool sound and
-no two overlapping. -/
+no two overlapping.
+
+Form: a check answering a `Bool`. `pools_sound_true` is the iff for `true`
+(`PoolsRow` per row); every other run answers `false`. `pools_sound_rows`
+reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

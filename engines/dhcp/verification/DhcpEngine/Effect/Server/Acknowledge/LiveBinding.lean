@@ -1,13 +1,18 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::live_binding`, the one place proofs read it
 
 `live_binding row address`: the binding at `row` (`Server::row`) when it is
 active at the server's second (`now_s`, `active`) and holds `address`;
-none otherwise, and none without a row. -/
+none otherwise, and none without a row.
+
+Form: branching (three outcomes). `LiveRun` has one constructor per outcome
+and `live_binding_effect` is the iff; `live_binding_none` and
+`live_binding_some` build a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpServerEffect
 
 set_option autoImplicit false
 
@@ -15,9 +20,63 @@ namespace DhcpServerAck
 
 variable {M B O D J : Type}
 
+/-- A run of `live_binding`, one constructor per outcome. -/
+inductive LiveRun (inst : server.Memory M B O D J) (s : server.Server M B O D J) (a : U32) :
+    Option Usize → Option server.Binding → Prop
+  /-- No row: none. -/
+  | no_row : LiveRun inst s a none none
+  /-- Row `j` holds `a` and is active at the server's second: its binding. -/
+  | live {j : Usize} {b : server.Binding} {ns : U64} {act : Bool}
+      (row : server.receive.Server.row inst s j = ok b)
+      (now : server.receive.Server.now_s inst s = ok ns)
+      (active : server.table.active b ns = ok act)
+      (holds : act = true ∧ b.address = a) :
+      LiveRun inst s a (some j) (some b)
+  /-- Row `j` is not active, or holds another address: none. -/
+  | dead {j : Usize} {b : server.Binding} {ns : U64} {act : Bool}
+      (row : server.receive.Server.row inst s j = ok b)
+      (now : server.receive.Server.now_s inst s = ok ns)
+      (active : server.table.active b ns = ok act)
+      (notHeld : ¬ (act = true ∧ b.address = a)) :
+      LiveRun inst s a (some j) none
+
+private theorem live_cond (act : Bool) (b : server.Binding) (a : U32) :
+    (act && decide (b.address = a)) = true ↔ (act = true ∧ b.address = a) := by
+  simp
+
+/-- The effect lemma of `acknowledge::Server::live_binding`. -/
+theorem live_binding_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (row : Option Usize) (a : U32) (r : Option server.Binding) :
+    server.acknowledge.Server.live_binding inst s row a = ok r ↔ LiveRun inst s a row r := by
+  unfold server.acknowledge.Server.live_binding
+  constructor
+  · intro h
+    cases row with
+    | none => cases ok_inj h; exact .no_row
+    | some j =>
+      simp only at h
+      obtain ⟨b, hb, h⟩ := bind_ok_iff.1 h
+      obtain ⟨ns, hn, h⟩ := bind_ok_iff.1 h
+      obtain ⟨act, ha, h⟩ := bind_ok_iff.1 h
+      by_cases hc : act = true ∧ b.address = a
+      · rw [ite_eq_left ((live_cond act b a).2 hc)] at h
+        cases ok_inj h; exact .live hb hn ha hc
+      · rw [ite_eq_right (fun h' => hc ((live_cond act b a).1 h'))] at h
+        cases ok_inj h; exact .dead hb hn ha hc
+  · intro hr
+    cases hr with
+    | no_row => rfl
+    | live hb hn ha hc =>
+      simp only [hb, bind_ok, hn, ha]
+      rw [ite_eq_left ((live_cond _ _ a).2 hc)]
+    | dead hb hn ha hc =>
+      simp only [hb, bind_ok, hn, ha]
+      rw [ite_eq_right (fun h' => hc ((live_cond _ _ a).1 h'))]
+
 /-- `live_binding` without a row: none. -/
 theorem live_binding_none (inst : server.Memory M B O D J) (s : server.Server M B O D J) (a : U32) :
-    server.acknowledge.Server.live_binding inst s none a = ok none := rfl
+    server.acknowledge.Server.live_binding inst s none a = ok none :=
+  (live_binding_effect inst s none a none).mpr .no_row
 
 /-- `live_binding` of row `j`, through the answers of `Server::row`, `now_s`
 and `active`. -/
@@ -28,15 +87,8 @@ theorem live_binding_some (inst : server.Memory M B O D J) (s : server.Server M 
     (ha : server.table.active b ns = ok act) :
     server.acknowledge.Server.live_binding inst s (some j) a =
       ok (if act = true ∧ b.address = a then some b else none) := by
-  unfold server.acknowledge.Server.live_binding
-  simp only [hr, bind_ok, hn, ha]
-  by_cases h : act = true ∧ b.address = a
-  · obtain ⟨h1, h2⟩ := h
-    simp [h1, h2]
-  · simp only [h, ↓reduceIte]
-    rw [Classical.not_and_iff_not_or_not] at h
-    rcases h with h | h
-    · simp [h]
-    · simp [h]
+  by_cases hc : act = true ∧ b.address = a
+  · rw [ite_eq_left hc]; exact (live_binding_effect inst s _ a _).mpr (.live hr hn ha hc)
+  · rw [ite_eq_right hc]; exact (live_binding_effect inst s _ a _).mpr (.dead hr hn ha hc)
 
 end DhcpServerAck

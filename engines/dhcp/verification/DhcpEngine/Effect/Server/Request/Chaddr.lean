@@ -4,7 +4,9 @@ import DhcpEncodeBase
 /-! # `request::chaddr`, the one place proofs read it
 
 `chaddr payload`: the 16 octets of 'chaddr' (`dhcp::chaddr`), copied into
-an array. -/
+an array.
+
+Form: straight-line (one outcome). `chaddr_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

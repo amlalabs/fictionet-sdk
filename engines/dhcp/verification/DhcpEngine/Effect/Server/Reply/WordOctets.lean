@@ -6,7 +6,9 @@ import DhcpEngine.Effect.Values.Decode
 /-! # `reply::word_octets`, the one place proofs read it
 
 `word_octets a`: the four octets of `a`, big-endian (RFC 2132 section 2,
-`wordBytes`). -/
+`wordBytes`).
+
+Form: straight-line (one outcome). `word_octets_spec` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -5,7 +5,9 @@ import DhcpEngine.Effect.Server.Select.Or
 `later_pick ctx code`: the choice for a code not requested, the first of
 the binding's value unless it is the Host Requirements default, the
 client's, the class's, and the subnet's unless it is the default (`orPick`
-of the picks, `differs`). -/
+of the picks, `differs`).
+
+Form: straight-line (one outcome). `later_pick_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

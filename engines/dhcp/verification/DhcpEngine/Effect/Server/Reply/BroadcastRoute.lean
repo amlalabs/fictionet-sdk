@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Reply.Dest
+import DhcpEngine.Lemmas.Server.Reply.Dest
 
 /-! # `reply::broadcast`, the one place proofs read it
 
 `broadcast own`: from `own` to the limited broadcast (`BROADCAST`), port 68,
-broadcast on the link. -/
+broadcast on the link.
+
+Form: straight-line (one outcome). `broadcast_eq` is its equation lemma;
+`broadcast_is` reads its fields. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

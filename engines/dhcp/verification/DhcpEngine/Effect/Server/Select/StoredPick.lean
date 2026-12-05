@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `select::stored_pick`, the one place proofs read it
 
 `stored_pick params code`: the binding's parameter of `code` (`param_of`),
-as a start and a length in its octets, or nothing. -/
+as a start and a length in its octets, or nothing.
+
+Form: straight-line (one outcome). `stored_pick_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

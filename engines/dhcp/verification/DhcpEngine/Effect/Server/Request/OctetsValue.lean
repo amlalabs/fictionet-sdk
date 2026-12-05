@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpValues
 
 /-! # `request::Octets::value`, the one place proofs read it
 
-`value octets joined`: the octets of a joined value, read from the arena. -/
+`value octets joined`: the octets of a joined value, read from the arena.
+
+Form: straight-line (one outcome). `value_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

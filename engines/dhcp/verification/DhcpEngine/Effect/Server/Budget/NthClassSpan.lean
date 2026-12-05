@@ -4,7 +4,10 @@ import DhcpEngine.Effect.Server.Budget.NthSubnetSpan
 
 `nth_class_span config code i`: the value of the `i`th row of `code` in the
 class table and then the subnet table (`nth_subnet_span` past the class
-table), or the empty span when there are not that many. -/
+table), or the empty span when there are not that many.
+
+Form: straight-line (one outcome). `nth_class_span_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

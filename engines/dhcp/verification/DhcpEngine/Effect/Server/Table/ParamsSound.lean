@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Stored
+import DhcpEngine.Lemmas.Server.Stored
 import DhcpEngine.Effect.Server.Top.ParamsMax
 import DhcpEngine.Effect.Server.Top.ParamBytesMax
 
@@ -7,7 +7,10 @@ import DhcpEngine.Effect.Server.Top.ParamBytesMax
 `params_sound params`: a restored parameter set holds at most `PARAMS_MAX`
 entries, and every entry lies inside the parameter octets, has a code the
 configuration may carry (`select::config_param`), and a value
-`option_valid` accepts. -/
+`option_valid` accepts.
+
+Form: a check answering a `Bool`. `params_sound_true` is the iff for `true`;
+every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

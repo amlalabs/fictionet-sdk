@@ -7,7 +7,10 @@ import DhcpEncodeBase
 /-! # `budget::count_all`, the one place proofs read it
 
 `count_all config code`: the rows of `code` across the four tables
-(`count_explicit`, `count_clients`, `count_classes`, `count_subnets`). -/
+(`count_explicit`, `count_clients`, `count_classes`, `count_subnets`).
+
+Form: straight-line (one outcome). `count_all_eq` is its equation lemma
+(`countOf`); `count_all_val` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

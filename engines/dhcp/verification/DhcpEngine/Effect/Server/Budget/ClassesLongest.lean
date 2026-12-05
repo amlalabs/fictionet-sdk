@@ -5,7 +5,10 @@ import DhcpEngine.Effect.Server.Budget.Longest
 
 `classes_longest config code`: the longest value of `code` in the class
 parameter table, as one more than its length (0 when it has none), by the shared
-scan (`longest_loop`). -/
+scan (`longest_loop`).
+
+Form: straight-line (one outcome). `classes_longest_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

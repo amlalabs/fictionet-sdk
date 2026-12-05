@@ -1,8 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::explicit_sound`, the one place proofs read it
 
-`explicit_sound config`: every explicit parameter is sound (`param_sound`). -/
+`explicit_sound config`: every explicit parameter is sound (`param_sound`).
+
+Form: a check answering a `Bool`. `explicit_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

@@ -1,8 +1,10 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::inside`, the one place proofs read it
 
-`inside arena span`: the span lies in the arena. -/
+`inside arena span`: the span lies in the arena.
+
+Form: straight-line (one outcome). `inside_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

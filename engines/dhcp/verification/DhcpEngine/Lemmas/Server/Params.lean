@@ -102,7 +102,7 @@ theorem paramList_opts (ctx : server.select.Context) (code : U8) (hc : 1 ≤ cod
       else none := by
   have hnd := paramList_nodup ctx _ 1 rfl
   by_cases hs : selected code = true
-  · rw [ite_t _ _ hs]
+  · rw [ite_eq_left hs]
     cases hp : pickBytes ctx.config ctx.binding (pickOf ctx code) with
     | none =>
       apply optsOf_none
@@ -125,11 +125,11 @@ theorem paramList_opts (ctx : server.select.Context) (code : U8) (hc : 1 ≤ cod
           by_cases he : lo = code.val
           · left
             subst he
-            rw [u8of_self, ite_t _ _ hs, hp]
+            rw [u8of_self, ite_eq_left hs, hp]
             simp
           · right; exact ih (lo + 1) (by omega) (by omega)
       exact key _ 1 rfl hc
-  · rw [ite_f _ _ hs]
+  · rw [ite_eq_right hs]
     apply optsOf_none
     intro x hx hxc
     have hm := paramList_mem ctx _ 1 rfl x hx

@@ -1,5 +1,5 @@
 import DhcpEngine.Inv.Server
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Lemmas.Server.Picks
 import DhcpEngine.Effect.Server.Config.ClassesVendor
 import DhcpEngine.Effect.Server.Config.ClientsVendor

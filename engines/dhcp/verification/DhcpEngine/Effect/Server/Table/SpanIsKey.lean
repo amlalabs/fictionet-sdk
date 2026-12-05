@@ -5,7 +5,9 @@ import DhcpEngine.Effect.Server.Table.SameKey
 
 `span_is_key arena span key`: the configured identity (`span`, read from
 the arena) is the client's key: the same kind, the same 'htype' for a
-hardware key, the same octets. -/
+hardware key, the same octets.
+
+Form: straight-line (one outcome). `span_is_key_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::declined_row`, the one place proofs read it
 
 `declined_row rows len address`: the first of the first `len` declined rows
 holding `address` (RFC 2131 section 4.3.3: an address a client declined is
-not offered again), none when no such row. -/
+not offered again), none when no such row.
+
+Form: branching. `declined_row_effect` is its iff; `declined_row_ok` reads a
+run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

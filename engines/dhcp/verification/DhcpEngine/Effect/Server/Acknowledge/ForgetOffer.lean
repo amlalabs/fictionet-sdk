@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Lib
+import DhcpEngine.Lemmas.Server.Select.Items
 
 /-! # `acknowledge::Server::forget_offer`, the one place proofs read it
 
 `forget_offer key`: the held offers of `key` go (`drop_key_offers` on the
 offers arena); nothing else changes. `forget_offer_eq` builds a run,
-`forget_offer_run` reads one. -/
+`forget_offer_run` reads one.
+
+Form: straight-line (one outcome). `forget_offer_eq` is its equation lemma
+with `drop_key_offers`'s answer; `forget_offer_run` reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

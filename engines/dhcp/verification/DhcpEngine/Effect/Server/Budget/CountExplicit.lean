@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Budget.Scans
+import DhcpEngine.Lemmas.Server.Budget.Scans
 
 /-! # `budget::count_explicit`, the one place proofs read it
 
 `count_explicit config code`: the number of explicit parameter rows of `code`, by the shared
-count scan (`count_loop`). -/
+count scan (`count_loop`).
+
+Form: straight-line (one outcome). `count_explicit_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Stored
+import DhcpEngine.Lemmas.Server.Stored
 
 /-! # `table::params_vendor`, the one place proofs read it
 
 `params_vendor items params`: every entry of a restored parameter set lies
 inside the parameter octets and has a value `config::vendor_value_sound`
 accepts. The loop reads each entry without a bound check of its own, so it
-answers `true` only on at most `PARAMS_MAX` entries. -/
+answers `true` only on at most `PARAMS_MAX` entries.
+
+Form: a check answering a `Bool`. `params_vendor_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

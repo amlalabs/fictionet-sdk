@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.BindingsSound
 import DhcpEngine.Effect.Server.Table.BindingSound

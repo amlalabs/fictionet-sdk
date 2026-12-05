@@ -1,11 +1,15 @@
-import DhcpEngine.Effect.Server.Compact
+import DhcpEngine.Lemmas.Server.Compact
 import DhcpEngine.Effect.Server.Table.SameKey
 
 /-! # `table::drop_key_offers`, the one place proofs read it
 
 `drop_key_offers rows len key`: the offer rows in use not of `key`
 (`same_key` answers `false`), copied in order to the front, and their
-number. -/
+number.
+
+Form: a loop with one outcome. `drop_key_offers_step` and
+`drop_key_offers_stop` are its equation lemmas; `drop_key_offers_ok` reads
+its answer and `drop_key_offers_total` gives one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

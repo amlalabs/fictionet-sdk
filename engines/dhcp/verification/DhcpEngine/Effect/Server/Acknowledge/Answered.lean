@@ -1,10 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::answered`, the one place proofs read it
 
 `answered pool key kind xid`: for a DHCPREQUEST in SELECTING state, the
 offer row of the client (`offer_row`) for the requested address and the
-request's 'xid'; none for the other forms. -/
+request's 'xid'; none for the other forms.
+
+Form: branching (three outcomes). `AnsweredRun` has one constructor per
+outcome and `answered_effect` is the iff; `answered_other`,
+`answered_none` and `answered_some` build a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -16,15 +20,62 @@ namespace DhcpServerAck
 
 variable {M B O D J : Type}
 
+/-- A run of `answered`, one constructor per outcome. -/
+inductive AnsweredRun (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (pool : Usize) (key : server.Key) : server.receive.RequestKind → U32 →
+    Option server.Offer → Prop
+  /-- Not in SELECTING state: none. -/
+  | other {kind : server.receive.RequestKind} {xid : U32}
+      (notSelecting : ∀ q a, kind ≠ .Selecting q a) :
+      AnsweredRun inst s pool key kind xid none
+  /-- In SELECTING state, `offer_row` finds no row: none. -/
+  | none_row {q a xid : U32} {rows : Slice server.Offer}
+      (view : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_OffersSliceOfferInst
+        s.arenas.offers = ok rows)
+      (row : server.table.offer_row rows s.offers_len pool key a xid = ok none) :
+      AnsweredRun inst s pool key (.Selecting q a) xid none
+  /-- In SELECTING state, `offer_row` finds row `j`: that offer. -/
+  | found {q a xid : U32} {rows : Slice server.Offer} {j : Usize} {o : server.Offer}
+      (view : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_OffersSliceOfferInst
+        s.arenas.offers = ok rows)
+      (row : server.table.offer_row rows s.offers_len pool key a xid = ok (some j))
+      (read : Slice.index_usize rows j = ok o) :
+      AnsweredRun inst s pool key (.Selecting q a) xid (some o)
+
+/-- The effect lemma of `acknowledge::Server::answered`. -/
+theorem answered_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (pool : Usize) (key : server.Key) (kind : server.receive.RequestKind) (xid : U32)
+    (r : Option server.Offer) :
+    server.acknowledge.Server.answered inst s pool key kind xid = ok r ↔
+      AnsweredRun inst s pool key kind xid r := by
+  unfold server.acknowledge.Server.answered
+  constructor
+  · intro h
+    cases kind <;> try simp only at h
+    case Selecting q a =>
+      obtain ⟨rows, hv, h⟩ := bind_ok_iff.1 h
+      obtain ⟨o, ho, h⟩ := bind_ok_iff.1 h
+      cases o with
+      | none => cases ok_inj h; exact .none_row hv ho
+      | some j =>
+        obtain ⟨o1, hi, h⟩ := bind_ok_iff.1 h
+        cases ok_inj h; exact .found hv ho hi
+    all_goals cases ok_inj h; exact .other (by intro q a h; cases h)
+  · intro hr
+    cases hr with
+    | other hk =>
+      cases kind with
+      | Selecting q a => exact absurd rfl (hk q a)
+      | _ => rfl
+    | none_row hv ho => simp only [hv, bind_ok, ho]
+    | found hv ho hi => simp only [hv, bind_ok, ho, hi]
+
 /-- `answered` of a request not in SELECTING state: none. -/
 theorem answered_other (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (pool : Usize) (key : server.Key) (kind : server.receive.RequestKind) (xid : U32)
     (h : ∀ q a, kind ≠ .Selecting q a) :
-    server.acknowledge.Server.answered inst s pool key kind xid = ok none := by
-  unfold server.acknowledge.Server.answered
-  cases kind with
-  | Selecting q a => exact absurd rfl (h q a)
-  | _ => rfl
+    server.acknowledge.Server.answered inst s pool key kind xid = ok none :=
+  (answered_effect inst s pool key kind xid none).mpr (.other h)
 
 /-- `answered` in SELECTING state when `offer_row` finds no row: none. -/
 theorem answered_none (inst : server.Memory M B O D J) (s : server.Server M B O D J)
@@ -32,9 +83,8 @@ theorem answered_none (inst : server.Memory M B O D J) (s : server.Server M B O 
     (href : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_OffersSliceOfferInst
       s.arenas.offers = ok rows)
     (hr : server.table.offer_row rows s.offers_len pool key a xid = ok none) :
-    server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok none := by
-  unfold server.acknowledge.Server.answered
-  simp only [href, bind_ok, hr]
+    server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok none :=
+  (answered_effect inst s pool key _ xid none).mpr (.none_row href hr)
 
 /-- `answered` in SELECTING state when `offer_row` finds row `j`: that offer. -/
 theorem answered_some (inst : server.Memory M B O D J) (s : server.Server M B O D J)
@@ -44,8 +94,7 @@ theorem answered_some (inst : server.Memory M B O D J) (s : server.Server M B O 
     (hr : server.table.offer_row rows s.offers_len pool key a xid = ok (some j))
     (hj : j.val < rows.val.length) :
     server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid =
-      ok (some rows.val[j.val]) := by
-  unfold server.acknowledge.Server.answered
-  simp only [href, bind_ok, hr, index_ok rows j hj]
+      ok (some rows.val[j.val]) :=
+  (answered_effect inst s pool key _ xid _).mpr (.found href hr (index_ok rows j hj))
 
 end DhcpServerAck

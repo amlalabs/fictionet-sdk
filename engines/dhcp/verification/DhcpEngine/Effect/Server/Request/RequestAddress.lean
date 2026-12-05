@@ -3,7 +3,10 @@ import DhcpEngine.Effect.Server.Request.AddressValid
 /-! # `request::Request::request_address`, the one place proofs read it
 
 `request_address request`: the address the client asks for: 'ciaddr' when
-set, else the requested address option (`Address::valid`). -/
+set, else the requested address option (`Address::valid`).
+
+Form: straight-line (one outcome). `request_address_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

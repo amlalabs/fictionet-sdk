@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Table.RemainingS
 
@@ -8,7 +8,10 @@ import DhcpEngine.Effect.Server.Table.RemainingS
 writes: its pool row exists, its key fits `KEY_BYTES_MAX` (and a hardware
 address 16 octets), its address is on its pool (`config::on_pool`), a
 finite expiry ahead of `now_s` is less than `REMAINING_S` ahead, and its
-parameters pass `stored_sound`. -/
+parameters pass `stored_sound`.
+
+Form: a check answering a `Bool`. `binding_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

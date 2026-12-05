@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::subnets_sound`, the one place proofs read it
 
 `subnets_sound config`: every per-subnet parameter names a pool row, and it
-is sound (`param_sound`). -/
+is sound (`param_sound`).
+
+Form: a check answering a `Bool`. `subnets_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

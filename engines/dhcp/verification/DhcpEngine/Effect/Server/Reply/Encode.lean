@@ -1,6 +1,6 @@
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Select.Items
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEncodeTotal
 
 /-! # `reply::encode`, the one place proofs read it
@@ -12,7 +12,10 @@ parameter request list (`Octets::value`), written back into the draft, then
 548 octets of `out`; 'sname' and 'file' are empty in a DHCPNAK. The answer
 is the encoded length, or none when `encode_message` refuses.
 `encode_effect`: for a draft every server draft is (`DraftOk`) and a buffer
-of at least 548 octets, `encode` answers exactly as an `EncodeRun` says. -/
+of at least 548 octets, `encode` answers exactly as an `EncodeRun` says.
+
+Form: one outcome for a `DraftOk` draft. `EncodeRun` states it and
+`encode_effect` is the iff; `encode_of` builds a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

@@ -1,11 +1,13 @@
-import DhcpEngine.Effect.Server.Reply.Dest
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Reply.Dest
+import DhcpEngine.Lemmas.Server.Select.Items
 import DhcpEncodeValidate
 
 /-! # `reply::to_hardware`, the one place proofs read it
 
 `to_hardware own request yiaddr`: from `own` to `yiaddr`, port 68, to the
-client's hardware address: the first 'hlen' octets of 'chaddr'. -/
+client's hardware address: the first 'hlen' octets of 'chaddr'.
+
+Form: straight-line (one outcome). `to_hardware_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

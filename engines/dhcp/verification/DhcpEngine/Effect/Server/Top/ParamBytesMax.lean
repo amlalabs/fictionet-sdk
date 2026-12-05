@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `server::PARAM_BYTES_MAX`, the one place proofs read it
 
-`PARAM_BYTES_MAX`: the most octets of parameter values a binding records. -/
+`PARAM_BYTES_MAX`: the most octets of parameter values a binding records.
+
+Form: a constant. `PARAM_BYTES_MAX_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

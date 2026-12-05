@@ -1,5 +1,5 @@
-import DhcpEngine.Effect.Server.Lib
-import DhcpEngine.Effect.Server.Select.Items
+import DhcpEngine.Lemmas.Server.Lib
+import DhcpEngine.Lemmas.Server.Select.Items
 
 /-! # `notice::Server::release`, the one place proofs read it
 
@@ -8,7 +8,10 @@ import DhcpEngine.Effect.Server.Select.Items
 'ciaddr' (`receive::Server::row`); then that row's state becomes
 `Released` (through the bindings arena) and the client's held offers go
 (`forget_offer`), RFC 2131 section 4.3.4. `release_effect`: `release`
-answers exactly as a `ReleaseRun` says. -/
+answers exactly as a `ReleaseRun` says.
+
+Form: branching (four outcomes). `ReleaseRun` has one constructor per
+outcome and `release_effect` is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

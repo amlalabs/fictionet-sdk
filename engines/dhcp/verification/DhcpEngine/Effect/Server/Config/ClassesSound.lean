@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::classes_sound`, the one place proofs read it
 
 `classes_sound config`: every per-class parameter's class lies in the values
-arena (`inside`), and it is sound (`param_sound`). -/
+arena (`inside`), and it is sound (`param_sound`).
+
+Form: a check answering a `Bool`. `classes_sound_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

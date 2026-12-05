@@ -1,11 +1,14 @@
 import DhcpEngine.Record.Server.View
 import DhcpEngine.Effect.Server.Config.Addresses
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::pool_addresses`, the one place proofs read it
 
 `pool_addresses pools`: the number of addresses the pools lease, at most
-`ADDRESSES` (`poolCount`). -/
+`ADDRESSES` (`poolCount`).
+
+Form: a loop with one outcome. `pool_addresses_spec` (through
+`pool_addresses_loop_spec`) states its answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

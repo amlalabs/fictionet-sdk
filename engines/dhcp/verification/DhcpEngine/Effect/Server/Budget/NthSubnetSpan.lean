@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Budget.Scans
+import DhcpEngine.Lemmas.Server.Budget.Scans
 import DhcpEngine.Record.Build
 
 /-! # `budget::nth_subnet_span`, the one place proofs read it
 
 `nth_subnet_span config code i`: the value of the `i`th subnet row of
-`code`, or the empty span when there are not that many. -/
+`code`, or the empty span when there are not that many.
+
+Form: straight-line (one outcome). `nth_subnet_span_eq` is its equation
+lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

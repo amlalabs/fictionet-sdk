@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # The longest configured value of a code
 
 `budget`'s `*_longest` scans keep, over a table, the longest value of a
 code as one more than its length (`longestOf`; 0 when the table has none).
-Nothing here names a translated function. -/
+Nothing here names a translated function.
+
+Form: the shared loop of the four `*_longest` scans. `longest_loop` is the
+loop's equation lemma (`longestOf`); each scan's own file gives its `_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

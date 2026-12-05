@@ -1,11 +1,14 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Record.Server.View
 import DhcpArea
 
 /-! # `request::Request::requests`, the one place proofs read it
 
 `Request::requests request joined code`: whether the parameter request
-list (`Octets::value` of 'prl') holds `code`. -/
+list (`Octets::value` of 'prl') holds `code`.
+
+Form: straight-line (one outcome). `requests_eq` is its equation lemma,
+through `requests_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

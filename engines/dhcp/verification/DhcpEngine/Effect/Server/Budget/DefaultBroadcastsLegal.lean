@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Budget.Scans
+import DhcpEngine.Lemmas.Server.Budget.Scans
 
 /-! # `budget::default_broadcasts_legal`, the one place proofs read it
 
 `default_broadcasts_legal config`: when the server recognizes option 28
 (`Codes.has`), `broadcast_legal` accepts every pool's subnet broadcast
-address (its network with every host bit set). -/
+address (its network with every host bit set).
+
+Form: a check answering a `Bool`. `default_broadcasts_legal_true` is the iff
+for `true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

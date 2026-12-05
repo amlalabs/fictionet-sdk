@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Effect.Server.Notice.Inform
 import DhcpEngine.Effect.Values.Decode
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Server.Config.OnPool
 import DhcpEngine.Effect.Server.Config.PoolOf
 import DhcpEngine.Effect.Server.Config.PoolSound

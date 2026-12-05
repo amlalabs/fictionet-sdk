@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 
 /-! # `select::subnet_pick`, the one place proofs read it
 
 `subnet_pick config pool code`: the first parameter of `code` for `pool`'s
-subnet. -/
+subnet.
+
+Form: straight-line (one outcome). `subnet_pick_eq` is its equation lemma,
+through `subnet_pick_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

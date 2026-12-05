@@ -3,7 +3,7 @@ import DhcpEngine.Lemmas.Server.Request.A
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Address
-import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # DHCPDISCOVER (RFC 2131 section 4.3.1)

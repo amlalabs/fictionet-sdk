@@ -1,10 +1,12 @@
 import DhcpEngine.Effect.Server.Table.IsOffer
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::offer_row`, the one place proofs read it
 
 `offer_row rows len pool key address xid`: the first of the first `len`
-offer rows that `is_offer` accepts. -/
+offer rows that `is_offer` accepts.
+
+Form: branching. `offer_row_effect` is its iff; `offer_row_ok` reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

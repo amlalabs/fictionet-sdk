@@ -4,7 +4,10 @@ import DhcpEngine.Effect.Server.Budget.NthClientSpan
 
 `nth_span config code i`: the `i`th configured value of `code`, tables in
 the order explicit, client, class, subnet (`allSpans`), or the empty span
-when there are not that many. -/
+when there are not that many.
+
+Form: straight-line (one outcome). `nth_span_eq` is its equation lemma
+(`allSpans`); `nth_span_at` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

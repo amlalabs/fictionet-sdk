@@ -1,10 +1,12 @@
-import DhcpEngine.Effect.Server.Reply.Answer
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Reply.Answer
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `reply::flags`, the one place proofs read it
 
 `flags request answer`: the BROADCAST bit of a reply, set for a DHCPNAK
-through a relay and when the request set it (`Request::broadcast`). -/
+through a relay and when the request set it (`Request::broadcast`).
+
+Form: straight-line (one outcome). `flags_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

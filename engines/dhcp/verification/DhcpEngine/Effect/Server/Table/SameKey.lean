@@ -9,7 +9,9 @@ import DhcpEngine.Effect.Server.Table.SameOctets
 4.2, RFC 2132 section 9.14: identities are opaque, compared octet for
 octet). `same_key_eq`: on keys of at most 255 octets (every key a row
 holds, `KEY_BYTES_MAX`), it answers whether the spec's readings `keyOf`
-are equal. -/
+are equal.
+
+Form: straight-line (one outcome). `same_key_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

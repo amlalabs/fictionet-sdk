@@ -3,7 +3,9 @@ import DhcpEngine.Effect.Server.Table.SameKey
 /-! # `table::is_client`, the one place proofs read it
 
 `is_client b pool key`: row `b` is the binding of `key` on pool row `pool`
-(the same pool row and the same identity, `same_key`). -/
+(the same pool row and the same identity, `same_key`).
+
+Form: straight-line (one outcome). `is_client_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

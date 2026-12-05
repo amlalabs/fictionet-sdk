@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `acknowledge::acked`, the one place proofs read it
 
-`acked ctx address lease out`: the DHCPACK `receive::grant` builds. -/
+`acked ctx address lease out`: the DHCPACK `receive::grant` builds.
+
+Form: straight-line (one outcome). `acked_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

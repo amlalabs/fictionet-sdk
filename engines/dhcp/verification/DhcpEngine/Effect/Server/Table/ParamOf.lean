@@ -1,11 +1,13 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::param_of`, the one place proofs read it
 
 `param_of params code`: where the first of the first `count` stored
 parameters of `code` lies in the parameter octets, as a start and a length
 (RFC 2131 section 4.3.1: the server answers with the parameters it keeps for
-the client). -/
+the client).
+
+Form: straight-line (one outcome). `param_of_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

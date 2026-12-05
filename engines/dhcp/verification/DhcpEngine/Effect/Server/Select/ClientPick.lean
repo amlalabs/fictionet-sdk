@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Select.Pick
+import DhcpEngine.Lemmas.Server.Select.Pick
 import DhcpEngine.Effect.Server.Table.SpanIsKey
 
 /-! # `select::client_pick`, the one place proofs read it
 
 `client_pick config pool key code`: the first parameter of `code` for `key`
-on `pool` (`span_is_key`). -/
+on `pool` (`span_is_key`).
+
+Form: straight-line (one outcome). `client_pick_eq` is its equation lemma,
+through `client_pick_loop_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

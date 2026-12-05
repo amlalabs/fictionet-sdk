@@ -1,9 +1,11 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `select::choice`, the one place proofs read it
 
 `choice ctx code`: `requested_pick` when the request asks for the code
-(`Request::requests`), else `later_pick`. -/
+(`Request::requests`), else `later_pick`.
+
+Form: straight-line (one outcome). `choice_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

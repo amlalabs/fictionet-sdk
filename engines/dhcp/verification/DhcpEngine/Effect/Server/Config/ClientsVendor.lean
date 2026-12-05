@@ -1,9 +1,12 @@
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::clients_vendor`, the one place proofs read it
 
 `clients_vendor arena items rows`: every per-client parameter's value passes
-`vendor_value_sound`. -/
+`vendor_value_sound`.
+
+Form: a check answering a `Bool`. `clients_vendor_true` is the iff for
+`true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

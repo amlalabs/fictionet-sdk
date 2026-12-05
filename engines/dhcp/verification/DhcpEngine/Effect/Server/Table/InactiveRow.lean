@@ -1,10 +1,13 @@
 import DhcpEngine.Effect.Server.Table.Active
-import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::inactive_row`, the one place proofs read it
 
 `inactive_row rows len now`: the first of the first `len` binding rows that
-holds no live lease at `now` (`active`), a row the server may reuse. -/
+holds no live lease at `now` (`active`), a row the server may reuse.
+
+Form: branching. `inactive_row_effect` is its iff; `inactive_row_ok` reads a
+run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

@@ -1,10 +1,13 @@
-import DhcpEngine.Effect.Server.Budget.Scans
+import DhcpEngine.Lemmas.Server.Budget.Scans
 
 /-! # `budget::configured_broadcasts_legal`, the one place proofs read it
 
 `configured_broadcasts_legal config`: `broadcast_legal` accepts each of the
 `count_all config 28` configured values of option 28 (`nth_span`,
-`octets`, `word`). -/
+`octets`, `word`).
+
+Form: a check answering a `Bool`. `configured_broadcasts_legal_true` is the
+iff for `true`; every other run answers `false`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

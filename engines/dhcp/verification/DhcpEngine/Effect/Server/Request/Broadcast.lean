@@ -2,7 +2,9 @@ import FictionetEngineDhcp
 
 /-! # `request::Request::broadcast`, the one place proofs read it
 
-`Request::broadcast`: the request's BROADCAST bit. -/
+`Request::broadcast`: the request's BROADCAST bit.
+
+Form: straight-line (one outcome). `broadcast_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp

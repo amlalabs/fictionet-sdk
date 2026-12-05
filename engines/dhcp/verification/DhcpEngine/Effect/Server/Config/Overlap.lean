@@ -2,7 +2,10 @@ import FictionetEngineDhcp
 
 /-! # `config::overlap`, the one place proofs read it
 
-`overlap a b`: either pool's subnet number lies on the other pool. -/
+`overlap a b`: either pool's subnet number lies on the other pool.
+
+Form: straight-line (one outcome). `overlap_eq` is its equation lemma;
+`overlap_false` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
