@@ -21,6 +21,18 @@
 //!   bound to its source port, whose buffers the socket set allocates; a
 //!   reply comes back to it through IP and UDP like any other datagram.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use core::fmt;
 use core::ops::{Deref, Index};
 #[cfg(feature = "async")]
@@ -305,10 +317,10 @@ impl DnsRuntime {
     /// their queued sends, so nothing more is sent for them.
     fn retract_unowned(&mut self, sockets: &mut [SocketStorage<'_>]) {
         if let Some(engine) = self.engine.as_mut() {
-            let mut at = 0;
+            let mut at = 0usize;
             while let Some(handle) = engine.handle_at(at) {
                 if owner_of(sockets, handle).is_some() {
-                    at += 1;
+                    at = at.saturating_add(1);
                 } else {
                     let _ = engine.step(EngineInput::Cancel { handle });
                 }
@@ -376,13 +388,14 @@ impl DnsRuntime {
         kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
     ) -> bool {
+        const MAX_STEPS: usize = MAX_LOOKUPS * 4;
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
         let mut changed = false;
-        let mut steps = 0;
-        while steps < MAX_LOOKUPS * 4 {
-            steps += 1;
+        let mut steps = 0usize;
+        while steps < MAX_STEPS {
+            steps = steps.saturating_add(1);
             let drained_any = engine.holds();
             changed |= drain(engine, sockets, kept, &mut self.scratch, cx);
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
@@ -478,7 +491,7 @@ fn take_reply(
         Taken::Again | Taken::Ended => return DnsArrival::Claimed,
         Taken::Answer => {}
     }
-    let Some(SetSocket::Dns(sock)) = &mut sockets[socket].socket else {
+    let Some(SetSocket::Dns(sock)) = sockets.get_mut(socket).and_then(|s| s.socket.as_mut()) else {
         return DnsArrival::Claimed;
     };
     sock.settle(slot, msg, payload);
@@ -530,9 +543,9 @@ fn free_draw(
     kept: &ServiceSockets<'_>,
     cx: &mut Context,
 ) -> Option<(u16, u16)> {
-    let mut tries = 0;
+    let mut tries = 0usize;
     while tries < DRAWS_MAX {
-        tries += 1;
+        tries = tries.saturating_add(1);
         let (id, port) = cx.dns_draw()?;
         if !udp_bound(sockets, port) && !kept.iter().any(|k| k.socket.endpoint().port == port) {
             return Some((id, port));
@@ -552,14 +565,12 @@ fn udp_bound(sockets: &[SocketStorage<'_>], port: u16) -> bool {
 /// The socket slot and query slot of the pending query whose lookup has
 /// engine handle `handle`.
 fn owner_of(sockets: &[SocketStorage<'_>], handle: u64) -> Option<(usize, usize)> {
-    let mut at = 0;
-    while at < sockets.len() {
-        if let Some(SetSocket::Dns(sock)) = &sockets[at].socket
+    for (at, slot_storage) in sockets.iter().enumerate() {
+        if let Some(SetSocket::Dns(sock)) = &slot_storage.socket
             && let Some(slot) = sock.find_lookup(handle)
         {
             return Some((at, slot));
         }
-        at += 1;
     }
     None
 }
@@ -597,7 +608,7 @@ fn drain(
 fn tick_to(engine: &mut DnsEngine, epoch_ms: u64, now_ms: u64) {
     let target_now = now_ms.saturating_sub(epoch_ms);
     if target_now > engine.now() {
-        let elapsed = target_now - engine.now();
+        let elapsed = target_now.saturating_sub(engine.now());
         let _ = engine.step(EngineInput::Tick {
             elapsed_ms: elapsed,
         });
@@ -625,11 +636,15 @@ fn dispatch(
             let Some((at, slot)) = owner_of(sockets, *handle) else {
                 return false;
             };
-            let Some(SetSocket::Dns(sock)) = &mut sockets[at].socket else {
+            let Some(SetSocket::Dns(sock)) = sockets.get_mut(at).and_then(|s| s.socket.as_mut())
+            else {
                 return false;
             };
             let mut wire_buf = [0u8; MAX_DNS_QUERY_WIRE];
             let Some(len) = query_wire(*id, question, *opt, scratch, &mut wire_buf) else {
+                return false;
+            };
+            let Some(wire_bytes) = wire_buf.get(..len) else {
                 return false;
             };
             let from = IpListenEndpoint {
@@ -642,21 +657,25 @@ fn dispatch(
                 return sock.fail(slot);
             };
             sock.record_attempt(slot, local.port);
-            let socket = &mut kept[place].socket;
+            let Some(entry) = kept.get_mut(place) else {
+                return false;
+            };
+            let socket = &mut entry.socket;
             socket.set_hop_limit(sock.hop_limit);
             let to = UdpMetadata {
                 endpoint: IpEndpoint::new(ip_from_engine(remote), remote.port),
                 local_address: Some(ip_from_engine(local)),
                 meta: PacketMeta::default(),
             };
-            let _ = socket.send_slice(&wire_buf[..len], to);
+            let _ = socket.send_slice(wire_bytes, to);
             false
         }
         EngineOutput::Failed { handle, .. } => {
             let Some((at, slot)) = owner_of(sockets, *handle) else {
                 return false;
             };
-            let Some(SetSocket::Dns(sock)) = &mut sockets[at].socket else {
+            let Some(SetSocket::Dns(sock)) = sockets.get_mut(at).and_then(|s| s.socket.as_mut())
+            else {
                 return false;
             };
             sock.fail(slot)
@@ -786,12 +805,13 @@ impl QueryResult {
     /// # Errors
     ///
     /// Returns `addr` when [`DNS_MAX_RESULT_COUNT`] addresses are already stored.
+    #[allow(clippy::indexing_slicing)]
     pub const fn push(&mut self, addr: IpAddress) -> Result<(), IpAddress> {
         if self.len >= DNS_MAX_RESULT_COUNT {
             return Err(addr);
         }
         self.items[self.len] = addr;
-        self.len += 1;
+        self.len = self.len.saturating_add(1);
         Ok(())
     }
 
@@ -810,7 +830,8 @@ impl QueryResult {
     /// Slice of stored addresses.
     #[must_use]
     pub fn as_slice(&self) -> &[IpAddress] {
-        &self.items[..self.len]
+        let len = self.len.min(self.items.len());
+        self.items.get(..len).unwrap_or(&[])
     }
 
     /// Iterator over the stored addresses.
@@ -840,6 +861,12 @@ impl AsRef<[IpAddress]> for QueryResult {
 
 impl Index<usize> for QueryResult {
     type Output = IpAddress;
+    /// Returns the address at `index`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index >= self.len()`.
+    #[allow(clippy::indexing_slicing)]
     fn index(&self, index: usize) -> &Self::Output {
         &self.as_slice()[index]
     }
@@ -890,8 +917,8 @@ impl Iterator for QueryResultIntoIter {
         if self.at >= self.result.len {
             return None;
         }
-        let item = self.result.items[self.at];
-        self.at += 1;
+        let item = *self.result.items.get(self.at)?;
+        self.at = self.at.saturating_add(1);
         Some(item)
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -996,30 +1023,23 @@ impl PendingQuery {
         }
     }
 
-    const fn record_attempt(&mut self, port: u16) {
-        if self.sent_count < MAX_ATTEMPTS {
-            self.ports[self.sent_count] = port;
-            self.sent_count += 1;
+    fn record_attempt(&mut self, port: u16) {
+        if let Some(slot) = self.ports.get_mut(self.sent_count) {
+            *slot = port;
+            self.sent_count = self.sent_count.saturating_add(1);
         } else {
             // Overwrite oldest attempt if more than MAX_ATTEMPTS were recorded.
-            let mut i = 1;
-            while i < MAX_ATTEMPTS {
-                self.ports[i - 1] = self.ports[i];
-                i += 1;
+            let len = self.ports.len();
+            crate::storage::shift_left(&mut self.ports, 1, len, 0);
+            if let Some(last) = self.ports.last_mut() {
+                *last = port;
             }
-            self.ports[MAX_ATTEMPTS - 1] = port;
         }
     }
 
-    const fn uses_port(&self, port: u16) -> bool {
-        let mut i = 0;
-        while i < self.sent_count {
-            if self.ports[i] == port {
-                return true;
-            }
-            i += 1;
-        }
-        false
+    fn uses_port(&self, port: u16) -> bool {
+        let len = self.sent_count.min(self.ports.len());
+        self.ports.get(..len).unwrap_or(&[]).contains(&port)
     }
 }
 
@@ -1040,7 +1060,7 @@ pub struct Socket<'a> {
 impl fmt::Debug for Socket<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Socket")
-            .field("servers", &&self.servers[..self.server_count])
+            .field("servers", &self.servers())
             .field("query_slots", &self.queries.len())
             .field("hop_limit", &self.hop_limit)
             .finish_non_exhaustive()
@@ -1114,16 +1134,17 @@ impl<'a> Socket<'a> {
     /// Replaces the list of recursive DNS servers.
     ///
     /// Truncates `servers` if more than [`DNS_MAX_SERVER_COUNT`] are provided.
+    #[allow(clippy::indexing_slicing)]
     pub const fn update_servers(&mut self, servers: &[IpAddress]) {
         let count = if servers.len() > DNS_MAX_SERVER_COUNT {
             DNS_MAX_SERVER_COUNT
         } else {
             servers.len()
         };
-        let mut i = 0;
+        let mut i = 0usize;
         while i < count {
             self.servers[i] = servers[i];
-            i += 1;
+            i = i.saturating_add(1);
         }
         self.server_count = count;
     }
@@ -1131,7 +1152,8 @@ impl<'a> Socket<'a> {
     /// Returns the configured DNS servers.
     #[must_use]
     pub fn servers(&self) -> &[IpAddress] {
-        &self.servers[..self.server_count]
+        let len = self.server_count.min(self.servers.len());
+        self.servers.get(..len).unwrap_or(&[])
     }
 
     /// Returns the IPv4 TTL / IPv6 hop limit set for outgoing DNS queries.
@@ -1145,6 +1167,7 @@ impl<'a> Socket<'a> {
     /// # Panics
     ///
     /// Panics if `hop_limit` is `Some(0)` (RFC 1122 section 3.2.1.7).
+    #[allow(clippy::panic)]
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
         if let Some(0) = hop_limit {
             panic!("the time-to-live value of a packet must not be zero");
@@ -1169,7 +1192,8 @@ impl<'a> Socket<'a> {
     ) -> Result<QueryHandle, StartQueryError> {
         let mut wire = [0u8; DNS_MAX_NAME_SIZE];
         let wire_len = encode_human_name(name, &mut wire)?;
-        self.start_query_raw(cx, &wire[..wire_len], query_type)
+        let raw = wire.get(..wire_len).ok_or(StartQueryError::NameTooLong)?;
+        self.start_query_raw(cx, raw, query_type)
     }
 
     /// Starts a DNS query using an uncompressed wire-format domain name
@@ -1213,7 +1237,10 @@ impl<'a> Socket<'a> {
             }
         };
 
-        self.queries[slot_idx] = Some(DnsQuery {
+        let Some(slot) = self.queries.get_mut(slot_idx) else {
+            return Err(StartQueryError::NoFreeSlot);
+        };
+        *slot = Some(DnsQuery {
             state: QueryState::Pending(PendingQuery {
                 engine_handle: None,
                 name,
@@ -1244,6 +1271,7 @@ impl<'a> Socket<'a> {
     /// # Panics
     ///
     /// Panics if `handle` refers to a free or out-of-bounds query slot.
+    #[allow(clippy::indexing_slicing, clippy::expect_used)]
     pub fn get_query_result(
         &mut self,
         handle: QueryHandle,
@@ -1272,6 +1300,7 @@ impl<'a> Socket<'a> {
     ///
     /// Panics if `handle` refers to a free or out-of-bounds query slot.
     #[must_use]
+    #[allow(clippy::indexing_slicing, clippy::expect_used)]
     pub fn query_failure_reason(&self, handle: QueryHandle) -> Option<QueryFailureReason> {
         match self.queries[handle.0]
             .as_ref()
@@ -1292,6 +1321,7 @@ impl<'a> Socket<'a> {
     /// # Panics
     ///
     /// Panics if `handle` refers to an already free or out-of-bounds slot.
+    #[allow(clippy::indexing_slicing, clippy::panic)]
     pub fn cancel_query(&mut self, handle: QueryHandle) {
         let slot = &mut self.queries[handle.0];
         assert!(slot.is_some(), "canceling DNS query in a free slot");
@@ -1305,6 +1335,7 @@ impl<'a> Socket<'a> {
     ///
     /// Panics if `handle` refers to a free or out-of-bounds slot.
     #[cfg(feature = "async")]
+    #[allow(clippy::indexing_slicing, clippy::expect_used)]
     pub fn register_query_waker(&mut self, handle: QueryHandle, waker: &Waker) {
         let query = self.queries[handle.0]
             .as_mut()
@@ -1326,36 +1357,30 @@ impl<'a> Socket<'a> {
         if port == 0 {
             return false;
         }
-        let mut i = 0;
-        while i < self.queries.len() {
-            if let Some(DnsQuery {
-                state: QueryState::Pending(pq),
-                ..
-            }) = &self.queries[i]
-                && pq.uses_port(port)
-            {
-                return true;
-            }
-            i += 1;
-        }
-        false
+        self.queries.iter().any(|slot| {
+            matches!(
+                slot,
+                Some(DnsQuery {
+                    state: QueryState::Pending(pq),
+                    ..
+                }) if pq.uses_port(port)
+            )
+        })
     }
 
     /// Detaches every pending query from its engine lookup: each starts
     /// over, keeping its deadline, when it is next handed to an engine.
     /// Used when the engine is rebuilt.
     fn restart_lookups(&mut self) {
-        let mut i = 0;
-        while i < self.queries.len() {
+        for slot in self.queries.iter_mut() {
             if let Some(DnsQuery {
                 state: QueryState::Pending(pq),
                 ..
-            }) = &mut self.queries[i]
+            }) = slot
             {
                 pq.engine_handle = None;
                 pq.sent_count = 0;
             }
-            i += 1;
         }
     }
 
@@ -1370,65 +1395,51 @@ impl<'a> Socket<'a> {
     /// unspecified address and a repeat of an earlier server are left out.
     fn query_servers(&self) -> ([EngineEndpoint; DNS_MAX_SERVER_COUNT], usize) {
         let mut servers = [EngineEndpoint::ZERO; DNS_MAX_SERVER_COUNT];
-        let mut count = 0;
-        let mut i = 0;
-        while i < self.server_count {
-            let addr = self.servers[i];
+        let mut count = 0usize;
+        for &addr in self.servers() {
             let server = engine_endpoint(addr, DNS_PORT);
-            let repeated = servers[..count].iter().any(|s| s.same(&server));
-            if !addr.is_unspecified() && !repeated {
-                servers[count] = server;
-                count += 1;
+            let repeated = servers
+                .get(..count)
+                .is_some_and(|existing| existing.iter().any(|s| s.same(&server)));
+            if !addr.is_unspecified()
+                && !repeated
+                && let Some(slot) = servers.get_mut(count)
+            {
+                *slot = server;
+                count = count.saturating_add(1);
             }
-            i += 1;
         }
         (servers, count)
     }
 
     fn find_free_slot(&self) -> Option<usize> {
-        let mut i = 0;
-        while i < self.queries.len() {
-            if self.queries[i].is_none() {
-                return Some(i);
-            }
-            i += 1;
-        }
-        None
+        self.queries.iter().position(Option::is_none)
     }
 
     fn has_pending_queries(&self) -> bool {
-        let mut i = 0;
-        while i < self.queries.len() {
-            if matches!(
-                self.queries[i],
+        self.queries.iter().any(|slot| {
+            matches!(
+                slot,
                 Some(DnsQuery {
                     state: QueryState::Pending(_),
                     ..
                 })
-            ) {
-                return true;
-            }
-            i += 1;
-        }
-        false
+            )
+        })
     }
 
     /// The query slot of the pending query whose lookup has engine handle
     /// `handle`.
     fn find_lookup(&self, handle: u64) -> Option<usize> {
-        let mut i = 0;
-        while i < self.queries.len() {
-            if let Some(DnsQuery {
-                state: QueryState::Pending(pq),
-                ..
-            }) = &self.queries[i]
-                && pq.engine_handle == Some(handle)
-            {
-                return Some(i);
-            }
-            i += 1;
-        }
-        None
+        self.queries.iter().position(|slot| {
+            matches!(
+                slot,
+                Some(DnsQuery {
+                    state: QueryState::Pending(pq),
+                    ..
+                }) if pq.engine_handle == Some(handle)
+            )
+        })
     }
 
     /// Hands each pending query the engine has not seen to `engine`, under
@@ -1444,20 +1455,20 @@ impl<'a> Socket<'a> {
         now_ms: u64,
     ) -> bool {
         let mut changed = false;
-        let mut i = 0;
+        let mut i = 0usize;
         while i < self.queries.len() {
-            if let Some(DnsQuery {
+            if let Some(Some(DnsQuery {
                 state: QueryState::Pending(pq),
                 ..
-            }) = &mut self.queries[i]
+            })) = self.queries.get_mut(i)
             {
                 pq.start_clock(now_ms);
             }
-            let to_submit = match &self.queries[i] {
-                Some(DnsQuery {
+            let to_submit = match self.queries.get(i) {
+                Some(Some(DnsQuery {
                     state: QueryState::Pending(pq),
                     ..
-                }) if pq.engine_handle.is_none() => Some(*pq),
+                })) if pq.engine_handle.is_none() => Some(*pq),
                 _ => None,
             };
             if let Some(pq) = to_submit {
@@ -1480,10 +1491,10 @@ impl<'a> Socket<'a> {
                 // (`Failure::Busy`); otherwise the lookup is its own.
                 if engine.step(EngineInput::Lookup(lookup)).is_none() {
                     *next_handle = handle.wrapping_add(1).max(1);
-                    if let Some(DnsQuery {
+                    if let Some(Some(DnsQuery {
                         state: QueryState::Pending(slot_pq),
                         ..
-                    }) = &mut self.queries[i]
+                    })) = self.queries.get_mut(i)
                     {
                         slot_pq.engine_handle = Some(handle);
                     }
@@ -1491,7 +1502,7 @@ impl<'a> Socket<'a> {
                     changed |= self.fail(i);
                 }
             }
-            i += 1;
+            i = i.saturating_add(1);
         }
         changed
     }
@@ -1500,18 +1511,16 @@ impl<'a> Socket<'a> {
     /// taken.
     fn earliest_waiting_deadline(&self) -> Option<u64> {
         let mut earliest: Option<u64> = None;
-        let mut i = 0;
-        while i < self.queries.len() {
+        for slot in self.queries.iter() {
             if let Some(DnsQuery {
                 state: QueryState::Pending(pq),
                 ..
-            }) = &self.queries[i]
+            }) = slot
                 && pq.engine_handle.is_none()
                 && earliest.is_none_or(|e| pq.deadline() < e)
             {
                 earliest = Some(pq.deadline());
             }
-            i += 1;
         }
         earliest
     }
@@ -1519,10 +1528,10 @@ impl<'a> Socket<'a> {
     /// Records a send of the pending query in slot `slot` from local port
     /// `port`, so a reply to that port reaches the DNS sockets.
     fn record_attempt(&mut self, slot: usize, port: u16) {
-        if let Some(DnsQuery {
+        if let Some(Some(DnsQuery {
             state: QueryState::Pending(pq),
             ..
-        }) = &mut self.queries[slot]
+        })) = self.queries.get_mut(slot)
         {
             pq.record_attempt(port);
         }
@@ -1537,13 +1546,13 @@ impl<'a> Socket<'a> {
     /// pending.
     fn fail_with(&mut self, slot: usize, why: QueryFailureReason) -> bool {
         let pending = matches!(
-            self.queries[slot],
-            Some(DnsQuery {
+            self.queries.get(slot),
+            Some(Some(DnsQuery {
                 state: QueryState::Pending(_),
                 ..
-            })
+            }))
         );
-        if pending && let Some(q) = self.queries[slot].as_mut() {
+        if pending && let Some(Some(q)) = self.queries.get_mut(slot) {
             q.set_state(QueryState::Failure(why));
         }
         pending
@@ -1558,11 +1567,11 @@ impl<'a> Socket<'a> {
         if msg.full_rcode() == 3 {
             return self.fail_with(slot, QueryFailureReason::NoSuchName);
         }
-        let (start_name, qtype) = match &self.queries[slot] {
-            Some(DnsQuery {
+        let (start_name, qtype) = match self.queries.get(slot) {
+            Some(Some(DnsQuery {
                 state: QueryState::Pending(pq),
                 ..
-            }) => (pq.name, pq.qtype),
+            })) => (pq.name, pq.qtype),
             _ => return false,
         };
         let new_state = match extract_addresses(msg, payload, start_name, qtype) {
@@ -1572,7 +1581,7 @@ impl<'a> Socket<'a> {
             }
             Some(addresses) => QueryState::Completed(addresses),
         };
-        if let Some(q) = self.queries[slot].as_mut() {
+        if let Some(Some(q)) = self.queries.get_mut(slot) {
             q.set_state(new_state);
         }
         true
@@ -1580,29 +1589,29 @@ impl<'a> Socket<'a> {
 
     fn fail_queries_without_servers(&mut self) -> bool {
         let mut changed = false;
-        let mut idx = 0;
+        let mut idx = 0usize;
         while idx < self.queries.len() {
             let no_servers = matches!(
-                self.queries[idx],
-                Some(DnsQuery {
+                self.queries.get(idx),
+                Some(Some(DnsQuery {
                     state: QueryState::Pending(pq),
                     ..
-                }) if pq.server_count == 0
+                })) if pq.server_count == 0
             );
             if no_servers {
                 changed |= self.fail(idx);
             }
-            idx += 1;
+            idx = idx.saturating_add(1);
         }
         changed
     }
 
     fn fail_all_pending(&mut self) -> bool {
         let mut changed = false;
-        let mut i = 0;
+        let mut i = 0usize;
         while i < self.queries.len() {
             changed |= self.fail(i);
-            i += 1;
+            i = i.saturating_add(1);
         }
         changed
     }
@@ -1623,7 +1632,7 @@ impl<'a> SliceSource<'a> {
 impl Source<u8> for SliceSource<'_> {
     fn next(&mut self) -> Option<u8> {
         let b = *self.bytes.get(self.at)?;
-        self.at += 1;
+        self.at = self.at.saturating_add(1);
         Some(b)
     }
 
@@ -1694,16 +1703,14 @@ fn decode_reply<'p>(
     saw_header.then_some(msg)
 }
 
-const fn push_decoded_record(
+fn push_decoded_record(
     msg: &mut Reply<'_>,
     rec_count: &mut usize,
     section: Section,
     r: ProtoRecord,
 ) -> Option<()> {
-    if *rec_count >= MAX_RECORDS {
-        return None;
-    }
-    msg.records[*rec_count] = EngineRecord {
+    let slot = msg.records.get_mut(*rec_count)?;
+    *slot = EngineRecord {
         name_at: r.name.wire.start as u16,
         kind: r.kind,
         class: r.class,
@@ -1711,7 +1718,7 @@ const fn push_decoded_record(
         data_start: r.data.start as u16,
         data_end: r.data.end as u16,
     };
-    *rec_count += 1;
+    *rec_count = rec_count.saturating_add(1);
     match section {
         Section::Answer => msg.answers = msg.answers.saturating_add(1),
         Section::Authority => msg.authorities = msg.authorities.saturating_add(1),
@@ -1734,16 +1741,15 @@ fn extract_addresses(
     let mut target = start_name;
     let mut result = QueryResult::new();
     let answer_count = (msg.answers as usize).min(MAX_RECORDS);
+    let answers = msg.records.get(..answer_count).unwrap_or(&msg.records);
 
     // First resolve any in-packet CNAME chain cleanly (even if out of order):
     // the chain ends at a name with no alias; a name with an alias after
     // MAX_CNAME_HOPS of them (a longer chain, or a loop) gives no result.
-    let mut hops = 0;
+    let mut hops = 0usize;
     loop {
         let mut alias = None;
-        let mut i = 0;
-        while i < answer_count {
-            let rec = msg.records[i];
+        for &rec in answers {
             if rec.class == CLASS_IN
                 && rec.kind == DnsQueryType::Cname.to_u16()
                 && msg.name_is(rec.name_at as usize, &target)
@@ -1753,7 +1759,6 @@ fn extract_addresses(
                 alias = Some(next_name);
                 break;
             }
-            i += 1;
         }
         let Some(next_name) = alias else {
             break;
@@ -1762,32 +1767,30 @@ fn extract_addresses(
             return None;
         }
         target = next_name;
-        hops += 1;
+        hops = hops.saturating_add(1);
     }
 
     // Collect matching A or AAAA records for the resolved target name.
-    let mut i = 0;
-    while i < answer_count {
-        let rec = msg.records[i];
+    for &rec in answers {
         if rec.class == CLASS_IN && msg.name_is(rec.name_at as usize, &target) {
             let start = rec.data_start as usize;
             let end = rec.data_end as usize;
             if let Some(rdata) = payload.get(start..end) {
                 match (qtype, rec.kind, rdata.len()) {
                     (DnsQueryType::A, 1, 4) => {
-                        let addr = Ipv4Address::new(rdata[0], rdata[1], rdata[2], rdata[3]);
-                        let _ = result.push(IpAddress::Ipv4(addr));
+                        if let Some(octets) = crate::storage::copy_array::<4>(rdata) {
+                            let _ = result.push(IpAddress::Ipv4(Ipv4Address::from_octets(octets)));
+                        }
                     }
                     (DnsQueryType::Aaaa, 28, 16) => {
-                        let mut octets = [0u8; 16];
-                        octets.copy_from_slice(rdata);
-                        let _ = result.push(IpAddress::Ipv6(Ipv6Address::from(octets)));
+                        if let Some(octets) = crate::storage::copy_array::<16>(rdata) {
+                            let _ = result.push(IpAddress::Ipv6(Ipv6Address::from(octets)));
+                        }
                     }
                     _ => {}
                 }
             }
         }
-        i += 1;
     }
 
     Some(result)
@@ -1806,20 +1809,23 @@ fn expand_wire_name(payload: &[u8], start: usize, end: usize) -> Option<EngineNa
         if label.is_empty() || label.len() > 63 {
             return None;
         }
-        if len + 1 + label.len() + 1 > DNS_MAX_NAME_SIZE {
+        let needed = len
+            .checked_add(1)?
+            .checked_add(label.len())?
+            .checked_add(1)?;
+        if needed > DNS_MAX_NAME_SIZE {
             return None;
         }
-        wire[len] = label.len() as u8;
-        len += 1;
-        wire[len..len + label.len()].copy_from_slice(label);
-        len += label.len();
+        *wire.get_mut(len)? = label.len() as u8;
+        len = len.saturating_add(1);
+        let next = len.checked_add(label.len())?;
+        let dst = wire.get_mut(len..next)?;
+        let _ = crate::storage::copy_prefix(dst, label);
+        len = next;
     }
-    if len >= DNS_MAX_NAME_SIZE {
-        return None;
-    }
-    wire[len] = 0;
-    len += 1;
-    let name = EngineName::from_wire(&wire[..len])?;
+    *wire.get_mut(len)? = 0;
+    len = len.saturating_add(1);
+    let name = EngineName::from_wire(wire.get(..len)?)?;
     if name.valid() { Some(name) } else { None }
 }
 
@@ -1833,8 +1839,9 @@ fn encode_human_name(
     if bytes.is_empty() {
         return Err(StartQueryError::InvalidName);
     }
-    if bytes[bytes.len() - 1] == b'.' {
-        bytes = &bytes[..bytes.len() - 1];
+    if bytes.last() == Some(&b'.') {
+        let trimmed = bytes.len().saturating_sub(1);
+        bytes = bytes.get(..trimmed).unwrap_or(&[]);
         if bytes.is_empty() {
             return Err(StartQueryError::InvalidName);
         }
@@ -1845,28 +1852,36 @@ fn encode_human_name(
         if label.is_empty() || label.len() > 63 {
             return Err(StartQueryError::InvalidName);
         }
-        if pos + 1 + label.len() + 1 > DNS_MAX_NAME_SIZE {
+        let needed = pos
+            .checked_add(1)
+            .and_then(|n| n.checked_add(label.len()))
+            .and_then(|n| n.checked_add(1))
+            .ok_or(StartQueryError::NameTooLong)?;
+        if needed > DNS_MAX_NAME_SIZE {
             return Err(StartQueryError::NameTooLong);
         }
-        out[pos] = label.len() as u8;
-        pos += 1;
-        out[pos..pos + label.len()].copy_from_slice(label);
-        pos += label.len();
+        let len_slot = out.get_mut(pos).ok_or(StartQueryError::NameTooLong)?;
+        *len_slot = label.len() as u8;
+        pos = pos.saturating_add(1);
+        let next = pos
+            .checked_add(label.len())
+            .ok_or(StartQueryError::NameTooLong)?;
+        let dst = out.get_mut(pos..next).ok_or(StartQueryError::NameTooLong)?;
+        let _ = crate::storage::copy_prefix(dst, label);
+        pos = next;
     }
-    if pos >= DNS_MAX_NAME_SIZE {
-        return Err(StartQueryError::NameTooLong);
-    }
-    out[pos] = 0;
-    pos += 1;
+    let nul_slot = out.get_mut(pos).ok_or(StartQueryError::NameTooLong)?;
+    *nul_slot = 0;
+    pos = pos.saturating_add(1);
     Ok(pos)
 }
 
 pub(crate) const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
     match addr {
         IpAddress::Ipv4(v4) => {
-            let o = v4.octets();
+            let [a, b, c, d] = v4.octets();
             EngineEndpoint {
-                addr: [o[0], o[1], o[2], o[3], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                addr: [a, b, c, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 wide: false,
                 port,
             }
@@ -1882,9 +1897,9 @@ pub(crate) const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoin
 pub(crate) const fn engine_address(addr: IpAddress) -> EngineAddress {
     match addr {
         IpAddress::Ipv4(v4) => {
-            let o = v4.octets();
+            let [a, b, c, d] = v4.octets();
             EngineAddress {
-                addr: [o[0], o[1], o[2], o[3], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                addr: [a, b, c, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 wide: false,
             }
         }
@@ -1899,9 +1914,8 @@ pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
     if ep.wide {
         IpAddress::Ipv6(Ipv6Address::from_octets(ep.addr))
     } else {
-        IpAddress::Ipv4(Ipv4Address::new(
-            ep.addr[0], ep.addr[1], ep.addr[2], ep.addr[3],
-        ))
+        let [a, b, c, d, ..] = ep.addr;
+        IpAddress::Ipv4(Ipv4Address::new(a, b, c, d))
     }
 }
 
@@ -1915,12 +1929,10 @@ fn chosen_sources(
     count: usize,
 ) -> [EngineAddress; DNS_MAX_SERVER_COUNT] {
     let mut sources = [EngineAddress::ZERO; DNS_MAX_SERVER_COUNT];
-    let mut at = 0;
-    while at < count {
-        if let Some(addr) = cx.get_source_address(&ip_from_engine(&servers[at])) {
-            sources[at] = engine_address(addr);
+    for (slot, server) in sources.iter_mut().zip(servers.iter()).take(count) {
+        if let Some(addr) = cx.get_source_address(&ip_from_engine(server)) {
+            *slot = engine_address(addr);
         }
-        at += 1;
     }
     sources
 }
@@ -1936,16 +1948,17 @@ fn collect_sources(
     let mut unicast = [EngineAddress::ZERO; MAX_SOURCES];
     let mut count = 0usize;
     for cidr in cx.ip_addrs() {
-        if count >= MAX_SOURCES {
-            break;
-        }
         let addr = cidr.address();
         if addr.is_unspecified() {
             continue;
         }
-        sources[count] = engine_endpoint(addr, DNS_PORT);
-        unicast[count] = engine_address(addr);
-        count += 1;
+        if let (Some(src_slot), Some(uni_slot)) = (sources.get_mut(count), unicast.get_mut(count)) {
+            *src_slot = engine_endpoint(addr, DNS_PORT);
+            *uni_slot = engine_address(addr);
+            count = count.saturating_add(1);
+        } else {
+            break;
+        }
     }
     (sources, unicast, count)
 }
@@ -1959,14 +1972,10 @@ fn same_sources(
     if a_count != b_count {
         return false;
     }
-    let mut i = 0;
-    while i < a_count {
-        if !a[i].same(&b[i]) {
-            return false;
-        }
-        i += 1;
-    }
-    true
+    a.iter()
+        .zip(b.iter())
+        .take(a_count)
+        .all(|(left, right)| left.same(right))
 }
 
 const fn build_engine_config(
@@ -1993,7 +2002,56 @@ const fn build_engine_config(
     }
 }
 
+#[cfg(kani)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn kani_pending_query_record_attempt_no_panic() {
+        let mut pq = PendingQuery {
+            engine_handle: None,
+            name: EngineName::from_wire(b"\x01a\x00").unwrap(),
+            qtype: DnsQueryType::A,
+            budget_ms: 1000,
+            deadline_ms: None,
+            servers: [EngineEndpoint::ZERO; DNS_MAX_SERVER_COUNT],
+            server_count: 0,
+            ports: [0; MAX_ATTEMPTS],
+            sent_count: kani::any(),
+        };
+        let port: u16 = kani::any();
+        pq.record_attempt(port);
+        let _ = pq.uses_port(port);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn kani_expand_wire_name_arbitrary_bytes_no_panic() {
+        let payload: [u8; 8] = kani::any();
+        let start: usize = kani::any();
+        let end: usize = kani::any();
+        let _ = expand_wire_name(&payload, start, end);
+    }
+}
+
 #[cfg(test)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
 mod tests {
     use alloc::vec::Vec;
 

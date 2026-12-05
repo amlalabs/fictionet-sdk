@@ -12,6 +12,18 @@
 //! the datagram nor the socket names one, is the interface's first address
 //! of the destination's family, chosen at the poll that sends it.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 #[cfg(feature = "async")]
 use core::task::Waker;
 
@@ -393,6 +405,7 @@ impl<'a> Socket<'a> {
     /// For a hop limit of zero (RFC 1122 section 3.2.1.7: a host MUST NOT
     /// send a datagram with a Time-to-Live of zero).
     #[inline]
+    #[allow(clippy::panic)]
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
         if let Some(0) = hop_limit {
             panic!("the time-to-live value of a packet must not be zero");
@@ -506,7 +519,13 @@ impl<'a> Socket<'a> {
         else {
             return Err(SendError::BufferFull);
         };
-        Ok(&mut self.row.tx.payload.as_mut()[at..at + size])
+        let end = at.checked_add(size).ok_or(SendError::BufferFull)?;
+        self.row
+            .tx
+            .payload
+            .as_mut()
+            .get_mut(at..end)
+            .ok_or(SendError::BufferFull)
     }
 
     /// Queues a datagram of at most `max_size` octets to `meta`'s endpoint:
@@ -593,7 +612,7 @@ impl<'a> Socket<'a> {
         let n = payload.len();
         let fits = n <= data.len();
         if fits {
-            data[..n].copy_from_slice(payload);
+            let _ = crate::storage::copy_prefix(data, payload);
         }
         self.row.rx.pop();
         if !fits {
@@ -631,7 +650,7 @@ impl<'a> Socket<'a> {
         if data.len() < n {
             return Err(RecvError::Truncated);
         }
-        data[..n].copy_from_slice(payload);
+        let _ = crate::storage::copy_prefix(data, payload);
         Ok((n, meta))
     }
 }

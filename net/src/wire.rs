@@ -6,6 +6,18 @@
 //! Fictionet's own codecs (`fictionet::proto`), so this module does not
 //! repeat them.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use core::fmt;
 
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
@@ -79,10 +91,10 @@ impl IpVersion {
     /// `data` is empty or carries an unknown version nibble.
     #[must_use]
     pub const fn of_packet(data: &[u8]) -> Option<Self> {
-        if data.is_empty() {
+        let Some(&first) = data.first() else {
             return None;
-        }
-        match data[0] >> 4 {
+        };
+        match first.wrapping_shr(4) {
             4 => Some(Self::Ipv4),
             6 => Some(Self::Ipv6),
             _ => None,
@@ -208,12 +220,8 @@ impl EthernetAddress {
 
 impl fmt::Display for EthernetAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let b = self.0;
-        write!(
-            f,
-            "{:02x}-{:02x}-{:02x}-{:02x}-{:02x}-{:02x}",
-            b[0], b[1], b[2], b[3], b[4], b[5]
-        )
+        let [b0, b1, b2, b3, b4, b5] = self.0;
+        write!(f, "{b0:02x}-{b1:02x}-{b2:02x}-{b3:02x}-{b4:02x}-{b5:02x}")
     }
 }
 
@@ -319,6 +327,10 @@ impl Ipv4Cidr {
     /// # Panics
     ///
     /// When `prefix_len` is over 32, as smoltcp's does.
+    #[allow(
+        clippy::panic,
+        reason = "documented smoltcp-compatible API precondition"
+    )]
     #[must_use]
     pub const fn new(address: Ipv4Address, prefix_len: u8) -> Self {
         assert!(prefix_len <= 32);
@@ -371,8 +383,10 @@ impl fmt::Display for Ipv4Cidr {
 pub(crate) const fn mask4(prefix_len: u8) -> u32 {
     if prefix_len == 0 {
         0
+    } else if prefix_len >= 32 {
+        u32::MAX
     } else {
-        u32::MAX << (32 - prefix_len as u32)
+        u32::MAX.wrapping_shl(32u32.saturating_sub(prefix_len as u32))
     }
 }
 
@@ -402,6 +416,10 @@ impl Ipv6Cidr {
     /// # Panics
     ///
     /// When `prefix_len` is over 128, as smoltcp's does.
+    #[allow(
+        clippy::panic,
+        reason = "documented smoltcp-compatible API precondition"
+    )]
     #[must_use]
     pub const fn new(address: Ipv6Address, prefix_len: u8) -> Self {
         assert!(prefix_len <= 128);
@@ -447,8 +465,10 @@ impl fmt::Display for Ipv6Cidr {
 pub(crate) const fn mask6(prefix_len: u8) -> u128 {
     if prefix_len == 0 {
         0
+    } else if prefix_len >= 128 {
+        u128::MAX
     } else {
-        u128::MAX << (128 - prefix_len as u32)
+        u128::MAX.wrapping_shl(128u32.saturating_sub(prefix_len as u32))
     }
 }
 
@@ -465,6 +485,10 @@ impl IpCidr {
     /// # Panics
     ///
     /// When `prefix_len` is longer than the family's addresses.
+    #[allow(
+        clippy::panic,
+        reason = "documented smoltcp-compatible API precondition"
+    )]
     #[must_use]
     pub const fn new(address: IpAddress, prefix_len: u8) -> Self {
         match address {

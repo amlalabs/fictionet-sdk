@@ -24,6 +24,18 @@
 //! No allocation: the engine's memory and the sockets' buffers are the
 //! caller's.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use fictionet_engine_dhcp::server::{
     Binding, Dest, Link, Memory, Outcome, REPLY_BYTES_MAX, Server,
 };
@@ -88,6 +100,11 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
     /// is sent. A datagram stays in the socket while the socket has no room
     /// to send; the next poll, after the interface has sent what is queued,
     /// takes it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Self::udp`] does not refer to a valid UDP socket in
+    /// `sockets`.
     pub fn poll<S>(
         &mut self,
         now: Instant,
@@ -109,16 +126,19 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
             let Ok((payload, meta)) = socket.recv() else {
                 break;
             };
-            polled.received += 1;
+            polled.received = polled.received.saturating_add(1);
             let interface = interface_of(iface, meta.local_address);
             let outcome = self.engine.receive(payload, interface, &mut reply);
             let Some((length, dest)) = self.settle(outcome, store) else {
                 continue;
             };
-            if send(socket, iface, &reply[..length], dest) {
-                polled.replies += 1;
+            let Some(bytes) = reply.get(..length) else {
+                continue;
+            };
+            if send(socket, iface, bytes, dest) {
+                polled.replies = polled.replies.saturating_add(1);
             } else {
-                polled.unsent += 1;
+                polled.unsent = polled.unsent.saturating_add(1);
             }
         }
         polled
@@ -131,7 +151,7 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
         };
         let at = self.engine.now_ms();
         if now_ms > at {
-            let _ = self.engine.tick(now_ms - at);
+            let _ = self.engine.tick(now_ms.saturating_sub(at));
         }
     }
 
@@ -145,10 +165,9 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
         match outcome {
             Outcome::Reply { length, dest } => Some((length, dest)),
             Outcome::Commit { row, length, dest } => {
-                store(Change::Bound {
-                    row,
-                    binding: &self.engine.bindings()[row],
-                });
+                if let Some(binding) = self.engine.bindings().get(row) {
+                    store(Change::Bound { row, binding });
+                }
                 Some((length, dest))
             }
             Outcome::Declined { address } => {
@@ -172,11 +191,10 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
 fn send(socket: &mut udp::Socket<'_>, iface: &mut Interface, payload: &[u8], dest: Dest) -> bool {
     if let (Link::Hardware { address, .. }, HardwareAddress::Ethernet(_)) =
         (dest.link, iface.hardware_addr())
+        && let Some(mac) = crate::storage::copy_array::<6>(&address)
     {
         // The engine names a hardware address only when 'hlen' is 6, an
         // Ethernet address.
-        let mut mac = [0u8; 6];
-        mac.copy_from_slice(&address[..6]);
         iface.learn_neighbour4(
             Ipv4Address::from_bits(dest.destination),
             EthernetAddress(mac),

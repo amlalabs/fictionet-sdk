@@ -21,6 +21,18 @@
 //!
 //! No allocation: every buffer is the caller's.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use fictionet_engine_dns::Address as EngineAddress;
 use fictionet_engine_dns::responder::stream::serve;
 use fictionet_engine_dns::responder::udp::udp_reply;
@@ -106,10 +118,14 @@ impl<'b> Connection<'b> {
 
     /// Hands the socket as much of the unsent reply frames as it takes.
     fn flush(&mut self, socket: &mut tcp::Socket<'_>) {
-        if self.sent < self.written
-            && let Ok(n) = socket.send_slice(&self.out[self.sent..self.written])
+        let written = self.written.min(self.out.len());
+        self.written = written;
+        self.sent = self.sent.min(written);
+        if self.sent < written
+            && let Some(unsent) = self.out.get(self.sent..written)
+            && let Ok(n) = socket.send_slice(unsent)
         {
-            self.sent += n;
+            self.sent = self.sent.saturating_add(n).min(written);
         }
         if self.flushed() {
             self.sent = 0;
@@ -194,6 +210,12 @@ impl<'b, M: Memory> DnsServer<'b, M> {
     /// Answers what the sockets have received by `now`. `addresses` are
     /// the host's (`Interface::ip_addrs`): a datagram's reply is sent from
     /// one of them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Self::udp`] does not refer to a valid UDP socket in
+    /// `sockets`, or if any connection in [`Self::tcp`] does not refer to a
+    /// valid TCP socket in `sockets`.
     pub fn poll(
         &mut self,
         now: Instant,
@@ -203,18 +225,18 @@ impl<'b, M: Memory> DnsServer<'b, M> {
         ask: Ask,
     ) -> Polled {
         let now_ms = u64::try_from(now.total_millis()).unwrap_or(0);
-        let mut replies = 0;
+        let mut replies = 0usize;
         match self.poll_udp(addresses, sockets, buffers, ask) {
-            Polled::Done { replies: n } => replies += n,
+            Polled::Done { replies: n } => replies = replies.saturating_add(n),
             missing @ Polled::Missing { .. } => return missing,
         }
-        let mut i = 0;
+        let mut i = 0usize;
         while i < self.tcp.len() {
             match self.poll_tcp(i, now_ms, sockets, buffers, ask) {
-                Polled::Done { replies: n } => replies += n,
+                Polled::Done { replies: n } => replies = replies.saturating_add(n),
                 missing @ Polled::Missing { .. } => return missing,
             }
-            i += 1;
+            i = i.saturating_add(1);
         }
         Polled::Done { replies }
     }
@@ -228,36 +250,41 @@ impl<'b, M: Memory> DnsServer<'b, M> {
         ask: Ask,
     ) -> Polled {
         let mut own = [EngineAddress::ZERO; IFACE_MAX_ADDR_COUNT];
-        let mut owned = 0;
+        let mut owned = 0usize;
         for cidr in addresses {
             let addr = cidr.address();
-            if (owned < own.len()) & !addr.is_unspecified() {
-                own[owned] = engine_address(addr);
-                owned += 1;
+            if !addr.is_unspecified()
+                && let Some(slot) = own.get_mut(owned)
+            {
+                *slot = engine_address(addr);
+                owned = owned.saturating_add(1);
             }
         }
+        let own_slice = own.get(..owned).unwrap_or(&[]);
         let socket = sockets.get_mut::<udp::Socket<'_>>(self.udp);
         let port = socket.endpoint().port;
-        let mut replies = 0;
+        let mut replies = 0usize;
         while socket.can_recv() {
             let Ok((size, meta)) = socket.peek_slice(buffers.datagram) else {
                 break;
             };
             let meta = *meta;
-            match self.responder.answer(
-                Transport::Udp,
-                &buffers.datagram[..size],
-                buffers.reply,
-                ask,
-            ) {
+            let Some(datagram) = buffers.datagram.get(..size) else {
+                break;
+            };
+            match self
+                .responder
+                .answer(Transport::Udp, datagram, buffers.reply, ask)
+            {
                 Outcome::Missing { length } => return Polled::Missing { length },
                 Outcome::Dropped => {}
                 Outcome::Reply { length } => {
-                    let reply = &buffers.reply[..length];
-                    match send_reply(socket, port, &meta, reply, &own[..owned]) {
-                        Sent::Out => replies += 1,
-                        Sent::Never => {}
-                        Sent::Later => break,
+                    if let Some(reply) = buffers.reply.get(..length) {
+                        match send_reply(socket, port, &meta, reply, own_slice) {
+                            Sent::Out => replies = replies.saturating_add(1),
+                            Sent::Never => {}
+                            Sent::Later => break,
+                        }
                     }
                 }
             }
@@ -279,7 +306,9 @@ impl<'b, M: Memory> DnsServer<'b, M> {
     ) -> Polled {
         let port = self.port;
         let idle_ms = self.idle_ms;
-        let conn = &mut self.tcp[i];
+        let Some(conn) = self.tcp.get_mut(i) else {
+            return Polled::Done { replies: 0 };
+        };
         let socket = sockets.get_mut::<tcp::Socket<'_>>(conn.handle);
         if !socket.is_open() {
             conn.clear();
@@ -297,28 +326,32 @@ impl<'b, M: Memory> DnsServer<'b, M> {
             conn.clear();
             return Polled::Done { replies: 0 };
         }
+        conn.held = conn.held.min(conn.stream.len());
         if socket.can_recv()
-            && let Ok(n) = socket.recv_slice(&mut conn.stream[conn.held..])
+            && let Some(room) = conn.stream.get_mut(conn.held..)
+            && let Ok(n) = socket.recv_slice(room)
         {
-            conn.held += n;
+            conn.held = conn.held.saturating_add(n).min(conn.stream.len());
         }
         conn.flush(socket);
-        let mut replies = 0;
+        let mut replies = 0usize;
         if conn.flushed() {
+            let held_slice = conn.stream.get(..conn.held).unwrap_or(&[]);
             let served = serve(
                 &mut self.responder,
-                &conn.stream[..conn.held],
+                held_slice,
                 conn.out,
                 buffers.reply,
                 ask,
             );
-            conn.stream.copy_within(served.consumed..conn.held, 0);
-            conn.held -= served.consumed;
-            if served.consumed > 0 {
+            let consumed = served.consumed.min(conn.held);
+            crate::storage::shift_left(conn.stream, consumed, conn.held, 0);
+            conn.held = conn.held.saturating_sub(consumed);
+            if consumed > 0 {
                 conn.idle_from_ms = Some(now_ms);
             }
-            conn.written = served.written;
-            if served.written > 0 {
+            conn.written = served.written.min(conn.out.len());
+            if conn.written > 0 {
                 replies = 1;
                 conn.flush(socket);
             }

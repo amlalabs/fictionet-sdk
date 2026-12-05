@@ -13,6 +13,18 @@
 //! as the buffer takes on each poll, so a frame longer than the room the
 //! buffer has, or than the whole buffer, still goes out whole and once.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
     Connection as EngineConnection, Endpoint as EngineEndpoint, Input as EngineInput,
@@ -83,35 +95,62 @@ impl<'a> Sends<'a> {
     }
 
     /// The octets of the entry at `at`: the owner and the frame.
-    fn entry_len(&self, at: usize) -> usize {
-        let size = u16::from_be_bytes([self.octets[at + OWNER], self.octets[at + OWNER + 1]]);
-        OWNER + 2 + usize::from(size)
+    fn entry_len(&self, at: usize) -> Option<usize> {
+        let len_at = at.checked_add(OWNER)?;
+        let len_end = len_at.checked_add(2)?;
+        let header = self.octets.get(len_at..len_end)?;
+        let size = usize::from(u16::from_be_bytes(crate::storage::copy_array::<2>(header)?));
+        OWNER.checked_add(2)?.checked_add(size)
     }
 
     /// The lookup that sent the frame of the entry at `at`.
-    fn owner(&self, at: usize) -> u64 {
-        let mut owner = [0u8; OWNER];
-        owner.copy_from_slice(&self.octets[at..at + OWNER]);
-        u64::from_be_bytes(owner)
+    fn owner(&self, at: usize) -> Option<u64> {
+        let end = at.checked_add(OWNER)?;
+        let bytes = self.octets.get(at..end)?;
+        Some(u64::from_be_bytes(crate::storage::copy_array::<OWNER>(
+            bytes,
+        )?))
     }
 
     /// Removes the entry at `at`; the entries after it move up.
     fn remove(&mut self, at: usize) {
-        let end = at + self.entry_len(at);
-        self.octets.copy_within(end..self.queued, at);
-        self.queued -= end - at;
+        let Some(len) = self.entry_len(at) else {
+            self.clear();
+            return;
+        };
+        let Some(end) = at.checked_add(len) else {
+            self.clear();
+            return;
+        };
+        let queued = self.queued.min(self.octets.len());
+        if end > queued {
+            self.clear();
+            return;
+        }
+        crate::storage::shift_left(self.octets.as_mut(), end, queued, at);
+        self.queued = queued.saturating_sub(len);
     }
 
     /// Queues `frame`, sent by lookup `owner`, unless the room left is too
     /// short for it. True if it was queued.
     fn push(&mut self, owner: u64, frame: &[u8]) -> bool {
-        let start = self.queued + OWNER;
-        let end = start + frame.len();
+        let Some(start) = self.queued.checked_add(OWNER) else {
+            return false;
+        };
+        let Some(end) = start.checked_add(frame.len()) else {
+            return false;
+        };
         if end > self.octets.len() {
             return false;
         }
-        self.octets[self.queued..start].copy_from_slice(&owner.to_be_bytes());
-        self.octets[start..end].copy_from_slice(frame);
+        let Some(owner_dst) = self.octets.get_mut(self.queued..start) else {
+            return false;
+        };
+        let _ = crate::storage::copy_prefix(owner_dst, &owner.to_be_bytes());
+        let Some(frame_dst) = self.octets.get_mut(start..end) else {
+            return false;
+        };
+        let _ = crate::storage::copy_prefix(frame_dst, frame);
         self.queued = end;
         true
     }
@@ -122,21 +161,30 @@ impl<'a> Sends<'a> {
     /// a frame written whole leaves the queue.
     fn write(&mut self, sock: &mut tcp::Socket<'_>) {
         while self.queued > 0 {
-            let end = self.entry_len(0);
-            let rest = &self.octets[OWNER + self.written..end];
+            let Some(end) = self.entry_len(0) else {
+                self.clear();
+                return;
+            };
+            let Some(offset) = OWNER.checked_add(self.written) else {
+                self.clear();
+                return;
+            };
+            let Some(rest) = self.octets.get(offset..end) else {
+                self.clear();
+                return;
+            };
             // Written in place into the send buffer's free room, one run
             // at a time, then held for sending.
             let room = sock.conn.send_buffer.free_mut();
-            let n = room.len().min(rest.len());
+            let n = crate::storage::copy_prefix(room, rest);
             if n == 0 {
                 return;
             }
-            room[..n].copy_from_slice(&rest[..n]);
             if sock.conn.send_written(n).is_err() {
                 return;
             }
-            self.written += n;
-            if OWNER + self.written < end {
+            self.written = self.written.saturating_add(n);
+            if OWNER.saturating_add(self.written) < end {
                 continue;
             }
             self.remove(0);
@@ -149,13 +197,33 @@ impl<'a> Sends<'a> {
     /// frames after it would be read out of step.
     fn retain(&mut self, mut keep: impl FnMut(u64) -> bool) {
         let mut at = if self.written > 0 {
-            self.entry_len(0)
+            let Some(first_len) = self.entry_len(0) else {
+                self.clear();
+                return;
+            };
+            first_len
         } else {
             0
         };
         while at < self.queued {
-            if keep(self.owner(at)) {
-                at += self.entry_len(at);
+            let Some(owner) = self.owner(at) else {
+                self.clear();
+                return;
+            };
+            if keep(owner) {
+                let Some(len) = self.entry_len(at) else {
+                    self.clear();
+                    return;
+                };
+                if len == 0 {
+                    self.clear();
+                    return;
+                }
+                let Some(next) = at.checked_add(len) else {
+                    self.clear();
+                    return;
+                };
+                at = next;
             } else {
                 self.remove(at);
             }
@@ -214,26 +282,27 @@ fn tcp_at<'s, 'a>(
 
 /// The socket slot of the DNS socket whose connection is the engine's
 /// connection `key`.
-const fn link_of(sockets: &[SocketStorage<'_>], key: u64) -> Option<usize> {
-    let mut at = 0;
-    while at < sockets.len() {
-        if let Some(SetSocket::Dns(sock)) = &sockets[at].socket
-            && let Some(tcp) = &sock.tcp
-            && matches!(tcp.link, Link::Open { key: own } if own == key)
-        {
-            return Some(at);
-        }
-        at += 1;
-    }
-    None
+fn link_of(sockets: &[SocketStorage<'_>], key: u64) -> Option<usize> {
+    sockets.iter().position(|slot| {
+        matches!(
+            &slot.socket,
+            Some(SetSocket::Dns(Socket {
+                tcp: Some(Tcp {
+                    link: Link::Open { key: own },
+                    ..
+                }),
+                ..
+            })) if *own == key
+        )
+    })
 }
 
 /// The socket slot of a DNS socket whose connection is free and whose TCP
 /// socket is closed, ready to open.
 fn free_link(sockets: &mut [SocketStorage<'_>]) -> Option<(usize, SocketHandle)> {
-    let mut at = 0;
+    let mut at = 0usize;
     while at < sockets.len() {
-        let handle = match &sockets[at].socket {
+        let handle = match sockets.get(at).and_then(|s| s.socket.as_ref()) {
             Some(SetSocket::Dns(Socket {
                 tcp:
                     Some(Tcp {
@@ -251,17 +320,14 @@ fn free_link(sockets: &mut [SocketStorage<'_>]) -> Option<(usize, SocketHandle)>
         {
             return Some((at, handle));
         }
-        at += 1;
+        at = at.saturating_add(1);
     }
     None
 }
 
 /// The DNS socket's connection at socket slot `at`.
-const fn tcp_of<'s, 'a>(
-    sockets: &'s mut [SocketStorage<'a>],
-    at: usize,
-) -> Option<&'s mut Tcp<'a>> {
-    match &mut sockets[at].socket {
+fn tcp_of<'s, 'a>(sockets: &'s mut [SocketStorage<'a>], at: usize) -> Option<&'s mut Tcp<'a>> {
+    match sockets.get_mut(at).and_then(|s| s.socket.as_mut()) {
         Some(SetSocket::Dns(sock)) => sock.tcp.as_mut(),
         _ => None,
     }
@@ -319,14 +385,22 @@ pub(super) fn send(
         return false;
     };
     let mut frame = [0u8; MAX_DNS_QUERY_WIRE + 2];
-    let Some(len) = query_wire(id, question, opt, scratch, &mut frame[2..]) else {
+    let Some(body) = frame.get_mut(2..) else {
+        return false;
+    };
+    let Some(len) = query_wire(id, question, opt, scratch, body) else {
         return false;
     };
     let size = (len as u16).to_be_bytes();
-    frame[0] = size[0];
-    frame[1] = size[1];
+    let _ = crate::storage::copy_prefix(&mut frame, &size);
+    let Some(framed_len) = len.checked_add(2) else {
+        return false;
+    };
+    let Some(framed) = frame.get(..framed_len) else {
+        return false;
+    };
     let queued = match tcp_of(sockets, at) {
-        Some(tcp) => tcp.sends.push(owner, &frame[..len + 2]),
+        Some(tcp) => tcp.sends.push(owner, framed),
         None => false,
     };
     write(sockets, at);
@@ -356,7 +430,7 @@ pub(super) fn retract(
     sockets: &mut [SocketStorage<'_>],
     keep: impl Fn(&[SocketStorage<'_>], u64) -> bool,
 ) {
-    let mut at = 0;
+    let mut at = 0usize;
     while at < sockets.len() {
         if let Some(tcp) = tcp_of(sockets, at) {
             let mut sends = tcp.sends.take();
@@ -365,7 +439,7 @@ pub(super) fn retract(
                 tcp.sends = sends;
             }
         }
-        at += 1;
+        at = at.saturating_add(1);
     }
 }
 
@@ -389,7 +463,7 @@ impl DnsRuntime {
     /// The engine was rebuilt: its connections are gone, so every DNS
     /// connection is reset and free.
     pub(super) fn reset_links(sockets: &mut [SocketStorage<'_>]) {
-        let mut at = 0;
+        let mut at = 0usize;
         while at < sockets.len() {
             let handle = match tcp_of(sockets, at) {
                 Some(tcp) if !matches!(tcp.link, Link::Free) => {
@@ -403,7 +477,7 @@ impl DnsRuntime {
             {
                 sock.abort();
             }
-            at += 1;
+            at = at.saturating_add(1);
         }
     }
 
@@ -425,10 +499,10 @@ impl DnsRuntime {
     /// engine. True if a query changed.
     pub(super) fn poll_links(&mut self, sockets: &mut [SocketStorage<'_>]) -> bool {
         let mut changed = false;
-        let mut at = 0;
+        let mut at = 0usize;
         while at < sockets.len() {
             changed |= self.poll_link(sockets, at);
-            at += 1;
+            at = at.saturating_add(1);
         }
         changed
     }
@@ -493,7 +567,7 @@ impl DnsRuntime {
             return false;
         };
         let mut frames = core::mem::replace(&mut tcp.frames, ManagedSlice::Borrowed(&mut []));
-        let mut held = tcp.held;
+        let mut held = tcp.held.min(frames.len());
         let mut changed = false;
         // Each read copies the first run of the receive ring (the second
         // run is first after it) into the framing buffer after the octets
@@ -501,22 +575,23 @@ impl DnsRuntime {
         // Reading stops when nothing more was read, or when the frame at
         // the front fills the buffer and so can never fit it.
         let full = loop {
-            let room = &mut frames[held..];
+            let room = frames.as_mut().get_mut(held..).unwrap_or(&mut []);
             let read = if let Some(sock) = tcp_at(sockets, handle)
                 && let Ok(n) = sock.recv(|ready| {
-                    let n = ready.len().min(room.len());
-                    room[..n].copy_from_slice(&ready[..n]);
+                    let n = crate::storage::copy_prefix(room, ready);
                     (n, n)
                 }) {
                 n
             } else {
                 0
             };
-            held += read;
-            let (taken, settled) = self.take_frames(sockets, key, &frames[..held]);
+            held = held.saturating_add(read).min(frames.len());
+            let (taken, settled) =
+                self.take_frames(sockets, key, frames.as_ref().get(..held).unwrap_or(&[]));
             changed |= settled;
-            frames.copy_within(taken..held, 0);
-            held -= taken;
+            let taken = taken.min(held);
+            crate::storage::shift_left(frames.as_mut(), taken, held, 0);
+            held = held.saturating_sub(taken);
             let full = held == frames.len();
             if (read == 0) | full {
                 break full;
@@ -554,15 +629,23 @@ impl DnsRuntime {
         held: &[u8],
     ) -> (usize, bool) {
         let mut settled = false;
-        let mut taken = 0;
-        while held.len() - taken >= 2 {
-            let size = usize::from(u16::from_be_bytes([held[taken], held[taken + 1]]));
-            if held.len() - taken < 2 + size {
+        let mut taken = 0usize;
+        while let Some(rest) = held.get(taken..) {
+            let Some(header) = crate::storage::copy_array::<2>(rest) else {
                 break;
-            }
-            let payload = &held[taken + 2..taken + 2 + size];
+            };
+            let size = usize::from(u16::from_be_bytes(header));
+            let Some(frame_end) = 2usize.checked_add(size) else {
+                break;
+            };
+            let Some(payload) = rest.get(2..frame_end) else {
+                break;
+            };
             settled |= matches!(self.take_frame(sockets, key, payload), DnsArrival::Settled);
-            taken += 2 + size;
+            let Some(next) = taken.checked_add(frame_end) else {
+                break;
+            };
+            taken = next;
         }
         (taken, settled)
     }
@@ -583,5 +666,80 @@ impl DnsRuntime {
         };
         let route = EngineRoute::Tcp { key };
         take_reply(engine, sockets, &route, &msg, payload)
+    }
+}
+
+#[cfg(kani)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn kani_sends_push_no_panic() {
+        let mut buf: [u8; 16] = kani::any();
+        let queued: usize = kani::any();
+        let owner: u64 = kani::any();
+        let frame: [u8; 4] = kani::any();
+        let frame_len: usize = kani::any();
+        kani::assume(frame_len <= 4);
+
+        let mut sends = Sends::new(ManagedSlice::Borrowed(&mut buf[..]));
+        sends.queued = queued;
+        let _ = sends.push(owner, &frame[..frame_len]);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn kani_sends_retain_no_panic() {
+        let mut buf: [u8; 12] = kani::any();
+        let mut sends = Sends::new(ManagedSlice::Borrowed(&mut buf[..]));
+        let q: usize = kani::any();
+        let w: usize = kani::any();
+        kani::assume(q <= 12 && w <= 12);
+        sends.queued = q;
+        sends.written = w;
+        sends.retain(|o| (o & 1) == 0);
+        assert!(sends.queued <= 12);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(14)]
+    fn kani_take_frames_arbitrary_bytes_no_panic() {
+        let held: [u8; 8] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= 8);
+        let mut runtime = DnsRuntime::new();
+        let mut storage: [SocketStorage<'_>; 0] = [];
+        let (taken, _) = runtime.take_frames(&mut storage, 1, &held[..len]);
+        assert!(taken <= len);
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sends_push_near_max_queued_does_not_overflow() {
+        let mut buf = [0u8; 32];
+        let mut sends = Sends::new(ManagedSlice::Borrowed(&mut buf[..]));
+        sends.queued = usize::MAX - 4;
+        assert!(!sends.push(1, &[0, 2, 0xaa, 0xbb]));
     }
 }

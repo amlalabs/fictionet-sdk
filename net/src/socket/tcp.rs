@@ -49,6 +49,18 @@
 //! - Per-connection hop limit, Diffserv/TOS and congestion control
 //!   (Reno or RFC 9438 CUBIC) are wired directly into the TCP layer.
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 #[cfg(feature = "async")]
 use core::task::Waker;
 
@@ -287,19 +299,13 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
 /// Whether an interface prefix makes `remote` a directed broadcast.
 #[inline]
 fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
-    let addresses = cx.ip_addrs();
-    let mut at = 0;
-    while at < addresses.len() {
-        let Some(cidr) = addresses.get(at) else {
-            return false;
-        };
+    for cidr in cx.ip_addrs() {
         if let IpAddress::Ipv4(addr) = cidr.address()
             && cidr.prefix_len() < 31
             && remote.to_bits() == (addr.to_bits() | !crate::wire::mask4(cidr.prefix_len()))
         {
             return true;
         }
-        at += 1;
     }
     false
 }
@@ -662,6 +668,7 @@ impl<'a> Socket<'a> {
     ///
     /// For a hop limit of zero (RFC 1122 section 3.2.1.7: a host MUST NOT
     /// send a datagram with a Time-to-Live of zero).
+    #[allow(clippy::panic)]
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
         if let Some(0) = hop_limit {
             panic!("the time-to-live value of a packet must not be zero");
@@ -833,8 +840,8 @@ impl<'a> Socket<'a> {
                 self.conn.incarnation.ends = ends;
                 self.conn.incarnation.tx_base_sum =
                     fictionet_proto_tcp::segment::pseudo_const(&ends.network)
-                        + u64::from(ends.local_port)
-                        + u64::from(ends.remote_port);
+                        .saturating_add(u64::from(ends.local_port))
+                        .saturating_add(u64::from(ends.remote_port));
                 #[cfg(feature = "trace")]
                 fictionet_layer_tcp::trace::wrote_ends(&mut self.conn);
             }
@@ -923,14 +930,15 @@ impl<'a> Socket<'a> {
         let len = self.conn.recv_buffer.len;
         let start = self.conn.recv_buffer.start;
         let capacity = self.conn.recv_buffer.capacity();
-        let ready = if start + len <= capacity {
+        let ready = if start.saturating_add(len) <= capacity {
             len
         } else {
-            capacity - start
+            capacity.saturating_sub(start)
         };
         let count = ready.min(size);
+        let end = start.saturating_add(count).min(capacity);
         let storage: &mut [u8] = self.conn.recv_buffer.storage.as_mut();
-        &mut storage[start..start + count]
+        storage.get_mut(start..end).unwrap_or(&mut [])
     }
 
     /// Reads from the receive buffer in place: `f` gets the first run of
@@ -986,10 +994,10 @@ impl<'a> Socket<'a> {
     /// Copies as many ready octets as fit into `data`.
     fn copy_out(&self, data: &mut [u8]) -> usize {
         let (first, second) = self.conn.readable();
-        let a = first.len().min(data.len());
-        data[..a].copy_from_slice(&first[..a]);
-        let b = second.len().min(data.len() - a);
-        data[a..a + b].copy_from_slice(&second[..b]);
-        a + b
+        let a = crate::storage::copy_prefix(data, first);
+        let b = data
+            .get_mut(a..)
+            .map_or(0, |tail| crate::storage::copy_prefix(tail, second));
+        a.saturating_add(b)
     }
 }

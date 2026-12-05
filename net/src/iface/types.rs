@@ -2,6 +2,18 @@
 //! `Route`, `RouteList`, `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_stack::Routing;
@@ -90,6 +102,7 @@ impl Config {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 impl Config {
     /// Settings with `hardware_addr` and every source seeded from the test
     /// number `seed` and its place, so a test run repeats.
@@ -118,6 +131,7 @@ impl Config {
 /// 32 octets drawn from the operating system's random source, in a call of
 /// their own.
 #[cfg(feature = "std")]
+#[allow(clippy::expect_used)]
 fn os_seed() -> [u8; 32] {
     let mut seed = [0; 32];
     getrandom::fill(&mut seed).expect("the operating system gives random octets");
@@ -145,12 +159,13 @@ impl IpAddrs {
     /// # Errors
     ///
     /// `cidr` back when the list is full.
+    #[allow(clippy::indexing_slicing)]
     pub const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
-        if self.len == IFACE_MAX_ADDR_COUNT {
+        if self.len >= IFACE_MAX_ADDR_COUNT {
             return Err(cidr);
         }
         self.view[self.len] = cidr;
-        self.len += 1;
+        self.len = self.len.saturating_add(1);
         Ok(())
     }
 
@@ -160,17 +175,18 @@ impl IpAddrs {
     }
 
     /// Removes and gives the last address.
+    #[allow(clippy::indexing_slicing)]
     pub const fn pop(&mut self) -> Option<IpCidr> {
-        if self.len == 0 {
+        if self.len == 0 || self.len > IFACE_MAX_ADDR_COUNT {
             return None;
         }
-        self.len -= 1;
+        self.len = self.len.saturating_sub(1);
         Some(self.view[self.len])
     }
 
     /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
     /// [`fictionet_stack`].
-    pub(crate) const fn split_cidrs(
+    pub(crate) fn split_cidrs(
         &self,
     ) -> (
         [Cidr4; IFACE_MAX_ADDR_COUNT],
@@ -179,29 +195,30 @@ impl IpAddrs {
         usize,
     ) {
         let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
-        let mut n4 = 0;
+        let mut n4 = 0usize;
         let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
-        let mut n6 = 0;
-        let mut i = 0;
-        while i < self.len {
-            let cidr = self.view[i];
+        let mut n6 = 0usize;
+        for &cidr in self.view.iter().take(self.len) {
             match cidr.address() {
                 IpAddress::Ipv4(a) => {
-                    v4[n4] = Cidr4 {
-                        address: a.to_bits(),
-                        prefix: cidr.prefix_len(),
-                    };
-                    n4 += 1;
+                    if let Some(slot) = v4.get_mut(n4) {
+                        *slot = Cidr4 {
+                            address: a.to_bits(),
+                            prefix: cidr.prefix_len(),
+                        };
+                        n4 = n4.saturating_add(1);
+                    }
                 }
                 IpAddress::Ipv6(a) => {
-                    v6[n6] = Cidr6 {
-                        address: a.to_bits(),
-                        prefix: cidr.prefix_len(),
-                    };
-                    n6 += 1;
+                    if let Some(slot) = v6.get_mut(n6) {
+                        *slot = Cidr6 {
+                            address: a.to_bits(),
+                            prefix: cidr.prefix_len(),
+                        };
+                        n6 = n6.saturating_add(1);
+                    }
                 }
             }
-            i += 1;
         }
         (v4, n4, v6, n6)
     }
@@ -211,14 +228,16 @@ impl core::ops::Deref for IpAddrs {
     type Target = [IpCidr];
     #[inline]
     fn deref(&self) -> &[IpCidr] {
-        &self.view[..self.len]
+        let len = self.len.min(self.view.len());
+        self.view.get(..len).unwrap_or(&[])
     }
 }
 
 impl core::ops::DerefMut for IpAddrs {
     #[inline]
     fn deref_mut(&mut self) -> &mut [IpCidr] {
-        &mut self.view[..self.len]
+        let len = self.len.min(self.view.len());
+        self.view.get_mut(..len).unwrap_or(&mut [])
     }
 }
 
@@ -301,12 +320,13 @@ impl RouteList {
     /// # Errors
     ///
     /// `route` back when the list is full.
+    #[allow(clippy::indexing_slicing)]
     pub const fn push(&mut self, route: Route) -> Result<(), Route> {
-        if self.len == IFACE_MAX_ROUTE_COUNT {
+        if self.len >= IFACE_MAX_ROUTE_COUNT {
             return Err(route);
         }
         self.view[self.len] = route;
-        self.len += 1;
+        self.len = self.len.saturating_add(1);
         Ok(())
     }
 
@@ -315,11 +335,15 @@ impl RouteList {
     /// # Panics
     ///
     /// When `at` is past the end.
+    #[allow(clippy::panic)]
     pub fn remove(&mut self, at: usize) -> Route {
         assert!(at < self.len, "no route at {at}");
-        let route = self.view[at];
-        self.view.copy_within(at + 1..self.len, at);
-        self.len -= 1;
+        let Some(&route) = self.view.get(at) else {
+            panic!("no route at {at}");
+        };
+        let end = self.len.min(self.view.len());
+        crate::storage::shift_left(&mut self.view, at.saturating_add(1), end, at);
+        self.len = self.len.saturating_sub(1);
         route
     }
 
@@ -329,11 +353,12 @@ impl RouteList {
     }
 
     /// Removes and gives the last route.
+    #[allow(clippy::indexing_slicing)]
     pub const fn pop(&mut self) -> Option<Route> {
-        if self.len == 0 {
+        if self.len == 0 || self.len > IFACE_MAX_ROUTE_COUNT {
             return None;
         }
-        self.len -= 1;
+        self.len = self.len.saturating_sub(1);
         Some(self.view[self.len])
     }
 }
@@ -342,14 +367,16 @@ impl core::ops::Deref for RouteList {
     type Target = [Route];
     #[inline]
     fn deref(&self) -> &[Route] {
-        &self.view[..self.len]
+        let len = self.len.min(self.view.len());
+        self.view.get(..len).unwrap_or(&[])
     }
 }
 
 impl core::ops::DerefMut for RouteList {
     #[inline]
     fn deref_mut(&mut self) -> &mut [Route] {
-        &mut self.view[..self.len]
+        let len = self.len.min(self.view.len());
+        self.view.get_mut(..len).unwrap_or(&mut [])
     }
 }
 
@@ -480,27 +507,27 @@ impl Routes {
                 (IpAddress::Ipv4(prefix), IpAddress::Ipv4(via)) => {
                     if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway4 == 0) {
                         routing.gateway4 = via.to_bits();
-                    } else if routing.routes4_len < IFACE_MAX_ROUTE_COUNT {
-                        routing.routes4[routing.routes4_len] = Route4 {
+                    } else if let Some(slot) = routing.routes4.get_mut(routing.routes4_len) {
+                        *slot = Route4 {
                             prefix: prefix.to_bits(),
                             prefix_len: route.cidr.prefix_len(),
                             gateway: via.to_bits(),
                             expires_at,
                         };
-                        routing.routes4_len += 1;
+                        routing.routes4_len = routing.routes4_len.saturating_add(1);
                     }
                 }
                 (IpAddress::Ipv6(prefix), IpAddress::Ipv6(via)) => {
                     if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway6 == 0) {
                         routing.gateway6 = via.to_bits();
-                    } else if routing.routes6_len < IFACE_MAX_ROUTE_COUNT {
-                        routing.routes6[routing.routes6_len] = Route6 {
+                    } else if let Some(slot) = routing.routes6.get_mut(routing.routes6_len) {
+                        *slot = Route6 {
                             prefix: prefix.to_bits(),
                             prefix_len: route.cidr.prefix_len(),
                             gateway: via.to_bits(),
                             expires_at,
                         };
-                        routing.routes6_len += 1;
+                        routing.routes6_len = routing.routes6_len.saturating_add(1);
                     }
                 }
                 _ => {}
@@ -594,11 +621,17 @@ impl Context {
     /// address in the same subnet, else the first IPv4 address.
     #[inline]
     #[must_use]
+    #[allow(clippy::indexing_slicing)]
     pub const fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
         let dst = dst_addr.to_bits();
         let mut first = None;
-        let mut i = 0;
-        while i < self.addrs.len {
+        let limit = if self.addrs.len < IFACE_MAX_ADDR_COUNT {
+            self.addrs.len
+        } else {
+            IFACE_MAX_ADDR_COUNT
+        };
+        let mut i = 0usize;
+        while i < limit {
             let cidr = self.addrs.view[i];
             if let IpAddress::Ipv4(a) = cidr.address() {
                 if first.is_none() {
@@ -609,7 +642,7 @@ impl Context {
                     return Some(a);
                 }
             }
-            i += 1;
+            i = i.saturating_add(1);
         }
         first
     }
@@ -622,6 +655,7 @@ impl Context {
     ///
     /// Panics if `dst_addr` is the unspecified address `::`.
     #[must_use]
+    #[allow(clippy::panic)]
     pub fn get_source_address_ipv6(&self, dst_addr: &Ipv6Address) -> Ipv6Address {
         assert!(!dst_addr.is_unspecified());
         if dst_addr.is_loopback() {
@@ -672,7 +706,7 @@ impl Context {
             return None;
         }
         let id = self.dns_stream.random_below(0x1_0000) as u16;
-        let port = 1024 + self.dns_stream.random_below(64512) as u16;
+        let port = 1024u16.saturating_add(self.dns_stream.random_below(64512) as u16);
         Some((id, port))
     }
 }

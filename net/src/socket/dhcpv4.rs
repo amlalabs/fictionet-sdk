@@ -21,6 +21,18 @@
 //!
 //! Zero `unsafe` code; `#![no_std]` + `alloc` (gated by `socket-dhcpv4`).
 
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::ops::Deref;
@@ -104,19 +116,21 @@ impl DnsServers {
     /// # Errors
     ///
     /// Returns `Err(addr)` when [`DHCP_MAX_DNS_SERVER_COUNT`] servers are already stored.
+    #[allow(clippy::indexing_slicing)]
     pub const fn push(&mut self, addr: Ipv4Address) -> Result<(), Ipv4Address> {
         if self.len >= DHCP_MAX_DNS_SERVER_COUNT {
             return Err(addr);
         }
         self.addrs[self.len] = addr;
-        self.len += 1;
+        self.len = self.len.saturating_add(1);
         Ok(())
     }
 
     /// The stored DNS server addresses as a slice.
     #[must_use]
     pub fn as_slice(&self) -> &[Ipv4Address] {
-        &self.addrs[..self.len]
+        let len = self.len.min(self.addrs.len());
+        self.addrs.get(..len).unwrap_or(&[])
     }
 }
 
@@ -206,17 +220,15 @@ impl PacketBuf {
             return None;
         }
         let mut bytes = [0u8; MAX_PACKET_SIZE];
-        bytes[..data.len()].copy_from_slice(data);
-        Some(Self {
-            bytes,
-            len: data.len(),
-        })
+        let len = crate::storage::copy_prefix(&mut bytes, data);
+        Some(Self { bytes, len })
     }
 }
 
 impl AsRef<[u8]> for PacketBuf {
     fn as_ref(&self) -> &[u8] {
-        &self.bytes[..self.len]
+        let len = self.len.min(self.bytes.len());
+        self.bytes.get(..len).unwrap_or(&[])
     }
 }
 
@@ -247,23 +259,27 @@ impl KeyEntropy {
 
 impl Entropy for KeyEntropy {
     fn word(&self, index: u64) -> u32 {
-        self.words(index)[0] as u32
+        self.words(index).first().copied().unwrap_or(0) as u32
     }
 
     /// Uniform in `[0, upper]`: the first word of the block at or above
     /// the incomplete range, by rejection.
     fn bounded(&self, index: u64, upper: u64) -> u64 {
         let words = self.words(index);
+        let first = words.first().copied().unwrap_or(0);
         if upper == u64::MAX {
-            return words[0];
+            return first;
         }
-        let bound = upper + 1;
-        let threshold = bound.wrapping_neg() % bound;
+        let bound = upper.saturating_add(1);
+        let Some(threshold) = bound.wrapping_neg().checked_rem(bound) else {
+            return 0;
+        };
+        let fallback = words.last().copied().unwrap_or(first);
         let chosen = words
             .into_iter()
             .find(|word| *word >= threshold)
-            .unwrap_or(words[7]);
-        chosen % bound
+            .unwrap_or(fallback);
+        chosen.checked_rem(bound).unwrap_or(0)
     }
 }
 
@@ -321,6 +337,11 @@ impl PendingSends {
         }
     }
 
+    /// Wraps a ring index into the four-slot array `0..4`.
+    const fn slot(index: usize) -> usize {
+        index & 3
+    }
+
     /// Queues `send`. A message of an exchange retires the exchange
     /// messages still queued: the engine has moved on, to a new exchange
     /// or phase (a renewal to the rebinding broadcast at T2, RFC 2131
@@ -333,53 +354,59 @@ impl PendingSends {
         if self.len == 0 {
             self.waiting = false;
         }
-        if self.len == self.items.len() {
+        if self.len >= self.items.len() {
             // Overwrite oldest unsent message so fresh retransmissions go out.
-            self.items[self.head] = Some(send);
-            self.head = (self.head + 1) % self.items.len();
+            let head = Self::slot(self.head);
+            if let Some(slot) = self.items.get_mut(head) {
+                *slot = Some(send);
+            }
+            self.head = Self::slot(head.wrapping_add(1));
         } else {
-            let slot = (self.head + self.len) % self.items.len();
-            self.items[slot] = Some(send);
-            self.len += 1;
+            let idx = Self::slot(self.head.wrapping_add(self.len));
+            if let Some(slot) = self.items.get_mut(idx) {
+                *slot = Some(send);
+            }
+            self.len = self.len.saturating_add(1);
         }
     }
 
-    const fn front(&self) -> Option<DhcpSend> {
+    fn front(&self) -> Option<DhcpSend> {
         if self.len == 0 {
             return None;
         }
-        self.items[self.head]
+        self.items.get(Self::slot(self.head)).copied().flatten()
     }
 
-    const fn pop(&mut self) -> Option<DhcpSend> {
+    fn pop(&mut self) -> Option<DhcpSend> {
         if self.len == 0 {
             return None;
         }
-        let item = self.items[self.head].take();
-        self.head = (self.head + 1) % self.items.len();
-        self.len -= 1;
+        let head = Self::slot(self.head);
+        let item = self.items.get_mut(head).and_then(Option::take);
+        self.head = Self::slot(head.wrapping_add(1));
+        self.len = self.len.saturating_sub(1);
         self.waiting = false;
         item
     }
 
     /// Drops the queued sends `stale` picks, keeping the others in order.
     fn retire(&mut self, stale: impl Fn(&DhcpSend) -> bool) {
-        let size = self.items.len();
         let mut kept = [None; 4];
-        let mut count = 0;
+        let mut count = 0usize;
         let mut first_kept = true;
-        let mut at = 0;
-        while at < self.len {
-            let slot = (self.head + at) % size;
-            if let Some(send) = self.items[slot].take() {
+        let limit = self.len.min(self.items.len());
+        let mut at = 0usize;
+        while at < limit {
+            let idx = Self::slot(self.head.wrapping_add(at));
+            if let Some(send) = self.items.get_mut(idx).and_then(Option::take) {
                 if stale(&send) {
                     first_kept &= at != 0;
-                } else {
-                    kept[count] = Some(send);
-                    count += 1;
+                } else if let Some(dst) = kept.get_mut(count) {
+                    *dst = Some(send);
+                    count = count.saturating_add(1);
                 }
             }
-            at += 1;
+            at = at.saturating_add(1);
         }
         if !first_kept {
             self.waiting = false;
@@ -542,6 +569,10 @@ impl<'a> Socket<'a> {
     /// Sets the Parameter Request List (Option 55).
     ///
     /// Should contain at least `1` (Subnet Mask), `3` (Router), and `6` (DNS).
+    /// If the engine rejects the given list (for example, it is empty, contains
+    /// option `0` or `255`, contains only `51`/`58`/`59`, or does not fit in a
+    /// 548-octet message; RFC 2132 section 9.8, RFC 2131 section 4.4.3), the
+    /// socket falls back to the default list `[1, 3, 6]`.
     pub const fn set_parameter_request_list(&mut self, parameter_request_list: &'a [u8]) {
         self.parameter_request_list = Some(parameter_request_list);
     }
@@ -652,8 +683,8 @@ impl<'a> Socket<'a> {
             let packet = self
                 .receive_packet_buffer
                 .as_deref()
-                .filter(|b| self.receive_packet_len > 0 && self.receive_packet_len <= b.len())
-                .map(|b| &b[..self.receive_packet_len]);
+                .filter(|_| self.receive_packet_len > 0)
+                .and_then(|b| b.get(..self.receive_packet_len));
             Some(Event::Configured(Config {
                 server: cfg.server,
                 address: cfg.address,
@@ -686,9 +717,10 @@ impl<'a> Socket<'a> {
             return Some(Instant::ZERO);
         }
         let base_ms = self.base_ms.unwrap_or(0);
-        client.engine.wake().map(|wake_ms| {
-            Instant::from_millis(base_ms.saturating_add(i64::try_from(wake_ms).unwrap_or(i64::MAX)))
-        })
+        client
+            .engine
+            .wake()
+            .map(|wake_ms| wake_instant(base_ms, wake_ms))
     }
 
     /// Returns whether this socket accepts an incoming IPv4 UDP datagram from
@@ -772,13 +804,8 @@ impl<'a> Socket<'a> {
         );
         let src_ip = Ipv4Address::from_bits(outgoing.source);
         let dst_ip = Ipv4Address::from_bits(outgoing.destination);
-        emit(
-            src_ip,
-            dst_ip,
-            self.client_port,
-            self.server_port,
-            &wire[..len],
-        );
+        let bytes = wire.get(..len).unwrap_or(&[]);
+        emit(src_ip, dst_ip, self.client_port, self.server_port, bytes);
         true
     }
 
@@ -896,18 +923,6 @@ impl<'a> Socket<'a> {
             HardwareAddress::Ethernet(a) => a.0,
             HardwareAddress::Ip => FALLBACK_MAC,
         };
-        let mut chaddr = [0u8; 16];
-        chaddr[..mac.len()].copy_from_slice(&mac);
-
-        let prl = self
-            .parameter_request_list
-            .unwrap_or(DEFAULT_PARAMETER_REQUEST_LIST)
-            .to_vec();
-        let prl_span = Span {
-            start: 0,
-            length: prl.len(),
-        };
-
         let requested_lease = self.max_lease_duration.and_then(|d| {
             let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
             if secs == 0 || secs == u32::MAX {
@@ -916,41 +931,22 @@ impl<'a> Socket<'a> {
                 Some(DhcpDuration::Seconds(secs))
             }
         });
-
-        let config = ClientConfig {
-            htype: 1,
-            hlen: mac.len() as u8,
-            chaddr,
-            // Type 1 (Ethernet) and the MAC address, as smoltcp sends.
-            client_id: ClientId::Hardware,
-            prl: Some(prl_span),
-            vendor_class: None,
-            requested_ip: None,
-            requested_lease,
-            known_server: None,
-            maximum_size: MAX_OUTGOING_SIZE as u16,
-            can_receive_unconfigured_unicast: false,
-            host: HostContext::STANDARD,
-            acceptable_servers: None,
-            required_offer_parameters: Span {
-                start: 0,
-                length: 0,
-            },
-            minimum_offer_lease: DhcpDuration::Seconds(1),
-            collect_milliseconds: 0,
-            request_attempts: u64::from(self.retry_config.request_retries.max(1)),
-            reboot_fallback: true,
-            transaction_identifiers: XidPolicy::Random,
-            retransmission_identifiers: XidPolicy::Reuse,
+        let request_attempts = u64::from(self.retry_config.request_retries.max(1));
+        let candidate = self
+            .parameter_request_list
+            .unwrap_or(DEFAULT_PARAMETER_REQUEST_LIST);
+        let Some(mut engine) = boot_client(mac, requested_lease, request_attempts, candidate)
+            .or_else(|| {
+                boot_client(
+                    mac,
+                    requested_lease,
+                    request_attempts,
+                    DEFAULT_PARAMETER_REQUEST_LIST,
+                )
+            })
+        else {
+            return;
         };
-
-        let arenas = Arenas {
-            values: prl,
-            defaults: Vec::new(),
-            vendors: Vec::new(),
-            scratch: alloc::vec![0; layout(&config).scratch_bytes],
-        };
-        let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
         // RFC 2131 section 4.1: "a different, random initial 'xid' each
         // time the client is rebooted": each boot draws a new key.
         let mut key = [0; 32];
@@ -976,7 +972,9 @@ impl<'a> Socket<'a> {
         if let Some(client) = self.client.as_mut() {
             let current = client.engine.now();
             if target_ms > current {
-                let _ = client.engine.tick(&client.entropy, target_ms - current);
+                let _ = client
+                    .engine
+                    .tick(&client.entropy, target_ms.saturating_sub(current));
             }
         }
     }
@@ -1069,47 +1067,47 @@ impl<'a> Socket<'a> {
             let mut opt_buf = [0u8; MAX_PACKET_SIZE];
 
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 1, &mut opt_buf)
-                && dhcp::option_valid(1, &opt_buf[..n])
+                && let Some(slice) = opt_buf.get(..n)
+                && dhcp::option_valid(1, slice)
+                && let Some(octets) = crate::storage::copy_array::<4>(slice)
             {
-                mask = u32::from_be_bytes([opt_buf[0], opt_buf[1], opt_buf[2], opt_buf[3]]);
+                mask = u32::from_be_bytes(octets);
             }
 
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 3, &mut opt_buf)
-                && n >= 4
+                && let Some(slice) = opt_buf.get(..n)
+                && let Some(octets) = crate::storage::copy_array::<4>(slice)
             {
-                router = Some(Ipv4Address::new(
-                    opt_buf[0], opt_buf[1], opt_buf[2], opt_buf[3],
-                ));
+                router = Some(Ipv4Address::from_octets(octets));
             }
 
-            if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 6, &mut opt_buf) {
-                let mut i = 0;
-                while i + 4 <= n && dns_servers.len < DHCP_MAX_DNS_SERVER_COUNT {
-                    let server = Ipv4Address::new(
-                        opt_buf[i],
-                        opt_buf[i + 1],
-                        opt_buf[i + 2],
-                        opt_buf[i + 3],
-                    );
+            if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 6, &mut opt_buf)
+                && let Some(slice) = opt_buf.get(..n)
+            {
+                for &octets in slice.as_chunks::<4>().0 {
+                    if dns_servers.len >= DHCP_MAX_DNS_SERVER_COUNT {
+                        break;
+                    }
+                    let server = Ipv4Address::from_octets(octets);
                     // Only a unicast address can be a query's destination
                     // (RFC 1122 section 3.2.1.3); smoltcp keeps only those.
                     if !(server.is_unspecified() | server.is_broadcast() | server.is_multicast()) {
                         let _ = dns_servers.push(server);
                     }
-                    i += 4;
                 }
             }
 
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 54, &mut opt_buf)
                 && n == 4
+                && let Some(slice) = opt_buf.get(..n)
+                && let Some(octets) = crate::storage::copy_array::<4>(slice)
             {
-                server_id = Ipv4Address::new(opt_buf[0], opt_buf[1], opt_buf[2], opt_buf[3]);
+                server_id = Ipv4Address::from_octets(octets);
             }
 
             if let Some(dst_buf) = self.receive_packet_buffer.as_deref_mut() {
                 if bytes.len() <= dst_buf.len() {
-                    dst_buf[..bytes.len()].copy_from_slice(bytes);
-                    self.receive_packet_len = bytes.len();
+                    self.receive_packet_len = crate::storage::copy_prefix(dst_buf, bytes);
                 } else {
                     self.receive_packet_len = 0;
                 }
@@ -1132,6 +1130,55 @@ impl<'a> Socket<'a> {
             self.mark_config_changed();
         }
     }
+}
+
+/// Builds a `DHCPv4` engine for `mac` and `prl_slice`, returning `None` if
+/// the parameter request list fails engine validation.
+fn boot_client(
+    mac: [u8; 6],
+    requested_lease: Option<DhcpDuration>,
+    request_attempts: u64,
+    prl_slice: &[u8],
+) -> Option<Client<PacketBuf, DhcpMemory, 2, 8>> {
+    let mut chaddr = [0u8; 16];
+    let _ = crate::storage::copy_prefix(&mut chaddr, &mac);
+    let prl = prl_slice.to_vec();
+    let config = ClientConfig {
+        htype: 1,
+        hlen: mac.len() as u8,
+        chaddr,
+        // Type 1 (Ethernet) and the MAC address, as smoltcp sends.
+        client_id: ClientId::Hardware,
+        prl: Some(Span {
+            start: 0,
+            length: prl.len(),
+        }),
+        vendor_class: None,
+        requested_ip: None,
+        requested_lease,
+        known_server: None,
+        maximum_size: MAX_OUTGOING_SIZE as u16,
+        can_receive_unconfigured_unicast: false,
+        host: HostContext::STANDARD,
+        acceptable_servers: None,
+        required_offer_parameters: Span {
+            start: 0,
+            length: 0,
+        },
+        minimum_offer_lease: DhcpDuration::Seconds(1),
+        collect_milliseconds: 0,
+        request_attempts,
+        reboot_fallback: true,
+        transaction_identifiers: XidPolicy::Random,
+        retransmission_identifiers: XidPolicy::Reuse,
+    };
+    let arenas = Arenas {
+        values: prl,
+        defaults: Vec::new(),
+        vendors: Vec::new(),
+        scratch: alloc::vec![0; layout(&config).scratch_bytes],
+    };
+    Client::new(config, arenas)
 }
 
 /// Encodes an engine [`DhcpSend`] into `out` via `fictionet-engine-dhcp` and
@@ -1157,7 +1204,83 @@ fn encode_send(
     w.finish(300, out).unwrap_or(0)
 }
 
+/// Converts an engine wake offset `wake_ms` relative to `base_ms` into a
+/// saturated [`Instant`], never overflowing `i64` microseconds.
+const fn wake_instant(base_ms: i64, wake_ms: u64) -> Instant {
+    let offset = if wake_ms > i64::MAX as u64 {
+        i64::MAX
+    } else {
+        wake_ms as i64
+    };
+    Instant::from_micros_const(base_ms.saturating_add(offset).saturating_mul(1000))
+}
+
+#[cfg(kani)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
+mod kani_proofs {
+    use super::*;
+
+    fn any_send() -> DhcpSend {
+        let kind = match kani::any::<u8>() & 7 {
+            0 => SendType::Discover,
+            1 => SendType::Request,
+            2 => SendType::Inform,
+            3 => SendType::Decline,
+            _ => SendType::Release,
+        };
+        DhcpSend {
+            kind,
+            xid: kani::any(),
+            secs: kani::any(),
+            broadcast: kani::any(),
+            ciaddr: kani::any(),
+            server_id: None,
+            requested_ip: None,
+            lease_time: None,
+            prl: fictionet_engine_dhcp::Prl::Omitted,
+            extras: kani::any(),
+            diagnostic: fictionet_engine_dhcp::Diagnostic::None,
+            source: kani::any(),
+            destination: kani::any(),
+            link_broadcast: kani::any(),
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn kani_dhcp_pending_sends_and_wake_instant_no_panic() {
+        let base_ms: i64 = kani::any();
+        let wake_ms: u64 = kani::any();
+        let _ = wake_instant(base_ms, wake_ms);
+
+        let mut q = PendingSends::new();
+        q.head = kani::any();
+        q.len = kani::any::<usize>() % 5;
+        q.push(any_send());
+        q.push(any_send());
+        let _ = q.front();
+        let target: u32 = kani::any();
+        q.retire(|s| s.source == target);
+        let _ = q.pop();
+    }
+}
+
 #[cfg(test)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
 mod tests {
     use alloc::format;
     #[cfg(feature = "async")]

@@ -1148,3 +1148,91 @@ fn select_transport_wake_keeps_owed_tcp_resets_active() {
         100
     );
 }
+
+#[test]
+fn udp_rows_reverse_out_of_bounds_returns_none() {
+    use super::{UdpRowsMut, UdpRowsRef};
+    use fictionet_core::layer::Rows;
+
+    let empty_ref = UdpRowsRef::<true, false>(&[], &[]);
+    assert!(empty_ref.row(0).is_none());
+    assert!(empty_ref.row(1).is_none());
+
+    let mut empty_storage: [SocketStorage<'_>; 0] = [];
+    let mut empty_mut = UdpRowsMut::<true, false>(&mut empty_storage[..], &mut []);
+    assert!(empty_mut.row(0).is_none());
+    assert!(empty_mut.row_mut(0).is_none());
+
+    let mut one_storage = [SocketStorage::EMPTY];
+    let one_ref = UdpRowsRef::<true, false>(&one_storage[..], &[]);
+    assert!(one_ref.row(1).is_none());
+    let mut one_mut = UdpRowsMut::<true, false>(&mut one_storage[..], &mut []);
+    assert!(one_mut.row(1).is_none());
+    assert!(one_mut.row_mut(1).is_none());
+}
+
+#[cfg(feature = "socket-dhcpv4")]
+#[test]
+fn dhcp_invalid_parameter_request_list_sends_default_discover() {
+    use crate::phy::{Device, RxToken};
+    use fictionet_proto_dhcp::dhcp;
+
+    let long_prl = [1u8; 400];
+    let bad_lists: [&[u8]; 4] = [&[], &[0], &[51], &long_prl];
+    for prl in bad_lists {
+        let mut device = FixedLoopback::<8, 1514>::new(Medium::Ethernet);
+        let mut iface = Interface::new(
+            Config::for_test(
+                HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+                7,
+            ),
+            &mut device,
+            Instant::ZERO,
+        );
+        let mut storage = [SocketStorage::EMPTY];
+        let mut sockets = SocketSet::new(&mut storage[..]);
+        let mut dhcp_sock = dhcpv4::Socket::new();
+        dhcp_sock.set_parameter_request_list(prl);
+        let _ = sockets.add(dhcp_sock);
+        let _ = iface.poll(Instant::ZERO, &mut device, &mut sockets);
+        let t_disc = iface
+            .poll_at(Instant::ZERO, &sockets)
+            .expect("DHCP startup delay scheduled");
+        let _ = iface.poll(t_disc, &mut device, &mut sockets);
+        let (rx, _) = device
+            .receive(t_disc)
+            .expect("DISCOVER frame emitted after fallback");
+        rx.consume(|frame| {
+            // 14-octet Ethernet + 20-octet IPv4 + 8-octet UDP header.
+            let payload = &frame[42..];
+            let msg = dhcp::decode(payload).expect("valid DHCP message");
+            assert_eq!(msg.kind, dhcp::MessageType::Discover);
+            let mut opt_buf = [0u8; 32];
+            let dhcp::Value::Held(n) = dhcp::option(payload, msg.overload, 55, &mut opt_buf) else {
+                panic!("DISCOVER missing option 55");
+            };
+            assert_eq!(&opt_buf[..n], &[1, 3, 6]);
+        });
+    }
+}
+
+#[cfg(feature = "socket-dhcpv4")]
+#[test]
+fn dhcp_poll_at_near_max_instant_does_not_overflow() {
+    let mut device = FixedLoopback::<8, 1514>::new(Medium::Ethernet);
+    let near_max = Instant::from_micros(i64::MAX);
+    let mut iface = Interface::new(
+        Config::for_test(
+            HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+            9,
+        ),
+        &mut device,
+        near_max,
+    );
+    let mut storage = [SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let _ = sockets.add(dhcpv4::Socket::new());
+    let _ = iface.poll(near_max, &mut device, &mut sockets);
+    let _ = iface.poll_at(near_max, &sockets);
+    let _ = iface.poll_delay(near_max, &sockets);
+}

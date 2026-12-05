@@ -325,6 +325,12 @@ pub struct FixedLoopbackTx<'a, const PACKETS: usize, const MTU: usize> {
 }
 
 impl<const PACKETS: usize, const MTU: usize> TxToken for FixedLoopbackTx<'_, PACKETS, MTU> {
+    /// Calls `f` with a `len`-octet transmit slot in the fixed ring and
+    /// enqueues the resulting frame.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `len > MTU`.
     fn consume<R, F>(self, len: usize, f: F) -> R
     where
         F: FnOnce(&mut [u8]) -> R,

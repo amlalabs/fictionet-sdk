@@ -145,10 +145,19 @@ fn verify_socket_set_order(first_udp: bool) {
 
     // O1: Read-after-write on SocketRows::row_mut without affecting UDP slot.
     if let Some(conn) = set.tcp.rows.row_mut(tcp_h.0) {
-        conn.ends.local_port = port_val;
+        conn.incarnation.ends.local_port = port_val;
     }
     assert!(set.tcp.rows.row(tcp_h.0).is_some());
-    assert!(set.tcp.rows.row(tcp_h.0).unwrap().ends.local_port == port_val);
+    assert!(
+        set.tcp
+            .rows
+            .row(tcp_h.0)
+            .unwrap()
+            .incarnation
+            .ends
+            .local_port
+            == port_val
+    );
     assert!(set.tcp.rows.row(udp_h.0).is_none());
 
     // O1: Read-after-write on UdpRowsMut without affecting TCP slot.
@@ -161,7 +170,16 @@ fn verify_socket_set_order(first_udp: bool) {
         assert!(rows.row(udp_rel_initial).is_some());
         assert!(rows.row(udp_rel_initial).unwrap().port == port_val);
     }
-    assert!(set.tcp.rows.row(tcp_h.0).unwrap().ends.local_port == port_val);
+    assert!(
+        set.tcp
+            .rows
+            .row(tcp_h.0)
+            .unwrap()
+            .incarnation
+            .ends
+            .local_port
+            == port_val
+    );
 
     // O2: Removing one socket leaves the other handle and relative index intact.
     let remove_tcp: bool = kani::any();
@@ -177,7 +195,16 @@ fn verify_socket_set_order(first_udp: bool) {
     } else {
         let _ = set.remove(udp_h);
         check_set_invariants(&set);
-        assert!(set.tcp.rows.row(tcp_h.0).unwrap().ends.local_port == port_val);
+        assert!(
+            set.tcp
+                .rows
+                .row(tcp_h.0)
+                .unwrap()
+                .incarnation
+                .ends
+                .local_port
+                == port_val
+        );
     }
 }
 
@@ -306,4 +333,215 @@ fn kani_poll_delay_micros_no_overflow() {
     } else {
         assert!(delay > 0);
     }
+}
+
+#[kani::proof]
+fn kani_udp_rows_all_modes_no_panic() {
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let len: usize = kani::any();
+    kani::assume(len <= 2);
+    let at: usize = kani::any();
+
+    {
+        let sub = &storage[..len];
+        let r00 = UdpRowsRef::<false, false>(sub, &[]);
+        let r10 = UdpRowsRef::<true, false>(sub, &[]);
+        let r01 = UdpRowsRef::<false, true>(sub, &[]);
+        let r11 = UdpRowsRef::<true, true>(sub, &[]);
+        assert!(r00.count() == len);
+        assert!(r10.count() == len);
+        assert!(r01.count() == len);
+        assert!(r11.count() == len);
+        let _ = r00.row(at);
+        let _ = r10.row(at);
+        let _ = r01.row(at);
+        let _ = r11.row(at);
+        if at >= len {
+            assert!(r00.row(at).is_none());
+            assert!(r10.row(at).is_none());
+            assert!(r01.row(at).is_none());
+            assert!(r11.row(at).is_none());
+        }
+    }
+
+    {
+        let mut m00 = UdpRowsMut::<false, false>(&mut storage[..len], &mut []);
+        let _ = m00.row(at);
+        let _ = m00.row_mut(at);
+    }
+    {
+        let mut m10 = UdpRowsMut::<true, false>(&mut storage[..len], &mut []);
+        let _ = m10.row(at);
+        let _ = m10.row_mut(at);
+    }
+    {
+        let mut m01 = UdpRowsMut::<false, true>(&mut storage[..len], &mut []);
+        let _ = m01.row(at);
+        let _ = m01.row_mut(at);
+    }
+    {
+        let mut m11 = UdpRowsMut::<true, true>(&mut storage[..len], &mut []);
+        let _ = m11.row(at);
+        let _ = m11.row_mut(at);
+    }
+}
+
+#[kani::proof]
+fn kani_wire_masks_and_ip_version_no_panic() {
+    let prefix: u8 = kani::any();
+    let m4 = crate::wire::mask4(prefix);
+    let m6 = crate::wire::mask6(prefix);
+    if prefix == 0 {
+        assert!(m4 == 0);
+        assert!(m6 == 0);
+    }
+    if prefix >= 32 {
+        assert!(m4 == u32::MAX);
+    }
+    if prefix >= 128 {
+        assert!(m6 == u128::MAX);
+    }
+
+    let bytes: [u8; 4] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= 4);
+    let _ = crate::wire::IpVersion::of_packet(&bytes[..len]);
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+fn kani_ip_addrs_and_routes_no_panic() {
+    use crate::iface::{IpAddrs, Route, Routes};
+    use crate::wire::{IpAddress, IpCidr, Ipv4Address};
+
+    let mut addrs = IpAddrs::new();
+    let a0: u32 = kani::any();
+    let p0: u8 = kani::any();
+    kani::assume(p0 <= 32);
+    let _ = addrs.push(IpCidr::new(IpAddress::Ipv4(Ipv4Address::from_bits(a0)), p0));
+    let (_, n4, _, n6) = addrs.split_cidrs();
+    assert!(n4 == 1 && n6 == 0);
+
+    let mut routes = Routes::new();
+    let gw: u32 = kani::any();
+    let has_exp: bool = kani::any();
+    let exp_us: i64 = kani::any();
+    let mut route = Route::new_ipv4_gateway(Ipv4Address::from_bits(gw));
+    if has_exp {
+        route.expires_at = Some(Instant::from_micros_const(exp_us));
+    }
+    routes.update(|list| {
+        let _ = list.push(route);
+    });
+    let _ = routes.routing(&addrs);
+}
+
+#[kani::proof]
+#[kani::unwind(18)]
+fn kani_const_lists_and_source_v4_no_panic() {
+    use crate::iface::{
+        Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, Routes,
+    };
+    use crate::wire::{IpAddress, IpCidr, Ipv4Address};
+
+    let mut addrs = IpAddrs::new();
+    let count: usize = kani::any();
+    kani::assume(count <= IFACE_MAX_ADDR_COUNT + 2);
+    for _ in 0..count {
+        let bits: u32 = kani::any();
+        let prefix: u8 = kani::any();
+        kani::assume(prefix <= 32);
+        let _ = addrs.push(IpCidr::new(
+            IpAddress::Ipv4(Ipv4Address::from_bits(bits)),
+            prefix,
+        ));
+    }
+    let cx = Context {
+        now: Instant::ZERO,
+        addrs,
+        routes: Routes::new(),
+        tcp_key: [0; 32],
+        ports: fictionet_core::Stream::new([0; 32]),
+        due: false,
+        #[cfg(feature = "socket-dns")]
+        dns_stream: fictionet_core::Stream::new([0; 32]),
+        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+        dhcp_stream: fictionet_core::Stream::new([0; 32]),
+    };
+    let dst = Ipv4Address::from_bits(kani::any());
+    let _ = cx.get_source_address_ipv4(&dst);
+    let _ = addrs.pop();
+
+    let mut routes = Routes::new();
+    let rcount: usize = kani::any();
+    kani::assume(rcount <= IFACE_MAX_ROUTE_COUNT + 1);
+    routes.update(|list| {
+        for _ in 0..rcount {
+            let _ = list.push(Route::new_ipv4_gateway(Ipv4Address::from_bits(kani::any())));
+        }
+        let _ = list.pop();
+    });
+}
+
+#[cfg(feature = "socket-dhcpv4")]
+#[kani::proof]
+#[kani::unwind(7)]
+fn kani_dhcp_dns_servers_push_no_panic() {
+    use crate::socket::dhcpv4::{DHCP_MAX_DNS_SERVER_COUNT, DnsServers};
+    use crate::wire::Ipv4Address;
+
+    let mut list = DnsServers::new();
+    let count: usize = kani::any();
+    kani::assume(count <= DHCP_MAX_DNS_SERVER_COUNT + 2);
+    for _ in 0..count {
+        let _ = list.push(Ipv4Address::from_bits(kani::any()));
+    }
+    assert!(list.as_slice().len() == count.min(DHCP_MAX_DNS_SERVER_COUNT));
+}
+
+#[cfg(feature = "socket-dns")]
+#[kani::proof]
+#[kani::unwind(8)]
+fn kani_dns_query_result_push_no_panic() {
+    use crate::socket::dns::{DNS_MAX_RESULT_COUNT, QueryResult};
+    use crate::wire::{IpAddress, Ipv4Address};
+
+    let mut res = QueryResult::new();
+    let count: usize = kani::any();
+    kani::assume(count <= DNS_MAX_RESULT_COUNT + 2);
+    for _ in 0..count {
+        let _ = res.push(IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())));
+    }
+    assert!(res.as_slice().len() == count.min(DNS_MAX_RESULT_COUNT));
+    let mut seen = 0usize;
+    for _ in res {
+        seen += 1;
+    }
+    assert!(seen == count.min(DNS_MAX_RESULT_COUNT));
+}
+
+#[cfg(feature = "socket-dns")]
+#[kani::proof]
+#[kani::unwind(8)]
+fn kani_dns_socket_update_servers_no_panic() {
+    use crate::socket::dns::{DNS_MAX_SERVER_COUNT, Socket as DnsSocket};
+    use crate::wire::{IpAddress, Ipv4Address};
+
+    let servers = [
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
+    ];
+    let len: usize = kani::any();
+    kani::assume(len <= servers.len());
+    let mut slots: [Option<crate::socket::dns::DnsQuery>; 0] = [];
+    let mut sock = DnsSocket::new(&servers[..len], &mut slots[..]);
+    assert!(sock.servers().len() == len.min(DNS_MAX_SERVER_COUNT));
+    let len2: usize = kani::any();
+    kani::assume(len2 <= servers.len());
+    sock.update_servers(&servers[..len2]);
+    assert!(sock.servers().len() == len2.min(DNS_MAX_SERVER_COUNT));
 }
