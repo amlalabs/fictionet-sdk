@@ -19,6 +19,7 @@ members = [
     "engines/*",
     "stack",
     "net",
+    "tls-rustls",
     "wire",
     "fictionet",
     "tools/bench/checksum",

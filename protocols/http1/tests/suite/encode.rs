@@ -1181,6 +1181,7 @@ fn known_accepts_repeated_standard_list_headers_and_rejects_singletons() {
         ("Permissions-Policy", "camera=()", "microphone=()"),
         ("Accept-CH", "Sec-CH-UA", "Sec-CH-UA-Mobile"),
         ("Server-Timing", "db;dur=12", "app;dur=34"),
+        ("X-Content-Type-Options", "nosniff", "nosniff"),
     ];
 
     // Sanity check: single singleton header with Content-Length: 0 is accepted.

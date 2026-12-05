@@ -95,4 +95,6 @@ pub mod engines {
     pub use fictionet_engine_modbus as modbus;
     pub use fictionet_engine_mptcp as mptcp;
     pub use fictionet_engine_ssh as ssh;
+    #[cfg(feature = "rustls")]
+    pub use fictionet_tls_rustls as tls_rustls;
 }

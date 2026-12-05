@@ -886,6 +886,7 @@ dependencies = [
  "fictionet-pz",
  "fictionet-simd",
  "fictionet-stack",
+ "fictionet-tls-rustls",
 ]
 
 [[package]]
@@ -1597,6 +1598,21 @@ dependencies = [
  "fictionet-layer-udp",
  "fictionet-proto-tcp",
  "smoltcp",
+]
+
+[[package]]
+name = "fictionet-tls-rustls"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-engine-http1",
+ "fictionet-interface-byte-stream",
+ "fictionet-net",
+ "fictionet-proto-http1",
+ "rustls",
+ "rustls-pki-types",
 ]
 
 [[package]]
@@ -3040,12 +3056,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustls"
+version = "0.23.48"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+dependencies = [
+ "once_cell",
+ "ring",
+ "rustls-pki-types",
+ "rustls-webpki",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "rustls-pki-types"
 version = "1.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f4925028c7eb5d1fcdaf196971378ed9d2c1c4efc7dc5d011256f76c99c0a96"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "rustls-webpki"
+version = "0.103.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
+dependencies = [
+ "ring",
+ "rustls-pki-types",
+ "untrusted",
 ]
 
 [[package]]

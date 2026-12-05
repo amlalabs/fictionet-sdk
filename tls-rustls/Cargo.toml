@@ -1,0 +1,25 @@
+[package]
+name = "fictionet-tls-rustls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Two-sided byte-stream TLS server provider backed by rustls."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-codec = { path = "../base/codec" }
+fictionet-core = { path = "../base/core" }
+fictionet-crypto = { path = "../base/crypto" }
+fictionet-interface-byte-stream = { path = "../interfaces/byte-stream" }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+
+[dev-dependencies]
+fictionet-engine-http1 = { path = "../engines/http1" }
+fictionet-net = { path = "../net" }
+fictionet-proto-http1 = { path = "../protocols/http1" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1"

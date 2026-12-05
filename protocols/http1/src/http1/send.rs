@@ -76,6 +76,7 @@ impl Knowledge for Known {
             17 => word(name, b"transfer-encoding"),
             18 => word(name, b"permissions-policy") | word(name, b"proxy-authenticate"),
             19 => word(name, b"authentication-info") | word(name, b"timing-allow-origin"),
+            22 => word(name, b"x-content-type-options"),
             23 => word(name, b"content-security-policy"),
             25 => word(name, b"proxy-authentication-info"),
             28 => {

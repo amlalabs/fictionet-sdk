@@ -314,6 +314,15 @@ def http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.list_based
           ]))
     let b1 ← http1.class.same «name» s1
     ok (b || b1)
+  | 22 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 22#usize [
+          120#u8, 45#u8, 99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8,
+          45#u8, 116#u8, 121#u8, 112#u8, 101#u8, 45#u8, 111#u8, 112#u8, 116#u8,
+          105#u8, 111#u8, 110#u8, 115#u8
+          ]))
+    http1.class.same «name» s
   | 23 =>
     let s ←
       lift (Array.to_slice

@@ -13,6 +13,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+rustls = ["dep:fictionet-tls-rustls"]
+
 [dependencies]
 fictionet-core = { path = "../base/core" }
 fictionet-codec = { path = "../base/codec" }
@@ -69,3 +72,4 @@ fictionet-engine-ssh = { path = "../engines/ssh" }
 fictionet-stack = { path = "../stack" }
 fictionet-net = { path = "../net" }
 fictionet-network = { path = "../wire" }
+fictionet-tls-rustls = { path = "../tls-rustls", optional = true }
