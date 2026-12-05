@@ -200,7 +200,7 @@ impl Link {
     /// SYN,ACK, then CLOSE in SYN-RECEIVED sends our FIN (SND.MAX = ISS + 2).
     fn fin_wait_1_at_iss(algorithm: Algorithm, ecn: bool, sack: bool, seed: u32) -> Self {
         let mut a = host(seed);
-        a.rows[0].open_passive(10000, Bound::Any).unwrap();
+        a.rows[0].open_passive(10000, Bound::Any, 1).unwrap();
         a.rows[0].set_timestamps(false);
         a.rows[0].set_ecn(ecn);
         a.rows[0].set_congestion_control(algorithm);

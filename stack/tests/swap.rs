@@ -288,7 +288,7 @@ fn tcp_exchange<A, B>(
     B: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
 {
     row_b(&mut world.b)
-        .open_passive(TCP_PORT, Bound::Any)
+        .open_passive(TCP_PORT, Bound::Any, 1)
         .expect("listen");
     let ends = Ends {
         network: Network::V4 {
@@ -299,7 +299,7 @@ fn tcp_exchange<A, B>(
         remote_port: TCP_PORT,
     };
     row_a(&mut world.a)
-        .open_active(ends, world.now)
+        .open_active(ends, world.now, 1)
         .expect("open");
     world.settle();
     assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::Established);

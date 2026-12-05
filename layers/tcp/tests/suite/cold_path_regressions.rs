@@ -407,7 +407,7 @@ fn reg_open_active_congestion_recover_at_cycle() {
         local_port: 12345,
         remote_port: 80,
     };
-    c.open_active(ends, 100).expect("open_active");
+    c.open_active(ends, 100, 1).expect("open_active");
     assert_eq!(
         c.incarnation.congestion.recover, CYCLE,
         "open_active left congestion.recover={} != CYCLE",
@@ -471,7 +471,7 @@ fn reg_refused_calls_and_close_row_keep_closed_owes_exact() {
     assert!(!c.owes, "refused abort set owes=true on Closed row");
 
     // Closing a Listen row must leave Closed with owes = false.
-    c.open_passive(80, Bound::Any).expect("listen");
+    c.open_passive(80, Bound::Any, 1).expect("listen");
     c.close().expect("close listen");
     assert_eq!(c.incarnation.state, State::Closed);
     assert!(!c.owes, "close on Listen left Closed row with owes=true");
@@ -2676,7 +2676,7 @@ fn reg_expired_tcb_redispatches_to_listen_slot() {
     a.rows[0].enter_time_wait(200);
     // Slot 1 is a listener on port 80.
     a.rows[1]
-        .open_passive(80, Bound::Any)
+        .open_passive(80, Bound::Any, 1)
         .expect("open_passive");
 
     // After 2MSL expires, a fresh SYN from the same peer 4-tuple arrives.

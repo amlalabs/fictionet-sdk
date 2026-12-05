@@ -112,7 +112,7 @@ mod direct {
     use std::collections::VecDeque;
 
     use fictionet_core::Address;
-    use fictionet_core::layer::{Chain, Layer, Pair, Rows, Takes};
+    use fictionet_core::layer::{Chain, Layer, Pair, Places, Rows, Takes};
     use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
     use fictionet_interface_frames::Wire;
     use fictionet_layer_ip::{
@@ -187,6 +187,18 @@ mod direct {
         #[inline]
         fn row_mut(&mut self, at: usize) -> Option<&mut Conn<Vec<u8>, Vec<Run>>> {
             self.rows.get_mut(at)
+        }
+    }
+    impl Places<Conn<Vec<u8>, Vec<Run>>> for TcpFlowRows {
+        fn place(
+            &mut self,
+            _at: usize,
+            row: Conn<Vec<u8>, Vec<Run>>,
+        ) -> Result<(), Conn<Vec<u8>, Vec<Run>>> {
+            Err(row)
+        }
+        fn take(&mut self, _at: usize) -> Option<Conn<Vec<u8>, Vec<Run>>> {
+            None
         }
     }
 
@@ -485,11 +497,11 @@ mod direct {
                 let remote_port = 80 + idx as u16;
                 let local_port = base_local_port + idx as u16;
                 tcp_row_at_mut(&mut self.b, idx)
-                    .open_passive(remote_port, Bound::Any)
+                    .open_passive(remote_port, Bound::Any, 1)
                     .unwrap();
                 let ends = self.ends(local_port, remote_port);
                 tcp_row_at_mut(&mut self.a, idx)
-                    .open_active(ends, self.now)
+                    .open_active(ends, self.now, 1)
                     .unwrap();
             }
             for _ in 0..8 {
@@ -603,11 +615,11 @@ mod direct {
             self.poll_until_quiet();
 
             tcp_row_mut(&mut self.b)
-                .open_passive(80, Bound::Any)
+                .open_passive(80, Bound::Any, 1)
                 .unwrap();
             let ends = self.ends(port, 80);
             tcp_row_mut(&mut self.a)
-                .open_active(ends, self.now)
+                .open_active(ends, self.now, 1)
                 .unwrap();
             while tcp_row(&self.a).incarnation.state != TcpState::Established
                 || tcp_row(&self.b).incarnation.state != TcpState::Established

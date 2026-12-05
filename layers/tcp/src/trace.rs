@@ -756,6 +756,7 @@ pub mod conn {
         c: &mut Conn<B, E>,
         port: &u16,
         bound: &Bound,
+        _generation: &u64,
     ) -> (ConnMark, u16, Bound) {
         (conn_enter(c), *port, *bound)
     }
@@ -771,7 +772,12 @@ pub mod conn {
     // The calls that are not `const`: written out at once.
 
     /// Recorder hook.
-    pub fn open_active_before<B, E>(c: &mut Conn<B, E>, e: &Ends, now: &u64) -> (ConnMark, String) {
+    pub fn open_active_before<B, E>(
+        c: &mut Conn<B, E>,
+        e: &Ends,
+        now: &u64,
+        _generation: &u64,
+    ) -> (ConnMark, String) {
         (conn_enter(c), format!("open_active {} {now}", ends(e)))
     }
     /// Recorder hook.

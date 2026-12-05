@@ -100,7 +100,7 @@ impl Link {
         let mut a = host(bytes, 31);
         let mut b = host(bytes, 47);
         b.rows[0]
-            .open_passive(80, fictionet_layer_tcp::Bound::Any)
+            .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
             .unwrap();
         b.rows[0].set_timestamps(false);
         b.rows[0].set_ecn(ecn);

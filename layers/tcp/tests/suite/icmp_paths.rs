@@ -119,7 +119,7 @@ fn pair(v6: bool, bytes: usize) -> (Host, Host) {
     let mut a = made(bytes, 1000);
     let mut b = made(bytes, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(0, ends(v6), 1).unwrap();
     settle(&mut a, &mut b, v6, 1);
@@ -177,7 +177,7 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
     let mut a = made(4096, 1000);
     let mut b = made(4096, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(0, ends(false), 1).unwrap();
     let mut out = [0; 1600];

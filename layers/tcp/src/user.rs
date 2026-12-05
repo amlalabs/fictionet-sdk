@@ -333,7 +333,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
     /// SYN goes at the next pull, with the ISN chosen then. In LISTEN the
-    /// connection changes from passive to active.
+    /// connection changes from passive to active. The connection's name is
+    /// this row and `generation`, which the host gives.
     ///
     /// # Errors
     ///
@@ -341,7 +342,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
     #[cfg_attr(feature = "trace", traced(conn::open_active))]
-    pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
+    pub fn open_active(&mut self, ends: Ends, now: u64, generation: u64) -> Result<(), CallError> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
@@ -354,7 +355,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.incarnation.opened = Opened::Active;
         self.recovery_exit = None;
-        self.generation = self.generation.wrapping_add(1);
+        self.generation = generation;
         self.now = now;
         self.start_sending();
         self.reports.close = CloseReport::None;
@@ -384,7 +385,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A passive OPEN on the local port `port` for connections to `bound`
-    /// (section 3.10.1): LISTEN.
+    /// (section 3.10.1): LISTEN. The connection's name is this row and
+    /// `generation`, which the host gives.
     ///
     /// # Errors
     ///
@@ -392,7 +394,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
     #[cfg_attr(feature = "trace", traced(conn::open_passive))]
-    pub const fn open_passive(&mut self, port: u16, bound: Bound) -> Result<(), CallError> {
+    pub const fn open_passive(
+        &mut self,
+        port: u16,
+        bound: Bound,
+        generation: u64,
+    ) -> Result<(), CallError> {
         if let Some(e) = self.open_passive_refusal() {
             return Err(e);
         }
@@ -402,7 +409,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.bound = bound;
         self.incarnation.opened = Opened::Passive;
         self.recovery_exit = None;
-        self.generation = self.generation.wrapping_add(1);
+        self.generation = generation;
         self.listen_again();
         Ok(())
     }

@@ -9,7 +9,7 @@
 //! row keeps it; a segment sent is written straight into the caller's
 //! frame from the send buffer.
 
-use fictionet_core::layer::Rows;
+use fictionet_core::layer::{Places, Rows};
 
 use crate::{Conn, Owed, Run};
 
@@ -24,8 +24,9 @@ pub trait Memory: Sized {
     type Runs: AsRef<[Run]> + AsMut<[Run]>;
     /// The connection rows: a table arena of one row per connection, each
     /// CLOSED, in LISTEN, or a connection, on two buffers and two run
-    /// tables of its own.
-    type Rows: Rows<Conn<Self::Buffer, Self::Runs>>;
+    /// tables of its own. A place may be empty: [`Tcp::seat`](crate::Tcp::seat)
+    /// puts a row in and [`Tcp::unseat`](crate::Tcp::unseat) takes it out.
+    type Rows: Places<Conn<Self::Buffer, Self::Runs>>;
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
@@ -137,29 +138,37 @@ where
     let count = rows.count();
     let mut at = 0;
     while at < count {
-        if let Some(row) = rows.row(at) {
-            let rx_cap = row.recv_buffer.capacity();
-            let tx_cap = row.send_buffer.capacity();
-            if (rx_cap < layout.receive_bytes)
-                | (rx_cap > MAX_HALF)
-                | (tx_cap < layout.send_bytes)
-                | (tx_cap > MAX_HALF)
-            {
-                return false;
-            }
-            if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
-                return false;
-            }
-            if row.early.capacity() < layout.runs {
-                return false;
-            }
-            if row.sacked.capacity() < layout.runs {
-                return false;
-            }
+        if let Some(row) = rows.row(at)
+            && !row_fits(row, layout)
+        {
+            return false;
         }
         at += 1;
     }
     true
+}
+
+/// Whether `row` has buffers at least as large as `layout` says and at
+/// most [`MAX_HALF`], a receive buffer whose window scale is the one
+/// `layout`'s gives, and run tables at least as large as `layout` says.
+pub fn row_fits<B, E>(row: &Conn<B, E>, layout: &Layout) -> bool
+where
+    B: AsRef<[u8]> + AsMut<[u8]>,
+    E: AsRef<[Run]> + AsMut<[Run]>,
+{
+    let rx_cap = row.recv_buffer.capacity();
+    let tx_cap = row.send_buffer.capacity();
+    if (rx_cap < layout.receive_bytes)
+        | (rx_cap > MAX_HALF)
+        | (tx_cap < layout.send_bytes)
+        | (tx_cap > MAX_HALF)
+    {
+        return false;
+    }
+    if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
+        return false;
+    }
+    (row.early.capacity() >= layout.runs) & (row.sacked.capacity() >= layout.runs)
 }
 
 /// Resets every present row in `rows` to clean CLOSED defaults while keeping

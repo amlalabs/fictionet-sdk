@@ -22,7 +22,7 @@
 pub(crate) mod types;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
+use fictionet_core::layer::{Arrival, Layer, PairRefusal, Places, Pulled, Routed, Rows, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_link::Medium as LinkMedium;
@@ -1166,6 +1166,20 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
     }
 }
 
+/// The set's places are not put in or taken out through the host yet.
+impl<'a> Places<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
+    fn place(
+        &mut self,
+        _at: usize,
+        row: Conn<ManagedSlice<'a, u8>, RunTable>,
+    ) -> Result<(), Conn<ManagedSlice<'a, u8>, RunTable>> {
+        Err(row)
+    }
+    fn take(&mut self, _at: usize) -> Option<Conn<ManagedSlice<'a, u8>, RunTable>> {
+        None
+    }
+}
+
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
 /// caller's [`SocketStorage`] slice and fixed reset ring. Each socket's two
 /// run tables are made once, when the socket is.
@@ -1685,6 +1699,7 @@ impl<'a> SocketSet<'a> {
                 owed_start: 0,
                 owed_len: 0,
                 key: [0; 32],
+                generation: 0,
                 turn: 0,
                 prepared: Prepared::Nothing,
                 built: Built::NONE,

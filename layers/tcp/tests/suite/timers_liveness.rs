@@ -256,7 +256,7 @@ impl World {
     /// B listens on 80, A opens to it at `now`.
     fn open(&mut self) {
         self.b.rows[0]
-            .open_passive(80, fictionet_layer_tcp::Bound::Any)
+            .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
             .unwrap();
         let ends = Ends {
             network: AB,

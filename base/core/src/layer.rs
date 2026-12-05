@@ -761,6 +761,31 @@ impl<T, S: AsRef<[T]> + AsMut<[T]>> Rows<T> for S {
     }
 }
 
+/// Rows whose places may be empty: a row is put into an empty place and
+/// taken out of it again, so the caller keeps a row's memory only while
+/// the row is in use.
+pub trait Places<T>: Rows<T> {
+    /// Puts `row` into the place `at`, which must hold no row.
+    ///
+    /// # Errors
+    ///
+    /// `row`, when the place at `at` holds a row or does not exist.
+    fn place(&mut self, at: usize, row: T) -> Result<(), T>;
+    /// Takes the row at `at` out, leaving the place empty; `None` when
+    /// the place holds no row.
+    fn take(&mut self, at: usize) -> Option<T>;
+}
+
+/// Every place of a slice holds a row: nothing is put in, nothing taken out.
+impl<T, S: AsRef<[T]> + AsMut<[T]>> Places<T> for S {
+    fn place(&mut self, _at: usize, row: T) -> Result<(), T> {
+        Err(row)
+    }
+    fn take(&mut self, _at: usize) -> Option<T> {
+        None
+    }
+}
+
 /// Why a pair of upper layers refused a record: no layer of the two takes
 /// it, or the one it is for refused it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

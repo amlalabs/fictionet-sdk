@@ -11,7 +11,7 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Rows, Takes};
+use fictionet_core::layer::{Layer, Places, Rows, Takes};
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHopLimit, TcpHostCall, TcpName, TcpSetting};
 use fictionet_proto_tcp::segment::Network;
@@ -55,6 +55,21 @@ impl Rows<Row> for Slots {
     }
     fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
         self.places.get_mut(at).and_then(Option::as_mut)
+    }
+}
+
+impl Places<Row> for Slots {
+    fn place(&mut self, at: usize, row: Row) -> Result<(), Row> {
+        match self.places.get_mut(at) {
+            Some(p @ None) => {
+                *p = Some(row);
+                Ok(())
+            }
+            _ => Err(row),
+        }
+    }
+    fn take(&mut self, at: usize) -> Option<Row> {
+        self.places.get_mut(at).and_then(Option::take)
     }
 }
 
@@ -397,6 +412,7 @@ fn header(line: &str) -> Result<Host, String> {
             owed_start: 0,
             owed_len: 0,
             key: [0; 32],
+            generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -711,7 +727,7 @@ fn row_step(row: &mut Row, w: &mut Words<'_>) -> Result<String, String> {
         "open_passive" => {
             let port = w.num()?;
             let b = w.bound()?;
-            Const::OpenPassive(port, b, row.open_passive(port, b))
+            Const::OpenPassive(port, b, row.open_passive(port, b, row.generation + 1))
         }
         "set" => match w.word()? {
             "nagle" => {
@@ -813,7 +829,7 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
         "open_active" => {
             let e = w.ends()?;
             let now: u64 = w.num()?;
-            let r = row.open_active(e, now);
+            let r = row.open_active(e, now, row.generation + 1);
             format!("open_active {} {now} = {}", ends(&e), unit(&r))
         }
         "seat_iss" => {

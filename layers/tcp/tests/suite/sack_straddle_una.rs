@@ -90,7 +90,7 @@ impl Link {
         let mut a = host(bytes, PLACES, 31);
         let mut b = host(bytes, runs_for(bytes), 47);
         b.rows[0]
-            .open_passive(80, fictionet_layer_tcp::Bound::Any)
+            .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
             .unwrap();
         b.rows[0].set_timestamps(false);
         b.rows[0].set_congestion_control(Algorithm::Reno);

@@ -127,7 +127,7 @@ fn run(s: Setup) {
     let mut a = host(s.bytes, 1000 + s.seed as u32);
     let mut b = host(s.bytes, 900_000 + s.seed as u32);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     // OPEN resets the settings (RFC 9293 3.10.1): set them after it.
     b.rows[0].set_ecn(s.ecn);

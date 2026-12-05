@@ -314,7 +314,7 @@ impl<'c> Sim<'c> {
         let mut a = host(bytes, 11);
         let mut b = host(bytes, 22);
         b.rows[0]
-            .open_passive(80, fictionet_layer_tcp::Bound::Any)
+            .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
             .unwrap();
         b.rows[0].set_timestamps(false);
         b.rows[0].set_congestion_control(c.algorithm);

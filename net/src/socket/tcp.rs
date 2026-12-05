@@ -737,7 +737,7 @@ impl<'a> Socket<'a> {
         self.leave_time_wait();
         let settings = self.conn.settings;
         self.conn
-            .open_passive(endpoint.port, bound)
+            .open_passive(endpoint.port, bound, self.conn.generation.wrapping_add(1))
             .map_err(|_| ListenError::InvalidState)?;
         self.apply_open_settings(settings);
         Ok(())
@@ -808,7 +808,8 @@ impl<'a> Socket<'a> {
         }
         self.leave_time_wait();
         let settings = self.conn.settings;
-        match self.conn.open_active(ends, cx.now_ms()) {
+        let generation = self.conn.generation.wrapping_add(1);
+        match self.conn.open_active(ends, cx.now_ms(), generation) {
             Ok(()) => {
                 self.apply_open_settings(settings);
                 self.port_drawn = local.port == 0;

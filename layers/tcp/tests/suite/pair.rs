@@ -132,7 +132,7 @@ fn open_pair() -> (Host, Host) {
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: Network::V4 {
@@ -154,7 +154,7 @@ fn odd_receive_buffer_waits_for_half_to_open_its_window() {
     let mut a = host(1, 1000);
     let mut b = made(1, 1025, 4096, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(
         0,
@@ -467,7 +467,7 @@ fn isn_is_clock_plus_keyed_function() {
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: Network::V4 {
@@ -518,7 +518,7 @@ fn window_scale_in_effect_only_if_both_sent_it() {
     let mut a: Host = made(1, 1 << 20, 4096, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: Network::V4 {
@@ -648,10 +648,10 @@ fn rows_take_turns() {
     let mut a = host(2, 1000);
     let mut b = host(2, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     b.rows[1]
-        .open_passive(81, fictionet_layer_tcp::Bound::Any)
+        .open_passive(81, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     for (at, port) in [(0usize, 80u16), (1, 81)] {
         let ends = Ends {
@@ -865,7 +865,7 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: Network::V4 {

@@ -131,7 +131,7 @@ fn open_pair() -> (Host, Host) {
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: Network::V4 {
@@ -157,7 +157,7 @@ fn karn_timed_position_repeats_within_one_millisecond() {
     let mut a = made(1, 1 << 20, 1 << 20, 1000);
     let mut b = made(1, 1 << 20, 1 << 20, 900_000);
     b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(
         0,

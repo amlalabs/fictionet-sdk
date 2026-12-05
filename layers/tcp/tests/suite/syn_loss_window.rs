@@ -174,7 +174,7 @@ impl World {
 
 fn active_open(w: &mut World) {
     w.b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     let ends = Ends {
         network: AB,

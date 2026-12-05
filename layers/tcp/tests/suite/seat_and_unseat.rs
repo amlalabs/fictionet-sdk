@@ -104,7 +104,9 @@ fn a_name_taken_out_with_its_row_names_nothing_after() {
         h.host_call(2, TcpHostCall::Abort { name: first }),
         TcpHostAnswer::Taken
     );
-    let back = h.unseat(0).expect("a CLOSED row with nothing owed comes out");
+    let back = h
+        .unseat(0)
+        .expect("a CLOSED row with nothing owed comes out");
     assert!(h.seat(0, back).is_ok());
     let second = listen(&mut h, 0, 80);
     assert_ne!(second, first, "a name was given twice");

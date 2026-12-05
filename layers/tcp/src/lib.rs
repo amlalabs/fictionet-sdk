@@ -61,8 +61,8 @@ pub use user::{
 use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
-use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
+use fictionet_core::layer::{Places, Rows};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, Up, Upward, length,
 };
@@ -254,6 +254,10 @@ pub struct Tcp<M: Memory> {
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub key: [u8; 32],
+    /// The generation of the last name an OPEN gave. Every OPEN takes the
+    /// next one, so a name is never given twice in the host's life, even
+    /// to a row seated again in the same place.
+    pub generation: u64,
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -529,6 +533,7 @@ impl<M: Memory> Tcp<M> {
             owed_start: 0,
             owed_len: 0,
             key,
+            generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -1890,16 +1895,16 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
-    /// Checks whether row `at` can be reused for a new OPEN (no generation
-    /// wrap, no unread upward report, and any pending abort reset can be
-    /// flushed into `self.owed`).
+    /// Checks whether row `at` can be reused for a new OPEN (a generation
+    /// left to give, no unread upward report, and any pending abort reset
+    /// can be flushed into `self.owed`).
     #[cold]
     #[inline(never)]
     fn row_reusable(&self, at: usize) -> bool {
         let Some(row) = self.rows.row(at) else {
             return false;
         };
-        if (row.generation == u64::MAX) | row.reports.pending {
+        if (self.generation == u64::MAX) | row.reports.pending {
             return false;
         }
         let reset = row.reset;
@@ -2024,16 +2029,15 @@ impl<M: Memory> Tcp<M> {
         }
         self.flush_row_reset(row);
         let ts_off = ts_offset(&self.key, &ends);
+        let generation = self.generation + 1;
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        match c.open_active(ends, now) {
+        match c.open_active(ends, now, generation) {
             Ok(()) => {
                 c.incarnation.send_cold.ts_offset = ts_off;
-                TcpHostAnswer::Named(TcpName {
-                    row,
-                    generation: c.generation,
-                })
+                self.generation = generation;
+                TcpHostAnswer::Named(TcpName { row, generation })
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
@@ -2058,16 +2062,71 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         self.flush_row_reset(row);
+        let generation = self.generation + 1;
         let Some(conn) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        match conn.open_passive(local_port, b) {
-            Ok(()) => TcpHostAnswer::Named(TcpName {
-                row,
-                generation: conn.generation,
-            }),
+        match conn.open_passive(local_port, b, generation) {
+            Ok(()) => {
+                self.generation = generation;
+                TcpHostAnswer::Named(TcpName { row, generation })
+            }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
+    }
+
+    /// Puts `row` into the empty place `at`, a CLOSED row on its buffers
+    /// and run tables: whatever it held before is cleared. The reading of
+    /// the host's calls does not tell an empty place from a CLOSED row,
+    /// so seating a row changes nothing the application or the network
+    /// sees.
+    ///
+    /// # Errors
+    ///
+    /// `row`, when a buffer of it is larger than [`MAX_HALF`], or the place
+    /// at `at` holds a row or does not exist.
+    #[cold]
+    #[inline(never)]
+    #[allow(
+        clippy::result_large_err,
+        reason = "a row refused goes back to the caller, whose memory it is"
+    )]
+    pub fn seat(
+        &mut self,
+        at: usize,
+        mut row: Conn<M::Buffer, M::Runs>,
+    ) -> Result<(), Conn<M::Buffer, M::Runs>> {
+        if (row.recv_buffer.capacity() > MAX_HALF) | (row.send_buffer.capacity() > MAX_HALF) {
+            return Err(row);
+        }
+        row.reset_closed_in_place();
+        self.rows.place(at, row)
+    }
+
+    /// Takes the CLOSED row at `at` out of its place and gives it back,
+    /// with its buffers and run tables; a reset it still owes goes to the
+    /// host's ring first. `None` when the place holds no row, the row is
+    /// not CLOSED, it has a report the application has not pulled, or it
+    /// owes a reset and the ring is full.
+    #[cold]
+    #[inline(never)]
+    pub fn unseat(&mut self, at: usize) -> Option<Conn<M::Buffer, M::Runs>> {
+        let Some(row) = self.rows.row(at) else {
+            return None;
+        };
+        if !matches!(row.incarnation.state, State::Closed) | row.reports.pending {
+            return None;
+        }
+        if !matches!(row.reset, Reset::None) {
+            if self.owed_len >= self.owed.as_ref().len() {
+                return None;
+            }
+            self.flush_row_reset(at);
+        }
+        if matches!(self.prepared, Prepared::Row(p) if p == at) {
+            self.prepared = Prepared::Nothing;
+        }
+        self.rows.take(at)
     }
 
     #[inline]
