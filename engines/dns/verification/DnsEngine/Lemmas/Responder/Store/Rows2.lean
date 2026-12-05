@@ -1,4 +1,11 @@
 import DnsEngine.Lemmas.Responder.Store.Rows1
+import DnsEngine.Effect.Responder.Store.RulesOk
+import DnsEngine.Effect.Responder.Store.Storable
+import DnsEngine.Effect.Responder.Store.RecordOk
+import DnsEngine.Effect.Responder.Store.CutPartner
+import DnsEngine.Effect.Responder.Store.DelegationData
+import DnsEngine.Effect.Responder.Store.DsBelow
+import DnsEngine.Effect.Responder.Store.CutOf
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -9,19 +16,6 @@ set_option linter.unusedTactic false
 
 section Rows
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
-
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- A row of zone `z` of a TYPE `K` allows, owned by `n`. -/
 def AtIn (s : responder.Server M Z R B O S X) (z : Usize) (n : Dns.Name) (K : U16 → Prop) : Prop :=
@@ -58,7 +52,8 @@ theorem not_atIn_of_first (hlaw : DnsResponderArena.MemoryLawful MI) {config : r
     simpa [wireOf] using hx
   obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw hg z x 0#usize (some kk) n [] hv hy0
   refine ⟨o, ho, fun hn => ?_⟩
-  rintro ⟨j, hj, y, ⟨hy, hz, hk, he⟩⟩
+  rintro ⟨j, hj, y, hr⟩
+  obtain ⟨hy, hz, hk, he⟩ := hr
   exact (hiff.mp hn) j hj y hy hz (fun k' hk' => by cases hk'; exact hk) he
 
 theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -73,75 +68,54 @@ theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   obtain ⟨ox, hox, hnx⟩ := not_atIn_of_first MI hlaw hg z x responder.store.NXT n hv hx
   obtain ⟨b2, hb2, hnb2⟩ := below_owner_spec MI hlaw hg z x n hv hx
   obtain ⟨b3, hb3, hnb3⟩ := other_than_cname_spec MI hlaw hg z x n hv hx
-  unfold responder.store.Server.rules_ok at h
-  simp only [ho1, hod, hoc, hox, hb2, hb3, bind_ok, beside_cname_eq] at h
   have hother : b3 = false → ¬ AtIn MI s z n (fun k => ¬ Beside k.val ∧ k ≠ responder.store.CNAME) := by
-    rintro hb ⟨j, hj, y, ⟨hy, hz, ⟨hk1, hk2⟩, he⟩⟩
-    exact hnb3 hb j hj y hy hz hk1 hk2 he
-  cases o1
-  swap
-  · simp at h
-  try simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
-  refine { dnameAbove := hn1 rfl, dname := ?_, cname := ?_, other := ?_, nxt := ?_ }
-  · intro hk
-    simp only [hk, ↓reduceIte] at h
-    cases od
-    swap
-    · simp at h
-    cases b2
-    swap
-    · simp at h
-    exact ⟨hnd rfl, hnb2 rfl⟩
-  · intro hk
-    have hkd : kind ≠ responder.store.DNAME := by
-      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [DNAME_val, CNAME_val] at this; omega
-    simp only [hkd, hk, ↓reduceIte] at h
-    cases b3
-    swap
-    · simp at h
-    cases oc
-    swap
-    · simp at h
-    exact ⟨hother rfl, hnc rfl⟩
-  · intro hk hb
-    by_cases hkd : kind = responder.store.DNAME
-    · simp only [hkd, ↓reduceIte] at h
-      cases od
-      swap
-      · simp at h
-      cases b2
-      swap
-      · simp at h
-      rw [← hkd] at h
-      simp only [hk, ↓reduceIte, hb, decide_false, Bool.false_eq_true] at h
-      cases oc
-      swap
-      · simp at h
-      exact hnc rfl
-    · simp only [hkd, hk, ↓reduceIte, hb, decide_false, Bool.false_eq_true] at h
-      cases oc
-      swap
-      · simp at h
-      exact hnc rfl
-  · intro hk
-    have hkd : kind ≠ responder.store.DNAME := by
-      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [DNAME_val, NXT_val] at this; omega
-    have hkc : kind ≠ responder.store.CNAME := by
-      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [CNAME_val, NXT_val] at this; omega
-    have hb : Beside kind.val := by rw [hk, NXT_val]; unfold Beside; omega
-    simp only [hkd, hkc, ↓reduceIte, hb, decide_true, hk] at h
-    cases ox
-    swap
-    · simp at h
-    exact hnx rfl
+    rintro hb ⟨j, hj, y, hr⟩
+    obtain ⟨hy, hz, hk12, he⟩ := hr
+    exact hnb3 hb j hj y hy hz hk12.1 hk12.2 he
+  cases (DnsEffect.Responder.Store.rules_ok_effect MI s z x kind _).mp h with
+  | pass habove hdn hcn hnxt =>
+    rw [ho1, ok.injEq] at habove
+    refine { dnameAbove := hn1 habove, dname := ?_, cname := ?_, other := ?_, nxt := ?_ }
+    · intro hk
+      cases hdn with
+      | notDname hnot => exact absurd hk hnot
+      | clear _ first below =>
+        rw [hod, ok.injEq] at first
+        rw [hb2, ok.injEq] at below
+        exact ⟨hnd first, hnb2 below⟩
+    · intro hk
+      cases hcn with
+      | alone _ others first =>
+        rw [hb3, ok.injEq] at others
+        rw [hoc, ok.injEq] at first
+        exact ⟨hother others, hnc first⟩
+      | beside hnot _ => exact absurd hk hnot
+      | free hnot _ _ => exact absurd hk hnot
+    · intro hk hb
+      cases hcn with
+      | alone isC _ _ => exact absurd isC hk
+      | beside _ hbes =>
+        rw [beside_cname_eq, ok.injEq] at hbes
+        exact absurd (of_decide_eq_true hbes) hb
+      | free _ _ first =>
+        rw [hoc, ok.injEq] at first
+        exact hnc first
+    · intro hk
+      cases hnxt with
+      | notNxt hnot => exact absurd hk hnot
+      | clear _ first =>
+        rw [hox, ok.injEq] at first
+        exact hnx first
 
 theorem storable_true (k : U16) (h : responder.store.storable k = ok true) :
     ZoneType k.val ∧ k.val ≠ 6 := by
-  unfold responder.store.storable responder.store.SOA at h
+  rw [DnsEffect.Responder.Store.storable_eq, ok.injEq] at h
+  unfold DnsEffect.Responder.Store.storableB at h
+  rw [DnsEffect.Responder.Store.SOA_eq] at h
   split at h
   · simp at h
   · rename_i hc
-    simp only [ok.injEq, Bool.or_eq_true, decide_eq_true_eq] at h
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at h
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, UScalar.eq_equiv] at hc
     exact ⟨{
       ne_zero := by scalar_tac, ne_opt := by scalar_tac, ne_tkey := by scalar_tac,
@@ -177,52 +151,37 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     (hz : zone.val < s.zones_len.val) (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8)
     (h : responder.store.Server.record_ok MI s zone owner kind ttl data = ok (.Ok ())) :
     ∃ n, RecordOkFacts MI s zone owner kind ttl data n := by
-  unfold responder.store.Server.record_ok at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok h
-  cases b
-  · simp at h
-  obtain ⟨n, hv, hx⟩ := names_valid_true owner hb
-  have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
-      n.flat ++ [] := by simpa [wireOf] using hx
-  simp only [↓reduceIte] at h
-  obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
-  cases b1
-  · simp at h
-  have hst := storable_true kind hb1
-  split at h
-  · simp at h
-  rename_i hc
-  have httl : ttl.val < 2 ^ 31 := by
-    simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv,
-      not_le] at hc
-    scalar_tac
-  obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
-  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
-  obtain ⟨bb, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc owner oc 0#usize _ n on _ _ hv hon.1 hy0
-    (drop_of_nameAt oc hov hon)
-  simp only [hzr, hoc, hbb, bind_ok] at h
-  cases bb
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner n hv hx
-  simp only [hbl, bind_ok] at h
-  cases bl
-  swap
-  · simp at h
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨r, hr, h⟩ := bind_eq_ok h
-  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-  cases r with
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame] at h
-  | Ok u =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
-    subst hcf
-    have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx (by cases u; exact hr)
+  cases (DnsEffect.Responder.Store.record_ok_effect MI s zone owner kind ttl data _).mp h with
+  | ttl shape place notBlocked rules ttlOk =>
+    cases shape with
+    | @mk b1 valid storable good =>
+    cases place with
+    | mk read octets below =>
+    obtain ⟨n, hv, hx⟩ := names_valid_true owner valid
+    have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
+        n.flat ++ [] := by simpa [wireOf] using hx
+    cases b1
+    · simp at good
+    have hst := storable_true kind storable
+    have httl : ttl.val < 2 ^ 31 := by
+      simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv,
+        not_le] at good
+      scalar_tac
+    obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
+    rw [hzr, ok.injEq] at read
+    subst read
+    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+    rw [hoc, ok.injEq] at octets
+    subst octets
+    obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+    obtain ⟨bb, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc owner oc 0#usize _ n on _ _ hv hon.1 hy0
+      (drop_of_nameAt oc hov hon)
+    rw [hbb, ok.injEq] at below
+    subst below
+    obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner n hv hx
+    rw [hbl, ok.injEq] at notBlocked
+    subst notBlocked
+    have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx rules
     refine ⟨n, {
         valid := hv,
         flat := hx,
@@ -236,7 +195,7 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       rw [← nameAt_unique hon hon']
       exact hbbv.mp rfl
     · intro hz'
-      exact ttl_ok_spec MI hlaw hg _ kind owner ttl data n hv hx h
+      exact ttl_ok_spec MI hlaw hg _ kind owner ttl data n hv hx ttlOk
 
 theorem zone_of_row {config : responder.Config} {s : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) {j : Nat} (hj : j < (recordRows MI s).length) :
@@ -274,66 +233,67 @@ theorem cut_partner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       n.flat ++ [] := by simpa [wireOf] using hx
   obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  unfold responder.store.Server.cut_partner at h
-  simp only [hzr, bind_ok] at h
-  obtain ⟨o, ho, h⟩ := bind_eq_ok h
-  have hbz := best_zone_spec MI hlaw hg owner 0#usize _ (s.zones_len.val + 1) none 0#usize 0#usize o
-    (by omega) (by simp) ho
-  cases o with
-  | none => simp at h
-  | some best =>
-    obtain ⟨hbl, hbc⟩ := hbz best rfl
-    simp only [hoc, bind_ok] at h
-    split at h
-    · rename_i hne
-      simp only [bne_iff_ne, ne_eq] at hne
+  cases (DnsEffect.Responder.Store.cut_partner_effect MI s zone owner kind _).mp h with
+  | @delegated zr best outer o v found hne inner _ _ place =>
+    cases found with
+    | mk read closest octets =>
+    rw [hzr, ok.injEq] at read
+    subst read
+    rw [hoc, ok.injEq] at octets
+    subst octets
+    obtain ⟨hbl, hbc⟩ := best_zone_some MI hlaw hg owner 0#usize _ _ closest best rfl
+    simp only [bne_iff_ne, ne_eq] at hne
+    rw [DnsEffect.Responder.Store.delegation_data_eq, ok.injEq] at place
+    unfold DnsEffect.Responder.Store.delegationData at place
+    by_cases hk : kind = responder.store.NS
+    · rw [ite_t hk] at place
+      simp only [core.result.Result.Ok.injEq, Option.some.injEq] at place
+      subst place
+      cases inner with
+      | @mk zr1 _ read1 test =>
       have hbv : best.val < s.zones_len.val := by rw [← zoneRows_length MI hg]; exact hbl
       obtain ⟨hbl', hbr⟩ := zone_view MI hlaw hg best hbv
+      rw [hbr, ok.injEq] at read1
+      subst read1
       obtain ⟨on, hon⟩ := (hg.zoneRowsOk best.val hbl).origin
       obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.zones_same_name_rfc oc owner _ 0#usize on n _ _
         hon.1 hv (drop_of_nameAt oc hov hon) hy0
-      simp only [hbr, hb, bind_ok] at h
-      cases b
-      · simp at h
-      simp only [↓reduceIte] at h
-      obtain ⟨o2, ho2, h⟩ := bind_eq_ok h
-      cases o2 with
-      | none => simp at h
-      | some outer =>
-        simp only at h
-        split at h
-        · unfold responder.store.delegation_data at h
-          split at h
-          · rename_i hk
-            simp only [ok.injEq, core.result.Result.Ok.injEq, Option.some.injEq] at h
-            subst h
-            exact ⟨hk, hne, hzl, ⟨hbl, hbc, Or.inl ⟨on, hon, hbiff.mp rfl⟩⟩⟩
-          · split at h <;> simp at h
-        · simp at h
-    · rename_i heq
-      simp only [bne_iff_ne, ne_eq, not_not] at heq
-      obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
-      obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.zones_same_name_rfc oc owner _ 0#usize on n _ _
-        hon.1 hv (drop_of_nameAt oc hov hon) hy0
-      simp only [hb, bind_ok] at h
-      split at h
-      · rename_i hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨o2, ho2, h⟩ := bind_eq_ok h
-        simp only [ok.injEq, core.result.Result.Ok.injEq] at h
-        subst h
-        obtain ⟨_hd⟩ := delegating_spec MI hlaw hg zone hz _ ho2 other rfl
-        have hzl2 := _hd.hzl; let j := _hd.j; have hj := _hd.hj; let y := _hd.rr; let on' := _hd.origin
-        have hy := _hd.rr_eq; have hjz := _hd.zone_eq; have hne := _hd.ne_zone
-        have hk := _hd.kind_ns; have hc2 := _hd.class_eq; have hon' := _hd.origin_at; have he := _hd.name_equiv
-        obtain ⟨hzo, hzoc⟩ := zone_of_row MI hg hj
-        rw [hjz] at hzo
-        refine ⟨hc.1, hne, hzl, ⟨hzo, ?_, Or.inr ⟨j, hj, y, ⟨hy, hjz, hk, ?_⟩⟩⟩⟩
-        · have := hzoc; simp only [hjz] at this; rw [this, hc2]
-        · rw [nameAt_unique hon' hon] at he
-          exact eqv_trans he (hbiff.mp hc.2)
-      · simp at h
-
+      rw [test, ok.injEq] at hb
+      subst hb
+      refine ⟨hk, hne, hzl, ?_⟩
+      exact ⟨hbl, hbc, Or.inl ⟨on, hon, hbiff.mp rfl⟩⟩
+    · rw [ite_f hk] at place
+      split at place <;> simp at place
+  | @apexNs zr best o apex d found _ test hns delegates =>
+    cases found with
+    | mk read closest octets =>
+    rw [hzr, ok.injEq] at read
+    subst read
+    rw [hoc, ok.injEq] at octets
+    subst octets
+    obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+    obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.zones_same_name_rfc oc owner _ 0#usize on n _ _
+      hon.1 hv (drop_of_nameAt oc hov hon) hy0
+    rw [test, ok.injEq] at hb
+    subst hb
+    have hc := hns
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨hd⟩ := delegating_spec MI hlaw hg zone hz _ delegates other rfl
+    have hj := hd.hj
+    have hy := hd.rr_eq
+    have hjz := hd.zone_eq
+    have hk := hd.kind_ns
+    have hc2 := hd.class_eq
+    have hon' := hd.origin_at
+    have he := hd.name_equiv
+    obtain ⟨hzo, hzoc⟩ := zone_of_row MI hg hj
+    rw [hjz] at hzo
+    refine ⟨hc.1, hd.ne_zone, hzl, ?_⟩
+    refine ⟨hzo, ?_, Or.inr ⟨hd.j, hj, hd.rr, ?_⟩⟩
+    · have := hzoc; simp only [hjz] at this; rw [this, hc2]
+    · refine ⟨hy, hjz, hk, ?_⟩
+      rw [nameAt_unique hon' hon] at he
+      exact eqv_trans he (hbiff.mp hc.2)
 
 /-- `ds_below`: false exactly when no DS row of zone `z` is strictly below the
 name. -/
@@ -347,52 +307,46 @@ theorem ds_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
         ¬ (Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n)) := by
   have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
     simpa [wireOf] using hx
-  obtain ⟨o, ho, hiff, -⟩ := scan_hit s.records_len.val
-    (responder.store.Server.ds_below_loop MI s z x) false
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  obtain ⟨o, hs, hiff⟩ := DnsEffect.Responder.Store.Scan.build
+    (go := DnsEffect.Responder.Store.DsBelow.Pass MI s z x)
+    (hit := fun i v => v = true ∧ DnsEffect.Responder.Store.DsBelow.Hit MI s z x i)
+    (miss := false)
     (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
       ((recordRows MI s)[j]'hj).zone = z ∧ ((recordRows MI s)[j]'hj).kind = responder.store.DS ∧
-      Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n) (fun _ _ => True)
+      Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n)
+    (n := s.records_len.val) (by scalar_tac)
     (by
       intro i hi
       obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i hi
-      obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-      have hf := responder.store.Server.ds_below_loop.eq_1 MI s z x i
-      have hlt : i < s.records_len := by simpa using hi
-      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
-      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.ds_below_loop MI s z x) i
-        (records_room hi)
-      split at hf
-      · rename_i hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      by_cases hc : ((((recordRows MI s)[i.val]'hil).zone = z) &&
+          (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) = true
+      · have hc' := hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc'
         obtain ⟨b, hb, hbv⟩ := DnsResponderNames.strictly_below_rfc oc x _ 0#usize y.name n _ _
           hy.owner.1 hv (drop_of_nameAt oc hov hy.owner) hy0
-        simp only [hoc, hb, bind_ok] at hf
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hf
-          right
-          refine ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
+        · right
+          refine ⟨?_, .miss hrec hc hoc hb⟩
+          rintro ⟨h, y', hy', hr⟩
+          obtain ⟨-, -, he⟩ := hr
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hbv.mpr he) (by simp)
-        · simp only [↓reduceIte] at hf
-          left
-          exact ⟨⟨hil, y, hy.rr, ⟨hc.1, hc.2, hbv.mp rfl⟩⟩, true, hf, ⟨by simp, trivial⟩⟩
-      · rename_i hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc
+        · left
+          refine ⟨⟨hil, y, hy.rr, ?_⟩, true, ⟨rfl, .mk hrec hc hoc hb⟩, by simp⟩
+          exact ⟨hc'.1, hc'.2, hbv.mp rfl⟩
+      · have hc' := hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc'
         right
-        refine ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, ⟨hz, hk, -⟩⟩
-        exact hc hz hk)
-    (by
-      intro i hi
-      have hf := responder.store.Server.ds_below_loop.eq_1 MI s z x i
-      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
-      simp only [this, ↓reduceIte] at hf
-      exact hf)
-    (s.records_len.val + 1) 0#usize (by omega)
-  refine ⟨o, ho, fun hn j hj y hy hz hk he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hz, hk, he⟩⟩
+        refine ⟨?_, .other hrec hc⟩
+        rintro ⟨h, y', -, hr⟩
+        obtain ⟨hz, hk, -⟩ := hr
+        exact hc' hz hk)
+    s.records_len.val 0#usize (by simp)
+  refine ⟨o, (DnsEffect.Responder.Store.ds_below_effect MI s z x o).mpr hs,
+    fun hn j hj y hy hz hk he => ?_⟩
+  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, And.intro hz ⟨hk, he⟩⟩
 
 /-- A row of zone `z` that `cut_of` may stop at for the name `n`: an NS row
 owned strictly below the origin `on`, with `n` at or below its owner. -/
@@ -413,8 +367,158 @@ def RowLabels (s : responder.Server M Z R B O S X) (j l : Nat) : Prop :=
   ∀ (hj : j < (recordRows MI s).length) y, rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
     y.name.length = l
 
-/-- `cut_of_loop`: what it returns is a candidate row with the fewest labels
-of every candidate row. -/
+/-- The walk of `cut_of`'s loop: what it returns is a candidate row with the
+fewest labels of every candidate row. -/
+theorem cut_of_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
+    (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (origin origin_len : Usize) (on : Dns.Name)
+    (hon : NameAt (octetsOf MI s) s.octets_len.val origin.val origin_len.val on)
+    {i : Usize} {acc : DnsEffect.Responder.Store.CutOf.Acc} {r : Option Usize}
+    (hw : DnsEffect.Responder.Store.CutOf MI s z x a origin i acc r) :
+    (∀ b, acc.best = some b → CutCand MI s z on n b.val ∧ RowLabels MI s b.val acc.labels.val ∧
+      ∀ j, j < i.val → CutCand MI s z on n j → ∀ l, RowLabels MI s j l → acc.labels.val ≤ l) →
+    (acc.best = none → ∀ j, j < i.val → ¬ CutCand MI s z on n j) →
+    ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
+      ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
+  have hlen := recordRows_length MI hg
+  induction hw with
+  | @done i acc ge =>
+    intro hsome _ b hbe
+    obtain ⟨h1, h2, h3⟩ := hsome b hbe
+    refine ⟨h1, acc.labels.val, h2, fun j hj l hl => h3 j ?_ hj l hl⟩
+    obtain ⟨hj', -⟩ := hj
+    omega
+  | @next i i1 acc acc' r lt move succ _ ih =>
+    intro hsome hnone
+    obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i lt
+    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+    have hlab : RowLabels MI s i.val y.name.length := by
+      intro hj y' hy'
+      have e : ((recordRows MI s)[i.val]'hj) = ((recordRows MI s)[i.val]'hil) := rfl
+      rw [e, hy.rr, Option.some.injEq] at hy'; rw [hy']
+    have hlab_eq : ∀ l, RowLabels MI s i.val l → l = y.name.length := fun l hl => (hl hil y hy.rr).symm
+    -- the row is not a candidate: the state goes on
+    have hskip : ¬ CutCand MI s z on n i.val → acc' = acc →
+        ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
+          ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
+      intro hnc e
+      subst e
+      refine ih ?_ ?_
+      · intro b hb
+        obtain ⟨h1, h2, h3⟩ := hsome b hb
+        refine ⟨h1, h2, fun j hj hc l hl => ?_⟩
+        by_cases hji : j = i.val
+        · subst hji; exact absurd hc hnc
+        · exact h3 j (by omega) hc l hl
+      · intro hb j hj hc
+        by_cases hji : j = i.val
+        · subst hji; exact hnc hc
+        · exact hnone hb j (by omega) hc
+    -- the facts of a candidate row
+    have hcand_of : ∀ {o : Slice U8} {sb bb : Bool},
+        ((((recordRows MI s)[i.val]'hil).zone = z) &&
+          (((recordRows MI s)[i.val]'hil).kind = responder.store.NS)) = true →
+        responder.store.Server.octets MI s = ok o →
+        responder.names.strictly_below o ((recordRows MI s)[i.val]'hil).owner o origin = ok sb →
+        zones.below x a o ((recordRows MI s)[i.val]'hil).owner = ok bb →
+        (CutCand MI s z on n i.val ↔ (sb && bb) = true) := by
+      intro o sb bb hc ho hsb' hbb'
+      rw [hoc, ok.injEq] at ho
+      subst ho
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨sb2, hsb, hsbv⟩ := DnsResponderNames.strictly_below_rfc oc oc _ origin y.name on _ _
+        hy.owner.1 hon.1 (drop_of_nameAt oc hov hy.owner) (drop_of_nameAt oc hov hon)
+      obtain ⟨bb2, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n y.name rest _ hv hy.owner.1 hx
+        (drop_of_nameAt oc hov hy.owner)
+      rw [hsb, ok.injEq] at hsb'
+      subst hsb'
+      rw [hbb, ok.injEq] at hbb'
+      subst hbb'
+      constructor
+      · rintro ⟨hj, y', hcc⟩
+        have hy' := hcc.rr
+        rw [hy.rr, Option.some.injEq] at hy'; subst hy'
+        simp [hsbv.mpr ⟨hcc.below_origin, hcc.ne_origin⟩, hbbv.mpr hcc.above_name]
+      · intro hc3
+        simp only [Bool.and_eq_true] at hc3
+        exact ⟨hil, y, {
+          rr := hy.rr, zone_eq := hc.1, kind_ns := hc.2,
+          below_origin := (hsbv.mp hc3.1).1, ne_origin := (hsbv.mp hc3.1).2,
+          above_name := hbbv.mp hc3.2 }⟩
+    -- the label count of a candidate row
+    have hlabels : ∀ {o : Slice U8} {l : Usize}, responder.store.Server.octets MI s = ok o →
+        zones.labels o ((recordRows MI s)[i.val]'hil).owner = ok l → l.val = y.name.length := by
+      intro o l ho hl
+      rw [hoc, ok.injEq] at ho
+      subst ho
+      obtain ⟨lab, hlb, hlbv⟩ := DnsEngineNames.zones_labels_rfc oc _ y.name _ hy.owner.1
+        (drop_of_nameAt oc hov hy.owner)
+      rw [hlb, ok.injEq] at hl
+      subst hl
+      exact hlbv
+    cases move with
+    | other read cond =>
+      rw [hrec, ok.injEq] at read
+      subst read
+      refine hskip ?_ rfl
+      rintro ⟨hj, y', hcc⟩
+      exact cond (by simp [hcc.zone_eq, hcc.kind_ns])
+    | notCut read cond octets strict below notBoth =>
+      rw [hrec, ok.injEq] at read
+      subst read
+      refine hskip (fun hc => notBoth ((hcand_of cond octets strict below).mp hc)) rfl
+    | lower read cond octets strict below labels notBetter =>
+      rw [hrec, ok.injEq] at read
+      subst read
+      have hcand := (hcand_of cond octets strict below).mpr (by simp)
+      have hlv := hlabels octets labels
+      cases hb0 : acc.best with
+      | none =>
+        simp only [DnsEffect.Responder.Store.CutOf.better, hb0] at notBetter
+        cases notBetter
+      | some b0 =>
+        simp only [DnsEffect.Responder.Store.CutOf.better, hb0, decide_eq_false_iff_not] at notBetter
+        have hge : acc.labels.val ≤ y.name.length := by
+          simp only [UScalar.lt_equiv, not_lt] at notBetter; omega
+        refine ih ?_ (fun hb => by rw [hb0] at hb; cases hb)
+        intro b hb
+        obtain ⟨h1, h2, h3⟩ := hsome b hb
+        refine ⟨h1, h2, fun j hj hcj l hl => ?_⟩
+        by_cases hji : j = i.val
+        · subst hji; rw [hlab_eq l hl]; exact hge
+        · exact h3 j (by omega) hcj l hl
+    | higher read cond octets strict below labels isBetter =>
+      rw [hrec, ok.injEq] at read
+      subst read
+      have hcand := (hcand_of cond octets strict below).mpr (by simp)
+      have hlv := hlabels octets labels
+      -- every candidate before has at least as many labels
+      have hle : ∀ j, j < i.val → CutCand MI s z on n j → ∀ l', RowLabels MI s j l' →
+          y.name.length ≤ l' := by
+        intro j hj hcj l' hl'
+        cases hb0 : acc.best with
+        | none => exact absurd hcj (hnone hb0 j hj)
+        | some b0 =>
+          simp only [DnsEffect.Responder.Store.CutOf.better, hb0, decide_eq_true_eq] at isBetter
+          have hlt2 : y.name.length < acc.labels.val := by
+            simp only [UScalar.lt_equiv] at isBetter; omega
+          have := (hsome b0 hb0).2.2 j hj hcj l' hl'
+          omega
+      refine ih ?_ (fun hb => by simp at hb)
+      intro b hb
+      simp only [Option.some.injEq] at hb
+      subst hb
+      dsimp only
+      refine ⟨hcand, by rw [hlv]; exact hlab, fun j hj hcj l hl => ?_⟩
+      rw [hlv]
+      by_cases hji : j = i.val
+      · subst hji; rw [hlab_eq l hl]
+      · exact hle j (by omega) hcj l hl
+
+/-- `cut_of_walk` from any record row, for the callers that still name the
+loop. -/
 theorem cut_of_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
     (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
@@ -428,142 +532,31 @@ theorem cut_of_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       responder.store.Server.cut_of_loop MI s z x a origin best bl i = ok r →
       ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
         ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
-  have hlen := recordRows_length MI hg
-  have hfin : ∀ (best : Option Usize) (bl i : Usize), s.records_len.val ≤ i.val →
-      (∀ b, best = some b → CutCand MI s z on n b.val ∧ RowLabels MI s b.val bl.val ∧
-        ∀ j, j < i.val → CutCand MI s z on n j → ∀ l, RowLabels MI s j l → bl.val ≤ l) →
-      ∀ b, best = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
-        ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
-    intro best bl i hi hb b hbe
-    obtain ⟨h1, h2, h3⟩ := hb b hbe
-    refine ⟨h1, bl.val, h2, fun j hj l hl => h3 j ?_ hj l hl⟩
-    obtain ⟨hj', -⟩ := hj
-    omega
-  intro k
-  induction k with
-  | zero =>
-    intro best bl i r hk hsome hnone h
-    rw [responder.store.Server.cut_of_loop] at h
-    have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
-    simp only [this, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact hfin best bl i (by omega) hsome
-  | succ k ih =>
-    intro best bl i r hk hsome hnone h
-    rw [responder.store.Server.cut_of_loop] at h
-    by_cases hlt : i < s.records_len
-    swap
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h
-      exact hfin best bl i (by simpa using hlt) hsome
-    have hi : i.val < s.records_len.val := by simpa using hlt
-    obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i hi
-    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-    simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
-    obtain ⟨⟨b1, l1⟩, hp, h⟩ := bind_eq_ok h
-    obtain ⟨i1, hi1, hrec⟩ := bind_eq_ok h
-    have hi1v := add_val hi1
-    have hi1' : i1.val = i.val + 1 := by simpa using hi1v
-    have hlab : RowLabels MI s i.val y.name.length := by
-      intro hj y' hy'
-      have e : ((recordRows MI s)[i.val]'hj) = ((recordRows MI s)[i.val]'hil) := rfl
-      rw [e, hy.rr, Option.some.injEq] at hy'; rw [hy']
-    have hlab_eq : ∀ l, RowLabels MI s i.val l → l = y.name.length := fun l hl => (hl hil y hy.rr).symm
-    -- the row is not a candidate: the state goes on
-    have hskip : ¬ CutCand MI s z on n i.val → best = b1 → bl = l1 →
-        ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
-          ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
-      intro hnc e1 e2
-      refine ih b1 l1 i1 r (by omega) ?_ ?_ hrec
-      · intro b hb
-        rw [← e1] at hb
-        obtain ⟨h1, h2, h3⟩ := hsome b hb
-        refine ⟨h1, e2 ▸ h2, fun j hj hc l hl => ?_⟩
-        by_cases hji : j = i.val
-        · subst hji; exact absurd hc hnc
-        · exact e2 ▸ h3 j (by omega) hc l hl
-      · intro hb j hj hc
-        rw [← e1] at hb
-        by_cases hji : j = i.val
-        · subst hji; exact hnc hc
-        · exact hnone hb j (by omega) hc
-    split at hp
-    · rename_i hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨o1, ho1, hp⟩ := bind_eq_ok hp
-      rw [hoc, ok.injEq] at ho1
-      subst ho1
-      obtain ⟨c1, hc1, hp⟩ := bind_eq_ok hp
-      obtain ⟨c2, hc2, hp⟩ := bind_eq_ok hp
-      obtain ⟨sb, hsb, hsbv⟩ := DnsResponderNames.strictly_below_rfc oc oc _ origin y.name on _ _
-        hy.owner.1 hon.1 (drop_of_nameAt oc hov hy.owner) (drop_of_nameAt oc hov hon)
-      obtain ⟨bb, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n y.name rest _ hv hy.owner.1 hx
-        (drop_of_nameAt oc hov hy.owner)
-      rw [hsb, ok.injEq] at hc1; subst hc1
-      rw [hbb, ok.injEq] at hc2; subst hc2
-      split at hp
-      · rename_i hc3
-        simp only [Bool.and_eq_true] at hc3
-        have hcand : CutCand MI s z on n i.val :=
-          ⟨hil, y, {
-            rr := hy.rr, zone_eq := hc.1, kind_ns := hc.2,
-            below_origin := (hsbv.mp hc3.1).1, ne_origin := (hsbv.mp hc3.1).2,
-            above_name := hbbv.mp hc3.2 }⟩
-        obtain ⟨lab, hlb, hlbv⟩ := DnsEngineNames.zones_labels_rfc oc _ y.name _ hy.owner.1
-          (drop_of_nameAt oc hov hy.owner)
-        obtain ⟨l2, hl2, hp⟩ := bind_eq_ok hp
-        rw [hlb, ok.injEq] at hl2; subst hl2
-        -- taking the row as the new best
-        have htake : (∀ j, j < i.val → CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lab.val ≤ l) →
-            b1 = some i → l1 = lab → ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb,
-              RowLabels MI s b.val lb ∧ ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
-          intro hle e1 e2
-          refine ih b1 l1 i1 r (by omega) ?_ (fun hb => by rw [e1] at hb; cases hb) hrec
-          intro b hb
-          rw [e1, Option.some.injEq] at hb; subst hb
-          refine ⟨hcand, by rw [e2, hlbv]; exact hlab, fun j hj hcj l hl => ?_⟩
-          rw [e2]
-          by_cases hji : j = i.val
-          · subst hji; rw [hlab_eq l hl, hlbv]
-          · exact hle j (by omega) hcj l hl
-        cases best with
-        | none =>
-          simp only [bind_ok, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hp
-          exact htake (fun j hj hcj => absurd hcj (hnone rfl j hj)) hp.1.symm hp.2.symm
-        | some b0 =>
-          simp only [bind_ok] at hp
-          by_cases hbt : lab < bl
-          · simp only [hbt, decide_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hp
-            have hlt2 : lab.val < bl.val := by simpa using hbt
-            refine htake (fun j hj hcj l hl => ?_) hp.1.symm hp.2.symm
-            have := (hsome b0 rfl).2.2 j hj hcj l hl
-            omega
-          · simp only [hbt, decide_false, Bool.false_eq_true, ↓reduceIte, ok.injEq,
-              Prod.mk.injEq] at hp
-            have hge : bl.val ≤ lab.val := by
-              simp only [UScalar.lt_equiv, not_lt] at hbt; exact hbt
-            refine ih b1 l1 i1 r (by omega) ?_ (fun hb => by rw [← hp.1] at hb; cases hb) hrec
-            intro b hb
-            rw [← hp.1] at hb
-            obtain ⟨h1, h2, h3⟩ := hsome b hb
-            refine ⟨h1, hp.2 ▸ h2, fun j hj hcj l hl => ?_⟩
-            rw [← hp.2]
-            by_cases hji : j = i.val
-            · subst hji; rw [hlab_eq l hl, ← hlbv]; exact hge
-            · exact h3 j (by omega) hcj l hl
-      · rename_i hc3
-        rw [ok.injEq, Prod.mk.injEq] at hp
-        refine hskip ?_ hp.1 hp.2
-        rintro ⟨hj, y', hcc⟩
-        have hy' := hcc.rr
-        rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-        exact hc3 (by simp [hsbv.mpr ⟨hcc.below_origin, hcc.ne_origin⟩, hbbv.mpr hcc.above_name])
-    · rename_i hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc
-      rw [ok.injEq, Prod.mk.injEq] at hp
-      refine hskip ?_ hp.1 hp.2
-      rintro ⟨hj, y', hcc⟩
-      exact hc hcc.zone_eq hcc.kind_ns
+  intro _ best bl i r _ hsome hnone h
+  exact cut_of_walk MI hlaw hg z x a n rest hv hx origin origin_len on hon
+    ((DnsEffect.Responder.Store.cut_of_loop_effect_from MI s z x a origin best bl i r).mp h)
+    hsome hnone
+
+/-- `cut_of` of zone `z` for the name: what it returns is a candidate row
+below the zone's origin with the fewest labels of every candidate row. -/
+theorem cut_of_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
+    (hz : z.val < s.zones_len.val) (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes)
+    (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (on : Dns.Name) (hzl : z.val < (DnsResponderRun.zoneRows MI s).length)
+    (hon : NameAt (octetsOf MI s) s.octets_len.val
+      ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).origin.val
+      ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).origin_len.val on)
+    (r : Option Usize) (h : responder.store.Server.cut_of MI s z x a = ok r) :
+    ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
+      ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
+  obtain ⟨zr, hzr', hw⟩ := (DnsEffect.Responder.Store.cut_of_effect MI s z x a r).mp h
+  obtain ⟨hzl', hzr⟩ := zone_view MI hlaw hg z hz
+  rw [hzr, ok.injEq] at hzr'
+  subst hzr'
+  exact cut_of_walk MI hlaw hg z x a n rest hv hx _ _ on hon hw
+    (fun _ hb => by simp at hb) (fun _ j hj => by simp at hj)
 
 theorem take_set_succ {α : Type} (l : List α) (i : Nat) (a : α) (h : i < l.length) :
     (l.set i a).take (i + 1) = l.take i ++ [a] := by

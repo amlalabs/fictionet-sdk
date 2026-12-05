@@ -1,6 +1,9 @@
 import DnsEngine.Lemmas.Responder.Store.Block
 import DnsEngine.Lemmas.Responder.Store.AddRecord2
 import DnsEngine.Lemmas.Responder.Store.AddZone3
+import DnsEngine.Effect.Responder.New
+import DnsEngine.Effect.Responder.StageFixed
+import DnsEngine.Effect.Responder.Names.NameMax
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -10,19 +13,6 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
-
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-! ## The store calls of a run -/
 
@@ -100,79 +90,44 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (h : responder.Server.new MI config arenas = ok (some s)) : StoreGood MI config s := by
-  unfold responder.Server.new at h
-  by_cases hudp : config.udp_payload < 512#u16
-  · simp [hudp] at h
-  simp only [hudp, ↓reduceIte] at h
-  obtain ⟨octets, hoct, h⟩ := bind_eq_ok h
-  obtain ⟨sections, hsec, h⟩ := bind_eq_ok h
-  split at h
-  · simp at h
-  rename_i hfit
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hfit
-  obtain ⟨hlo, hhi⟩ := hfit
-  obtain ⟨i0, hi0, h⟩ := bind_eq_ok h
-  obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-  obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
-  obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
-  obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
-  obtain ⟨size, hsize, h⟩ := bind_eq_ok h
-  obtain ⟨stage, hst, h⟩ := bind_eq_ok h
+  cases (DnsEffect.Responder.new_effect MI config arenas (some s)).mp h with
+  | @made need stage scratch _ big sized viewStage checked room _ fields =>
+  cases sized with
+  | @sized octets sections fixed viewOctets viewSections least most stageFixed sum =>
+  cases fields with
+  | mk hz0 hr0 hb0 ho hc ha _ =>
   obtain ⟨fits, hfitRun, hfits⟩ := DnsResponderNewBound.stage_fits_spec (Slice.len stage)
-  rw [hfitRun, bind_ok] at h
-  by_cases hfit : fits = true
-  swap
-  · simp [hfit] at h
-  by_cases hstage : Slice.len stage < size
-  · simp [hstage] at h
-  simp [hstage, hfit] at h
+  rw [checked, ok.injEq] at hfitRun
   have hhead : stage.length + 65600 ≤ Usize.max := by
-    simpa [Slice.len_val] using hfits.mp hfit
-  obtain ⟨_, _, h⟩ := bind_eq_ok h
-  simp only [ok.injEq, Option.some.injEq] at h
-  subst h
-  have hlen : ∀ (s' : responder.Server M Z R B O S X), s'.arenas = arenas →
-      (octetsOf MI s').length = octets.length := by
-    intro s' hs'
-    simp only [octetsOf, wireOf, List.length_map, hs']
-    rw [listOf_ok _ _ _ hoct]
+    simpa [Slice.len_val] using hfits.mp hfitRun.symm
+  have hfix := (DnsEffect.Responder.STAGE_FIXED_effect fixed).mp stageFixed
+  rw [DnsEffect.Responder.Names.NAME_MAX_val] at hfix sum
+  have hlen : (octetsOf MI s).length = octets.length := by
+    simp only [octetsOf, wireOf, List.length_map, ha]
+    rw [listOf_ok _ _ _ viewOctets]
   refine {
     sizes := {
-      sameConfig := rfl, payload := by scalar_tac,
-      zones := by simp, records := by simp, blocked := by simp, octets := by simp,
+      sameConfig := hc, payload := ?_,
+      zones := by rw [hz0]; simp, records := by rw [hr0]; simp, blocked := by rw [hb0]; simp,
+      octets := by rw [ho]; simp,
       arenas := ⟨sections, stage, {
-        sections_ref := hsec, stage_ref := hst,
-        sections_ge := ?_, sections_le := ?_, stage_room := ?_, stage_max := hhead }⟩ },
+        sections_ref := by rw [ha]; exact viewSections, stage_ref := by rw [ha]; exact viewStage,
+        sections_ge := least, sections_le := most, stage_room := ?_, stage_max := hhead }⟩ },
     rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_,
     blocked := ?_, rrsets := ?_, nested := ?_, owned := ?_, nodup := ?_ }
-  · simp only [UScalar.lt_equiv, Slice.len_val, not_lt] at hlo; exact hlo
-  · simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hhi; exact hhi
-  · rw [hlen _ rfl]
-    have hs : size.val ≤ stage.length := by
-      simp only [UScalar.lt_equiv, Slice.len_val, not_lt] at hstage; exact hstage
-    have e0 := sub_val hi0
-    have e1 := mul_val hi1
-    have e2 := mul_val hi2
-    have e3 := add_val hi3
-    simp only [responder.STAGE_FIXED, responder.names.NAME_MAX] at hi4
-    have e4 := add_val hi4
-    have e5 := add_val hsize
-    simp only [Slice.len_val] at e3
-    simp only [Slice.len_val] at e0
-    have : (sections.length - 1) * 2 * 255 = i2.val := by
-      rw [e2, e1]; simp only [responder.names.NAME_MAX]; scalar_tac
-    scalar_tac
-  · intro r hr; simp [recordRows] at hr
-  · intro z hz; simp [DnsResponderRun.zoneRows] at hz
-  · intro zd hzd; simp [dataOf, DnsResponderRun.zoneRows] at hzd
-  · intro a ha; simp [dataOf, recordRows] at ha
-  · intro i j hi; simp [DnsResponderRun.zoneRows] at hi
-  · intro b hb; simp [blockedRows] at hb
-  · intro i j hi; simp [DnsResponderRun.zoneRows] at hi
-  · intro i j hi; simp [DnsResponderRun.zoneRows] at hi
+  · simp only [UScalar.lt_equiv, not_lt] at big; scalar_tac
+  · rw [hlen]; omega
+  · intro r hr'; simp [recordRows, hr0] at hr'
+  · intro z hz; simp [DnsResponderRun.zoneRows, hz0] at hz
+  · intro zd hzd; simp [dataOf, DnsResponderRun.zoneRows, hz0] at hzd
+  · intro a ha'; simp [dataOf, recordRows, hr0] at ha'
+  · intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
+  · intro b hb'; simp [blockedRows, hb0] at hb'
+  · intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
+  · intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
   · unfold DnsResponderStoreShare.OwnedV
-    intro i j hi; simp [DnsResponderRun.zoneRows] at hi
-  · intro z hz; simp [DnsResponderRun.zoneRows] at hz
+    intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
+  · intro z hz; simp [DnsResponderRun.zoneRows, hz0] at hz
 
 end DnsResponderStore
 

@@ -190,3 +190,20 @@ theorem cut_of_effect (s : responder.Server M Z R B O S X) (z : Usize) (x : Slic
     exact (cut_of_loop_effect MI s z x a zr.origin v).mpr h
 
 end DnsEffect.Responder.Store
+
+
+namespace DnsEffect.Responder.Store
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+/-- The walk of `cut_of`'s loop from record row `i` with the best so far `best`, `bl`. -/
+theorem cut_of_loop_effect_from (s : responder.Server M Z R B O S X) (z : Usize) (x : Slice U8)
+    (a : Usize) (origin : Usize) (best : Option Usize) (bl i : Usize) (v : Option Usize) :
+    responder.store.Server.cut_of_loop MI s z x a origin best bl i = ok v ↔
+      CutOf MI s z x a origin i ⟨best, bl⟩ v :=
+  fold_effect _ _ _
+    (fun acc i => responder.store.Server.cut_of_loop MI s z x a origin acc.best acc.labels i)
+    (fun i acc v hi => cut_of_step MI s z x a origin i acc v hi)
+    (fun i acc hi => cut_of_stop MI s z x a origin i acc hi) ⟨best, bl⟩ i v
+
+end DnsEffect.Responder.Store

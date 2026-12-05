@@ -220,3 +220,58 @@ theorem fold_effect {σ α : Type} (n : Nat) (step : Usize → σ → σ → Pro
   exact key (n - i.val) i (le_refl _) acc v
 
 end DnsEffect.Responder.Store
+
+
+namespace DnsEffect.Responder.Store
+
+/-- A walk built from what each index does: where `P` holds it answers a
+value other than `miss`, elsewhere it goes on. It answers `miss` exactly when
+`P` holds at no index from `i` below `n`. -/
+theorem Scan.build {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
+    (P : Nat → Prop) (hn : n ≤ Usize.max)
+    (hstep : ∀ i : Usize, i.val < n → (P i.val ∧ ∃ v, hit i v ∧ v ≠ miss) ∨ (¬ P i.val ∧ go i)) :
+    ∀ d (i : Usize), n - i.val ≤ d →
+      ∃ v, Scan n go hit miss i v ∧ (v = miss ↔ ∀ j, i.val ≤ j → j < n → ¬ P j) := by
+  intro d
+  induction d with
+  | zero =>
+    intro i hd
+    exact ⟨miss, Scan.done (by omega), by simp only [true_iff]; intro j h1 h2; omega⟩
+  | succ d ih =>
+    intro i hd
+    by_cases hi : i.val < n
+    · rcases hstep i hi with ⟨hp, v, hv, hne⟩ | ⟨hnp, hgo⟩
+      · refine ⟨v, Scan.found hi hv, ?_⟩
+        constructor
+        · intro h; exact absurd h hne
+        · intro hall; exact absurd hp (hall i.val (le_refl _) hi)
+      · obtain ⟨i1, -, hi1⟩ := usize_succ i (by omega)
+        obtain ⟨v, hs, hiff⟩ := ih i1 (by omega)
+        refine ⟨v, Scan.next hi hgo hi1 hs, ?_⟩
+        rw [hiff]
+        constructor
+        · intro hall j hj1 hj2 hpj
+          by_cases hji : j = i.val
+          · subst hji; exact hnp hpj
+          · exact hall j (by omega) hj2 hpj
+        · intro hall j hj1 hj2; exact hall j (by omega) hj2
+    · exact ⟨miss, Scan.done (by omega), by simp only [true_iff]; intro j h1 h2; omega⟩
+
+/-- `Scan.build` from index 0 for a walk that answers true or false. -/
+theorem Scan.build_bool {n : Nat} {go : Usize → Prop} {hit : Usize → Bool → Prop}
+    (P : Nat → Prop) (hn : n ≤ Usize.max)
+    (hstep : ∀ i : Usize, i.val < n → (P i.val ∧ hit i true) ∨ (¬ P i.val ∧ go i)) :
+    ∃ v, Scan n go hit false 0#usize v ∧ (v = true ↔ ∃ j, j < n ∧ P j) := by
+  obtain ⟨v, hs, hiff⟩ := Scan.build (go := go) (hit := hit) (miss := false) P hn
+    (fun i hi => (hstep i hi).imp (fun h => ⟨h.1, true, h.2, by simp⟩) id) n 0#usize (by omega)
+  refine ⟨v, hs, ?_⟩
+  cases v
+  · simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro j hj hp
+    exact (hiff.mp rfl) j (by simp) hj hp
+  · simp only [true_iff]
+    by_contra hne
+    simp only [not_exists, not_and] at hne
+    exact absurd (hiff.mpr (fun j _ hj => hne j hj)) (by simp)
+
+end DnsEffect.Responder.Store

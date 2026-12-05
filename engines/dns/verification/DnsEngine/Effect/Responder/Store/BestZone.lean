@@ -157,3 +157,20 @@ theorem best_zone_effect (s : responder.Server M Z R B O S X) (x : Slice U8) (a 
     (fun i acc hi => best_zone_stop MI s x a «class» i acc hi) ⟨none, 0#usize⟩ 0#usize v
 
 end DnsEffect.Responder.Store
+
+
+namespace DnsEffect.Responder.Store
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+/-- The walk of `best_zone`'s loop from zone row `i` with the best so far `best`, `bl`. -/
+theorem best_zone_loop_effect (s : responder.Server M Z R B O S X) (x : Slice U8) (a : Usize)
+    («class» : U16) (best : Option Usize) (bl i : Usize) (v : Option Usize) :
+    responder.store.Server.best_zone_loop MI s x a «class» best bl i = ok v ↔
+      BestZone MI s x a «class» i ⟨best, bl⟩ v :=
+  fold_effect _ _ _
+    (fun acc i => responder.store.Server.best_zone_loop MI s x a «class» acc.best acc.labels i)
+    (fun i acc v hi => best_zone_step MI s x a «class» i acc v hi)
+    (fun i acc hi => best_zone_stop MI s x a «class» i acc hi) ⟨best, bl⟩ i v
+
+end DnsEffect.Responder.Store

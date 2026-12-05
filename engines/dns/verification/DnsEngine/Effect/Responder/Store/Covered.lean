@@ -58,3 +58,24 @@ theorem covered_effect (kind : U16) (x : Slice U8) (data : Usize) (v : U16) :
       exact hv
 
 end DnsEffect.Responder.Store
+
+
+namespace DnsEffect.Responder.Store
+
+/-- `covered` reads `x` only through the octets at `data` and `data + 1`. -/
+theorem covered_congr_octets (kind : U16) (x x' : Slice U8) (d d' : Usize)
+    (hd : d.val + 1 ≤ Usize.max) (hd' : d'.val + 1 ≤ Usize.max)
+    (h1 : responder.names.octet x d = responder.names.octet x' d')
+    (h2 : ∀ e e' : Usize, e.val = d.val + 1 → e'.val = d'.val + 1 →
+      responder.names.octet x e = responder.names.octet x' e') :
+    responder.store.covered kind x d = responder.store.covered kind x' d' := by
+  unfold responder.store.covered
+  split
+  · rw [h1]
+    obtain ⟨e, he, hev⟩ := usize_succ d hd
+    obtain ⟨e', he', hev'⟩ := usize_succ d' hd'
+    simp only [he, he', bind_ok]
+    rw [h2 e e' hev hev']
+  · rfl
+
+end DnsEffect.Responder.Store

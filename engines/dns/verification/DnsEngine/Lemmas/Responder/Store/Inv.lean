@@ -3,6 +3,9 @@ import DnsEncFlat
 import DnsEngine.Lemmas.Responder.Encodable
 import DnsEngine.Effect.Responder.NewBound
 import DnsEngine.Effect.Responder.StoreShare
+import DnsEngine.Effect.Zones.ValidName
+import DnsEngine.Effect.Zones.NameEnd
+import DnsEngine.Effect.Responder.Names.Valid
 
 /-! # The responder's store invariant
 
@@ -148,7 +151,9 @@ theorem zoneStructure_iff (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
       origin_valid := a, soa := c, cuts_ok := d, cuts_disjoint := e,
       ns_under_cut := f, nxt_unique := g, ds_at_cut := h }⟩
   · intro ⟨b, s⟩
-    exact ⟨s.origin_valid, b, s.soa, ⟨s.cuts_ok, s.cuts_disjoint, s.ns_under_cut, ⟨s.nxt_unique, s.ds_at_cut⟩⟩⟩
+    refine ⟨s.origin_valid, b, s.soa, ?_⟩
+    refine ⟨s.cuts_ok, s.cuts_disjoint, s.ns_under_cut, ?_⟩
+    exact ⟨s.nxt_unique, s.ds_at_cut⟩
 
 theorem ZoneRules.cuts_ok {z : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR}
     (h : ZoneRules z cls rs) :
@@ -197,6 +202,17 @@ structure ArenasReadyAt (s : responder.Server M Z R B O S X)
   sections_le : sec.length ≤ 65536
   stage_room : (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length
   stage_max : st.length + 65600 ≤ Usize.max
+
+/-- `ArenasReadyAt` reads only the sections, the stage and the octets: a
+server with those kept is ready the same way. -/
+theorem ArenasReadyAt.frame {s s' : responder.Server M Z R B O S X}
+    {sec : Slice fictionet_proto_dns.dns_message.Record} {st : Slice U8} (har : ArenasReadyAt MI s sec st)
+    (hsec : s'.arenas.sections = s.arenas.sections) (hst : s'.arenas.stage = s.arenas.stage)
+    (hoc : octetsOf MI s' = octetsOf MI s) : ArenasReadyAt MI s' sec st := by
+  refine { har with sections_ref := ?_, stage_ref := ?_, stage_room := ?_ }
+  · rw [hsec]; exact har.sections_ref
+  · rw [hst]; exact har.stage_ref
+  · rw [hoc]; exact har.stage_room
 
 structure Sizes (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
   sameConfig : s.config = config
@@ -411,19 +427,6 @@ theorem ite_f {α : Sort _} {c : Prop} [Decidable c] (h : ¬ c) (a b : α) :
     (if c then a else b) = b := by simp [h]
 
 
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
 theorem listOf_ok {A T : Type} (r : core.convert.AsRef A (Slice T)) (x : A) (s : Slice T)
     (h : r.as_ref x = ok s) : listOf r x = s.val := by
   have he : ∃ s, r.as_ref x = ok s := ⟨s, h⟩
@@ -549,92 +552,64 @@ theorem index_ok {T : Type} (x : Slice T) (i : Usize) (h : i.val < x.length) :
   obtain ⟨v, hv, hveq⟩ := Library.ok_of_spec (Slice.index_usize_spec x i h)
   rw [hv, hveq]
 
-/-- `valid_name` from `here`: the labels that follow, each 1 to 63 octets, end
-in the root, at most 255 octets from `a`. -/
-theorem valid_name_loop_true (x : Slice U8) (a : Usize) :
-    ∀ k (here : Usize), x.length - here.val ≤ k → a.val ≤ here.val →
-      zones.valid_name_loop x a here = ok true →
-      ∃ n : Dns.Name, (∀ l ∈ n, Dns.Label.Valid l) ∧
-        Dns.Wire.At (wireOf x.val) here.val n.flat ∧ here.val - a.val + n.flat.length ≤ 255 := by
-  intro k
-  induction k with
-  | zero =>
-    intro here hk ha h
-    rw [zones.valid_name_loop] at h
-    have : ¬ here < Slice.len x := by simp only [UScalar.lt_equiv, Slice.len_val]; omega
-    simp [this] at h
-  | succ k ih =>
-    intro here hk ha h
-    rw [zones.valid_name_loop] at h
-    by_cases hlt : here < Slice.len x
-    swap
-    · simp [hlt] at h
-    have hl : here.val < x.length := by simpa using hlt
-    simp only [hlt, ↓reduceIte, index_ok x here hl, bind_ok] at h
-    by_cases h0 : x.val[here.val]'hl = 0#u8
-    · simp only [h0, ↓reduceIte] at h
-      obtain ⟨d, hd, h⟩ := bind_eq_ok h
-      have hdv := sub_val hd
-      simp only [ok.injEq, decide_eq_true_eq] at h
-      refine ⟨[], by simp, ⟨(wireOf x.val).drop (here.val + 1), ?_⟩, ?_⟩
-      · rw [wire_drop_cons x.val here.val hl, h0]; simp [Dns.Name.flat]
-      · simp only [UScalar.lt_equiv] at h
-        simp [Dns.Name.flat]; scalar_tac
-    · simp only [h0, ↓reduceIte] at h
-      by_cases hbig : x.val[here.val]'hl > 63#u8
-      · simp [hbig] at h
-      simp only [hbig, ↓reduceIte] at h
-      obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
-      obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
-      obtain ⟨h1, hh1, h⟩ := bind_eq_ok h
-      have e1 : i1.val = (x.val[here.val]'hl).val := by
-        simp only [lift, ok.injEq] at hi1; rw [← hi1]; scalar_tac
-      have e2 : i2.val = i1.val + 1 := by have := add_val hi2; simpa using this
-      have e3 := add_val hh1
-      have e4 : h1.val = here.val + 1 + (x.val[here.val]'hl).val := by rw [e3, e2, e1]; omega
-      have htag : 1 ≤ (x.val[here.val]'hl).val ∧ (x.val[here.val]'hl).val ≤ 63 := by
-        constructor
-        · have : (x.val[here.val]'hl).val ≠ 0 := fun hz => h0 (by scalar_tac)
-          omega
-        · simp only [gt_iff_lt, UScalar.lt_equiv, not_lt] at hbig; scalar_tac
-      obtain ⟨n, hlabels, ⟨post, hpost⟩, hlen⟩ :=
-        ih h1 (by omega) (by omega) h
-      set tag := (x.val[here.val]'hl).val with htagdef
-      have hne : (n.flat).length ≥ 1 := by simp [Dns.Name.flat]
-      have hroom : h1.val + n.flat.length ≤ x.length := by
-        have := congrArg List.length hpost
-        simp only [List.length_drop, List.length_append, wireOf, List.length_map] at this
-        simp only [Slice.length]; omega
-      refine ⟨((wireOf x.val).drop (here.val + 1)).take tag :: n, ?_, ⟨post, ?_⟩, ?_⟩
-      · intro l hl'
-        simp only [List.mem_cons] at hl'
-        rcases hl' with rfl | hl'
-        · constructor <;> simp [wireOf] <;> simp only [Slice.length] at hroom <;> omega
-        · exact hlabels l hl'
-      · have hlab : (((wireOf x.val).drop (here.val + 1)).take tag).length = tag := by
-          simp [wireOf]; simp only [Slice.length] at hroom; omega
-        rw [flat_cons, hlab, wire_drop_cons x.val here.val hl]
-        have : UInt8.ofBitVec (x.val[here.val]'hl).bv = tag.toUInt8 := by
-          apply UInt8.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
-          simp [htagdef]
-        rw [this, List.cons_append, List.append_assoc, ← hpost]
-        congr 1
-        have hd : (wireOf x.val).drop h1.val =
-            ((wireOf x.val).drop (here.val + 1)).drop tag := by
-          rw [List.drop_drop]; congr 1
-        rw [hd]
-        exact (List.take_append_drop _ _).symm
-      · rw [flat_cons]
-        simp only [List.length_cons, List.length_append, List.length_take, List.length_drop,
-          wireOf, List.length_map]
-        simp only [Slice.length] at hroom
-        omega
+/-- The walk of `valid_name` from `here` that answers yes: the labels that
+follow, each 1 to 63 octets, end in the root, at most 255 octets from `a`. -/
+theorem validName_true {x : Slice U8} {a here : Usize} {b : Bool}
+    (hw : DnsEffect.Zones.ValidName x a here b) (hb : b = true) (ha : a.val ≤ here.val) :
+    ∃ n : Dns.Name, (∀ l ∈ n, Dns.Label.Valid l) ∧
+      Dns.Wire.At (wireOf x.val) here.val n.flat ∧ here.val - a.val + n.flat.length ≤ 255 := by
+  induction hw with
+  | past _ => cases hb
+  | long _ _ => cases hb
+  | @root here zero _ =>
+    obtain ⟨hl, h0⟩ := List.getElem?_eq_some_iff.mp zero
+    have hlt : here.val - a.val < 255 := of_decide_eq_true hb
+    refine ⟨[], by simp, ⟨(wireOf x.val).drop (here.val + 1), ?_⟩, ?_⟩
+    · rw [wire_drop_cons x.val here.val hl, h0]; simp [Dns.Name.flat]
+    · simp [Dns.Name.flat]; omega
+  | @label here next tag b read nonzero short skip _ ih =>
+    obtain ⟨hl, htg⟩ := List.getElem?_eq_some_iff.mp read
+    have htag : 1 ≤ tag.val ∧ tag.val ≤ 63 := by
+      refine ⟨?_, short⟩
+      have : tag.val ≠ 0 := fun hz => nonzero (by scalar_tac)
+      omega
+    obtain ⟨n, hlabels, ⟨post, hpost⟩, hlen⟩ := ih hb (by omega)
+    have hne : (n.flat).length ≥ 1 := by simp [Dns.Name.flat]
+    have hroom : next.val + n.flat.length ≤ x.length := by
+      have := congrArg List.length hpost
+      simp only [List.length_drop, List.length_append, wireOf, List.length_map] at this
+      simp only [Slice.length]; omega
+    refine ⟨((wireOf x.val).drop (here.val + 1)).take tag.val :: n, ?_, ⟨post, ?_⟩, ?_⟩
+    · intro l hl'
+      simp only [List.mem_cons] at hl'
+      rcases hl' with rfl | hl'
+      · constructor <;> simp [wireOf] <;> simp only [Slice.length] at hroom <;> omega
+      · exact hlabels l hl'
+    · have hlab : (((wireOf x.val).drop (here.val + 1)).take tag.val).length = tag.val := by
+        simp [wireOf]; simp only [Slice.length] at hroom; omega
+      rw [flat_cons, hlab, wire_drop_cons x.val here.val hl, htg]
+      have : UInt8.ofBitVec tag.bv = tag.val.toUInt8 := by
+        apply UInt8.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
+        simp
+      rw [this, List.cons_append, List.append_assoc, ← hpost]
+      congr 1
+      have hd : (wireOf x.val).drop next.val =
+          ((wireOf x.val).drop (here.val + 1)).drop tag.val := by
+        rw [List.drop_drop]; congr 1; omega
+      rw [hd]
+      exact (List.take_append_drop _ _).symm
+    · rw [flat_cons]
+      simp only [List.length_cons, List.length_append, List.length_take, List.length_drop,
+        wireOf, List.length_map]
+      simp only [Slice.length] at hroom
+      omega
 
-/-- `name_end` of a name in line: the octet after its root. -/
-theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
+/-- The walk of `name_end` over a name in line: it ends at the octet after
+its root. -/
+theorem nameEnd_flat (x : Slice U8) (n : Dns.Name) :
     ∀ (here : Usize), (∀ l ∈ n, Dns.Label.Valid l) →
       Dns.Wire.At (wireOf x.val) here.val n.flat → here.val + n.flat.length ≤ Usize.max →
-      ∃ e, zones.name_end_loop x here = ok e ∧ e.val = here.val + n.flat.length := by
+      ∃ e, DnsEffect.Zones.NameEnd x here e ∧ e.val = here.val + n.flat.length := by
   induction n with
   | nil =>
     intro here _ ⟨post, hpost⟩ hmax
@@ -647,12 +622,10 @@ theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
         List.cons_append, List.cons.injEq] at hpost
       have := congrArg UInt8.toNat hpost.1
       simp at this; scalar_tac
-    rw [zones.name_end_loop]
-    have hlt : here < Slice.len x := by simpa using hl
-    simp only [hlt, ↓reduceIte, index_ok x here hl, bind_ok, hz]
-    obtain ⟨z, hz', hzv⟩ := Library.ok_of_spec (UScalar.add_spec (x := here) (y := 1#usize)
+    obtain ⟨z, -, hzv⟩ := Library.ok_of_spec (UScalar.add_spec (x := here) (y := 1#usize)
       (by simp [Dns.Name.flat] at hmax; scalar_tac))
-    exact ⟨z, hz', by simp [Dns.Name.flat] at hzv ⊢; scalar_tac⟩
+    exact ⟨z, .root (by rw [List.getElem?_eq_getElem hl, hz]) (by scalar_tac),
+      by simp [Dns.Name.flat] at hzv ⊢; scalar_tac⟩
   | cons l ls ih =>
     intro here hv ⟨post, hpost⟩ hmax
     have hlv := hv l (List.mem_cons_self ..)
@@ -671,16 +644,10 @@ theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
       rw [Nat.mod_eq_of_lt h64] at this; scalar_tac
     have hnz : x.val[here.val]'hl ≠ 0#u8 := by
       intro h; rw [h] at htv; have h1 := hlv.1; have h0 : (0#u8 : U8).val = 0 := rfl; omega
-    rw [zones.name_end_loop]
-    have hlt : here < Slice.len x := by simpa using hl
-    simp only [hlt, ↓reduceIte, index_ok x here hl, bind_ok, hnz]
-    obtain ⟨i1, hi1, hi1v⟩ : ∃ i1, lift (UScalar.cast .Usize (x.val[here.val]'hl)) = ok i1 ∧
-        i1.val = l.length := ⟨_, rfl, by simp; scalar_tac⟩
-    obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (UScalar.add_spec (x := i1) (y := 1#usize)
+    obtain ⟨t1, -, ht1⟩ := Library.ok_of_spec (UScalar.add_spec (x := here) (y := 1#usize)
       (by scalar_tac))
-    obtain ⟨h1, hh1, hh1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := here) (y := i2)
-      (by scalar_tac))
-    simp only [hi1, hi2, hh1, bind_ok]
+    obtain ⟨h1, -, hh1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := t1)
+      (y := UScalar.cast .Usize (x.val[here.val]'hl)) (by scalar_tac))
     have hh1' : h1.val = here.val + 1 + l.length := by scalar_tac
     have hat : Dns.Wire.At (wireOf x.val) h1.val (Dns.Name.flat ls) := by
       refine ⟨post, ?_⟩
@@ -688,38 +655,49 @@ theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
         List.drop_append_of_le_length (by simp)]
       simp
     obtain ⟨e, he, hev⟩ := ih h1 (fun l' hl' => hv l' (List.mem_cons_of_mem _ hl')) hat (by omega)
-    refine ⟨e, he, ?_⟩
+    refine ⟨e, .label (List.getElem?_eq_getElem hl) hnz (by omega) he, ?_⟩
     rw [flat_cons]; simp only [List.length_cons, List.length_append]; omega
+
+/-- `name_end` of a name in line: the octet after its root. -/
+theorem name_end_flat (x : Slice U8) (n : Dns.Name) (here : Usize)
+    (hv : ∀ l ∈ n, Dns.Label.Valid l) (hat : Dns.Wire.At (wireOf x.val) here.val n.flat)
+    (hm : here.val + n.flat.length ≤ Usize.max) :
+    ∃ e, zones.name_end x here = ok e ∧ e.val = here.val + n.flat.length := by
+  obtain ⟨e, he, hev⟩ := nameEnd_flat x n here hv hat hm
+  exact ⟨e, (DnsEffect.Zones.name_end_effect x here e).mpr he, hev⟩
+
+/-- `name_end_flat` for the callers that still name the loop. -/
+theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
+    ∀ (here : Usize), (∀ l ∈ n, Dns.Label.Valid l) →
+      Dns.Wire.At (wireOf x.val) here.val n.flat → here.val + n.flat.length ≤ Usize.max →
+      ∃ e, zones.name_end_loop x here = ok e ∧ e.val = here.val + n.flat.length :=
+  name_end_flat x n
 
 /-- `names::valid` says yes exactly to a valid name, uncompressed, filling
 the slice. -/
 theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) :
     ∃ n : Dns.Name, Dns.Name.Valid n ∧ wireOf x.val = n.flat := by
-  unfold responder.names.valid at h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok h
-  cases b
-  · simp at h
-  simp only [↓reduceIte] at h
-  obtain ⟨e, he, h⟩ := bind_eq_ok h
-  simp only [ok.injEq, decide_eq_true_eq] at h
-  obtain ⟨n, hls, ⟨post, hpost⟩, hlen⟩ :=
-    valid_name_loop_true x 0#usize (x.length + 1) 0#usize (by simp) (by simp) hb
-  rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hpost
-  have hroom : n.flat.length ≤ x.length := by
-    have := congrArg List.length hpost
-    simp [wireOf] at this; simp only [Slice.length]; omega
-  obtain ⟨e', hend, hev⟩ := name_end_loop_flat x n 0#usize hls ⟨post, by simpa using hpost⟩
-    (by scalar_tac)
-  simp only [zones.name_end] at he
-  rw [hend, ok.injEq] at he
-  subst he
-  have hfl : n.flat.length = x.length := by
-    have := congrArg UScalar.val h; simp at this hev; scalar_tac
-  have hp : post = [] := by
-    have := congrArg List.length hpost
-    simp [wireOf] at this; simp only [Slice.length] at hfl; rw [← List.length_eq_zero_iff]; omega
-  refine ⟨n, ⟨hls, by rw [← flat_length]; simp at hlen; omega⟩, by rw [hpost, hp, List.append_nil]⟩
-
+  obtain ⟨b, hb, hv⟩ : ∃ b, b = true ∧ DnsEffect.Responder.Names.Valid x b :=
+    ⟨true, rfl, (DnsEffect.Responder.Names.valid_effect x true).mp h⟩
+  cases hv with
+  | invalid _ => cases hb
+  | @valid e named ends =>
+    have hfe : e.val = x.length := of_decide_eq_true hb
+    obtain ⟨n, hls, ⟨post, hpost⟩, hlen⟩ :=
+      validName_true ((DnsEffect.Zones.valid_name_effect x 0#usize true).mp named) rfl (le_refl _)
+    rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hpost
+    have hroom : n.flat.length ≤ x.length := by
+      have := congrArg List.length hpost
+      simp [wireOf] at this; simp only [Slice.length]; omega
+    obtain ⟨e', hend, hev⟩ := name_end_flat x n 0#usize hls ⟨post, by simpa using hpost⟩
+      (by scalar_tac)
+    rw [hend, ok.injEq] at ends
+    subst ends
+    have hfl : n.flat.length = x.length := by simp at hev; omega
+    have hp : post = [] := by
+      have := congrArg List.length hpost
+      simp [wireOf] at this; simp only [Slice.length] at hfl; rw [← List.length_eq_zero_iff]; omega
+    refine ⟨n, ⟨hls, by rw [← flat_length]; simp at hlen; omega⟩, by rw [hpost, hp, List.append_nil]⟩
 
 theorem fin16_val (k : U16) : (fin16 k).val = k.val := rfl
 
@@ -759,7 +737,9 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     obtain ⟨hv, ⟨hf6, hk⟩, htl⟩ := hfits
     simp only [Dns.Wire.ExtTail] at htl
     match ns, hk, hv with
-    | [n], _, hv => exact ⟨f, n, by rw [htl], ⟨hf6, hv n (List.mem_singleton_self _)⟩⟩
+    | [n], _, hv =>
+      refine ⟨f, n, by rw [htl], ?_⟩
+      exact ⟨hf6, hv n (List.mem_singleton_self _)⟩
 
 
 

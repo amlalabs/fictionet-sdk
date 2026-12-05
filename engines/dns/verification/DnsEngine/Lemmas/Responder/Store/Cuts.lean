@@ -1,4 +1,6 @@
 import DnsEngine.Lemmas.Responder.Store.Inv
+import DnsEngine.Effect.Responder.Names.Copy
+import DnsEngine.Effect.Responder.Store.Append
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -6,19 +8,6 @@ open DnsResponderRun
 namespace DnsResponderStore
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
-
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-! ## The cuts of a zone -/
 
@@ -106,7 +95,8 @@ theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Boo
     obtain ⟨⟨r, hr, rfl⟩, -⟩ := this
     rw [List.mem_filter] at hr
     have := (hpb r).mp hr.2
-    exact ⟨r, hr.1, this.1, ⟨this.2.1, this.2.2, rfl⟩⟩
+    refine ⟨r, hr.1, this.1, ?_⟩
+    exact ⟨this.2.1, this.2.2, rfl⟩
   · intro r hr hk hb hne
     have hmem : r.name ∈ below := by
       rw [hbelow, List.mem_map]
@@ -176,7 +166,7 @@ theorem mem_cutsOf_iff (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) :
   constructor
   · rintro ⟨c, hc, he⟩
     obtain ⟨r, hr, hk, _hr9⟩ := hmem c hc; obtain ⟨hb, hne, rfl⟩ := _hr9
-    refine ⟨⟨r, hr, hk, ⟨hb, hne, eqv_symm he⟩⟩, fun r' hr' hk' hb' hne' hab => ?_⟩
+    refine ⟨⟨r, hr, hk, And.intro hb ⟨hne, eqv_symm he⟩⟩, fun r' hr' hk' hb' hne' hab => ?_⟩
     obtain ⟨c', hc', hrc'⟩ := hcov r' hr' hk' hb' hne'
     have h1 : Dns.Name.AtOrBelow r.name c' :=
       below_trans (below_congr he (eqv_refl _) hab) hrc'
@@ -187,7 +177,8 @@ theorem mem_cutsOf_iff (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) :
     have l1 := DnsResponderNames.atOrBelow_length h2
     have l2 := DnsResponderNames.atOrBelow_length h3
     exact eqv_trans he (DnsResponderNames.atOrBelow_equiv_of_length h3 (by omega))
-  · rintro ⟨⟨r, hr, hk, ⟨hb, hne, he⟩⟩, hall⟩
+  · rintro ⟨⟨r, hr, hk, hrest⟩, hall⟩
+    obtain ⟨hb, hne, he⟩ := hrest
     obtain ⟨c, hc, hrc⟩ := hcov r hr hk hb hne
     obtain ⟨q, hq, hqk, _hr8⟩ := hmem c hc; obtain ⟨hqb, hqn, rfl⟩ := _hr8
     exact ⟨q.name, hc, hall q hq hqk hqb hqn (below_congr he (eqv_refl _) hrc)⟩
@@ -219,8 +210,8 @@ theorem ds_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x :
   by_cases hxn : x.type.val = Dns.RRType.ns
   · simp only [List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | rfl
-    · obtain ⟨⟨q, hq, hqk, ⟨hqb, hqn, hqe⟩⟩, hall⟩ := (mem_cutsOf_iff origin rs r.name).mp (h r hr hrc hrt)
-      refine (mem_cutsOf_iff origin _ r.name).mpr ⟨⟨q, List.mem_append_left _ hq, hqk, ⟨hqb, hqn, hqe⟩⟩,
+    · obtain ⟨⟨q, hq, hqk, hqrest⟩, hall⟩ := (mem_cutsOf_iff origin rs r.name).mp (h r hr hrc hrt)
+      refine (mem_cutsOf_iff origin _ r.name).mpr ⟨⟨q, List.mem_append_left _ hq, hqk, hqrest⟩,
         fun q' hq' hqk' hqb' hqn' hab => ?_⟩
       simp only [List.mem_append, List.mem_singleton] at hq'
       rcases hq' with hq' | rfl
@@ -251,7 +242,8 @@ theorem structureSans_of (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns
     soa := hsoa
     cuts_ok := fun c hc => by
       obtain ⟨r, hr, hk, _hr7⟩ := hmem c hc; obtain ⟨hb, hne, rfl⟩ := _hr7
-      exact ⟨(hrr r hr).1, hb, hne, ⟨r, hr, eqv_refl _, ⟨(hrr r hr).2, hk⟩⟩⟩
+      refine ⟨(hrr r hr).1, hb, hne, ?_⟩
+      exact ⟨r, hr, eqv_refl _, And.intro (hrr r hr).2 hk⟩
     cuts_disjoint := hpw
     ns_under_cut := fun r hr _ hk hb hne => hcov r hr hk hb hne
     nxt_unique := hnxt
@@ -403,7 +395,7 @@ theorem rulesSans_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
     structure_sans := ?_, cname_exclusive := cname_snoc rs x hcn hx,
     dname_rules := dname_snoc rs x hdn hx, ttls_uniform := ⟨hnx', httl⟩, in_zone := ?_ }
   · apply structureSans_of origin cls _ hv
-    · refine ⟨s0, List.mem_append_left _ hs0, hs1, ⟨hs2, hs3, fun r hr hc hrc hrt => ?_⟩⟩
+    · refine ⟨s0, List.mem_append_left _ hs0, hs1, And.intro hs2 ⟨hs3, fun r hr hc hrc hrt => ?_⟩⟩
       simp only [List.mem_append, List.mem_singleton] at hr
       rcases hr with hr | rfl
       · refine hs4 r hr ⟨hc.1, fun c hcm hrb => ?_⟩ hrc hrt
@@ -460,60 +452,6 @@ theorem mut_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.conve
 
 /-! ## `names::copy` and `append` -/
 
-theorem copy_loop_spec (x out : Slice U8) (dst : Usize) (hfit : dst.val + x.length ≤ out.length) :
-    ∀ k (i : Usize) (out1 : Slice U8), x.length - i.val ≤ k → i.val ≤ x.length →
-      out1.val = out.val.take dst.val ++ x.val.take i.val ++ out.val.drop (dst.val + i.val) →
-      ∃ out2, responder.names.copy_loop x 0#usize (Slice.len x) out1 dst i = ok out2 ∧
-        out2.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length) := by
-  intro k
-  induction k with
-  | zero =>
-    intro i out1 hk hi h1
-    rw [responder.names.copy_loop]
-    have : ¬ i < Slice.len x := by simp only [UScalar.lt_equiv, Slice.len_val]; omega
-    simp only [this, ↓reduceIte]
-    refine ⟨out1, rfl, ?_⟩
-    rw [h1, show i.val = x.length by omega, show x.val.take x.length = x.val from
-      List.take_of_length_le (le_refl _)]
-  | succ k ih =>
-    intro i out1 hk hi h1
-    rw [responder.names.copy_loop]
-    by_cases hlt : i < Slice.len x
-    swap
-    · simp only [hlt, ↓reduceIte]
-      have hi' : i.val = x.length := by simp only [UScalar.lt_equiv, Slice.len_val] at hlt; omega
-      refine ⟨out1, rfl, ?_⟩
-      rw [h1, hi', show x.val.take x.length = x.val from List.take_of_length_le (le_refl _)]
-    have hil : i.val < x.length := by simpa using hlt
-    simp only [hlt, ↓reduceIte]
-    obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := i)
-      (by scalar_tac))
-    have ha1' : a1.val = i.val := by simp at ha1v; exact ha1v
-    have hix : a1.val < x.length := by omega
-    obtain ⟨a2, ha2, ha2v⟩ := Library.ok_of_spec (UScalar.add_spec (x := dst) (y := i)
-      (by scalar_tac))
-    have hl1 : out1.length = out.length := by
-      simp only [Slice.length, h1, List.length_append, List.length_take, List.length_drop]
-      simp only [Slice.length] at hfit hil
-      omega
-    have hio : a2.val < out1.length := by rw [hl1]; scalar_tac
-    obtain ⟨u, hu, huv⟩ := Library.ok_of_spec (Slice.update_spec out1 a2 (x.val[a1.val]'hix) hio)
-    obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
-      (by scalar_tac))
-    simp only [ha1, index_ok x a1 hix, ha2, hu, hi4, bind_ok]
-    apply ih i4 u (by scalar_tac) (by scalar_tac)
-    rw [huv, Slice.set_val_eq, h1]
-    have hto : (out.val.take dst.val).length = dst.val := by
-      simp only [List.length_take]; simp only [Slice.length] at hfit; omega
-    have hxi : (x.val.take i.val).length = i.val := by simp only [List.length_take]; simp only [Slice.length] at hil; omega
-    have hout : dst.val + i.val < out.val.length := by simp only [Slice.length] at hfit hil; omega
-    rw [List.drop_eq_getElem_cons hout, List.append_assoc,
-      List.set_append_right _ _ (by omega), hto, List.set_append_right _ _ (by omega), hxi]
-    have ha2' : a2.val - dst.val - i.val = 0 := by scalar_tac
-    rw [ha2', List.set_cons_zero, show i4.val = i.val + 1 by scalar_tac,
-      List.take_succ_eq_append_getElem (by simpa [Slice.length] using hil)]
-    simp only [List.append_assoc, List.singleton_append, ha1', Nat.add_assoc]
-
 /-- `names::copy` of all of `x` dst `dst`: refused when it does not fit, else
 `x` written there and every other octet kept. -/
 theorem copy_spec (x out : Slice U8) (dst : Usize) :
@@ -521,28 +459,22 @@ theorem copy_spec (x out : Slice U8) (dst : Usize) :
       (b = true ↔ dst.val + x.length ≤ out.length) ∧
       (b = true → out'.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length)) ∧
       (b = false → out' = out) := by
-  unfold responder.names.copy
-  have h0 : ¬ (0#usize : Usize) > Slice.len x := by scalar_tac
-  obtain ⟨d, hd, hdv⟩ := Library.ok_of_spec (UScalar.sub_spec (x := Slice.len x) (y := 0#usize)
-    (by scalar_tac))
-  have h1 : ¬ Slice.len x > d := by scalar_tac
-  simp only [h0, ↓reduceIte, hd, bind_ok, h1]
-  by_cases hto : dst > Slice.len out
-  · simp only [hto, ↓reduceIte]
-    refine ⟨false, out, rfl, ⟨by simp; scalar_tac, by simp, fun _ => rfl⟩⟩
-  simp only [hto, ↓reduceIte]
-  obtain ⟨e, he, hev⟩ := Library.ok_of_spec (UScalar.sub_spec (x := Slice.len out) (y := dst)
-    (by scalar_tac))
-  simp only [he, bind_ok]
-  by_cases hbig : Slice.len x > e
-  · simp only [hbig, ↓reduceIte]
-    refine ⟨false, out, rfl, ⟨by simp; scalar_tac, by simp, fun _ => rfl⟩⟩
-  simp only [hbig, ↓reduceIte]
-  have hfit : dst.val + x.length ≤ out.length := by scalar_tac
-  obtain ⟨out2, h2, h2v⟩ := copy_loop_spec x out dst hfit (x.length + 1) 0#usize out (by simp)
-    (by simp) (by simp)
-  simp only [h2, bind_ok]
-  exact ⟨true, out2, rfl, ⟨by simp [hfit], fun _ => h2v, by simp⟩⟩
+  have hx0 : (0#usize : Usize).val + (Slice.len x).val ≤ x.length := by simp [Slice.length]
+  by_cases hfit : dst.val + x.length ≤ out.length
+  · have ho : dst.val + (Slice.len x).val ≤ out.length := by simpa [Slice.length] using hfit
+    let out' : Slice U8 :=
+      Slice.from (DnsEffect.Responder.Names.copied x.val out.val (0#usize : Usize).val dst.val
+        (Slice.len x).val) (by
+        rw [DnsEffect.Responder.Names.copied_length _ _ _ _ _ hx0 ho]; exact out.property)
+    have hc := (DnsEffect.Responder.Names.copy_effect x 0#usize (Slice.len x) out dst true
+      out').mpr (.copied hx0 ho (Slice.from_val _ _))
+    refine ⟨true, out', hc, ?_⟩
+    refine ⟨by simp [hfit], fun _ => ?_, by simp⟩
+    simp [out', Slice.from_val, DnsEffect.Responder.Names.copied, Slice.length]
+  · have hc := (DnsEffect.Responder.Names.copy_effect x 0#usize (Slice.len x) out dst false
+      out).mpr (.refused (fun h => hfit (by simpa [Slice.length] using h.2)))
+    refine ⟨false, out, hc, ?_⟩
+    exact ⟨by simp [hfit], by simp, fun _ => rfl⟩
 
 section Append
 
@@ -564,55 +496,47 @@ theorem append_spec
           octetsOf MI s' = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
             (octetsOf MI s).drop (s.octets_len.val + x.length)
       | .Err e => e = .NoRoom ∧ n = s.octets_len ∧ octetsOf MI s' = octetsOf MI s := by
-  unfold responder.store.Server.append at run
-  obtain ⟨⟨sl, back⟩, hm, run⟩ := bind_eq_ok run
-  have hm' := mut_ok hlaw hm
-  have hview : octetsOf MI s = wireOf sl.val := by
-    simp only [octetsOf]; rw [listOf_ok _ _ _ hm'.1]
-  have hview' : ∀ t : Slice U8, t.length = sl.length → ∀ n,
-      octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := back t } } =
-        wireOf t.val := by
-    intro t ht n
-    simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 t ht)]
-  have hsl : (octetsOf MI s).length = sl.length := by
-    rw [hview]; simp [wireOf, Slice.length]
-  change (do
-    let (copied, out) ← responder.names.copy x 0#usize (Slice.len x) sl s.octets_len
-    if copied then do
-      let end_ ← s.octets_len + Slice.len x
-      ok (.Ok s.octets_len, {s with octets_len := end_, arenas := { s.arenas with octets := back out }})
-    else ok (.Err .NoRoom, {s with arenas := { s.arenas with octets := back out }})) =
-      ok (res, s') at run
-  obtain ⟨b, out', hc, _hr1⟩ := copy_spec x sl s.octets_len; obtain ⟨hiff, htrue, hfalse⟩ := _hr1
-  rw [hc, bind_ok] at run
-  cases b
-  · have ho := hfalse rfl
-    subst ho
-    change ok (.Err .NoRoom, {s with arenas := { s.arenas with octets := back out' }}) =
-      ok (res, s') at run
-    rw [ok.injEq, Prod.mk.injEq] at run
-    obtain ⟨rfl, rfl⟩ := run
-    refine ⟨back out', s.octets_len, rfl, ⟨?_, rfl, rfl, ?_⟩⟩
-    · rw [hview' out' rfl]; rw [hview]
-    · rw [hview' out' rfl, hview]
-  · have hfit := hiff.mp rfl
+  cases (DnsEffect.Responder.Store.append_effect MI s x res s').mp run with
+  | @copied sl out' back n hm hc hn =>
+    have hm' := mut_ok hlaw hm
+    have hview : octetsOf MI s = wireOf sl.val := by
+      simp only [octetsOf]; rw [listOf_ok _ _ _ hm'.1]
+    have hsl : (octetsOf MI s).length = sl.length := by
+      rw [hview]; simp [wireOf, Slice.length]
+    obtain ⟨b, out2, hc2, hrest⟩ := copy_spec x sl s.octets_len
+    obtain ⟨hiff, htrue, -⟩ := hrest
+    rw [hc, ok.injEq, Prod.mk.injEq] at hc2
+    obtain ⟨rfl, rfl⟩ := hc2
+    have hfit := hiff.mp rfl
     have hv := htrue rfl
-    change (do
-      let end_ ← s.octets_len + Slice.len x
-      ok (.Ok s.octets_len, {s with octets_len := end_, arenas := { s.arenas with octets := back out' }})) =
-        ok (res, s') at run
-    obtain ⟨n, hn, run⟩ := bind_eq_ok run
-    rw [ok.injEq, Prod.mk.injEq] at run
-    obtain ⟨rfl, rfl⟩ := run
     have hnv := add_val hn
     have hl : out'.length = sl.length := by
       simp only [Slice.length, hv, List.length_append, List.length_take, List.length_drop]
       simp only [Slice.length] at hfit
       omega
-    refine ⟨back out', n, rfl, ⟨?_, rfl, by simpa using hnv, ?_⟩⟩
-    · rw [hview' out' hl, hsl]; simp [wireOf, Slice.length] at hl ⊢; exact hl
-    · rw [hview' out' hl, hv, hview]
+    have hview' : octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := back out' } } =
+        wireOf out'.val := by
+      simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' hl)]
+    refine ⟨back out', n, ?_⟩
+    refine ⟨rfl, ?_, ?_⟩
+    · rw [hview', hsl]; simp [wireOf, Slice.length] at hl ⊢; exact hl
+    · refine ⟨rfl, by simpa using hnv, ?_⟩
+      rw [hview', hv, hview]
       simp [wireOf, List.map_take, List.map_drop]
+  | @noRoom sl out' back hm hc =>
+    have hm' := mut_ok hlaw hm
+    obtain ⟨b, out2, hc2, hrest⟩ := copy_spec x sl s.octets_len
+    obtain ⟨-, -, hfalse⟩ := hrest
+    rw [hc, ok.injEq, Prod.mk.injEq] at hc2
+    obtain ⟨rfl, rfl⟩ := hc2
+    have ho := hfalse rfl
+    subst ho
+    have hview' : octetsOf MI { s with arenas := { s.arenas with octets := back out' } } =
+        octetsOf MI s := by
+      simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' rfl), listOf_ok _ _ _ hm'.1]
+    refine ⟨back out', s.octets_len, ?_⟩
+    refine ⟨rfl, congrArg List.length hview', ?_⟩
+    exact ⟨rfl, rfl, hview'⟩
 
 end Append
 
@@ -800,8 +724,9 @@ theorem scan_hit {α : Type} (len : Nat) (f : Usize → Result α) (miss : α) (
   | succ k ih =>
     intro i hk
     by_cases hi : i.val < len
-    · rcases hstep i hi with ⟨hp, v, hf, ⟨hv, hh⟩⟩ | ⟨hp, i1, hi1, hf⟩
-      · refine ⟨v, hf, ?_, fun _ => ⟨i.val, le_refl _, hi, hh⟩⟩
+    · rcases hstep i hi with ⟨hp, v, hf, hvh⟩ | ⟨hp, i1, hi1, hf⟩
+      · obtain ⟨hv, hh⟩ := hvh
+        refine ⟨v, hf, ?_, fun _ => ⟨i.val, le_refl _, hi, hh⟩⟩
         simp only [hv, false_iff, not_forall]
         exact ⟨i.val, le_refl _, hi, by simpa using hp⟩
       · obtain ⟨v, hv, hiff, hhit⟩ := ih i1 (by omega)

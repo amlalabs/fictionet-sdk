@@ -1,21 +1,9 @@
 import DnsEngine.Lemmas.Responder.Store.Shared
 import DnsEngine.Lemmas.Responder.Store.SameData
+import DnsEngine.Effect.Responder.Store.Held
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
-
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 namespace DnsResponderStore
 
@@ -301,46 +289,31 @@ theorem new_rowOk {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
 theorem held_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (owner : Slice U8) (kind : U16) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
-    (hx : wireOf owner.val = n.flat) :
-    ∀ k (i : Usize), s.records_len.val - i.val ≤ k →
-      responder.store.Server.held_loop MI s zone owner kind data i = ok true →
-      ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y,
-        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-        ((recordRows MI s)[j]'hj).zone = zone ∧ ((recordRows MI s)[j]'hj).kind = kind ∧
-        Dns.Name.Equiv y.name n := by
+    (hx : wireOf owner.val = n.flat)
+    (h : responder.store.Server.held MI s zone owner kind data = ok true) :
+    ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).zone = zone ∧ ((recordRows MI s)[j]'hj).kind = kind ∧
+      Dns.Name.Equiv y.name n := by
   have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
       n.flat ++ [] := by simpa [wireOf] using hx
-  intro k
-  induction k with
-  | zero =>
-    intro i hk h
-    rw [responder.store.Server.held_loop] at h
-    have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
-    simp [this] at h
-  | succ k ih =>
-    intro i hk h
-    rw [responder.store.Server.held_loop] at h
-    by_cases hlt : i < s.records_len
-    swap
-    · simp [hlt] at h
-    have hi : i.val < s.records_len.val := by simpa using hlt
-    obtain ⟨hil, y, b, _hr3⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
-    obtain ⟨hrec, hy, hown, hbv⟩ := _hr3
-    obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.held_loop MI s zone owner kind data) i
-      (records_room hi)
-    simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
-    split at h
-    · rename_i hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨oc, hoc, -⟩ := octets_ok MI hlaw s
-      rw [hoc, bind_ok, hown, bind_ok] at h
-      obtain ⟨b1, -, h⟩ := bind_eq_ok h
-      by_cases hb : (b && b1) = true
-      · simp only [Bool.and_eq_true] at hb
-        exact ⟨i.val, hil, y, ⟨hy.rr, hc.1, hc.2, hbv.mp hb.1⟩⟩
-      · rw [ite_f hb] at h
-        exact ih i1 (by omega) (by rw [← hnext]; exact h)
-    · exact ih i1 (by omega) (by rw [← hnext]; exact h)
+  rcases DnsEffect.Responder.Store.Scan.first
+      ((DnsEffect.Responder.Store.held_effect MI s zone owner kind data true).mp h) with
+    ⟨k, hk⟩ | ⟨hm, -⟩
+  · obtain ⟨-, hkn, -, hit⟩ := hk
+    obtain ⟨-, hhit⟩ := hit
+    cases hhit with
+    | mk read cond _ owned _ =>
+      obtain ⟨hil, y, b, hrest⟩ := owned_by_spec MI hlaw hg k hkn owner 0#usize n [] hv hy0
+      obtain ⟨hrec, hy, hown, hbv⟩ := hrest
+      rw [hrec, ok.injEq] at read
+      subst read
+      rw [hown, ok.injEq] at owned
+      subst owned
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
+      refine ⟨k.val, hil, y, ?_⟩
+      exact ⟨hy.rr, cond.1, cond.2, hbv.mp rfl⟩
+  · cases hm
 
 /-- A row's RR's RDATA fits the format of the row's TYPE and CLASS. -/
 theorem rowOk_fits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
@@ -356,8 +329,8 @@ theorem rowOk_fits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     exact DnsEncFlat.decodeRData_fits _ false _ hdd (by omega) (by omega)
   · cases hrr
 
-/-- `held` saying no: no row of zone `zone` from `i` on holds a copy of the
-RR `x` (owner `n`, the TYPE `kind`, RDATA `data`) as RFC 2181 5 compares RRs. -/
+/-- `held` saying no: no row of zone `zone` holds a copy of the RR `x` (owner
+`n`, the TYPE `kind`, RDATA `data`) as RFC 2181 5 compares RRs. -/
 theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (owner : Slice U8) (kind : U16) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
@@ -366,92 +339,85 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
     (hxf : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val cls.val) x.rdata)
     (hxd : wireOf data.val = Dns.flatRData x.rdata)
     (hcls : ∀ (hz : zone.val < (DnsResponderRun.zoneRows MI s).length),
-      ((DnsResponderRun.zoneRows MI s)[zone.val]'hz).class = cls) :
-    ∀ k (i : Usize), s.records_len.val - i.val ≤ k →
-      responder.store.Server.held_loop MI s zone owner kind data i = ok false →
-      ∀ j (hj : j < (recordRows MI s).length), i.val ≤ j → ∀ y,
-        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
-        ((recordRows MI s)[j]'hj).zone = zone → ¬ Dns.SameRR y x := by
+      ((DnsResponderRun.zoneRows MI s)[zone.val]'hz).class = cls)
+    (h : responder.store.Server.held MI s zone owner kind data = ok false) :
+    ∀ j (hj : j < (recordRows MI s).length) y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+      ((recordRows MI s)[j]'hj).zone = zone → ¬ Dns.SameRR y x := by
   have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
       n.flat ++ [] := by simpa [wireOf] using hx
-  intro k
-  induction k with
-  | zero =>
-    intro i hk h j hj hij
-    have := recordRows_length MI hg
-    omega
-  | succ k ih =>
-    intro i hk h j hj hij y hy hjz hs
-    rw [responder.store.Server.held_loop] at h
-    by_cases hlt : i < s.records_len
+  have hall : ∀ j : Usize, j.val < s.records_len.val →
+      DnsEffect.Responder.Store.Held.Pass MI s zone owner kind data j := by
+    rcases DnsEffect.Responder.Store.Scan.first
+        ((DnsEffect.Responder.Store.held_effect MI s zone owner kind data false).mp h) with
+      ⟨k, hk⟩ | ⟨-, hall⟩
+    · obtain ⟨-, -, -, hit⟩ := hk
+      cases hit.1
+    · exact fun j hj => hall j (by simp) hj
+  intro j hj y hy hjz hs
+  have hjn := lt_records MI hg hj
+  let ju : Usize := UScalar.ofNatCore j (by scalar_tac)
+  have hju : ju.val = j := UScalar.ofNatCore_val_eq _
+  obtain ⟨hil, y', b, hrest⟩ := owned_by_spec MI hlaw hg ju (by omega) owner 0#usize n [] hv hy0
+  obtain ⟨hrec, hy', hown, hbv⟩ := hrest
+  have hrow : (recordRows MI s)[ju.val]'hil = (recordRows MI s)[j]'hj := by simp only [hju]
+  rw [hrow] at hrec hy'
+  have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
+  subst hyy
+  obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy
+  obtain ⟨hset, hcanon⟩ := hs
+  obtain ⟨hsn, -, hst, -⟩ := hset
+  have hk : ((recordRows MI s)[j]'hj).kind = kind :=
+    fin16_inj (by rw [← hyt, ← hxt]; exact hst)
+  have hb : b = true := hbv.mpr (eqv_trans hsn hxn)
+  subst hb
+  cases hall ju (by omega) with
+  | other read cond =>
+    rw [hrec, ok.injEq] at read
+    subst read
+    exact cond (by simp [hjz, hk])
+  | @miss row oc b0 b1 read _ hoc owned same miss =>
+    rw [hrec, ok.injEq] at read
+    subst read
+    rw [hown, ok.injEq] at owned
+    subst owned
+    cases b1
     swap
-    · have := recordRows_length MI hg
-      have : ¬ i.val < s.records_len.val := by simpa using hlt
+    · exact miss (by simp)
+    obtain ⟨oc', hoc', hov⟩ := octets_ok MI hlaw s
+    rw [hoc', ok.injEq] at hoc
+    subst hoc
+    -- the row's class is the zone's
+    have hzl : zone.val < (DnsResponderRun.zoneRows MI s).length := by
+      have hz := hy'.zone
+      rw [hjz] at hz
+      by_contra hn
+      rw [List.getElem?_eq_none (by omega)] at hz
+      simp at hz
+    have hrc : ((recordRows MI s)[j]'hj).class = cls := by
+      have hz := hy'.zone
+      rw [hjz, List.getElem?_eq_getElem hzl, Option.map_some, Option.some.injEq] at hz
+      rw [← hz, hcls hzl]
+    have hfy := rowOk_fits hy' hg.sizes.octets
+    rw [hrc] at hfy
+    have hdl := hy'.data
+    have hom := hg.sizes.octets
+    have hmx : ((recordRows MI s)[j]'hj).data.val + ((recordRows MI s)[j]'hj).data_len.val ≤
+        Usize.max := by
+      have h1 := oc'.property; rw [hov] at hom; simp only [wireOf, List.length_map] at hom; omega
+    rw [hk] at same
+    refine DnsResponderLookupSets.same_data_false kind cls.val oc'
+      data ((recordRows MI s)[j]'hj).data ((recordRows MI s)[j]'hj).data_len 0#usize
+      (Slice.len data) y'.rdata x.rdata (by rw [← hk]; exact hfy) hxf ?_ ?_ ?_ ?_ hmx ?_ hcanon same
+    · rw [← hov]; exact at_of_slice (by rw [hy'.flat])
+    · have := congrArg List.length hy'.flat
+      simp only [Dns.slice, List.length_take, List.length_drop] at this
       omega
-    have hi : i.val < s.records_len.val := by simpa using hlt
-    obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.held_loop MI s zone owner kind data) i
-      (records_room hi)
-    rcases Nat.lt_or_eq_of_le hij with hij' | hije
-    · -- a later row: the loop goes on past row `i` (or says yes, which it did not)
-      obtain ⟨hil, y', b, _hr2⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
-      obtain ⟨hrec, hy', hown, hbv⟩ := _hr2
-      simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
-      split at h
-      · obtain ⟨oc, hoc, -⟩ := octets_ok MI hlaw s
-        rw [hoc, bind_ok, hown, bind_ok] at h
-        obtain ⟨b1, -, h⟩ := bind_eq_ok h
-        by_cases hb : (b && b1) = true
-        · rw [ite_t hb] at h; simp at h
-        · rw [ite_f hb] at h
-          exact ih i1 (by omega) (by rw [← hnext]; exact h) j hj (by omega) y hy hjz hs
-      · exact ih i1 (by omega) (by rw [← hnext]; exact h) j hj (by omega) y hy hjz hs
-    · -- row `i` itself: `same_data` said no, but the RDATA compare the same
-      subst hije
-      obtain ⟨hil, y', b, _hr1⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
-      obtain ⟨hrec, hy', hown, hbv⟩ := _hr1
-      have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
-      subst y'
-      obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy
-      have hk : ((recordRows MI s)[i.val]'hj).kind = kind :=
-        fin16_inj (by rw [← hyt, ← hxt]; exact hs.1.2.2.1)
-      have hb : b = true := hbv.mpr (eqv_trans hs.1.1 hxn)
-      simp only [hlt, ↓reduceIte, hrec, bind_ok, hjz, hk, and_self, decide_true, Bool.and_self] at h
-      obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-      rw [hoc, bind_ok, hown, bind_ok] at h
-      obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
-      cases b1
-      swap
-      · simp [hb] at h
-      -- the row's class is the zone's
-      have hzl : zone.val < (DnsResponderRun.zoneRows MI s).length := by
-        have hz := hy'.zone
-        rw [hjz] at hz
-        by_contra hn
-        rw [List.getElem?_eq_none (by omega)] at hz
-        simp at hz
-      have hrc : ((recordRows MI s)[i.val]'hj).class = cls := by
-        have hz := hy'.zone
-        rw [hjz, List.getElem?_eq_getElem hzl, Option.map_some, Option.some.injEq] at hz
-        rw [← hz, hcls hzl]
-      have hfy := rowOk_fits hy' hg.sizes.octets
-      rw [hrc] at hfy
-      have hdl := hy'.data
-      have hom := hg.sizes.octets
-      have hmx : ((recordRows MI s)[i.val]'hj).data.val + ((recordRows MI s)[i.val]'hj).data_len.val ≤
-          Usize.max := by
-        have h1 := oc.property; rw [hov] at hom; simp only [wireOf, List.length_map] at hom; omega
-      refine DnsResponderLookupSets.same_data_false kind cls.val oc
-        data ((recordRows MI s)[i.val]'hj).data ((recordRows MI s)[i.val]'hj).data_len 0#usize
-        (Slice.len data) y.rdata x.rdata (by rw [← hk]; exact hfy) hxf ?_ ?_ ?_ ?_ hmx ?_ hs.2 hb1
-      · rw [← hov]; exact at_of_slice (by rw [hy'.flat])
-      · have := congrArg List.length hy'.flat
-        simp only [Dns.slice, List.length_take, List.length_drop] at this
-        omega
-      · exact ⟨[], by simp [hxd]⟩
-      · have := congrArg List.length hxd
-        simp only [wireOf, List.length_map] at this
-        simp only [Slice.len_val, Slice.length]; exact this
-      · scalar_tac
+    · exact ⟨[], by simp [hxd]⟩
+    · have := congrArg List.length hxd
+      simp only [wireOf, List.length_map] at this
+      simp only [Slice.len_val, Slice.length]; exact this
+    · scalar_tac
 
 /-- What `add_record` leaves besides the invariant: accepted, the zone holds
 an RR of the record's TYPE owned by its owner; refused, nothing read changed
