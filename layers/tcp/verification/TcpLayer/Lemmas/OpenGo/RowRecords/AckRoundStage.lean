@@ -475,9 +475,22 @@ falsify_rest.rs rwg_fast_recover_lt_reduced_until. -/
 theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.recovery = .Fast) :
     c2.congestion.recover.val < c2.ecn.reduced_until.val := by
   obtain ⟨ack, -, -, -, r, stage, -, una, smax, cong, ecn2⟩ := ack_stage henv hack
-  obtain ⟨prepared, acked, selected, frame, pu, pm, advance, dup, -, outcome, ackedUna, ackedMax,
-    rcong, sameEntry, ⟨pre, preEcn, preUna, preMax, preFin, preRun⟩, advEcn, dupRun, ackedAg,
-    recn, -⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  have frame := facts.ece_frame
+  have pu := facts.prepared_una
+  have pm := facts.prepared_max
+  have advance := facts.advancing
+  have dup := facts.nonadvancing
+  have outcome := facts.sack_outcome
+  have ackedUna := facts.acked_una
+  have ackedMax := facts.acked_max
+  have rcong := facts.row_congestion
+  have sameEntry := facts.same_duplicate_entry
+  obtain ⟨pre, preEcn, preUna, preMax, preFin, preRun⟩ := facts.ece_input
+  have advEcn := facts.advancing_ecn
+  have dupRun := facts.duplicate_run
+  have ackedAg := facts.acked_agreed
+  have recn := facts.row_ecn
   have ru2 : c2.ecn.reduced_until = selected.ecn.reduced_until := by rw [ecn2, recn]
   have cg2 : c2.congestion = selected.congestion := cong.trans rcong
   -- In fast recovery the ECN-Echo step keeps `reduced_until`: its guard holds.

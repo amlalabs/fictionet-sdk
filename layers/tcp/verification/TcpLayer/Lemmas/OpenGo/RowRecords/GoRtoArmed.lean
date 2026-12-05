@@ -293,8 +293,12 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
         have estAfter : established inc'.agreed inc'.proto = true := by
           rw [estEq, newAck, Bool.or_true]
         have una2 : c2.send.una = ack := by simpa only [adv, ↓reduceIte] using una
-        obtain ⟨prepared, acked, selected, _, _, _, advance, _, _, outcome, ackedUna, ackedMax,
-          congestion, _⟩ := stage
+        obtain ⟨prepared, acked, selected, facts⟩ := stage
+        have advance := facts.advancing
+        have outcome := facts.sack_outcome
+        have ackedUna := facts.acked_una
+        have ackedMax := facts.acked_max
+        have congestion := facts.row_congestion
         obtain ⟨_, ackedRecover, _⟩ := advance adv
         have ackedUna' : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using ackedUna
         rcases outcome with same | ⟨_, _, _, _, guard, _, fast, _, _, _, boundary, -⟩
@@ -681,11 +685,8 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
       exact gInitial step initial notFast'
   -- the repair mode is kept by the stage (`AckSackStage`'s last clause)
   have repair2 : c2.congestion.repair = c.congestion.repair := by
-    unfold TcpLayerTopCloseArriveAckSyncSpec.AckSackStage at stage
-    dsimp only at stage
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      rep, _, _, _, _⟩ := stage
-    rw [go.congestion]; exact rep
+    obtain ⟨_, _, _, facts⟩ := stage
+    rw [go.congestion]; exact facts.row_repair
   intro _
   refine ⟨fun ne => ?_, fun _ sackOn => ?_, fun hc => ?_, fun fast => ?_⟩
   · rw [go.send] at ne ⊢; rw [go.congestion]; exact gN ne

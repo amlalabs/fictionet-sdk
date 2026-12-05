@@ -613,13 +613,10 @@ theorem arrive_ack_with_sack_stage_spec
     obtain ⟨_, _, bitEq⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ hrefresh
     obtain ⟨_, _, iwEq⟩ := TcpLayerTopAckStageGate.refresh_gate_iw iR iM eR eM _ _ hrefresh
     have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack sack_len := by
-      unfold AckSackStage at stage ⊢
-      dsimp only at stage ⊢
-      obtain ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16,
-        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27, initialIss, initialBit, prepBit, prepWindow⟩ := stage
-      exact ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17,
-        z18, z19, z20, z21, z22, z23, z24, z25, fun hl => z26 (hl.of_eq rfl bitEq), z27,
-        initialIss, initialBit, prepBit.trans iwEq, prepWindow⟩
+      obtain ⟨prepared, acked, selected, facts⟩ := stage
+      exact ⟨prepared, acked, selected, { facts with
+        prepared_limited := fun hl => facts.prepared_limited (hl.of_eq rfl bitEq)
+        prepared_initial_bit := facts.prepared_initial_bit.trans iwEq }⟩
     exact ⟨step, c', r, hrun.trans run, after, stage', finalStall after original,
       finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion, finalEcn⟩
   · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,

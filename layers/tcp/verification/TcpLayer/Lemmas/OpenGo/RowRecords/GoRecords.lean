@@ -285,8 +285,14 @@ theorem ack_cwndLe
   · have nadv : ack.val ≤ c.send.una.val := Nat.le_of_not_lt advA
     by_cases entry : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack
     · -- the third duplicate: fast recovery entered, so the SACK check keeps the row
-      obtain ⟨prepared, acked, selected, frame, pu, pm, -, dup, -, outcome, -, -, rcong, same, -⟩ :=
-        stage
+      obtain ⟨prepared, acked, selected, facts⟩ := stage
+      have frame := facts.ece_frame
+      have pu := facts.prepared_una
+      have pm := facts.prepared_max
+      have dup := facts.nonadvancing
+      have outcome := facts.sack_outcome
+      have rcong := facts.row_congestion
+      have same := facts.same_duplicate_entry
       obtain ⟨dupOut, -⟩ := dup advA
       obtain ⟨source, guard⟩ := same.mpr entry
       obtain ⟨-, -, -, fresh, -⟩ := dupOut

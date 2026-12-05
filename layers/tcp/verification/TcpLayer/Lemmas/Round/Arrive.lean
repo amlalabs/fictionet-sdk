@@ -131,9 +131,17 @@ theorem advancing_ack_round_reason {B E : Type}
       row.send_cold.ep_partial = .Seen ∧ row.incarnation.resend ≠ .Lost) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, frame, _, _, advance, _, _, outcome, ackedUna, _, rowCongestion,
-    _, _, _, _, _, _, _, rowResend, rowCold, _, _, _, _, preparedCold,
-    ⟨_, preparedClock, preparedCount⟩, _, rowRepair, _⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  have frame := facts.ece_frame
+  have advance := facts.advancing
+  have outcome := facts.sack_outcome
+  have ackedUna := facts.acked_una
+  have rowCongestion := facts.row_congestion
+  have rowResend := facts.row_resend
+  have rowCold := facts.row_cold
+  have preparedCold := facts.prepared_cold
+  obtain ⟨_, preparedClock, preparedCount⟩ := facts.prepared_count
+  have rowRepair := facts.row_repair
   obtain ⟨run, ackedRecover, _⟩ := advance advancing
   have selectedAcked : selected = acked := by
     rcases outcome with same | ⟨_, _, _, _, guard, _⟩
@@ -204,9 +212,16 @@ theorem same_ack_round_reason {B E : Type}
       row.incarnation.resend = before.incarnation.resend) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, frame, _, _, _, sameStage, _, outcome, _, _, _, _, _, _, duplicateRun,
-    _, _, _, rowResend, rowCold, _, _, preparedResend, _, preparedCold,
-    ⟨_, preparedNow, preparedCount⟩, _, _⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  have frame := facts.ece_frame
+  have sameStage := facts.nonadvancing
+  have outcome := facts.sack_outcome
+  have duplicateRun := facts.duplicate_run
+  have rowResend := facts.row_resend
+  have rowCold := facts.row_cold
+  have preparedResend := facts.prepared_resend
+  have preparedCold := facts.prepared_cold
+  obtain ⟨_, preparedNow, preparedCount⟩ := facts.prepared_count
   have preparedFast : prepared.congestion.recovery = .Fast := frame.2.2.1.trans fast
   have noEntry : ¬ DuplicateAckEntry prepared seg ack := fun entry => entry.2.2.2.1 preparedFast
   have ackedFast : acked.congestion.recovery = .Fast :=
@@ -268,8 +283,13 @@ theorem ack_stage_entry_first {B E : Type}
     row.incarnation.resend = .First := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, frame, _, _, advance, duplicate, _, outcome, _, _,
-    rowCongestion, _, _, _, _, _, _, _, rowResend, _⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  have frame := facts.ece_frame
+  have advance := facts.advancing
+  have duplicate := facts.nonadvancing
+  have outcome := facts.sack_outcome
+  have rowCongestion := facts.row_congestion
+  have rowResend := facts.row_resend
   rw [rowResend]
   rcases outcome with same | ⟨_, _, _, _, _, _, _, first, _⟩
   · rw [same]

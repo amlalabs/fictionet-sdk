@@ -1043,14 +1043,22 @@ theorem accept_ack_stage_core
       · rw [yes] at run
         exact ⟨inspectNew, c0, ingested, rfl, rfl, rfl, run⟩
     have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack sack_len := by
-      refine ⟨self2, acked, self3, h2_frame, rfl, rfl, nativeAdvance, ackedDuplicate, recoveryRun,
-        ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
+      refine ⟨self2, acked, self3, {
+        ece_frame := h2_frame, prepared_una := rfl, prepared_max := rfl,
+        advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := recoveryRun,
+        sack_outcome := ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
-        h3_una, h3_max, rfl, ?_, ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, h3_ecnAdv,
-        fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd, learnedFrom⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
-        rfl, rfl, rfl, gateRow, rfl, rfl, rfl, ⟨gateIngest.1.1, rfl, gateIngest.1.2⟩,
-        fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1), repair, rfl, initialBit,
-        gateEce.2.trans gateIngest.2.2, rfl, rfl, rfl⟩
+        acked_una := h3_una, acked_max := h3_max, row_congestion := rfl, same_duplicate_entry := ?_,
+        ece_input := ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, advancing_ecn := h3_ecnAdv,
+        duplicate_run := fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd, learnedFrom⟩, (h3_dupRun hn).2⟩,
+        acked_agreed := h3_ag, row_ecn := rfl, row_recovery_exit := rfl,
+        row_resend := rfl, row_cold := rfl, row_next := rfl, row_limited_bit := gateRow,
+        prepared_resend := rfl, prepared_next := rfl, prepared_cold := rfl,
+        prepared_count := ⟨gateIngest.1.1, rfl, gateIngest.1.2⟩,
+        prepared_limited := fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1),
+        row_repair := repair, prepared_iss := rfl, row_initial_bit := initialBit,
+        prepared_initial_bit := gateEce.2.trans gateIngest.2.2,
+        prepared_seen_window := rfl, prepared_window := rfl, prepared_agreed := rfl }⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl

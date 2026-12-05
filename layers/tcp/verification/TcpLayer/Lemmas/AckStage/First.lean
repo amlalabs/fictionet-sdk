@@ -629,9 +629,31 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
             (before.congestion.recovery ≠ .Fast ∧ before.incarnation.resend = .First))))) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
-    aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  have frame := facts.ece_frame
+  have pUna := facts.prepared_una
+  have pMax := facts.prepared_max
+  have advSpec := facts.advancing
+  have nadvSpec := facts.nonadvancing
+  have sackRun := facts.sack_run
+  have outcome := facts.sack_outcome
+  have aUna := facts.acked_una
+  have aMax := facts.acked_max
+  have rowCong := facts.row_congestion
+  have dupIff := facts.same_duplicate_entry
+  have dupRun := facts.duplicate_run
+  have rRes := facts.row_resend
+  have rCold := facts.row_cold
+  have rNext := facts.row_next
+  have rBit := facts.row_limited_bit
+  have pRes := facts.prepared_resend
+  have pNext := facts.prepared_next
+  have pCold := facts.prepared_cold
+  have pSent := facts.prepared_count
+  have pLim := facts.prepared_limited
+  have rRepair := facts.row_repair
+  have pIss := facts.prepared_iss
+  have rIw := facts.row_initial_bit
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
