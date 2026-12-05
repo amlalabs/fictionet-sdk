@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Address
+import DhcpEngine.Effect.Client.Draw
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -525,14 +526,8 @@ theorem times_none_no_lease {OFFERS OUT : Usize}
 private theorem draw_spec {E : Type _} (entInst : Entropy E) (entropy : E)
     (index upper : U64) (hbounded : ∃ x, entInst.bounded entropy index upper = ok x) :
     ∃ r, draw entInst entropy index upper = ok r ∧ r.val ≤ upper.val := by
-  unfold draw
   obtain ⟨x, hx⟩ := hbounded
-  rw [hx, bind_ok]
-  by_cases hgt : x > upper
-  · exact ⟨upper, by simp [hgt], Nat.le_refl _⟩
-  · have hle : x.val ≤ upper.val := by
-      change ¬ (upper.val < x.val) at hgt; omega
-    exact ⟨x, by simp [hgt], hle⟩
+  exact ⟨_, DhcpEffect.draw_of_bounded hx, DhcpEffect.drawn_le x upper⟩
 
 /-- Bounded forward shift of default `t1` and `t2` timers under `Client.fuzz`. -/
 structure FuzzShift (fuzzed : Times) (a b c : U64) where

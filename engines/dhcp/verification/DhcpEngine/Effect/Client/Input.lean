@@ -659,7 +659,8 @@ theorem command_inform_spec {OFFERS OUT : Usize}
       tries := 1#u64, request_at := self.now }
   obtain ⟨send, q1, hmsg, ⟨hemit, hq1⟩⟩ := emit_spec asRef cl inst selfInf1 (.Inform addr) xs hq (by omega)
   have h1ne : ¬ ((1#u64 : U64) = 0#u64) := by decide
-  have hrc : retry_center 0#u64 = ok 4000#u64 := by unfold retry_center; rfl
+  have hrc : retry_center 0#u64 = ok 4000#u64 :=
+    (DhcpEffect.retry_center_effect 0#u64 4000#u64).mpr (by decide)
   dsimp only [selfInf] at hei1
   obtain ⟨xj, hxj⟩ := hbj ei1 hei1
   obtain ⟨j, hj, hjv⟩ := draw_spec EInst entropy ei1 2000#u64 xj hxj

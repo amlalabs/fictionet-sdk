@@ -194,56 +194,17 @@ theorem notice_spec {OFFERS OUT : Usize}
       QueueProofs.Holds q' (xs ++ [.Notice n]) :=
   push_spec asRef cl inst self xs hq (.Notice n) hroom
 
-theorem draw_spec {E : Type} (EInst : Entropy E) (entropy : E) (index upper : U64)
+theorem draw_spec {E : Type _} (EInst : Entropy E) (entropy : E) (index upper : U64)
     (x : U64) (hb : EInst.bounded entropy index upper = ok x) :
-    ∃ y, draw EInst entropy index upper = ok y ∧ y.val ≤ upper.val := by
-  unfold draw
-  rw [hb, bind_ok]
-  by_cases h : x > upper
-  · exact ⟨upper, by simp [h], Nat.le_refl _⟩
-  · have hle : x.val ≤ upper.val := by
-      have : ¬ (upper.val < x.val) := fun hlt => h ((UScalar.lt_equiv _ _).2 hlt)
-      omega
-    exact ⟨x, by simp [h], hle⟩
-
-theorem clear_offers_loop_spec {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (i : Usize) (hi : i.val ≤ OFFERS.val) :
-    ∃ a, Client.clear_offers_loop self i = ok { self with offers := a } := by
-  have hdec : ∀ k (self : Client B M V D W S OFFERS OUT) (i : Usize),
-      OFFERS.val - i.val = k → i.val ≤ OFFERS.val →
-      ∃ a, Client.clear_offers_loop self i = ok { self with offers := a } := by
-    intro k
-    induction k with
-    | zero =>
-      intro self i hk hi
-      rw [Client.clear_offers_loop]
-      have hnlt : ¬ (i < OFFERS) := fun h => by
-        have := (UScalar.lt_equiv _ _).1 h; omega
-      exact ⟨self.offers, by simp [hnlt]⟩
-    | succ k ih =>
-      intro self i hk hi
-      rw [Client.clear_offers_loop]
-      have hlt : i < OFFERS := (UScalar.lt_equiv _ _).2 (by omega)
-      simp only [hlt, ↓reduceIte]
-      have hlen : i.val < self.offers.val.length := by rw [self.offers.property]; omega
-      have hidx : Array.index_usize self.offers i = ok self.offers.val[i.val] := by
-        simp [Array.index_usize, List.getElem?_eq_getElem hlen]
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      simp only [Array.index_mut_usize, hidx, bind_tc_ok, hi1, bind_ok]
-      obtain ⟨a, ha⟩ := ih { self with offers := self.offers.set i none } i1
-        (by have : (1#usize).val = 1 := rfl; omega)
-        (by have : (1#usize).val = 1 := rfl; omega)
-      exact ⟨a, ha⟩
-  exact hdec (OFFERS.val - i.val) self i rfl hi
+    ∃ y, draw EInst entropy index upper = ok y ∧ y.val ≤ upper.val :=
+  ⟨_, DhcpEffect.draw_of_bounded hb, DhcpEffect.drawn_le x upper⟩
 
 theorem clear_offers_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
     ∃ a, Client.clear_offers asRef cl inst self = ok { self with offer_count := 0#usize, offers := a } := by
-  unfold Client.clear_offers
-  obtain ⟨a, ha⟩ := clear_offers_loop_spec self 0#usize (by scalar_tac)
-  exact ⟨a, by rw [ha, bind_ok]⟩
+  obtain ⟨a, ha, -⟩ := DhcpEngineSend.clear_offers_spec asRef cl inst self
+  exact ⟨a, ha⟩
 
 theorem restart_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
@@ -269,26 +230,23 @@ theorem restart_spec {OFFERS OUT : Usize}
       ei'.val = self.entropy_index.val + 1 ∧
       self.now.val + delay.val + 1000 ≤ t.val ∧
       t.val ≤ self.now.val + delay.val + 10000 := by
-  unfold Client.restart
-  obtain ⟨j, hj, hjv⟩ := draw_spec EInst entropy self.entropy_index 9000#u64 x hb
-  rw [hj, bind_ok]
-  obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (U64.add_spec (x := self.now) (y := delay) (by scalar_tac))
-  rw [hi, bind_ok]
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.add_spec (x := i) (y := 1000#u64) (by scalar_tac))
-  rw [hi1, bind_ok]
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (U64.add_spec (x := i1) (y := j) (by scalar_tac))
-  rw [hi2, bind_ok]
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := self.entropy_index) (y := 1#u64) (by scalar_tac))
-  rw [hi3, bind_ok]
-  obtain ⟨a, ha⟩ := clear_offers_spec asRef cl inst { self with
-    next_at := some i2, phase := Phase.Init, entropy_index := i3,
-    lease := none, candidate := none, chosen := none, remembered := none }
-  rw [ha, bind_ok]
+  have hmax : U64.max = 18446744073709551615 := U64.max_eq
   have h1000 : (1000#u64).val = 1000 := rfl
   have h9000 : (9000#u64).val = 9000 := rfl
   have h1 : (1#u64).val = 1 := rfl
-  exact ⟨i2, i3, a, ⟨rfl, by omega, by omega, by omega⟩⟩
+  have hj := DhcpEffect.draw_of_bounded (upper := 9000#u64) hb
+  have hjv := DhcpEffect.drawn_le x 9000#u64
+  obtain ⟨i, -, hiv⟩ := DhcpEffect.u64_add_ok self.now delay (by omega)
+  obtain ⟨i1, -, hi1v⟩ := DhcpEffect.u64_add_ok i 1000#u64 (by omega)
+  obtain ⟨t, -, htv⟩ := DhcpEffect.u64_add_ok i1 (DhcpEffect.drawn x 9000#u64) (by omega)
+  obtain ⟨ei, -, heiv⟩ := DhcpEffect.u64_add_ok self.entropy_index 1#u64 (by omega)
+  obtain ⟨a, ha⟩ := clear_offers_spec asRef cl inst { self with
+    next_at := some t, phase := Phase.Init, entropy_index := ei,
+    lease := none, candidate := none, chosen := none, remembered := none }
+  have r := DhcpEffect.RestartRun.run (asRef := asRef) (cl := cl) (inst := inst) (EInst := EInst)
+    (c := self) (entropy := entropy) (delay := delay) hj (by omega) (by omega) (by omega) ha
+  exact ⟨t, ei, a, (DhcpEffect.restart_effect asRef cl inst EInst self entropy delay _).mpr r,
+    by omega, by omega, by omega⟩
 
 theorem same_u8_loop_spec (a b : Slice U8) (heq : a.val.length = b.val.length)
     (equal : Bool) (i : Usize) (hi : i.val ≤ a.val.length) :

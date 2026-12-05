@@ -88,23 +88,14 @@ theorem restart_eq (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d : U
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
         lease := none, candidate := none, chosen := none, remembered := none, offers := a } ∧
       c.now.val < t.val ∧ ei.val = c.entropy_index.val + 1 := by
-  unfold Client.restart at h
-  obtain ⟨j, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ c₂ hc₂
-  simp only [Result.ok.injEq] at h
-  subst h
-  have h1 := add_ok hi
-  have h2 := add_ok hi1
-  have h3 := add_ok hi2
-  have h4 := add_ok hi3
-  have h1000 : (1000#u64).val = 1000 := rfl
-  have h1' : (1#u64).val = 1 := rfl
-  exact ⟨i2, i3, a, ⟨rfl, by omega, by omega⟩⟩
+  cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy d c₁).mp h with
+  | @run j at_ index cleared hj fits hat hidx hc =>
+    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with
+      next_at := some at_, phase := Phase.Init, entropy_index := index,
+      lease := none, candidate := none, chosen := none, remembered := none }
+    rw [ha] at hc
+    obtain rfl := DhcpEffect.ok_inj hc
+    exact ⟨at_, index, a, ⟨rfl, by omega, hidx⟩⟩
 
 /-- An expiry is the notice that the address stops, then a restart. -/
 theorem expire_parts (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)

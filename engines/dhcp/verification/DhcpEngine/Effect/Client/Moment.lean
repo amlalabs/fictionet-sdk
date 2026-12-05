@@ -1,0 +1,17 @@
+import FictionetEngineDhcp.Groups.moment
+
+/-! # `moment`, the one place proofs read it
+
+`moment t` answers `t` (`moment_eq`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp
+
+set_option autoImplicit false
+
+namespace DhcpClientTimers
+
+theorem moment_eq (t : Option U64) : moment t = ok t := by
+  cases t <;> rfl
+
+end DhcpClientTimers

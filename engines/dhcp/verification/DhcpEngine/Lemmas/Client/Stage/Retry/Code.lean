@@ -196,58 +196,13 @@ theorem elapsed_congr (c c' : Client B M V D W S OFFERS OUT) (hn : c'.now = c.no
 the backoff's center for the try, less one second, plus the draw at the
 entropy index (RFC 2131 §4.1). -/
 theorem schedule_retry_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
-    (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val < 2 ^ 63)
+    (_hn : c.now.val ≤ 2 ^ 62) (_he : c.entropy_index.val < 2 ^ 63)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c') :
     ∃ t ei' x, c' = { c with next_at := some t, entropy_index := ei' } ∧
       ei'.val = c.entropy_index.val + 1 ∧
       EInst.bounded entropy c.entropy_index 2000#u64 = ok x ∧
       t.val = c.now.val + retryCenter (c.tries.val - 1) - 1000 + min x.val 2000 := by
-  unfold Client.schedule_retry at h
-  obtain ⟨attempt, ha, h⟩ := bind_eq_ok _ _ _ h
-  have hav : attempt.val = c.tries.val - 1 := by
-    split at ha
-    · rename_i h0
-      obtain rfl := ok_inj ha
-      rw [h0]; rfl
-    · rename_i h0
-      have h0' : c.tries.val ≠ 0 := fun h' => h0 (UScalar.eq_of_val_eq (by rw [h']; rfl))
-      obtain ⟨d, hd, hdv⟩ := Library.ok_of_spec (U64.sub_spec (x := c.tries) (y := 1#u64)
-        (by have : (1#u64).val = 1 := rfl; omega))
-      rw [hd] at ha
-      obtain rfl := ok_inj ha
-      rw [hdv.1]; rfl
-  obtain ⟨j, hj, h⟩ := bind_eq_ok _ _ _ h
-  unfold draw at hj
-  obtain ⟨x, hx, hj⟩ := bind_eq_ok _ _ _ hj
-  have hjv : j.val = min x.val 2000 := by
-    have h2000 : (2000#u64).val = 2000 := rfl
-    split at hj
-    · rename_i hgt
-      obtain rfl := ok_inj hj
-      have : 2000 < x.val := by simpa [gt_iff_lt, UScalar.lt_equiv, h2000] using hgt
-      rw [h2000]; omega
-    · rename_i hgt
-      obtain rfl := ok_inj hj
-      have : ¬ 2000 < x.val := by simpa [gt_iff_lt, UScalar.lt_equiv, h2000] using hgt
-      omega
-  obtain ⟨i, hi, hiv, ⟨hi4, hi64⟩⟩ := DhcpEngineSend.retry_center_spec attempt
-  rw [hi, bind_ok] at h
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.add_spec (x := c.now) (y := i) (by scalar_tac))
-  rw [hi1, bind_ok] at h
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (U64.sub_spec (x := i1) (y := 1000#u64)
-    (by have : (1000#u64).val = 1000 := rfl; omega))
-  rw [hi2, bind_ok] at h
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (U64.add_spec (x := i2) (y := j)
-    (by have : (1000#u64).val = 1000 := rfl; scalar_tac))
-  rw [hi3, bind_ok] at h
-  obtain ⟨i4, hi4', hi4v⟩ := Library.ok_of_spec (U64.add_spec (x := c.entropy_index) (y := 1#u64)
-    (by scalar_tac))
-  rw [hi4', bind_ok] at h
-  refine ⟨i3, i4, x, ⟨(ok_inj h).symm, by rw [hi4v]; rfl, hx, ?_⟩⟩
-  have h1000 : (1000#u64).val = 1000 := rfl
-  rw [hi3v, hi2v.1, hi1v, hjv, hiv, hav, h1000]
-  unfold retryCenter
-  omega
+  exact DhcpEffect.schedule_retry_reads asRef cl inst EInst h
 
 end RetryCode
 

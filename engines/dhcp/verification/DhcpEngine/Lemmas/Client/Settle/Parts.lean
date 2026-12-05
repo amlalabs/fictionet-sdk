@@ -40,8 +40,8 @@ theorem rch_some_false (now t : U64) (h : now.val < t.val) : rch now (some t) = 
   omega
 
 theorem retry_center_ge (a i : U64) (h : retry_center a = ok i) : 4000 ≤ i.val := by
-  unfold retry_center at h
-  split at h <;> simp only [Result.ok.injEq] at h <;> subst h <;> scalar_tac
+  rw [(DhcpEffect.retry_center_effect a i).mp h]
+  exact (DhcpEffect.retryCenter_bounds a.val).1
 
 theorem push_post (c c₁ : Client B M V D W S OFFERS OUT) (item : Output B)
     (h : Client.push asRef cl inst c item = ok c₁) : ∃ q, c₁ = { c with outputs := q } := by
@@ -88,28 +88,21 @@ structure RestartPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem restart_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d : U64)
     (h : Client.restart asRef cl inst EInst c entropy d = ok c₁) :
     RestartPost c c₁ := by
-  unfold Client.restart at h
-  obtain ⟨j, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ c₂ hc₂
-  simp only [Result.ok.injEq] at h
-  subst h
-  have h1 := add_ok hi
-  have h2 := add_ok hi1
-  have h3 := add_ok hi2
-  have h1000 : (1000#u64).val = 1000 := rfl
-  exact {
-    phase := rfl
-    lease := rfl
-    candidate := rfl
-    now := rfl
-    started_at := rfl
-    next_at_unreached := rch_some_false _ _ (by omega)
-  }
+  cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy d c₁).mp h with
+  | @run j at_ index cleared hj fits hat hidx hc =>
+    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with
+      next_at := some at_, phase := Phase.Init, entropy_index := index,
+      lease := none, candidate := none, chosen := none, remembered := none }
+    rw [ha] at hc
+    obtain rfl := DhcpEffect.ok_inj hc
+    exact {
+      phase := rfl
+      lease := rfl
+      candidate := rfl
+      now := rfl
+      started_at := rfl
+      next_at_unreached := rch_some_false _ _ (by omega)
+    }
 
 theorem expire_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
@@ -138,22 +131,10 @@ theorem fail_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
 theorem schedule_retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c₁) :
     ∃ t ei, c₁ = { c with next_at := some t, entropy_index := ei } ∧ c.now.val < t.val := by
-  unfold Client.schedule_retry at h
-  obtain ⟨att, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨j, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i4, -, h⟩ := bind_ok_inv _ _ _ h
-  simp only [Result.ok.injEq] at h
-  refine ⟨i3, i4, h.symm, ?_⟩
-  have h1 := retry_center_ge _ _ hi
-  have h2 := add_ok hi1
-  have h3 := sub_ok hi2
-  have h4 := add_ok hi3
-  have h1000 : (1000#u64).val = 1000 := rfl
-  omega
+  obtain ⟨t, ei, e, hlt, -⟩ :=
+    DhcpEffect.ScheduleRetryRun.later EInst
+      ((DhcpEffect.schedule_retry_effect asRef cl inst EInst c entropy c₁).mp h)
+  exact ⟨t, ei, e, hlt⟩
 
 theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
     (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :

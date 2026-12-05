@@ -42,7 +42,7 @@ plus one to ten seconds from the draw at the client's index, nothing of
 the exchange or the lease kept. -/
 theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay : U64)
     (h : Client.restart asRef cl inst EInst d entropy delay = ok c')
-    (hn : d.now.val ≤ 2 ^ 62) (he : d.entropy_index.val < 2 ^ 63) (hd : delay.val ≤ 10000) :
+    (_hn : d.now.val ≤ 2 ^ 62) (_he : d.entropy_index.val < 2 ^ 63) (_hd : delay.val ≤ 10000) :
     ∃ (x t ei : U64) (a : Array (Option (Offer B)) OFFERS),
       EInst.bounded entropy d.entropy_index 9000#u64 = ok x ∧
       t.val = d.now.val + delay.val + 1000 + min x.val 9000 ∧
@@ -52,31 +52,16 @@ theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay :
         candidate := none, chosen := none, remembered := none, offer_count := 0#usize,
         offers := a, choose_at := none, tries := 0#u64, known_tried := false,
         inform_address := none } := by
-  unfold Client.restart at h
-  obtain ⟨j, hj, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨x, hx, hjv⟩ := draw_ok_spec EInst entropy d.entropy_index 9000#u64 j hj
-  have h9000 : (9000#u64).val = 9000 := rfl
-  have h1000 : (1000#u64).val = 1000 := rfl
-  have hjle : j.val ≤ 9000 := by rw [hjv, h9000]; exact Nat.min_le_right _ _
-  obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec
-    (U64.add_spec (x := d.now) (y := delay) (by scalar_tac))
-  rw [hi, bind_ok] at h
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := i) (y := 1000#u64) (by scalar_tac))
-  rw [hi1, bind_ok] at h
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := i1) (y := j) (by scalar_tac))
-  rw [hi2, bind_ok] at h
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := d.entropy_index) (y := 1#u64) (by scalar_tac))
-  rw [hi3, bind_ok] at h
-  obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { d with
-    next_at := some i2, phase := Phase.Init, entropy_index := i3,
-    lease := none, candidate := none, chosen := none, remembered := none }
-  rw [ha, bind_ok] at h
-  refine ⟨x, i2, i3, ⟨a, hx, ?_, ⟨by simpa using hi3v, (ok_inj h).symm⟩⟩⟩
-  rw [hjv, h9000] at hi2v
-  rw [hi2v, hi1v, hiv, h1000]
+  cases (DhcpEffect.restart_effect asRef cl inst EInst d entropy delay c').mp h with
+  | @run j at_ index cleared hj fits hat hidx hc =>
+    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { d with
+      next_at := some at_, phase := Phase.Init, entropy_index := index,
+      lease := none, candidate := none, chosen := none, remembered := none }
+    rw [ha] at hc
+    obtain rfl := DhcpEffect.ok_inj hc
+    obtain ⟨x, hx, hjv⟩ := DhcpEffect.draw_ok hj
+    have h9000 : (9000#u64).val = 9000 := rfl
+    exact ⟨x, at_, index, ⟨a, hx, by omega, ⟨hidx, rfl⟩⟩⟩
 
 /-- `Client.fail`: a notice that the client restarts, then `Client.restart`
 with no extra delay. -/

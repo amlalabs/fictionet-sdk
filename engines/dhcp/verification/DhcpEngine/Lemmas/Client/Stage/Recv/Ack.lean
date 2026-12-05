@@ -148,21 +148,14 @@ theorem restart_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {dela
     (hr : Client.restart asRef cl inst EInst c entropy delay = ok c') :
     ∃ t e a, c' = { c with next_at := some t, choose_at := none, phase := .Init, entropy_index := e, tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize, lease := none, candidate := none, chosen := none, remembered := none, offers := a } ∧
       e.val = c.entropy_index.val + 1 := by
-  unfold Client.restart at hr
-  obtain ⟨j, -, hr⟩ := bind_eq_ok _ _ _ hr
-  obtain ⟨i, -, hr⟩ := bind_eq_ok _ _ _ hr
-  obtain ⟨i1, -, hr⟩ := bind_eq_ok _ _ _ hr
-  obtain ⟨i2, -, hr⟩ := bind_eq_ok _ _ _ hr
-  obtain ⟨i3, hi3, hr⟩ := bind_eq_ok _ _ _ hr
-  have hkv := add_val hi3
-  obtain ⟨c1, hcl, hr⟩ := bind_eq_ok _ _ _ hr
-  obtain ⟨a, hcl'⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst
-    { c with next_at := some i2, phase := Phase.Init, entropy_index := i3, lease := none, candidate := none, chosen := none, remembered := none }
-  have hc1 := ok_unique hcl hcl'
-  subst hc1
-  rw [Result.ok.injEq] at hr
-  subst hr
-  exact ⟨i2, i3, a, ⟨rfl, by simpa using hkv⟩⟩
+  cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy delay c').mp hr with
+  | @run j at_ index cleared hj fits hat hidx hc =>
+    obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with
+      next_at := some at_, phase := Phase.Init, entropy_index := index,
+      lease := none, candidate := none, chosen := none, remembered := none }
+    rw [ha] at hc
+    obtain rfl := DhcpEffect.ok_inj hc
+    exact ⟨at_, index, a, ⟨rfl, hidx⟩⟩
 
 /-- `Client.expire`: the address's stop notice queued, then a restart. -/
 theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {address : U32}

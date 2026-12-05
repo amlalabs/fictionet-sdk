@@ -25,15 +25,8 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 /-- `draw` gives at most its bound. -/
 theorem draw_le {entropy : E} {index upper f : U64} (h : draw EInst entropy index upper = ok f) :
     f.val ≤ upper.val := by
-  unfold draw at h
-  obtain ⟨x, -, h⟩ := bind_eq_ok _ _ _ h
-  by_cases hx : x > upper
-  · simp only [hx, ↓reduceIte, Result.ok.injEq] at h
-    rw [← h]
-  · simp only [hx, ↓reduceIte, Result.ok.injEq] at h
-    rw [← h]
-    have : ¬ upper.val < x.val := hx
-    omega
+  obtain ⟨x, -, hf⟩ := DhcpEffect.draw_ok h
+  rw [hf]; exact Nat.min_le_right _ _
 
 /-- Frame facts for `Client.fuzz`: preserves `server`, `expires`, `LeaseTimesOk`,
 explicit T1/T2 timers, and monotonicity of T1. -/

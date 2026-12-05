@@ -75,54 +75,20 @@ theorem new_transaction_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFE
 theorem draw_ok_spec (entropy : E) (index upper j : U64)
     (h : draw EInst entropy index upper = ok j) :
     ∃ x, EInst.bounded entropy index upper = ok x ∧ j.val = min x.val upper.val := by
-  unfold draw at h
-  obtain ⟨x, hx, h⟩ := bind_eq_ok _ _ _ h
-  refine ⟨x, hx, ?_⟩
-  by_cases hgt : x > upper
-  · rw [ite_eq_left hgt, Result.ok.injEq] at h
-    subst h
-    have : upper.val < x.val := (UScalar.lt_equiv _ _).1 hgt
-    omega
-  · rw [ite_eq_right hgt, Result.ok.injEq] at h
-    subst h
-    have : ¬ (upper.val < x.val) := fun hlt => hgt ((UScalar.lt_equiv _ _).2 hlt)
-    omega
+  exact DhcpEffect.draw_ok h
 
 /-- `Client.schedule_retry` before the first retransmission (one try): the
 retransmission moment is 4 s less 1 s plus the draw at the client's index
 from now (RFC 2131 §4.1), and one more word is drawn. -/
 theorem schedule_retry_first_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c')
-    (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val < 2 ^ 63) (htries : c.tries = 1#u64) :
+    (hn : c.now.val ≤ 2 ^ 62) (_he : c.entropy_index.val < 2 ^ 63) (htries : c.tries = 1#u64) :
     ∃ (x t ei : U64), EInst.bounded entropy c.entropy_index 2000#u64 = ok x ∧
       t.val = c.now.val + 3000 + min x.val 2000 ∧ ei.val = c.entropy_index.val + 1 ∧
       c' = { c with next_at := some t, entropy_index := ei } := by
-  unfold Client.schedule_retry at h
-  have hz : ¬ (c.tries = 0#u64) := by rw [htries]; decide
-  have hsub : c.tries - 1#u64 = ok 0#u64 := by rw [htries]; rfl
-  rw [ite_eq_right hz, hsub, bind_ok] at h
-  obtain ⟨j, hj, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨x, hx, hjv⟩ := draw_ok_spec EInst entropy c.entropy_index 2000#u64 j hj
-  have hc : retry_center 0#u64 = ok 4000#u64 := rfl
-  rw [hc, bind_ok] at h
-  have h4000 : (4000#u64).val = 4000 := rfl
-  have h2000 : (2000#u64).val = 2000 := rfl
-  have h1000 : (1000#u64).val = 1000 := rfl
-  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := c.now) (y := 4000#u64) (by scalar_tac))
-  rw [hi1, bind_ok] at h
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-    (U64.sub_spec (x := i1) (y := 1000#u64) (by scalar_tac))
-  rw [hi2, bind_ok] at h
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := i2) (y := j) (by scalar_tac))
-  rw [hi3, bind_ok] at h
-  obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
-    (U64.add_spec (x := c.entropy_index) (y := 1#u64) (by scalar_tac))
-  rw [hi4, bind_ok, Result.ok.injEq] at h
-  refine ⟨x, i3, i4, ⟨hx, ?_, by simpa using hi4v, h.symm⟩⟩
-  rw [h2000] at hjv
-  omega
+  obtain ⟨t, ei, x, ⟨e, hei, hx, ht⟩⟩ := DhcpEffect.schedule_retry_reads asRef cl inst EInst h
+  have hrc : DhcpClientView.retryCenter (c.tries.val - 1) = 4000 := by rw [htries]; decide
+  exact ⟨x, t, ei, ⟨hx, by omega, hei, e⟩⟩
 
 /-- The client `Client.start` sends a DHCPDISCOVER from (`Client.message`
 and `Client.emit` read it): the start recorded, offers emptied, a fresh

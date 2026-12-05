@@ -40,53 +40,7 @@ theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS O
       ei.val = c.entropy_index.val + 1 ∧
       EInst.bounded entropy c.entropy_index 2000#u64 = ok x ∧
       t.val = c.now.val + retryCenter (c.tries.val - 1) - 1000 + min x.val 2000 := by
-  unfold Client.schedule_retry at h
-  obtain ⟨att, hatt, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨j, hj, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv _ _ _ h
-  simp only [Result.ok.injEq] at h
-  unfold draw at hj
-  obtain ⟨x, hx, hj⟩ := bind_ok_inv _ _ _ hj
-  have hjv : j.val = min x.val 2000 := by
-    by_cases hgt : x > 2000#u64
-    · simp only [hgt, ↓reduceIte, Result.ok.injEq] at hj
-      subst hj
-      have := (UScalar.lt_equiv _ _).1 hgt
-      have h2000 : (2000#u64).val = 2000 := rfl
-      rw [h2000] at this ⊢
-      omega
-    · simp only [hgt, ↓reduceIte, Result.ok.injEq] at hj
-      subst hj
-      have : ¬ (2000 < x.val) := fun hlt => hgt ((UScalar.lt_equiv _ _).2 hlt)
-      have h2000 : (2000#u64).val = 2000 := rfl
-      omega
-  have hattv : att.val = c.tries.val - 1 := by
-    by_cases h0 : c.tries = 0#u64
-    · simp only [h0, ↓reduceIte, Result.ok.injEq] at hatt
-      subst hatt
-      have : c.tries.val = 0 := by rw [h0]; rfl
-      rw [this]; rfl
-    · simp only [h0, ↓reduceIte] at hatt
-      have := sub_ok hatt
-      have h1 : (1#u64).val = 1 := rfl
-      omega
-  obtain ⟨cv, hcv, hcvv, ⟨-, -⟩⟩ := DhcpEngineSend.retry_center_spec att
-  rw [hcv, Result.ok.injEq] at hi
-  have e1 := add_ok hi1
-  have e2 := sub_ok hi2
-  have e3 := add_ok hi3
-  have e4 := add_ok hi4
-  have h1000 : (1000#u64).val = 1000 := rfl
-  have h1 : (1#u64).val = 1 := rfl
-  refine ⟨i3, i4, x, ⟨h.symm, by rw [e4, h1], hx, ?_⟩⟩
-  have hc : i.val = retryCenter (c.tries.val - 1) := by
-    rw [← hi, hcvv, hattv]; rfl
-  rw [e3, hjv, ← hc]
-  omega
+  exact DhcpEffect.schedule_retry_reads asRef cl inst EInst h
 
 /-- `Client.boot` that returned `ok`: a restart with no 'xid' picked, then,
 when the saved lease's times are in order, its server a host address and no

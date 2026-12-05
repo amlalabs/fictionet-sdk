@@ -1,4 +1,7 @@
 import DhcpEngine.Effect.Send.Defs
+import DhcpEngine.Effect.Client.ClearOffers
+import DhcpEngine.Effect.Client.Restart
+import DhcpEngine.Effect.Client.ScheduleRetry
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -9,58 +12,14 @@ variable {B E M V D W S : Type _}
 
 /-! ## Retransmission backoff (`retry_center`, `draw`, `Client.schedule_retry`) -/
 
-private theorem pow2_ge_16_of_ge_4 {k : Nat} (hk : 4 ≤ k) : 16 ≤ 2 ^ k := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
-  rw [Nat.pow_add]
-  have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-  omega
-
-/-- `retry_center` returns `min (4000 * 2 ^ attempt.val) 64000` milliseconds
-(RFC 2131 §4.1: 4 s, 8 s, 16 s, 32 s, 64 s cap). -/
-theorem retry_center_spec (attempt : U64) :
-    ∃ c, retry_center attempt = ok c ∧
-      c.val = min (4000 * 2 ^ attempt.val) 64000 ∧
-      4000 ≤ c.val ∧ c.val ≤ 64000 := by
-  unfold retry_center
-  by_cases h0 : attempt = 0#u64
-  · subst h0
-    exact ⟨4000#u64, rfl, by decide, ⟨by decide, by decide⟩⟩
-  · by_cases h1 : attempt = 1#u64
-    · subst h1
-      exact ⟨8000#u64, rfl, by decide, ⟨by decide, by decide⟩⟩
-    · by_cases h2 : attempt = 2#u64
-      · subst h2
-        exact ⟨16000#u64, rfl, by decide, ⟨by decide, by decide⟩⟩
-      · by_cases h3 : attempt = 3#u64
-        · subst h3
-          exact ⟨32000#u64, rfl, by decide, ⟨by decide, by decide⟩⟩
-        · have hv0 : attempt.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
-          have hv1 : attempt.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq h)
-          have hv2 : attempt.val ≠ 2 := fun h => h2 (UScalar.eq_of_val_eq h)
-          have hv3 : attempt.val ≠ 3 := fun h => h3 (UScalar.eq_of_val_eq h)
-          have hge4 : 4 ≤ attempt.val := by omega
-          have hpow : 16 ≤ 2 ^ attempt.val := pow2_ge_16_of_ge_4 hge4
-          have hmin : min (4000 * 2 ^ attempt.val) 64000 = 64000 := Nat.min_eq_right (by omega)
-          refine ⟨64000#u64, ?_, by simpa using hmin.symm, ⟨by decide, by decide⟩⟩
-          split <;> first | rfl | contradiction
-
 /-- `draw` clamps the entropy draw to `[0, upper]`. -/
 theorem draw_spec {E : Type _} (EntropyInst : Entropy E) (entropy : E)
     (index upper x : U64)
     (hbound : EntropyInst.bounded entropy index upper = ok x) :
     ∃ j, draw EntropyInst entropy index upper = ok j ∧
       j.val = min x.val upper.val ∧ j.val ≤ upper.val := by
-  unfold draw
-  rw [hbound, bind_ok]
-  by_cases hgt : x > upper
-  · have hgt_nat : upper.val < x.val := by simpa [gt_iff_lt, UScalar.lt_equiv] using hgt
-    refine ⟨upper, by simp [hgt], ?_, Nat.le_refl _⟩
-    omega
-  · have hle_nat : x.val ≤ upper.val := by
-      simp only [gt_iff_lt, UScalar.lt_equiv] at hgt
-      omega
-    refine ⟨x, by simp [hgt], ?_, hle_nat⟩
-    omega
+  exact ⟨_, DhcpEffect.draw_of_bounded hbound, DhcpEffect.drawn_val x upper,
+    DhcpEffect.drawn_le x upper⟩
 
 private theorem u64_add_ok (a b : U64) (h : a.val + b.val ≤ U64.max) :
     ∃ c : U64, a + b = ok c ∧ c.val = a.val + b.val :=
@@ -126,6 +85,9 @@ theorem schedule_retry_backoff
   obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_sub_ok i1 1000#u64 (by omega)
   obtain ⟨i3, hi3_eq, hi3_val⟩ := u64_add_ok i2 jitter (by omega)
   obtain ⟨i4, hi4_eq, hi4_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
+  have hrc : DhcpClientView.retryCenter (self.tries.val - 1) = center.val := by
+    have hatt' : attempt.val = self.tries.val - 1 := by rw [hatt_val]; split <;> omega
+    unfold DhcpClientView.retryCenter; rw [hc_val, hatt']
   refine ⟨{ client' := { self with next_at := some i3, entropy_index := i4 }
             next_at := i3
             result := ?_
@@ -133,9 +95,9 @@ theorem schedule_retry_backoff
             entropy_index_eq := by rw [hi4_val, h1]
             now_eq := rfl
             backoff_should := ?_ }⟩
-  · unfold Client.schedule_retry
-    rw [hatt_eq, bind_ok, hj_eq, bind_ok, hc_eq, bind_ok, hi1_eq, bind_ok,
-      hi2_eq, bind_ok, hi3_eq, bind_ok, hi4_eq, bind_ok]
+  · exact (DhcpEffect.schedule_retry_effect _ _ _ _ _ _ _).mpr
+      (.run hj_eq (by rw [hrc]; omega) (by rw [hrc]; omega)
+        (by rw [hi4_val, h1]))
   · unfold Dhcp.BackoffShould
     rw [← hatt_val, ← hc_val]
     have hj2000 : jitter.val ≤ 2000 := by omega
@@ -178,10 +140,13 @@ theorem schedule_retry_exact
   obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_sub_ok i1 1000#u64 (by omega)
   obtain ⟨i3, hi3_eq, hi3_val⟩ := u64_add_ok i2 jitter (by omega)
   obtain ⟨i4, hi4_eq, hi4_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
+  have hrc : DhcpClientView.retryCenter (self.tries.val - 1) = center.val := by
+    have hatt' : attempt.val = self.tries.val - 1 := by rw [hatt_val]; split <;> omega
+    unfold DhcpClientView.retryCenter; rw [hc_val, hatt']
   refine ⟨{ self with next_at := some i3, entropy_index := i4 }, i3, ?_, ⟨rfl, ?_⟩⟩
-  · unfold Client.schedule_retry
-    rw [hatt_eq, bind_ok, hj_eq, bind_ok, hc_eq, bind_ok, hi1_eq, bind_ok,
-      hi2_eq, bind_ok, hi3_eq, bind_ok, hi4_eq, bind_ok]
+  · exact (DhcpEffect.schedule_retry_effect _ _ _ _ _ _ _).mpr
+      (.run hj_eq (by rw [hrc]; omega) (by rw [hrc]; omega)
+        (by rw [hi4_val, h1]))
   · rw [← hatt_val, ← hc_val]
     omega
 
@@ -422,73 +387,6 @@ theorem schedule_renewal_wait
 
 /-! ## Clearing offers and restarting (`Client.clear_offers`, `Client.restart`) -/
 
-private theorem clear_offers_loop_spec_aux
-     {OFFERS OUT : Usize} :
-    ∀ (n : Nat) (self : Client B M V D W S OFFERS OUT) (i : Usize)
-      (hi : i.val ≤ OFFERS.val),
-      OFFERS.val - i.val = n →
-      (∀ j (hj : j < i.val), self.offers.val[j]'(by rw [self.offers.property]; omega) = none) →
-      ∃ offers',
-        Client.clear_offers_loop self i = ok { self with offers := offers' } ∧
-        ∀ j (hj : j < offers'.val.length), offers'.val[j] = none := by
-  intro n
-  induction n with
-  | zero =>
-    intro self i hi hdiff hprev
-    have heq : i.val = OFFERS.val := by omega
-    rw [Client.clear_offers_loop]
-    have hnotlt : ¬ (i < OFFERS) := by
-      simp only [UScalar.lt_equiv]
-      omega
-    simp only [hnotlt, ↓reduceIte]
-    refine ⟨self.offers, rfl, ?_⟩
-    intro j hj
-    have hj_lt : j < i.val := by rw [self.offers.property] at hj; omega
-    exact hprev j hj_lt
-  | succ k ih =>
-    intro self i hi hdiff hprev
-    have hlt_nat : i.val < OFFERS.val := by omega
-    have hlt : i < OFFERS := by simpa [UScalar.lt_equiv] using hlt_nat
-    have hlt_arr : i.val < self.offers.val.length := by rw [self.offers.property]; exact hlt_nat
-    have hidx : Array.index_usize self.offers i = ok (self.offers.val[i.val]'hlt_arr) := by
-      simp [Array.index_usize, List.getElem?_eq_getElem hlt_arr]
-    have h1 : (1#usize).val = 1 := rfl
-    obtain ⟨i1, hi1_eq, hi1_val⟩ :=
-      ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hi1_nat : i1.val = i.val + 1 := by omega
-    let offers1 : Array (Option (Offer B)) OFFERS := self.offers.set i none
-    rw [Client.clear_offers_loop]
-    simp only [hlt, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
-      core.option.Option.take, hi1_eq]
-    have hprev1 :
-        ∀ j (hj : j < i1.val),
-          offers1.val[j]'(by rw [offers1.property]; omega) = none := by
-      intro j hj
-      by_cases hji : j = i.val
-      · subst hji
-        simp [offers1]
-      · have hjlt : j < i.val := by omega
-        simp [offers1, List.getElem_set_ne (Ne.symm hji), hprev j hjlt]
-    exact ih { self with offers := offers1 } i1 (by omega) (by omega) hprev1
-
-/-- `Client.clear_offers` always succeeds, zeroes all offer slots and
-`offer_count`, and leaves every other field of `self` unchanged. -/
-theorem clear_offers_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    ∃ offers',
-      Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-        ok { self with offers := offers', offer_count := 0#usize } ∧
-      ∀ j (hj : j < offers'.val.length), offers'.val[j] = none := by
-  unfold Client.clear_offers
-  obtain ⟨offers', hloop, hnone⟩ :=
-    clear_offers_loop_spec_aux OFFERS.val self 0#usize (Nat.zero_le _) (Nat.sub_zero _)
-      (fun j hj => absurd hj (Nat.not_lt_zero j))
-  refine ⟨offers', ?_, hnone⟩
-  rw [hloop, bind_ok]
-
 /-- Result of `Client.restart`: clears state to `Phase.Init` and schedules
 `next_at` in `[now + delay + 1000, now + delay + 10000]`. -/
 structure RestartResult {OFFERS OUT : Usize}
@@ -563,9 +461,10 @@ theorem restart_spec
             chosen := rfl, remembered := rfl, choose_at := rfl, known_tried := rfl,
             inform_address := rfl, offer_count := rfl, entropy_index := by rw [hi3_val, h1],
             delay_lo := by omega, delay_hi := by omega }⟩
-  unfold Client.restart
-  rw [hj_eq, bind_ok, hi_eq, bind_ok, hi1_eq, bind_ok, hi2_eq, bind_ok, hi3_eq, bind_ok,
-    hclr, bind_ok]
+  have r := DhcpEffect.RestartRun.run (asRef := coreconvertAsRefBSliceU8Inst)
+    (cl := corecloneCloneInst) (inst := inst) (EInst := EntropyInst) (c := self)
+    (entropy := entropy) (delay := delay) hj_eq (by omega) (by omega) (by rw [hi3_val, h1]) hclr
+  exact (DhcpEffect.restart_effect _ _ _ _ _ _ _ _).mpr r
 
 /-- `Client.restart` with `delay = 0` meets `Dhcp.StartDelayShould` (RFC 2131
 §4.4.1: 1–10 s startup desynchronization), and with `delay = 10000` (used by
