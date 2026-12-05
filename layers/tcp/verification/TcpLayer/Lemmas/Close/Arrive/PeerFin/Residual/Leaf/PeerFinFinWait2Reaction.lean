@@ -325,7 +325,7 @@ theorem peerFin_finWait2_reaction :
       (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
   have hc3 : c3.recovery = c.congestion.recovery := by
     have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ => hnodup_cond)).1
-    exact e.trans hframe.2.2.1
+    exact e.trans hframe.recovery_kept
   have hkept : c2.congestion.recovery = c.congestion.recovery := by
     rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
     · rw [same]; exact hc3

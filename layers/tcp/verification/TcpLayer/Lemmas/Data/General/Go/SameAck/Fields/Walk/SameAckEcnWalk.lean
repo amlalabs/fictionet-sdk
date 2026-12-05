@@ -210,7 +210,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         exact bound
       · rw [← ok_inj h2]
         refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
-            ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩,
+            TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _,
           unaKept, maxKept, stateKept,
           hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
         intro _

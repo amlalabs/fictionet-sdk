@@ -218,7 +218,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk (runsLaw laws) env.sacked
           huna_lim env.cong env.state hgo hlift' hle
       have hk3 := (hk30.imp_left (Or.imp_left And.left)).resolve_right (fun h => hc2_ne.2 h.2)
-      obtain ⟨fmss, -, -, -, -, -, -⟩ := hframe
+      have fmss := hframe.mss_kept
       obtain ⟨-, -, -, c24, -, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (sg := sg) e1ecn e1tim e1cong
           e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip

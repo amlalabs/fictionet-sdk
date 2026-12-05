@@ -117,7 +117,7 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
   by_cases hguard : (((c.incarnation.send.una = c.incarnation.send.iss) || (c.incarnation.send.una < c.incarnation.ecn.reduced_until)) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩, fun a b => ⟨a, b⟩⟩
+      fun _ => Nat.le_refl _, TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _, fun a b => ⟨a, b⟩⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
@@ -209,7 +209,9 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
           have e2 := TcpLayerCongestion.min64_val hi2
           omega
       swap
-      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_, rfl⟩
+      · refine {
+          mss_kept := rfl, recover_kept := rfl, recovery_kept := rfl, duplicate_acks_kept := rfl
+          cwnd_le := le_rfl, ssthresh_le := ?_, repair_kept := rfl }
         cases halg : c.settings.algorithm
         · rw [halg] at halg_w
           obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
@@ -283,7 +285,9 @@ theorem handle_ece_floor_spec (c : conn.Conn B E) (hwf : CongestionWf c.incarnat
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
         hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩, ?_⟩
+        fun _ => Nat.le_refl _, {
+          mss_kept := hi2_eq, recover_kept := hi5_eq, recovery_kept := hrec_eq, duplicate_acks_kept := hdup_eq
+          cwnd_le := hcw_le, ssthresh_le := hss_le, repair_kept := repair }, ?_⟩
       rotate_left
       · -- the cut keeps cwnd and ssthresh at least SMSS (RFC 3168 section 6.1.2)
         intro hcw hss
@@ -329,7 +333,7 @@ theorem handle_ece_floor {c c' : conn.Conn B E}
   obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, -, -, -, -, -, -, -, -, -, -, frame, floor⟩ :=
     handle_ece_floor_spec iR iM eR eM c hwf
   obtain rfl := TcpLayerArrive.ok_inj (h.symm.trans hrun)
-  exact ⟨frame.1, frame.2.2.1, floor hcw hss⟩
+  exact ⟨frame.mss_kept, frame.recovery_kept, floor hcw hss⟩
 
 end
 

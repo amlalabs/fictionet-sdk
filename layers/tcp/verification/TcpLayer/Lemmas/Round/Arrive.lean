@@ -156,9 +156,9 @@ theorem advancing_ack_round_reason {B E : Type}
   have ackedFast : acked.congestion.recovery = .Fast := by
     rw [rowCongestion, selectedAcked] at remainsFast
     exact remainsFast
-  have preparedFast : prepared.congestion.recovery = .Fast := frame.2.2.1.trans fast
+  have preparedFast : prepared.congestion.recovery = .Fast := frame.recovery_kept.trans fast
   have preparedWithin : ¬ prepared.congestion.recover.val < ack.val := by
-    rw [frame.2.1]
+    rw [frame.recover_kept]
     exact Nat.not_lt.mpr within
   obtain ⟨ackedFacts, feedback⟩ :=
     (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2.1
@@ -225,7 +225,7 @@ theorem same_ack_round_reason {B E : Type}
   have preparedResend := facts.prepared_resend
   have preparedCold := facts.prepared_cold
   obtain ⟨_, preparedNow, preparedCount⟩ := facts.prepared_count
-  have preparedFast : prepared.congestion.recovery = .Fast := frame.2.2.1.trans fast
+  have preparedFast : prepared.congestion.recovery = .Fast := frame.recovery_kept.trans fast
   have noEntry : ¬ DuplicateAckEntry prepared seg ack := fun entry => entry.2.2.2.1 preparedFast
   have ackedFast : acked.congestion.recovery = .Fast :=
     ((sameStage noAdvance).2 noEntry).2.trans preparedFast
@@ -238,7 +238,7 @@ theorem same_ack_round_reason {B E : Type}
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
     by_cases isDuplicate : duplicateAckTest prepared seg ack = true
     · obtain ⟨newSack, run, _⟩ := (duplicateRun noAdvance).1 isDuplicate
-      have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
+      have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
       exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
         preparedMss run).fast preparedFast
     · rw [(duplicateRun noAdvance).2 isDuplicate]
@@ -253,7 +253,7 @@ theorem same_ack_round_reason {B E : Type}
     rcases duplicateFacts.count with kept | ⟨zero, repair, finite, elapsed⟩
     · rw [kept]
       exact prepared_round_reason preparedCount len unaLower unaLimit unaMax span
-    · exact Or.inr ⟨zero, Or.inr ⟨frame.2.2.2.2.2.2.symm.trans repair,
+    · exact Or.inr ⟨zero, Or.inr ⟨frame.repair_kept.symm.trans repair,
         by rw [preparedCold] at finite; exact finite,
         by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
   refine ⟨by rw [rowCold, selectedAcked, duplicateFacts.budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
@@ -267,7 +267,7 @@ theorem same_ack_round_reason {B E : Type}
       · rw [partialRepair] at mode
         cases mode
     refine ⟨keptCount, by rw [rowCold, selectedAcked, duplicateFacts.partial_ack, preparedCold], ?_⟩
-    rw [rowResend, selectedAcked, duplicateFacts.partial_owed (frame.2.2.2.2.2.2.trans partialRepair)]
+    rw [rowResend, selectedAcked, duplicateFacts.partial_owed (frame.repair_kept.trans partialRepair)]
     exact preparedResend
 
 /-- Fast recovery entered after the old recovery point schedules the first repair. -/
@@ -307,7 +307,7 @@ theorem ack_stage_entry_first {B E : Type}
     · obtain ⟨outcome, kept⟩ := duplicate advancing
       by_cases entered : DuplicateAckEntry prepared seg ack
       · exact (outcome.2.2.2.1 entered.1 entered.2).1
-      · have sameRecovery := (kept entered).2.trans frame.2.2.1
+      · have sameRecovery := (kept entered).2.trans frame.recovery_kept
         have beforeFast : before.congestion.recovery = .Fast := by
           rw [rowCongestion, same] at fast
           exact sameRecovery.symm.trans fast

@@ -130,7 +130,10 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
       lifted le_rfl
-  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frec := hframe.recover_kept
+  have frecov := hframe.recovery_kept
+  have fdup := hframe.duplicate_acks_kept
   -- a duplicate-shaped arrival does not pass `DupFirstGuard` (not the third duplicate)
   have hng : (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧

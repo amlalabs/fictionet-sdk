@@ -325,7 +325,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         s1cold.trans (ColdFrame.of_eq hround.2.1),
         s1round.keep (congrArg (·.ep_seg_sent) hround.2.1), s1iss, rfl⟩
     · obtain rfl := ok_inj h2
-      exact ⟨by rw [hself1.1]; exact ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩, hself1.2.1,
+      exact ⟨by rw [hself1.1]; exact TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _, hself1.2.1,
         hself1.2.2.1, hself1.2.2.2.1, hself1.2.2.2.2.1,
         hself1.2.2.2.2.2.2.2.1, s1set, s1pls, s1ple, s1cms, s1runs, hwf1,
         Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold, s1round, s1iss, rfl⟩
@@ -366,7 +366,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
   rw [hnoadv] at h3
   simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
     bind_ok] at h3
-  have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.1]; exact hwf.1
+  have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from
   have hstage : self3.sacked = self2.sacked ∧ self3.congestion.mss.val ≤ 65535 ∧
       (self3.congestion.recovery = .None → PreEntry c self3 self3.congestion self3.sacked) ∧
@@ -416,7 +416,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             exact ⟨huna, hmax, s2set, rfl, f4.trans s2pls, f5.trans s2ple, rfl, hkeep2.1,
               hkeep2.2.1, f10.trans hkeep2.2.2⟩
           · intro before _
-            exact count (fun fast => before (hframe.2.2.1.symm.trans fast))
+            exact count (fun fast => before (hframe.recovery_kept.symm.trans fast))
       · have moved : self2.has_rx_ack_window = false ∨ self2.last_rx_ack_window ≠ seg.window := by
           cases hh : self2.has_rx_ack_window
           · exact Or.inl rfl
@@ -433,14 +433,14 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             rw [hfast] at h; cases h)
           rw [same]; exact pre2
         · intro before _
-          have kept := fr.1 (fun fast => before (hframe.2.2.1.symm.trans fast))
+          have kept := fr.1 (fun fast => before (hframe.recovery_kept.symm.trans fast))
           exact congrArg (fun row : conn.Conn B E => row.send_cold.ep_seg_sent) kept
     · obtain rfl := ok_inj h3
       exact ⟨rfl, hmss2, fun _ => pre2, fun _ => s2cold, fun _ _ => rfl⟩
   -- in fast recovery the duplicate stage keeps fast recovery and ends the round only on time
   have hstageFast (hf : c.congestion.recovery = .Fast) :
       self3.congestion.recovery = .Fast ∧ RoundRepair self2 self3 :=
-    dup_stage_fast hmss2 (hframe.2.2.1.trans hf) h3
+    dup_stage_fast hmss2 (hframe.recovery_kept.trans hf) h3
   -- the SACK entry check, then the rest of the ACK check, which keeps the congestion state
   -- and the scoreboard
   obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
@@ -527,7 +527,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · have cubic := before (cc ▸ active)
       exact ⟨(congrArg conn.Cc.cubic epoch).trans cc,
         (congrArg congestion.Congestion.cwnd cong).trans (cwnd cubic),
-        (congrArg congestion.Congestion.recovery cong).trans hframe.2.2.1⟩
+        (congrArg congestion.Congestion.recovery cong).trans hframe.recovery_kept⟩
   have hC : (c2.congestion = self3.congestion ∧
         (¬ (a = c.send.una ∧ seg.text = 0#usize ∧
           ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -575,7 +575,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         (hrest.2.2.1.trans ((congrArg conn.Conn.send_cold same).trans
           (congrArg conn.Conn.send_cold beforeEntry))))
     · have start := entered.1
-      rw [beforeEntry, hframe.2.2.1] at start
+      rw [beforeEntry, hframe.recovery_kept] at start
       have finish := entered.2.2.2.2.1
       rw [← hrest.1, recovery, start] at finish
       cases finish
@@ -613,7 +613,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         · exact s2count.keep (ep.trans kept)
         · unfold SackRoundRead
           exact Or.inr ⟨ep.trans zero,
-            repairSack (by rw [← hframe.2.2.2.2.2.2]; exact sackRep)⟩
+            repairSack (by rw [← hframe.repair_kept]; exact sackRep)⟩
       · have bad := entered.1.symm.trans fast3
         cases bad
     · exact quietRound before recovery

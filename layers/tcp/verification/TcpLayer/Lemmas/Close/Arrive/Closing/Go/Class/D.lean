@@ -315,7 +315,10 @@ theorem nonadv_cut_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle
-  obtain ⟨fmss, -, frecov, -, fcw, fss, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frecov := hframe.recovery_kept
+  have fcw := hframe.cwnd_le
+  have fss := hframe.ssthresh_le
   rcases hentry with ⟨same, -⟩ | ⟨r3, -, -, entered, -⟩
   · rw [vcong, same]
     have hcgnf : cg.recovery ≠ .Fast := by rw [frecov]; exact hnf

@@ -326,7 +326,10 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     same_ack_ecn_walk lwE env.sacked hlim env.cong (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
   have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := (hk30.imp_left (Or.imp_left And.left)).resolve_right fun hcl => by
     exact absurd hcl.1 (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
-  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frec := hframe.recover_kept
+  have frecov := hframe.recovery_kept
+  have fdup := hframe.duplicate_acks_kept
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have h2 := same_ack_handle_ece (iR := iR) (iM := iM) (eR := eR) (eM := eM) (sg := sg)
     e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip

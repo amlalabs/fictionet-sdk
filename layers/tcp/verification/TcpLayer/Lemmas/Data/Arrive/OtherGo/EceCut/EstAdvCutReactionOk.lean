@@ -250,7 +250,9 @@ theorem est_adv_cut_congestion
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim
       env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv hle hnf hon
       hece
-  obtain ⟨fmss, -, -, -, fcw, fss, -⟩ := frame
+  have fmss := frame.mss_kept
+  have fcw := frame.cwnd_le
+  have fss := frame.ssthresh_le
   refine ⟨by rw [hc2]; exact fmss, by rw [hc2]; exact fss, by rw [hc2]; exact fcw,
     by rw [hc2]; exact round, by rw [hc2]; simp, fun halg hep => ?_⟩
   obtain ⟨h1, h2, -⟩ := cubic halg hep

@@ -217,7 +217,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
   have hc3 : c3.recovery = c.congestion.recovery := by
     have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ => hnodup_cond)).1
-    exact e.trans hframe.2.2.1
+    exact e.trans hframe.recovery_kept
   have hkept : c2.congestion.recovery = c.congestion.recovery := by
     rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
     · rw [same]; exact hc3
@@ -498,7 +498,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have hkept : c2.congestion.recovery = c.congestion.recovery := by
       have hc3 : c3.recovery = c.congestion.recovery := by
         have e := congrArg congestion.Congestion.recovery (hnodupC (fun _ _ => hnodup_cond)).1
-        exact e.trans hframe.2.2.1
+        exact e.trans hframe.recovery_kept
       rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
       · rw [same]; exact hc3
       · exfalso
@@ -523,7 +523,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       · exfalso
         rw [h32] at k
         have h0 := k.2.2.2.1
-        rw [hframe2.2.2.1] at h0
+        rw [hframe2.recovery_kept] at h0
         have h1 := k.2.2.2.2
         rw [hkept, h0] at h1
         cases h1
@@ -575,7 +575,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · exfalso
           rw [h32] at k
           have h0 := k.2.2.2.1
-          rw [hframe2.2.2.1] at h0
+          rw [hframe2.recovery_kept] at h0
           have h1 := k.2.2.2.2
           rw [hkept, h0] at h1
           cases h1

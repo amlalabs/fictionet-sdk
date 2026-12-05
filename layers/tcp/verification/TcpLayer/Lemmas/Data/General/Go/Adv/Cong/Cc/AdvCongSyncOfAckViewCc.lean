@@ -328,7 +328,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.and_self] at h3
   obtain ⟨hc3, hk3, epoch3⟩ := advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
-    (by rw [frame2.2.2.1]; exact (show self1.congestion.recovery ≠ .Fast by rw [s1Cong]; exact hnf))
+    (by rw [frame2.recovery_kept]; exact (show self1.congestion.recovery ≠ .Fast by rw [s1Cong]; exact hnf))
   have hk3c : LossKeep c self3 ack c.send.max := by
     have k := LossKeep.cold_left
       (s1Cold.trans (ColdKeep.of_eq (show self2.send_cold = self1.send_cold from cold2))) hk3
@@ -338,7 +338,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3]
     show self2.congestion.mss.val ≤ 65535
-    rw [frame2.1]
+    rw [frame2.mss_kept]
     exact (show self1.congestion.mss.val ≤ 65535 by rw [s1Cong]; exact hmss)
   have self3Settings : self3.settings = c.settings :=
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ true

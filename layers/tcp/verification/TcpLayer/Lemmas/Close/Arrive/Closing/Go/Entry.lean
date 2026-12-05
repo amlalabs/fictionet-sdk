@@ -345,7 +345,9 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
         env.cong hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hE.1 hE.2
-    obtain ⟨m1, -, -, -, m5, m6, -⟩ := frame
+    have m1 := frame.mss_kept
+    have m5 := frame.cwnd_le
+    have m6 := frame.ssthresh_le
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hex, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.entry_core
         (by rw [xcong]; show ce0.mss.val ≤ 65535; rw [m1]; exact hmss0) (by rw [xcong])

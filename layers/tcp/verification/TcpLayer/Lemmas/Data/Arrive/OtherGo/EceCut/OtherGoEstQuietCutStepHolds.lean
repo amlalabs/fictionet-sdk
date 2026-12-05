@@ -503,7 +503,7 @@ theorem otherGoEstQuietCutStep_holds : OtherGoEstQuietCutStep := by
     · have hne : ack ≠ c.send.una := fun e => by rw [e] at old; exact Nat.lt_irrefl _ old
       rcases h7 with ⟨h7a, -⟩ | ⟨_, e, -⟩
       · rw [h7a, (h6 (fun e => absurd e hne)).1]
-        exact frame.2.2.1
+        exact frame.recovery_kept
       · exact absurd e hne
     · exact kept
   have hsentKept := hround hnf hrecKept

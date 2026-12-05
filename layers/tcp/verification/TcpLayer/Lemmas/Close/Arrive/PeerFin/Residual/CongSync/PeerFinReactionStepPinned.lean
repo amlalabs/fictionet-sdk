@@ -157,7 +157,7 @@ theorem peerFin_nonAdv_entered {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       env.state hgo hlift hle
   have hc3 : c3.recovery = c.congestion.recovery :=
-    (congrArg congestion.Congestion.recovery (hnod (fun _ _ => hnodup_cond)).1).trans hframe.2.2.1
+    (congrArg congestion.Congestion.recovery (hnod (fun _ _ => hnodup_cond)).1).trans hframe.recovery_kept
   rcases hentry with ⟨same, -⟩ | ⟨r3, hua, pre, sec, -⟩
   · have hk : c2.congestion.recovery = c.congestion.recovery := by rw [same]; exact hc3
     refine ⟨fun hE => ?_, fun _ => hk⟩

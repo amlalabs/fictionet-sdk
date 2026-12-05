@@ -161,10 +161,10 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have pCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
     rw [pCold]
   have pPartial : prepared.send_cold.ep_partial = before.send_cold.ep_partial := by rw [pCold]
-  have pRec : prepared.congestion.recovery = before.congestion.recovery := frame.2.2.1
-  have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
-  have pRepair : prepared.congestion.repair = before.congestion.repair := frame.2.2.2.2.2.2
-  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
+  have pRec : prepared.congestion.recovery = before.congestion.recovery := frame.recovery_kept
+  have pRecover : prepared.congestion.recover = before.congestion.recover := frame.recover_kept
+  have pRepair : prepared.congestion.repair = before.congestion.repair := frame.repair_kept
+  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
   have pL : LimitedMask prepared := pLim old.limited
   have rowRec : row.congestion.recovery = selected.congestion.recovery := by rw [rowCong]
   have rowRecover : row.congestion.recover = selected.congestion.recover := by rw [rowCong]

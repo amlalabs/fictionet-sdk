@@ -175,7 +175,12 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, _⟩ := same_ack_congestion lwE env.sacked hlim env.cong
     env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
     lifted unadvanced
-  obtain ⟨fmss, frec, frecov, fdup, fcw, fss, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frec := hframe.recover_kept
+  have frecov := hframe.recovery_kept
+  have fdup := hframe.duplicate_acks_kept
+  have fcw := hframe.cwnd_le
+  have fss := hframe.ssthresh_le
   -- the duplicate stage's values against the row's
   have hstage : c3.mss = c.congestion.mss ∧ c3.recovery = c.congestion.recovery ∧
       c3.recover = c.congestion.recover ∧ c3.ssthresh.val ≤ c.congestion.ssthresh.val ∧

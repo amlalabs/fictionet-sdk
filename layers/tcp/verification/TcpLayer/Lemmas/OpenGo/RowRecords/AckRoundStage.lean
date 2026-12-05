@@ -229,7 +229,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
           unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           echo.1 echo.2
-      exact quiet before after bu bm (by rw [bcong]) (by rw [bcong]; exact frame.2.1) tail
+      exact quiet before after bu bm (by rw [bcong]) (by rw [bcong]; exact frame.recover_kept) tail
         (branch.imp id fun e => e.2)
     · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
         cases enabled : c.agreed.ecn
@@ -537,10 +537,10 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
     · have hn := dupRun adv
       have prepFast (rr : selected.congestion.recovery = prepared.congestion.recovery) :
           c.congestion.recovery = .Fast := by
-        rw [← frame.2.2.1, ← rr, ← cg2]; exact fast
+        rw [← frame.recovery_kept, ← rr, ← cg2]; exact fast
       by_cases dt : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared sg ack = true
       · obtain ⟨ns, drun, _⟩ := hn.1 dt
-        have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact henv.cong.1
+        have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact henv.cong.1
         obtain ⟨-, -, -, -, dag, nog, yesg⟩ :=
           TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss drun
         by_cases entry : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared sg ack
@@ -558,11 +558,11 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
         · obtain ⟨rk, rr⟩ := (dup adv).2 entry
           have cf := prepFast rr
           have ng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard prepared.congestion
-              prepared.send.una := fun g => g.1 (by rw [frame.2.2.1]; exact cf)
-          exact kept cf (by rw [cg2, rk]; exact frame.2.1) (by rw [ru2, nog (fun _ _ => ng)])
+              prepared.send.una := fun g => g.1 (by rw [frame.recovery_kept]; exact cf)
+          exact kept cf (by rw [cg2, rk]; exact frame.recover_kept) (by rw [ru2, nog (fun _ _ => ng)])
       · have e := hn.2 dt
         have cf := prepFast (by rw [e])
-        exact kept cf (by rw [cg2, e]; exact frame.2.1) (by rw [ru2, e])
+        exact kept cf (by rw [cg2, e]; exact frame.recover_kept) (by rw [ru2, e])
   · have point := entryFacts.recovery.boundary
     have secn := entryFacts.recovery.ecn
     have hon : acked.agreed.ecn = .On := by rw [ackedAg]; exact on

@@ -444,14 +444,20 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle hkept
-  obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frec := hframe.recover_kept
+  have frecov := hframe.recovery_kept
+  have fdup := hframe.duplicate_acks_kept
   obtain ⟨cg', hframe', hround', hq1, hq2⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_round_cold
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
       H.go H.lift hle hkept
-  obtain ⟨fmss', frec', frecov', fdup', -, -, -⟩ := hframe'
+  have fmss' := hframe'.mss_kept
+  have frec' := hframe'.recover_kept
+  have frecov' := hframe'.recovery_kept
+  have fdup' := hframe'.duplicate_acks_kept
   -- the arrival's SEG.ACK against SND.UNA on the wire
   have hge : 4294967296 ≤ c.send.una.val := by
     rw [← show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; rfl]

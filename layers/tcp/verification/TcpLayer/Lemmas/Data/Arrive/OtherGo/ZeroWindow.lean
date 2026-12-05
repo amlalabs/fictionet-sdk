@@ -224,7 +224,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     have hne : ack ≠ c.send.una := fun e => by rw [e] at old; exact Nat.lt_irrefl _ old
     rcases h7 with ⟨h7a, -⟩ | ⟨_, e, -⟩
     · rw [h7a, (h6 (fun e => absurd e hne)).1]
-      exact frame.2.2.1
+      exact frame.recovery_kept
     · exact absurd e hne
   by_cases hquietCut : eceCut c sg ∧ (ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
@@ -393,7 +393,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     have hne : ack ≠ c.send.una := fun e => by rw [e] at old; exact Nat.lt_irrefl _ old
     rcases h7 with ⟨h7a, -⟩ | ⟨_, e, -⟩
     · rw [h7a, (h6 (fun e => absurd e hne)).1]
-      exact frame.2.2.1
+      exact frame.recovery_kept
     · exact absurd e hne
   by_cases hquietCut : eceCut c sg ∧ (ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧

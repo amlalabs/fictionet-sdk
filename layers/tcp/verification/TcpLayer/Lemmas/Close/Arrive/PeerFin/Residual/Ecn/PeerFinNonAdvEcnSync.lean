@@ -449,7 +449,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     · exfalso
       rw [h32] at kr
       have hfast : c.congestion.recovery = .Fast := by
-        rw [← hframe2.2.2.1, ← congrArg congestion.Congestion.recovery kr]; exact hE.1
+        rw [← hframe2.recovery_kept, ← congrArg congestion.Congestion.recovery kr]; exact hE.1
       exact hE.2 ⟨hfast, Nat.le_trans hle (hfastle hft hfast)⟩
     · rw [h32] at k
       obtain ⟨ke, -, -, -, -⟩ := k
@@ -472,7 +472,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
         Or.inl ⟨by rw [ke], by rw [ke]⟩⟩
     · rw [h32] at k
       obtain ⟨ke, kr, ka, kn, kf⟩ := k
-      have hrec : c.congestion.recovery = .None := by rw [← hframe2.2.2.1]; exact kn
+      have hrec : c.congestion.recovery = .None := by rw [← hframe2.recovery_kept]; exact kn
       have hag : s2.agreed.ecn = c.agreed.ecn := e2agr
       cases hon : c.agreed.ecn with
       | Off =>
@@ -642,7 +642,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
           apply hE
           rw [h32] at k
           refine ⟨k.2.2.2.2, fun h => ?_⟩
-          have hn : c.congestion.recovery = .None := by rw [← hframe2.2.2.1]; exact k.2.2.2.1
+          have hn : c.congestion.recovery = .None := by rw [← hframe2.recovery_kept]; exact k.2.2.2.1
           rw [hn] at h
           cases h.1
         · exfalso

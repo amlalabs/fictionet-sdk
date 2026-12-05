@@ -383,7 +383,7 @@ theorem fw2_kept_join_procRowOk
         (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
     have hc3 : c3.recovery = c.congestion.recovery := by
       have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ h0 => htext0 h0.1)).1
-      exact e.trans hframe.2.2.1
+      exact e.trans hframe.recovery_kept
     rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
     · rw [same]; exact hc3
     · exfalso

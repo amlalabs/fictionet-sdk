@@ -297,9 +297,9 @@ theorem peerFin_est_bare_adv_cong_sync_any
           hmatch0 hft hestL hF hnew env.snd_nxt (by rw [hua]; exact hadv)
           (by rw [hua]; exact hrange.2) (by rw [hua]; exact huna') hfl_lt hk'
         exact adv_cong_sync_quiet hmatch0 hft hestL rfl hack hnew hF
-          (by rw [hcg']; exact frame.1) (by rw [hcg']) (by rw [hcg']; exact frame.2.1)
-          (by rw [htkC]; exact hquiet) (by rw [hcg']; exact frame.2.2.2.2.2.1)
-          (Or.inr (by rw [hcg']; exact frame.2.2.2.2.1)) (by rw [hcg']; exact round)
+          (by rw [hcg']; exact frame.mss_kept) (by rw [hcg']) (by rw [hcg']; exact frame.recover_kept)
+          (by rw [htkC]; exact hquiet) (by rw [hcg']; exact frame.ssthresh_le)
+          (Or.inr (by rw [hcg']; exact frame.cwnd_le)) (by rw [hcg']; exact round)
           (by rw [hua]; exact hadv) (by rw [hua]; exact huna') (by rw [hua]; exact hrange.2)
           hmx (by rw [htkA, agr2]) (by rw [htkE, ends2]) hprevL hwin hlastw hfl_lt
           hntw
@@ -507,7 +507,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (by rw [← hseg.flags]; exact hece_on.2)
       obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core
-          (by rw [xcong]; show ce.mss.val ≤ 65535; rw [frame.1]; exact env.cong.1)
+          (by rw [xcong]; show ce.mss.val ≤ 65535; rw [frame.mss_kept]; exact env.cong.1)
           (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hent.1 branch xfin
       obtain ⟨x', hxc, hxk, hxs, hxa, hxe, hxst, hxw, hxl⟩ := mkX bE
       have hxuna : x'.send.una = ack := by rw [hxs, hua]
@@ -522,9 +522,9 @@ theorem peerFin_est_bare_adv_cong_sync_any
         (by rw [hxuna]; exact hrange.2) (by rw [hxuna]; exact huna') hfl_lt hk'
       have hpre := TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_quiet (l' := l') (nm' := nm') (m := m)
         hmatch0 hft hestL rfl hack hnew hF
-        (by rw [hxc, xcong]; exact frame.1) (by rw [hxc, xcong]) (by rw [hxc, xcong]; exact frame.2.1)
-        (by rw [hxc, xcong]; intro h; cases h) (by rw [hxc, xcong]; exact frame.2.2.2.2.2.1)
-        (Or.inr (by rw [hxc, xcong]; exact frame.2.2.2.2.1)) (by rw [hxc, xcong]; exact round)
+        (by rw [hxc, xcong]; exact frame.mss_kept) (by rw [hxc, xcong]) (by rw [hxc, xcong]; exact frame.recover_kept)
+        (by rw [hxc, xcong]; intro h; cases h) (by rw [hxc, xcong]; exact frame.ssthresh_le)
+        (Or.inr (by rw [hxc, xcong]; exact frame.cwnd_le)) (by rw [hxc, xcong]; exact round)
         (by rw [hxuna]; exact hadv) (by rw [hxuna]; exact huna') (by rw [hxuna]; exact hrange.2)
         (by rw [hxs, hmx]) (by rw [hxa, htkA, agr2]) (by rw [hxe, htkE, ends2]) hprevL
         (by rw [hxw]; exact hwin) (by rw [hxl]; exact hlastw) hfl_lt hntw

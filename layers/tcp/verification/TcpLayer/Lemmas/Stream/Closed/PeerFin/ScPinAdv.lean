@@ -329,7 +329,7 @@ theorem nonAdv_fin_walk {rs0 : ReceiveState}
     · exact h hcond.1
     · rw [h] at hcond; exact Bool.noConfusion hcond.2.1)
   subst h32
-  have hrec3 : s3.congestion.recovery = row.congestion.recovery := hframe2.2.2.1
+  have hrec3 : s3.congestion.recovery = row.congestion.recovery := hframe2.recovery_kept
   rcases hkeep3 with (⟨⟨ke, -, -⟩, kr⟩ | ⟨ke, -, -, kn, kf⟩) | ⟨hcl, -⟩
   · -- the ACK check keeps the ECN state and the congestion state
     have hrc : c2.congestion.recovery = row.congestion.recovery := by rw [kr, hrec3]
@@ -567,7 +567,7 @@ theorem noEnt_of_una_max {rs0 : ReceiveState}
       env.state hgo hlift hle
   have hc3 : c3.recovery = row.congestion.recovery := by
     have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ => hnodup_cond)).1
-    exact e.trans hframe.2.2.1
+    exact e.trans hframe.recovery_kept
   rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered, -⟩
   · have hfast : row.congestion.recovery = .Fast := by
       rw [← hc3, ← same]; exact hE.1

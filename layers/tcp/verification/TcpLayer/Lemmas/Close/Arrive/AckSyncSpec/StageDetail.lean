@@ -521,7 +521,7 @@ theorem arrive_ack_with_nonadvancing_karn_cleared
   · obtain ⟨-, -, -, -, fast, -⟩ := fresh entry.1 entry.2
     refine ⟨by rw [finalCong]; exact fast, ?_⟩
     have guard := entry.2.2.2.1
-    obtain ⟨-, -, sameRecovery, -⟩ := eceFrame
+    have sameRecovery := eceFrame.recovery_kept
     refine ⟨fun hc => guard (sameRecovery.trans hc), ?_⟩
     have d := entry.1
     simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at d

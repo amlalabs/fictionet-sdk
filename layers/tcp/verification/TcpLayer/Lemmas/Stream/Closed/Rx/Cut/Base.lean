@@ -91,8 +91,8 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
   obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, -, -, -, -, -, -, -, -, -, -, hframe⟩ :=
     TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM c hwf
   have hc' := ok_inj (h.symm.trans hrun)
-  have hmssEq : c'.congestion.mss = c.congestion.mss := by rw [hc']; exact hframe.1
-  have hcwle : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val := by rw [hc']; exact hframe.2.2.2.2.1
+  have hmssEq : c'.congestion.mss = c.congestion.mss := by rw [hc']; exact hframe.mss_kept
+  have hcwle : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val := by rw [hc']; exact hframe.cwnd_le
   obtain ⟨-, rc, -⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM c c' h
   have hne' : c.incarnation.send.una ≠ c.incarnation.send.iss := fun e => hne (congrArg UScalar.val e)
   have h2' : c.incarnation.ecn.reduced_until.val <

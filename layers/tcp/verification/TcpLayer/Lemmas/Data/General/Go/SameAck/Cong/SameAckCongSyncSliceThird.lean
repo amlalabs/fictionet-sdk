@@ -333,12 +333,20 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     same_ack_quiet_cong lwE env.sacked hlim env.cong env.cold
       (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
       unadvanced hkept
-  obtain ⟨fmss, frec, frecov, fdup, fcw, fss, -⟩ := hframe
+  have fmss := hframe.mss_kept
+  have frec := hframe.recover_kept
+  have frecov := hframe.recovery_kept
+  have fdup := hframe.duplicate_acks_kept
+  have fcw := hframe.cwnd_le
+  have fss := hframe.ssthresh_le
   obtain ⟨cg', hframe', hround', hq1, hq2⟩ :=
     same_ack_round_cold lwE env.sacked hlim env.cong env.cold
       (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
       unadvanced hkept
-  obtain ⟨fmss', frec', frecov', fdup', -, -, -⟩ := hframe'
+  have fmss' := hframe'.mss_kept
+  have frec' := hframe'.recover_kept
+  have frecov' := hframe'.recovery_kept
+  have fdup' := hframe'.duplicate_acks_kept
   let duplicateTest := sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
     c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
     c.last_rx_ack_window = sg.window

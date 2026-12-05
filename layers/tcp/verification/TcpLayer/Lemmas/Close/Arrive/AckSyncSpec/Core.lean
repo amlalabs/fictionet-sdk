@@ -361,7 +361,7 @@ theorem accept_ack_stage_core
           handle_ece_rearm_held hhe⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
           by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl, rfl,
-          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩,
+          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _, TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _,
           fun _ => ⟨rfl, rfl⟩, id, Or.inl rfl⟩
     obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist, h2_ack,
       h2_tw, h2_wake, h2_idle, h2_rt, h2_deadline, h2_frame, h2_off, h2_mono, h2_rearm⟩ := hs2
@@ -957,7 +957,8 @@ theorem accept_ack_stage_core
         hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
         hvalid hbound hflight_usize adv
     have eceFrame := h2_frame
-    obtain ⟨eceMss, _, _, _, _, _, eceRepair⟩ := eceFrame
+    have eceMss := eceFrame.mss_kept
+    have eceRepair := eceFrame.repair_kept
     have repair : self6.congestion.repair = c.congestion.repair :=
       sackRepair.trans (ackedRepair.trans eceRepair)
     have mss : self6.congestion.mss = c.congestion.mss :=
@@ -985,7 +986,7 @@ theorem accept_ack_stage_core
           hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge strict hir.2 hmax_lim hwf2
           hvalid hbound copied
       obtain rfl := TcpLayerArrive.ok_inj (seenRun.symm.trans run)
-      exact ⟨run, recover.trans h2_frame.2.1, stall⟩
+      exact ⟨run, recover.trans h2_frame.recover_kept, stall⟩
     have gateRow : TcpLayerTopAckStageGate.limBit self6 = TcpLayerTopAckStageGate.limBit self3 := by
       have k4 : TcpLayerTopAckStageGate.limBit self4 = TcpLayerTopAckStageGate.limBit s3_rx := by
         split at hs4_ok
@@ -1067,11 +1068,11 @@ theorem accept_ack_stage_core
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl
       have una : self2.send.una = c.send.una := rfl
       have recover : self2.incarnation.congestion.recover = c.incarnation.congestion.recover :=
-        h2_frame.2.1
+        h2_frame.recover_kept
       have recovery : self2.incarnation.congestion.recovery = c.incarnation.congestion.recovery :=
-        h2_frame.2.2.1
+        h2_frame.recovery_kept
       have count : self2.incarnation.congestion.duplicate_acks =
-          c.incarnation.congestion.duplicate_acks := h2_frame.2.2.2.1
+          c.incarnation.congestion.duplicate_acks := h2_frame.duplicate_acks_kept
       simp only [DuplicateAckEntry, DuplicateFirstGuard, DupFirstGuard, source, windowSeen, window,
         recover, recovery, count, una]
     have stageRearm (hnadv : ¬ c.send.una.val < ack.val) :
@@ -1181,9 +1182,9 @@ theorem accept_ack_stage_core
             intro f
             exact notFast ((keptRec notGuard).2.trans f)
           obtain ⟨f1, f2⟩ := frame notGuard notFast2
-          exact ⟨f1, f2, (keptRec notGuard).2.trans h2_frame.2.2.1⟩
+          exact ⟨f1, f2, (keptRec notGuard).2.trans h2_frame.recovery_kept⟩
         · rw [(h3_dupRun hnadv).2 hd]
-          exact ⟨rfl, rfl, h2_frame.2.2.1⟩
+          exact ⟨rfl, rfl, h2_frame.recovery_kept⟩
       · exact absurd entered.recovery.fast notFast
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,

@@ -582,9 +582,9 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have pIss := facts.prepared_iss
   have rIw := facts.row_initial_bit
   have kp : RK before prepared :=
-    { rxt_kept := by rw [pCold], resend_kept := pRes, recovery_kept := frame.2.2.1 }
-  have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
-  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
+    { rxt_kept := by rw [pCold], resend_kept := pRes, recovery_kept := frame.recovery_kept }
+  have pRecover : prepared.congestion.recover = before.congestion.recover := frame.recover_kept
+  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
   have kr : RK selected row :=
     { rxt_kept := by rw [rCold], resend_kept := rRes, recovery_kept := by rw [rowCong] }
   have rowRecover : row.congestion.recover = selected.congestion.recover := by rw [rowCong]

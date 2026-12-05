@@ -362,7 +362,7 @@ theorem AckSackStage.nonadvancing_initial_window
     by_cases test : duplicateAckTest prepared seg ack = true
     · obtain ⟨_, run, _⟩ := (duplicateRun notAdvancing).1 test
       have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
-        prepared acked _ _ _ (by rw [frame.1]; exact mss) run
+        prepared acked _ _ _ (by rw [frame.mss_kept]; exact mss) run
       exact (duplicate.outside_fast ackedNotFast).1
     · rw [(duplicateRun notAdvancing).2 test]
       exact ⟨rfl, rfl⟩
@@ -412,7 +412,7 @@ theorem AckSackStage.nonadvancing_credit
   by_cases test : duplicateAckTest prepared seg ack = true
   · obtain ⟨learned, run, provenance⟩ := (duplicateRun notAdvancing).1 test
     have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
-      prepared acked _ _ _ (by rw [frame.1]; exact mss) run
+      prepared acked _ _ _ (by rw [frame.mss_kept]; exact mss) run
     have ackedNotFast : acked.congestion.recovery ≠ .Fast := by rw [← finalCong]; exact notFast
     have ackedCredit : acked.send_cold.limited_credit ≠ 0#u8 := by rw [← finalCold]; exact active
     have beforeTest : duplicateAckTest before seg ack = true := testEq.symm.trans test
@@ -502,8 +502,8 @@ theorem AckSackStage.nonadvancing_recovery
       cases idle
   · refine Or.inr ⟨first, ?_⟩
     obtain ⟨recover, recovery⟩ := kept (fun entered => first (sameEntry.mp entered))
-    have recover := recover.trans frame.2.1
-    have recovery := recovery.trans frame.2.2.1
+    have recover := recover.trans frame.recover_kept
+    have recovery := recovery.trans frame.recovery_kept
     rcases outcome with same | entryFacts
     · rw [congestion, same]
       exact Or.inl ⟨recover, recovery⟩

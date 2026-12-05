@@ -702,8 +702,8 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   have pIss := facts.prepared_iss
   have rIw := facts.row_initial_bit
   have kp : RK before prepared :=
-    { rxt_kept := by rw [pCold], resend_kept := pRes, recovery_kept := frame.2.2.1 }
-  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
+    { rxt_kept := by rw [pCold], resend_kept := pRes, recovery_kept := frame.recovery_kept }
+  have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
   have kr : RK selected row :=
     { rxt_kept := by rw [rCold], resend_kept := rRes, recovery_kept := by rw [rowCong] }
   have selF : selected.incarnation.resend = .First := by rw [← rRes]; exact hf
@@ -748,7 +748,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
             subst e
             exact ⟨id, rfl⟩
         exact Or.inr ⟨kr'.rxt_kept.trans (kept.2.trans kp.rxt_kept),
-          by rw [rowCong, same, recoverK]; exact frame.2.1,
+          by rw [rowCong, same, recoverK]; exact frame.recover_kept,
           Or.inl ⟨adv, by rw [← kp.resend_kept]; exact kept.1 selF', kr'.recovery_kept.trans (recovK.trans kp.recovery_kept)⟩⟩
   · have noneRec := entryFacts.recovery.idle
     have guard := entryFacts.recovery.guard

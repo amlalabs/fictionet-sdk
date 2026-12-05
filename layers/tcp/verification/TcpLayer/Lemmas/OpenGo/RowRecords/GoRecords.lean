@@ -242,7 +242,9 @@ theorem ack_cwndLe
           TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
             unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             echo.1 echo.2
-        obtain ⟨fm, -, -, -, fcw, fss, -⟩ := frame
+        have fm := frame.mss_kept
+        have fcw := frame.cwnd_le
+        have fss := frame.ssthresh_le
         have bmss : before.congestion.mss = c.congestion.mss := by rw [bcong]; exact fm
         have ble : before.congestion.cwnd.val ≤ 1073725440 ∧
             before.congestion.ssthresh.val ≤ 1073725440 := by
@@ -302,7 +304,7 @@ theorem ack_cwndLe
         · exact s
         · have idle := entryFacts.recovery.idle
           rw [fast] at idle; cases idle
-      have pmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
+      have pmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
       have bound := Nat.le_trans ss (lossThresholdFor_le _ _ _ (by rw [pu, pm]; omega) pmss)
       rw [cong, rcong, sel]
       exact ⟨by omega, by omega⟩

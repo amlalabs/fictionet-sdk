@@ -438,10 +438,23 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
 
 /-- ECE does not start or end loss recovery and does not change its duplicate
 ACK count or repair mode. Its congestion update only reduces the current window or threshold. -/
-def EceAckFrame (old new : congestion.Congestion) : Prop :=
-  new.mss = old.mss ∧ new.recover = old.recover ∧ new.recovery = old.recovery ∧
-  new.duplicate_acks = old.duplicate_acks ∧ new.cwnd.val ≤ old.cwnd.val ∧
-  new.ssthresh.val ≤ old.ssthresh.val ∧ new.repair = old.repair
+structure EceAckFrame (old new : congestion.Congestion) : Prop where
+  mss_kept : new.mss = old.mss
+  recover_kept : new.recover = old.recover
+  recovery_kept : new.recovery = old.recovery
+  duplicate_acks_kept : new.duplicate_acks = old.duplicate_acks
+  cwnd_le : new.cwnd.val ≤ old.cwnd.val
+  ssthresh_le : new.ssthresh.val ≤ old.ssthresh.val
+  repair_kept : new.repair = old.repair
+
+theorem EceAckFrame.refl (state : congestion.Congestion) : EceAckFrame state state where
+  mss_kept := rfl
+  recover_kept := rfl
+  recovery_kept := rfl
+  duplicate_acks_kept := rfl
+  cwnd_le := le_rfl
+  ssthresh_le := le_rfl
+  repair_kept := rfl
 
 /-- `handle_ece` inside the reduced window (SND.UNA below `reduced_until`, or
 the data end at most `reduced_until`) returns at its guard and leaves the row

@@ -115,7 +115,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨enone, -, -, -, efast, -⟩ := entered
       rw [pcong] at enone
       rw [efast] at hkept
-      have hcg : cg.recovery = .Fast := by rw [hframe.2.2.1]; exact hkept.symm
+      have hcg : cg.recovery = .Fast := by rw [hframe.recovery_kept]; exact hkept.symm
       by_cases issued : c.send.iss.val < c.send.una.val
       · by_cases hd : seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
             c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
@@ -357,7 +357,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         hself1.2.2.2.2.2.2.2.1, s1set, s1pls, s1ple, hsound s1cms, s1runs, hwf2, hround.1,
         s1cold.trans (ColdFrame.of_eq hround.2.1)⟩
     · obtain rfl := ok_inj h2
-      exact ⟨by rw [hself1.1]; exact ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩, hself1.2.1,
+      exact ⟨by rw [hself1.1]; exact TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _, hself1.2.1,
         hself1.2.2.1, hself1.2.2.2.1, hself1.2.2.2.2.1,
         hself1.2.2.2.2.2.2.2.1, s1set, s1pls, s1ple, s1cms, s1runs, hwf1,
         Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold⟩
@@ -396,7 +396,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   rw [hnoadv] at h3
   simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
     bind_ok] at h3
-  have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.1]; exact hwf.1
+  have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from
   have hstage : self3.congestion.mss.val ≤ 65535 ∧ self3.settings = c.settings := by
     split at h3
@@ -498,7 +498,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         cases reno
     have algo2 : self2.settings.algorithm = .Cubic := by rw [s2set, cubic]
     obtain ⟨recovery3, cwnd3⟩ := congestion3 algo2
-    have recovery2 : self2.congestion.recovery = c.congestion.recovery := hframe.2.2.1
+    have recovery2 : self2.congestion.recovery = c.congestion.recovery := hframe.recovery_kept
     refine ⟨(congrArg conn.Cc.cubic hrest.2.2.2).trans (epoch4.trans (epoch3.trans epoch2)), ?_, ?_⟩
     · rw [hrest.1, same4, cwnd3 (by rw [recovery2]; exact notFast), cwnd2 cubic]
     · rw [hrest.1, same4, recovery3, recovery2]

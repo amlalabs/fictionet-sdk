@@ -338,7 +338,9 @@ theorem dupEntry_of_guard {Bf Rn : Type} {c : conn.Conn Bf Rn} {sg : arrive.Seg}
     (hw : c.last_rx_ack_window = sg.window)
     (hg : TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) :
     TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack := by
-  obtain ⟨-, frec, frecov, fdup, -, -, -⟩ := frame
+  have frec := frame.recover_kept
+  have frecov := frame.recovery_kept
+  have fdup := frame.duplicate_acks_kept
   obtain ⟨g1, g2, g3⟩ := hg
   refine ⟨?_, hh, hw, ?_⟩
   · have hl' : c.send.una < c.send.max := hl

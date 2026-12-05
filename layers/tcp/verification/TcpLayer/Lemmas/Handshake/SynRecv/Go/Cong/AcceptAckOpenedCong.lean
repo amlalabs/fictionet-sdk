@@ -236,15 +236,15 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       obtain ⟨frame2, -, cold2, send2, -, state2, -, sacked2, wf2⟩ :=
         handle_ece_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h2 s1Wf
       obtain ⟨sound2, buf2, rttc2, rtt2⟩ := handle_ece_keeps h2 s1Wf sound1
-      refine ⟨frame2.1.trans (congrArg congestion.Congestion.mss s1Cong),
-        frame2.2.2.1.trans (congrArg congestion.Congestion.recovery s1Cong),
-        frame2.2.1.trans (congrArg congestion.Congestion.recover s1Cong),
-        (by rw [← s1Cong]; exact frame2.2.2.2.2.2.1),
+      refine ⟨frame2.mss_kept.trans (congrArg congestion.Congestion.mss s1Cong),
+        frame2.recovery_kept.trans (congrArg congestion.Congestion.recovery s1Cong),
+        frame2.recover_kept.trans (congrArg congestion.Congestion.recover s1Cong),
+        (by rw [← s1Cong]; exact frame2.ssthresh_le),
         (congrArg conn.SendCold.prev_loss_end cold2).trans s1Prev,
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
         (fun h => by cases h), (congrArg conn.Sending.iss send2).trans s1Iss,
-        (by rw [← s1Cong]; exact frame2.2.2.2.2.1), sound2, buf2.trans s1Buf,
+        (by rw [← s1Cong]; exact frame2.cwnd_le), sound2, buf2.trans s1Buf,
         rttc2.trans s1Rttc, rtt2.trans s1Rtt, (by rw [sacked2, send2]; exact s1Board), wf2⟩
   obtain ⟨s2Mss, s2Rec, s2Recover, s2Ss, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound,
     s2Buf, s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
@@ -548,13 +548,13 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         exact ⟨h0, g⟩
       obtain ⟨frame2, -, cold2, send2, -, state2, -, sacked2, -⟩ :=
         handle_ece_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h2 s1Wf
-      exact ⟨frame2.1.trans (congrArg congestion.Congestion.mss s1Cong),
-        frame2.2.2.1.trans (congrArg congestion.Congestion.recovery s1Cong),
+      exact ⟨frame2.mss_kept.trans (congrArg congestion.Congestion.mss s1Cong),
+        frame2.recovery_kept.trans (congrArg congestion.Congestion.recovery s1Cong),
         (by rw [cold2]; exact s1Cold),
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
         (congrArg conn.Sending.iss send2).trans s1Iss,
-        (by rw [← s1Cong]; exact frame2.2.2.2.2.1), guard2, (by rw [sacked2, send2]; exact s1Board)⟩
+        (by rw [← s1Cong]; exact frame2.cwnd_le), guard2, (by rw [sacked2, send2]; exact s1Board)⟩
   obtain ⟨s2Mss, s2Rec, s2Cold, s2Una, s2Max, s2State, s2Iss, s2Cwnd, s2Guard, s2Board⟩ := hself2
   -- SND.UNA = ISS: the ECN-Echo stage keeps the congestion and ECN state (`handle_ece_syn_unacked`)
   have s2Keep : self2.congestion = x.congestion ∧ self2.ecn = x.ecn := by

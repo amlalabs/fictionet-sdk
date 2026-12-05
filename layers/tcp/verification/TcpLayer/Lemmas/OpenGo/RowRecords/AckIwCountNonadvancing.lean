@@ -724,14 +724,14 @@ theorem ack_iw_count_nonadvancing (k : TailKeep c2 c')
         exact firstDup trigger.1 acked trigger.2 first
       have quiet := duplicate trigger.1 acked trigger.2 noFirst
       exact ⟨Nat.le_of_eq (congrArg UScalar.val (quiet.2.2.2.1
-        (fun fast => notFast (fastKept (frame.2.2.1.symm.trans fast))))),
+        (fun fast => notFast (fastKept (frame.recovery_kept.symm.trans fast))))),
         by have eq := congrArg congestion.Congestion.recovery quiet.1; exact eq,
         by have eq := congrArg congestion.Congestion.mss quiet.1; exact eq⟩
     · have quiet := other (fun e _ t => trigger ⟨e, t⟩)
       exact ⟨quiet.2, by have eq := congrArg congestion.Congestion.recovery quiet.1; exact eq,
         by have eq := congrArg congestion.Congestion.mss quiet.1; exact eq⟩
-  rw [afterCong, bounds.2.2, frame.1, bounds.2.1, frame.2.2.1]
-  exact ⟨Nat.le_trans bounds.1 (Nat.le_trans frame.2.2.2.2.1 oldWindow), oldPhase⟩
+  rw [afterCong, bounds.2.2, frame.mss_kept, bounds.2.1, frame.recovery_kept]
+  exact ⟨Nat.le_trans bounds.1 (Nat.le_trans frame.cwnd_le oldWindow), oldPhase⟩
 
 end Go
 end TcpLayerTopOpenGoRowRecords

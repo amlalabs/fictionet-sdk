@@ -330,7 +330,7 @@ theorem ack_advance_open_floor {ack : U64}
         unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
         echo.1 echo.2
     obtain ⟨window, threshold⟩ := floor oldWindow oldThreshold
-    exact finish before after true tail.1 outcome (by rw [beforeCong]; exact frame.1)
+    exact finish before after true tail.1 outcome (by rw [beforeCong]; exact frame.mss_kept)
       (by rw [beforeCong]; exact threshold) (by rw [beforeCong]; exact window)
   have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
     cases enabled : c.agreed.ecn
