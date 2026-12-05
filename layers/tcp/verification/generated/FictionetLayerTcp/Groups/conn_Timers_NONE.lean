@@ -89,7 +89,7 @@ def arrive.Conn.close_row
         owes := (¬ b),
         changed := true,
         reset := r,
-        reopen := conn.ReopenState.NONE
+        reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE }
     }
 
 end fictionet_layer_tcp

@@ -322,8 +322,7 @@ theorem idle_due_syn_spec {B E : Type}
              pending := true },
            reopen := rs,
            sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }) := by
-    obtain ⟨hrs_ft, hrs_act⟩ := reopenState_none_full_spec
-    refine ⟨conn.ReopenState.NONE, hrs_ft, hrs_act, ?_⟩
+    refine ⟨{ saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, ?_⟩
     apply bind_ok_congr (a := if c.send.max > c.send.una then conn.CloseReport.UserTimeout
       else conn.CloseReport.Aborted)
     · split <;> rfl

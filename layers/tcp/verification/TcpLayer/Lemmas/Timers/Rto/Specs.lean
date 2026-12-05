@@ -4,6 +4,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import FictionetLayerTcp
+import TcpLayer.Effect.Conn.ReopenNone
 import TcpSegment
 import TcpProtoSpec.Cubic
 import TcpProtoSpec.SackRecovery
@@ -122,8 +123,9 @@ theorem listen_again_spec {B E : Type}
         recovery_exit := none,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
+  rw [reopenState_NONE_lit, hrs_eq]
   simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
-  simp only [hrs_eq, lift, bind_ok]
+  simp only [lift, bind_ok]
 
 /-- The saved incarnation supplies the restored protocol state. Application
 settings, pending notifications, and buffer allocations come from the live row. -/

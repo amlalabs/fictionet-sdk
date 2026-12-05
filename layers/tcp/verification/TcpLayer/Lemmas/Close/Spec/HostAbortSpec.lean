@@ -46,10 +46,6 @@ def resetOwes : conn.Reset → Bool
 def reopenStateNoneVal : conn.ReopenState :=
   { saved := none, from_tw := false, prev_max := seq.CYCLE }
 
-theorem reopenState_NONE_eq : conn.ReopenState.NONE = reopenStateNoneVal := by
-  unfold conn.ReopenState.NONE reopenStateNoneVal
-  rfl
-
 /-- The closed row retains the application's settings and backing storage. -/
 abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
   { c with
@@ -73,8 +69,7 @@ reset still leaves output owed. -/
 theorem close_row_spec (c : conn.Conn B E) :
     arrive.Conn.close_row iR iM eR eM c = ok (closedRow c) := by
   unfold arrive.Conn.close_row
-  rw [reopenState_NONE_eq]
-  cases h : c.reset <;> simp [closedRow, lift, h, resetOwes]
+  cases h : c.reset <;> simp [closedRow, reopenStateNoneVal, lift, h, resetOwes]
 
 /-- The states CLOSE refuses with "connection closing" when no FIN is
 queued yet (`close_refusal`): FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK

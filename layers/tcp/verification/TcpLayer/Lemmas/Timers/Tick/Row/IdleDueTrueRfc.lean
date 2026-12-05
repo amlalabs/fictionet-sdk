@@ -3,6 +3,7 @@ import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
 import FictionetLayerTcp
+import TcpLayer.Effect.Conn.ReopenNone
 import TcpSerialEquivalence
 import TcpSegment
 import TcpProtoSpec.Cubic
@@ -94,7 +95,8 @@ theorem close_row_spec {B E : Type}
         incarnation.tw_at_far := false,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE]⟩
   unfold arrive.Conn.close_row
-  simp only [hrs_eq, lift, bind_ok]
+  rw [reopenState_NONE_lit, hrs_eq]
+  simp only [lift, bind_ok]
   cases hr : row.reset <;> simp only [bind_ok] <;> rfl
 
 private theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)

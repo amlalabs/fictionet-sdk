@@ -192,7 +192,8 @@ def user.Conn.open_active
                   abandoned := 0#u64,
                   pending := false
               },
-            reopen := conn.ReopenState.NONE
+            reopen :=
+              { saved := none, from_tw := false, prev_max := seq.CYCLE }
         }
     ok (core.result.Result.Ok (), { self3 with changed := true })
   | some e => ok (core.result.Result.Err e, self)

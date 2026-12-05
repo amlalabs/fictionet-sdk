@@ -7,9 +7,9 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
+public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

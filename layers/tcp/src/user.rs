@@ -14,8 +14,7 @@ use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
     DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, MSS_V4, MSS_V6,
-    Nagle, Opened, RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State,
-    Timers,
+    Nagle, Opened, RecvCold, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR};
@@ -376,7 +375,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.recv.edge = CYCLE;
         self.incarnation.recv.next = CYCLE;
         self.incarnation.recv_cold.consumed = CYCLE;
-        self.reopen = ReopenState::NONE;
+        self.reopen.saved = None;
+        self.reopen.from_tw = false;
+        self.reopen.prev_max = CYCLE;
         self.incarnation.tw_at_far = false;
         self.incarnation.state = State::SynSent;
         self.refresh_cold_mask();

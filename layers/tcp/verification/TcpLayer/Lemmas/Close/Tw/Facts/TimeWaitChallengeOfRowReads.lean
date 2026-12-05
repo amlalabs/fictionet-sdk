@@ -620,9 +620,9 @@ theorem RowTwFacts.of_open_active {B E : Type}
     obtain ⟨hp, hecn, _, _, _⟩ := start_sending_tw_challenge_facts lw hs1
     refine ⟨fun _ _ => hp, (fun htw => by cases htw), fun _ _ => hecn, ?_, ?_⟩
     · intro hftw
-      simp [conn.ReopenState.NONE] at hftw
+      simp at hftw
     · intro hftw
-      simp [conn.ReopenState.NONE] at hftw
+      simp at hftw
 
 /-- `user.Conn.open_passive` from `Closed` produces a row satisfying `RowTwFacts`. -/
 theorem RowTwFacts.of_open_passive {B E : Type}

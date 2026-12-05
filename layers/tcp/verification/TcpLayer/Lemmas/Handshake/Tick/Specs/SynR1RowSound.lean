@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Conn.ReopenNone
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -401,7 +402,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         unfold ring.Ring.clear assemble.Runs.clear arrive.Conn.close_row
         simp only [lift, bind_ok]
         rw [hrst']
-        simp only [bind_ok, uncurry_apply_pair]; rfl
+        simp only [bind_ok, uncurry_apply_pair, reopenState_NONE_lit]; rfl
       · rename_i hc
         exact absurd (hR2c _) hc
     rcases hsyn' with hss | hsr

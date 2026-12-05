@@ -918,7 +918,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.keep_alive_at = FAR;
         self.incarnation.user_timeout_at = FAR;
         self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.reopen = crate::conn::ReopenState::NONE;
+        self.reopen.saved = None;
+        self.reopen.from_tw = false;
+        self.reopen.prev_max = CYCLE;
         self.incarnation.tw_at_far = false;
         self.incarnation.challenge.count = 0;
         self.incarnation.ack_owed = false;
@@ -935,7 +937,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.keep_alive_at = FAR;
         self.incarnation.user_timeout_at = FAR;
         self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.reopen = crate::conn::ReopenState::NONE;
+        self.reopen.saved = None;
+        self.reopen.from_tw = false;
+        self.reopen.prev_max = CYCLE;
         self.incarnation.tw_at_far = false;
         self.incarnation.ack_owed = false;
         self.incarnation.send.fin = Fin::None;

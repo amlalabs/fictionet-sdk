@@ -378,7 +378,6 @@ theorem open_active_extra_spec {B E : Type}
   rw [hmss, bind_ok, uncurry_apply_pair] at h
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok] at h
-  have hrs_ftw := reopenState_none_spec
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   have hcms := refresh_cold_mask_sound bR bM eR eM _ m hm
   rw [hm, bind_ok] at h
@@ -386,7 +385,7 @@ theorem open_active_extra_spec {B E : Type}
   dsimp only
   obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
   refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
-    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
+    f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
   refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
   · rw [hcg_rec, f11]
   · rw [hcg_rec, f11]; simp [seq.CYCLE, seq.LIMIT]
