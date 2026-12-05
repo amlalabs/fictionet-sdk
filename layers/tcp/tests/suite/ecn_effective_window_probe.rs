@@ -103,7 +103,7 @@ fn from_b(
     a.take(&BA, &out[..n + text.len()], Syns::Taken, now);
 }
 
-/// The run of the CLAUDE-row-emit 16:20 question: a full window of new
+/// A full window of new
 /// data with ECT; the peer's segment ahead of RCV.NXT is adopted (SND.WL1
 /// moves past RCV.NXT); the peer's older data then acknowledges everything
 /// with ECN-Echo, but SEG.SEQ < SND.WL1, so SND.WND stays and the usable

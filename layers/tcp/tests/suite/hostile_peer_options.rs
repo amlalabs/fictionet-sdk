@@ -1,5 +1,5 @@
 //! Options, timestamps, RST and RFC 5961 behaviour under a hostile peer
-//! (audit round 2: O1–O7, plus hostile-segment & PAWS regressions).
+//! (option checks O1–O7, plus hostile-segment & PAWS regressions).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;

@@ -1,5 +1,5 @@
 //! The first SACK block and the newest segment (RFC 2018 sections 4 and 8, `sackTrigger` as
-//! call 21 restates it): an out-of-order segment wholly past a kept FIN names no octets, and the
+//! the spec restates it): an out-of-order segment wholly past a kept FIN names no octets, and the
 //! ACK it draws reports the old run first; a segment at the kept FIN, one straddling it, and one
 //! past a FIN the run table forgot; and, over random arrivals with full-table eviction and FIN
 //! cuts, the run at `early_last` holds every octet of the newest segment at or past RCV.NXT
@@ -235,7 +235,7 @@ fn sack_first_block_misses_newest_segment_past_kept_fin() {
     }
 }
 
-// Checks for call 21 (rulings 2026-12-03): `sackTrigger` leaves out octets at or past a FIN kept
+// Checks that `sackTrigger` leaves out octets at or past a FIN kept
 // before the arrival. Each prints the first block of the ACK drawn by the newest segment.
 
 fn first_block_after(
@@ -384,7 +384,7 @@ fn sack_segment_past_forgotten_fin() {
     println!("first block after the forgotten FIN: {first:?}");
 }
 
-// Check for call 21's row clause (rulings 2026-12-03, call 24 item 3): after every arrival, when
+// Check of the trigger's row clause: after every arrival, when
 // the newest segment did not advance RCV.NXT, the run at `early_last` holds every octet of the
 // restated trigger (in the window, at or past RCV.NXT, before a FIN kept before the arrival), and
 // the first SACK block of the ACK it draws is that run. Random segments, FINs and reads against

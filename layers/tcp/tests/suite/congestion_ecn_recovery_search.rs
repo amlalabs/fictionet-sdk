@@ -540,7 +540,7 @@ impl Episode {
                 rep.fail("fin_sent_lt_max", v);
             }
         }
-        // cwnd_le_largest (Round 12 ruling): cwnd, ssthresh <= LARGEST_WINDOW.
+        // cwnd_le_largest: cwnd, ssthresh <= LARGEST_WINDOW.
         rep.reach("cwnd_le_largest");
         if r.congestion.cwnd > LARGEST || r.congestion.ssthresh > LARGEST {
             let v = self.violation(
@@ -567,7 +567,7 @@ impl Episode {
                 rep.fail("syn_sent_timeout_cwnd", v);
             }
         }
-        // mss_pos (ruling 11:27:12): 0 < SMSS (congestion.mss) on every
+        // mss_pos: 0 < SMSS (congestion.mss) on every
         // row with a four-tuple.
         rep.reach("mss_pos");
         if r.congestion.mss == 0 {
@@ -1635,7 +1635,7 @@ fn congestion_step_ok_search() {
     holds("congestion_step_ok");
 }
 
-/// The PlanFacts keep-alive clause (row-emit Night pass 10 item 2): a bare
+/// The PlanFacts keep-alive clause: a bare
 /// segment below SND.NXT is the keep-alive plan.
 #[test]
 fn bare_segment_below_snd_nxt_is_the_keep_alive() {
@@ -1649,7 +1649,7 @@ fn retransmit_deadline_covers_the_last_send_of_snd_una() {
     holds("retrans_timer_ge_lastSend");
 }
 
-/// snd_sync's 7th conjunct (row-emit Night pass 12-13): not TIME-WAIT, peer
+/// snd_sync's 7th conjunct: not TIME-WAIT, peer
 /// SYN processed, spec window none -> wl1 = IRS and wl2 = ISS.
 #[test]
 fn spec_window_none_keeps_wl1_irs_wl2_iss_search() {
@@ -1818,7 +1818,7 @@ fn syn_received_ece_cut_only_without_a_reduction() {
 /// snd_sync 7th conjunct, the run the search found: a SYN-SENT row whose
 /// SYN has not left yet takes the peer's SYN (SYN-RECEIVED; the spec log has
 /// the peer SYN at ISS = none, so only maxWnd moves and the window stays
-/// none, ruling 05:47:34 (1)), then sends its SYN,ACK. The conjunct asks
+/// none), then sends its SYN,ACK. The conjunct asks
 /// wl1 = IRS and wl2 = ISS while the spec window is none.
 #[test]
 fn syn_sent_before_its_syn_left_takes_the_peer_syn() {
@@ -1862,7 +1862,7 @@ fn syn_sent_before_its_syn_left_takes_the_peer_syn() {
     }
 }
 
-/// same_ack_quiet_drop_sack and cwnd_le_largest, the run of board 07:36:
+/// same_ack_quiet_drop_sack and cwnd_le_largest, the run the search found:
 /// Reno, SACK off, fast recovery entered by three duplicates; duplicate
 /// ACKs inflate cwnd by one SMSS each past LARGEST_WINDOW; the row switches
 /// to CUBIC, and the next duplicate ACK caps cwnd: a cwnd drop on an
@@ -2041,7 +2041,7 @@ fn zero_window_resend_keeps_probes_answered() {
     );
 }
 
-/// snd_sync's new unsent_syn_no_syns fact (row-emit Night pass 12): at ISS
+/// snd_sync's unsent_syn_no_syns fact: at ISS
 /// = SND.MAX (our SYN not sent) the native max_window is the peer SYN's
 /// window (peerWindow at shift 0), for a passive row (accept_syn) and for a
 /// SYN-SENT row whose SYN had not left when the peer's SYN came.
@@ -2355,7 +2355,7 @@ fn unseated_rows_cwnd_above_smss_targeted() {
     eprintln!("{checked} unseated rows checked");
 }
 
-/// mss_pos (ruling 11:27:12) in the search.
+/// mss_pos in the search.
 #[test]
 fn mss_pos_search() {
     holds("mss_pos");
@@ -2365,7 +2365,7 @@ fn mss_pos_search() {
 /// crossing SYN without Timestamps whose MSS option is `peer` (accepted:
 /// Eff.snd.MSS = peer > 0), then the crossed SYN,ACK carrying Timestamps:
 /// `crossing_syn_ack` takes Timestamps and lowers send MSS and SMSS by 12
-/// with `sub0` before ruling 13:17:30; now Timestamps stay Off and SMSS is
+/// with `sub0` before the fix; now Timestamps stay Off and SMSS is
 /// the peer's MSS.
 #[test]
 fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {

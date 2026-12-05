@@ -609,8 +609,8 @@ fn assert_fast_una_le_recover(l: &Link, what: &str) {
     }
 }
 
-/// Witness for the `RowReads` clause `fast_una_le` (TcpLayerTopRowReads,
-/// ruling 2026-11-29 04:32): in fast recovery SND.UNA <= recover. Both
+/// Witness for the `RowReads` clause `fast_una_le` (TcpLayerTopRowReads):
+/// in fast recovery SND.UNA <= recover. Both
 /// entries (the SACK loss entry, RFC 6675 section 5, and the third
 /// duplicate ACK, RFC 5681 section 3.2 / RFC 6582 section 3.2) set
 /// `recover` = SND.MAX - 1 with SND.MAX > SND.UNA; a partial ACK (at most

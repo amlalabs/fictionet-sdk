@@ -7,7 +7,7 @@
 //! while the spec's `lastKeepAliveTime` still names the earlier keep-alive
 //! (it resets only on a processed arrival). The next keep-alive then goes one
 //! interval after the SETTING call, well inside the RTO of the first one.
-//! Fixed (CLAUDE ruling, option A): only `heard()` clears the count, so the
+//! Fixed: only `heard()` clears the count, so the
 //! toggle keeps it and the RTO wait.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 

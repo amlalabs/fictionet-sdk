@@ -877,7 +877,7 @@ fn internet_addresses_have_their_lengths() {
 fn empty_internet_address_is_refused() {
     // RFC 1035 section 3.4.1: an IN A record holds 32 bits. hickory reads
     // any RDLENGTH 0 record as an RFC 2136 prerequisite, whatever its
-    // class and opcode (difftest finding 4, class d); RFC 2136 sections
+    // class and opcode; RFC 2136 sections
     // 2.4 and 2.5 give RDLENGTH 0 only to CLASS ANY and NONE.
     assert!(ours(&with_answers(1, &exact(1, 1, &[]))).is_err());
     assert!(ours(&with_answers(1, &exact(28, 1, &[]))).is_err());
@@ -969,7 +969,7 @@ fn pointers_to_names_in_dname_rdata_are_followed() {
     // name, and the DNAME target is one (RFC 6672 section 2.1). The SDK's
     // protocol spec reads DNAME RDATA as a name field (`rdataFormat` 39 is
     // `.dname`) and takes pointers to it (`decode`). A CNAME owner points
-    // at the DNAME target here (difftest finding 1).
+    // at the DNAME target here.
     let dname = exact(39, 1, b"\x07example\x03net\x00");
     let target = with_answers(0, &[]).len() + 12;
     let mut cname = (0xc000u16 | target as u16).to_be_bytes().to_vec();
@@ -1099,7 +1099,7 @@ fn option_past_rdata_is_refused() {
     // RFC 6891 section 6.1.2: OPTION-LENGTH counts the OPTION-DATA octets.
     // hickory takes this OPT and drops every option in it (opt.rs read_data,
     // "incomplete or poorly formatted EDNS options"); RFC 6891 section 7
-    // makes it a FORMERR (difftest finding 8, class d).
+    // makes it a FORMERR.
     let rdata = [0x00, 0x03, 0x00, 0x04, 0xaa, 0xbb];
     assert!(our_options(&rdata).is_err());
     assert!(our_options(&[0x00, 0x03, 0x00]).is_err());
@@ -1264,7 +1264,7 @@ fn opt_owner_is_the_root() {
 fn opt_options_fill_rdata() {
     // RFC 6891 section 6.1.2 and section 7: OPTION-LENGTH counts the
     // option's octets inside RDATA. The spec's decodeOptions refuses an
-    // option that runs past RDATA (optionPastEnd); hickory drops the options instead (finding 8).
+    // option that runs past RDATA (optionPastEnd); hickory drops the options instead.
     for rdata in [&[0, 10, 0, 4, 1, 2][..], &[0, 10, 0], &[0]] {
         let wire = sections(&[], &[], &[opt(rdata)]);
         assert!(ours(&wire).is_err(), "our reader took OPT RDATA {rdata:?}");
@@ -1305,7 +1305,7 @@ fn z_bit_is_never_written() {
 fn pointers_into_the_header_are_refused() {
     // RFC 1035 section 4.1.4: a pointer names a prior occurrence of a name,
     // and the twelve header octets hold none. hickory follows it to
-    // whatever octets are there (difftest finding 7, class d).
+    // whatever octets are there.
     let mut wire = header(0x0000, 0x0100, [1, 0, 0, 0]);
     wire.extend([0xc0, 0x03, 0, 1, 0, 1]);
     assert!(ours(&wire).is_err());
@@ -1316,7 +1316,7 @@ fn pointers_into_a_label_are_refused() {
     // RFC 1035 section 4.1.4: the target is the start of a name or of a
     // suffix of one, never the middle of a label. The label "\x01a\x00z"
     // holds octets that read as a name from its second octet; hickory
-    // follows the pointer there (difftest finding 7, class d).
+    // follows the pointer there.
     let mut wire = header(0x0000, 0x8100, [1, 1, 0, 0]);
     wire.extend(b"\x04\x01a\x00z\x00\x00\x01\x00\x01");
     wire.extend(full_record(&[0xc0, 0x0d], 1, 1, 0, &[192, 0, 2, 1]));
@@ -1333,7 +1333,7 @@ fn pointers_into_opaque_rdata_are_refused() {
     // RFC 3597 section 4 and RFC 1035 section 4.1.4: RDATA of an unknown
     // type is not a name, so a pointer into it names no prior occurrence
     // (the spec's Table has entries only from name fields). hickory follows
-    // it (difftest finding 7, class d).
+    // it.
     let unknown = full_record(&[0xc0, 0x0c], 65280, 1, 0, b"\x05inner\x00");
     let target = sections(&[], &[], &[]).len() + 12;
     let pointer = [0xc0 | (target >> 8) as u8, target as u8];

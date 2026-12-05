@@ -170,13 +170,13 @@ fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, n
     let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
 }
 
-/// The full-scoreboard case of ruling FALSE #5 option (1): a valid block
+/// The full-scoreboard case: a valid block
 /// that arrives when the scoreboard has no place left is dropped natively
 /// (`Runs::add`) but held by the spec (`sackedBlocksSinceRto`). Once an ACK
 /// of new data frees places, a duplicate ACK that repeats it is no new
 /// SACK information (RFC 5681 section 3.2 step 1, RFC 6675 section 2): a
-/// block counts as new only on a hole at or past `dropped` (ruling FALSE
-/// #6 option (1)), so no Limited Transmit credit.
+/// block counts as new only on a hole at or past `dropped`, so no Limited
+/// Transmit credit.
 #[test]
 fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     let (mut a, b) = pair(Opts::PLAIN, 5353);

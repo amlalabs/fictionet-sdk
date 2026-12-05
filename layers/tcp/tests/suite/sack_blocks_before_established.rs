@@ -1,5 +1,4 @@
-//! SACK blocks sent before our SYN is acknowledged (call 26 of the
-//! 2026-12-03 rulings, amlalabs/fictionet-sdk-build#4). `SendRules` first
+//! SACK blocks sent before our SYN is acknowledged. `SendRules` first
 //! allowed SACK blocks only when `established` held (the peer's SYN processed
 //! and our SYN acknowledged); `fin_wait_1_syn_unacked_ooo_text` showed that
 //! false for the native row, and the clause now reads `synced` (the peer's SYN

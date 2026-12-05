@@ -1411,7 +1411,7 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
 }
 
 #[test]
-fn round3_audit_net0_and_overlaps() {
+fn net0_and_overlaps() {
     let rows = vec![row(0), row(0)];
     let host = HostConfig {
         source4: ME,
