@@ -63,8 +63,13 @@ theorem seal_rfc {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Ssh.
     · exact hne htag
   · refine ⟨fun t ht => ?_, fun h => (by cases h)⟩
     cases ht
-    obtain ⟨ht, hfit, hroom, hu, -, htl, hm⟩ := hs
-    obtain ⟨h4, h255, halign, hmin, hf, hpm⟩ := hfit
+    have ht := hs.total_eq
+    have hfit := hs.fits
+    have h4 := hfit.pad_min
+    have hroom := hs.room
+    have hu := hs.unenc_eq
+    have htl := hs.tag_len
+    have hm := hs.tag_eq
     have hlen : bytes.val.length = bytes.length := rfl
     have hL : (payloadOf bytes L).length = L.val := by
       simp only [payloadOf, octs_length, List.length_take, List.length_drop]; omega
@@ -74,9 +79,10 @@ theorem seal_rfc {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Ssh.
     change Ssh.SendPacket (specFraming fr mac) pm.val seq.val (payloadOf bytes L)
       (octs (bytes'.val.take t'.val)) (octs tag'.val)
     rw [sendPacket_iff]
-    refine ⟨octs ((bytes.val.drop (5 + L.val)).take (t'.val - L.val - 5)), ?_, hu, hm, ?_⟩
+    refine ⟨octs ((bytes.val.drop (5 + L.val)).take (t'.val - L.val - 5)), ?_⟩
+    refine ⟨?_, hu, hm, ?_⟩
     · rw [hL, hP]
-      exact ⟨h4, h255, halign, hmin, hf, hpm⟩
+      exact hfit
     · simp only [octs_length, specFraming]
       exact htl
 

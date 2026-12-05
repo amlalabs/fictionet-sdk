@@ -1,12 +1,13 @@
 import ModbusProofs.Lemmas.Adu
+import ModbusProofs.Effect.Exception
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusException
 
-abbrev ExceptionEmitter := emit.PutArray 2#usize
-def emitter : emit.Emit ExceptionEmitter := emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize
+abbrev ExceptionEmitter := ModbusEffect.ExceptionEmitter
+def emitter : emit.Emit ExceptionEmitter := ModbusEffect.exceptionEmitter
 
 /-- A function byte with its most significant bit set is its own exception
 function code ([APP] 4.1, `exceptionFcByte`). -/
@@ -30,20 +31,14 @@ theorem encode_exception_refines (fc code : U8) :
     ∃ out, modbus.encode_exception fc code = ok out ∧ match out with
       | none => fc.val < 128
       | some e => 128 ≤ fc.val ∧ Writes emitter e [Modbus.exceptionFcByte fc, code] := by
-  unfold modbus.encode_exception
-  by_cases hv : 128 ≤ fc.val
-  · have hn : ¬ fc < 128#u8 := by scalar_tac
-    simp only [hn, ↓reduceIte, modbus.ExceptionPdu.pz_write_eq, bind_ok]
-    obtain ⟨pa, hpa⟩ : ∃ pa, emit.PutArray.new (modbus.ExceptionPdu.toBytes ⟨fc, code⟩) = ok pa :=
-      ⟨⟨modbus.ExceptionPdu.toBytes ⟨fc, code⟩, 0#usize⟩, by simp [emit.PutArray.new]⟩
-    simp only [hpa, bind_ok]
-    refine ⟨some pa, rfl, hv, ?_⟩
-    have hw := putArray_writes _ pa hpa
+  obtain ⟨out, ho, heff⟩ := ModbusEffect.encode_exception_effect fc code
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none => exact heff
+  | some e =>
+    obtain ⟨hv, hw⟩ := heff
     rw [exceptionFcByte_self fc hv]
-    simpa [emitter, modbus.ExceptionPdu.bytes] using hw
-  · have hn : fc < 128#u8 := by scalar_tac
-    simp only [hn, ↓reduceIte]
-    exact ⟨none, rfl, by omega⟩
+    exact ⟨hv, hw⟩
 
 theorem encodeExceptionSound (fc code : U8) (e : ExceptionEmitter)
     (he : modbus.encode_exception fc code = ok (some e)) :
@@ -75,12 +70,8 @@ theorem assert_fields_spec (v : modbus.ExceptionPdu) :
     modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
 theorem eq_spec (v w : modbus.ExceptionPdu) :
     ∃ r, modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq v w = ok r ∧
-      (r = true ↔ v = w) := by
-  obtain ⟨f, c⟩ := v
-  obtain ⟨f', c'⟩ := w
-  by_cases hf : f = f' <;>
-    simp [modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq, hf,
-      modbus.ExceptionPdu.mk.injEq]
+      (r = true ↔ v = w) :=
+  ModbusEffect.exception_pdu_eq_effect v w
 
 #print axioms encode_exception_refines
 #print axioms encodeExceptionSound

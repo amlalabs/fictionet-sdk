@@ -18,9 +18,13 @@ open Ssh
 /-- The length rules of `SendPacket` on the padding length `p` of a packet
 carrying `L` payload bytes: block size `bs`, MAC length `ml`, the peer's
 size `pm`. -/
-def Fits (bs ml pm L p : Nat) : Prop :=
-  4 ≤ p ∧ p ≤ 255 ∧ (5 + L + p) % max bs 8 = 0 ∧ max 16 bs ≤ 5 + L + p ∧
-    1 + L + p < 2 ^ 32 ∧ 5 + L + p + ml ≤ pm
+structure Fits (bs ml pm L p : Nat) : Prop where
+  pad_min : 4 ≤ p
+  pad_max : p ≤ 255
+  aligned : (5 + L + p) % max bs 8 = 0
+  packet_min : max 16 bs ≤ 5 + L + p
+  len_u32 : 1 + L + p < 2 ^ 32
+  fits_pm : 5 + L + p + ml ≤ pm
 
 theorem beNat_length (k n : Nat) : (beNat k n).length = k := by
   unfold beNat
@@ -33,20 +37,57 @@ theorem unencryptedPacket_length (payload padding : Bytes) :
     (unencryptedPacket payload padding).length = 5 + payload.length + padding.length := by
   simp only [unencryptedPacket, List.length_append, beNat_length, List.length_singleton]
 
+/-- Named fields of `SendPacket`, factored through `Fits`. -/
+structure SendPacketFields (f : Framing) (pm seq : Nat) (payload u m padding : Bytes) : Prop where
+  fits : Fits f.blockSize f.macLen pm payload.length padding.length
+  unenc_eq : u = unencryptedPacket payload padding
+  mac_eq : m = f.mac seq u
+  mac_len : m.length = f.macLen
+
 /-- `SendPacket` is `Fits` on the padding, the packet's bytes and its MAC. -/
 theorem sendPacket_iff (f : Framing) (pm seq : Nat) (payload u m : Bytes) :
-    SendPacket f pm seq payload u m ↔
-      ∃ padding : Bytes, Fits f.blockSize f.macLen pm payload.length padding.length ∧
-        u = unencryptedPacket payload padding ∧ m = f.mac seq u ∧ m.length = f.macLen := by
+    SendPacket f pm seq payload u m ↔ ∃ padding : Bytes, SendPacketFields f pm seq payload u m padding := by
   constructor
-  · rintro ⟨padding, h4, h255, halign, hmin, hfit, hu, hm, hml, hmax⟩
-    refine ⟨padding, ⟨h4, h255, halign, hmin, hfit, ?_⟩, hu, hm, hml⟩
+  · intro ⟨padding, h⟩
+    have h4 := h.1
+    have h255 := h.2.1
+    have halign := h.2.2.1
+    have r1 := h.2.2.2
+    have hmin := r1.1
+    have hfit := r1.2.1
+    have hu := r1.2.2.1
+    have r2 := r1.2.2.2
+    have hm := r2.1
+    have hml := r2.2.1
+    have hmax := r2.2.2
     rw [hu, unencryptedPacket_length] at hmax
-    omega
-  · rintro ⟨padding, ⟨h4, h255, halign, hmin, hfit, hmax⟩, hu, hm, hml⟩
-    refine ⟨padding, h4, h255, halign, hmin, hfit, hu, hm, hml, ?_⟩
-    rw [hu, unencryptedPacket_length, hml]
-    omega
+    exact ⟨padding, {
+      fits := {
+        pad_min := h4
+        pad_max := h255
+        aligned := halign
+        packet_min := hmin
+        len_u32 := hfit
+        fits_pm := by omega
+      }
+      unenc_eq := hu
+      mac_eq := hm
+      mac_len := hml
+    }⟩
+  · intro ⟨padding, sf⟩
+    have hmax := sf.fits.fits_pm
+    have hlen : u.length + m.length ≤ pm := by
+      rw [sf.unenc_eq, unencryptedPacket_length, sf.mac_len]
+      omega
+    exact ⟨padding,
+      And.intro sf.fits.pad_min <|
+      And.intro sf.fits.pad_max <|
+      And.intro sf.fits.aligned <|
+      And.intro sf.fits.packet_min <|
+      And.intro sf.fits.len_u32 <|
+      And.intro sf.unenc_eq <|
+      And.intro sf.mac_eq <|
+      And.intro sf.mac_len hlen⟩
 
 /-- The least multiple of `a` that is at least `t`. -/
 def roundUp (a t : Nat) : Nat := if t % a = 0 then t else t + (a - t % a)
@@ -89,14 +130,27 @@ theorem fits_iff_least (bs ml pm L : Nat) :
       (leastTotal bs L - L - 5 ≤ 255 ∧ leastTotal bs L - 4 < 2 ^ 32 ∧ leastTotal bs L + ml ≤ pm) := by
   obtain ⟨halign, hlow, hmin⟩ := leastTotal_spec bs L
   constructor
-  · rintro ⟨p, h4, h255, ha, hm, hf, hpm⟩
+  · rintro ⟨p, hf⟩
+    have h4 := hf.pad_min
+    have h255 := hf.pad_max
+    have ha := hf.aligned
+    have hm := hf.packet_min
+    have hfit := hf.len_u32
+    have hpm := hf.fits_pm
     have hle := hmin (5 + L + p) ha (by omega)
     omega
   · rintro ⟨h255, hf, hpm⟩
-    refine ⟨leastTotal bs L - L - 5, by omega, h255, ?_, by omega, by omega, by omega⟩
-    have : 5 + L + (leastTotal bs L - L - 5) = leastTotal bs L := by omega
-    rw [this]
-    exact halign
+    refine ⟨leastTotal bs L - L - 5, {
+      pad_min := by omega
+      pad_max := h255
+      aligned := by
+        have : 5 + L + (leastTotal bs L - L - 5) = leastTotal bs L := by omega
+        rw [this]
+        exact halign
+      packet_min := by omega
+      len_u32 := by omega
+      fits_pm := by omega
+    }⟩
 
 /-- A packet with the least padding is one `SendPacket` allows when some
 packet carries the payload. -/
@@ -104,30 +158,64 @@ theorem fits_least (bs ml pm L : Nat) (h : ∃ p, Fits bs ml pm L p) :
     Fits bs ml pm L (leastTotal bs L - L - 5) := by
   obtain ⟨h255, hf, hpm⟩ := (fits_iff_least bs ml pm L).mp h
   obtain ⟨halign, hlow, _⟩ := leastTotal_spec bs L
-  refine ⟨by omega, h255, ?_, by omega, by omega, by omega⟩
-  have : 5 + L + (leastTotal bs L - L - 5) = leastTotal bs L := by omega
-  rw [this]
-  exact halign
+  exact {
+    pad_min := by omega
+    pad_max := h255
+    aligned := by
+      have : 5 + L + (leastTotal bs L - L - 5) = leastTotal bs L := by omega
+      rw [this]
+      exact halign
+    packet_min := by omega
+    len_u32 := by omega
+    fits_pm := by omega
+  }
+
+/-- Named fields of `RecvPacketForm`. -/
+structure RecvPacketFields (f : Framing) (limit seq : Nat) (payload unenc mac padding : Bytes) : Prop where
+  pad_max : padding.length ≤ 255
+  aligned : (5 + payload.length + padding.length) % f.align = 0
+  len_u32 : 1 + payload.length + padding.length < 2 ^ 32
+  unenc_eq : unenc = unencryptedPacket payload padding
+  mac_eq : mac = f.mac seq unenc
+  mac_len : mac.length = f.macLen
+  within_limit : 5 + payload.length + padding.length + f.macLen ≤ limit
 
 /-- `RecvPacketForm` on the bytes of the packet: a header whose packet_length
 is the rest of the packet and whose padding length leaves the payload, an
 aligned length, and a matching MAC within the limit. -/
 theorem recvPacketForm_iff (f : Framing) (limit seq : Nat) (payload unenc mac : Bytes) :
     RecvPacketForm f limit seq payload unenc mac ↔
-      ∃ padding : Bytes, padding.length ≤ 255 ∧
-        (5 + payload.length + padding.length) % f.align = 0 ∧
-        1 + payload.length + padding.length < 2 ^ 32 ∧
-        unenc = unencryptedPacket payload padding ∧
-        mac = f.mac seq unenc ∧ mac.length = f.macLen ∧
-        5 + payload.length + padding.length + f.macLen ≤ limit := by
+      ∃ padding : Bytes, RecvPacketFields f limit seq payload unenc mac padding := by
   constructor
-  · rintro ⟨padding, h255, ha, hf, hu, hm, hml, hl⟩
-    refine ⟨padding, h255, ha, hf, hu, hm, hml, ?_⟩
+  · intro ⟨padding, h⟩
+    have h255 := h.1
+    have ha := h.2.1
+    have hf := h.2.2.1
+    have r1 := h.2.2.2
+    have hu := r1.1
+    have hm := r1.2.1
+    have hml := r1.2.2.1
+    have hl := r1.2.2.2
     rw [hu, unencryptedPacket_length, hml] at hl
-    exact hl
-  · rintro ⟨padding, h255, ha, hf, hu, hm, hml, hl⟩
-    refine ⟨padding, h255, ha, hf, hu, hm, hml, ?_⟩
-    rw [hu, unencryptedPacket_length, hml]
-    exact hl
+    exact ⟨padding, {
+      pad_max := h255
+      aligned := ha
+      len_u32 := hf
+      unenc_eq := hu
+      mac_eq := hm
+      mac_len := hml
+      within_limit := hl
+    }⟩
+  · intro ⟨padding, rf⟩
+    have hl : unenc.length + mac.length ≤ limit := by
+      rw [rf.unenc_eq, unencryptedPacket_length, rf.mac_len]
+      exact rf.within_limit
+    exact ⟨padding,
+      And.intro rf.pad_max <|
+      And.intro rf.aligned <|
+      And.intro rf.len_u32 <|
+      And.intro rf.unenc_eq <|
+      And.intro rf.mac_eq <|
+      And.intro rf.mac_len hl⟩
 
 end SshPacketFacts

@@ -513,8 +513,23 @@ def tailBytes : Option Bytes → Bytes
   | some c => 32 :: c
 
 /-- A version character is none of the bytes that end or split a line. -/
-theorem versionChar_ne : ∀ b : UInt8, versionChar b = true →
-    b ≠ 0 ∧ b ≠ 10 ∧ b ≠ 13 ∧ b ≠ 32 ∧ b ≠ 45 := by decide
+structure VersionCharNe (b : UInt8) : Prop where
+  ne_nul : b ≠ 0
+  ne_lf : b ≠ 10
+  ne_cr : b ≠ 13
+  ne_sp : b ≠ 32
+  ne_dash : b ≠ 45
+
+theorem versionChar_ne (b : UInt8) (h : versionChar b = true) : VersionCharNe b := by
+  have h1 : b ≠ 0 ∧ b ≠ 10 ∧ b ≠ 13 := by revert b h; decide
+  have h2 : b ≠ 32 ∧ b ≠ 45 := by revert b h; decide
+  exact {
+    ne_nul := h1.1
+    ne_lf := h1.2.1
+    ne_cr := h1.2.2
+    ne_sp := h2.1
+    ne_dash := h2.2
+  }
 
 theorem takeWhile_all (p : UInt8 → Bool) (l r : Bytes) (h : ∀ b ∈ l, p b = true) :
     (l ++ r).takeWhile p = l ++ r.takeWhile p := by
@@ -538,7 +553,7 @@ theorem parseIdentBody_quick (accepted : List Bytes) (h2 : accepted.contains (nm
     intro h
     obtain ⟨b, hb, he⟩ := List.contains_iff_exists_mem_beq.mp h
     have hb0 : b = 0 := (beq_iff_eq.mp he).symm
-    exact (versionChar_ne b (hv b hb)).1 hb0
+    exact (versionChar_ne b (hv b hb)).ne_nul hb0
   have htl : (tailBytes tail).contains 0 = false := by
     cases tail with
     | none => rfl
@@ -566,7 +581,7 @@ theorem parseIdentBody_quick (accepted : List Bytes) (h2 : accepted.contains (nm
       sw ++ tailBytes tail := by simp
   simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil, List.drop_succ_cons, List.drop_zero]
   have htw : (sw ++ tailBytes tail).takeWhile (· != 32) = sw := by
-    rw [takeWhile_all _ sw _ (fun b hb => by simpa using (versionChar_ne b (hv b hb)).2.2.2.1)]
+    rw [takeWhile_all _ sw _ (fun b hb => by simpa using (versionChar_ne b (hv b hb)).ne_sp)]
     cases tail <;> simp [tailBytes]
   rw [htw]
   have hrest : (sw ++ tailBytes tail).drop sw.length = tailBytes tail := by simp

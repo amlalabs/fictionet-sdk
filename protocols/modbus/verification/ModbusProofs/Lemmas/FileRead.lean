@@ -1,14 +1,12 @@
 import ModbusProofs.Lemmas.FileLayout
 import ModbusProofs.Lemmas.FileScan
 import ModbusProofs.Lemmas.FileSpec
-import CodecMeaning.Pull
+import ModbusProofs.Effect.FileRead
 
 /-! # Function 20's sub-requests, read whole
 
-`read_file_request` reads each seven-byte sub-request with the record's
-slice read (`ModbusFileLayout.file_read_sub_read`) and accounts it. These
-are the loop's facts: the response budget and the static address check over
-the sub-requests the spec parses (`Modbus.parseReadSubs`). -/
+Budget and static address facts for `FileReadScan::account` over the
+sub-requests parsed by `Modbus.parseReadSubs`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
@@ -18,17 +16,15 @@ namespace ModbusFileRead
 /-- The number a big-endian 16-bit field holds: what `U16::get` gives. -/
 local notation "num " x => core.num.U16.from_be_bytes x
 
-def Budget (s : modbus.FileReadScan) (used : Nat) : Prop :=
-  s.response_too_long = decide (245 < used) ∧
-    (used ≤ 245 → s.response_left.val = 245 - used)
+abbrev Budget := ModbusEffect.FileReadBudget
 
 theorem account_budget (s : modbus.FileReadScan) (sub : modbus.FileReadSub)
     (used : Nat) (hs : Budget s used) :
     ∃ t, modbus.FileReadScan.account s sub = ok t ∧
       Budget t (used + (2 + 2 * (num sub.quantity).val)) := by
-  obtain ⟨t, ht, hleft, hover, -⟩ := ModbusFileScan.account_spec s sub
-  refine ⟨t, ht, ?_, ?_⟩
-  · rw [hover]
+  obtain ⟨t, hacc⟩ := ModbusFileScan.account_spec s sub
+  refine ⟨t, hacc.run, ?_, ?_⟩
+  · rw [hacc.response_too_long]
     by_cases hc : s.response_left.val < 2 + 2 * (num sub.quantity).val
     · simp only [hc, ↓reduceIte]
       symm
@@ -48,15 +44,20 @@ theorem account_budget (s : modbus.FileReadScan) (sub : modbus.FileReadSub)
   · intro h
     have hu : used ≤ 245 := by omega
     have hrem := hs.2 hu
-    have hc : ¬s.response_left.val < 2 + 2 * (num sub.quantity).val := by omega
-    simp only [hc, ↓reduceIte] at hleft
+    have hc : ¬ s.response_left.val < 2 + 2 * (num sub.quantity).val := by omega
+    have hl := hacc.response_left
+    simp only [hc, ↓reduceIte] at hl
     omega
 
 theorem parsed_fields (r f1 f0 a1 a0 n1 n0 : U8) :
     let sub := ModbusFileLayout.parsed [r, f1, f0, a1, a0, n1, n0]
     sub.reference = r ∧ (num sub.file).val = Modbus.be16 f1 f0 ∧
       (num sub.record).val = Modbus.be16 a1 a0 ∧ (num sub.quantity).val = Modbus.be16 n1 n0 := by
-  simp [ModbusFileLayout.parsed, ModbusHeader.arr2, Pz.be16_val, beNat]
+  have hf := ModbusEffect.fileSubParsed_fields [r, f1, f0, a1, a0, n1, n0]
+  refine ⟨by simpa using hf.reference, ?_, ?_, ?_⟩
+  · rw [hf.file_eq]; simp [ModbusEffect.arr2, Pz.be16_val, beNat, Modbus.be16]
+  · rw [hf.record_eq]; simp [ModbusEffect.arr2, Pz.be16_val, beNat, Modbus.be16]
+  · rw [hf.quantity_eq]; simp [ModbusEffect.arr2, Pz.be16_val, beNat, Modbus.be16]
 
 def subView (sub : modbus.FileReadSub) : Modbus.FileReadSub :=
   ⟨sub.reference, (num sub.file).val, (num sub.record).val, (num sub.quantity).val⟩
@@ -65,9 +66,9 @@ theorem account_address (s : modbus.FileReadScan) (sub : modbus.FileReadSub) :
     ∃ t, modbus.FileReadScan.account s sub = ok t ∧
       t.address_ok = (s.address_ok &&
         (Modbus.Request.readFileRecord [subView sub]).staticAddressOk) := by
-  obtain ⟨t, ht, -, -, ha⟩ := ModbusFileScan.account_spec s sub
-  refine ⟨t, ht, ?_⟩
-  rw [ha]
+  obtain ⟨t, hacc⟩ := ModbusFileScan.account_spec s sub
+  refine ⟨t, hacc.run, ?_⟩
+  rw [hacc.address_ok]
   have hfile : ((num sub.file) = 0#u16) ↔ (num sub.file).val = 0 :=
     ⟨fun h => congrArg UScalar.val h, fun h => UScalar.eq_of_val_eq h⟩
   have href : (sub.reference = 6#u8) ↔ sub.reference = Wire.byte 6 := Iff.rfl
@@ -92,90 +93,8 @@ theorem subView_parsed (r f1 f0 a1 a0 n1 n0 : U8) :
   obtain ⟨hr, hf, ha, hn⟩ := parsed_fields r f1 f0 a1 a0 n1 n0
   simp only [subView, hr, hf, ha, hn]
 
-
-/-- The slice read on a whole sub-request gives the spec's fields. -/
-theorem parsed_cons (r f1 f0 a1 a0 n1 n0 : U8) (rest : Bytes) :
-    ModbusFileLayout.parsed (r :: f1 :: f0 :: a1 :: a0 :: n1 :: n0 :: rest) =
-      ModbusFileLayout.parsed [r, f1, f0, a1, a0, n1, n0] := by
-  simp [ModbusFileLayout.parsed, ModbusHeader.arr2]
-
-/-- The loop from the byte `at` on, when the bytes there are the whole
-sub-requests `subs`: it reads each once, in order, keeps the budget and
-the static address check over them, and ends with every byte read. -/
-theorem loop_subs (sl : Slice U8) (bs : Bytes) : ∀ subs,
-    Modbus.parseReadSubs bs = some subs →
-    ∀ (s : modbus.FileReadScan) (at_ : Usize) (used : Nat),
-      sl.val.drop at_.val = bs → Budget s used →
-      ∃ t, modbus.read_file_request_loop sl s at_ true = ok (t, true) ∧
-        Budget t (used + ModbusFileSpec.charge subs) ∧
-        t.address_ok = (s.address_ok &&
-          (Modbus.Request.readFileRecord subs).staticAddressOk) := by
-  fun_induction Modbus.parseReadSubs bs with
-  | case1 r f1 f0 a1 a0 n1 n0 rest ih =>
-    intro subs h s at_ used hat hbudget
-    obtain ⟨tail, ht, rfl⟩ := Option.map_eq_some_iff.mp h
-    have hlen : at_.val + 7 ≤ sl.val.length := by
-      have hl := congrArg List.length hat
-      simp only [List.length_drop, List.length_cons] at hl
-      omega
-    rw [modbus.read_file_request_loop]
-    have hlt : at_ < Slice.len sl := (show at_.val < sl.val.length by omega)
-    simp only [hlt, ↓reduceIte]
-    obtain ⟨rs, hrs, hrsv⟩ := rest_spec sl at_
-    rw [← hrsv] at hat
-    have h7 : 7 ≤ rs.val.length := by rw [hat]; simp
-    have hr := ModbusFileLayout.file_read_sub_read rs
-    simp only [show ¬ rs.val.length < 7 by omega, ↓reduceIte] at hr
-    have hn7 : modbus.FILE_READ_SUB_LEN = 7#usize := by simp [modbus.FILE_READ_SUB_LEN]
-    rw [hrs, bind_ok, hr, bind_ok]
-    let sub := ModbusFileLayout.parsed [r, f1, f0, a1, a0, n1, n0]
-    have hsub : ModbusFileLayout.parsed rs.val = sub := by rw [hat, parsed_cons]
-    obtain ⟨t1, hacc, hbud⟩ := account_budget s sub used hbudget
-    obtain ⟨t1', hacc', haddr⟩ := account_address s sub
-    have he : t1' = t1 := by simpa only [ok.injEq] using hacc'.symm.trans hacc
-    subst t1'
-    obtain ⟨next, hnext, hnextv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_)
-      (y := 7#usize) (by scalar_tac))
-    change ∃ t, (do
-        let scan1 ← s.account (ModbusFileLayout.parsed rs.val)
-        let at1 ← at_ + modbus.FILE_READ_SUB_LEN
-        modbus.read_file_request_loop sl scan1 at1 true) = ok (t, true) ∧ _
-    rw [hsub, hacc, bind_ok, hn7, hnext, bind_ok]
-    have hdrop : sl.val.drop next.val = rest := by
-      have hv : next.val = at_.val + 7 := by simpa using hnextv
-      rw [hv, ← List.drop_drop, ← hrsv, hat]
-      simp
-    obtain ⟨t, hloop, hb, ha⟩ := ih tail ht t1 next (used + (2 + 2 * (num sub.quantity).val))
-      hdrop hbud
-    refine ⟨t, hloop, ?_, ?_⟩
-    · have hqty : (num sub.quantity).val = Modbus.be16 n1 n0 := (parsed_fields r f1 f0 a1 a0 n1 n0).2.2.2
-      have hsum : used + (2 + 2 * (num sub.quantity).val) + ModbusFileSpec.charge tail =
-          used + ModbusFileSpec.charge
-            (⟨r, Modbus.be16 f1 f0, Modbus.be16 a1 a0, Modbus.be16 n1 n0⟩ :: tail) := by
-        simp only [ModbusFileSpec.charge, List.map_cons, List.sum_cons, hqty]
-        omega
-      rw [hsum] at hb
-      exact hb
-    · rw [ha, haddr]
-      simp only [sub, subView_parsed, Modbus.Request.staticAddressOk,
-        List.all_cons, List.all_nil, Bool.true_and, Bool.and_assoc]
-  | case2 =>
-    intro subs h s at_ used hat hbudget
-    cases h
-    rw [modbus.read_file_request_loop]
-    have hge : ¬at_ < Slice.len sl := by
-      have hl := congrArg List.length hat
-      simp only [List.length_drop, List.length_nil] at hl
-      exact (show ¬at_.val < sl.val.length by omega)
-    simp only [hge, ↓reduceIte]
-    refine ⟨s, rfl, ?_, ?_⟩
-    · simpa only [ModbusFileSpec.charge, List.map_nil, List.sum_nil, Nat.add_zero] using hbudget
-    · simp only [Modbus.Request.staticAddressOk, List.all_nil, Bool.and_true]
-  | case3 => intro subs h; cases h
-
 #print axioms account_budget
 #print axioms parsed_fields
 #print axioms account_address
-#print axioms loop_subs
 
 end ModbusFileRead

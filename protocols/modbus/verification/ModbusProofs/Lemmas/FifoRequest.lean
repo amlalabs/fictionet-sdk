@@ -1,6 +1,5 @@
 import ModbusProofs.Lemmas.Read
-import CodecMeaning.Uint
-import CodecMeaning.Pull
+import ModbusProofs.Effect.FifoRequest
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
@@ -18,28 +17,13 @@ theorem read_fifo_request_reads (data : Slice U8) :
       if 252 < data.val.length then ok (.Err .PduTooLong)
       else if data.val.length ≠ 2 then ok (.Err .LengthMismatch)
       else ok (.Ok (ModbusHeader.field16 data.val 0)) := by
-  unfold modbus.read_fifo_request
-  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
-    have h := Library.ok_of_spec (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
-    obtain ⟨n, hn, hv⟩ := h
-    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
-    simpa only [modbus.MAX_PDU, he] using hn
-  rw [hsub, bind_ok]
+  rw [ModbusEffect.read_fifo_request_effect]
   by_cases hl : 252 < data.val.length
-  · have hn : Slice.len data > 252#usize := hl
-    simp [hl, hn]
-  · have hn : ¬Slice.len data > 252#usize := hl
-    simp only [hl, hn, ↓reduceIte]
-    by_cases htwo : data.val.length ≠ 2
-    · have hc : Slice.len data ≠ 2#usize := by
-        intro h; exact htwo (by simpa using congrArg UScalar.val h)
-      simp [htwo, hc]
-    · have h2 : data.val.length = 2 := by omega
-      have hc : Slice.len data = 2#usize := UScalar.eq_of_val_eq h2
-      have hcheck : (Slice.len data != 2#usize) = false := by simp [hc]
-      simp only [htwo, hcheck, Bool.false_eq_true, ↓reduceIte]
-      rw [ModbusRecordRead.split2_eq data (by omega), bind_ok]
-      simp only [Pz.u16_get, bind_ok]
+  · simp [hl]
+  · simp only [hl, ↓reduceIte]
+    by_cases hn : data.val.length ≠ 2
+    · simp [hn]
+    · simp only [hn, ↓reduceIte]
       exact congrArg (fun x => ok (core.result.Result.Ok x))
         (ModbusRecordRead.from_be_arr2 data.val (by omega))
 

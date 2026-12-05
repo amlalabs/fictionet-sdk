@@ -1,5 +1,5 @@
 import ModbusProofs.Lemmas.Read
-import CodecMeaning.Pull
+import ModbusProofs.Effect.MeiRequest
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
@@ -30,80 +30,38 @@ theorem read_mei_request_spec (data : Slice U8) :
     ∃ r, modbus.read_mei_request data = ok r ∧
       view data r = Modbus.decodeRequest (Wire.byte 43 :: data.val) := by
   rw [ModbusReadSpec.decode_mei]
-  unfold modbus.read_mei_request
-  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
-    have h := Library.ok_of_spec (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
-    obtain ⟨n, hn, hv⟩ := h
-    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
-    simpa only [modbus.MAX_PDU, he] using hn
-  rw [hsub, bind_ok]
-  by_cases hl : 252 < data.val.length
-  · have hn : Slice.len data > 252#usize := hl
-    simp [hn, hl, view, ModbusReadSpec.mei]
-  · have hn : ¬Slice.len data > 252#usize := hl
-    simp only [hn, ↓reduceIte, byte_at_spec, bind_ok]
-    simp only [ModbusReadSpec.mei, hl, ↓reduceIte]
-    cases he : data.val with
-    | nil => simp [he, view, ModbusReadSpec.meiFields]
-    | cons mei rest =>
-      simp only [show (0#usize).val = 0 by rfl, List.getElem?_cons_zero]
-      by_cases h13 : mei.val = 13
-      · have hc : mei = 13#u8 := UScalar.eq_of_val_eq h13
-        simp [hc, view, ModbusReadSpec.meiFields, he, List.take_length]
-      · have hc : mei ≠ 13#u8 := by intro h; exact h13 (by simpa using congrArg UScalar.val h)
-        simp only [hc, ↓reduceIte]
-        by_cases h14 : mei.val = 14
-        · have hc14 : mei = 14#u8 := UScalar.eq_of_val_eq h14
-          simp only [hc14, ↓reduceIte]
-          match rest with
-          | [code, obj] =>
-            simp [view, ModbusReadSpec.meiFields, he, hc14]
-            by_cases h1 : code.val = 1
-            · have hc : code = 1#u8 := UScalar.eq_of_val_eq h1
-              refine ⟨.Ok (.DeviceId .Basic obj), ?_, ?_⟩
-              · simp only [hc]
-                rfl
-              · simp [codeView, Modbus.ReadDevIdCode.ofNat?, h1]
-            by_cases h2 : code.val = 2
-            · have hc : code = 2#u8 := UScalar.eq_of_val_eq h2
-              refine ⟨.Ok (.DeviceId .Regular obj), ?_, ?_⟩
-              · simp only [hc]
-                rfl
-              · simp [codeView, Modbus.ReadDevIdCode.ofNat?, h2]
-            by_cases h3 : code.val = 3
-            · have hc : code = 3#u8 := UScalar.eq_of_val_eq h3
-              refine ⟨.Ok (.DeviceId .Extended obj), ?_, ?_⟩
-              · simp only [hc]
-                rfl
-              · simp [codeView, Modbus.ReadDevIdCode.ofNat?, h3]
-            by_cases h4 : code.val = 4
-            · have hc : code = 4#u8 := UScalar.eq_of_val_eq h4
-              refine ⟨.Ok (.DeviceId .Specific obj), ?_, ?_⟩
-              · simp only [hc]
-                rfl
-              · simp [codeView, Modbus.ReadDevIdCode.ofNat?, h4]
-            have hc : code ≠ 1#u8 ∧ code ≠ 2#u8 ∧
-                code ≠ 3#u8 ∧ code ≠ 4#u8 := by
-              simp only [ne_eq]
-              constructor
-              · intro h; exact h1 (by simpa using congrArg UScalar.val h)
-              constructor
-              · intro h; exact h2 (by simpa using congrArg UScalar.val h)
-              constructor
-              · intro h; exact h3 (by simpa using congrArg UScalar.val h)
-              · intro h; exact h4 (by simpa using congrArg UScalar.val h)
-            refine ⟨.Err .IllegalReadDevIdCode, ?_, ?_⟩
-            · split
-              · exact False.elim (h1 rfl)
-              · exact False.elim (h2 rfl)
-              · exact False.elim (h3 rfl)
-              · exact False.elim (h4 rfl)
-              · rfl
-            · simp [Modbus.ReadDevIdCode.ofNat?]
-          | [] | [_] | _ :: _ :: _ :: _ =>
-            simp [view, ModbusReadSpec.meiFields, he, hc14]
-        · have hc14 : mei ≠ 14#u8 := by intro h; exact h14 (by simpa using congrArg UScalar.val h)
-          simp [hc14, view, ModbusReadSpec.meiFields, he, h13, h14]
+  obtain ⟨r, hr, hout⟩ := ModbusEffect.read_mei_request_effect data
+  refine ⟨r, hr, ?_⟩
+  cases hout with
+  | pduTooLong hl =>
+    simp [view, ModbusReadSpec.mei, hl]
+  | empty he =>
+    simp [view, ModbusReadSpec.mei, ModbusReadSpec.meiFields, he]
+  | canopen rest span he hl hspan =>
+    rw [he] at hl
+    simp [view, ModbusReadSpec.mei, ModbusReadSpec.meiFields, he,
+      hspan.start_eq, hspan.end_eq]
+    simp only [List.length_cons] at hl; omega
+  | devIdBadLen rest he hl hlen =>
+    rw [he] at hl
+    match rest, hlen with
+    | [], _ | [_], _ | _ :: _ :: _ :: _, _ =>
+      simp [view, ModbusReadSpec.mei, ModbusReadSpec.meiFields, he]
+      try (simp only [List.length_cons] at hl; omega)
+  | devIdOk code obj dc he hl hcases =>
+    rw [he] at hl
+    rcases hcases with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp [view, codeView, ModbusReadSpec.mei, ModbusReadSpec.meiFields,
+        Modbus.ReadDevIdCode.ofNat?, he]
+  | devIdBadCode code obj he hl h1 h2 h3 h4 =>
+    rw [he] at hl
+    simp only [view, ModbusReadSpec.mei, ModbusReadSpec.meiFields, he, hl, ↓reduceIte]
+    unfold Modbus.ReadDevIdCode.ofNat?
+    split <;> simp_all
+  | reservedMei mei rest he hl h13 h14 =>
+    rw [he] at hl
+    simp [view, ModbusReadSpec.mei, ModbusReadSpec.meiFields, he, h13, h14]
+    simp only [List.length_cons] at hl; omega
 
 theorem request_clone (r : modbus.MeiRequest) :
     modbus.MeiRequest.Insts.CoreCloneClone.clone r = ok r := rfl
@@ -117,10 +75,8 @@ theorem code_clone (c : modbus.DeviceIdCode) :
 open Classical in
 theorem code_eq (a b : modbus.DeviceIdCode) :
     modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq a b =
-      ok (decide (a = b)) := by
-  cases a <;> cases b <;>
-    simp [modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq,
-      modbus.DeviceIdCode.read_discriminant]
+      ok (decide (a = b)) :=
+  ModbusEffect.device_id_code_eq_effect a b
 
 #print axioms read_mei_request_spec
 #print axioms code_eq

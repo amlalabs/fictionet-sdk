@@ -1,4 +1,5 @@
 import ModbusProofs.Top.Rfc
+import ModbusProofs.Effect.CoilsEmit
 import Modbus.Facts.RoundTrip
 
 /-! # Write Multiple Coils, written ([APP] 6.11)
@@ -111,21 +112,11 @@ the low `q - 8 * (ceil8 q - 1)` of them. -/
 theorem coil_mask_spec (q : U16) (hq : 1 ≤ q.val) :
     ∃ m, modbus.coil_mask q = ok m ∧
       m.val = 2 ^ (q.val - 8 * (Modbus.ceil8 q.val - 1)) - 1 := by
-  unfold modbus.coil_mask
-  have hr : q.val % 8 < 8 := Nat.mod_lt _ (by norm_num)
   have hk : q.val - 8 * (Modbus.ceil8 q.val - 1) = if q.val % 8 = 0 then 8 else q.val % 8 := by
     simp only [Modbus.ceil8]
     split <;> omega
-  obtain ⟨r, hr1, hr2⟩ := Library.ok_of_spec (U16.rem_spec q (y := 8#u16) (by decide))
-  rw [hr1, bind_ok]
-  have hrv : r.val = q.val % 8 := by simpa using hr2
-  simp only [lift, bind_ok]
-  have hcv : (UScalar.cast UScalarTy.Usize r).val = q.val % 8 := by simp [hrv]
-  rw [Pz.arr_index _ _ (by rw [hcv]; simpa using hr)]
-  refine ⟨_, rfl, ?_⟩
-  rw [hcv, hk]
-  generalize q.val % 8 = j at hr
-  interval_cases j <;> simp [modbus.COIL_MASKS, Std.Array.make]
+  obtain ⟨m, hm, hmv⟩ := ModbusEffect.coil_mask_effect q
+  exact ⟨m, hm, by rw [hk]; exact hmv⟩
 
 /-! ## The encoder -/
 
@@ -163,121 +154,50 @@ theorem encode_write_coils_spec (start quantity : U16) (packed : Slice U8) :
     constructor
     · rintro ⟨⟨_, h1, h2⟩, h3⟩; exact ⟨h1, h2, h3⟩
     · rintro ⟨h1, h2, h3⟩; exact ⟨⟨by simpa using hs, h1, h2⟩, h3⟩
-  unfold modbus.encode_write_coils
-  by_cases h0 : quantity = 0#u16
-  · refine ⟨none, by simp only [h0, ↓reduceIte], ?_⟩
+  obtain ⟨out, ho, heff⟩ := ModbusEffect.encode_write_coils_effect start quantity packed
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none =>
     rintro ⟨hv, hl⟩
-    have := (hvalid _ hl).1 hv
-    have : quantity.val = 0 := by rw [h0]; rfl
-    omega
-  have h0' : quantity.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
-  simp only [h0, ↓reduceIte]
-  by_cases hbig : quantity > 1968#u16
-  · refine ⟨none, by simp only [hbig, ↓reduceIte], ?_⟩
-    rintro ⟨hv, hl⟩
-    have := (hvalid _ hl).1 hv
-    have : 1968 < quantity.val := by scalar_tac
-    omega
-  have hbig' : quantity.val ≤ 1968 := by scalar_tac
-  simp only [hbig, ↓reduceIte]
-  simp only [lift, bind_ok]
-  obtain ⟨sum, hsum, hsumv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast UScalarTy.U32 start) (y := UScalar.cast UScalarTy.U32 quantity)
-    (by scalar_tac))
-  rw [hsum, bind_ok]
-  have hsumv' : sum.val = start.val + quantity.val := by simpa using hsumv
-  by_cases hover : sum > 65536#u32
-  · refine ⟨none, by simp only [hover, ↓reduceIte], ?_⟩
-    rintro ⟨hv, hl⟩
-    have := (hvalid _ hl).1 hv
-    have : 65536 < sum.val := by scalar_tac
-    omega
-  have hover' : start.val + quantity.val ≤ 65536 := by scalar_tac
-  simp only [hover, ↓reduceIte]
-  obtain ⟨count, hcount, hcountv⟩ := Library.ok_of_spec (UScalar.div_ceil.spec
-    (UScalar.cast UScalarTy.Usize quantity) 8#usize (by simp))
-  rw [show core.num.Usize.div_ceil (UScalar.cast UScalarTy.Usize quantity) 8#usize = ok count
-    from hcount, bind_ok]
-  have hc : count.val = Modbus.ceil8 quantity.val := by
-    rw [hcountv, Nat.ceilDiv_eq_add_pred_div]
-    simp [Modbus.ceil8]
-  by_cases hne : (Slice.len packed != count) = true
-  · refine ⟨none, by simp only [hne, ↓reduceIte], ?_⟩
-    rintro ⟨-, hl⟩
-    simp only [bne_iff_ne, ne_eq] at hne
-    exact hne (UScalar.eq_of_val_eq (by simpa [hc] using hl))
-  have hl : packed.val.length = Modbus.ceil8 quantity.val := by
-    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hne
-    rw [← hc, ← hne]; rfl
-  simp only [hne, Bool.false_eq_true, ↓reduceIte]
-  have hc1 : 1 ≤ count.val := by rw [hc]; simp only [Modbus.ceil8]; omega
-  obtain ⟨i5, hi5, hi5v⟩ := Library.ok_of_spec (Usize.sub_spec (x := count) (y := 1#usize)
-    (by scalar_tac))
-  rw [hi5, bind_ok, byte_at_spec]
-  have hi5v' : i5.val = count.val - 1 := by simpa using hi5v.1
-  have hlast : i5.val < packed.val.length := by rw [hl, ← hc]; omega
-  rw [List.getElem?_eq_getElem hlast, bind_ok]
-  have hle : i5.val ≤ packed.length := by
-    have : packed.length = packed.val.length := rfl
-    omega
-  simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get,
-    show i5 ≤ packed.length from hle, ↓reduceIte, bind_ok]
-  obtain ⟨s1, s0, hs⟩ : ∃ s1 s0, (core.num.U16.to_be_bytes start).val = [s1, s0] := by
-    rw [ModbusHeader.to_be_bytes_val]
-    exact ⟨_, _, rfl⟩
-  obtain ⟨q1, q0, hq⟩ : ∃ q1 q0, (core.num.U16.to_be_bytes quantity).val = [q1, q0] := by
-    rw [ModbusHeader.to_be_bytes_val]
-    exact ⟨_, _, rfl⟩
-  simp only [Pz.arr_index _ _ (by decide : (0#usize).val < (2#usize).val),
-    Pz.arr_index _ _ (by decide : (1#usize).val < (2#usize).val), hs, hq, bind_ok]
-  obtain ⟨m, hm, hmv⟩ := coil_mask_spec quantity (by omega)
-  simp only [emit.PutArray.new, emit.PutBytes.new, parse.Seq.new, hm, bind_ok]
-  have hvq : 1 ≤ quantity.val ∧ quantity.val ≤ 1968 ∧ start.val + quantity.val ≤ 65536 :=
-    ⟨by omega, hbig', hover'⟩
-  refine ⟨_, rfl, ⟨(hvalid _ hl).2 hvq, hl⟩, ?_⟩
-  -- The bytes: the six header octets, the full packed octets, the masked last one.
-  let full : Slice U8 := Slice.from (packed.val.slice 0 i5.val) (by scalar_tac)
-  have hfull : full.val = packed.val.take i5.val := by
-    simp [full, List.slice]
-  have hw1 := ModbusHeader.put_writes
-    (Std.Array.make 6#usize [15#u8, s1, s0, q1, q0, UScalar.cast UScalarTy.U8 count])
-    [15#u8, s1, s0, q1, q0, UScalar.cast UScalarTy.U8 count] rfl
-  have hw2 := putBytes_writes full _ rfl
-  have hw3 := ModbusHeader.put_writes (Std.Array.make 1#usize [packed.val[i5.val] &&& m])
-    [packed.val[i5.val] &&& m] rfl
-  have hw := seq_writes _ _ (seq_writes _ _ hw1 hw2 _ rfl) hw3 _ rfl
-  have e0 : [s1, s0][(0#usize).val]! = s1 := rfl
-  have e1 : [s1, s0][(1#usize).val]! = s0 := rfl
-  have e2 : [q1, q0][(0#usize).val]! = q1 := rfl
-  have e3 : [q1, q0][(1#usize).val]! = q0 := rfl
-  simp only [e0, e1, e2, e3]
-  convert hw using 1
-  -- `encodeRequest` writes the same octets.
-  have hq' := hlenv _ hl
-  have hpacked : packed.val = full.val ++ [packed.val[i5.val]] := by
-    rw [hfull, ← List.take_succ_eq_append_getElem hlast]
-    rw [List.take_of_length_le (by omega)]
-  have hfl : full.val.length = Modbus.ceil8 quantity.val - 1 := by
-    rw [hfull, List.length_take]
-    omega
-  have hpack : Modbus.packBits ((Modbus.unpackBits packed.val).take quantity.val) =
-      full.val ++ [packed.val[i5.val] &&& m] := by
-    conv_lhs => rw [hpacked]
-    refine (pack_masked full.val _ m quantity.val ?_ ?_ ?_).symm
-    · rw [hfl]; simp only [Modbus.ceil8]; omega
-    · rw [hfl]; simp only [Modbus.ceil8]; omega
-    · rw [hfl]; exact hmv
-  have hc8 : UScalar.cast UScalarTy.U8 count = byte (Modbus.ceil8 quantity.val) := by
-    apply UScalar.eq_of_val_eq
-    rw [byte_val]
-    simp [hc]
-  have hsb : [s1, s0] = Modbus.u16 start.val := by
-    rw [← hs, ModbusHeader.to_be_bytes_val]
-  have hqb : [q1, q0] = Modbus.u16 quantity.val := by
-    rw [← hq, ModbusHeader.to_be_bytes_val]
-  simp only [Modbus.encodeRequest, hq', hpack, hc8, ← hsb, ← hqb]
-  simp
-  rfl
+    have hvals := (hvalid _ hl).1 hv
+    exact heff ⟨hvals.1, hvals.2.1, hvals.2.2, by simpa [Modbus.ceil8] using hl⟩
+  | some e =>
+    have hplen : packed.val.length = Modbus.ceil8 quantity.val := by
+      simpa [Modbus.ceil8] using heff.packed_len
+    have hvq : 1 ≤ quantity.val ∧ quantity.val ≤ 1968 ∧ start.val + quantity.val ≤ 65536 :=
+      ⟨heff.quantity_pos, heff.quantity_le, heff.span_ok⟩
+    refine ⟨⟨(hvalid _ hplen).2 hvq, hplen⟩, ?_⟩
+    obtain ⟨m, hmv, hw⟩ := heff.writes
+    have hq' := hlenv _ hplen
+    have hlast : (quantity.val + 7) / 8 - 1 < packed.val.length := by
+      rw [heff.packed_len]; omega
+    have hpacked : packed.val = packed.val.take ((quantity.val + 7) / 8 - 1) ++
+        [packed.val[(quantity.val + 7) / 8 - 1]!] := by
+      rw [getElem!_pos packed.val _ hlast, ← List.take_succ_eq_append_getElem hlast]
+      rw [List.take_of_length_le (by rw [heff.packed_len]; omega)]
+    have hfl : (packed.val.take ((quantity.val + 7) / 8 - 1)).length =
+        Modbus.ceil8 quantity.val - 1 := by
+      rw [List.length_take, heff.packed_len]
+      simp only [Modbus.ceil8]
+      omega
+    have hk : quantity.val - 8 * (Modbus.ceil8 quantity.val - 1) =
+        if quantity.val % 8 = 0 then 8 else quantity.val % 8 := by
+      simp only [Modbus.ceil8]
+      split <;> omega
+    have hpack : Modbus.packBits ((Modbus.unpackBits packed.val).take quantity.val) =
+        packed.val.take ((quantity.val + 7) / 8 - 1) ++
+          [packed.val[(quantity.val + 7) / 8 - 1]! &&& m] := by
+      conv_lhs => rw [hpacked]
+      refine (pack_masked (packed.val.take ((quantity.val + 7) / 8 - 1)) _ m quantity.val
+        ?_ ?_ ?_).symm
+      · rw [hfl]; simp only [Modbus.ceil8]; omega
+      · rw [hfl]; simp only [Modbus.ceil8]; omega
+      · rw [hfl, hk]; exact hmv
+    unfold ModbusEffect.coilsEmitter at hw
+    convert hw using 1
+    simp only [Modbus.encodeRequest, Modbus.u16, Modbus.ceil8, hq', hpack]
+    simp only [List.append_assoc, List.cons_append, List.nil_append]
+    rfl
 
 /-- The Write Multiple Coils encoder (15) against the request decoder of
 [APP] 6.11. It refuses exactly the arguments that name no valid request or

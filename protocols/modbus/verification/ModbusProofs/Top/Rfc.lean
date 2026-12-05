@@ -31,6 +31,32 @@ open fictionet_codec fictionet_proto_modbus
 
 namespace ModbusRfc
 
+private structure OneCall {S : Type} (I : emit.Emit S) (e : S) (W : Wire.Bytes)
+    (room : Slice U8) where
+  n : Usize
+  done : Bool
+  e' : S
+  room' : Slice U8
+  emitted : I.emit e room = ok ((n, done), e', room')
+  len_eq : n.val = min room.val.length W.length
+  bytes_eq : room'.val = W.take n.val ++ room.val.drop n.val
+  done_iff : done = true ↔ n.val = W.length
+
+private theorem one_call_of {S : Type} {I : emit.Emit S} {e : S} {W : Wire.Bytes}
+    (h : CodecMeaning.Writes I e W) (room : Slice U8) : Nonempty (OneCall I e W room) := by
+  have hs := h 1 room
+  casesm* ∃ _, _, _ ∧ _
+  exact ⟨{
+    n := _
+    done := _
+    e' := _
+    room' := _
+    emitted := by assumption
+    len_eq := by assumption
+    bytes_eq := by assumption
+    done_iff := by assumption
+  }⟩
+
 /-- An emitter that writes `W` writes all of it in one call with room for
 it, and says it is done. -/
 theorem one_room {S : Type} {I : emit.Emit S} {e : S} {W : Wire.Bytes}
@@ -38,14 +64,15 @@ theorem one_room {S : Type} {I : emit.Emit S} {e : S} {W : Wire.Bytes}
     ∀ room : Slice U8, W.length ≤ room.length → ∃ (n : Usize) (e' : S) (room' : Slice U8),
       I.emit e room = ok ((n, true), e', room') ∧ room'.val = W ++ room.val.drop W.length := by
   intro room hroom
-  obtain ⟨n, done, e', room', h1, h2, h3, h4, -⟩ := h 1 room
-  have hn : n.val = W.length := by
+  obtain ⟨c⟩ := one_call_of h room
+  have hn : c.n.val = W.length := by
     have : room.val.length = room.length := rfl
+    have := c.len_eq
     omega
-  have hd : done = true := h4.mpr hn
-  subst hd
-  refine ⟨n, e', room', h1, ?_⟩
-  rw [h3, hn, List.take_length]
+  have hd : c.done = true := c.done_iff.mpr hn
+  refine ⟨c.n, c.e', ?_⟩
+  refine ⟨c.room', hd ▸ c.emitted, ?_⟩
+  rw [c.bytes_eq, hn, List.take_length]
 
 /-! ## The MBAP frame and the ADU ([TCP] 3.1.2-3.1.3) -/
 
@@ -380,9 +407,7 @@ theorem encode_read_rfc (f : modbus.ReadFunction) (range : modbus.ReadRange) :
     cases out with
     | none => exact h
     | some e =>
-      refine ⟨h.2, fun room hroom => ?_⟩
-      obtain ⟨n, e', room', h1, h2⟩ := one_room h.1 room hroom
-      exact ⟨n, e', room', h1, h2⟩
+      refine ⟨h.2, fun room hroom => one_room h.1 room hroom⟩
 
 /-- The Mask Write Register encoder (22) writes `encodeRequest` of the
 request it holds. -/
@@ -494,7 +519,20 @@ theorem frame_encode_adu_rfc (t p : U16) (u : U8) (pdu bytes : Slice U8) (rest :
   | Adu h s e =>
     simp only [Modbus.Frame.adu.injEq, Modbus.Adu.mk.injEq] at hv
     obtain ⟨⟨h1, h2, h3, h4⟩, h5⟩ := hv
-    exact ⟨h, s, e, hr, h1, h2, h3, h4, h5⟩
+    refine ⟨h, s, ?_⟩
+    refine ⟨e, hr, h1, ?_⟩
+    refine ⟨h2, h3, ?_⟩
+    exact ⟨h4, h5⟩
+
+private theorem readStream_error_header {bs : Modbus.Bytes} {e : Modbus.FrameError}
+    (h : Modbus.decodeFrame bs = .error e) :
+    ∃ hd, Modbus.readStream bs = ([], .error e hd) := by
+  match bs, h with
+  | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
+    refine ⟨⟨Modbus.be16 t1 t0, Modbus.be16 p1 p0, u⟩, ?_⟩
+    rw [Modbus.readStream.eq_def]; dsimp only; split <;> simp_all
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h | [_, _, _, _, _], h
+  | [_, _, _, _, _, _], h => simp [Modbus.decodeFrame] at h
 
 /-- The frame reader is one step of `readStream`: called again on what
 follows each ADU it returns, it reads a connection's received bytes as the
@@ -516,12 +554,8 @@ theorem frame_stream_rfc (sl : Slice U8) :
   refine ⟨r, hr, ?_⟩
   cases r with
   | NeedMore => exact Modbus.readStream_of_needMore hv.symm
-  | LengthTooSmall n =>
-    obtain ⟨_, _, _, _, _, _, _, _, -, h⟩ := Modbus.readStream_of_error hv.symm
-    exact ⟨_, h⟩
-  | LengthTooLarge n =>
-    obtain ⟨_, _, _, _, _, _, _, _, -, h⟩ := Modbus.readStream_of_error hv.symm
-    exact ⟨_, h⟩
+  | LengthTooSmall n => exact readStream_error_header hv.symm
+  | LengthTooLarge n => exact readStream_error_header hv.symm
   | Adu h p e => exact Modbus.readStream_of_adu hv.symm
 
 /-! ## Exception responses ([APP] 4.1, 4.5, 7; [TCP] 4.4.1.3) -/
@@ -570,7 +604,8 @@ theorem encode_exception_response_rfc (q : Modbus.Request) (hq : q.Valid)
       cases q <;> simp_all [Modbus.Request.functionCode, Modbus.Request.FieldsValid]
       all_goals omega,
      by omega⟩ x.toByte
-  exact ⟨e, he, _, Modbus.RoundTrip.encodes_exception q hq x hx, hw⟩
+  refine ⟨e, he, ?_⟩
+  exact ⟨_, Modbus.RoundTrip.encodes_exception q hq x hx, hw⟩
 
 /-! ## Valid requests ([APP] 4.1, 4.4, 5, 6) -/
 
@@ -612,7 +647,8 @@ theorem encode_mask_write_encodes_rfc (v : modbus.MaskWrite) :
               ok ((n, true), e', room') ∧
             room'.val = wire ++ room.val.drop 7 := by
   obtain ⟨e, he, hw⟩ := encode_mask_write_rfc v
-  exact ⟨e, he, _, (ModbusMaskEmit.encodeRequestSound v e he).2, hw⟩
+  refine ⟨e, he, ?_⟩
+  exact ⟨_, (ModbusMaskEmit.encodeRequestSound v e he).2, hw⟩
 
 /-! ## Responses the crate writes ([APP] 4.1, 6.16, 7; [TCP] 4.4.1.3) -/
 
@@ -689,8 +725,9 @@ theorem encode_mask_write_response_rfc (v : modbus.MaskWrite) :
             room'.val = wire ++ room.val.drop 7 := by
   obtain ⟨e, he, hw⟩ := encode_mask_write_rfc v
   have hq := Modbus.RoundTrip.decodeRequest_valid (ModbusMaskEmit.encodeRequestSound v e he).2
-  exact ⟨e, he, _, Modbus.RoundTrip.encodes_reply _ hq (.maskWriteRegister _ _ _) ⟨rfl, rfl, rfl⟩,
-    hw⟩
+  have hrep := Modbus.RoundTrip.encodes_reply _ hq (.maskWriteRegister _ _ _) ⟨rfl, rfl, rfl⟩
+  refine ⟨e, he, ?_⟩
+  exact ⟨_, hrep, hw⟩
 
 #print axioms encode_exception_decodes_rfc
 #print axioms encode_mask_write_response_rfc

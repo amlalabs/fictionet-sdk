@@ -1,4 +1,5 @@
 import ModbusProofs.Lemmas.Read
+import ModbusProofs.Effect.EmptyRequest
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_modbus Wire CodecMeaning
@@ -24,22 +25,8 @@ theorem read_empty_request_reads (request : modbus.EmptyRequest) (data : Slice U
     modbus.read_empty_request request data =
       if 252 < data.val.length then ok (.Err .PduTooLong)
       else if data.val = [] then ok (.Ok request)
-      else ok (.Err .LengthMismatch) := by
-  unfold modbus.read_empty_request
-  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
-    have h := Library.ok_of_spec (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
-    obtain ⟨n, hn, hv⟩ := h
-    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
-    simpa only [modbus.MAX_PDU, he] using hn
-  rw [hsub, bind_ok]
-  by_cases hl : 252 < data.val.length
-  · have hn : Slice.len data > 252#usize := hl
-    simp [hl, hn]
-  · have hn : ¬Slice.len data > 252#usize := hl
-    simp only [hl, hn, ↓reduceIte]
-    by_cases hz : data.val = []
-    · simp [hz]
-    · simp [hz]
+      else ok (.Err .LengthMismatch) :=
+  ModbusEffect.read_empty_request_effect request data
 
 theorem read_empty_request_spec (request : modbus.EmptyRequest) (data : Slice U8) :
     ∃ r, modbus.read_empty_request request data = ok r ∧

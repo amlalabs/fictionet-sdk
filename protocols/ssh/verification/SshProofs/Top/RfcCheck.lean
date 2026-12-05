@@ -14,7 +14,7 @@ open fictionet_proto_ssh
 namespace SshRfcCheck
 
 /-- The initial framing: block size 8, no MAC (RFC 4253 section 6). -/
-def initial : packet.Framing := ⟨8#usize, 0#usize⟩
+def initial : packet.Framing := packet.Framing.INITIAL
 
 theorem nomac_sign : ∀ (seq : U32) (p tag : Slice U8), tag.length = initial.mac_len.val →
     packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.sign () seq p tag ⦃ t =>
@@ -22,9 +22,10 @@ theorem nomac_sign : ∀ (seq : U32) (p tag : Slice U8), tag.length = initial.ma
         (fun (_ : Nat) (_ : Ssh.Bytes) => ([] : Ssh.Bytes)) seq.val
           (p.val.map (fun b => UInt8.ofBitVec b.bv)) ⦄ := by
   intro seq p tag h
-  have h0 : tag.val.length = 0 := by simpa [initial, Slice.length] using h
-  simp [packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.sign, WP.spec_ok,
-    List.length_eq_zero_iff.mp h0]
+  have h0 : tag.val.length = 0 := by
+    simpa [initial, SshPacket.framing_initial_mac_len, Slice.length] using h
+  rw [SshPacket.nomac_sign_effect, WP.spec_ok]
+  simp [List.length_eq_zero_iff.mp h0]
 
 theorem nomac_check : ∀ (seq : U32) (p tag : Slice U8),
     packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.check () seq p tag ⦃ b =>
@@ -32,9 +33,8 @@ theorem nomac_check : ∀ (seq : U32) (p tag : Slice U8),
         (fun (_ : Nat) (_ : Ssh.Bytes) => ([] : Ssh.Bytes)) seq.val
           (p.val.map (fun b => UInt8.ofBitVec b.bv))) ⦄ := by
   intro seq p tag
-  simp only [packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.check,
-    core.slice.Slice.is_empty, WP.spec_ok]
-  simp [Slice.length]
+  rw [SshPacket.nomac_check_effect, WP.spec_ok]
+  simp
 
 /-- A slice of the given bytes. -/
 def sl (l : List U8) (h : l.length ≤ 4294967295 := by decide) : Slice U8 :=
@@ -57,20 +57,23 @@ def newkeysPacket : List U8 :=
 theorem newkeys_form :
     Ssh.RecvPacketForm ⟨initial.block.val, initial.mac_len.val, fun _ _ => []⟩ 35000 0
       [21] (newkeysPacket.map (fun b => UInt8.ofBitVec b.bv))
-      (([] : List U8).map (fun b => UInt8.ofBitVec b.bv)) :=
-  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
+      (([] : List U8).map (fun b => UInt8.ofBitVec b.bv)) := by
+  rw [initial, SshPacket.framing_initial_block, SshPacket.framing_initial_mac_len]
+  exact ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
 
 theorem newkeys_send :
     Ssh.SendPacket ⟨initial.block.val, initial.mac_len.val, fun _ _ => []⟩ 35000 0
-      [21] (newkeysPacket.map (fun b => UInt8.ofBitVec b.bv)) [] :=
-  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
+      [21] (newkeysPacket.map (fun b => UInt8.ofBitVec b.bv)) [] := by
+  rw [initial, SshPacket.framing_initial_block, SshPacket.framing_initial_mac_len]
+  exact ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
 
 /-- The one-byte payload 0 framed with no MAC: ten bytes of padding. -/
 theorem zero_send :
     Ssh.SendPacket ⟨initial.block.val, initial.mac_len.val, fun _ _ => []⟩ (35000#usize).val
       (0#u32).val ((List.replicate (min 1 (261 - 5)) 0#u8).map (fun b => UInt8.ofBitVec b.bv))
-      (Ssh.unencryptedPacket [0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) [] :=
-  ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
+      (Ssh.unencryptedPacket [0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) [] := by
+  rw [initial, SshPacket.framing_initial_block, SshPacket.framing_initial_mac_len]
+  exact ⟨[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by decide⟩
 
 /-! ## seal -/
 
@@ -84,10 +87,11 @@ theorem seal_witness :
       (_ : ∀ (seq : U32) (p tag : Slice U8),
         I.check m seq p tag ⦃ b => b = decide (tag.val.map (fun b => UInt8.ofBitVec b.bv) =
           mac seq.val (p.val.map (fun b => UInt8.ofBitVec b.bv))) ⦄)
-      (_ : Usize) (_ : U32) (_ : Slice U8) (_ : Usize) (_ : Slice U8), True :=
-  ⟨packet.NoMac, packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac, (), fun _ _ => [],
-    initial, nomac_sign, nomac_check, 35000#usize, 0#u32, sl newkeysPacket, 1#usize, sl [],
-    trivial⟩
+      (_ : Usize) (_ : U32) (_ : Slice U8) (_ : Usize) (_ : Slice U8), True := by
+  refine ⟨packet.NoMac, packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac, (), ?_⟩
+  refine ⟨fun _ _ => [], initial, nomac_sign, ?_⟩
+  refine ⟨nomac_check, 35000#usize, 0#u32, ?_⟩
+  exact ⟨sl newkeysPacket, 1#usize, sl [], trivial⟩
 
 /-- The broken sealer: it never frames anything. -/
 def sealNever {M : Type} (_ : packet.PacketMac M) (_ : packet.Framing) (_ : M) (_ : Usize)
@@ -125,7 +129,8 @@ theorem seal_refuted :
   have hz := zero_send
   rw [← List.take_replicate, ← List.drop_replicate,
     ← sl_val (List.replicate 261 0#u8) (by rw [List.length_replicate]; decide)] at hz
-  exact hs.2 rfl (by rw [sl_length, List.length_replicate]; decide) (by simp [initial])
+  exact hs.2 rfl (by rw [sl_length, List.length_replicate]; decide)
+    (by simp [initial, SshPacket.framing_initial_mac_len])
     ⟨_, _, hz⟩
 
 /-! ## open -/
@@ -140,9 +145,11 @@ theorem open_witness :
       (_ : ∀ (seq : U32) (p tag : Slice U8),
         I.check m seq p tag ⦃ b => b = decide (tag.val.map (fun b => UInt8.ofBitVec b.bv) =
           mac seq.val (p.val.map (fun b => UInt8.ofBitVec b.bv))) ⦄)
-      (_ : Usize) (_ : U32) (_ : Slice U8) (_ : Slice U8), True :=
-  ⟨packet.NoMac, packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac, (), fun _ _ => [],
-    initial, nomac_sign, nomac_check, 35000#usize, 0#u32, sl newkeysPacket, sl [], trivial⟩
+      (_ : Usize) (_ : U32) (_ : Slice U8) (_ : Slice U8), True := by
+  refine ⟨packet.NoMac, packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac, (), ?_⟩
+  refine ⟨fun _ _ => [], initial, nomac_sign, ?_⟩
+  refine ⟨nomac_check, 35000#usize, 0#u32, ?_⟩
+  exact ⟨sl newkeysPacket, sl [], trivial⟩
 
 /-- The broken opener: it never accepts a packet. -/
 def openNever {M : Type} (_ : packet.PacketMac M) (_ : packet.Framing) (_ : M) (_ : Usize)
@@ -186,8 +193,9 @@ def clientLine : List U8 :=
 
 theorem client_ident_witness :
     ∃ (_ : ident.IdentMode) (bytes : Slice U8) (scanned : Usize)
-      (_ : ∀ j, j < scanned.val → bytes.val[j]? ≠ some 10#u8), True :=
-  ⟨.Strict, sl clientLine, 0#usize, fun j hj => absurd hj (by simp), trivial⟩
+      (_ : ∀ j, j < scanned.val → bytes.val[j]? ≠ some 10#u8), True := by
+  refine ⟨.Strict, sl clientLine, 0#usize, ?_⟩
+  exact ⟨fun j hj => absurd hj (by simp), trivial⟩
 
 /-- The broken reader: it always wants more bytes. -/
 def clientNever (_ : ident.IdentMode) (_ : Slice U8) (_ : Usize) :
@@ -286,8 +294,9 @@ theorem server_ident_refuted :
 /-! ## Writing the identification line -/
 
 theorem ident_line_witness :
-    ∃ (_ _ : Slice U8) (_ : Option (Slice U8)) (_ : Slice U8), True :=
-  ⟨sl [50#u8, 46#u8, 48#u8], sl [120#u8], none, sl (List.replicate 255 0#u8) (by rw [List.length_replicate]; decide), trivial⟩
+    ∃ (_ _ : Slice U8) (_ : Option (Slice U8)) (_ : Slice U8), True := by
+  refine ⟨sl [50#u8, 46#u8, 48#u8], sl [120#u8], ?_⟩
+  exact ⟨none, sl (List.replicate 255 0#u8) (by rw [List.length_replicate]; decide), trivial⟩
 
 /-- The broken writer: it never writes a line. -/
 def lineNever (_ _ : Slice U8) (_ : Option (Slice U8)) (out : Slice U8) :

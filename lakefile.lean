@@ -824,6 +824,7 @@ input_file protoLinkAcceptancePins where
   roots := #[`ModbusProofs]
   globs := #[.submodules `ModbusProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoModbusAcceptancePins where
   path := "protocols/modbus/verification/ProtoModbusAcceptance.pins"
@@ -834,6 +835,7 @@ input_file protoModbusAcceptancePins where
   roots := #[`ProtoModbusAcceptance]
   needs := #[libraries, protoModbusAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoMptcp where
   srcDir := "protocols/mptcp/verification/generated"
@@ -927,6 +929,7 @@ input_file protoQuicAcceptancePins where
   roots := #[`SshProofs]
   globs := #[.submodules `SshProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoSshAcceptancePins where
   path := "protocols/ssh/verification/ProtoSshAcceptance.pins"
@@ -937,6 +940,7 @@ input_file protoSshAcceptancePins where
   roots := #[`ProtoSshAcceptance]
   needs := #[libraries, protoSshAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoTcp where
   srcDir := "protocols/tcp/verification/generated"

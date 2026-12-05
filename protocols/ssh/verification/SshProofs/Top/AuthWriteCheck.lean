@@ -16,8 +16,9 @@ namespace SshAuthWriteCheck
 open SshRfcCheck
 
 theorem auth_witness :
-    ∃ (_ : ssh.authentication.Message) (_ : Slice U8) (_ : Slice U8) (_ : Usize), True :=
-  ⟨.Success, sl [], sl [0#u8], 0#usize, trivial⟩
+    ∃ (_ : ssh.authentication.Message) (_ : Slice U8) (_ : Slice U8) (_ : Usize), True := by
+  refine ⟨.Success, sl [], ?_⟩
+  exact ⟨sl [0#u8], 0#usize, trivial⟩
 
 /-- A writer that refuses every message. -/
 def authNever (_ : ssh.authentication.Message) (_ out : Slice U8) (_ : Usize) :

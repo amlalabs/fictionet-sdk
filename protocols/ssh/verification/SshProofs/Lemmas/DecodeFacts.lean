@@ -79,21 +79,42 @@ theorem dec_kexinit (ctx : Ctx) (C : Bytes) (hC : C.length = 16) (d1 d2 d3 d4 d5
     (hd10 : d10.length < 2 ^ 32) (hs10 : splitNameList d10 = some L10)
     (c : UInt8) (r : UInt32) :
     decodeMsg ctx (20 :: (C ++ (encStr d1 ++ (encStr d2 ++ (encStr d3 ++ (encStr d4 ++ (encStr d5 ++ (encStr d6 ++ (encStr d7 ++ (encStr d8 ++ (encStr d9 ++ (encStr d10 ++ (c :: encU32 r))))))))))))) =
-      .ok (.kexinit ⟨C, L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, c != 0, r⟩) := by
+      .ok (.kexinit {
+        cookie := C, kexAlgs := L1, hostKeyAlgs := L2, encC2S := L3, encS2C := L4,
+        macC2S := L5, macS2C := L6, compC2S := L7, compS2C := L8, langC2S := L9, langS2C := L10,
+        firstKexFollows := c != 0, reserved := r
+      }) := by
   rw [decodeMsg_cons]
   simp (disch := first | omega | decide) only [pBody, UInt8.reduceToNat, StateT.run', bind,
     StateT.bind, pTake_append' 16 C _ hC, pNameList_split d1 _ L1 hd1 hs1, pNameList_split d2 _ L2 hd2 hs2, pNameList_split d3 _ L3 hd3 hs3, pNameList_split d4 _ L4 hd4 hs4, pNameList_split d5 _ L5 hd5 hs5, pNameList_split d6 _ L6 hd6 hs6, pNameList_split d7 _ L7 hd7 hs7, pNameList_split d8 _ L8 hd8 hs8, pNameList_split d9 _ L9 hd9 hs9, pNameList_split d10 _ L10 hd10 hs10,
     pBool_cons, pU32_enc', pEnd_ok, Except.bind, pure, StateT.pure, Except.pure, Functor.map,
     StateT.map, Except.map]
 
+/-- Payload fields of a decoded `SSH_MSG_DISCONNECT`. -/
+structure DisconnectData where
+  code : UInt32
+  desc : Bytes
+  lang : Bytes
+
+/-- Decoded fields of an `SSH_MSG_DISCONNECT` payload. -/
+structure DecodedDisconnect (body : Bytes) (M : Msg) (w : DisconnectData) : Prop where
+  msg_eq : M = .disconnect w.code w.desc w.lang
+  body_eq : body = encU32 w.code ++ (encStr w.desc ++ encStr w.lang)
+  desc_len : w.desc.length < 2 ^ 32
+  lang_len : w.lang.length < 2 ^ 32
+
 theorem inv_disconnect (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (1 :: body) = .ok M) :
-    ∃ c d l, M = .disconnect c d l ∧ body = encU32 c ++ (encStr d ++ encStr l) ∧
-      d.length < 2 ^ 32 ∧ l.length < 2 ^ 32 := by
+    ∃ w : DisconnectData, DecodedDisconnect body M w := by
   rw [decodeMsg_cons, run'_ok] at h
   obtain ⟨r0, h⟩ := h
   simp only [pBody, UInt8.reduceToNat] at h
   fields_tac
-  exact ⟨_, _, _, rfl, by simp only [List.append_nil, List.append_assoc], by assumption, by assumption⟩
+  exact ⟨{ code := _, desc := _, lang := _ }, {
+    msg_eq := rfl
+    body_eq := by simp only [List.append_nil, List.append_assoc]
+    desc_len := by assumption
+    lang_len := by assumption
+  }⟩
 
 theorem inv_ignore (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (2 :: body) = .ok M) :
     ∃ d, M = .ignore d ∧ body = encStr d ∧ d.length < 2 ^ 32 := by
@@ -127,14 +148,31 @@ theorem inv_unimplemented (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ct
   fields_tac
   exact ⟨_, rfl, by simp only [List.append_nil]⟩
 
+/-- Payload fields of a decoded `SSH_MSG_DEBUG`. -/
+structure DebugData where
+  flag : UInt8
+  msg : Bytes
+  lang : Bytes
+
+/-- Decoded fields of an `SSH_MSG_DEBUG` payload. -/
+structure DecodedDebug (body : Bytes) (M : Msg) (w : DebugData) : Prop where
+  msg_eq : M = .debug (w.flag != 0) w.msg w.lang
+  body_eq : body = w.flag :: (encStr w.msg ++ encStr w.lang)
+  msg_len : w.msg.length < 2 ^ 32
+  lang_len : w.lang.length < 2 ^ 32
+
 theorem inv_debug (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (4 :: body) = .ok M) :
-    ∃ c m l, M = .debug (c != 0) m l ∧ body = c :: (encStr m ++ encStr l) ∧
-      m.length < 2 ^ 32 ∧ l.length < 2 ^ 32 := by
+    ∃ w : DebugData, DecodedDebug body M w := by
   rw [decodeMsg_cons, run'_ok] at h
   obtain ⟨r0, h⟩ := h
   simp only [pBody, UInt8.reduceToNat] at h
   fields_tac
-  exact ⟨_, _, _, rfl, by simp only [List.append_nil, List.append_assoc], by assumption, by assumption⟩
+  exact ⟨{ flag := _, msg := _, lang := _ }, {
+    msg_eq := rfl
+    body_eq := by simp only [List.append_nil, List.append_assoc]
+    msg_len := by assumption
+    lang_len := by assumption
+  }⟩
 
 theorem inv_newkeys (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (21 :: body) = .ok M) :
     M = .newkeys ∧ body = [] := by
@@ -144,19 +182,50 @@ theorem inv_newkeys (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (21 
   fields_tac
   exact ⟨rfl, rfl⟩
 
+/-- Decoded fields of an `SSH_MSG_KEXINIT` payload. -/
+structure DecodedKexInit (body : Bytes) (M : Msg) (kex : KexInit) (flagByte : UInt8) : Prop where
+  msg_eq : M = .kexinit kex
+  follows_eq : kex.firstKexFollows = (flagByte != 0)
+  cookie_len : kex.cookie.length = 16
+  body_eq : body = kex.cookie ++ (encNameList kex.kexAlgs ++ (encNameList kex.hostKeyAlgs ++
+    (encNameList kex.encC2S ++ (encNameList kex.encS2C ++ (encNameList kex.macC2S ++
+    (encNameList kex.macS2C ++ (encNameList kex.compC2S ++ (encNameList kex.compS2C ++
+    (encNameList kex.langC2S ++ (encNameList kex.langS2C ++ (flagByte :: encU32 kex.reserved)))))))))))
+  kexAlgs_len : (joinWith 44 kex.kexAlgs).length < 2 ^ 32
+  hostKeyAlgs_len : (joinWith 44 kex.hostKeyAlgs).length < 2 ^ 32
+  encC2S_len : (joinWith 44 kex.encC2S).length < 2 ^ 32
+  encS2C_len : (joinWith 44 kex.encS2C).length < 2 ^ 32
+  macC2S_len : (joinWith 44 kex.macC2S).length < 2 ^ 32
+  macS2C_len : (joinWith 44 kex.macS2C).length < 2 ^ 32
+  compC2S_len : (joinWith 44 kex.compC2S).length < 2 ^ 32
+  compS2C_len : (joinWith 44 kex.compS2C).length < 2 ^ 32
+  langC2S_len : (joinWith 44 kex.langC2S).length < 2 ^ 32
+  langS2C_len : (joinWith 44 kex.langS2C).length < 2 ^ 32
+
 theorem inv_kexinit (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (20 :: body) = .ok M) :
-    ∃ (K : KexInit) (c : UInt8), M = .kexinit K ∧ K.firstKexFollows = (c != 0) ∧
-      K.cookie.length = 16 ∧
-      body = K.cookie ++ (encNameList K.kexAlgs ++ (encNameList K.hostKeyAlgs ++ (encNameList K.encC2S ++ (encNameList K.encS2C ++ (encNameList K.macC2S ++ (encNameList K.macS2C ++ (encNameList K.compC2S ++ (encNameList K.compS2C ++ (encNameList K.langC2S ++ (encNameList K.langS2C ++ (c :: encU32 K.reserved))))))))))) ∧
-      (joinWith 44 K.kexAlgs).length < 2 ^ 32 ∧ (joinWith 44 K.hostKeyAlgs).length < 2 ^ 32 ∧ (joinWith 44 K.encC2S).length < 2 ^ 32 ∧ (joinWith 44 K.encS2C).length < 2 ^ 32 ∧ (joinWith 44 K.macC2S).length < 2 ^ 32 ∧ (joinWith 44 K.macS2C).length < 2 ^ 32 ∧ (joinWith 44 K.compC2S).length < 2 ^ 32 ∧ (joinWith 44 K.compS2C).length < 2 ^ 32 ∧ (joinWith 44 K.langC2S).length < 2 ^ 32 ∧ (joinWith 44 K.langS2C).length < 2 ^ 32 := by
+    ∃ (kex : KexInit) (flagByte : UInt8), DecodedKexInit body M kex flagByte := by
   rw [decodeMsg_cons, run'_ok] at h
   obtain ⟨r0, h⟩ := h
   simp only [pBody, UInt8.reduceToNat] at h
   simp only [bind_ok, pure_ok, pEnd_iff, pU32_iff, pBool_iff, pNameList_iff, pTake_iff] at h
   casesm* _ ∧ _, ∃ _, _
   subst_vars
-  refine ⟨_, _, rfl, rfl, by assumption, ?_, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption⟩
-  simp only [List.append_nil, List.append_assoc, List.cons_append]
+  exact ⟨_, _, {
+    msg_eq := rfl
+    follows_eq := rfl
+    cookie_len := by assumption
+    body_eq := by simp only [List.append_nil, List.append_assoc, List.cons_append]
+    kexAlgs_len := by assumption
+    hostKeyAlgs_len := by assumption
+    encC2S_len := by assumption
+    encS2C_len := by assumption
+    macC2S_len := by assumption
+    macS2C_len := by assumption
+    compC2S_len := by assumption
+    compS2C_len := by assumption
+    langC2S_len := by assumption
+    langS2C_len := by assumption
+  }⟩
 
 /-! ## Octets after a transport message
 

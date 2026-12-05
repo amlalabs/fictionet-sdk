@@ -27,7 +27,7 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 93770970972655608)
 
 #rfc_acceptance ModbusRfc.encode_adu_rfc
-  (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
+  (witness := by refine ⟨0#u16, 0#u16, ?_⟩; exact ⟨0#u8, sl [], trivial⟩)
   (mutant modbus.encode_adu := fun _ _ _ _ => ok none)
   (refutes := by
     intro h
@@ -169,38 +169,38 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 4384166583929156335)
 
 #rfc_acceptance ModbusRfc.encode_read_rfc
-  (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
+  (witness := ⟨.Coils, ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8], trivial⟩)
   (mutant modbus.encode_read := fun _ _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨out, ho, hm⟩ := h .Coils ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩
+    obtain ⟨out, ho, hm⟩ := h .Coils (ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8])
     rw [Result.ok.injEq] at ho
     subst ho
     exact hm ⟨Modbus.encodeRequest (.readCoils 0 1), by rfl⟩)
   (pin := 5967255514053705541)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_rfc
-  (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
+  (witness := ⟨ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8], trivial⟩)
   (mutant modbus.encode_mask_write := fun _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
+    obtain ⟨e, he, -⟩ := h (ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8])
     simp at he)
   (pin := 16354980303114064177)
 
 #rfc_acceptance ModbusRfc.read_response_rfc
-  (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, sl [], trivial⟩)
+  (witness := ⟨.Coils, ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8], sl [], trivial⟩)
   (mutant modbus.read_response := fun _ _ _ => ok (.Err .InvalidRequest))
   (refutes := by
     intro h
-    obtain ⟨r, hr, hv⟩ := h .Coils ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩ (sl [1#u8, 1#u8, 1#u8])
+    obtain ⟨r, hr, hv⟩ := h .Coils (ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8]) (sl [1#u8, 1#u8, 1#u8])
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
   (pin := 12148200093595169259)
 
 #rfc_acceptance ModbusRfc.encode_adu_encodes_rfc
-  (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
+  (witness := by refine ⟨0#u16, 0#u16, ?_⟩; exact ⟨0#u8, sl [], trivial⟩)
   (mutant modbus.encode_adu := fun _ _ _ _ => ok none)
   (refutes := by
     intro h
@@ -211,14 +211,17 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 13454669866591237719)
 
 #rfc_acceptance ModbusRfc.frame_encode_adu_rfc
-  (witness := ⟨1#u16, 0#u16, 1#u8, sl [7#u8], sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8],
-    [], by unfold Modbus.Adu.WellFormed; decide, by rw [sl_val, sl_val]; decide, trivial⟩)
+  (witness := by
+    refine ⟨1#u16, 0#u16, 1#u8, ?_⟩
+    refine ⟨sl [7#u8], sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8], [], ?_⟩
+    exact ⟨by unfold Modbus.Adu.WellFormed; decide, by rw [sl_val, sl_val]; decide, trivial⟩)
   (mutant modbus.frame := fun _ => ok .NeedMore)
   (refutes := by
     intro h
-    obtain ⟨_, _, _, hf, -⟩ := h 1#u16 0#u16 1#u8 (sl [7#u8])
+    obtain ⟨_, _, _, hrest⟩ := h 1#u16 0#u16 1#u8 (sl [7#u8])
       (sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8]) []
       (by unfold Modbus.Adu.WellFormed; decide) (by rw [sl_val, sl_val]; decide)
+    obtain ⟨hf, -⟩ := hrest
     simp at hf)
   (pin := 3876846269218325246)
 
@@ -246,8 +249,9 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 2458368411235690838)
 
 #rfc_acceptance ModbusRfc.encode_exception_response_rfc
-  (witness := ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide,
-    .illegalDataAddress, by decide, trivial⟩)
+  (witness := by
+    refine ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide, ?_⟩
+    exact ⟨.illegalDataAddress, by decide, trivial⟩)
   (mutant modbus.encode_exception := fun _ _ => ok none)
   (refutes := by
     intro h
@@ -258,11 +262,11 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 5921246956990601298)
 
 #rfc_acceptance ModbusRfc.encode_read_valid_rfc
-  (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
+  (witness := ⟨.Coils, ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8], trivial⟩)
   (mutant modbus.encode_read := fun _ _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨out, ho, hv⟩ := h .Coils ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩
+    obtain ⟨out, ho, hv⟩ := h .Coils (ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8])
     rw [Result.ok.injEq] at ho
     subst ho
     have := hv.mpr (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide)
@@ -270,17 +274,18 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 4370188335782631912)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_encodes_rfc
-  (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
+  (witness := ⟨ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8], trivial⟩)
   (mutant modbus.encode_mask_write := fun _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
+    obtain ⟨e, he, -⟩ := h (ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8])
     simp at he)
   (pin := 7746394562554292047)
 
 #rfc_acceptance ModbusRfc.encode_exception_decodes_rfc
-  (witness := ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide,
-    0#u8, 0#u8, trivial⟩)
+  (witness := by
+    refine ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide, ?_⟩
+    exact ⟨0#u8, 0#u8, trivial⟩)
   (mutant modbus.encode_exception := fun _ _ => ok none)
   (refutes := by
     intro h
@@ -292,11 +297,11 @@ open fictionet_proto_modbus ModbusRfcCheck
   (pin := 6308851681617827187)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_response_rfc
-  (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
+  (witness := ⟨ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8], trivial⟩)
   (mutant modbus.encode_mask_write := fun _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
+    obtain ⟨e, he, -⟩ := h (ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8])
     simp at he)
   (pin := 744432362951747834)
 

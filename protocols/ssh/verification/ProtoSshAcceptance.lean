@@ -94,7 +94,7 @@ open fictionet_proto_ssh
 #rfc_acceptance SshHostKey.rsa_key_write_rfc
   (witness := SshHostKeyCheck.write_key_witness)
   (mutant ssh_host.RsaKey.write := SshHostKeyCheck.keyWriteNever)
-  (refutes := fun claim => SshHostKeyCheck.key_write_refuted _ (fun _ _ h => h) claim)
+  (refutes := fun claim => SshHostKeyCheck.key_write_refuted _ (fun _ _ _ h => h) claim)
   (pin := 3949531430747320211)
 
 #rfc_acceptance SshHostKey.rsa_signature_parse_rfc
@@ -106,7 +106,7 @@ open fictionet_proto_ssh
 #rfc_acceptance SshHostKey.rsa_signature_write_rfc
   (witness := SshHostKeyCheck.write_sig_witness)
   (mutant ssh_host.RsaSignature.write := SshHostKeyCheck.sigWriteNever)
-  (refutes := fun claim => SshHostKeyCheck.sig_write_refuted _ (fun _ _ h => h) claim)
+  (refutes := fun claim => SshHostKeyCheck.sig_write_refuted _ (fun _ _ _ h => h) claim)
   (pin := 9210052332009356086)
 
 #rfc_coverage (spec := SshProtoSpec)

@@ -1,8 +1,8 @@
 import ModbusProofs.Lemmas.Read
-import CodecMeaning.Pull
+import ModbusProofs.Effect.Diagnostic
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
+open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 open scoped Modbus
 
 namespace ModbusDiagnosticRequest
@@ -93,55 +93,28 @@ def view (data : Slice U8) :
   change (b = Wire.byte 255) ↔ b = 255#u8
   simp [hf]
 
-@[simp] theorem valZero (b : U8) : b.val = 0 ↔ b = 0#u8 := by
-  constructor
-  · intro h; exact UScalar.eq_of_val_eq (by simpa using h)
-  · intro h; simpa using congrArg UScalar.val h
-
-@[simp] theorem valFf (b : U8) : b.val = 255 ↔ b = 255#u8 := by
-  constructor
-  · intro h; exact UScalar.eq_of_val_eq (by simpa using h)
-  · intro h; simpa using congrArg UScalar.val h
+theorem diagSubOfCode_map (code : U16) :
+    (ModbusEffect.diagSubOfCode code).map subView = Modbus.DiagSub.ofCode? code.val := by
+  unfold ModbusEffect.diagSubOfCode Modbus.DiagSub.ofCode?
+  split <;> simp_all [subView, counterView]
 
 theorem diagnostic_subfunction_spec (code : U16) :
     ∃ result, modbus.diagnostic_subfunction code = ok result ∧
-      result.map subView = Modbus.DiagSub.ofCode? code.val := by
-  unfold modbus.diagnostic_subfunction
-  split
-  all_goals simp [subView, counterView, Modbus.DiagSub.ofCode?]; try rfl
-  split <;> try rfl
-  all_goals first
-    | (have : code = 0#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 1#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 2#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 3#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 4#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 10#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 11#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 12#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 13#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 14#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 15#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 16#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 17#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 18#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
-    | (have : code = 20#u16 := UScalar.eq_of_val_eq (by assumption); contradiction)
+      result.map subView = Modbus.DiagSub.ofCode? code.val :=
+  ⟨ModbusEffect.diagSubOfCode code, ModbusEffect.diagnostic_subfunction_effect code,
+    diagSubOfCode_map code⟩
 
 theorem counter_clone (counter : modbus.DiagnosticCounter) :
-    modbus.DiagnosticCounter.Insts.CoreCloneClone.clone counter = ok counter := by
-  rfl
+    modbus.DiagnosticCounter.Insts.CoreCloneClone.clone counter = ok counter := rfl
 
 theorem subfunction_clone (sub : modbus.DiagnosticSubfunction) :
-    modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone sub = ok sub := by
-  rfl
+    modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone sub = ok sub := rfl
 
 theorem request_clone (request : modbus.DiagnosticRequest) :
-    modbus.DiagnosticRequest.Insts.CoreCloneClone.clone request = ok request := by
-  rfl
+    modbus.DiagnosticRequest.Insts.CoreCloneClone.clone request = ok request := rfl
 
 theorem error_clone (error : modbus.DiagnosticRequestError) :
-    modbus.DiagnosticRequestError.Insts.CoreCloneClone.clone error = ok error := by
-  rfl
+    modbus.DiagnosticRequestError.Insts.CoreCloneClone.clone error = ok error := rfl
 
 theorem diagnostic_data_spec (sub : modbus.DiagnosticSubfunction)
     (data : Slice U8) (finish : Usize) :
@@ -151,103 +124,102 @@ theorem diagnostic_data_spec (sub : modbus.DiagnosticSubfunction)
       | .Err error => error = .IllegalDiagnosticData sub
       | .Ok (.ReturnQueryData span) => span.start = 2#usize ∧ span.end = finish
       | .Ok _ => True) := by
-  cases sub
-  · have hm : core.num.Usize.is_multiple_of (Slice.len data) 2#usize =
-        ok (data.val.length % 2 == 0) := by
-      simp [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
-    by_cases hv0 : data.val.length % 2 = 0
-    · refine ⟨.Ok (.ReturnQueryData { start := 2#usize, «end» := finish }), ?_, ?_, by simp⟩
-      · simp [modbus.diagnostic_data, hm, hv0]
-      · simp [dataView, requestView, dataSpec, subView,
-          Modbus.decodeDiagData, hv0]
-    · refine ⟨.Err (.IllegalDiagnosticData .ReturnQueryData), ?_, ?_, rfl⟩
-      · simp [modbus.diagnostic_data, hm, hv0]
-      · simp [dataView, dataSpec, subView, Modbus.decodeDiagData, hv0]
-  all_goals
-    match he : data.val with
-    | [a, b] =>
-      have hlen : Slice.len data = 2#usize := UScalar.eq_of_val_eq (by simp [he])
-      simp [modbus.diagnostic_data, dataView, dataSpec, requestView,
-        subView, counterView, byte_at_spec, Modbus.decodeDiagData, Modbus.zz,
-        he, hlen]
-      all_goals by_cases hza : a = 0#u8
-      all_goals by_cases hzb : b = 0#u8
-      all_goals by_cases hfa : a = 255#u8
-      all_goals simp [hza, hzb, hfa, show (0#u8 : U8) ≠ 255#u8 by decide]
-    | [] | [_] | _ :: _ :: _ :: _ =>
-      simp [modbus.diagnostic_data, dataView, dataSpec, requestView,
-        subView, counterView, Modbus.decodeDiagData, Modbus.zz, he]
+  obtain ⟨result, hrun, hout⟩ := ModbusEffect.diagnostic_data_effect sub data finish
+  refine ⟨result, hrun, ?_, ?_⟩
+  · cases hout with
+    | returnQueryOk span hsub heven hs he =>
+      subst hsub
+      simp [dataView, requestView, dataSpec, subView, Modbus.decodeDiagData, hs, he, heven]
+    | returnQueryErr hsub hodd =>
+      subst hsub
+      simp [dataView, dataSpec, subView, Modbus.decodeDiagData, hodd]
+    | restartOk clearLog hsub hval =>
+      subst hsub
+      cases clearLog <;>
+        simp [dataView, requestView, dataSpec, subView, Modbus.decodeDiagData, Modbus.zz, hval]
+    | restartErr hsub h0 hff =>
+      subst hsub
+      have hz : (0 : Modbus.Byte) = 0#u8 := by decide
+      have hf : (0xFF : Modbus.Byte) = 255#u8 := by decide
+      have h0' : data.val ≠ [0, 0] := by rwa [hz]
+      have hff' : data.val ≠ [0xFF, 0] := by rwa [hz, hf]
+      simp [dataView, dataSpec, subView, Modbus.decodeDiagData, Modbus.zz, h0', hff']
+    | delimiterOk ch hsub hval =>
+      subst hsub
+      simp [dataView, requestView, dataSpec, subView, Modbus.decodeDiagData, hval]
+    | delimiterErr hsub hne =>
+      subst hsub
+      match hval : data.val with
+      | [a, b] =>
+        have hb : b ≠ 0#u8 := fun h => hne a (by rw [hval, h])
+        have hb' : b ≠ (0 : Modbus.Byte) := by simpa [zeroEq] using hb
+        simp [dataView, dataSpec, subView, Modbus.decodeDiagData, hval, hb']
+      | [] | [_] | _ :: _ :: _ :: _ =>
+        simp [dataView, dataSpec, subView, Modbus.decodeDiagData, hval]
+    | zeroWordOk req hval hcases =>
+      rcases hcases with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨c, rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+        simp [dataView, requestView, dataSpec, subView, counterView, Modbus.decodeDiagData, Modbus.zz, hval]
+    | zeroWordErr hval hcases =>
+      have hz : (0 : Modbus.Byte) = 0#u8 := by decide
+      have h0' : data.val ≠ [0, 0] := by rwa [hz]
+      rcases hcases with rfl | rfl | rfl | ⟨c, rfl⟩ | rfl <;>
+        simp [dataView, dataSpec, subView, counterView, Modbus.decodeDiagData, Modbus.zz, h0']
+  · cases hout with
+    | returnQueryOk _ _ _ hs he => exact ⟨hs, he⟩
+    | returnQueryErr hsub _ => subst hsub; rfl
+    | restartOk _ _ _ => trivial
+    | restartErr hsub _ _ => subst hsub; rfl
+    | delimiterOk _ _ _ => trivial
+    | delimiterErr hsub _ => subst hsub; rfl
+    | zeroWordOk _ _ hcases =>
+      rcases hcases with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+    | zeroWordErr _ _ => rfl
 
 theorem read_diagnostic_request_spec (data : Slice U8) :
     ∃ result, modbus.read_diagnostic_request data = ok result ∧
       view data result = Modbus.decodeRequest (Wire.byte 8 :: data.val) := by
-  rw [ModbusReadSpec.decode_diagnostic]
-  unfold modbus.read_diagnostic_request
-  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
-    have h := Library.ok_of_spec (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
-    obtain ⟨n, hn, hv⟩ := h
-    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
-    simpa only [modbus.MAX_PDU, he] using hn
-  rw [hsub, bind_ok]
+  rw [ModbusReadSpec.decode_diagnostic, ModbusEffect.read_diagnostic_request_effect]
   by_cases hl : 252 < data.val.length
-  · have hn : Slice.len data > 252#usize := hl
-    simp [hn, hl, view, ModbusReadSpec.diagnostic]
-  · have hn : ¬Slice.len data > 252#usize := hl
-    simp only [hn, ↓reduceIte]
+  · simp [hl, view, ModbusReadSpec.diagnostic]
+  · simp only [hl, ↓reduceIte]
     have hdiag : ModbusReadSpec.diagnostic data.val =
         ModbusReadSpec.diagnosticFields data.val := by
       simp [ModbusReadSpec.diagnostic, hl]
     by_cases hs : data.val.length < 2
-    · have hn2 : Slice.len data < 2#usize := hs
-      simp only [hn2, ↓reduceIte]
+    · simp only [hs, ↓reduceIte]
       match he : data.val, hs with
       | [], _ | [_], _ =>
-        simp [view, ModbusReadSpec.diagnostic,
-          ModbusReadSpec.diagnosticFields, he]
+        simp [view, ModbusReadSpec.diagnostic, ModbusReadSpec.diagnosticFields, he]
       | _ :: _ :: _, h => simp_all
-    · have hn2 : ¬Slice.len data < 2#usize := hs
+    · simp only [hs, ↓reduceIte]
       have hlen : 2 ≤ data.val.length := by omega
-      simp only [hn2, ↓reduceIte]
-      rw [ModbusRecordRead.split2_eq data hlen, bind_ok]
-      simp only [Pz.u16_get, bind_ok]
-      change ∃ result, (do
-        let o1 ← modbus.diagnostic_subfunction
-          (core.num.U16.from_be_bytes (ModbusHeader.arr2 data.val 0))
-        match o1 with
-        | none => ok (core.result.Result.Err modbus.DiagnosticRequestError.ReservedSubfunction)
-        | some sub => do
-            let s ← parse.rest data 2#usize
-            modbus.diagnostic_data sub s (Slice.len data)) = ok result ∧
-        view data result = ModbusReadSpec.diagnostic data.val
-      rw [ModbusRecordRead.from_be_arr2 data.val hlen]
-      obtain ⟨o, ho, hv⟩ := diagnostic_subfunction_spec (ModbusHeader.field16 data.val 0)
-      rw [ho, bind_ok]
       obtain ⟨b1, b0, tail, he⟩ : ∃ b1 b0 tail, data.val = b1 :: b0 :: tail := by
         match he : data.val, hlen with
         | b1 :: b0 :: tail, _ => exact ⟨b1, b0, tail, rfl⟩
         | [], h | [_], h => simp_all
-      have hcode : (ModbusHeader.field16 data.val 0).val = Modbus.be16 b1 b0 := by
+      have hv := diagSubOfCode_map (ModbusEffect.word16 (ModbusEffect.arr2 data.val 0))
+      have hcode : (ModbusEffect.word16 (ModbusEffect.arr2 data.val 0)).val = Modbus.be16 b1 b0 := by
+        change (core.num.U16.from_be_bytes (ModbusHeader.arr2 data.val 0)).val = Modbus.be16 b1 b0
+        rw [ModbusRecordRead.from_be_arr2 data.val hlen]
         simp [he, ModbusHeader.field16_val, Modbus.be16]
       rw [hcode] at hv
-      cases o with
+      cases ho : ModbusEffect.diagSubOfCode (ModbusEffect.word16 (ModbusEffect.arr2 data.val 0)) with
       | none =>
         refine ⟨.Err .ReservedSubfunction, rfl, ?_⟩
-        have hnone : Modbus.DiagSub.ofCode? (Modbus.be16 b1 b0) = none := by
-          simpa using hv.symm
+        rw [ho] at hv
+        have hnone : Modbus.DiagSub.ofCode? (Modbus.be16 b1 b0) = none := by simpa using hv.symm
         rw [hdiag]
         simp [view, ModbusReadSpec.diagnosticFields, he, hnone]
       | some sub =>
         obtain ⟨payload, hrest, hpayload⟩ := rest_spec data 2#usize
-        change ∃ result, (do
-          let s ← parse.rest data 2#usize
-          modbus.diagnostic_data sub s (Slice.len data)) = ok result ∧
-          view data result = ModbusReadSpec.diagnostic data.val
+        dsimp only
         rw [hrest, bind_ok]
         obtain ⟨result, hdata, hview, hshape⟩ := diagnostic_data_spec sub payload (Slice.len data)
         rw [hdata]
         refine ⟨result, rfl, ?_⟩
-        have hsome : Modbus.DiagSub.ofCode? (Modbus.be16 b1 b0) =
-            some (subView sub) := by simpa using hv.symm
+        rw [ho] at hv
+        have hsome : Modbus.DiagSub.ofCode? (Modbus.be16 b1 b0) = some (subView sub) := by
+          simpa using hv.symm
         have htail : payload.val = tail := by simpa [he] using hpayload
         rw [hdiag]
         simp only [ModbusReadSpec.diagnosticFields, he, hsome]
@@ -275,9 +247,5 @@ theorem read_diagnostic_request_spec (data : Slice U8) :
 #print axioms diagnostic_subfunction_spec
 #print axioms diagnostic_data_spec
 #print axioms read_diagnostic_request_spec
-#print axioms counter_clone
-#print axioms subfunction_clone
-#print axioms request_clone
-#print axioms error_clone
 
 end ModbusDiagnosticRequest

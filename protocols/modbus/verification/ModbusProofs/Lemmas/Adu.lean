@@ -1,15 +1,14 @@
 import ModbusProofs.Lemmas.Frame
-import CodecMeaning.Seq
+import ModbusProofs.Effect.EncodeAdu
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusAdu
 
-abbrev AduEmitter := parse.Seq (emit.PutArray 7#usize) emit.PutBytes
+abbrev AduEmitter := ModbusEffect.AduEmitter
 
-def emitter : emit.Emit AduEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
-  (emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize) emit.PutBytes.Insts.Fictionet_codecEmitEmit
+def emitter : emit.Emit AduEmitter := ModbusEffect.aduEmitter
 
 /-- Fields and bytes, with no encoding decisions in the projection. -/
 def adu (t p : U16) (u : U8) (bytes : Bytes) : Modbus.Adu := ⟨t.val, p.val, u, bytes⟩
@@ -19,50 +18,24 @@ unrepresentable ADUs; otherwise its emitter writes their specification bytes,
 across any sequence of output rooms. -/
 theorem encode_adu_refines (t p : U16) (u : U8) (sl : Slice U8) :
     ∃ out, modbus.encode_adu t p u sl = ok out ∧ match out with
-      | none => ¬(adu t p u sl.val).WellFormed
+      | none => ¬ (adu t p u sl.val).WellFormed
       | some e => (adu t p u sl.val).WellFormed ∧
           Writes emitter e (Modbus.encodeAdu (adu t p u sl.val)) := by
-  unfold modbus.encode_adu
-  simp only [core.slice.Slice.is_empty, bind_ok]
-  by_cases hz : sl.val.length = 0
-  · simp only [hz, decide_true, ↓reduceIte]
-    refine ⟨none, rfl, ?_⟩
-    simp [adu, Modbus.Adu.WellFormed, hz]
-  · simp only [hz, decide_false, Bool.false_eq_true, ↓reduceIte]
-    have hmax : modbus.MAX_PDU = 253#usize := by simp [modbus.MAX_PDU]
-    by_cases hb : 253 < sl.val.length
-    · have hbig : Slice.len sl > modbus.MAX_PDU := by rw [hmax]; exact hb
-      simp only [hbig, ↓reduceIte]
-      refine ⟨none, rfl, ?_⟩
-      simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
-      omega
-    · have hsmall : ¬Slice.len sl > modbus.MAX_PDU := by rw [hmax]; exact hb
-      simp only [hsmall, ↓reduceIte]
-      obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.add_spec (x := Slice.len sl)
-        (y := 1#usize) (by scalar_tac))
-      have hnv' : n.val = sl.val.length + 1 := by simpa using hnv
-      have hl : (UScalar.cast .U16 n).val = sl.val.length + 1 := by
-        rw [UScalar.cast_val_mod_pow_of_inBounds_eq, hnv']
-        simp only [UScalarTy.numBits]
-        omega
-      simp only [hn, bind_ok, lift]
-      rw [ModbusHeader.new_eq, bind_ok, modbus.Header.pz_write_eq, bind_ok]
-      generalize hh : modbus.Header.toBytes ⟨core.num.U16.to_be_bytes t,
-        core.num.U16.to_be_bytes p, core.num.U16.to_be_bytes (UScalar.cast .U16 n), u⟩ = a
-      have ha : a.val = beBytes 2 t.val ++ (beBytes 2 p.val ++ (beBytes 2 (sl.val.length + 1) ++ [u])) := by
-        rw [← hh, modbus.Header.toBytes_val, ModbusHeader.new_bytes, hl]
-      obtain ⟨pa, hpa⟩ : ∃ pa, emit.PutArray.new a = ok pa := ⟨⟨a, 0#usize⟩, by simp [emit.PutArray.new]⟩
-      obtain ⟨pb, hpb⟩ : ∃ pb, emit.PutBytes.new sl = ok pb := ⟨_, putBytes_new sl⟩
-      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new pa pb = ok e := ⟨_, seq_new pa pb⟩
-      simp only [hpa, hpb, bind_ok, he]
-      refine ⟨some e, rfl, ?_, ?_⟩
-      · simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
-        have ht := t.hmax
-        have hp := p.hmax
-        scalar_tac
-      · have hw := seq_writes _ _ (putArray_writes a pa hpa) (putBytes_writes sl pb hpb) e he
-        simpa only [emitter, adu, Modbus.encodeAdu, ha, List.append_assoc,
-          List.singleton_append] using hw
+  obtain ⟨out, ho, heff⟩ := ModbusEffect.encode_adu_effect t p u sl
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none =>
+    simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
+    omega
+  | some e =>
+    obtain ⟨hmin, hmax, hw⟩ := heff
+    refine ⟨?_, ?_⟩
+    · simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
+      have ht := t.hmax
+      have hp := p.hmax
+      scalar_tac
+    · simpa only [emitter, adu, Modbus.encodeAdu, Modbus.u16, List.append_assoc,
+        List.singleton_append] using hw
 
 theorem encodeAduSound (t p : U16) (u : U8) (sl : Slice U8) (e : AduEmitter)
     (he : modbus.encode_adu t p u sl = ok (some e)) :
@@ -81,12 +54,20 @@ theorem encodeAduComplete_inputs (t p : U16) (u : U8) (sl : Slice U8)
   | none => exact False.elim (hr h)
   | some e => exact ⟨e, ho⟩
 
+/-- Witness of a native encoding for a well-formed specification ADU. -/
+structure EncodedAduWitness (a : Modbus.Adu) where
+  t : U16
+  p : U16
+  sl : Slice U8
+  e : AduEmitter
+  adu_eq : adu t p a.unitId sl.val = a
+  run : modbus.encode_adu t p a.unitId sl = ok (some e)
+  writes : Writes emitter e (Modbus.encodeAdu a)
+
 /-- Every well-formed ADU in the specification has representable inputs
 and gets an emitter for exactly its bytes. No spec-valid value is omitted. -/
 theorem encodeAduComplete (a : Modbus.Adu) (ha : a.WellFormed) :
-    ∃ (t p : U16) (sl : Slice U8) (e : AduEmitter),
-      adu t p a.unitId sl.val = a ∧ modbus.encode_adu t p a.unitId sl = ok (some e) ∧
-      Writes emitter e (Modbus.encodeAdu a) := by
+    Nonempty (EncodedAduWitness a) := by
   obtain ⟨ht, hp, hmin, hmax⟩ := ha
   let t := uintOf .U16 a.transactionId
   let p := uintOf .U16 a.protocolId
@@ -110,8 +91,7 @@ theorem encodeAduComplete (a : Modbus.Adu) (ha : a.WellFormed) :
     exact ⟨ht, hp, hmin, hmax⟩
   obtain ⟨e, he⟩ := encodeAduComplete_inputs t p a.unitId sl hvalid
   obtain ⟨wire, hw, _, hb⟩ := encodeAduSound t p a.unitId sl e he
-  refine ⟨t, p, sl, e, hv, he, ?_⟩
-  rwa [hb, hv] at hw
+  exact ⟨{ t, p, sl, e, adu_eq := hv, run := he, writes := by rwa [hb, hv] at hw }⟩
 
 theorem encodeAdu_wire (t p : U16) (u : U8) (sl : Slice U8) (e : AduEmitter)
     (he : modbus.encode_adu t p u sl = ok (some e)) (rest : Bytes) :

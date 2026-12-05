@@ -1,5 +1,6 @@
 import ModbusProofs.Top.Rfc
 import ModbusProofs.Lemmas.FileWrite
+import ModbusProofs.Effect.Request
 
 /-! # A whole request PDU
 
@@ -131,22 +132,26 @@ theorem read_function_other (fc : U8) (data : Slice U8) (h2 : fc.val < 128)
   interval_cases k <;> first | rfl | (exfalso; simp [Modbus.assignedPublicCodes] at hn)
 
 theorem request_function_spec (fc : U8) :
-    modbus.request_function fc = ok (decide (fc.val ≠ 0 ∧ fc.val < 128)) := by
-  unfold modbus.request_function
-  congr 1
+    modbus.request_function fc = ok (decide (fc.val ≠ 0 ∧ fc.val < 128)) :=
+  ModbusEffect.request_function_effect fc
 
 theorem user_defined_spec (fc : U8) :
     modbus.user_defined_function fc =
-      ok (decide ((65 ≤ fc.val ∧ fc.val ≤ 72) ∨ (100 ≤ fc.val ∧ fc.val ≤ 110))) := by
-  unfold modbus.user_defined_function
-  congr 1
+      ok (decide ((65 ≤ fc.val ∧ fc.val ≤ 72) ∨ (100 ≤ fc.val ∧ fc.val ≤ 110))) :=
+  ModbusEffect.user_defined_function_effect fc
+
+theorem reserved_codes_iff (k : Nat) :
+    k ∈ Modbus.reservedCodes ↔
+      k = 9 ∨ k = 10 ∨ k = 13 ∨ k = 14 ∨ k = 41 ∨ k = 42 ∨
+      k = 90 ∨ k = 91 ∨ k = 125 ∨ k = 126 ∨ k = 127 := by
+  simp [Modbus.reservedCodes]
 
 theorem reserved_spec (fc : U8) :
     modbus.reserved_function fc = ok (decide (fc.val ∈ Modbus.reservedCodes)) := by
-  unfold modbus.reserved_function
+  rw [ModbusEffect.reserved_function_effect]
   congr 1
   apply Bool.eq_iff_iff.mpr
-  simp [UScalar.eq_equiv, Modbus.reservedCodes, or_assoc]
+  simp [reserved_codes_iff]
 
 /-- The spec on a request function code with no public function: [APP] 5's
 categories. -/
@@ -163,8 +168,8 @@ theorem decode_other (fcb : Wire.Byte) (data : Bytes) (h1 : fcb.val ≠ 0) (h2 :
        else if Modbus.category fcb.val = .reserved then Except.error .reservedFunctionCode
        else Except.ok (Modbus.Request.other fcb.val data)) := by
     unfold Modbus.decodeRequestFields
-    simp only [List.length_cons, Modbus.maxPduLength, show ¬data.length + 1 > 253 by omega,
-      ↓reduceIte, h1, show ¬0x80 ≤ fcb.val by omega, or_self]
+    simp only [List.length_cons, Modbus.maxPduLength, show ¬ data.length + 1 > 253 by omega,
+      ↓reduceIte, h1, show ¬ 0x80 ≤ fcb.val by omega, or_self]
     split <;> first
       | rfl
       | (exfalso; simp_all [Modbus.assignedPublicCodes])
@@ -184,208 +189,144 @@ theorem decode_other (fcb : Wire.Byte) (data : Bytes) (h1 : fcb.val ≠ 0) (h2 :
 
 /-! ## The whole PDU -/
 
-set_option hygiene false in
-/-- One reader's result, wrapped by `read_pdu`, read as the reader's own
-theorem `hv` reads it. -/
-local macro "close_request" : tactic =>
-  `(tactic| (rcases r with r | e <;> (try cases r) <;> (try cases e) <;>
-    (try simp only [modbus.read_error, modbus.single_error, modbus.diagnostic_error,
-      modbus.multiple_error, modbus.file_read_error, modbus.file_write_error,
-      modbus.read_write_error, modbus.mei_error, bind_ok]) <;>
-    (refine ⟨_, rfl, ?_⟩; exact hv)))
-
 theorem read_pdu_spec (sl : Slice U8) :
     ∃ r, modbus.read_pdu sl = ok r ∧ view (sl.val.drop 1) r = Modbus.decodeRequest sl.val := by
-  unfold modbus.read_pdu
-  rw [byte_at_spec]
+  rw [ModbusEffect.read_pdu_effect]
   cases hs : sl.val with
   | nil =>
-    simp only [show (0#usize).val = 0 from rfl, List.getElem?_nil, bind_ok]
     exact ⟨_, rfl, rfl⟩
   | cons fcb data =>
-    simp only [show (0#usize).val = 0 from rfl, List.getElem?_cons_zero, bind_ok]
-    by_cases hl : 253 < sl.val.length
-    · have hn : Slice.len sl > modbus.MAX_PDU := by
-        rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]; exact hl
-      refine ⟨.Err .PduTooLong, by simp only [hn, ↓reduceIte], ?_⟩
-      have hl' : (fcb :: data).length > 253 := by rw [← hs]; exact hl
+    by_cases hl : 253 < (fcb :: data).length
+    · refine ⟨.Err .PduTooLong, by simp only [hl, ↓reduceIte], ?_⟩
       simp only [view, Modbus.decodeRequest, Modbus.decodeRequestFields, Modbus.maxPduLength,
-        hl', ↓reduceIte]
-    have hn : ¬Slice.len sl > modbus.MAX_PDU := by
-      rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]; exact hl
-    simp only [hn, ↓reduceIte]
-    have hdl : data.length ≤ 252 := by
-      have := congrArg List.length hs; simp only [List.length_cons] at this; omega
-    rw [request_function_spec, bind_ok]
+        show (fcb :: data).length > 253 from hl, ↓reduceIte]
+    simp only [hl, ↓reduceIte]
+    have hdl : data.length ≤ 252 := by simp only [List.length_cons] at hl; omega
     by_cases hfc : fcb.val ≠ 0 ∧ fcb.val < 128
     swap
-    · have hd : decide (fcb.val ≠ 0 ∧ fcb.val < 128) = false := decide_eq_false hfc
-      refine ⟨.Err (.InvalidFunctionCode fcb),
-        by simp only [hd, Bool.false_eq_true, ↓reduceIte], ?_⟩
+    · refine ⟨.Err (.InvalidFunctionCode fcb), by simp only [hfc, ↓reduceIte], ?_⟩
       have hbad : fcb.val = 0 ∨ 0x80 ≤ fcb.val := by omega
       simp only [view, Modbus.decodeRequest, Modbus.decodeRequestFields, Modbus.maxPduLength,
-        List.length_cons, show ¬data.length + 1 > 253 by omega, ↓reduceIte, hbad]
-    have hd : decide (fcb.val ≠ 0 ∧ fcb.val < 128) = true := decide_eq_true hfc
-    simp only [hd, ↓reduceIte]
+        List.length_cons, show ¬ data.length + 1 > 253 by omega, ↓reduceIte, hbad]
+    simp only [hfc, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
     obtain ⟨s, hsr, hsv⟩ := rest_spec sl 1#usize
     rw [hsr, bind_ok]
     have hsd : s.val = data := by rw [hsv, hs]; rfl
     have hdrop : (fcb :: data).drop 1 = s.val := by rw [hsd]; rfl
-    rw [hdrop]
-    have hfcb : fcb = Wire.byte fcb.val := (byte_val_self fcb).symm
-    rw [← hsd]
+    rw [hdrop, ← hsd]
     have hdl' : s.val.length ≤ 252 := hsd ▸ hdl
     by_cases hasg : fcb.val ∈ Modbus.assignedPublicCodes
     · rw [assigned_iff] at hasg
       rcases hasg with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
-      · have hk : fcb = 1#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 1#u8 s = modbus.request_read (modbus.ReadFunction.Coils) s from rfl]
-        unfold modbus.request_read
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc (modbus.ReadFunction.Coils) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 2#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 2#u8 s = modbus.request_read (modbus.ReadFunction.DiscreteInputs) s from rfl]
-        unfold modbus.request_read
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc (modbus.ReadFunction.DiscreteInputs) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 3#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 3#u8 s = modbus.request_read (modbus.ReadFunction.HoldingRegisters) s from rfl]
-        unfold modbus.request_read
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc (modbus.ReadFunction.HoldingRegisters) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 4#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 4#u8 s = modbus.request_read (modbus.ReadFunction.InputRegisters) s from rfl]
-        unfold modbus.request_read
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc (modbus.ReadFunction.InputRegisters) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 5#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 5#u8 s = modbus.request_single (modbus.SingleWriteFunction.Coil) s from rfl]
-        unfold modbus.request_single
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_single_write_rfc (modbus.SingleWriteFunction.Coil) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 6#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 6#u8 s = modbus.request_single (modbus.SingleWriteFunction.Register) s from rfl]
-        unfold modbus.request_single
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_single_write_rfc (modbus.SingleWriteFunction.Register) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 7#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 7#u8 s = modbus.request_empty (modbus.EmptyRequest.ReadExceptionStatus) s from rfl]
-        unfold modbus.request_empty
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc (modbus.EmptyRequest.ReadExceptionStatus) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 8#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 8#u8 s = modbus.request_diagnostic s from rfl]
-        unfold modbus.request_diagnostic
+      · have hk : fcb = 1#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc .Coils s
+        rw [show modbus.read_function 1#u8 s = modbus.request_read .Coils s from rfl,
+          ModbusEffect.request_read_effect .Coils s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 2#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc .DiscreteInputs s
+        rw [show modbus.read_function 2#u8 s = modbus.request_read .DiscreteInputs s from rfl,
+          ModbusEffect.request_read_effect .DiscreteInputs s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 3#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc .HoldingRegisters s
+        rw [show modbus.read_function 3#u8 s = modbus.request_read .HoldingRegisters s from rfl,
+          ModbusEffect.request_read_effect .HoldingRegisters s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 4#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_request_rfc .InputRegisters s
+        rw [show modbus.read_function 4#u8 s = modbus.request_read .InputRegisters s from rfl,
+          ModbusEffect.request_read_effect .InputRegisters s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 5#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_single_write_rfc .Coil s
+        rw [show modbus.read_function 5#u8 s = modbus.request_single .Coil s from rfl,
+          ModbusEffect.request_single_effect .Coil s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _) | (_ | _ | _) <;> exact hv
+      · have hk : fcb = 6#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_single_write_rfc .Register s
+        rw [show modbus.read_function 6#u8 s = modbus.request_single .Register s from rfl,
+          ModbusEffect.request_single_effect .Register s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _) | (_ | _ | _) <;> exact hv
+      · have hk : fcb = 7#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc .ReadExceptionStatus s
+        rw [show modbus.read_function 7#u8 s = modbus.request_empty .ReadExceptionStatus s from rfl,
+          ModbusEffect.request_empty_effect .ReadExceptionStatus s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _ | _ | _) | (_ | _) <;> exact hv
+      · have hk : fcb = 8#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
         obtain ⟨r, hr, hv⟩ := ModbusRfc.read_diagnostic_request_rfc s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 11#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 11#u8 s = modbus.request_empty (modbus.EmptyRequest.GetCommEventCounter) s from rfl]
-        unfold modbus.request_empty
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc (modbus.EmptyRequest.GetCommEventCounter) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 12#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 12#u8 s = modbus.request_empty (modbus.EmptyRequest.GetCommEventLog) s from rfl]
-        unfold modbus.request_empty
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc (modbus.EmptyRequest.GetCommEventLog) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 15#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 15#u8 s = modbus.request_multiple (modbus.MultipleWriteFunction.Coils) s from rfl]
-        unfold modbus.request_multiple
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_multiple_write_rfc (modbus.MultipleWriteFunction.Coils) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 16#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 16#u8 s = modbus.request_multiple (modbus.MultipleWriteFunction.Registers) s from rfl]
-        unfold modbus.request_multiple
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_multiple_write_rfc (modbus.MultipleWriteFunction.Registers) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 17#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 17#u8 s = modbus.request_empty (modbus.EmptyRequest.ReportServerId) s from rfl]
-        unfold modbus.request_empty
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc (modbus.EmptyRequest.ReportServerId) s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 20#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 20#u8 s = modbus.request_file_read s from rfl]
-        unfold modbus.request_file_read
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_file_request_rfc s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 21#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 21#u8 s = modbus.request_file_write s from rfl]
-        unfold modbus.request_file_write
-        obtain ⟨r, hr, hv⟩ := ModbusFileWrite.read_file_write_spec s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 22#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 22#u8 s = modbus.request_mask s from rfl]
-        unfold modbus.request_mask
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_mask_write_rfc s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 23#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 23#u8 s = modbus.request_read_write s from rfl]
-        unfold modbus.request_read_write
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_read_write_rfc s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 24#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 24#u8 s = modbus.request_fifo s from rfl]
-        unfold modbus.request_fifo
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_fifo_request_rfc s
-        rw [hr, bind_ok]
-        close_request
-      · have hk : fcb = 43#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-        subst hk
-        rw [show modbus.read_function 43#u8 s = modbus.request_mei s from rfl]
-        unfold modbus.request_mei
-        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_mei_request_rfc s
-        rw [hr, bind_ok]
-        close_request
-
-    · rw [read_function_other fcb s hfc.2 hasg]
-      unfold modbus.request_other
-      rw [user_defined_spec, bind_ok, decode_other fcb s.val hfc.1 hfc.2 hasg hdl']
-      by_cases hu : (65 ≤ fcb.val ∧ fcb.val ≤ 72) ∨ (100 ≤ fcb.val ∧ fcb.val ≤ 110)
-      · simp only [hu, decide_true, ↓reduceIte]
+        rw [show modbus.read_function 8#u8 s = modbus.request_diagnostic s from rfl,
+          ModbusEffect.request_diagnostic_effect s r hr]
         refine ⟨_, rfl, ?_⟩
-        simp [view]
-      · simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte]
-        rw [reserved_spec, bind_ok]
-        by_cases hr : fcb.val ∈ Modbus.reservedCodes
-        · simp only [hr, decide_true, ↓reduceIte]
-          exact ⟨.Err .ReservedFunctionCode, rfl, rfl⟩
-        · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.Err .UnassignedFunctionCode, rfl, rfl⟩
+        rcases r with (_ | _ | _ | _ | _ | _ | (_ | _ | _ | _ | _ | _ | _ | _) | _) |
+          (_ | _ | _ | (_ | _ | _ | _ | _ | _ | (_ | _ | _ | _ | _ | _ | _ | _) | _)) <;> exact hv
+      · have hk : fcb = 11#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc .GetCommEventCounter s
+        rw [show modbus.read_function 11#u8 s = modbus.request_empty .GetCommEventCounter s from rfl,
+          ModbusEffect.request_empty_effect .GetCommEventCounter s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _ | _ | _) | (_ | _) <;> exact hv
+      · have hk : fcb = 12#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc .GetCommEventLog s
+        rw [show modbus.read_function 12#u8 s = modbus.request_empty .GetCommEventLog s from rfl,
+          ModbusEffect.request_empty_effect .GetCommEventLog s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _ | _ | _) | (_ | _) <;> exact hv
+      · have hk : fcb = 15#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_multiple_write_rfc .Coils s
+        rw [show modbus.read_function 15#u8 s = modbus.request_multiple .Coils s from rfl,
+          ModbusEffect.request_multiple_effect .Coils s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 16#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_multiple_write_rfc .Registers s
+        rw [show modbus.read_function 16#u8 s = modbus.request_multiple .Registers s from rfl,
+          ModbusEffect.request_multiple_effect .Registers s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 17#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_empty_request_rfc .ReportServerId s
+        rw [show modbus.read_function 17#u8 s = modbus.request_empty .ReportServerId s from rfl,
+          ModbusEffect.request_empty_effect .ReportServerId s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _ | _ | _) | (_ | _) <;> exact hv
+      · have hk : fcb = 20#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_file_request_rfc s
+        rw [show modbus.read_function 20#u8 s = modbus.request_file_read s from rfl,
+          ModbusEffect.request_file_read_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 21#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusFileWrite.read_file_write_spec s
+        rw [show modbus.read_function 21#u8 s = modbus.request_file_write s from rfl,
+          ModbusEffect.request_file_write_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 22#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_mask_write_rfc s
+        rw [show modbus.read_function 22#u8 s = modbus.request_mask s from rfl,
+          ModbusEffect.request_mask_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _) <;> exact hv
+      · have hk : fcb = 23#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_read_write_rfc s
+        rw [show modbus.read_function 23#u8 s = modbus.request_read_write s from rfl,
+          ModbusEffect.request_read_write_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _ | _ | _ | _) <;> exact hv
+      · have hk : fcb = 24#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_fifo_request_rfc s
+        rw [show modbus.read_function 24#u8 s = modbus.request_fifo s from rfl,
+          ModbusEffect.request_fifo_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with _ | (_ | _) <;> exact hv
+      · have hk : fcb = 43#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl); subst hk
+        obtain ⟨r, hr, hv⟩ := ModbusRfc.read_mei_request_rfc s
+        rw [show modbus.read_function 43#u8 s = modbus.request_mei s from rfl,
+          ModbusEffect.request_mei_effect s r hr]
+        refine ⟨_, rfl, ?_⟩; rcases r with (_ | _) | (_ | _ | _ | _ | _) <;> exact hv
+    · rw [read_function_other fcb s hfc.2 hasg, decode_other fcb s.val hfc.1 hfc.2 hasg hdl']
+      obtain ⟨r, hr, hout⟩ := ModbusEffect.request_other_effect fcb s
+      refine ⟨r, hr, ?_⟩
+      cases hout with
+      | userDefined span hu hspan =>
+        simp [view, hu, hspan.start_eq, hspan.end_eq]
+      | reserved hu hres =>
+        have hres' : fcb.val ∈ Modbus.reservedCodes := (reserved_codes_iff _).mpr hres
+        simp [view, hu, hres']
+      | unassigned hu hres =>
+        have hres' : fcb.val ∉ Modbus.reservedCodes := fun h => hres ((reserved_codes_iff _).mp h)
+        simp [view, hu, hres']
 
 /-! ## The rules on function codes ([APP] 4.1, 5) -/
 
@@ -397,15 +338,9 @@ theorem read_pdu_head (sl : Slice U8) (fc : U8) (data : List U8) (hs : sl.val = 
     modbus.read_pdu sl = (if fc.val ≠ 0 ∧ fc.val < 128 then
       (do let s ← parse.rest sl 1#usize; modbus.read_function fc s)
       else ok (.Err (.InvalidFunctionCode fc))) := by
-  unfold modbus.read_pdu
-  rw [byte_at_spec]
-  simp only [show (0#usize).val = 0 from rfl, hs, List.getElem?_cons_zero, bind_ok]
-  have hn : ¬Slice.len sl > modbus.MAX_PDU := by
-    rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]
-    exact Nat.not_lt.mpr hl
+  rw [ModbusEffect.read_pdu_effect, hs]
+  have hn : ¬ 253 < (fc :: data).length := by rw [← hs]; omega
   simp only [hn, ↓reduceIte]
-  rw [request_function_spec, bind_ok]
-  simp only [decide_eq_true_eq]
 
 /-- "Valid codes are in the range of 1 ... 255 decimal (the range 128 - 255 is
 reserved and used for exception responses) ... Function code "0" is not
@@ -423,31 +358,25 @@ theorem read_pdu_function_code_rfc (sl : Slice U8) :
       modbus.read_pdu sl = ok (.Err (.InvalidFunctionCode fc)) := by
     intro fc data hs hl hbad
     rw [read_pdu_head sl fc data hs hl]
-    have hv : ¬(fc.val ≠ 0 ∧ fc.val < 128) := by
+    have hv : ¬ (fc.val ≠ 0 ∧ fc.val < 128) := by
       simp only [Modbus.RequestFunctionCode] at hbad
       omega
     simp only [hv, ↓reduceIte]
   refine ⟨?_, refuse⟩
   intro q hq
+  rw [ModbusEffect.read_pdu_effect] at hq
   cases hs : sl.val with
   | nil =>
-    exfalso
-    unfold modbus.read_pdu at hq
-    rw [byte_at_spec] at hq
-    simp [show (0#usize).val = 0 from rfl, hs] at hq
+    simp [hs] at hq
   | cons fc data =>
     refine ⟨fc, data, rfl, ?_⟩
     by_contra hbad
     by_cases hl : sl.val.length ≤ 253
-    · rw [refuse fc data hs hl hbad] at hq
+    · rw [← ModbusEffect.read_pdu_effect] at hq
+      rw [refuse fc data hs hl hbad] at hq
       simp at hq
-    · exfalso
-      unfold modbus.read_pdu at hq
-      rw [byte_at_spec] at hq
-      have hn : Slice.len sl > modbus.MAX_PDU := by
-        rw [show modbus.MAX_PDU = 253#usize by simp [modbus.MAX_PDU]]
-        exact Nat.lt_of_not_le hl
-      simp [show (0#usize).val = 0 from rfl, hs, hn] at hq
+    · have hgt : 253 ≤ data.length := by rw [hs] at hl; simp at hl; omega
+      simp [hs, hgt] at hq
 
 /-- "there are two ranges of user-defined function codes, i.e. 65 to 72 and
 from 100 to 110 decimal" ([APP] 5): `read_pdu` reads a PDU of at most 253
@@ -469,13 +398,13 @@ theorem read_pdu_user_defined_rfc (sl : Slice U8) :
     rw [read_pdu_head sl fc data hs hl, ite_eq_left hv]
     obtain ⟨s, hsr, hsv⟩ := rest_spec sl 1#usize
     rw [hsr, bind_ok, read_function_other fc s hv.2 hn]
-    unfold modbus.request_other
-    rw [user_defined_spec, bind_ok]
-    simp only [decide_eq_true hu', ↓reduceIte]
-    refine ⟨_, rfl, ?_, ?_⟩
-    · rfl
-    · have : s.val = data := by rw [hsv, hs]; rfl
-      simp [Slice.len, this]
+    obtain ⟨r, hr, hout⟩ := ModbusEffect.request_other_effect fc s
+    cases hout with
+    | userDefined span _ hspan =>
+      have hsd : s.val = data := by rw [hsv, hs]; rfl
+      exact ⟨span, hr, hspan.start_eq, hsd ▸ hspan.end_eq⟩
+    | reserved hnot _ => exact absurd hu' hnot
+    | unassigned hnot _ => exact absurd hu' hnot
   · intro f span h
     obtain ⟨r, hr, hv⟩ := read_pdu_spec sl
     rw [h, ok.injEq] at hr

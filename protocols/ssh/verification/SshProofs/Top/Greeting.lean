@@ -41,8 +41,9 @@ theorem greeting_rfc (proto software : Slice U8) (comments : Option (Slice U8))
   | server => exact ⟨[], Or.inl ⟨hv, by simp, by simpa using hw⟩⟩
 
 theorem greeting_witness :
-    ∃ (_ _ : Slice U8) (_ : Option (Slice U8)) (_ : Slice U8), True :=
-  ⟨SshRfcCheck.sl [], SshRfcCheck.sl [], none, SshRfcCheck.sl [], trivial⟩
+    ∃ (_ _ : Slice U8) (_ : Option (Slice U8)) (_ : Slice U8), True := by
+  refine ⟨SshRfcCheck.sl [], SshRfcCheck.sl [], ?_⟩
+  exact ⟨none, SshRfcCheck.sl [], trivial⟩
 
 /-- A writer that claims a line of no octets. -/
 def lineEmpty (_ _ : Slice U8) (_ : Option (Slice U8)) (out : Slice U8) :

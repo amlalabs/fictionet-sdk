@@ -1,6 +1,6 @@
 import ModbusProofs.Lemmas.Read
 import ModbusProofs.Lemmas.MultipleSpec
-import CodecMeaning.Pull
+import ModbusProofs.Effect.MultipleWrite
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
@@ -9,7 +9,6 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 decoding, proved against `Modbus.decodeRequest` for every input slice. -/
 
 namespace ModbusMultipleWrite
-
 
 def functionCode : modbus.MultipleWriteFunction → Nat
   | .Coils => 15
@@ -28,60 +27,65 @@ def view (function : modbus.MultipleWriteFunction) (data : Bytes) :
   | .Err .ByteCountMismatch => .error .byteCountMismatch
   | .Err .AddressOutOfRange => .error .addressOutOfRange
 
-def limit : modbus.MultipleWriteFunction → U16
-  | .Coils => 1968#u16
-  | .Registers => 123#u16
+abbrev limit : modbus.MultipleWriteFunction → U16 := ModbusEffect.multipleLimit
 
 theorem multiple_limit_spec (function : modbus.MultipleWriteFunction) :
-    modbus.multiple_limit function = ok (limit function) := by cases function <;> rfl
+    modbus.multiple_limit function = ok (limit function) :=
+  ModbusEffect.multiple_limit_effect function
 
 theorem limit_val (function : modbus.MultipleWriteFunction) :
     (limit function).val = ModbusMultipleSpec.limit (functionCode function) := by
   cases function <;> rfl
 
+theorem byteCount_eq (function : modbus.MultipleWriteFunction) (q : Nat) :
+    ModbusEffect.multipleByteCount function q = ModbusMultipleSpec.count (functionCode function) q := by
+  cases function <;> rfl
+
 theorem multiple_bytes_spec (function : modbus.MultipleWriteFunction) (q : U16) :
     ∃ n, modbus.multiple_bytes function q = ok n ∧
       n.val = ModbusMultipleSpec.count (functionCode function) q.val := by
-  have hc : (UScalar.cast .Usize q).val = q.val := by
-    rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-    have := q.hmax
-    scalar_tac
-  have hq := q.hmax
-  cases function <;> unfold modbus.multiple_bytes <;> simp only [lift, bind_ok]
-  · obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (core.num.Usize.div_ceil.spec
-      (UScalar.cast .Usize q) 8#usize (by decide))
-    refine ⟨n, hn, ?_⟩
-    simp only [ModbusMultipleSpec.count, functionCode, ↓reduceIte, Modbus.ceil8]
-    rw [hnv, hc, Nat.ceilDiv_eq_add_pred_div]
-    rfl
-  · obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.mul_spec
-      (x := UScalar.cast .Usize q) (y := 2#usize) (by rw [hc]; scalar_tac))
-    refine ⟨n, hn, ?_⟩
-    simp only [ModbusMultipleSpec.count, functionCode, show ¬ (16 = 15) by decide, ↓reduceIte]
-    rw [hnv, hc]
-    simp only [UScalar.ofNatCore_val_eq]
-    omega
+  obtain ⟨n, hn, hv⟩ := ModbusEffect.multiple_bytes_effect function q
+  exact ⟨n, hn, hv.trans (byteCount_eq function q.val)⟩
 
-/-- The start address and quantity at the head of a slice: the first four
-bytes when there are four, otherwise nothing. -/
 theorem read_range_spec (sl : Slice U8) :
     modbus.read_range sl = ok (if 4 ≤ sl.val.length
-      then some (ModbusReadRange.rangeValue sl.val) else none) := by
-  unfold modbus.read_range
-  rw [ModbusReadRange.range_read, bind_ok]
-  by_cases h4 : 4 ≤ sl.val.length
-  · simp [h4, show ¬ sl.val.length < 4 by omega]
-  · simp [h4, show sl.val.length < 4 by omega]
+      then some (ModbusReadRange.rangeValue sl.val) else none) :=
+  ModbusEffect.read_range_effect sl
 
-theorem cast_usize (b : U8) : (UScalar.cast .Usize b).val = b.val := by
-  rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-  have := b.hmax
-  scalar_tac
+theorem cast_usize (b : U8) : (UScalar.cast .Usize b).val = b.val :=
+  ModbusEffect.cast_u8_usize b
 
-theorem cast_u32 (b : U16) : (UScalar.cast .U32 b).val = b.val := by
-  rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-  have := b.hmax
-  scalar_tac
+theorem cast_u32 (b : U16) : (UScalar.cast .U32 b).val = b.val :=
+  ModbusEffect.cast_u16_u32 b
+
+private structure FiveHead (bs : Bytes) where
+  a1 : U8
+  a0 : U8
+  q1 : U8
+  q0 : U8
+  bc : U8
+  vals : Bytes
+  eq : bs = a1 :: a0 :: q1 :: q0 :: bc :: vals
+
+private def splitFive (bs : Bytes) (bc : U8) (h : bs[4]? = some bc) : FiveHead bs :=
+  match hbs : bs with
+  | a1 :: a0 :: q1 :: q0 :: b :: vals => { a1, a0, q1, q0, bc := b, vals, eq := rfl }
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] =>
+      False.elim (by simp at h)
+
+private theorem fiveHead_fields {sl : Slice U8} {bc : U8} (h : sl.val[4]? = some bc)
+    (f5 : FiveHead sl.val) :
+    f5.bc = bc ∧
+      (ModbusEffect.word16 (ModbusEffect.rangeValue sl.val).start).val = Modbus.be16 f5.a1 f5.a0 ∧
+      (ModbusEffect.word16 (ModbusEffect.rangeValue sl.val).quantity).val = Modbus.be16 f5.q1 f5.q0 := by
+  have hf := f5.eq
+  have hbc : f5.bc = bc := by
+    rw [hf] at h; simpa using h
+  refine ⟨hbc, ?_, ?_⟩
+  · rw [ModbusEffect.rangeValue_start]
+    simp [ModbusEffect.arr2, hf, Pz.be16_val, beNat, Modbus.be16]
+  · rw [ModbusEffect.rangeValue_quantity]
+    simp [ModbusEffect.arr2, hf, Pz.be16_val, beNat, Modbus.be16]
 
 /-- Every input slice, including short, oversized and malformed ones,
 agrees with the request decoder for functions 15 and 16. -/
@@ -89,123 +93,81 @@ theorem read_multiple_write_spec (function : modbus.MultipleWriteFunction) (sl :
     ∃ r, modbus.read_multiple_write function sl = ok r ∧
       view function sl.val r = Modbus.decodeRequest (Wire.byte (functionCode function) :: sl.val) := by
   rw [ModbusMultipleSpec.decode_multiple _ (by cases function <;> simp [functionCode])]
-  unfold modbus.read_multiple_write
-  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
-    have h := Library.ok_of_spec (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
-    obtain ⟨n, hn, hv⟩ := h
-    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
-    simpa only [modbus.MAX_PDU, he] using hn
-  rw [hsub, bind_ok]
-  by_cases hl : 252 < sl.val.length
-  · have hn : Slice.len sl > 252#usize := hl
-    exact ⟨.Err .PduTooLong, by simp [hn], by simp [view, ModbusMultipleSpec.multiple, hl]⟩
-  have hn : ¬Slice.len sl > 252#usize := hl
-  simp only [hn, ↓reduceIte, byte_at_spec, bind_ok]
-  by_cases h5 : sl.val.length < 5
-  · have hnone : sl.val[4]? = none := List.getElem?_eq_none (by omega)
-    refine ⟨.Err .LengthMismatch, by simp [hnone], ?_⟩
+  obtain ⟨r, hr, hout⟩ := ModbusEffect.read_multiple_write_effect function sl
+  refine ⟨r, hr, ?_⟩
+  cases hout with
+  | pduTooLong hl =>
+    simp [view, ModbusMultipleSpec.multiple, hl]
+  | tooShort hl h5 =>
     simp only [view, ModbusMultipleSpec.multiple, hl, ↓reduceIte]
     match sl.val, h5 with
     | [], _ | [_], _ | [_, _], _ | [_, _, _], _ | [_, _, _, _], _ => rfl
     | _ :: _ :: _ :: _ :: _ :: _, h => simp only [List.length_cons] at h; omega
-  obtain ⟨a1, a0, q1, q0, bc, vals, he⟩ :
-      ∃ a1 a0 q1 q0 bc vals, sl.val = a1 :: a0 :: q1 :: q0 :: bc :: vals := by
-    match hv : sl.val, h5 with
-    | a1 :: a0 :: q1 :: q0 :: bc :: vals, _ => exact ⟨_, _, _, _, _, _, rfl⟩
-    | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h => simp only [List.length_cons, List.length_nil] at h; omega
-  have hbc : sl.val[(4#usize).val]? = some bc := by rw [he]; rfl
-  rw [hbc]
-  dsimp only
-  have h4 : 4 ≤ sl.val.length := by rw [he]; simp
-  simp only [read_range_spec, h4, ↓reduceIte, bind_ok, ModbusHeader.get_eq]
-  have hrs : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).start).val = Modbus.be16 a1 a0 := by
-    rw [ModbusReadRange.start_val _ h4, he]; rfl
-  have hrq : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).quantity).val = Modbus.be16 q1 q0 := by
-    rw [ModbusReadRange.quantity_val _ h4, he]; rfl
-  generalize ModbusHeader.word (ModbusReadRange.rangeValue sl.val).start = rS at hrs ⊢
-  generalize ModbusHeader.word (ModbusReadRange.rangeValue sl.val).quantity = rQ at hrq ⊢
-  have hlen : sl.val.length = vals.length + 5 := by rw [he]; simp
-  have hspec : ModbusMultipleSpec.multiple (functionCode function) sl.val =
-      (let a := Modbus.be16 a1 a0
-       let q := Modbus.be16 q1 q0
-       if q = 0 then .error .quantityOutOfRange
-       else if q > ModbusMultipleSpec.limit (functionCode function) then .error .quantityOutOfRange
-       else if bc.val ≠ ModbusMultipleSpec.count (functionCode function) q then
-         .error .byteCountMismatch
-       else if sl.val.length ≠ 5 + bc.val then .error .lengthMismatch
-       else if a + q > 65536 then .error .addressOutOfRange
-       else .ok (ModbusMultipleSpec.request (functionCode function) a q vals)) := by
-    simp only [ModbusMultipleSpec.multiple, hl, ↓reduceIte]
-    rw [he]
-  rw [hspec]
-  dsimp only
-  by_cases hq0 : Modbus.be16 q1 q0 = 0
-  · have hz : rQ = 0#u16 := UScalar.eq_of_val_eq (by rw [hrq, hq0]; rfl)
-    exact ⟨.Err .QuantityOutOfRange, by simp [hz], by simp [view, hq0]⟩
-  have hz : rQ ≠ 0#u16 := by
-    intro h; exact hq0 (by rw [← hrq, h]; rfl)
-  simp only [hz, ↓reduceIte, multiple_limit_spec, bind_ok, hq0]
-  by_cases hql : Modbus.be16 q1 q0 > ModbusMultipleSpec.limit (functionCode function)
-  · have hgt : rQ > limit function := by
-      show (limit function).val < rQ.val
-      rw [limit_val, hrq]; exact hql
-    exact ⟨.Err .QuantityOutOfRange, by simp [hgt], by simp [view, hql]⟩
-  have hgt : ¬rQ > limit function := by
-    show ¬(limit function).val < rQ.val
-    rw [limit_val, hrq]; exact hql
-  simp only [hgt, ↓reduceIte, hql, lift, bind_ok]
-  obtain ⟨expected, hex, hexv⟩ := multiple_bytes_spec function rQ
-  rw [hex, bind_ok]
-  by_cases hc : bc.val ≠ ModbusMultipleSpec.count (functionCode function) (Modbus.be16 q1 q0)
-  · have hne : (UScalar.cast .Usize bc != expected) = true := by
-      simp only [bne_iff_ne, ne_eq]
-      intro h
-      apply hc
-      have hv := congrArg UScalar.val h
-      rw [cast_usize, hexv, hrq] at hv
-      exact hv
-    exact ⟨.Err .ByteCountMismatch, by simp [hne], by simp [view, hc]⟩
-  have hceq : UScalar.cast .Usize bc = expected :=
-    UScalar.eq_of_val_eq (by rw [cast_usize, hexv, hrq]; omega)
-  have hbne : (UScalar.cast .Usize bc != expected) = false := by simp [hceq]
-  simp only [hbne, Bool.false_eq_true, ↓reduceIte, hc]
-  obtain ⟨total, ht, htv⟩ := Library.ok_of_spec (Usize.add_spec
-    (x := 5#usize) (y := UScalar.cast .Usize bc)
-    (by rw [cast_usize]; have := bc.hmax; scalar_tac))
-  rw [ht, bind_ok]
-  have htv' : total.val = 5 + bc.val := by
-    simpa only [cast_usize, show (5#usize).val = 5 by rfl] using htv
-  by_cases hn5 : sl.val.length ≠ 5 + bc.val
-  · have hne : (Slice.len sl != total) = true := by
-      simp only [bne_iff_ne, ne_eq]
-      intro h
-      apply hn5
-      have hv := congrArg UScalar.val h
-      simpa [htv'] using hv
-    exact ⟨.Err .LengthMismatch, by simp [hne], by simp [view, hn5]⟩
-  have hteq : Slice.len sl = total := UScalar.eq_of_val_eq (show sl.val.length = total.val by rw [htv']; omega)
-  have hlne : (Slice.len sl != total) = false := by simp [hteq]
-  simp only [hlne, Bool.false_eq_true, ↓reduceIte, hn5]
-  obtain ⟨sum, hsum, hsumv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast .U32 rS) (y := UScalar.cast .U32 rQ)
-    (by rw [cast_u32, cast_u32]; have := rS.hmax; have := rQ.hmax; scalar_tac))
-  rw [hsum, bind_ok]
-  have hsumv' : sum.val = Modbus.be16 a1 a0 + Modbus.be16 q1 q0 := by
-    rw [hsumv, cast_u32, cast_u32, hrs, hrq]
-  by_cases hadd : Modbus.be16 a1 a0 + Modbus.be16 q1 q0 > 65536
-  · have hgt : sum > 65536#u32 := by
-      show (65536#u32).val < sum.val
-      rw [hsumv']; exact hadd
-    exact ⟨.Err .AddressOutOfRange, by simp [hgt], by simp [view, hadd]⟩
-  have hgt : ¬sum > 65536#u32 := by
-    show ¬(65536#u32).val < sum.val
-    rw [hsumv']; exact hadd
-  refine ⟨.Ok ⟨rS, rQ, ⟨5#usize, Slice.len sl⟩⟩, by simp [hgt], ?_⟩
-  have hvals : (sl.val.drop 5).take ((Slice.len sl).val - 5) = vals := by
-    show (sl.val.drop 5).take (sl.val.length - 5) = vals
-    rw [hlen, he]
-    simp
-  simp only [view, hadd, ↓reduceIte, hrs, hrq, show (5#usize).val = 5 by rfl, hvals]
+  | quantityZero bc hl hbc hq0 =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨_, _, hrq⟩ := fiveHead_fields hbc f5
+    have hvals_len : ¬ 248 ≤ f5.vals.length := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; omega
+    rw [hrq] at hq0
+    simp [view, ModbusMultipleSpec.multiple, f5.eq, hvals_len, hq0]
+  | quantityTooLarge bc hl hbc hq0 hql =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨_, _, hrq⟩ := fiveHead_fields hbc f5
+    have hvals_len : ¬ 248 ≤ f5.vals.length := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; omega
+    rw [hrq] at hq0
+    rw [hrq, limit_val] at hql
+    simp [view, ModbusMultipleSpec.multiple, f5.eq, hvals_len, hq0, hql]
+  | byteCountMismatch bc hl hbc hq0 hql hbc_ne =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨hfbc, _, hrq⟩ := fiveHead_fields hbc f5
+    have hvals_len : ¬ 248 ≤ f5.vals.length := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; omega
+    rw [hrq] at hq0
+    rw [hrq, limit_val] at hql
+    rw [hrq, byteCount_eq, ← hfbc] at hbc_ne
+    simp [view, ModbusMultipleSpec.multiple, f5.eq, hvals_len, hq0, hql, hbc_ne]
+  | lengthMismatch bc hl hbc hq0 hql hbc_eq hlen =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨hfbc, _, hrq⟩ := fiveHead_fields hbc f5
+    have hvals_len : ¬ 248 ≤ f5.vals.length := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; omega
+    rw [hrq] at hq0
+    rw [hrq, limit_val] at hql
+    rw [hrq, byteCount_eq, ← hfbc] at hbc_eq
+    have hvlen : f5.vals.length + 5 ≠ 5 + f5.bc.val := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; rw [hfbc]; omega
+    simp [view, ModbusMultipleSpec.multiple, f5.eq, hvals_len, hq0, hql, hbc_eq]
+    intro heq; omega
+  | addressOutOfRange bc hl hbc hq0 hql hbc_eq hlen hadd =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨hfbc, hrs, hrq⟩ := fiveHead_fields hbc f5
+    rw [hrq] at hq0
+    rw [hrq, limit_val] at hql
+    rw [hrq, byteCount_eq, ← hfbc] at hbc_eq
+    rw [hrs, hrq] at hadd
+    have hvlen : f5.vals.length + 1 + 1 + 1 + 1 + 1 = 5 + f5.bc.val := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; rw [hfbc]; omega
+    have hbound : 5 + ModbusMultipleSpec.count (functionCode function) (Modbus.be16 f5.q1 f5.q0) ≤ 252 := by
+      rw [← hbc_eq, hfbc]; omega
+    simp [view, ModbusMultipleSpec.multiple, f5.eq, hq0, hql, hbc_eq, hvlen, hadd, hbound]
+  | valid bc w hl hbc hq0 hql hbc_eq hlen hadd hfields =>
+    have f5 := splitFive sl.val bc hbc
+    obtain ⟨hfbc, hrs, hrq⟩ := fiveHead_fields hbc f5
+    rw [hrq] at hq0
+    rw [hrq, limit_val] at hql
+    rw [hrq, byteCount_eq, ← hfbc] at hbc_eq
+    rw [hrs, hrq] at hadd
+    have hvlen : f5.vals.length + 1 + 1 + 1 + 1 + 1 = 5 + f5.bc.val := by
+      have := congrArg List.length f5.eq; simp only [List.length_cons] at this; rw [hfbc]; omega
+    have hbound : 5 + ModbusMultipleSpec.count (functionCode function) (Modbus.be16 f5.q1 f5.q0) ≤ 252 := by
+      rw [← hbc_eq, hfbc]; omega
+    have hvals : (sl.val.drop 5).take (sl.val.length - 5) = f5.vals := by
+      have h := congrArg (fun l => (l.drop 5).take (l.length - 5)) f5.eq
+      simpa using h
+    rw [view, hfields.start_eq, hfields.quantity_eq, hfields.values_span.start_eq,
+      hfields.values_span.end_eq, hrs, hrq, hvals]
+    simp [ModbusMultipleSpec.multiple, f5.eq, hq0, hql, hbc_eq, hvlen, hadd, hbound]
 
 theorem function_clone (f : modbus.MultipleWriteFunction) :
     modbus.MultipleWriteFunction.Insts.CoreCloneClone.clone f = ok f := by cases f <;> rfl
