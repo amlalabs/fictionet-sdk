@@ -63,10 +63,10 @@ theorem base_of {config : responder.Config} {s : responder.Server M Z R B O S X}
     have hs := (hz k hk).structure_sans
     obtain ⟨c, hc, he⟩ := hs.ds_at_cut a ha ((hz k hk).in_zone a ha).1 hat
     intro hae
-    exact (hs.cuts_ok c hc).2.2.1 (eqv_trans (eqv_symm he) hae)
+    exact (hs.cuts_ok c hc).ne_origin (eqv_trans (eqv_symm he) hae)
   · rw [orgOf_eq MI s hk]
-    obtain ⟨a, ha, hae, _hr5⟩ := (hz k hk).structure_sans.soa; obtain ⟨-, hat, -⟩ := _hr5
-    exact ⟨a, ha, hae, hat⟩
+    obtain ⟨a, hsoa⟩ := (hz k hk).structure_sans.soa
+    exact ⟨a, hsoa.mem, hsoa.owner, hsoa.type⟩
 
 /-- The policy every store call keeps. -/
 structure Cuts (s : responder.Server M Z R B O S X) : Prop where
@@ -78,10 +78,11 @@ structure Cuts (s : responder.Server M Z R B O S X) : Prop where
 another zone holds, since it holds its own apex NS RRs (`rrsets`). -/
 theorem Cuts.of_good {config : responder.Config} {s : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) : Cuts MI s := by
-  refine ⟨⟨hg.rrsets, hg.owned, fun p j hp hj hjp b hb hbt hbc hbe => ?_⟩,
-    fun i j hi hj hij hc hji => ?_, hg.nodup⟩
-  · obtain ⟨r, hr, hre, _hr4⟩ := ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1
-    obtain ⟨hrc, hrt⟩ := _hr4
+  refine { share := { rrsets := hg.rrsets, owned := hg.owned,
+                      mirror := fun p j hp hj hjp b hb hbt hbc hbe => ?_ },
+            nested := fun i j hi hj hij hc hji => ?_, nodup := hg.nodup }
+  · obtain ⟨r, hns⟩ := apexNs_iff.mp ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1
+    have hr := hns.mem; have hre := hns.owner; have hrc := hns.rclass; have hrt := hns.type
     rw [orgOf_eq MI s hp] at hbe
     rw [clOf_eq MI s hp] at hbc
     have hrb : Dns.SameRRSet r b :=
@@ -174,8 +175,28 @@ theorem Cuts.of_view {s s' : responder.Server M Z R B O S X} (hv : SameView MI s
 theorem cutsOf_grow (origin : Dns.Name) (rs rs' : List Dns.RR) (h : ∀ r ∈ rs, r ∈ rs') :
     ∀ c ∈ cutsOf origin rs, ∃ c' ∈ cutsOf origin rs', Dns.Name.AtOrBelow c c' := by
   intro c hc
-  obtain ⟨r, hr, hk, _hr3⟩ := (cutsOf_props origin rs).1 c hc; obtain ⟨hb, hne, rfl⟩ := _hr3
-  exact (cutsOf_props origin rs').2.2 r (h r hr) hk hb hne
+  obtain ⟨r, hr⟩ := (cutsOf_source origin rs).1 c hc
+  obtain rfl := hr.name_eq
+  exact (cutsOf_source origin rs').2.2 r (h r hr.mem) hr.ns hr.below hr.ne_origin
+
+/-- Zone `b` is of the CLASS with the name at or below its origin, of `l`
+labels, the most of every such zone below index `i`. -/
+structure BestSoFar (s : responder.Server M Z R B O S X) (n : Dns.Name) (cls : U16) (i l b : Nat) : Prop where
+  lt : b < (zoneRows MI s).length
+  cls_eq : clOf MI s b = fin16 cls
+  below : Dns.Name.AtOrBelow n (orgOf MI s b)
+  labels : l = (orgOf MI s b).length
+  most : ∀ j, j < i → j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
+    Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ l
+
+/-- Zone `b` is of the CLASS with the name at or below its origin, and has the
+most labels of every such zone. -/
+structure ClosestZone (s : responder.Server M Z R B O S X) (n : Dns.Name) (cls : U16) (b : Nat) : Prop where
+  lt : b < (zoneRows MI s).length
+  cls_eq : clOf MI s b = fin16 cls
+  below : Dns.Name.AtOrBelow n (orgOf MI s b)
+  most : ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
+    Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ (orgOf MI s b).length
 
 /-- The walk of `best_zone`: the zone it returns is of the CLASS with the name
 at or below its origin, and has the most labels of every such zone; none, no
@@ -186,29 +207,24 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) (cls : U16)
     {i : Usize} {acc : DnsEffect.Responder.Store.BestZone.Acc} {r : Option Usize}
     (hw : DnsEffect.Responder.Store.BestZone MI s x a cls i acc r) :
-    (∀ b, acc.best = some b → b.val < (zoneRows MI s).length ∧ clOf MI s b.val = fin16 cls ∧
-      Dns.Name.AtOrBelow n (orgOf MI s b.val) ∧ acc.labels.val = (orgOf MI s b.val).length ∧
-      ∀ j, j < i.val → j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
-        Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ acc.labels.val) →
+    (∀ b, acc.best = some b → BestSoFar MI s n cls i.val acc.labels.val b.val) →
     (acc.best = none → ∀ j, j < i.val → j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
       ¬ Dns.Name.AtOrBelow n (orgOf MI s j)) →
-    (∀ b, r = some b → b.val < (zoneRows MI s).length ∧ clOf MI s b.val = fin16 cls ∧
-      Dns.Name.AtOrBelow n (orgOf MI s b.val) ∧
-      ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
-        Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ (orgOf MI s b.val).length) ∧
+    (∀ b, r = some b → ClosestZone MI s n cls b.val) ∧
     (r = none → ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
       ¬ Dns.Name.AtOrBelow n (orgOf MI s j)) := by
   have hlen := zoneRows_length MI hg
-  induction hw with
-  | @done i acc ge =>
+  match hw with
+  | DnsEffect.Responder.Store.Fold.done (ge := ge) =>
     intro hs hn
     refine ⟨fun b hb => ?_, fun hb j hj hc hbl => hn hb j (by omega) hj hc hbl⟩
-    obtain ⟨h1, h2, h3, hr2⟩ := hs b hb
-    obtain ⟨h4, h5⟩ := hr2
-    refine ⟨h1, h2, h3, fun j hj hc hbl => ?_⟩
-    rw [← h4]
-    exact h5 j (by omega) hj hc hbl
-  | @next i i1 acc acc' r lt move succ _ ih =>
+    have hb' := hs b hb
+    refine { lt := hb'.lt, cls_eq := hb'.cls_eq, below := hb'.below, most := fun j hj hc hbl => ?_ }
+    rw [← hb'.labels]
+    exact hb'.most j (by omega) hj hc hbl
+  | DnsEffect.Responder.Store.Fold.next (i1 := i1) (acc' := acc') (lt := lt) (move := move) (succ := succ)
+      (rest := hrest) =>
+    have ih := best_zone_walk hlaw hg x a n rest hv hx cls hrest
     intro hs hn
     obtain ⟨hil, hzr⟩ := zone_view MI hlaw hg i lt
     obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
@@ -218,25 +234,22 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     -- zone `i` is not taken: the state goes on
     have hskip : (¬ (clOf MI s i.val = fin16 cls ∧ Dns.Name.AtOrBelow n on) ∨
           (acc.best ≠ none ∧ on.length ≤ acc.labels.val)) → acc' = acc →
-        (∀ b, r = some b → b.val < (zoneRows MI s).length ∧ clOf MI s b.val = fin16 cls ∧
-          Dns.Name.AtOrBelow n (orgOf MI s b.val) ∧
-          ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
-            Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ (orgOf MI s b.val).length) ∧
+        (∀ b, r = some b → ClosestZone MI s n cls b.val) ∧
         (r = none → ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
           ¬ Dns.Name.AtOrBelow n (orgOf MI s j)) := by
       intro hnc e
       subst e
       refine ih (fun b hb => ?_) (fun hb j hj hjl hc hbl => ?_)
-      · obtain ⟨h1, h2, h3, hr1⟩ := hs b hb
-        obtain ⟨h4, h5⟩ := hr1
-        refine ⟨h1, h2, h3, And.intro h4 (fun j hj hjl hc hbl => ?_)⟩
+      · have hb' := hs b hb
+        refine { lt := hb'.lt, cls_eq := hb'.cls_eq, below := hb'.below, labels := hb'.labels,
+                 most := fun j hj hjl hc hbl => ?_ }
         by_cases hji : j = i.val
         · rw [hji] at hc hbl
           rcases hnc with hnc | ⟨-, hle⟩
           · rw [hoi] at hbl; exact (hnc ⟨hc, hbl⟩).elim
           · have : (orgOf MI s j).length = on.length := by rw [hji, hoi]
             omega
-        · exact h5 j (by omega) hjl hc hbl
+        · exact hb'.most j (by omega) hjl hc hbl
       · by_cases hji : j = i.val
         · rw [hji] at hc hbl
           rcases hnc with hnc | ⟨hne, -⟩
@@ -270,16 +283,16 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       rw [hlb, ok.injEq] at hl
       subst hl
       exact hlbv
-    cases move with
-    | otherClass read hcl =>
+    match move with
+    | .otherClass (read := read) (cls := hcl) .. =>
       rw [hzr, ok.injEq] at read
       subst read
       exact hskip (Or.inl (fun ⟨hc, _⟩ => hcl (by rw [hci] at hc; exact fin16_inj hc))) rfl
-    | notBelow read _ octets below =>
+    | .notBelow (read := read) (octets := octets) (below := below) .. =>
       refine hskip (Or.inl (fun ⟨_, hb⟩ => ?_)) rfl
       have := (hbelow_of read octets below).mpr hb
       cases this
-    | @worse z o l _ read _ octets _ labels notBetter =>
+    | .worse (l := l) (read := read) (octets := octets) (labels := labels) (notBetter := notBetter) .. =>
       have hlv := hlabels_of read octets labels
       cases hb0 : acc.best with
       | none => simp [DnsEffect.Responder.Store.BestZone.better, hb0] at notBetter
@@ -288,7 +301,8 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
         have hle : l.val ≤ acc.labels.val := by
           simp only [gt_iff_lt, UScalar.lt_equiv, not_lt] at notBetter; exact notBetter
         exact hskip (Or.inr ⟨by simp [hb0], by omega⟩) rfl
-    | @better z o l _ read hcl octets below labels isBetter =>
+    | .better (l := l) (read := read) (cls := hcl) (octets := octets) (below := below) (labels := labels)
+        (isBetter := isBetter) .. =>
       have hlv := hlabels_of read octets labels
       have hbelow : Dns.Name.AtOrBelow n on := (hbelow_of read octets below).mp rfl
       rw [hzr, ok.injEq] at read
@@ -298,8 +312,8 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       simp only [Option.some.injEq] at hb'
       subst hb'
       dsimp only
-      refine ⟨by rw [hlen]; exact lt, hcf, by rw [hoi]; exact hbelow,
-        And.intro (by rw [hoi]; exact hlv) (fun j hj hjl hcj hbj => ?_)⟩
+      refine { lt := by rw [hlen]; exact lt, cls_eq := hcf, below := by rw [hoi]; exact hbelow,
+               labels := by rw [hoi]; exact hlv, most := fun j hj hjl hcj hbj => ?_ }
       rw [hlv]
       by_cases hji : j = i.val
       · have : (orgOf MI s j).length = on.length := by rw [hji, hoi]
@@ -311,8 +325,7 @@ theorem best_zone_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
           simp only [DnsEffect.Responder.Store.BestZone.better, hb0, decide_eq_true_eq] at isBetter
           have hlt0 : acc.labels.val < l.val := by
             simp only [gt_iff_lt, UScalar.lt_equiv] at isBetter; exact isBetter
-          obtain ⟨-, -, -, hrest⟩ := hs b0 hb0
-          have := hrest.2 j hj' hjl hcj hbj
+          have := (hs b0 hb0).most j hj' hjl hcj hbj
           omega
 
 /-- `best_zone`: the zone it returns is of the CLASS with the name at or below
@@ -323,10 +336,7 @@ theorem best_zone_max (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) (cls : U16)
     (r : Option Usize) (h : responder.store.Server.best_zone MI s x a cls = ok r) :
-    (∀ b, r = some b → b.val < (zoneRows MI s).length ∧ clOf MI s b.val = fin16 cls ∧
-      Dns.Name.AtOrBelow n (orgOf MI s b.val) ∧
-      ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
-        Dns.Name.AtOrBelow n (orgOf MI s j) → (orgOf MI s j).length ≤ (orgOf MI s b.val).length) ∧
+    (∀ b, r = some b → ClosestZone MI s n cls b.val) ∧
     (r = none → ∀ j, j < (zoneRows MI s).length → clOf MI s j = fin16 cls →
       ¬ Dns.Name.AtOrBelow n (orgOf MI s j)) :=
   best_zone_walk MI hlaw hg x a n rest hv hx cls
@@ -355,6 +365,32 @@ theorem delegating_none_rrs (hlaw : DnsResponderArena.MemoryLawful MI) {config :
   exact (delegating_cases MI hlaw hg zone hz none h).2 rfl hzl r hr b on hrb hne hk hc hon
     (by rw [← orgOf_nameAt MI s hzl hon]; exact hbe)
 
+/-- An NS RR of `rs` owned by `n`. -/
+structure NsOwned (rs : List Dns.RR) (n : Dns.Name) (y : Dns.RR) : Prop where
+  mem : y ∈ rs
+  ns : y.type.val = Dns.RRType.ns
+  owner : Dns.Name.Equiv y.name n
+
+/-- The zone `b` a DS RR of zone `Z` owned by `n` is at the origin of: of
+`Z`'s CLASS, its origin `n`, and `Z` holds NS RRs owned by `n`. -/
+structure DsParent (s : responder.Server M Z R B O S X) (Z : Nat) (n : Dns.Name) (b : Nat) : Prop where
+  lt : b < (zoneRows MI s).length
+  ne_zone : b ≠ Z
+  class_eq : clOf MI s b = clOf MI s Z
+  origin_equiv : Dns.Name.Equiv n (orgOf MI s b)
+  ns : ∃ y, NsOwned (zoneRRs MI s Z) n y
+
+/-- An NS RR of zone `Z` owned by `n` that zone `other` holds too: at the
+origin of one of them, which the other holds NS RRs at. -/
+structure PartnerPair (s : responder.Server M Z R B O S X) (Z : Nat) (n : Dns.Name) (kind : U16)
+    (other : Usize) : Prop where
+  kind_ns : kind = responder.store.NS
+  other_lt : other.val < (zoneRows MI s).length
+  ne_zone : other.val ≠ Z
+  class_eq : clOf MI s other.val = clOf MI s Z
+  place : (Dns.Name.Equiv n (orgOf MI s Z) ∧ ∃ y, NsOwned (zoneRRs MI s other.val) n y) ∨
+    (Dns.Name.Equiv n (orgOf MI s other.val) ∧ ∃ y, NsOwned (zoneRRs MI s Z) n y)
+
 /-- Where `cut_partner` puts a record of zone `Z` owned by `n` of TYPE
 `kind`: in `Z` only, as `Z`'s own (the zone of the CLASS closest above the
 owner, and not an NS RR at `Z`'s origin another zone also holds); in `Z`
@@ -369,16 +405,8 @@ def PartnerOut (s : responder.Server M Z R B O S X) (Z : Nat) (n : Dns.Name) (ki
       (kind = responder.store.NS → Dns.Name.Equiv n (orgOf MI s Z) → ∀ j, j < (zoneRows MI s).length →
         j ≠ Z → ∀ b ∈ zoneRRs MI s j, b.type.val = Dns.RRType.ns → b.rclass = clOf MI s Z →
           ¬ Dns.Name.Equiv b.name (orgOf MI s Z))) ∨
-    (kind = responder.store.DS ∧ ∃ b, b < (zoneRows MI s).length ∧ b ≠ Z ∧ clOf MI s b = clOf MI s Z ∧
-      Dns.Name.Equiv n (orgOf MI s b) ∧
-      ∃ y ∈ zoneRRs MI s Z, y.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv y.name n)
-  | some other =>
-    kind = responder.store.NS ∧ other.val < (zoneRows MI s).length ∧ other.val ≠ Z ∧
-      clOf MI s other.val = clOf MI s Z ∧
-      ((Dns.Name.Equiv n (orgOf MI s Z) ∧
-          ∃ y ∈ zoneRRs MI s other.val, y.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv y.name n) ∨
-        (Dns.Name.Equiv n (orgOf MI s other.val) ∧
-          ∃ y ∈ zoneRRs MI s Z, y.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv y.name n))
+    (kind = responder.store.DS ∧ ∃ b, DsParent MI s Z n b)
+  | some other => PartnerPair MI s Z n kind other
 
 /-- `cut_partner` accepting: `PartnerOut`. -/
 theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -401,19 +429,20 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
         Dns.Name.AtOrBelow n (orgOf MI s j) → Dns.Name.AtOrBelow (orgOf MI s j) (orgOf MI s zone.val) →
         Dns.Name.Equiv (orgOf MI s j) (orgOf MI s zone.val) := by
     intro best closest heq j hj hcj hnj hjz
-    obtain ⟨-, -, -, hbmax⟩ :=
-      (best_zone_max MI hlaw hg owner 0#usize n [] hv hy0 _ _ closest).1 best rfl
+    have hbmax := ((best_zone_max MI hlaw hg owner 0#usize n [] hv hy0 _ _ closest).1 best rfl).most
     rw [heq] at hbmax
     exact DnsResponderStoreShare.below_of_length hjz (hbmax j hj (by rw [hcj, hcz]) hnj)
-  cases (DnsEffect.Responder.Store.cut_partner_effect MI s zone owner kind _).mp h with
-  | @delegated zr best outer o' v found hne inner delegates isZone place =>
-    cases found with
-    | mk read closest octets =>
+  match (DnsEffect.Responder.Store.cut_partner_effect MI s zone owner kind _).mp h with
+  | .delegated (best := best) (found := found) (other := hne) (inner := inner) (delegates := delegates)
+      (isZone := isZone) (place := place) .. =>
+    match found with
+    | .mk (read := read) (closest := closest) (octets := octets) .. =>
     rw [hzr, ok.injEq] at read
     subst read
     rw [hoc, ok.injEq] at octets
     subst octets
-    obtain ⟨hbl, hbc, -, -⟩ := (best_zone_max MI hlaw hg owner 0#usize n [] hv hy0 _ _ closest).1 best rfl
+    have hcz' := (best_zone_max MI hlaw hg owner 0#usize n [] hv hy0 _ _ closest).1 best rfl
+    have hbl := hcz'.lt; have hbc := hcz'.cls_eq
     simp only [bne_iff_ne, ne_eq] at hne
     have hbv : best.val < s.zones_len.val := by rw [← hlen]; exact hbl
     obtain ⟨hbl', hbr⟩ := zone_view MI hlaw hg best hbv
@@ -451,20 +480,21 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       simp only [core.result.Result.Ok.injEq] at place
       subst place
       simp only [PartnerOut]
-      refine ⟨hk2, hbl, hbz', And.intro hcb (Or.inr ⟨hnb, hd.rr, hyZ, ?_⟩)⟩
-      exact ⟨hyt, hye⟩
+      exact { kind_ns := hk2, other_lt := hbl, ne_zone := hbz', class_eq := hcb,
+              place := Or.inr ⟨hnb, hd.rr, { mem := hyZ, ns := hyt, owner := hye }⟩ }
     · split at place
       · rename_i hk2
         simp only [core.result.Result.Ok.injEq] at place
         subst place
         simp only [PartnerOut]
-        refine Or.inr ⟨hk2, best.val, hbl, ?_⟩
-        refine ⟨hbz', hcb, hnb, ?_⟩
-        exact ⟨hd.rr, hyZ, hyt, hye⟩
+        have hdp : DsParent MI s zone.val n best.val :=
+          { lt := hbl, ne_zone := hbz', class_eq := hcb, origin_equiv := hnb,
+            ns := ⟨hd.rr, { mem := hyZ, ns := hyt, owner := hye }⟩ }
+        exact Or.inr ⟨hk2, best.val, hdp⟩
       · simp at place
-  | @apexNs zr best o' apex d found hown test hns delegates =>
-    cases found with
-    | mk read closest octets =>
+  | .apexNs (best := best) (found := found) (own := hown) (test := test) (ns := hns) (delegates := delegates) .. =>
+    match found with
+    | .mk (read := read) (closest := closest) (octets := octets) .. =>
     rw [hzr, ok.injEq] at read
     subst read
     rw [hoc, ok.injEq] at octets
@@ -499,19 +529,23 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       obtain ⟨hzo, hzoc⟩ := zone_of_row MI hg hj
       rw [hjz] at hzo
       simp only [PartnerOut]
-      refine ⟨hc.1, hzo, fun he' => hne (UScalar.eq_of_val_eq he'), And.intro ?_ (Or.inl ⟨hnz, hd.rr,
-        (mem_zoneRRs MI s _ hd.rr).mpr ⟨hd.j, hj, by rw [hjz], hy⟩, ?_⟩)⟩
-      · rw [clOf_eq MI s hzo, hcz]
+      have hcl2 : clOf MI s other.val = clOf MI s zone.val := by
+        rw [clOf_eq MI s hzo, hcz]
         congr 1
         have := hzoc
         simp only [hjz] at this
         rw [this, hc2]
-      · refine ⟨?_, ?_⟩
-        · rw [(rrOf_fields hy).1, fin16_val, hk, NS_val]; rfl
-        · rw [nameAt_unique hon' hon] at he; exact eqv_trans he (hbiff.mp hc.2)
-  | @own zr best o' apex found hown test hnotns =>
-    cases found with
-    | mk read closest octets =>
+      have hyt : hd.rr.type.val = Dns.RRType.ns := by
+        rw [(rrOf_fields hy).1, fin16_val, hk, NS_val]; rfl
+      have hye : Dns.Name.Equiv hd.rr.name n := by
+        rw [nameAt_unique hon' hon] at he; exact eqv_trans he (hbiff.mp hc.2)
+      have hno : NsOwned (zoneRRs MI s other.val) n hd.rr :=
+        { mem := (mem_zoneRRs MI s _ hd.rr).mpr ⟨hd.j, hj, by rw [hjz], hy⟩, ns := hyt, owner := hye }
+      exact { kind_ns := hc.1, other_lt := hzo, ne_zone := fun he' => hne (UScalar.eq_of_val_eq he'),
+              class_eq := hcl2, place := Or.inl ⟨hnz, hd.rr, hno⟩ }
+  | .own (best := best) (found := found) (own := hown) (test := test) (notNs := hnotns) .. =>
+    match found with
+    | .mk (read := read) (closest := closest) (octets := octets) .. =>
     rw [hzr, ok.injEq] at read
     subst read
     rw [hoc, ok.injEq] at octets

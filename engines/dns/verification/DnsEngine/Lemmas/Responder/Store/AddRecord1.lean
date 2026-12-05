@@ -16,6 +16,30 @@ section AddRecord
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
+/-- The RDATA at `data` in the octets `o`, `data_len` octets, that the spec
+decodes as `rd`, its octets as the encoder writes them. -/
+@[mk_iff decodedAt_iff]
+structure DecodedAt (o : Dns.Bytes) (kind cls : U16) (data data_len : Usize) (rd : Dns.RData)
+    (tbl : Dns.Table) : Prop where
+  decode : Dns.decodeRData o false [] (Dns.rdataFormat kind.val cls.val) data.val
+    (data.val + data_len.val) = .ok (rd, tbl)
+  flat : Dns.slice o data.val data_len.val = Dns.flatRData rd
+  rdlen : data_len.val < 2 ^ 16
+
+/-- What `Server::encodable` answering `b` leaves in `s'`. -/
+structure EncodableOut (s s' : responder.Server M Z R B O S X) (owner owner_len : Usize) (kind cls : U16)
+    (data data_len : Usize) (b : Bool) : Prop where
+  writes : ∃ t sc,
+    s' = { s with arenas := { s.arenas with stage := t, sections := s.arenas.sections }, scratch := sc } ∧
+    ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length
+  decodes : b = true → data.val + data_len.val ≤ (octetsOf MI s).length →
+    ∀ n : Dns.Name, n.Valid → owner_len.val = n.flat.length →
+    Dns.slice (octetsOf MI s) owner.val owner_len.val = n.flat →
+    owner.val + owner_len.val ≤ (octetsOf MI s).length →
+    (octetsOf MI s).length + 32 ≤ Usize.max →
+    ∃ rd tbl, DecodedAt (octetsOf MI s) kind cls data data_len rd tbl
+
 /-- What the store needs of `Server::encodable`: it writes only the stage, in
 place, and the scratch; and what it accepts is RDATA the spec decodes, its
 octets as the encoder writes them, when the owner is a valid name in line.
@@ -24,23 +48,15 @@ def EncodableSound : Prop :=
   ∀ (s s' : responder.Server M Z R B O S X) (owner owner_len : Usize) (kind cls : U16)
     (data data_len : Usize) (b : Bool),
     responder.store.Server.encodable MI s owner owner_len kind cls data data_len = ok (b, s') →
-    (∃ t sc, s' = { s with arenas := { s.arenas with stage := t, sections := s.arenas.sections }, scratch := sc } ∧
-      ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
-        ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length) ∧
-    (b = true → data.val + data_len.val ≤ (octetsOf MI s).length →
-      ∀ n : Dns.Name, n.Valid → owner_len.val = n.flat.length →
-      Dns.slice (octetsOf MI s) owner.val owner_len.val = n.flat →
-      owner.val + owner_len.val ≤ (octetsOf MI s).length →
-      (octetsOf MI s).length + 32 ≤ Usize.max →
-      ∃ rd tbl, Dns.decodeRData (octetsOf MI s) false [] (Dns.rdataFormat kind.val cls.val) data.val
-          (data.val + data_len.val) = .ok (rd, tbl) ∧
-        Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd ∧ data_len.val < 2 ^ 16)
+    EncodableOut MI s s' owner owner_len kind cls data data_len b
 
 /-- `Server::encodable` meets `EncodableSound` (`DnsResponderEncodable.encodable_spec`). -/
 theorem encodableSound (hlaw : DnsResponderArena.MemoryLawful MI) : EncodableSound MI :=
   fun s s' owner owner_len kind cls data data_len b h =>
     have hs := DnsResponderEncodable.encodable_spec MI hlaw s s' owner owner_len kind cls data data_len b h
-    ⟨hs.1, fun hb _ => hs.2 hb⟩
+    { writes := hs.1,
+      decodes := fun hb _ n hn hl hsl hob hom => (hs.2 hb n hn hl hsl hob hom).imp fun rd =>
+        Exists.imp fun tbl hd => (decodedAt_iff (octetsOf MI s) kind cls data data_len rd tbl).mpr hd }
 
 /-- What a refused call leaves as it was: every arena but the octets past
 the mark and the stage's contents, every count, and the configuration. -/
@@ -132,8 +148,9 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     (h2 : responder.store.Server.append MI s1 y = ok (.Ok at2, s2)) :
     TwoAppends MI w config s s2 x y at1 at2 := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, rfl, _hr9⟩ := append_spec MI hlaw.octets s _ x _ h1
-  obtain ⟨hl1, rfl, hn1, ho1⟩ := _hr9
+  obtain ⟨t1, n1, rfl, ha1⟩ := append_spec MI hlaw.octets s _ x _ h1
+  have hl1 := ha1.length_eq
+  obtain ⟨rfl, hn1, ho1⟩ := ha1.result
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -146,8 +163,9 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   have hg1 := good_of_octets MI hg t1 n1 hf1 (by omega) hl1 (by omega)
   set s1 := ({ s with octets_len := n1, arenas := { s.arenas with octets := t1 } } :
     responder.Server M Z R B O S X) with hs1
-  obtain ⟨t2, n2, rfl, _hr8⟩ := append_spec MI hlaw.octets s1 _ y _ h2
-  obtain ⟨hl2, hat2, hn2, ho2⟩ := _hr8
+  obtain ⟨t2, n2, rfl, ha2⟩ := append_spec MI hlaw.octets s1 _ y _ h2
+  have hl2 := ha2.length_eq
+  obtain ⟨hat2, hn2, ho2⟩ := ha2.result
   have hm1 : s1.octets_len.val ≤ (octetsOf MI s1).length := by
     rw [hl1]; have e : s1.octets_len = n1 := by rw [hs1]
     rw [e]; omega
@@ -194,8 +212,12 @@ theorem append_then_err (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (h2 : responder.store.Server.append MI s1 y = ok (.Err why, s2)) :
     StoreGoodW MI w config { s2 with octets_len := s.octets_len } := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, hs1, _hr7⟩ := append_spec MI hlaw.octets s _ x _ h1; obtain ⟨hl1, -, hn1, ho1⟩ := _hr7
-  obtain ⟨t2, n2, hs2, _hr6⟩ := append_spec MI hlaw.octets s1 _ y _ h2; obtain ⟨hl2, -, -, ho2⟩ := _hr6
+  obtain ⟨t1, n1, hs1, ha1⟩ := append_spec MI hlaw.octets s _ x _ h1
+  have hl1 := ha1.length_eq
+  obtain ⟨-, hn1, ho1⟩ := ha1.result
+  obtain ⟨t2, n2, hs2, ha2⟩ := append_spec MI hlaw.octets s1 _ y _ h2
+  have hl2 := ha2.length_eq
+  obtain ⟨-, -, ho2⟩ := ha2.result
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -223,8 +245,12 @@ theorem append_then_err_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config 
     (h2 : responder.store.Server.append MI s1 y = ok (.Err why, s2)) :
     Kept MI s { s2 with octets_len := s.octets_len } := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, hs1, _hr5⟩ := append_spec MI hlaw.octets s _ x _ h1; obtain ⟨hl1, -, hn1, ho1⟩ := _hr5
-  obtain ⟨t2, n2, hs2, _hr4⟩ := append_spec MI hlaw.octets s1 _ y _ h2; obtain ⟨hl2, -, -, ho2⟩ := _hr4
+  obtain ⟨t1, n1, hs1, ha1⟩ := append_spec MI hlaw.octets s _ x _ h1
+  have hl1 := ha1.length_eq
+  obtain ⟨-, hn1, ho1⟩ := ha1.result
+  obtain ⟨t2, n2, hs2, ha2⟩ := append_spec MI hlaw.octets s1 _ y _ h2
+  have hl2 := ha2.length_eq
+  obtain ⟨-, -, ho2⟩ := ha2.result
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -291,28 +317,23 @@ theorem held_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     (owner : Slice U8) (kind : U16) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
     (hx : wireOf owner.val = n.flat)
     (h : responder.store.Server.held MI s zone owner kind data = ok true) :
-    ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = zone ∧ ((recordRows MI s)[j]'hj).kind = kind ∧
-      Dns.Name.Equiv y.name n := by
+    ∃ j y, RowHit MI s (fun r y => r.zone = zone ∧ r.kind = kind ∧ Dns.Name.Equiv y.name n) j y := by
   have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
       n.flat ++ [] := by simpa [wireOf] using hx
-  rcases DnsEffect.Responder.Store.Scan.first
+  rcases DnsEffect.Responder.Store.Scan.firstHit
       ((DnsEffect.Responder.Store.held_effect MI s zone owner kind data true).mp h) with
     ⟨k, hk⟩ | ⟨hm, -⟩
-  · obtain ⟨-, hkn, -, hit⟩ := hk
-    obtain ⟨-, hhit⟩ := hit
-    cases hhit with
-    | mk read cond _ owned _ =>
-      obtain ⟨hil, y, b, hrest⟩ := owned_by_spec MI hlaw hg k hkn owner 0#usize n [] hv hy0
-      obtain ⟨hrec, hy, hown, hbv⟩ := hrest
+  · obtain ⟨-, hhit⟩ := hk.answer
+    match hhit with
+    | .mk (read := read) (cond := cond) (owned := owned) .. =>
+      obtain ⟨hil, y, b, ho⟩ := owned_by_row MI hlaw hg k hk.lt owner 0#usize n [] hv hy0
+      have hrec := ho.record; have hy := ho.row; have hown := ho.owned; have hbv := ho.equiv
       rw [hrec, ok.injEq] at read
       subst read
       rw [hown, ok.injEq] at owned
       subst owned
       simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
-      refine ⟨k.val, hil, y, ?_⟩
-      exact ⟨hy.rr, cond.1, cond.2, hbv.mp rfl⟩
+      exact ⟨k.val, y, { lt := hil, rr := hy.rr, hit := ⟨cond.1, cond.2, hbv.mp rfl⟩ }⟩
   · cases hm
 
 /-- A row's RR's RDATA fits the format of the row's TYPE and CLASS. -/
@@ -348,35 +369,35 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       n.flat ++ [] := by simpa [wireOf] using hx
   have hall : ∀ j : Usize, j.val < s.records_len.val →
       DnsEffect.Responder.Store.Held.Pass MI s zone owner kind data j := by
-    rcases DnsEffect.Responder.Store.Scan.first
+    rcases DnsEffect.Responder.Store.Scan.firstHit
         ((DnsEffect.Responder.Store.held_effect MI s zone owner kind data false).mp h) with
       ⟨k, hk⟩ | ⟨-, hall⟩
-    · obtain ⟨-, -, -, hit⟩ := hk
-      cases hit.1
+    · cases hk.answer.1
     · exact fun j hj => hall j (by simp) hj
   intro j hj y hy hjz hs
   have hjn := lt_records MI hg hj
   let ju : Usize := UScalar.ofNatCore j (by scalar_tac)
   have hju : ju.val = j := UScalar.ofNatCore_val_eq _
-  obtain ⟨hil, y', b, hrest⟩ := owned_by_spec MI hlaw hg ju (by omega) owner 0#usize n [] hv hy0
-  obtain ⟨hrec, hy', hown, hbv⟩ := hrest
+  obtain ⟨hil, y', b, ho⟩ := owned_by_row MI hlaw hg ju (by omega) owner 0#usize n [] hv hy0
+  have hrec := ho.record; have hy' := ho.row; have hown := ho.owned; have hbv := ho.equiv
   have hrow : (recordRows MI s)[ju.val]'hil = (recordRows MI s)[j]'hj := by simp only [hju]
   rw [hrow] at hrec hy'
   have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
   subst hyy
   obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy
   obtain ⟨hset, hcanon⟩ := hs
-  obtain ⟨hsn, -, hst, -⟩ := hset
+  have hsf := sameRRSet_iff.mp hset
+  have hsn := hsf.owner; have hst := hsf.type
   have hk : ((recordRows MI s)[j]'hj).kind = kind :=
     fin16_inj (by rw [← hyt, ← hxt]; exact hst)
   have hb : b = true := hbv.mpr (eqv_trans hsn hxn)
   subst hb
-  cases hall ju (by omega) with
-  | other read cond =>
+  match hall ju (by omega) with
+  | .other (read := read) (cond := cond) =>
     rw [hrec, ok.injEq] at read
     subst read
     exact cond (by simp [hjz, hk])
-  | @miss row oc b0 b1 read _ hoc owned same miss =>
+  | .miss (b1 := b1) (read := read) (octets := hoc) (owned := owned) (same := same) (miss := miss) .. =>
     rw [hrec, ok.injEq] at read
     subst read
     rw [hown, ok.injEq] at owned
@@ -419,13 +440,20 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       simp only [Slice.len_val, Slice.length]; exact this
     · scalar_tac
 
+/-- The record `rec`, owned by the valid name `n`, held by zone `zone` of `s'`
+as an RR of its TYPE. -/
+structure AddedRR (s' : responder.Server M Z R B O S X) (zone : Usize) (rec : responder.store.Data)
+    (n : Dns.Name) : Prop where
+  valid : Dns.Name.Valid n
+  flat : wireOf rec.owner.val = n.flat
+  held : ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 rec.kind ∧ Dns.Name.Equiv y.name n
+
 /-- What `add_record` leaves besides the invariant: accepted, the zone holds
 an RR of the record's TYPE owned by its owner; refused, nothing read changed
 (`Kept`). -/
 structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (rec : responder.store.Data)
     (res : core.result.Result Unit responder.Refusal) : Prop where
-  added : res = .Ok () → ∃ n, Dns.Name.Valid n ∧ wireOf rec.owner.val = n.flat ∧
-    ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 rec.kind ∧ Dns.Name.Equiv y.name n
+  added : res = .Ok () → ∃ n, AddedRR MI s' zone rec n
   kept : ∀ e, res = .Err e → Kept MI s s'
   grows : Grows MI s s'
 

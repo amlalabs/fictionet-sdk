@@ -22,6 +22,10 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unusedVariables false
 
+theorem fields_exists (f : Dns.Bytes) (ns : List Dns.Name) (t : Dns.Bytes) :
+    ∃ f' ns' t', Dns.RData.fields f ns t = .fields f' ns' t' :=
+  ⟨f, ns, t, rfl⟩
+
 /-- The formats whose RDATA is one name (RFC 1035 3.3): NS, MD, MF, CNAME,
 MB, MG, MR, PTR. -/
 theorem name_format (k c : Nat) (hk : (2 ≤ k ∧ k ≤ 5) ∨ (7 ≤ k ∧ k ≤ 9) ∨ k = 12) :
@@ -52,34 +56,34 @@ theorem name_format (k c : Nat) (hk : (2 ≤ k ∧ k ≤ 5) ∨ (7 ≤ k ∧ k �
   rcases hk' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact key .ns .ns (fun _ => rfl) (fun _ => rfl) (one .ns .ns (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns])
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns])
   · exact key .md .md (fun _ => rfl) (fun _ => rfl) (one .md .md (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md])
   · exact key .mf .mf (fun _ => rfl) (fun _ => rfl) (one .mf .mf (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf])
   · exact key .cname .cname (fun _ => rfl) (fun _ => rfl) (one .cname .cname (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by unfold Dns.rdataFormat; simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname])
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by unfold Dns.rdataFormat; simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname])
   · exact key .mb .mb (fun _ => rfl) (fun _ => rfl) (one .mb .mb (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb])
   · exact key .mg .mg (fun _ => rfl) (fun _ => rfl) (one .mg .mg (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg])
   · exact key .mr .mr (fun _ => rfl) (fun _ => rfl) (one .mr .mr (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg,
         Dns.RRType.mr])
   · exact key .ptr .ptr (fun _ => rfl) (fun _ => rfl) (one .ptr .ptr (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr ⟨_, _, _, rfl⟩)) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg,
         Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr])
 
@@ -111,21 +115,55 @@ theorem rdataFormat_mx (c : Nat) : Dns.rdataFormat 15 c = .mx := by
     Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr,
     Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx]
 
-theorem soa_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 6 c) r) :
-    ∃ mn rn s1 s2 s3 s4 s5, r = .soa mn rn s1 s2 s3 s4 s5 ∧ mn.Valid ∧ rn.Valid := by
+/-- SOA RDATA with valid MNAME and RNAME. -/
+@[mk_iff soaForm_iff]
+inductive SoaForm (r : Dns.RData) : Prop
+  | mk {mname rname : Dns.Name} {serial refresh retry expire minimum : Fin (2 ^ 32)}
+      (rdata_eq : r = .soa mname rname serial refresh retry expire minimum)
+      (mname_valid : mname.Valid) (rname_valid : rname.Valid)
+
+/-- MINFO RDATA with valid RMAILBX and EMAILBX. -/
+@[mk_iff minfoForm_iff]
+inductive MinfoForm (r : Dns.RData) : Prop
+  | mk {rmailbx emailbx : Dns.Name} (rdata_eq : r = .minfo rmailbx emailbx) (rmailbx_valid : rmailbx.Valid)
+      (emailbx_valid : emailbx.Valid)
+
+theorem soa_form {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 6 c) r) :
+    SoaForm r := by
   rw [rdataFormat_soa] at h
   cases r <;> simp only [Dns.Wire.RData.Fits] at h
   all_goals first
-    | exact ⟨_, _, _, Exists.intro _ ⟨_, _, Exists.intro _ ⟨rfl, h⟩⟩⟩
+    | exact .mk (rdata_eq := rfl) (mname_valid := h.1) (rname_valid := h.2)
     | (obtain ⟨-, hl, -⟩ := h; simp [Dns.Wire.ExtLayout] at hl)
 
-theorem minfo_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
-    ∃ m1 m2, r = .minfo m1 m2 ∧ m1.Valid ∧ m2.Valid := by
+/-- `soa_form` in the form the lookup proofs read. -/
+theorem soa_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 6 c) r) :
+    ∃ mn rn s1 s2 s3 s4 s5, r = .soa mn rn s1 s2 s3 s4 s5 ∧ mn.Valid ∧ rn.Valid :=
+  (soaForm_iff r).mp (soa_form h)
+
+theorem minfo_form {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
+    MinfoForm r := by
   rw [rdataFormat_minfo] at h
   cases r <;> simp only [Dns.Wire.RData.Fits] at h
   all_goals first
-    | exact ⟨_, _, rfl, h⟩
+    | exact .mk (rdata_eq := rfl) (rmailbx_valid := h.1) (emailbx_valid := h.2)
     | (obtain ⟨-, hl, -⟩ := h; simp [Dns.Wire.ExtLayout] at hl)
+
+/-- `minfo_form` in the form the lookup proofs read. -/
+theorem minfo_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
+    ∃ m1 m2, r = .minfo m1 m2 ∧ m1.Valid ∧ m2.Valid :=
+  (minfoForm_iff r).mp (minfo_form h)
+
+/-- Two SOA RDATAs equal under `RData.canon`, by field. -/
+@[mk_iff soaCanonEq_iff]
+structure SoaCanonEq (mn rn mn' rn' : Dns.Name) (s1 s2 s3 s4 s5 t1 t2 t3 t4 t5 : Fin (2 ^ 32)) : Prop where
+  mname : mn.canon = mn'.canon
+  rname : rn.canon = rn'.canon
+  serial : s1 = t1
+  refresh : s2 = t2
+  retry : s3 = t3
+  expire : s4 = t4
+  minimum : s5 = t5
 
 theorem mx_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 15 c) r) :
     ∃ p n, r = .mx p n ∧ n.Valid := by
@@ -150,10 +188,11 @@ set_option linter.unusedVariables false
 
 theorem sameRRSet_trans {a b c : Dns.RR} (h1 : Dns.SameRRSet a b) (h2 : Dns.SameRRSet b c) :
     Dns.SameRRSet a c := by
-  obtain ⟨n1, c1, t1, _hr9⟩ := h1; obtain ⟨v1, d1⟩ := _hr9
-  obtain ⟨n2, c2, t2, _hr8⟩ := h2; obtain ⟨v2, d2⟩ := _hr8
-  refine ⟨eqv_trans n1 n2, c1.trans c2, t1.trans t2, ?_⟩
-  exact ⟨v1.trans v2, fun ht => (d1 ht).trans (d2 (t1 ▸ ht))⟩
+  have f1 := sameRRSet_iff.mp h1
+  have f2 := sameRRSet_iff.mp h2
+  exact sameRRSet_iff.mpr { owner := eqv_trans f1.owner f2.owner, rclass := f1.rclass.trans f2.rclass,
+                            type := f1.type.trans f2.type, covered := f1.covered.trans f2.covered,
+                            nxt := fun ht => (f1.nxt ht).trans (f2.nxt (f1.type ▸ ht)) }
 
 theorem sameRR_trans {a b c : Dns.RR} (h1 : Dns.SameRR a b) (h2 : Dns.SameRR b c) : Dns.SameRR a c :=
   ⟨sameRRSet_trans h1.1 h2.1, h1.2.trans h2.2⟩
@@ -236,11 +275,11 @@ theorem same_octets_walk_false (x y : Slice U8) (a alen b : Usize) {i : Usize} {
     (hw : DnsEffect.Responder.Store.SameOctets x a alen y b i v) (hv : v = false) :
     ∃ j, i.val ≤ j ∧ j < alen.val ∧
       Dns.octet (wireOf x.val) (a.val + j) ≠ Dns.octet (wireOf y.val) (b.val + j) := by
-  rcases DnsEffect.Responder.Store.Scan.first hw with ⟨k, hk⟩ | ⟨hm, -⟩
-  · obtain ⟨hik, hkn, -, hit⟩ := hk
-    obtain ⟨-, hd⟩ := hit
-    cases hd with
-    | @mk ai bi p q posA atA posB atB differ =>
+  rcases DnsEffect.Responder.Store.Scan.firstHit hw with ⟨k, hk⟩ | ⟨hm, -⟩
+  · have hik := hk.from_i; have hkn := hk.lt
+    obtain ⟨-, hd⟩ := hk.answer
+    match hd with
+    | .mk (ai := ai) (bi := bi) (posA := posA) (atA := atA) (posB := posB) (atB := atB) (differ := differ) =>
       have hav := add_val posA
       have hbv := add_val posB
       obtain ⟨c1, hc1, hc1v⟩ := octet_spec x ai
@@ -293,8 +332,8 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     · exact h1 (by scalar_tac) (by scalar_tac)
     · exact h2 (by scalar_tac) (by scalar_tac)
     · exact h3 (by scalar_tac)
-  cases (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen false).mp h with
-  | oneName hon hsame =>
+  match (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen false).mp h with
+  | .oneName (oneName := hon) (same := hsame) =>
     rw [DnsEffect.Responder.Store.one_name_eq, ok.injEq] at hon
     have hk : (2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 := by
       unfold DnsEffect.Responder.Store.oneNameB at hon
@@ -315,7 +354,7 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     have hf := congrArg Dns.flatRData hcan
     rw [hCf, hCf] at hf
     exact absurd (hiff.mpr (flat_inj_name _ _ (canon_labels hn1) (canon_labels hn2) hf)) (by simp)
-  | twoNames _ hsm hsame =>
+  | .twoNames (soa := hsm) (same := hsame) .. =>
     simp only [Bool.or_eq_true, decide_eq_true_eq] at hsm
     have hk6 : kind.val = 6 ∨ kind.val = 14 := by
       rcases hsm with h1 | h1
@@ -324,12 +363,15 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     rcases hk6 with hk6 | hk6
     · -- SOA: two names and five numbers
       rw [hk6] at hfx hfy
-      obtain ⟨mn, rn, s1, _hr6⟩ := soa_shape hfx; obtain ⟨s2, s3, s4, _hr7⟩ := _hr6
-      obtain ⟨s5, rfl, hmn, hrn⟩ := _hr7
-      obtain ⟨mn', rn', t1, _hr4⟩ := soa_shape hfy; obtain ⟨t2, t3, t4, _hr5⟩ := _hr4
-      obtain ⟨t5, rfl, hmn', hrn'⟩ := _hr5
+      match soa_form hfx, soa_form hfy with
+      | .mk (mname := mn) (rname := rn) (rdata_eq := hrx) (mname_valid := hmn) (rname_valid := hrn),
+        .mk (mname := mn') (rname := rn') (rdata_eq := hry) (mname_valid := hmn') (rname_valid := hrn') =>
+      subst hrx hry
       simp only [Dns.RData.canon, Dns.RData.soa.injEq] at hcan
-      obtain ⟨hcm, hrm, rfl, _hr3⟩ := hcan; obtain ⟨rfl, rfl, rfl, rfl⟩ := _hr3
+      have he := (soaCanonEq_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _).mpr hcan
+      have hcm := he.mname; have hrm := he.rname
+      obtain rfl := he.serial; obtain rfl := he.refresh; obtain rfl := he.retry
+      obtain rfl := he.expire; obtain rfl := he.minimum
       simp only [Dns.flatRData, List.append_assoc] at hax hay hlx hly
       obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
       obtain ⟨hax2, hax3⟩ := Dns.Wire.at_append.mp hax2
@@ -348,22 +390,23 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
       obtain ⟨res2, hres2, hiff2⟩ := DnsEngineNames.zones_same_name_rfc x y a2 b2 rn rn' q1 q2 hrn hrn' hq1 hq2
       have hres2' : res2 = true := hiff2.mpr hrm
       subst hres2'
-      cases (DnsEffect.Responder.Store.same_two_names_effect kind x a alen y b blen false).mp hsame with
-      | first hfirst =>
+      match (DnsEffect.Responder.Store.same_two_names_effect kind x a alen y b blen false).mp hsame with
+      | .first (first := hfirst) =>
         rw [hres, ok.injEq] at hfirst; cases hfirst
-      | second _ hsec =>
-        cases hsec with
-        | mk endA endB test =>
+      | .second (second := hsec) .. =>
+        match hsec with
+        | .mk (endA := endA) (endB := endB) (test := test) .. =>
         rw [ha2, ok.injEq] at endA; subst endA
         rw [hb2, ok.injEq] at endB; subst endB
         rw [hres2, ok.injEq] at test; cases test
-      | soa _ hsec _ hrest hoct =>
-        cases hsec with
-        | mk endA endB test =>
+      | .soa (second := hsec) (rest := hrest) (same := hoct) .. =>
+        match hsec with
+        | .mk (endA := endA) (endB := endB) .. =>
         rw [ha2, ok.injEq] at endA; subst endA
         rw [hb2, ok.injEq] at endB; subst endB
-        cases hrest with
-        | mk endA3 endB3 usedA leftA usedB leftB =>
+        match hrest with
+        | .mk (endA := endA3) (endB := endB3) (usedA := usedA) (leftA := leftA) (usedB := usedB)
+            (leftB := leftB) .. =>
         obtain ⟨a3, ha3, ha3v⟩ := name_end_at x a2 rn hrn hax2
           (by simp only [List.length_append] at hlx; omega)
         obtain ⟨b3, hb3, hb3v⟩ := name_end_at y b2 rn' hrn' hay2
@@ -379,8 +422,10 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
         exact same_octets_eq_false x y a3 _ b3 _ hax3 hay3 (by omega) (by omega) hoct
     · -- MINFO: two names
       rw [hk6] at hfx hfy
-      obtain ⟨m1, m2, rfl, _hr2⟩ := minfo_shape hfx; obtain ⟨hm1, hm2⟩ := _hr2
-      obtain ⟨m1', m2', rfl, _hr1⟩ := minfo_shape hfy; obtain ⟨hm1', hm2'⟩ := _hr1
+      match minfo_form hfx, minfo_form hfy with
+      | .mk (rmailbx := m1) (emailbx := m2) (rdata_eq := hrx) (rmailbx_valid := hm1) (emailbx_valid := hm2),
+        .mk (rmailbx := m1') (emailbx := m2') (rdata_eq := hry) (rmailbx_valid := hm1') (emailbx_valid := hm2') =>
+      subst hrx hry
       simp only [Dns.RData.canon, Dns.RData.minfo.injEq] at hcan
       obtain ⟨hcm, hrm⟩ := hcan
       simp only [Dns.flatRData] at hax hay hlx hly
@@ -399,17 +444,17 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
       obtain ⟨res2, hres2, hiff2⟩ := DnsEngineNames.zones_same_name_rfc x y a2 b2 m2 m2' q1 q2 hm2 hm2' hq1 hq2
       have hres2' : res2 = true := hiff2.mpr hrm
       subst hres2'
-      cases (DnsEffect.Responder.Store.same_two_names_effect kind x a alen y b blen false).mp hsame with
-      | first hfirst =>
+      match (DnsEffect.Responder.Store.same_two_names_effect kind x a alen y b blen false).mp hsame with
+      | .first (first := hfirst) =>
         rw [hres, ok.injEq] at hfirst; cases hfirst
-      | second _ hsec =>
-        cases hsec with
-        | mk endA endB test =>
+      | .second (second := hsec) .. =>
+        match hsec with
+        | .mk (endA := endA) (endB := endB) (test := test) .. =>
         rw [ha2, ok.injEq] at endA; subst endA
         rw [hb2, ok.injEq] at endB; subst endB
         rw [hres2, ok.injEq] at test; cases test
-      | soa _ _ hn14 _ _ => exact hn14 (kind_eq hk6 14#u16 (by simp))
-  | mx _ hsm hismx hsame =>
+      | .soa (notMinfo := hn14) .. => exact hn14 (kind_eq hk6 14#u16 (by simp))
+  | .mx (notSoa := hsm) (isMx := hismx) (same := hsame) .. =>
     -- MX: a preference and a name
     have hk15 : kind.val = 15 := by rw [hismx]; exact MX_val
     rw [hk15] at hfx hfy
@@ -422,13 +467,14 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     simp only [List.length_append, hbl] at hlx hly
     have hp1 := flat_pos n
     have hp2 := flat_pos n'
-    cases (DnsEffect.Responder.Store.same_mx_effect x a alen y b blen false).mp hsame with
-    | short hsmall _ =>
+    match (DnsEffect.Responder.Store.same_mx_effect x a alen y b blen false).mp hsame with
+    | .short (short := hsmall) .. =>
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hsmall
       rcases hsmall with h1 | h1 <;> scalar_tac
-    | prefDiffer _ hpref hne =>
-      cases hpref with
-      | @mk a1 b1' ho1 ho2 ha1 ho3 hb1' ho4 =>
+    | .prefDiffer (pref := hpref) (differ := hne) .. =>
+      match hpref with
+      | .mk (a1 := a1) (b1 := b1') (firstA := ho1) (firstB := ho2) (posA := ha1) (secondA := ho3) (posB := hb1')
+          (secondB := ho4) =>
       have ha1v := add_val ha1
       have hb1v := add_val hb1'
       obtain ⟨o1', ho1', ho1v⟩ := octet_spec x a
@@ -453,7 +499,7 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
       rcases hne with hne | hne
       · exact hne (UScalar.eq_of_val_eq (by rw [ho1v, ho2v]; simpa using e0x.trans e0y.symm))
       · exact hne (UScalar.eq_of_val_eq (by rw [ho3v, ho4v, ha1', hb1'']; exact e1x.trans e1y.symm))
-    | @names p0 q0 p2 q2 a6 b6 v0 _ _ _ ha6 hb6 hres0 =>
+    | .names (a2 := a6) (b2 := b6) (nameA := ha6) (nameB := hb6) (same := hres0) .. =>
       have ha6v := add_val ha6
       have hb6v := add_val hb6
       obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
@@ -467,7 +513,7 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
       obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc x y a6 b6 n n' q1 q2 hn hn' hq1 hq2
       rw [hres, ok.injEq] at hres0; subst hres0
       exact absurd (hiff.mpr hcm) (by simp)
-  | octets hon hsm hnmx hsame =>
+  | .octets (oneName := hon) (notSoa := hsm) (notMx := hnmx) (same := hsame) .. =>
     -- every other TYPE: the same octets
     have hnb := hnb_of hon
     simp only [ne_eq, Bool.or_eq_true, decide_eq_true_eq, not_or] at hsm

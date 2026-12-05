@@ -55,6 +55,24 @@ theorem dedup_fold (R : Dns.Name → Dns.Name → Prop) (top : List Dns.Name)
       · exact ⟨x, h3 x (List.mem_append_right _ (List.mem_singleton_self _)), eqv_refl _⟩
       · exact h4 x hx
 
+/-- The NS RR `r` of `rs` that cut `c` of a zone with origin `origin` comes
+from: strictly below the origin, owned by `c`. -/
+@[mk_iff cutSource_iff]
+structure CutSource (origin : Dns.Name) (rs : List Dns.RR) (c : Dns.Name) (r : Dns.RR) : Prop where
+  mem : r ∈ rs
+  ns : r.type.val = Dns.RRType.ns
+  below : Dns.Name.AtOrBelow r.name origin
+  ne_origin : ¬ Dns.Name.Equiv r.name origin
+  name_eq : r.name = c
+
+/-- An NS RR `r` of `rs` strictly below `origin`, owned by `n` up to case. -/
+structure CutOwner (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) (r : Dns.RR) : Prop where
+  mem : r ∈ rs
+  ns : r.type.val = Dns.RRType.ns
+  below : Dns.Name.AtOrBelow r.name origin
+  ne_origin : ¬ Dns.Name.Equiv r.name origin
+  equiv : Dns.Name.Equiv r.name n
+
 /-- The cuts' shape for any filters and fold that compute `cutsOf`. -/
 theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Bool)
     (hpb : ∀ r, pb r = true ↔ (r.type.val = Dns.RRType.ns ∧ Dns.Name.AtOrBelow r.name origin ∧
@@ -65,8 +83,7 @@ theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Boo
     (g : List Dns.Name → Dns.Name → List Dns.Name)
     (hg : ∀ acc n, g acc n = if ∃ m ∈ acc, Dns.Name.Equiv m n then acc else acc ++ [n]) :
     let cuts := (((rs.filter pb).map Dns.RR.name).filter pt).foldl g []
-    (∀ c ∈ cuts, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
-      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
+    (∀ c ∈ cuts, ∃ r, CutSource origin rs c r) ∧
     cuts.Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
     (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
       ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cuts, Dns.Name.AtOrBelow r.name c) := by
@@ -95,8 +112,7 @@ theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Boo
     obtain ⟨⟨r, hr, rfl⟩, -⟩ := this
     rw [List.mem_filter] at hr
     have := (hpb r).mp hr.2
-    refine ⟨r, hr.1, this.1, ?_⟩
-    exact ⟨this.2.1, this.2.2, rfl⟩
+    exact ⟨r, { mem := hr.1, ns := this.1, below := this.2.1, ne_origin := this.2.2, name_eq := rfl }⟩
   · intro r hr hk hb hne
     have hmem : r.name ∈ below := by
       rw [hbelow, List.mem_map]
@@ -128,15 +144,25 @@ theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Boo
     obtain ⟨c, hc, he⟩ := h4 t ht
     exact ⟨c, hc, below_congr (eqv_refl _) (eqv_symm he) hbt⟩
 
-theorem cutsOf_props (origin : Dns.Name) (rs : List Dns.RR) :
-    (∀ c ∈ cutsOf origin rs, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
-      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
+theorem cutsOf_source (origin : Dns.Name) (rs : List Dns.RR) :
+    (∀ c ∈ cutsOf origin rs, ∃ r, CutSource origin rs c r) ∧
     (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
     (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
       ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
   unfold cutsOf
   exact cuts_general origin rs _ (fun r => by simp) _ (fun n => by simp) _
     (fun acc n => by by_cases h : ∃ m ∈ acc, Dns.Name.Equiv m n <;> simp [h])
+
+/-- `cutsOf_source` with each source in the spec's form (the form the lookup
+proofs read). -/
+theorem cutsOf_props (origin : Dns.Name) (rs : List Dns.RR) :
+    (∀ c ∈ cutsOf origin rs, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
+      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
+    (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
+    (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
+      ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
+  obtain ⟨hsrc, hpw, hcov⟩ := cutsOf_source origin rs
+  exact ⟨fun c hc => (hsrc c hc).imp fun r h => (cutSource_iff origin rs c r).mp h, hpw, hcov⟩
 
 /-- Two members of a list of names none at or below another are the same
 member when one is at or below the other. -/
@@ -158,15 +184,17 @@ the zone strictly below the origin and no NS RR of the zone strictly below
 the origin is strictly above it. -/
 theorem mem_cutsOf_iff (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) :
     (∃ c ∈ cutsOf origin rs, Dns.Name.Equiv n c) ↔
-      (∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧ Dns.Name.AtOrBelow r.name origin ∧
-        ¬ Dns.Name.Equiv r.name origin ∧ Dns.Name.Equiv r.name n) ∧
+      (∃ r, CutOwner origin rs n r) ∧
       (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
         ¬ Dns.Name.Equiv r.name origin → Dns.Name.AtOrBelow n r.name → Dns.Name.Equiv n r.name) := by
-  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_props origin rs
+  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_source origin rs
   constructor
   · rintro ⟨c, hc, he⟩
-    obtain ⟨r, hr, hk, _hr9⟩ := hmem c hc; obtain ⟨hb, hne, rfl⟩ := _hr9
-    refine ⟨⟨r, hr, hk, And.intro hb ⟨hne, eqv_symm he⟩⟩, fun r' hr' hk' hb' hne' hab => ?_⟩
+    obtain ⟨r, hr⟩ := hmem c hc
+    obtain rfl := hr.name_eq
+    have hown : CutOwner origin rs n r :=
+      { mem := hr.mem, ns := hr.ns, below := hr.below, ne_origin := hr.ne_origin, equiv := eqv_symm he }
+    refine ⟨⟨r, hown⟩, fun r' hr' hk' hb' hne' hab => ?_⟩
     obtain ⟨c', hc', hrc'⟩ := hcov r' hr' hk' hb' hne'
     have h1 : Dns.Name.AtOrBelow r.name c' :=
       below_trans (below_congr he (eqv_refl _) hab) hrc'
@@ -177,11 +205,11 @@ theorem mem_cutsOf_iff (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) :
     have l1 := DnsResponderNames.atOrBelow_length h2
     have l2 := DnsResponderNames.atOrBelow_length h3
     exact eqv_trans he (DnsResponderNames.atOrBelow_equiv_of_length h3 (by omega))
-  · rintro ⟨⟨r, hr, hk, hrest⟩, hall⟩
-    obtain ⟨hb, hne, he⟩ := hrest
-    obtain ⟨c, hc, hrc⟩ := hcov r hr hk hb hne
-    obtain ⟨q, hq, hqk, _hr8⟩ := hmem c hc; obtain ⟨hqb, hqn, rfl⟩ := _hr8
-    exact ⟨q.name, hc, hall q hq hqk hqb hqn (below_congr he (eqv_refl _) hrc)⟩
+  · rintro ⟨⟨r, hr⟩, hall⟩
+    obtain ⟨c, hc, hrc⟩ := hcov r hr.mem hr.ns hr.below hr.ne_origin
+    obtain ⟨q, hq⟩ := hmem c hc
+    obtain rfl := hq.name_eq
+    exact ⟨q.name, hc, hall q hq.mem hq.ns hq.below hq.ne_origin (below_congr hr.equiv (eqv_refl _) hrc)⟩
 
 /-- An RR that is not NS leaves the cuts as they are. -/
 theorem cutsOf_snoc_of_not_ns (origin : Dns.Name) (rs : List Dns.RR) (x : Dns.RR)
@@ -210,8 +238,8 @@ theorem ds_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x :
   by_cases hxn : x.type.val = Dns.RRType.ns
   · simp only [List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | rfl
-    · obtain ⟨⟨q, hq, hqk, hqrest⟩, hall⟩ := (mem_cutsOf_iff origin rs r.name).mp (h r hr hrc hrt)
-      refine (mem_cutsOf_iff origin _ r.name).mpr ⟨⟨q, List.mem_append_left _ hq, hqk, hqrest⟩,
+    · obtain ⟨⟨q, hq⟩, hall⟩ := (mem_cutsOf_iff origin rs r.name).mp (h r hr hrc hrt)
+      refine (mem_cutsOf_iff origin _ r.name).mpr ⟨⟨q, { hq with mem := List.mem_append_left _ hq.mem }⟩,
         fun q' hq' hqk' hqb' hqn' hab => ?_⟩
       simp only [List.mem_append, List.mem_singleton] at hq'
       rcases hq' with hq' | rfl
@@ -229,38 +257,26 @@ theorem ds_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x :
 
 theorem structureSans_of (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
     (hv : Dns.Name.Valid origin)
-    (hsoa : ∃ s ∈ rs, Dns.Name.Equiv s.name origin ∧ s.rclass = cls ∧ s.type.val = Dns.RRType.soa ∧
-      ∀ r ∈ rs, (⟨origin, cutsOf origin rs⟩ : Dns.Zone).Contains r.name → r.rclass = cls →
-        r.type.val = Dns.RRType.soa → Dns.SameRR s r)
+    (hsoa : ∃ s, SoaRR ⟨origin, cutsOf origin rs⟩ cls rs s)
     (hrr : ∀ r ∈ rs, Dns.Name.Valid r.name ∧ r.rclass = cls) (hnxt : Dns.ZoneNxtUnique rs)
     (hds : ∀ r ∈ rs, r.rclass = cls → r.type.val = 43 →
       ∃ c ∈ cutsOf origin rs, Dns.Name.Equiv r.name c) :
     StructureSans ⟨origin, cutsOf origin rs⟩ cls rs := by
-  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_props origin rs
+  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_source origin rs
   exact {
     origin_valid := hv
     soa := hsoa
     cuts_ok := fun c hc => by
-      obtain ⟨r, hr, hk, _hr7⟩ := hmem c hc; obtain ⟨hb, hne, rfl⟩ := _hr7
-      refine ⟨(hrr r hr).1, hb, hne, ?_⟩
-      exact ⟨r, hr, eqv_refl _, And.intro (hrr r hr).2 hk⟩
+      obtain ⟨r, hr⟩ := hmem c hc
+      obtain rfl := hr.name_eq
+      have hns : NsAt cls rs r.name r :=
+        { mem := hr.mem, owner := eqv_refl _, rclass := (hrr r hr.mem).2, type := hr.ns }
+      exact { valid := (hrr r hr.mem).1, below := hr.below, ne_origin := hr.ne_origin, ns := ⟨r, hns⟩ }
     cuts_disjoint := hpw
     ns_under_cut := fun r hr _ hk hb hne => hcov r hr hk hb hne
     nxt_unique := hnxt
     ds_at_cut := hds
   }
-
-theorem zoneStructure_of (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
-    (hv : Dns.Name.Valid origin)
-    (hns : ∃ r ∈ rs, Dns.Name.Equiv r.name origin ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns)
-    (hsoa : ∃ s ∈ rs, Dns.Name.Equiv s.name origin ∧ s.rclass = cls ∧ s.type.val = Dns.RRType.soa ∧
-      ∀ r ∈ rs, (⟨origin, cutsOf origin rs⟩ : Dns.Zone).Contains r.name → r.rclass = cls →
-        r.type.val = Dns.RRType.soa → Dns.SameRR s r)
-    (hrr : ∀ r ∈ rs, Dns.Name.Valid r.name ∧ r.rclass = cls) (hnxt : Dns.ZoneNxtUnique rs)
-    (hds : ∀ r ∈ rs, r.rclass = cls → r.type.val = 43 →
-      ∃ c ∈ cutsOf origin rs, Dns.Name.Equiv r.name c) :
-    Dns.ZoneStructure ⟨origin, cutsOf origin rs⟩ cls rs :=
-  (zoneStructure_iff _ _ _).mpr ⟨hns, structureSans_of origin cls rs hv hsoa hrr hnxt hds⟩
 
 /-- What the code checks of a new RR `x` against the zone's RRs `rs`. -/
 structure NewRR (rs : List Dns.RR) (x : Dns.RR) : Prop where
@@ -287,20 +303,23 @@ theorem nxt_snoc (rs : List Dns.RR) (x : Dns.RR) (h : Dns.ZoneNxtUnique rs) (hx 
 
 theorem cname_snoc (rs : List Dns.RR) (x : Dns.RR) (h : Dns.CnameExclusive rs) (hx : NewRR rs x) :
     Dns.CnameExclusive (rs ++ [x]) := by
+  refine cnameExclusive_iff.mpr ?_
   intro a ha hac b hb hbn hbc
   simp only [List.mem_append, List.mem_singleton] at ha hb
   have hbes : ∀ k, Beside k → k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 47 := fun k hk => hk
   rcases ha with ha | rfl <;> rcases hb with hb | rfl
-  · exact h a ha hac b hb hbn hbc
+  · exact cnameExclusive_iff.mp h a ha hac b hb hbn hbc
   · by_cases hxc : b.type.val = Dns.RRType.cname
     · have := hx.cname hxc a ha (eqv_symm hbn)
       rw [hac] at this; unfold Beside at this; simp [Dns.RRType.cname] at this
     · by_cases hxb : Beside b.type.val
-      · rcases hbes _ hxb with h1 | h1 | h1 | h1 | h1 <;> simp [h1]
+      · rcases hbes _ hxb with h1 | h1 | h1 | h1 | h1
+        exacts [.t24 h1, .t25 h1, .t30 h1, .t46 h1, .t47 h1]
       · exact absurd (eqv_symm hbn) (hx.noCname hxc hxb a ha hac)
   · have := hx.cname hac b hb hbn
-    rcases hbes _ this with h1 | h1 | h1 | h1 | h1 <;> simp [h1]
-  · right; right; right; right; right; exact ⟨hac, rfl⟩
+    rcases hbes _ this with h1 | h1 | h1 | h1 | h1
+    exacts [.t24 h1, .t25 h1, .t30 h1, .t46 h1, .t47 h1]
+  · exact .cname hac rfl
 
 theorem dname_snoc (rs : List Dns.RR) (x : Dns.RR) (h : DnameRules rs) (hx : NewRR rs x) :
     DnameRules (rs ++ [x]) := by
@@ -340,7 +359,8 @@ theorem newRR_ns (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
     (h : RulesSans ⟨origin, cutsOf origin rs⟩ cls rs) (x : Dns.RR) (hxt : x.type.val = 2)
     (hcase : Dns.Name.Equiv origin x.name ∨ ∃ y ∈ rs, y.type.val = 2 ∧ Dns.Name.Equiv y.name x.name) :
     NewRR rs x := by
-  obtain ⟨s0, hs0, hs1, _hr6⟩ := h.structure_sans.soa; obtain ⟨hs2, hs3, -⟩ := _hr6
+  obtain ⟨s0, hs⟩ := h.structure_sans.soa
+  have hs0 := hs.mem; have hs1 := hs.owner; have hs3 := hs.type
   have hcn := h.cname_exclusive; have hdn := h.dname_rules; have hcl := h.in_zone
   refine {
     cname := (fun hc => by rw [hxt] at hc; simp [Dns.RRType.cname] at hc),
@@ -389,20 +409,22 @@ theorem rulesSans_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
   have hdn := h.dname_rules; have hcl := h.in_zone
   obtain ⟨hnx, -⟩ := h.ttls_uniform
   have hv := hzs.origin_valid; have hds := hzs.ds_at_cut
-  obtain ⟨s0, hs0, hs1, _hr5⟩ := hzs.soa; obtain ⟨hs2, hs3, hs4⟩ := _hr5
+  obtain ⟨s0, hs⟩ := hzs.soa
   have hnx' := nxt_snoc rs x hnx hx
   refine {
     structure_sans := ?_, cname_exclusive := cname_snoc rs x hcn hx,
     dname_rules := dname_snoc rs x hdn hx, ttls_uniform := ⟨hnx', httl⟩, in_zone := ?_ }
   · apply structureSans_of origin cls _ hv
-    · refine ⟨s0, List.mem_append_left _ hs0, hs1, And.intro hs2 ⟨hs3, fun r hr hc hrc hrt => ?_⟩⟩
+    · refine ⟨s0, { mem := List.mem_append_left _ hs.mem, owner := hs.owner, rclass := hs.rclass,
+                    type := hs.type, unique := fun r hr hc hrc hrt => ?_ }⟩
       simp only [List.mem_append, List.mem_singleton] at hr
       rcases hr with hr | rfl
-      · refine hs4 r hr ⟨hc.1, fun c hcm hrb => ?_⟩ hrc hrt
-        obtain ⟨hmem, -, -⟩ := cutsOf_props origin rs
-        obtain ⟨-, -, hcov2⟩ := cutsOf_props origin (rs ++ [x])
-        obtain ⟨q, hq, hqk, _hr4⟩ := hmem c hcm; obtain ⟨hqb, hqn, rfl⟩ := _hr4
-        obtain ⟨c', hc', hqc'⟩ := hcov2 q (List.mem_append_left _ hq) hqk hqb hqn
+      · refine hs.unique r hr ⟨hc.1, fun c hcm hrb => ?_⟩ hrc hrt
+        obtain ⟨hmem, -, -⟩ := cutsOf_source origin rs
+        obtain ⟨-, -, hcov2⟩ := cutsOf_source origin (rs ++ [x])
+        obtain ⟨q, hq⟩ := hmem c hcm
+        obtain rfl := hq.name_eq
+        obtain ⟨c', hc', hqc'⟩ := hcov2 q (List.mem_append_left _ hq.mem) hq.ns hq.below hq.ne_origin
         exact hc.2 c' hc' (below_trans hrb hqc')
       · exact absurd hrt hx.notSoa
     · intro r hr
@@ -420,8 +442,9 @@ theorem rulesSans_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
 
 theorem apexNs_snoc {z z' : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR} (x : Dns.RR)
     (h : ApexNs z cls rs) (ho : z'.origin = z.origin) : ApexNs z' cls (rs ++ [x]) := by
-  obtain ⟨r, hr, h1⟩ := h
-  exact ⟨r, List.mem_append_left _ hr, by rw [ho]; exact h1⟩
+  obtain ⟨r, hr⟩ := apexNs_iff.mp h
+  exact apexNs_iff.mpr ⟨r, { mem := List.mem_append_left _ hr.mem, owner := by rw [ho]; exact hr.owner,
+                             rclass := hr.rclass, type := hr.type }⟩
 
 /-- A zone's rules after one more RR the code accepted. -/
 theorem zoneRules_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x : Dns.RR)
@@ -436,29 +459,45 @@ theorem zoneRules_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
 
 /-! ## Lawful arenas -/
 
+/-- What `DnsResponderArena.Lawful` says of one value `x` of the arena. -/
+@[mk_iff lawfulAt_iff]
+structure LawfulAt {A T : Type} (r : core.convert.AsRef A (Slice T)) (m : core.convert.AsMut A (Slice T))
+    (x : A) (s : Slice T) (back : Slice T → A) : Prop where
+  as_mut : m.as_mut x = ok (s, back)
+  as_ref : r.as_ref x = ok s
+  write_back : ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
+
+theorem lawful_at {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
+    (h : DnsResponderArena.Lawful r m) (x : A) : ∃ s back, LawfulAt r m x s back := by
+  obtain ⟨s, back, hx⟩ := h x
+  exact ⟨s, back, (lawfulAt_iff r m x s back).mpr hx⟩
+
 theorem ref_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
     (h : DnsResponderArena.Lawful r m) (x : A) : ∃ s, r.as_ref x = ok s := by
-  obtain ⟨s, _, _, _hr3⟩ := h x; obtain ⟨hs, -⟩ := _hr3
-  exact ⟨s, hs⟩
+  obtain ⟨s, _, hx⟩ := lawful_at h x
+  exact ⟨s, hx.as_ref⟩
 
 theorem mut_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
     (h : DnsResponderArena.Lawful r m) {x : A} {s : Slice T} {back : Slice T → A}
     (hm : m.as_mut x = ok (s, back)) :
     r.as_ref x = ok s ∧ ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back0, hm0, _hr2⟩ := h x; obtain ⟨hs0, hb0⟩ := _hr2
-  rw [hm0, ok.injEq, Prod.mk.injEq] at hm
+  obtain ⟨s0, back0, hx⟩ := lawful_at h x
+  rw [hx.as_mut, ok.injEq, Prod.mk.injEq] at hm
   obtain ⟨rfl, rfl⟩ := hm
-  exact ⟨hs0, hb0⟩
+  exact ⟨hx.as_ref, hx.write_back⟩
 
 /-! ## `names::copy` and `append` -/
 
 /-- `names::copy` of all of `x` dst `dst`: refused when it does not fit, else
 `x` written there and every other octet kept. -/
+structure CopyOut (x out : Slice U8) (dst : Usize) (b : Bool) (out' : Slice U8) : Prop where
+  fits : b = true ↔ dst.val + x.length ≤ out.length
+  copied : b = true → out'.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length)
+  kept : b = false → out' = out
+
 theorem copy_spec (x out : Slice U8) (dst : Usize) :
     ∃ b out', responder.names.copy x 0#usize (Slice.len x) out dst = ok (b, out') ∧
-      (b = true ↔ dst.val + x.length ≤ out.length) ∧
-      (b = true → out'.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length)) ∧
-      (b = false → out' = out) := by
+      CopyOut x out dst b out' := by
   have hx0 : (0#usize : Usize).val + (Slice.len x).val ≤ x.length := by simp [Slice.length]
   by_cases hfit : dst.val + x.length ≤ out.length
   · have ho : dst.val + (Slice.len x).val ≤ out.length := by simpa [Slice.length] using hfit
@@ -468,17 +507,27 @@ theorem copy_spec (x out : Slice U8) (dst : Usize) :
         rw [DnsEffect.Responder.Names.copied_length _ _ _ _ _ hx0 ho]; exact out.property)
     have hc := (DnsEffect.Responder.Names.copy_effect x 0#usize (Slice.len x) out dst true
       out').mpr (.copied hx0 ho (Slice.from_val _ _))
-    refine ⟨true, out', hc, ?_⟩
-    refine ⟨by simp [hfit], fun _ => ?_, by simp⟩
+    refine ⟨true, out', hc, { fits := by simp [hfit], copied := fun _ => ?_, kept := by simp }⟩
     simp [out', Slice.from_val, DnsEffect.Responder.Names.copied, Slice.length]
   · have hc := (DnsEffect.Responder.Names.copy_effect x 0#usize (Slice.len x) out dst false
       out).mpr (.refused (fun h => hfit (by simpa [Slice.length] using h.2)))
-    refine ⟨false, out, hc, ?_⟩
-    exact ⟨by simp [hfit], by simp, fun _ => rfl⟩
+    exact ⟨false, out, hc, { fits := by simp [hfit], copied := by simp, kept := fun _ => rfl }⟩
 
 section Append
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+/-- What `append` of `x` leaves in `s'`, with mark `n`: octets of the same
+length, and `x` written at the old mark with the mark past it, or a `NoRoom`
+refusal with the octets kept. -/
+structure AppendOut (s s' : responder.Server M Z R B O S X) (x : Slice U8)
+    (res : core.result.Result Usize responder.Refusal) (n : Usize) : Prop where
+  length_eq : (octetsOf MI s').length = (octetsOf MI s).length
+  result : match res with
+    | .Ok at_ => at_ = s.octets_len ∧ n.val = s.octets_len.val + x.length ∧
+        octetsOf MI s' = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
+          (octetsOf MI s).drop (s.octets_len.val + x.length)
+    | .Err e => e = .NoRoom ∧ n = s.octets_len ∧ octetsOf MI s' = octetsOf MI s
 
 /-- `append` of `x`: it writes `x` at `octets_len` and moves the mark past
 it, or refuses with `NoRoom` and keeps the octets read; nothing else
@@ -490,25 +539,19 @@ theorem append_spec
     (res : core.result.Result Usize responder.Refusal)
     (run : responder.store.Server.append MI s x = ok (res, s')) :
     ∃ t n, s' = { s with octets_len := n, arenas := { s.arenas with octets := t } } ∧
-      (octetsOf MI s').length = (octetsOf MI s).length ∧
-      match res with
-      | .Ok at_ => at_ = s.octets_len ∧ n.val = s.octets_len.val + x.length ∧
-          octetsOf MI s' = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
-            (octetsOf MI s).drop (s.octets_len.val + x.length)
-      | .Err e => e = .NoRoom ∧ n = s.octets_len ∧ octetsOf MI s' = octetsOf MI s := by
-  cases (DnsEffect.Responder.Store.append_effect MI s x res s').mp run with
-  | @copied sl out' back n hm hc hn =>
+      AppendOut MI s s' x res n := by
+  match (DnsEffect.Responder.Store.append_effect MI s x res s').mp run with
+  | .copied (out := sl) (out' := out') (back := back) (len' := n) (open_ := hm) (copy := hc) (count := hn) =>
     have hm' := mut_ok hlaw hm
     have hview : octetsOf MI s = wireOf sl.val := by
       simp only [octetsOf]; rw [listOf_ok _ _ _ hm'.1]
     have hsl : (octetsOf MI s).length = sl.length := by
       rw [hview]; simp [wireOf, Slice.length]
     obtain ⟨b, out2, hc2, hrest⟩ := copy_spec x sl s.octets_len
-    obtain ⟨hiff, htrue, -⟩ := hrest
     rw [hc, ok.injEq, Prod.mk.injEq] at hc2
     obtain ⟨rfl, rfl⟩ := hc2
-    have hfit := hiff.mp rfl
-    have hv := htrue rfl
+    have hfit := hrest.fits.mp rfl
+    have hv := hrest.copied rfl
     have hnv := add_val hn
     have hl : out'.length = sl.length := by
       simp only [Slice.length, hv, List.length_append, List.length_take, List.length_drop]
@@ -517,26 +560,23 @@ theorem append_spec
     have hview' : octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := back out' } } =
         wireOf out'.val := by
       simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' hl)]
-    refine ⟨back out', n, ?_⟩
-    refine ⟨rfl, ?_, ?_⟩
+    refine ⟨back out', n, rfl, { length_eq := ?_, result := ?_ }⟩
     · rw [hview', hsl]; simp [wireOf, Slice.length] at hl ⊢; exact hl
     · refine ⟨rfl, by simpa using hnv, ?_⟩
       rw [hview', hv, hview]
       simp [wireOf, List.map_take, List.map_drop]
-  | @noRoom sl out' back hm hc =>
+  | .noRoom (out := sl) (out' := out') (back := back) (open_ := hm) (copy := hc) =>
     have hm' := mut_ok hlaw hm
     obtain ⟨b, out2, hc2, hrest⟩ := copy_spec x sl s.octets_len
-    obtain ⟨-, -, hfalse⟩ := hrest
     rw [hc, ok.injEq, Prod.mk.injEq] at hc2
     obtain ⟨rfl, rfl⟩ := hc2
-    have ho := hfalse rfl
+    have ho := hrest.kept rfl
     subst ho
     have hview' : octetsOf MI { s with arenas := { s.arenas with octets := back out' } } =
         octetsOf MI s := by
       simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' rfl), listOf_ok _ _ _ hm'.1]
-    refine ⟨back out', s.octets_len, ?_⟩
-    refine ⟨rfl, congrArg List.length hview', ?_⟩
-    exact ⟨rfl, rfl, hview'⟩
+    exact ⟨back out', s.octets_len, rfl,
+      { length_eq := congrArg List.length hview', result := ⟨rfl, rfl, hview'⟩ }⟩
 
 end Append
 

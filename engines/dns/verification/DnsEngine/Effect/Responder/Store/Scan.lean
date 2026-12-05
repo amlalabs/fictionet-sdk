@@ -114,27 +114,47 @@ theorem scan_effect {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize →
           | done _ => rfl
   exact key (n - i.val) i (le_refl _) v
 
+/-- `k` is the first index from `i` that answers, with `v`: every index from
+`i` before it goes on. -/
+@[mk_iff scanFirstHit_iff]
+structure Scan.FirstHit {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize → α → Prop) (i : Usize)
+    (v : α) (k : Usize) : Prop where
+  from_i : i.val ≤ k.val
+  lt : k.val < n
+  passes : ∀ j : Usize, i.val ≤ j.val → j.val < k.val → go j
+  answer : hit k v
+
 /-- A walk read whole: the first index from `i` that answers, every index
 before it going on; or `miss`, every index from `i` below `n` going on. -/
-theorem Scan.first {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
+theorem Scan.firstHit {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
     {i : Usize} {v : α} (hs : Scan n go hit miss i v) :
-    (∃ k : Usize, i.val ≤ k.val ∧ k.val < n ∧ (∀ j : Usize, i.val ≤ j.val → j.val < k.val → go j) ∧
-        hit k v) ∨
-      (v = miss ∧ ∀ j : Usize, i.val ≤ j.val → j.val < n → go j) := by
-  induction hs with
-  | @found i v lt answer => exact Or.inl (Exists.intro i ⟨le_refl _, lt, fun j h1 h2 => absurd h2 (by omega), answer⟩)
-  | @next i i1 v lt pass succ rest ih =>
-    rcases ih with ⟨k, hk⟩ | ⟨hv, hall⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := hk
-      refine Or.inl (Exists.intro k ⟨by omega, h2, fun j hj1 hj2 => ?_, h4⟩)
+    (∃ k, Scan.FirstHit n go hit i v k) ∨ (v = miss ∧ ∀ j : Usize, i.val ≤ j.val → j.val < n → go j) := by
+  match hs with
+  | .found (lt := lt) (answer := answer) =>
+    exact Or.inl ⟨i, { from_i := le_refl _, lt := lt, passes := fun j h1 h2 => absurd h2 (by omega),
+                       answer := answer }⟩
+  | .next (lt := lt) (pass := pass) (succ := succ) (rest := rest) =>
+    rcases Scan.firstHit rest with ⟨k, hk⟩ | ⟨hv, hall⟩
+    · have hfrom := hk.from_i
+      refine Or.inl ⟨k, { from_i := by omega, lt := hk.lt, passes := fun j hj1 hj2 => ?_,
+                          answer := hk.answer }⟩
       by_cases hj : j.val = i.val
       · rw [usize_eq hj]; exact pass
-      · exact h3 j (by omega) hj2
+      · exact hk.passes j (by omega) hj2
     · refine Or.inr ⟨hv, fun j hj1 hj2 => ?_⟩
       by_cases hj : j.val = i.val
       · rw [usize_eq hj]; exact pass
       · exact hall j (by omega) hj2
-  | @done i ge => exact Or.inr ⟨rfl, fun j h1 h2 => absurd h2 (by omega)⟩
+  | .done (ge := ge) => exact Or.inr ⟨rfl, fun j h1 h2 => absurd h2 (by omega)⟩
+
+/-- `Scan.firstHit` with the first index's facts as one conjunction (the form
+the lookup proofs read). -/
+theorem Scan.first {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
+    {i : Usize} {v : α} (hs : Scan n go hit miss i v) :
+    (∃ k : Usize, i.val ≤ k.val ∧ k.val < n ∧ (∀ j : Usize, i.val ≤ j.val → j.val < k.val → go j) ∧
+        hit k v) ∨
+      (v = miss ∧ ∀ j : Usize, i.val ≤ j.val → j.val < n → go j) :=
+  (Scan.firstHit hs).imp_left fun ⟨k, hk⟩ => ⟨k, (scanFirstHit_iff _ _ _ _ _ _).mp hk⟩
 
 /-- A walk whose every index below `n` from `i` goes on answers `miss`. -/
 theorem Scan.of_all {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
@@ -224,12 +244,20 @@ end DnsEffect.Responder.Store
 
 namespace DnsEffect.Responder.Store
 
+/-- What a walk does at index `i`, as `Scan.build` asks of it: `P` holds there
+and the walk stops with a value other than `miss`, or `P` fails there and the
+walk goes on. -/
+inductive Scan.Step {α : Type} (P : Nat → Prop) (go : Usize → Prop) (hit : Usize → α → Prop) (miss : α)
+    (i : Usize) : Prop
+  | found (holds : P i.val) (v : α) (stops : hit i v) (ne : v ≠ miss)
+  | next (fails : ¬ P i.val) (goes : go i)
+
 /-- A walk built from what each index does: where `P` holds it answers a
 value other than `miss`, elsewhere it goes on. It answers `miss` exactly when
 `P` holds at no index from `i` below `n`. -/
 theorem Scan.build {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
     (P : Nat → Prop) (hn : n ≤ Usize.max)
-    (hstep : ∀ i : Usize, i.val < n → (P i.val ∧ ∃ v, hit i v ∧ v ≠ miss) ∨ (¬ P i.val ∧ go i)) :
+    (hstep : ∀ i : Usize, i.val < n → Scan.Step P go hit miss i) :
     ∀ d (i : Usize), n - i.val ≤ d →
       ∃ v, Scan n go hit miss i v ∧ (v = miss ↔ ∀ j, i.val ≤ j → j < n → ¬ P j) := by
   intro d
@@ -240,12 +268,14 @@ theorem Scan.build {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → 
   | succ d ih =>
     intro i hd
     by_cases hi : i.val < n
-    · rcases hstep i hi with ⟨hp, v, hv, hne⟩ | ⟨hnp, hgo⟩
-      · refine ⟨v, Scan.found hi hv, ?_⟩
+    · match hstep i hi with
+      | .found (holds := hp) (v := v) (stops := hv) (ne := hne) =>
+        refine ⟨v, Scan.found hi hv, ?_⟩
         constructor
         · intro h; exact absurd h hne
         · intro hall; exact absurd hp (hall i.val (le_refl _) hi)
-      · obtain ⟨i1, -, hi1⟩ := usize_succ i (by omega)
+      | .next (fails := hnp) (goes := hgo) =>
+        obtain ⟨i1, -, hi1⟩ := usize_succ i (by omega)
         obtain ⟨v, hs, hiff⟩ := ih i1 (by omega)
         refine ⟨v, Scan.next hi hgo hi1 hs, ?_⟩
         rw [hiff]
@@ -260,10 +290,10 @@ theorem Scan.build {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → 
 /-- `Scan.build` from index 0 for a walk that answers true or false. -/
 theorem Scan.build_bool {n : Nat} {go : Usize → Prop} {hit : Usize → Bool → Prop}
     (P : Nat → Prop) (hn : n ≤ Usize.max)
-    (hstep : ∀ i : Usize, i.val < n → (P i.val ∧ hit i true) ∨ (¬ P i.val ∧ go i)) :
+    (hstep : ∀ i : Usize, i.val < n → Scan.Step P go hit false i) :
     ∃ v, Scan n go hit false 0#usize v ∧ (v = true ↔ ∃ j, j < n ∧ P j) := by
-  obtain ⟨v, hs, hiff⟩ := Scan.build (go := go) (hit := hit) (miss := false) P hn
-    (fun i hi => (hstep i hi).imp (fun h => ⟨h.1, true, h.2, by simp⟩) id) n 0#usize (by omega)
+  obtain ⟨v, hs, hiff⟩ := Scan.build (go := go) (hit := hit) (miss := false) P hn hstep n 0#usize
+    (by omega)
   refine ⟨v, hs, ?_⟩
   cases v
   · simp only [Bool.false_eq_true, false_iff, not_exists, not_and]

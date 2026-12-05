@@ -29,30 +29,32 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       recordRows MI s = recordRows MI s ∧ Frame (octetsOf MI s) (octetsOf MI s) s.octets_len.val :=
     ⟨hg, rfl, rfl, hfr0⟩
   have hmark := hg.sizes.octets
-  cases (DnsEffect.Responder.Store.block_effect MI s nm res s').mp h with
-  | invalid _ => exact hsame
-  | hasData _ _ => exact hsame
-  | full _ _ _ _ => exact hsame
-  | noOctets _ happ =>
-    obtain ⟨t, mk, rfl, hr2⟩ := append_spec MI hlaw.octets s _ nm _ happ
-    obtain ⟨hlen1, hr⟩ := hr2
-    obtain ⟨-, rfl, hoq⟩ := hr
+  match (DnsEffect.Responder.Store.block_effect MI s nm res s').mp h with
+  | .invalid .. => exact hsame
+  | .hasData .. => exact hsame
+  | .full .. => exact hsame
+  | .noOctets (append := happ) .. =>
+    obtain ⟨t, mk, rfl, ho⟩ := append_spec MI hlaw.octets s _ nm _ happ
+    have hlen1 := ho.length_eq
+    obtain ⟨-, rfl, hoq⟩ := ho.result
     have hfr : Frame (octetsOf MI s)
         (octetsOf MI { s with octets_len := s.octets_len, arenas := { s.arenas with octets := t } })
         s.octets_len.val := ⟨hmark, by rw [hoq]; exact hmark, by rw [hoq]⟩
     exact ⟨good_of_octets MI hg t s.octets_len hfr (le_refl _) hlen1 hmark, rfl, rfl, hfr⟩
-  | @added rows at_ s1 arena arena' back row n room happ hopen hname hlen hw hn =>
-    cases room with
-    | mk hvalid hnoData hview hfull =>
+  | .added (rows := rows) (arena := arena) (arena' := arena') (back := back) (row := row) (n := n)
+      (room := room) (append := happ) (open_ := hopen) (rowName := hname) (rowLen := hlen) (write := hw)
+      (count := hn) .. =>
+    match room with
+    | .mk (valid := hvalid) (noData := hnoData) (view := hview) (room := hfull) =>
     obtain ⟨nn, hv, hx⟩ := names_valid_true nm hvalid
     obtain ⟨b1, hb1, hiff⟩ := any_data_below_spec MI hlaw hg nm nn hv hx
     rw [hnoData, ok.injEq] at hb1
     subst hb1
     have hno : ¬ ∃ y ∈ (dataOf MI s).held, Dns.Name.AtOrBelow y.name nn := fun hh =>
       absurd (hiff.mpr hh) (by simp)
-    obtain ⟨t, mk, rfl, hr2⟩ := append_spec MI hlaw.octets s _ nm _ happ
-    obtain ⟨hlen1, hr⟩ := hr2
-    obtain ⟨rfl, hmv, hoq⟩ := hr
+    obtain ⟨t, mk, rfl, ho⟩ := append_spec MI hlaw.octets s _ nm _ happ
+    have hlen1 := ho.length_eq
+    obtain ⟨rfl, hmv, hoq⟩ := ho.result
     have hroom : s.octets_len.val + nm.length ≤ (octetsOf MI s).length := by
       have := hlen1; rw [hoq] at this
       simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -101,7 +103,7 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       rw [hrows', List.mem_append, List.mem_singleton] at hrow
       rcases hrow with hrow | rfl
       · exact hg1.blocked b hrow
-      · refine ⟨nn, ⟨hv, ?_, ?_, ?_⟩, ?_⟩
+      · refine ⟨nn, NameAt.intro (valid := hv) (len_eq := ?_) (room := ?_) (flat := ?_), ?_⟩
         · rw [hlen]; have := congrArg List.length hx; simp [wireOf] at this; simpa using this
         · rw [hname, hlen]; simp only [Slice.len_val]; omega
         · rw [hname, hlen]

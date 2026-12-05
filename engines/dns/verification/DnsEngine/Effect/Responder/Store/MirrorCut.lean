@@ -185,25 +185,30 @@ theorem mirror_cut_loop_effect (s : responder.Server M Z R B O S X) (z : Usize) 
     (fun i acc hi => mirror_cut_stop MI s z s.records_len origin «class» i acc hi)
     ⟨s.records_len, s.arenas⟩ 0#usize v
 
+/-- What `Server::mirror_cut` of zone `z` reads and leaves: zone row `zr`, the
+walk to `r`, and the server with the walk's count and arenas. -/
+structure MirrorCut.Out (s : responder.Server M Z R B O S X) (z : Usize) (s' : responder.Server M Z R B O S X)
+    (zr : responder.ZoneRow) (r : Usize × responder.Arenas M Z R B O S X) : Prop where
+  zone : responder.store.Server.zone MI s z = ok zr
+  walk : MirrorCut MI s z s.records_len zr.origin zr.class 0#usize ⟨s.records_len, s.arenas⟩ r
+  server : s' = { s with records_len := r.1, arenas := r.2 }
+
 /-- The effect of `Server::mirror_cut`: zone row `z`, the walk, and the server
 with the walk's count and arenas, every other part kept. -/
 theorem mirror_cut_effect (s : responder.Server M Z R B O S X) (z : Usize)
     (s' : responder.Server M Z R B O S X) :
-    responder.store.Server.mirror_cut MI s z = ok s' ↔
-      ∃ zr r, responder.store.Server.zone MI s z = ok zr ∧
-        MirrorCut MI s z s.records_len zr.origin zr.class 0#usize ⟨s.records_len, s.arenas⟩ r ∧
-        s' = { s with records_len := r.1, arenas := r.2 } := by
+    responder.store.Server.mirror_cut MI s z = ok s' ↔ ∃ zr r, MirrorCut.Out MI s z s' zr r := by
   unfold responder.store.Server.mirror_cut
   constructor
   · intro h
     obtain ⟨zr, hzr, h⟩ := bind_ok_iff.mp h
     obtain ⟨r, hr, h⟩ := bind_ok_iff.mp h
     obtain ⟨n, a⟩ := r
-    exact Exists.intro zr ⟨(n, a), hzr, (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mp hr,
-      (ok_inj h).symm⟩
-  · rintro ⟨zr, hrest⟩
-    obtain ⟨⟨n, a⟩, hzr, hr, rfl⟩ := hrest
-    rw [hzr, bind_ok, (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mpr hr, bind_ok]
+    exact ⟨zr, (n, a), { zone := hzr, walk := (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mp hr,
+                         server := (ok_inj h).symm }⟩
+  · rintro ⟨zr, ⟨n, a⟩, ho⟩
+    rw [ho.server, ho.zone, bind_ok, (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mpr ho.walk,
+      bind_ok]
     rfl
 
 end DnsEffect.Responder.Store

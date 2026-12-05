@@ -6,6 +6,7 @@ import DnsEngine.Effect.Responder.StoreShare
 import DnsEngine.Effect.Zones.ValidName
 import DnsEngine.Effect.Zones.NameEnd
 import DnsEngine.Effect.Responder.Names.Valid
+import DnsEngine.Lemmas.Responder.Store.SpecFields
 
 /-! # The responder's store invariant
 
@@ -60,6 +61,12 @@ set_option linter.unusedTactic false
 octets, all before `lim`. -/
 def NameAt (o : Dns.Bytes) (lim at_ len : Nat) (n : Dns.Name) : Prop :=
   Dns.Name.Valid n ∧ len = n.flat.length ∧ at_ + len ≤ lim ∧ Dns.slice o at_ len = n.flat
+
+/-- `NameAt` from its facts, by name. -/
+theorem NameAt.intro {o : Dns.Bytes} {lim at_ len : Nat} {n : Dns.Name} (valid : Dns.Name.Valid n)
+    (len_eq : len = n.flat.length) (room : at_ + len ≤ lim) (flat : Dns.slice o at_ len = n.flat) :
+    NameAt o lim at_ len n :=
+  ⟨valid, len_eq, room, flat⟩
 
 /-- A TYPE a zone may hold: not reserved (0), not a Meta-TYPE (OPT 41, TKEY
 249, TSIG 250; RFC 6895 3.1), not a QTYPE (251 to 255; RFC 1035 3.2.3). -/
@@ -122,16 +129,16 @@ second conjunct of `Dns.ZoneStructure`). -/
 def ApexNs (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop :=
   ∃ r ∈ rs, Dns.Name.Equiv r.name z.origin ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns
 
+theorem apexNs_iff {z : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR} :
+    ApexNs z cls rs ↔ ∃ r, NsAt cls rs z.origin r := by
+  simp only [ApexNs, nsAt_iff]
+
 /-- `Dns.ZoneStructure` but its apex NS RRs: a zone `add_zone` is still
 adding, before its NS record. -/
 structure StructureSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) : Prop where
   origin_valid : Dns.Name.Valid z.origin
-  soa : ∃ s ∈ configured, Dns.Name.Equiv s.name z.origin ∧ s.rclass = cls ∧
-    s.type.val = Dns.RRType.soa ∧
-    ∀ r ∈ configured, z.Contains r.name → r.rclass = cls →
-      r.type.val = Dns.RRType.soa → Dns.SameRR s r
-  cuts_ok : ∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
-    ∃ r ∈ configured, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns
+  soa : ∃ s, SoaRR z cls configured s
+  cuts_ok : ∀ c ∈ z.cuts, CutOk z cls configured c
   cuts_disjoint : z.cuts.Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a)
   ns_under_cut : ∀ r ∈ configured, r.rclass = cls → r.type.val = Dns.RRType.ns →
     Dns.Name.AtOrBelow r.name z.origin → ¬ Dns.Name.Equiv r.name z.origin →
@@ -141,25 +148,24 @@ structure StructureSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List D
 
 theorem zoneStructure_iff (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) :
     Dns.ZoneStructure z cls rs ↔ ApexNs z cls rs ∧ StructureSans z cls rs := by
-  unfold Dns.ZoneStructure ApexNs
+  rw [zoneStructure_fields]
   constructor
   · intro h
-    obtain ⟨a, b, c, hrest⟩ := h
-    obtain ⟨d, e, f, hrest2⟩ := hrest
-    obtain ⟨g, h⟩ := hrest2
-    exact ⟨b, {
-      origin_valid := a, soa := c, cuts_ok := d, cuts_disjoint := e,
-      ns_under_cut := f, nxt_unique := g, ds_at_cut := h }⟩
+    exact ⟨apexNs_iff.mpr h.apex_ns, {
+      origin_valid := h.origin_valid, soa := h.soa, cuts_ok := h.cuts_ok,
+      cuts_disjoint := h.cuts_disjoint, ns_under_cut := h.ns_under_cut, nxt_unique := h.nxt_unique,
+      ds_at_cut := h.ds_at_cut }⟩
   · intro ⟨b, s⟩
-    refine ⟨s.origin_valid, b, s.soa, ?_⟩
-    refine ⟨s.cuts_ok, s.cuts_disjoint, s.ns_under_cut, ?_⟩
-    exact ⟨s.nxt_unique, s.ds_at_cut⟩
+    exact {
+      origin_valid := s.origin_valid, apex_ns := apexNs_iff.mp b, soa := s.soa, cuts_ok := s.cuts_ok,
+      cuts_disjoint := s.cuts_disjoint, ns_under_cut := s.ns_under_cut, nxt_unique := s.nxt_unique,
+      ds_at_cut := s.ds_at_cut }
 
 theorem ZoneRules.cuts_ok {z : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR}
     (h : ZoneRules z cls rs) :
     ∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
       ∃ r ∈ rs, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns :=
-  ((zoneStructure_iff z cls rs).mp h.zone_structure).2.cuts_ok
+  fun c hc => cutOk_spec.mp (((zoneStructure_iff z cls rs).mp h.zone_structure).2.cuts_ok c hc)
 
 /-- `ZoneRules` but the apex NS RRs. -/
 structure RulesSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop where
@@ -552,34 +558,44 @@ theorem index_ok {T : Type} (x : Slice T) (i : Usize) (h : i.val < x.length) :
   obtain ⟨v, hv, hveq⟩ := Library.ok_of_spec (Slice.index_usize_spec x i h)
   rw [hv, hveq]
 
+/-- The name `n` in line in `x` at `here`: its labels valid, at most 255
+octets from `a`. -/
+structure NameFrom (x : Slice U8) (a here : Usize) (n : Dns.Name) : Prop where
+  labels : ∀ l ∈ n, Dns.Label.Valid l
+  at_ : Dns.Wire.At (wireOf x.val) here.val n.flat
+  room : here.val - a.val + n.flat.length ≤ 255
+
 /-- The walk of `valid_name` from `here` that answers yes: the labels that
 follow, each 1 to 63 octets, end in the root, at most 255 octets from `a`. -/
 theorem validName_true {x : Slice U8} {a here : Usize} {b : Bool}
     (hw : DnsEffect.Zones.ValidName x a here b) (hb : b = true) (ha : a.val ≤ here.val) :
-    ∃ n : Dns.Name, (∀ l ∈ n, Dns.Label.Valid l) ∧
-      Dns.Wire.At (wireOf x.val) here.val n.flat ∧ here.val - a.val + n.flat.length ≤ 255 := by
-  induction hw with
-  | past _ => cases hb
-  | long _ _ => cases hb
-  | @root here zero _ =>
+    ∃ n : Dns.Name, NameFrom x a here n := by
+  match hw with
+  | .past .. => cases hb
+  | .long .. => cases hb
+  | .root (zero := zero) .. =>
     obtain ⟨hl, h0⟩ := List.getElem?_eq_some_iff.mp zero
     have hlt : here.val - a.val < 255 := of_decide_eq_true hb
-    refine ⟨[], by simp, ⟨(wireOf x.val).drop (here.val + 1), ?_⟩, ?_⟩
+    refine ⟨[], { labels := by simp, at_ := ⟨(wireOf x.val).drop (here.val + 1), ?_⟩, room := ?_ }⟩
     · rw [wire_drop_cons x.val here.val hl, h0]; simp [Dns.Name.flat]
     · simp [Dns.Name.flat]; omega
-  | @label here next tag b read nonzero short skip _ ih =>
+  | .label (next := next) (tag := tag) (read := read) (nonzero := nonzero) (short := short) (skip := skip)
+      (rest := rest) =>
     obtain ⟨hl, htg⟩ := List.getElem?_eq_some_iff.mp read
     have htag : 1 ≤ tag.val ∧ tag.val ≤ 63 := by
       refine ⟨?_, short⟩
       have : tag.val ≠ 0 := fun hz => nonzero (by scalar_tac)
       omega
-    obtain ⟨n, hlabels, ⟨post, hpost⟩, hlen⟩ := ih hb (by omega)
+    obtain ⟨n, hn⟩ := validName_true rest hb (by omega)
+    have hlabels := hn.labels; have hlen := hn.room
+    obtain ⟨post, hpost⟩ := hn.at_
     have hne : (n.flat).length ≥ 1 := by simp [Dns.Name.flat]
     have hroom : next.val + n.flat.length ≤ x.length := by
       have := congrArg List.length hpost
       simp only [List.length_drop, List.length_append, wireOf, List.length_map] at this
       simp only [Slice.length]; omega
-    refine ⟨((wireOf x.val).drop (here.val + 1)).take tag.val :: n, ?_, ⟨post, ?_⟩, ?_⟩
+    refine ⟨((wireOf x.val).drop (here.val + 1)).take tag.val :: n,
+      { labels := ?_, at_ := ⟨post, ?_⟩, room := ?_ }⟩
     · intro l hl'
       simp only [List.mem_cons] at hl'
       rcases hl' with rfl | hl'
@@ -679,12 +695,14 @@ theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) 
     ∃ n : Dns.Name, Dns.Name.Valid n ∧ wireOf x.val = n.flat := by
   obtain ⟨b, hb, hv⟩ : ∃ b, b = true ∧ DnsEffect.Responder.Names.Valid x b :=
     ⟨true, rfl, (DnsEffect.Responder.Names.valid_effect x true).mp h⟩
-  cases hv with
-  | invalid _ => cases hb
-  | @valid e named ends =>
+  match hv with
+  | .invalid .. => cases hb
+  | .valid (e := e) (named := named) (ends := ends) =>
     have hfe : e.val = x.length := of_decide_eq_true hb
-    obtain ⟨n, hls, ⟨post, hpost⟩, hlen⟩ :=
+    obtain ⟨n, hn⟩ :=
       validName_true ((DnsEffect.Zones.valid_name_effect x 0#usize true).mp named) rfl (le_refl _)
+    have hls := hn.labels; have hlen := hn.room
+    obtain ⟨post, hpost⟩ := hn.at_
     rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hpost
     have hroom : n.flat.length ≤ x.length := by
       have := congrArg List.length hpost
@@ -702,6 +720,13 @@ theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) 
 theorem fin16_val (k : U16) : (fin16 k).val = k.val := rfl
 
 /-! ## What a row gives the encoder -/
+
+/-- RDATA of the SRV form: six fixed octets and one valid name. -/
+@[mk_iff srvShape_iff]
+structure SrvShape (rd : Dns.RData) (fixed : Dns.Bytes) (n : Dns.Name) : Prop where
+  rdata_eq : rd = .fields fixed [n] []
+  fixed_len : fixed.length = 6
+  name_valid : n.Valid
 
 /-- Every row in use is an RR the encoder writes (`Dns.Wire.RRFits`: valid
 owner, not OPT, RDATA of its TYPE's form, RDLENGTH below 2^16), and an SRV row
@@ -724,7 +749,8 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     have := congrArg List.length h.flat
     simp only [Dns.slice, List.length_take, List.length_drop] at this
     omega
-  refine ⟨⟨h.owner.1, ?_, hfits, by rw [hlen]; exact h.rdlen⟩, ?_⟩
+  refine ⟨rrFits_iff.mpr
+    { name_valid := h.owner.1, not_opt := ?_, fits := hfits, rdlen := by rw [hlen]; exact h.rdlen }, ?_⟩
   · show (fin16 r.kind).val ≠ 41; rw [fin16_val]; exact h.kind.ne_opt
   · intro ht hc
     have ht' : r.kind.val = 33 := ht
@@ -738,8 +764,8 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     simp only [Dns.Wire.ExtTail] at htl
     match ns, hk, hv with
     | [n], _, hv =>
-      refine ⟨f, n, by rw [htl], ?_⟩
-      exact ⟨hf6, hv n (List.mem_singleton_self _)⟩
+      exact ⟨f, n, (srvShape_iff _ f n).mp
+        { rdata_eq := by rw [htl], fixed_len := hf6, name_valid := hv n (List.mem_singleton_self _) }⟩
 
 
 

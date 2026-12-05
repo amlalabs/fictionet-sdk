@@ -23,16 +23,16 @@ theorem called_good {MI : responder.Memory M Z R B O S X}
     {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
     (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
     (ht : ∀ k st o b a', c ≠ .tcp k st o b a') : StoreGood MI config s' := by
-  cases c with
-  | udp l r addrs q o k => exact absurd rfl (hu l r addrs q o k)
-  | tcp k st o b a' => exact absurd rfl (ht k st o b a')
-  | addZone o cl t so ns =>
+  match c with
+  | .udp .. => exact absurd rfl (hu _ _ _ _ _ _)
+  | .tcp .. => exact absurd rfl (ht _ _ _ _ _)
+  | .addZone (origin := o) (cls := cl) (soaTtl := t) (soa := so) (ns := ns) =>
     cases a <;> simp only [Called] at hc
     exact add_zone_good MI hlaw hg o cl t so ns _ hc
-  | addRecord zone rec =>
+  | .addRecord zone rec =>
     cases a <;> simp only [Called] at hc
     exact add_record_good MI hlaw hg zone rec _ hc
-  | block nm =>
+  | .block nm =>
     cases a <;> simp only [Called] at hc
     exact block_good MI hlaw hg nm _ hc
 
@@ -90,12 +90,14 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (h : responder.Server.new MI config arenas = ok (some s)) : StoreGood MI config s := by
-  cases (DnsEffect.Responder.new_effect MI config arenas (some s)).mp h with
-  | @made need stage scratch _ big sized viewStage checked room _ fields =>
-  cases sized with
-  | @sized octets sections fixed viewOctets viewSections least most stageFixed sum =>
-  cases fields with
-  | mk hz0 hr0 hb0 ho hc ha _ =>
+  match (DnsEffect.Responder.new_effect MI config arenas (some s)).mp h with
+  | .made (stage := stage) (big := big) (sized := sized) (viewStage := viewStage) (checked := checked)
+      (room := room) (fields := fields) .. =>
+  match sized with
+  | .sized (octets := octets) (sections := sections) (fixed := fixed) (viewOctets := viewOctets)
+      (viewSections := viewSections) (least := least) (most := most) (stageFixed := stageFixed) (sum := sum) =>
+  have hz0 := fields.zones_len; have hr0 := fields.records_len; have hb0 := fields.blocked_len
+  have ho := fields.octets_len; have hc := fields.config; have ha := fields.arenas
   obtain ⟨fits, hfitRun, hfits⟩ := DnsResponderNewBound.stage_fits_spec (Slice.len stage)
   rw [checked, ok.injEq] at hfitRun
   have hhead : stage.length + 65600 ≤ Usize.max := by
