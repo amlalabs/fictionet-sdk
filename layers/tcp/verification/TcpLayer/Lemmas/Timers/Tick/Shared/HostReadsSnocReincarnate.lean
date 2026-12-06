@@ -156,7 +156,7 @@ theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {
 
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
 (`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`): `c_new` returns to
-LISTEN, whatever other records listen on (#307), or restores TIME-WAIT (`.resumed`); it does
+LISTEN, whatever other records listen on, or restores TIME-WAIT (`.resumed`); it does
 not close (`hnew_fresh`). -/
 theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}

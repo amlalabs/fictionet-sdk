@@ -137,6 +137,4 @@ theorem adv_reaction_ok_pinned_any
       hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu
       hlift hadv htv hf hE hcut
 
-#print axioms adv_reaction_ok_pinned_any
-
 end TcpLayerTopAdvReactionPinned

@@ -177,8 +177,6 @@ theorem adv_reaction_ece_cut {M : Type} {lcfg : LocalConfig} {net : Network}
   · rw [decide_eq_false hc]
     exact initial
 
-#print axioms adv_reaction_ece_cut
-
 end Adv
 
 /-! ## A same-ACK cut -/
@@ -264,8 +262,6 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     · rw [hassoc, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
       exact hred
 
-#print axioms same_ack_ece_cut_step
-
 variable {B E : Type}
 
 /-- A step that moves `reduced_until` records a congestion entry (`quietReaction`). -/
@@ -325,8 +321,6 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
   exact same_ack_ece_cut_step rb key net htime hak hflt hpc hle hss hmss hthird hsmss hopen hact
     hece hmay hred
 
-#print axioms same_ack_quiet_cut_step
-
 /-- **The cut arm of `same_ack_ecn_sync_open`'s `hcase`**: a cut moves `reduced_until`
 (`hru`), so its quiet reaction with `cwndReduced` is the congestion record then `cwndReduced`,
 and the receive is a congestion signal (`ece_cut_signal`: a processed ECN-Echo on a connection
@@ -349,8 +343,6 @@ theorem quietReaction_cut_case {c c' : conn.Conn B E} {sg : arrive.Seg} {a : Agr
       (fun e he => by
         rw [List.mem_singleton] at he
         exact Or.inr (Or.inr ⟨_, _, he⟩)) hcut hmay
-
-#print axioms quietReaction_cut_case
 
 end SameAck
 

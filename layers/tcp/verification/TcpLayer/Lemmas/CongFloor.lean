@@ -128,6 +128,3 @@ theorem fast_una_lt_max {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 end TcpLayerTopCongFloor
 
-#print axioms TcpLayerTopCongFloor.open_ack_floor
-#print axioms TcpLayerTopCongFloor.backoff_floor
-#print axioms TcpLayerTopCongFloor.fast_una_lt_max

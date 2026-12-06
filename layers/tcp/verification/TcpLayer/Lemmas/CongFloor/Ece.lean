@@ -72,7 +72,6 @@ theorem cubic_on_ece_floor {c d : congestion.Congestion} {cb db : congestion.Cub
     rw [hzv, h2]; omega
   exact ⟨by show c.mss.val ≤ i4.val; omega, by show c.mss.val ≤ i6.val; omega, rfl⟩
 
-
 section
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -339,6 +338,3 @@ end
 
 end TcpLayerTopCongFloor
 
-#print axioms TcpLayerTopCongFloor.cubic_on_ece_floor
-#print axioms TcpLayerTopCongFloor.handle_ece_floor_spec
-#print axioms TcpLayerTopCongFloor.handle_ece_floor

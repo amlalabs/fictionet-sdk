@@ -9,7 +9,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 

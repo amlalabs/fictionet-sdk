@@ -28,7 +28,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTickRowForTake
 
@@ -163,7 +162,7 @@ private theorem live_eq (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
   simp only [bind_ok, uncurry_apply_pair, clock_eq, TcpLayerTier1.seq_reached_eq]
   rw [chain_eq, hstep, bind_ok]
   rcases hst1 : row1.incarnation.state <;>
-    simp only [hst1, bind_ok, uncurry_apply_pair, hrow1 _ hst1, stateClosed, ↓reduceIte]
+    simp only [bind_ok, uncurry_apply_pair, stateClosed]
   all_goals
     unfold raiseFlags
     cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;> simp
@@ -260,7 +259,7 @@ theorem tickRun_iff_bool (row : conn.Conn B E) (now : U64) (row1 : conn.Conn B E
   by_cases h : (row.incarnation.timers.wake.val ≤ now.val ∧ row.incarnation.timers.wake.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)
   · have hb := hc.mpr h
-    simp only [h, hb, Bool.false_eq_true, ↓reduceIte]
+    simp only [h, hb, ↓reduceIte]
   · have hb : ¬ (((row.incarnation.timers.wake <= now) && (row.incarnation.timers.wake < seq.FAR)) ||
         ((now = seq.FAR) && row.incarnation.tw_at_far)) = true := fun h' => h (hc.mp h')
     simp only [h, hb, Bool.false_eq_true, ↓reduceIte]
@@ -276,10 +275,5 @@ theorem raiseFlags_of_raised (row1 : conn.Conn Bf Rn) (s2 : Tcp M Bf Rn Rw Ow)
   cases s2
   cases hp : row1.reports.pending <;> cases ha : row1.incarnation.retrans.negative_advice_owed <;>
     simp_all
-
-#print axioms tick_row_for_take_effect
-#print axioms tick_row_for_take_spec
-#print axioms tickRun_iff_bool
-#print axioms raiseFlags_of_raised
 
 end TcpLayerTickRowForTake

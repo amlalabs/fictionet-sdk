@@ -13,7 +13,7 @@ import TcpLayer.Lemmas.Scoreboard
 
 /-! # A passive OPEN on a CLOSED reusable row is accepted
 
-Several passive OPENs may listen on one port and address (#307):
+Several passive OPENs may listen on one port and address:
 `Tcp.host_open_passive` on a row in CLOSED that the host may reuse answers
 a name, whatever the other rows hold. It reads no other row
 (`TcpLayerHostOpenPassive.Opened`); the reset the row still owes, if any,
@@ -107,7 +107,5 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
   rw [(initialized c1Closed).result] at run
   refine ⟨g, _, (TcpLayerHostOpenPassive.host_open_passive_effect mem s atIdx port tbound _ _).mpr
     (.opened slot noRefusal reusable flush next slot1 readBound run), by rw [gVal, sameGen]⟩
-
-#print axioms host_open_passive_named
 
 end TcpLayerTier1

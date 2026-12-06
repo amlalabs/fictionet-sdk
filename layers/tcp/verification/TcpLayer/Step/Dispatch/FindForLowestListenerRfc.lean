@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Scoreboard
 
 /-! # A segment for a port with several listeners goes to the lowest
 
-Several passive OPENs may listen on one port and address (#307). RFC 9293
+Several passive OPENs may listen on one port and address. RFC 9293
 lets a segment no connection takes go to any record in LISTEN that awaits
 it (`Lookup.Dispatch`, `.listen`); the host gives it to the lowest such row.
 `find_for_lowest_listener_rfc` states this of `Tcp.find_for`, the lookup an
@@ -19,7 +19,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
 namespace TcpLayerDispatch
@@ -159,7 +158,5 @@ theorem find_for_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨l, t⟩ := lis.mp (TcpLayerScoreboard.ok_inj hm').symm
         exact lowest j.val r' hj hr'' l t
     · exact a
-
-#print axioms find_for_lowest_listener_rfc
 
 end TcpLayerDispatch

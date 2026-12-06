@@ -2957,11 +2957,10 @@ theorem soft_icmp_error_wit :
     cases h.1)
   (pin := 4967999025052155399)
 
-/-! ## Several passive OPENs on one port (#307) -/
+/-! ## Several passive OPENs on one port -/
 
 section SeveralListeners
 
-set_option linter.unusedSimpArgs false
 
 /-- A row in LISTEN on port 80, any local address. -/
 def listenRow80 : conn.Conn (Slice U8) (Slice assemble.Run) :=
@@ -2991,7 +2990,7 @@ theorem pairRows_lawful : Machines.Storage.RowsLawful pairRows := by
     by_cases h0 : i.val = 0
     · exact ⟨t.1, fun o => (o, t.2), by simp [pairRows, h0], by simp [pairRows, h0]⟩
     · by_cases h1 : i.val = 1
-      · exact ⟨t.2, fun o => (t.1, o), by simp [pairRows, h0, h1], by simp [pairRows, h0, h1]⟩
+      · exact ⟨t.2, fun o => (t.1, o), by simp [pairRows, h1], by simp [pairRows, h1]⟩
       · exact ⟨none, fun _ => t, by simp [pairRows, h0, h1], by simp [pairRows, h0, h1]⟩
   · intro t i x back h y
     refine ⟨rfl, fun j => ?_⟩
@@ -3004,10 +3003,10 @@ theorem pairRows_lawful : Machines.Storage.RowsLawful pairRows := by
       · have hj0 : j.val ≠ 0 := fun e => hj (UScalar.eq_of_val_eq (by omega))
         simp [pairRows, hj, hj0]
     · by_cases h1 : i.val = 1
-      · simp only [h0, h1, ↓reduceIte] at h
+      · simp only [h1, ↓reduceIte] at h
         obtain rfl := (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).2
         by_cases hj : j = i
-        · subst hj; simp [pairRows, h0, h1]
+        · subst hj; simp [pairRows, h1]
         · have hj1 : j.val ≠ 1 := fun e => hj (UScalar.eq_of_val_eq (by omega))
           simp [pairRows, hj, hj1]
       · simp only [h0, h1, ↓reduceIte] at h
@@ -3025,7 +3024,7 @@ theorem pairRows_lawful : Machines.Storage.RowsLawful pairRows := by
       obtain ⟨e, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
       exact Prod.ext e.symm rfl
     · by_cases h1 : i.val = 1
-      · simp only [h0, h1, ↓reduceIte] at h
+      · simp only [h1, ↓reduceIte] at h
         obtain ⟨e, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
         exact Prod.ext rfl e.symm
       · simp only [h0, h1, ↓reduceIte] at h
@@ -3054,7 +3053,7 @@ def pairHost : Tcp Unit (Slice U8) (Slice assemble.Run)
 theorem pair_reusable : Tcp.row_reusable pairMem pairHost 0#usize = ok true := by
   have notMax : (0#u64 : U64) ≠ core.num.U64.MAX := fun h => by
     have := congrArg UScalar.val h
-    simp [core.num.U64.MAX, U64.max_eq, U64.rMax] at this
+    simp [core.num.U64.MAX, U64.rMax] at this
   simp [Tcp.row_reusable, pairMem, pairRows, pairHost, closedSliceRow, row, defReports, testHost,
     notMax, asRefOwed]
 
@@ -3114,16 +3113,16 @@ def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
     plainRstArr, 2#usize, twoListeners_count, rfl,
     fun _ _ => by simp [testMem, sliceRows, twoListeners],
     0#usize, listenRow80, rfl, rfl,
-    by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80, row,
-      toPort80, ends_of]; decide,
+    by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
+      row]; decide,
     fun _ _ hj => absurd hj (Nat.not_lt_zero _), trivial⟩)
   (mutant Tcp.find_for := fun _ _ _ _ _ => ok (some 1#usize))
   (refutes := fun claim => by
     have h := claim (mem := testMem) twoListeners [some listenRow80, some listenRow80] toPort80
       1#u16 80#u16 _ rfl plainRstArr 2#usize twoListeners_count rfl
       (fun _ _ => by simp [testMem, sliceRows, twoListeners]) 0#usize listenRow80 rfl rfl
-      (by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80, row,
-        toPort80, ends_of]; decide)
+      (by simp [TcpProtoSpec.Lookup.Dispatch, TcpProtoSpec.Lookup.Awaits.takes, listenRow80,
+        row]; decide)
       (fun _ _ hj => absurd hj (Nat.not_lt_zero _))
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e

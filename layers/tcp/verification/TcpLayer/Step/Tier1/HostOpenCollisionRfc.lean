@@ -174,8 +174,8 @@ passive OPENs (recorded in TCBs) with the same local socket"):
   may reuse (`Tcp.row_reusable`), over lawful storage and a well-formed owed
   ring, is accepted: it answers a name, with the next generation, whatever
   the other rows hold, rows that listen on the same port and an overlapping
-  address included (#307: several passive OPENs on one port; which of them a
-  segment goes to is `TcpLayerDispatch.find_for_lowest_listener_rfc`);
+  address included (which listener a segment goes to is
+  `TcpLayerDispatch.find_for_lowest_listener_rfc`);
 - an active OPEN (`Tcp.host_open_active`) on an existing row refuses with
   `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live

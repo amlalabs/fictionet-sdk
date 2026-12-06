@@ -7,7 +7,7 @@ import StorageLaws
 
 `find_for` walks the host's rows in order. It answers the first row whose
 `matches_peer` says `Connection`; failing that, the first row that says
-`Listener` (the lowest listener that takes the segment, #307); failing
+`Listener` (the lowest listener that takes the segment); failing
 that, none. An empty slot answers `No`.
 
 `find_for_effect` states this as `Picks` over what each slot answers
@@ -22,7 +22,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerFindFor
 

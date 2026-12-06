@@ -6,7 +6,7 @@ import ReceiveBufferProofs
 
 A passive OPEN on row `at_` reads only that row and the host's own fields
 (generation, owed ring): never another row, so several rows may listen on
-one port and address (#307). `host_open_passive_effect` states a run as
+one port and address. `host_open_passive_effect` states a run as
 `Opened`, one constructor per outcome: no row; the row's own refusal; a row
 not reusable; the row gone after the flush; and the row's `open_passive`
 accepting (a name) or refusing.
@@ -16,7 +16,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerHostOpenPassive
 
