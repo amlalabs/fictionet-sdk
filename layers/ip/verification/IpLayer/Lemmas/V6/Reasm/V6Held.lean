@@ -837,7 +837,6 @@ theorem v6_timed_out_static_spec
       rw [v6_if_f h58] at hto_eval
       exact hcall_report hncar hto_eval
 
-#print axioms v6_timed_out_static_spec
 
 theorem v6_timed_out_stored_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -875,7 +874,6 @@ theorem v6_timed_out_stored_spec
   have facts := ((hinv6 k r hmem keyV6).1 z zero).toV6ZeroStored
   exact sameProtocol ▸ facts
 
-#print axioms v6_timed_out_stored_spec
 
 /-! ## Bridging `ipv6.rejoin` to `rebuildEcn6` -/
 

@@ -55,8 +55,5 @@ theorem expire_key6_spec
     · exact Or.inr ⟨ev, single, step, below, above, up, down, time, inv0, live0, now0, sent0, core⟩
   exact ⟨s1, q0, pre, { hk with arrival_pre := beforeLive, reasm6 := live0 }⟩
 
-#print axioms end_slot6_spec
-#print axioms expire_key6_carried_spec
-#print axioms expire_key6_spec
 
 end IpLayerV6

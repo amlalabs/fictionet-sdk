@@ -76,7 +76,6 @@ theorem ecn_rfc (codes : List Nat) (seen first : U8)
     intro code _ all
     exact all _ hfirst
 
-#print axioms ecn_rfc
 
 section Engine
 

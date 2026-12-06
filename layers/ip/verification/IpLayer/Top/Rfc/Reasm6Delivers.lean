@@ -102,7 +102,6 @@ theorem ip_meets_rfc
   · rw [← hcfg_eq]
     exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
 
-#print axioms IpLayerTop.ip_meets_rfc
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems
 
@@ -366,7 +365,5 @@ theorem reasm6_delivers_rfc
       rw [hdata_rw, ← ipWire_eq_wire, hcfg_eq]
       exact hdeliver code hcode)
 
-#print axioms IpLayerTop.reasm4_delivers_rfc
-#print axioms IpLayerTop.reasm6_delivers_rfc
 
 end IpLayerTop

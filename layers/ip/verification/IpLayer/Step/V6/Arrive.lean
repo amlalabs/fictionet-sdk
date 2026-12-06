@@ -52,7 +52,5 @@ theorem v6_arrive_spec
     · exact Or.inr (Or.inl ⟨u, u', raised, up, read, transport, inv', carried.2 True.intro, sent⟩)
     · exact Or.inr (Or.inr ⟨held, clock, up, v6HeldCarried_live True.intro data, sent⟩)
 
-#print axioms v6_gather_spec
-#print axioms v6_arrive_spec
 
 end IpLayerV6

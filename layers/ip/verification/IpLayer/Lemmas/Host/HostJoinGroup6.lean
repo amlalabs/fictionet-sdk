@@ -438,8 +438,6 @@ theorem host_add6_with_false_frame_spec
   have run := hstatePost.run; have frame := hstatePost.frame
   exact ⟨b, h', run, frame⟩
 
-#print axioms host_add6_readback_spec
-#print axioms host_add6_state_frame_spec
 
 /-- What `Host.add6` answers: whether `cidr` was added (`b`) and the host `h'` after. -/
 structure HostAdd6Post
@@ -495,8 +493,6 @@ theorem host_add6_spec
       acquiring4_eq := by simpa only using congrArg Host.acquiring4 hstatePost.shape,
       added := hframe.added }⟩
 
-#print axioms host_add6_with_false_frame_spec
-#print axioms host_add6_spec
 
 /-- What `multicast.join_group4` gives (`joined`), by name. -/
 private structure JoinGroup4Run (joined : Result (Bool × Slice U32 × Usize)) (group : U32)

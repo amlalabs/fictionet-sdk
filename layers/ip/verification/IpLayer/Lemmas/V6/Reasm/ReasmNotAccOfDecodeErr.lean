@@ -52,7 +52,6 @@ theorem V6ZeroOk.stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     V6ZeroStored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) z :=
   saved.toV6ZeroStored
 
-#print axioms V6ZeroOk.stored_for_host
 
 /-- The same retained entries, fragment bounds and original destination
 keys carry either stored packet facts or the stronger live admission. -/
@@ -168,9 +167,6 @@ theorem reasmV6Carried_append_v6 {cfg : HostConfig} {live : Prop}
   ⟨reasmV6Entries_append_v6 entries.1 stored positive keyed,
     fun input => reasmV6Entries_append_v6 (entries.2 input) (admitted input) positive keyed⟩
 
-#print axioms reasmV6Carried_iff_entries
-#print axioms reasmV6Carried_input
-#print axioms reasmV6Carried_append_v6
 
 theorem reasmV6Inv_stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128}
@@ -194,8 +190,6 @@ theorem reasmV6Stored_append_v6 {protocol : FictionetSpec.Ip.Ipv6Config}
       k = .v6 source destination ident → destination6 z.header = destination) :
     ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v6 h hzok hpos hkey
 
-#print axioms reasmV6Inv_stored_for_host
-#print axioms reasmV6Stored_append_v6
 
 /-- Non-fragment events retain or remove existing IPv6 entries. This is
 the same frame for both stored facts and the stronger live admission. -/
@@ -263,7 +257,6 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
-#print axioms reasmV6Entries_of_step
 
 /-- Saving the per-fragment header changes no destination octet. -/
 theorem zero6of_destination (cfg : HostConfig) (p : Bytes)
@@ -313,8 +306,6 @@ theorem zeroIf6_destination_frame (cfg : HostConfig) (p : Bytes)
       exact (zero6of_destination cfg p limit position field group head40 headFits fieldPos).trans packetDestination
     · cases stored
 
-#print axioms zero6of_destination
-#print axioms zeroIf6_destination_frame
 
 /-! ## `v6.held` specification on a rejoined IPv6 datagram -/
 

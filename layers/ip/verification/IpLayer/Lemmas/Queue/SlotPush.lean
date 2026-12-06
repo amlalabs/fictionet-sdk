@@ -373,7 +373,6 @@ theorem revalidated_owed_hop_spec
           simp only [↓reduceIte]
           exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
 
-#print axioms revalidated_owed_hop_spec
 
 /-- What writing the next hop `hop` into place `place` leaves: the metadata arena reads back
 as `arena'`, the arena with that place's message given hop `hop`. -/
@@ -415,7 +414,6 @@ theorem write_message_hop_spec
       slots_eq := slots }⟩
   simp only [mutableArena, mutablePlace, selected, bind_ok, uncurry_apply_pair, updated]
 
-#print axioms write_message_hop_spec
 
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec

@@ -80,6 +80,5 @@ theorem v6_reassembled_stored_spec
       reasmV6Entries_of_step hsilent.step noFragment hinv6
     exact Or.inr ⟨done, ev, q', { hsilent with table := liveAfter }⟩
 
-#print axioms v6_reassembled_stored_spec
 
 end IpLayerV6

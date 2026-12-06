@@ -199,7 +199,6 @@ theorem v6_gather_finish_static_spec
       rw [heff_val] at htm2
       exact Or.inl ⟨rfl, Or.inr ⟨⟨_, z_fin, hfin_c⟩, ev2, q2, { hsilent with time := htm2 }⟩⟩
 
-#print axioms v6_gather_finish_static_spec
 
 /-- What finishing an IPv6 gather gives, with the carried reassembly invariant. -/
 structure GatherFinishPost
@@ -736,7 +735,6 @@ theorem v6_gather_keep_zero_spec
     exact zero6of_destination (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
       (cast != .Unicast) h40_atf (by rw [wire_length]; change at_f.val ≤ p.length; omega) hfld_pos
 
-#print axioms v6_gather_keep_zero_spec
 
 theorem v6_gather_nonfirst_slot_match
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -968,6 +966,5 @@ theorem FragBody6.map
     exact Or.inr (Or.inr
       { held := held.held, clock := held.clock, core := held.core, next := ⟨q1, step, heldMap _ _ data, sent4⟩ })
 
-#print axioms FragBody6.map
 
 end IpLayerV6

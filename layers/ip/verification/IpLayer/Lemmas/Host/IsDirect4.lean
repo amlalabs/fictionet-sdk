@@ -295,7 +295,6 @@ theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
     rw [retained]
     exact lookup
 
-#print axioms pathsInv_reconfigure6
 
 /-- Pure model of `Host.next_hop4_for_at` (with `routes4_len = 0`). -/
 def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32))

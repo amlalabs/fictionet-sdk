@@ -103,7 +103,6 @@ theorem revalidated_frame6_spec
         | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
       · simp only [Option.map_none]
 
-#print axioms revalidated_frame6_spec
 
 abbrev revalidateLoop
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -272,6 +271,5 @@ theorem revalidate_loop_spec
         exact ⟨positive, start, by show kept.val ≤ host.icmp.count.val; omega, arenaBound, size, keptLength.symm,
           ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre⟩
 
-#print axioms revalidate_loop_spec
 
 end IpLayerDropTo

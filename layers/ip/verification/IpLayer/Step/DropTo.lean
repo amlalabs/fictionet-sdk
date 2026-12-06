@@ -93,7 +93,6 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
       · cases survives
     · simp only [revalidate_frame6, family, ipv6, ↓reduceIte, reduceCtorEq] at survives
 
-#print axioms revalidate_frame6_owed_ok
 
 /-- `Host.revalidate_owed6` gives `updated`, which changes only the owed queue: same ring, size and start,
 owing the frames still valid against the host's IPv6 addresses and gateway. -/
@@ -143,7 +142,6 @@ theorem revalidate_owed6_spec
     simp only [bind_ok, uncurry_apply_pair]
   · simpa only [List.nil_append] using stillOwed
 
-#print axioms revalidate_owed6_spec
 
 open IpLayerSend in
 /-- `Ip::unreachable hop`: the host owes what it owed, less the messages to `hop`; nothing else

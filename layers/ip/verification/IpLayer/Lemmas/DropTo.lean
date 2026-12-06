@@ -299,7 +299,6 @@ theorem part_write_last_hop_spec
     rw [metadata, List.getElem?_set_ne (Ne.symm different)]
     exact read
 
-#print axioms part_write_last_hop_spec
 
 /-- The arenas after `Icmp::move_message from to` (`ms'`, `bs'`): place `to` holds the message
 `m` of place `from`, its octets with it; every other place is as it was. -/
@@ -516,7 +515,6 @@ theorem compact_front_spec
     exact ⟨m, (otherMetadata _ different).trans read, fits,
       frame.trans (otherBytes _ m (Nat.mod_lt _ positive) different fits).symm⟩
 
-#print axioms compact_front_spec
 
 /-- What the loop of `Icmp::drop_to` leaves: the ring with metadata `qm`, octets `qb` and
 length `k` owes the kept prefix followed by the frames not to `hop`. -/

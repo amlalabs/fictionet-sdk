@@ -500,6 +500,5 @@ theorem v6_arrive_carried_spec
         unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
 
-#print axioms v6_arrive_carried_spec
 
 end IpLayerV6

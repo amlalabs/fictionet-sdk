@@ -339,23 +339,5 @@ theorem write_mld_report_packet_rfc (cfg : Ipv6Config) (src group : U128)
   refine ⟨r, hr, ?_⟩
   cases h : r.1 <;> cases record_type <;> simpa [h, mldRecordTypeOf] using hpost
 
-#print axioms igmp_decode_rfc
-#print axioms igmp_write_rfc
-#print axioms mld_max_response_delay_rfc
-#print axioms mld_decode_query_rfc
-#print axioms mld_decode_report_single_rfc
-#print axioms mld_write_report_single_rfc
-#print axioms is_reportable_group4_rfc
-#print axioms is_reportable_group6_rfc
-#print axioms valid_mld_report_source_rfc
-#print axioms has_group4_rfc
-#print axioms join_group4_rfc
-#print axioms leave_group4_rfc
-#print axioms has_group6_rfc
-#print axioms join_group6_rfc
-#print axioms leave_group6_rfc
-#print axioms write_igmp_report_packet_rfc
-#print axioms write_igmp_leave_packet_rfc
-#print axioms write_mld_report_packet_rfc
 
 end IpLayerMulticast

@@ -566,7 +566,6 @@ theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cid
   · exact Or.inl own
   · exact Or.inr group
 
-#print axioms addressed6_of_source_and_current_destination
 
 theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
@@ -578,7 +577,6 @@ theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : L
   addressed6_of_source_and_current_destination c e4 e6 g4 g6 hok stored current head40
     ⟨wasAdmitted.fields.src_not_multicast, wasAdmitted.fields.src_not_loopback⟩ isAdmitted sameDestination
 
-#print axioms addressed6_of_current_destination
 
 /-- Address admission implies these packet facts independently of later
 address or route changes. No current ownership is concluded here. -/
@@ -601,7 +599,6 @@ theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤
     · exact h1 hm
     · exact h2 (by omega)
 
-#print axioms addressed6_static_dst_props
 
 theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (p : Bytes) (h40 : 40 ≤ p.length)

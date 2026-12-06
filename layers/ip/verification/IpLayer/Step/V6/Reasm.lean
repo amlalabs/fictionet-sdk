@@ -68,7 +68,6 @@ theorem v6_timed_out_spec
   v6_timed_out_stored_spec mem c e4 e6 g4 g6 s q hinv (hostOf c e4 e6 g4 g6) rfl hinv6
     atIdx now hnow_eq hat ss bs hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
 
-#print axioms v6_timed_out_spec
 
 /-- What `ipv6.rejoin` writes: the datagram `rebuildEcn6` rebuilds, addressed to the host. -/
 structure RejoinPost (cfg : HostConfig) (unit : Slice U8) (field : Usize) (next ecn : U8) (body : Bytes)
@@ -97,7 +96,6 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
   rw [hrej.source, hrej.destination]
   exact admitted
 
-#print axioms ipv6_rejoin_eq_rebuildEcn6
 
 /-! ## Direct RFC 8200 / RFC 3168 IPv6 reassembly delivery (`reasm6_delivers_rfc`) -/
 
@@ -398,7 +396,6 @@ theorem reasm6_delivers_internal
             exact hbody_match f hf
     · exfalso; have hw := hacc_u.2.2; rw [hacc58.2.2] at hw; injection hw with hp _; exact hne58 hp.symm
 
-#print axioms v6_reassembled_static_spec
 
 theorem v6_reassembled_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -436,6 +433,5 @@ theorem v6_reassembled_spec
     (fun source destination ident keyed =>
       (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2 source destination ident keyed)
 
-#print axioms v6_reassembled_spec
 
 end IpLayerV6

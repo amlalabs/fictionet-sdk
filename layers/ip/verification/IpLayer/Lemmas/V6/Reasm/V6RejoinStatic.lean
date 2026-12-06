@@ -119,6 +119,5 @@ theorem ipv6_rejoin_eq_rebuildEcn6_static (unit : Slice U8) (field : Usize) (nex
       destination := hdst_eq
       payload_length := hpl1 }⟩
 
-#print axioms ipv6_rejoin_eq_rebuildEcn6_static
 
 end IpLayerV6

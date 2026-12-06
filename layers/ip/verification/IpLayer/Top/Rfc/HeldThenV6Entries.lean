@@ -691,7 +691,6 @@ theorem heldThen_v6_entries
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
 
-#print axioms heldThen_v6_entries
 
 /-- Native held delivery, release and refusal retain stored fragment facts.
 The run and current host invariant are supplied by the actual caller. -/
@@ -727,7 +726,6 @@ theorem heldThen_v6
       (IpRelCore mem c e4 e6 g4 g6) s l h now :=
   heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd.toV6HeldStoredData hd.reasm6Inv
 
-#print axioms heldThen_v6_stored
 
 theorem held_v6_onTime
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

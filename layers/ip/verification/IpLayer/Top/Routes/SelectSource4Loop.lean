@@ -523,11 +523,5 @@ theorem select_source4_rfc (s : Slice Cidr4) (len : Usize) (dst : U32) :
       (by simp) (by simp) hinit
   exact ok_of_spec hspec
 
-#print axioms lookup4_rfc
-#print axioms lookup6_rfc
-#print axioms any_ip_ours4_rfc
-#print axioms any_ip_ours6_rfc
-#print axioms select_source6_rfc
-#print axioms select_source4_rfc
 
 end IpLayerRoutes

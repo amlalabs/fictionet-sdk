@@ -259,7 +259,6 @@ theorem end_slot6_static_spec
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind hfree_ok rfl
 
-#print axioms end_slot6_static_spec
 
 theorem end_slot6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -461,7 +460,6 @@ theorem expire_key6_static_spec
     · intro r hr
       exact absurd hr (hmiss hidx r)
 
-#print axioms expire_key6_static_spec
 
 theorem expire_key6_carried_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

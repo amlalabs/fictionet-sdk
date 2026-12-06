@@ -64,6 +64,5 @@ theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := b
   rw [header_least mem s rq hd h]
   exact Nat.zero_le _
 
-#print axioms pads_nothing
 
 end IpLayerPads
