@@ -4627,14 +4627,12 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     obtain ⟨a1, s1, harr1, -, hor1⟩ := hMeets.arrive 0#u64 b1 hRel0
     rw [Result.ok.injEq, Prod.mk.injEq] at harr1
     obtain ⟨rfl, rfl⟩ := harr1
-    rcases hor1 with ⟨es1, hRel1, hat1, hon1, -, -⟩ | ⟨-, hOwes | ⟨n, hn, -⟩, -⟩
-    rotate_left
+    rcases hor1 with ⟨es1, hRel1, hat1, hon1, -, -⟩ | ⟨-, hOwes, -⟩
+    swap
     · obtain ⟨hd, s', hp⟩ := hOwes
       change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 = _ at hp
       rw [topHost_prepare_none] at hp
       simp at hp
-    · -- Nothing crossed yet: no deferral.
-      simp [Machines.Calls.DeferredAt] at hn
     have hRel1 := hRel1 (by intro c; cases c)
     -- Step 2: `prepare` on the unchanged empty host returns `none`, forcing `Finished`.
     obtain ⟨o2, s2, es2, hprep2, hRel2, hat2, -, hnone2⟩ := hMeets.prepare 0#u64 hRel1
@@ -4677,10 +4675,6 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         · exact hat1 e h1
         · exact hat2 e h2)
     obtain ⟨hon2, hpull2⟩ := hnone2 trivial
-    -- Nothing was deferred: the excuse is out.
-    replace hon2 := hon2.resolve_right (by
-      rintro ⟨⟨n, hd, -⟩, -⟩
-      simp [Machines.Calls.DeferredAt, Machines.Calls.answer] at hd)
     rw [hclk1] at hon2
     have hrec2_1 := hon2 hrec1
     have hrec2_0 := Machines.Rfc.Recoverable.mono hrec2_1
@@ -4907,7 +4901,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 2410498078585031495)
+  (pin := 17922246032019027198)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

@@ -16,7 +16,6 @@ import UdpLayer.Step.Unsent
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
-import LayerDeferred
 
 /-! # The UDP layer in the call form
 
@@ -185,7 +184,6 @@ theorem udp_meets_rfc
         progress := ?_ }
     · -- arrive
       intro s l h now b ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      refine Machines.Calls.arrive_of_strict ?_
       obtain ⟨a, s', hres⟩ :=
         arrive_sim mem hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp
       have harr := hres.arrive
@@ -531,10 +529,6 @@ theorem udp_meets_rfc
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- prepare
       intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
-      refine Machines.Calls.prepare_of_strict (sizedDown := fun _ _ => True) ?_ ?_
-      · intro _ _ _ _ hrel'
-        obtain ⟨q', r'⟩ := hrel'
-        exact ⟨q', { r' with kept := r'.kept.deferred, sim := by rw [ups_deferred]; exact r'.sim }⟩
       obtain ⟨o, s1, hres⟩ :=
         prepare_sim mem hM' hRows' hsim now
       have hprep := hres.prepare
@@ -644,7 +638,6 @@ theorem udp_meets_rfc
         exact ⟨q, hrun1, hiff.2 hw_eq, herrs⟩
     · -- wake
       intro s l h ⟨q, { run := hrun, sim := hsim, .. }⟩
-      refine Machines.Calls.wake_of_strict h ?_
       obtain ⟨w, hw⟩ := wake_sim mem hRows' hsim
       exact ⟨w, hw.1, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
     · -- progress

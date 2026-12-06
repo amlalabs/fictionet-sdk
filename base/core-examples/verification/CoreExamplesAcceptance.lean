@@ -592,7 +592,7 @@ end ShapeReportFixture
 /--
 info: #stack_shape_report DiscardExample.discard_meets_rfc (report only: nothing here fails a build)
 Rfc discardRfc:
-reading: DiscardExample.discardRfc; events Machines.Calls.Ev (9 constructors, 9 paths, 0 more the step rules out); no step relation (the step labels are left out)
+reading: DiscardExample.discardRfc; events Machines.Calls.Ev (8 constructors, 8 paths, 0 more the step rules out); no step relation (the step labels are left out)
 C5 (tagged discards): 3 untagged, 0 tagged, 0 failing tags
 C5 untagged discard: below takes an input from below and gives nothing up or down
 C5 untagged discard: unsent takes an input from below and gives nothing up or down
@@ -601,11 +601,10 @@ C6 (nonvacuous Due):
 C6 no deadline: Due is the default `fun _ _ => False`, so `MeetsRfc.prepare`'s `¬ Due` asks nothing
 C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
 C6 recoverable at every time: DiscardExample.recoverable states `Recoverable l t` with no hypothesis on t
-C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 6 other untagged, 0 tagged, 0 failing tags, 0 free-choice arguments
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 5 other untagged, 0 tagged, 0 failing tags, 0 free-choice arguments
 C7 untagged: offered takes nothing from either neighbour
 C7 untagged: up takes nothing from either neighbour
 C7 untagged: down takes nothing from either neighbour
-C7 untagged: deferred takes nothing from either neighbour
 C7 untagged: lost takes nothing from either neighbour
 C7 untagged: released takes nothing from either neighbour
 B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags

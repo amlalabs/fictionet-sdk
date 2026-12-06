@@ -109,7 +109,6 @@ import TcpLayer.Step.Timers.RowUnsent.Cond.ChangedDueUnsentOfEmit
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Top.Phases.PhaseFourTimers
-import LayerDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -792,7 +791,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
           arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact Machines.Calls.arrive_of_strict ⟨a, s', ha, hh, Or.inr h2⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
@@ -815,11 +814,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       pull := fun now hRel => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel
       header := fun rq _ => nomatch rq
       want := fun _ rq _ => nomatch rq
-      prepare := fun now hRel => Machines.Calls.prepare_of_strict (sizedDown := fun _ _ => True)
-        (by intro _ _ _ _ r; exact { r with kept := r.kept.deferred })
-        (p4.prepare_step now hRel)
+      prepare := fun now hRel => p4.prepare_step now hRel
       unblocked := fun hRel => p4.unblocked_step hRel
-      wake := fun {_ _ h} hRel => Machines.Calls.wake_of_strict h (p4.wake_step hRel)
+      wake := fun hRel => p4.wake_step hRel
       progress := p4.progress_step }
 
 end MatchedArriveLeaves

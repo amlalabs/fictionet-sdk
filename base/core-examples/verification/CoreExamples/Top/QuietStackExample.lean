@@ -222,7 +222,7 @@ theorem quiet_meets {S K : Type}
     · intro hd hhd
       cases hhd
     · intro _
-      exact ⟨Or.inl (onTime _ _ _ _), fun _ => ⟨fun _ _ _ => Or.inl id, fun _ _ _ _ => trivial⟩⟩
+      exact ⟨onTime _ _ _ _, fun _ => ⟨fun _ _ _ => id, fun _ _ _ _ => trivial⟩⟩
   unblocked := fun hr => ⟨_, hunblocked _, hr⟩
   wake := by
     intro s l h _

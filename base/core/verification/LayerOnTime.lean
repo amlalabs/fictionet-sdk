@@ -16,9 +16,8 @@ joins of `LayerJoin.lean`.
   can still be finished by this side's own events at `T` or later. No
   deadline the RFC sets before `T` was missed. `OnTimeAt.step`: a call at
   `T` keeps it. `MeetsRfc.wait`: it holds at every later `T'` up to the
-  wake, unless the layer below deferred an output at a time before `T'`
-  (`DeferredAt`); this is the one place the caller's duty is used, that the
-  next call comes no later than the wake.
+  wake; this is the one place the caller's duty is used, that the next call
+  comes no later than the wake.
 * `Stamped r g T l`, `Within Rel r g T`: within the calls made at one time
   `T`, the log is `g` grown by events timed at the clock `g` reads at `T`,
   and still finishable from that clock if `g` was. `MeetsRfc.lawfulWithin`
@@ -28,8 +27,7 @@ joins of `LayerJoin.lean`.
 * `Waits`, `MeetsRfc.waits`, `chain_wait`, `pair_wait`: a fact that moves
   from `T` to every `T'` up to the wake moves through a chain and a pair,
   since a join's wake is the least of its parts'.
-* `DrivenReach`: the calls of a driven run, and the deferrals they made,
-  each at a time no earlier than
+* `DrivenReach`: the calls of a driven run, each at a time no earlier than
   the one before and no later than the wake the state asked for (or at the
   time of the call before). -/
 
@@ -82,42 +80,28 @@ theorem OnTimeAt.step {l es : List E} {T : Nat} (h : OnTimeAt r l T) (at' : r.At
     (on : OnTime r l es T T) : OnTimeAt r (l ++ es) T :=
   ⟨by rw [latest_append]; exact Nat.max_le.mpr ⟨h.1, latest_le_at at'⟩, on h.2⟩
 
-/-- The wake comes before every deadline of the log, except the time right
-after the clock of a call at which a deferral was recorded in what crossed
-`h`, which it may reach: as `MeetsRfc.wake` states it of a layer's log. -/
-def WakeBefore {Bl Ab Rq Ur Rd Rf Q A N : Type} (r : Rfc E B U W D) (l : List E)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (w : U64) : Prop :=
-  r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧
-    (w.val < t ∨ ∃ n : U64, DeferredAt h n ∧ t = r.clock l n + 1 ∧ w.val ≤ t)
+/-- The wake comes before every deadline of the log: as `MeetsRfc.wake`
+states it of a layer's log. -/
+def WakeBefore (r : Rfc E B U W D) (l : List E) (w : U64) : Prop :=
+  r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t
 
 /-- **Time may pass up to the wake.** With no deadline missed by `T` and a
 wake that comes before every deadline of the log, none is missed by any
-later `T'` no later than the wake, unless the layer below deferred an output
-at a time before `T'`. -/
-theorem OnTimeAt.wait {Bl Ab Rq Ur Rd Rf Q A N : Type} {l : List E}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w : U64} (k : WakeBefore r l h w) {T T' : Nat}
-    (good : OnTimeAt r l T) (le : T ≤ T') (before : T' ≤ w.val) :
-    OnTimeAt r l T' ∨ ∃ n : U64, DeferredAt h n ∧ n.val < T' := by
-  by_cases no : r.Recoverable l T'
-  · exact Or.inl ⟨Nat.le_trans good.1 le, no⟩
-  · obtain ⟨ne, lt | ⟨n, hd, ht, -⟩⟩ := k (good.2.mono good.1) T' no
-    · exact absurd (Nat.lt_of_lt_of_le lt before) (Nat.lt_irrefl _)
-    · -- The wake is a time that comes, so the call at `n` ran at `n` itself,
-      -- no later than its clock, which is before `T'`.
-      have hw : w.val ≤ U64.max := by have := w.hmax; simp [U64.max, U64.numBits] at *; omega
-      have hc : callTime n ≤ r.clock l n := by simp [Rfc.clock]
-      have hn : callTime n = min n.val (U64.max - 1) := rfl
-      exact Or.inr ⟨n, hd, by omega⟩
+later `T'` no later than the wake. -/
+theorem OnTimeAt.wait {l : List E} {w : U64} (k : WakeBefore r l w) {T T' : Nat}
+    (good : OnTimeAt r l T) (le : T ≤ T') (before : T' ≤ w.val) : OnTimeAt r l T' := by
+  refine ⟨Nat.le_trans good.1 le, ?_⟩
+  refine Classical.byContradiction fun no => ?_
+  have lt := (k (good.2.mono good.1) T' no).2
+  exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le lt before)
 
 /-- A wake no later than one that comes before every deadline does too. -/
-theorem WakeBefore.le {Bl Ab Rq Ur Rd Rf Q A N : Type} {l : List E}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w w' : U64} (k : WakeBefore r l h w)
-    (le : w'.val ≤ w.val) : WakeBefore r l h w' := by
+theorem WakeBefore.le {l : List E} {w w' : U64} (k : WakeBefore r l w) (le : w'.val ≤ w.val) :
+    WakeBefore r l w' := by
   intro hr t no
+  obtain ⟨ne, lt⟩ := k hr t no
   have : w.val ≤ U64.max := by have := w.hmax; simp [U64.max, U64.numBits] at *; omega
-  obtain ⟨ne, lt | ⟨n, hd, ht, hle⟩⟩ := k hr t no
-  · exact ⟨by omega, Or.inl (by omega)⟩
-  · exact ⟨by omega, Or.inr ⟨n, hd, ht, by omega⟩⟩
+  exact ⟨by omega, by omega⟩
 
 end OnTimeAt
 
@@ -132,12 +116,11 @@ variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A N K : Type}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
 
-/-- **Time may pass up to the wake**, for a layer that meets its RFC spec,
-unless the layer below deferred an output at a time before `T'`. -/
+/-- **Time may pass up to the wake**, for a layer that meets its RFC spec. -/
 theorem MeetsRfc.wait (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown) {s : S}
     {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) {w : U64}
     (ew : m.LayerInst.wake s = ok w) {T T' : Nat} (good : OnTimeAt r l T) (le : T ≤ T')
-    (before : T' ≤ w.val) : OnTimeAt r l T' ∨ ∃ n : U64, DeferredAt h n ∧ n.val < T' := by
+    (before : T' ≤ w.val) : OnTimeAt r l T' := by
   obtain ⟨w', ew', k⟩ := hm.wake rel
   rw [ew] at ew'
   simp only [ok.injEq] at ew'
@@ -159,15 +142,12 @@ theorem MeetsRfc.arrive_onTime (hm : MeetsRfc m api r rd bound back backUp Rel s
 
 /-- **A poll on time.** `prepare` at `now`, with no deadline missed by
 `now`, misses none; when it answers no output, whatever was due by `now`
-was done: the log can be finished from the next moment, unless the layer
-below deferred an output at a call that read the same clock. -/
+was done: the log can be finished from the next moment. -/
 theorem MeetsRfc.prepare_onTime (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (now : U64) (rel : Rel s l h)
     (good : OnTimeAt r l (callTime now)) :
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧ Rel s' (l ++ es) h ∧
-      OnTimeAt r (l ++ es) (callTime now) ∧
-      (o = none → r.Recoverable (l ++ es) (callTime now + 1) ∨
-        ∃ n, DeferredAt h n ∧ r.clock l n = callTime now) := by
+      OnTimeAt r (l ++ es) (callTime now) ∧ (o = none → r.Recoverable (l ++ es) (callTime now + 1)) := by
   obtain ⟨o, s', es, e, rel', at', some', none'⟩ := hm.prepare now rel
   rw [good.clock] at at' some' none'
   cases o with
@@ -176,11 +156,8 @@ theorem MeetsRfc.prepare_onTime (hm : MeetsRfc m api r rd bound back backUp Rel 
     exact ⟨_, s', es, e, rel', good.step at' on, fun c => by cases c⟩
   | none =>
     obtain ⟨on, -⟩ := none' rfl
-    rcases on with on | ⟨hd, on, -⟩
-    · have next := on good.2
-      exact ⟨_, s', es, e, rel', good.step at' (fun _ => next.mono (Nat.le_succ _)),
-        fun _ => Or.inl next⟩
-    · exact ⟨_, s', es, e, rel', good.step at' on, fun _ => Or.inr hd⟩
+    have next := on good.2
+    exact ⟨_, s', es, e, rel', good.step at' (fun _ => next.mono (Nat.le_succ _)), fun _ => next⟩
 
 /-- The log `l` is `g` grown, within calls at `T`, by events timed at the
 clock `g` reads at `T`, and finishable from that clock if `g` was. -/
@@ -285,14 +262,11 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     cases o with
     | none =>
       obtain ⟨on, -⟩ := kn rfl
-      refine ⟨none, s', h, e, .refl h, ⟨_, r', ?_⟩, fun hd ho => by cases ho⟩
-      rcases on with on | ⟨-, on, -⟩
-      · exact hl.grow_quiet at' on
-      · exact hl.grow at' on
+      exact ⟨none, s', e, ⟨_, r', hl.grow_quiet at' on⟩, fun hd ho => by cases ho⟩
     | some hd₀ =>
       obtain ⟨bd, sd, on, ke, ku, kd⟩ := ks hd₀ rfl
       have hl' := hl.grow at' on
-      refine ⟨some hd₀, s', h, e, .refl h, ⟨_, r', hl'⟩, fun hd ho => ?_⟩
+      refine ⟨some hd₀, s', e, ⟨_, r', hl'⟩, fun hd ho => ?_⟩
       obtain rfl := Option.some.inj ho
       refine ⟨bd, sd, fun out hlen => ?_, fun f => ?_, ?_⟩
       · obtain ⟨s'', out', es', ee, l', r'', at'', on'⟩ := ke out hlen
@@ -339,60 +313,15 @@ def Waits (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K)
   ∀ {T T' : Nat} {s : S} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w : U64},
     I T s h → m.LayerInst.wake s = ok w → T ≤ T' → T' ≤ w.val → I T' s h
 
-/-- The state related to the log `l`, with no deadline missed by `T`, or
-an output of the layer deferred by the layer below at a time before `T`. -/
+/-- The state related to the log `l`, with no deadline missed by `T`. -/
 def AtTime (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (r : Rfc E B U W D)
     (l : List E) (T : Nat) (s : S) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
-  Rel s l h ∧ (OnTimeAt r l T ∨ ∃ n : U64, DeferredAt h n ∧ n.val < T)
+  Rel s l h ∧ OnTimeAt r l T
 
 /-- A layer that meets its RFC spec lets time pass up to its wake. -/
 theorem MeetsRfc.waits (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
-    (l : List E) : Waits m (AtTime Rel r l) := by
-  rintro T T' s h w ⟨rel, good⟩ ew le before
-  refine ⟨rel, ?_⟩
-  rcases good with good | ⟨n, hd, lt⟩
-  · exact hm.wait rel ew good le before
-  · exact Or.inr ⟨n, hd, by omega⟩
-
-/-- `AtTime`, or the state related to the log `l` and excused by `X`: a
-fact that time passing keeps, such as a deferral before an earlier time
-recorded in what crossed a join the layer is part of. -/
-def AtTimeOr (X : Prop) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
-    (r : Rfc E B U W D) (l : List E) (T : Nat) (s : S) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
-    Prop :=
-  AtTime Rel r l T s h ∨ (Rel s l h ∧ X)
-
-theorem AtTimeOr.rel {X : Prop} {l : List E} {T : Nat} {s : S}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (i : AtTimeOr X Rel r l T s h) : Rel s l h := by
-  rcases i with ⟨rel, -⟩ | ⟨rel, -⟩ <;> exact rel
-
-theorem AtTimeOr.of {X : Prop} {l : List E} {T : Nat} {s : S}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) (o : OnTimeAt r l T ∨ X) :
-    AtTimeOr X Rel r l T s h := by
-  rcases o with o | x
-  · exact Or.inl ⟨rel, Or.inl o⟩
-  · exact Or.inr ⟨rel, x⟩
-
-/-- A layer that meets its RFC spec lets time pass up to its wake, a fact
-`X` kept as it is. -/
-theorem MeetsRfc.waitsOr (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
-    (X : Prop) (l : List E) : Waits m (AtTimeOr X Rel r l) := by
-  rintro T T' s h w (i | ⟨rel, x⟩) ew le before
-  · exact Or.inl (hm.waits l i ew le before)
-  · exact Or.inr ⟨rel, x⟩
-
-/-- A part's fact at `T'`, read in what crossed a join `H` that holds every
-deferral of the part: on time, or a deferral in `H` before `T'`. -/
-theorem AtTimeOr.lift {Bl' Ab' Rq' Ur' Rd' Rf' Q' A' N' : Type}
-    {H : List (Ev Bl' Ab' Rq' Ur' Rd' Rf' Q' A' N')} {l : List E} {T T' : Nat} {s : S}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
-    (i : AtTimeOr (∃ n : U64, DeferredAt H n ∧ n.val < T) Rel r l T' s h)
-    (d : deferreds h ⊆ deferreds H) (le : T ≤ T') :
-    OnTimeAt r l T' ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T' := by
-  rcases i with ⟨-, o | ⟨n, hd, lt⟩⟩ | ⟨-, n, hd, lt⟩
-  · exact Or.inl o
-  · exact Or.inr ⟨n, deferredAt_iff.mpr (d (deferredAt_iff.mp hd)), lt⟩
-  · exact Or.inr ⟨n, hd, by omega⟩
+    (l : List E) : Waits m (AtTime Rel r l) :=
+  fun ⟨rel, good⟩ ew le before => ⟨rel, hm.wait rel ew good le before⟩
 
 end Layer
 
@@ -494,28 +423,22 @@ section Driven
 variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- The states a driven run of calls brings a layer to from `s₀`, with the
-time of the last call and the times of the deferrals the run made (`D`):
-each call is at a time no earlier than the one before (clock readings never
-go back) and no later than the wake the state before it asked for, or than
-the time of the call before when that wake has passed. A deferral enters
-`D` only by a call that made one (`CallKind.made`): the `deferred` call, or
-a `prepare` inside which a join deferred one of its parts' outputs
-(`inside`, the layer's `Lawful.inside`). -/
+time of the last call: each call is at a time no earlier than the one before
+(clock readings never go back) and no later than the wake the state before
+it asked for, or than the time of the call before when that wake has
+passed. -/
 inductive DrivenReach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
-    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (inside : S → U64 → Prop) (s₀ : S) :
-    Nat → S → List U64 → Prop
-  | start : DrivenReach m api backUp sized inside s₀ 0 s₀ []
-  | step {T : Nat} {s s' : S} {now : U64} {D : List U64} {k : CallKind} :
-      DrivenReach m api backUp sized inside s₀ T s D → T ≤ callTime now →
+    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (s₀ : S) : Nat → S → Prop
+  | start : DrivenReach m api backUp sized s₀ 0 s₀
+  | step {T : Nat} {s s' : S} {now : U64} :
+      DrivenReach m api backUp sized s₀ T s → T ≤ callTime now →
       (∀ w : U64, m.LayerInst.wake s = ok w → callTime now ≤ max w.val T) →
-      OneCall m api backUp sized now s s' k →
-      DrivenReach m api backUp sized inside s₀ (callTime now) s' (D ++ k.made inside s now)
+      OneCall m api backUp sized now s s' → DrivenReach m api backUp sized s₀ (callTime now) s'
 
 /-- A driven run is a run. -/
 theorem DrivenReach.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
-    {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {inside : S → U64 → Prop} {s₀ s : S}
-    {T : Nat} {D : List U64}
-    (run : DrivenReach m api backUp sized inside s₀ T s D) : Reach m api backUp s₀ sized s := by
+    {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {s₀ s : S} {T : Nat}
+    (run : DrivenReach m api backUp sized s₀ T s) : Reach m api backUp s₀ sized s := by
   induction run with
   | start => exact .start
   | step _ _ _ c ih =>
@@ -544,8 +467,6 @@ end Driven
 #print axioms MeetsRfc.lawfulWithin
 #print axioms MeetsRfc.answersWithin
 #print axioms MeetsRfc.waits
-#print axioms MeetsRfc.waitsOr
-#print axioms AtTimeOr.lift
 #print axioms chain_wait
 #print axioms pair_wait
 #print axioms DrivenReach.reach

@@ -1,7 +1,6 @@
 module
 public import FictionetCore
 public import LayerOnTime
-public import JoinDeferred
 @[expose] public section
 
 /-! # The stack meets its RFC specs: `StackMeetsRfc`
@@ -167,19 +166,6 @@ abbrev stackApi (a₃ : Api A₀ Q₃ X₃) (a₄ : Api B₀ Q₄ X₄) :
   chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd)
     (chainApi (L := L₂) (Bl := Ab) (Rf := Ur) (Rd := Rq) (pairApi a₃ a₄))
 
-/-- The stack's `prepare` defers inside: the bottom layer answers `Later`
-for an output of the inner chain, or the middle layer for one of the pair
-(`ChainInside`); the four layers defer nothing inside on their own. -/
-abbrev stackInside (num : layer.Routed Ab') (l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
-    (l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂)
-    (u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA)
-    (u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB) :
-    StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB →
-      U64 → Prop :=
-  ChainInside l₁ (chainT (pairT num u₂ u₁) l₂) (fun _ _ => False)
-    (ChainInside l₂ (pairT num u₂ u₁) (fun _ _ => False)
-      (PairInside u₁ u₂ (fun _ _ => False) (fun _ _ => False)))
-
 /-- The stack's state from the invariants of its four parts: the outer
 chain's `ChainInv` over the bottom layer's and the inner chain's, the inner
 chain's over the middle layer's and the pair's `PairInv`. -/
@@ -270,7 +256,6 @@ structure StackMeetsRfc {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ 
   step : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
     Lawful (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
       (pairBackUp u₃ u₄) (StackWithin r₁ r₂ r₃ r₄ Rel g T) (pairSized sz₃ sz₄) sz₀ (fun now => now = T)
-      (stackInside num l₁ l₂ u₁ u₂)
   /-- A refusal from above of a record the stack handed up, at `T`, is
   taken, keeping the same. -/
   answers : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
@@ -316,18 +301,6 @@ theorem StackInv.choose {Y₁ Y₂ Y₃ Y₄ : Type} {P₁ : Y₁ → L → List
     ∃ x₁ x₂ x₃ x₄, StackInv num l₁ l₂ u₁ u₂ (P₁ x₁) (P₂ x₂) (P₃ x₃) (P₄ x₄) s H := by
   obtain ⟨h₁, hI, ⟨x₁, i₁⟩, ⟨h₂, Hp, ⟨x₂, i₂⟩, ⟨h₃, h₄, ⟨x₃, i₃⟩, ⟨x₄, i₄⟩, mg⟩, rest₂⟩, rest₁⟩ := i
   exact ⟨x₁, x₂, x₃, x₄, h₁, hI, i₁, ⟨h₂, Hp, i₂, ⟨h₃, h₄, i₃, i₄, mg⟩, rest₂⟩, rest₁⟩
-
-/-- Every deferral a part logged is in what crossed the stack: each join
-keeps its parts' (`ChainInv`, `Merge.deferreds_first`). -/
-theorem StackInv.deferreds (i : StackInv num l₁ l₂ u₁ u₂ I₁ I₂ I₃ I₄ s H) :
-    ∃ h₁ h₂ h₃ h₄, I₁ s.lower h₁ ∧ I₂ s.upper.lower h₂ ∧ I₃ s.upper.upper.first h₃ ∧
-      I₄ s.upper.upper.second h₄ ∧ deferreds h₁ ⊆ deferreds H ∧ deferreds h₂ ⊆ deferreds H ∧
-      deferreds h₃ ⊆ deferreds H ∧ deferreds h₄ ⊆ deferreds H := by
-  obtain ⟨h₁, hI, i₁, ⟨h₂, Hp, i₂, ⟨h₃, h₄, i₃, i₄, mg⟩, -, -, -, -, -, -, -, d₂, dp⟩,
-    -, -, -, -, -, -, -, d₁, dI⟩ := i
-  exact ⟨h₁, h₂, h₃, h₄, i₁, i₂, i₃, i₄, d₁, List.Subset.trans d₂ dI,
-    List.Subset.trans mg.deferreds_first (List.Subset.trans dp dI),
-    List.Subset.trans mg.deferreds_second (List.Subset.trans dp dI)⟩
 
 end Inv
 
@@ -434,14 +407,13 @@ theorem stack_meets_rfc
         bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ := by
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ Rel₁ Rel₂ Rel₃ Rel₄ g s H, ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], start₂, ⟨[], [], start₃, start₄, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl,
-      rfl, rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl,
-      rfl, rfl, Or.inl rfl, List.Subset.refl _, List.Subset.refl _⟩
+      rfl, rfl, rfl, Or.inl rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
   have lawful : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       Lawful (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
         (pairBackUp u₃ u₄)
         (StackInv num l₁ l₂ u₁ u₂ (Within Rel₁ r₁ (bottoms g) T) (Within Rel₂ r₂ (middles g) T)
           (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))
-        (pairSized sz₃ sz₄) sz₀ (fun now => now = T) (stackInside num l₁ l₂ u₁ u₂) ∧
+        (pairSized sz₃ sz₄) sz₀ (fun now => now = T) ∧
       Answers (stackT num l₁ l₂ u₁ u₂) (pairBackUp u₃ u₄)
         (StackInv num l₁ l₂ u₁ u₂ (Within Rel₁ r₁ (bottoms g) T) (Within Rel₂ r₂ (middles g) T)
           (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))
@@ -501,20 +473,16 @@ variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ 
   {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop}
 
 /-- One call of the stack at `T`, from a related state, brings it to a
-related state, what crossed the stack grown (its new deferrals the ones the
-call made), each part's log grown by events timed at the clock it reads at
-`T`, finishable from it if it was. -/
+related state, each part's log grown by events timed at the clock it reads
+at `T`, finishable from it if it was. -/
 theorem StackMeetsRfc.call
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
       bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
     {s s' : StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     {T : U64} (rel : Rel s g H)
-    {k : CallKind}
-    (c : OneCall (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) (pairSized sz₃ sz₄) T s s'
-      k) :
-    ∃ H', H <+: H' ∧ deferreds H' ⊆ deferreds H ++ k.made (stackInside num l₁ l₂ u₁ u₂) s T ∧
-      StackWithin r₁ r₂ r₃ r₄ Rel g T s' H' :=
+    (c : OneCall (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) (pairSized sz₃ sz₄) T s s') :
+    ∃ H', StackWithin r₁ r₂ r₃ r₄ Rel g T s' H' :=
   (hm.step g T).oneCall (hm.answers g T) rfl c
     ⟨g, rel, Stamped.refl _ T, Stamped.refl _ T, Stamped.refl _ T, Stamped.refl _ T⟩
 
@@ -526,8 +494,8 @@ theorem StackMeetsRfc.reach
     (start : Rel s₀ [] [])
     (run : Reach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s) :
     ∃ g H, Rel s g H :=
-  run.oneCall (P := fun s => ∃ g H, Rel s g H) ⟨[], [], start⟩ fun _ _ ⟨g, H, rel⟩ c => by
-    obtain ⟨H', -, -, g', rel', -⟩ := hm.call rel c
+  run.oneCall (P := fun s => ∃ g H, Rel s g H) ⟨[], [], start⟩ fun _ ⟨g, H, rel⟩ c => by
+    obtain ⟨H', g', rel', -⟩ := hm.call rel c
     exact ⟨g', H', rel'⟩
 
 /-- **A related state, read in RFC terms.** Each part's log is allowed by
@@ -562,8 +530,8 @@ theorem StackMeetsRfc.joined
         ((∃ t now b t', l₂.arrive t now b = ok (.Held, t')) ∧
          (∃ t now b y t', (pairT num u₂ u₁).arrive t now b = ok (.Up y, t')))) := by
   obtain ⟨Rel₁, Rel₂, Rel₃, Rel₄, m₁, m₂, m₃, m₄, parts⟩ := hm.parts
-  obtain ⟨h₁, hI, rel₁, ⟨h₂, Hp, rel₂, ⟨h₃, h₄, rel₃, rel₄, mg⟩, lk₂, eb₂, ev₂, ed₂, eu₂, ea₂, eh₂,
-    -, -⟩, lk₁, eb₁, ev₁, ed₁, eu₁, ea₁, eh₁, -, -⟩ := parts rel
+  obtain ⟨h₁, hI, rel₁, ⟨h₂, Hp, rel₂, ⟨h₃, h₄, rel₃, rel₄, mg⟩, lk₂, eb₂, ev₂, ed₂, eu₂, ea₂, eh₂⟩,
+    lk₁, eb₁, ev₁, ed₁, eu₁, ea₁, eh₁⟩ := parts rel
   refine ⟨h₁, h₂, h₃, h₄, hI, Hp,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev₂]), lk₁.down.trans (by rw [ed₂])⟩⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, lk₂, mg⟩, eb₁, ev₁, ed₁, ea₁.trans ea₂, eu₁, eu₂,
@@ -573,12 +541,9 @@ theorem StackMeetsRfc.joined
 calls from a related start (each call no earlier than the one before and no
 later than the wake the stack asked for), with RFC specs that ask nothing
 by time 0 of a side that did nothing, the state reached at the time `T` of
-the last call is related to a log and to what crossed the stack `H`, whose
-deferrals are all ones the run made (`D`), and each part of the log missed
-no deadline its RFC spec set before `T` (every event of the part is at `T`
-or before, and the part can still be finished from `T`), or `H` holds a
-deferral at a call before `T`: an output a layer offered there was deferred
-by the layer below. -/
+the last call is related to a log no part of which missed a deadline its
+RFC spec set before `T`: every event of each part's log is at `T` or
+before, and each part's log can still be finished from `T`. -/
 theorem StackMeetsRfc.on_time
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
       bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
@@ -586,99 +551,76 @@ theorem StackMeetsRfc.on_time
     {T : Nat} (start : Rel s₀ [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
     (fin₄ : r₄.Recoverable [] 0)
-    {D : List U64}
     (run : DrivenReach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄)
-      (pairSized sz₃ sz₄) (stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
-    ∃ g H, Rel s g H ∧ deferreds H ⊆ D ∧
-      (OnTimeAt r₁ (bottoms g) T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₂ (middles g) T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₃ (firsts g) T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₄ (seconds g) T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) := by
+      (pairSized sz₃ sz₄) s₀ T s) :
+    ∃ g H, Rel s g H ∧ OnTimeAt r₁ (bottoms g) T ∧ OnTimeAt r₂ (middles g) T ∧
+      OnTimeAt r₃ (firsts g) T ∧ OnTimeAt r₄ (seconds g) T := by
   obtain ⟨Rel₁, Rel₂, Rel₃, Rel₄, m₁, m₂, m₃, m₄, parts⟩ := hm.parts
   induction run with
   | start =>
-    exact ⟨[], [], start, by simp, Or.inl (by simpa using OnTimeAt.start fin₁),
-      Or.inl (by simpa using OnTimeAt.start fin₂), Or.inl (by simpa using OnTimeAt.start fin₃),
-      Or.inl (by simpa using OnTimeAt.start fin₄)⟩
-  | @step T s s' now D k _ le wk c ih =>
-    obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := ih
-    -- Time passes from `T` to the call's time, no later than the wake: each part
-    -- stays on time, or a deferral in what crossed it, or in `H` before `T`
-    -- (`X`), excuses it.
-    set X : Prop := ∃ n : U64, DeferredAt H n ∧ n.val < T
-    have k₁ : ∀ {T' s h}, AtTimeOr X Rel₁ r₁ (bottoms g) T' s h → ∃ w, l₁.LayerInst.wake s = ok w :=
-      fun i => let ⟨w, e, _⟩ := m₁.wake i.rel; ⟨w, e⟩
-    have k₂ : ∀ {T' s h}, AtTimeOr X Rel₂ r₂ (middles g) T' s h → ∃ w, l₂.LayerInst.wake s = ok w :=
-      fun i => let ⟨w, e, _⟩ := m₂.wake i.rel; ⟨w, e⟩
-    have k₃ : ∀ {T' s h}, AtTimeOr X Rel₃ r₃ (firsts g) T' s h → ∃ w, u₁.LayerInst.wake s = ok w :=
-      fun i => let ⟨w, e, _⟩ := m₃.wake i.rel; ⟨w, e⟩
-    have k₄ : ∀ {T' s h}, AtTimeOr X Rel₄ r₄ (seconds g) T' s h → ∃ w, u₂.LayerInst.wake s = ok w :=
-      fun i => let ⟨w, e, _⟩ := m₄.wake i.rel; ⟨w, e⟩
+    exact ⟨[], [], start, by simpa using OnTimeAt.start fin₁, by simpa using OnTimeAt.start fin₂,
+      by simpa using OnTimeAt.start fin₃, by simpa using OnTimeAt.start fin₄⟩
+  | @step T s s' now _ le wk c ih =>
+    obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := ih
+    -- Time passes from `T` to the call's time, no later than the wake.
+    have k₁ : ∀ {T s h}, AtTime Rel₁ r₁ (bottoms g) T s h → ∃ w, l₁.LayerInst.wake s = ok w :=
+      fun ⟨r, _⟩ => let ⟨w, e, _⟩ := m₁.wake r; ⟨w, e⟩
+    have k₂ : ∀ {T s h}, AtTime Rel₂ r₂ (middles g) T s h → ∃ w, l₂.LayerInst.wake s = ok w :=
+      fun ⟨r, _⟩ => let ⟨w, e, _⟩ := m₂.wake r; ⟨w, e⟩
+    have k₃ : ∀ {T s h}, AtTime Rel₃ r₃ (firsts g) T s h → ∃ w, u₁.LayerInst.wake s = ok w :=
+      fun ⟨r, _⟩ => let ⟨w, e, _⟩ := m₃.wake r; ⟨w, e⟩
+    have k₄ : ∀ {T s h}, AtTime Rel₄ r₄ (seconds g) T s h → ∃ w, u₂.LayerInst.wake s = ok w :=
+      fun ⟨r, _⟩ => let ⟨w, e, _⟩ := m₄.wake r; ⟨w, e⟩
     have wP : Waits (pairT num u₂ u₁)
-        (fun T' => PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T') (AtTimeOr X Rel₄ r₄ (seconds g) T')) :=
-      pair_wait (IA := AtTimeOr X Rel₃ r₃ (firsts g)) (IB := AtTimeOr X Rel₄ r₄ (seconds g))
-        (m₃.waitsOr X (firsts g)) (m₄.waitsOr X (seconds g)) k₃ k₄
-    have kP : ∀ {T' s h}, PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T')
-        (AtTimeOr X Rel₄ r₄ (seconds g) T') s h → ∃ w, (pairT num u₂ u₁).LayerInst.wake s = ok w :=
-      fun i => pair_wake_of (IA := AtTimeOr X Rel₃ r₃ (firsts g))
-        (IB := AtTimeOr X Rel₄ r₄ (seconds g)) k₃ k₄ i
+        (fun T => PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T)) :=
+      pair_wait (IA := AtTime Rel₃ r₃ (firsts g))
+      (IB := AtTime Rel₄ r₄ (seconds g)) (m₃.waits (firsts g)) (m₄.waits (seconds g)) k₃ k₄
+    have kP : ∀ {T s h}, PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T) s h →
+        ∃ w, (pairT num u₂ u₁).LayerInst.wake s = ok w :=
+      fun i => pair_wake_of (IA := AtTime Rel₃ r₃ (firsts g)) (IB := AtTime Rel₄ r₄ (seconds g)) k₃ k₄ i
     have wI : Waits (chainT (pairT num u₂ u₁) l₂)
-        (fun T' => ChainInv l₂ (pairT num u₂ u₁) (AtTimeOr X Rel₂ r₂ (middles g) T')
-          (PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T') (AtTimeOr X Rel₄ r₄ (seconds g) T'))) :=
-      chain_wait (I₁ := AtTimeOr X Rel₂ r₂ (middles g))
-        (I₂ := fun T' => PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T')
-          (AtTimeOr X Rel₄ r₄ (seconds g) T'))
-        (m₂.waitsOr X (middles g)) wP k₂ kP
-    have kI : ∀ {T' s h}, ChainInv l₂ (pairT num u₂ u₁) (AtTimeOr X Rel₂ r₂ (middles g) T')
-        (PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T') (AtTimeOr X Rel₄ r₄ (seconds g) T')) s h →
+        (fun T => ChainInv l₂ (pairT num u₂ u₁) (AtTime Rel₂ r₂ (middles g) T)
+          (PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T))) :=
+      chain_wait (I₁ := AtTime Rel₂ r₂ (middles g))
+      (I₂ := fun T => PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T))
+      (m₂.waits (middles g)) wP k₂ kP
+    have kI : ∀ {T s h}, ChainInv l₂ (pairT num u₂ u₁) (AtTime Rel₂ r₂ (middles g) T)
+        (PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T)) s h →
         ∃ w, (chainT (pairT num u₂ u₁) l₂).LayerInst.wake s = ok w :=
-      fun i => chain_wake_of (I₁ := AtTimeOr X Rel₂ r₂ (middles g))
-        (I₂ := fun T' => PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T')
-          (AtTimeOr X Rel₄ r₄ (seconds g) T')) k₂ kP i
+      fun i => chain_wake_of (I₁ := AtTime Rel₂ r₂ (middles g)) (I₂ := fun T => PairInv num (AtTime Rel₃ r₃ (firsts g) T)
+        (AtTime Rel₄ r₄ (seconds g) T)) k₂ kP i
     have wS : Waits (stackT num l₁ l₂ u₁ u₂)
-        (fun T' => StackInv num l₁ l₂ u₁ u₂ (AtTimeOr X Rel₁ r₁ (bottoms g) T')
-          (AtTimeOr X Rel₂ r₂ (middles g) T') (AtTimeOr X Rel₃ r₃ (firsts g) T')
-          (AtTimeOr X Rel₄ r₄ (seconds g) T')) :=
-      chain_wait (I₁ := AtTimeOr X Rel₁ r₁ (bottoms g))
-        (I₂ := fun T' => ChainInv l₂ (pairT num u₂ u₁) (AtTimeOr X Rel₂ r₂ (middles g) T')
-          (PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T') (AtTimeOr X Rel₄ r₄ (seconds g) T')))
-        (m₁.waitsOr X (bottoms g)) wI k₁ kI
-    have atT : StackInv num l₁ l₂ u₁ u₂ (AtTimeOr X Rel₁ r₁ (bottoms g) T)
-        (AtTimeOr X Rel₂ r₂ (middles g) T) (AtTimeOr X Rel₃ r₃ (firsts g) T)
-        (AtTimeOr X Rel₄ r₄ (seconds g) T) s H :=
-      StackInv.mono (fun _ _ r => AtTimeOr.of r o₁) (fun _ _ r => AtTimeOr.of r o₂)
-        (fun _ _ r => AtTimeOr.of r o₃) (fun _ _ r => AtTimeOr.of r o₄) (parts rel)
-    obtain ⟨w, ew⟩ := chain_wake_of (I₁ := AtTimeOr X Rel₁ r₁ (bottoms g))
-      (I₂ := fun T' => ChainInv l₂ (pairT num u₂ u₁) (AtTimeOr X Rel₂ r₂ (middles g) T')
-        (PairInv num (AtTimeOr X Rel₃ r₃ (firsts g) T') (AtTimeOr X Rel₄ r₄ (seconds g) T')))
-      k₁ kI atT
-    have atNow : StackInv num l₁ l₂ u₁ u₂ (AtTimeOr X Rel₁ r₁ (bottoms g) (callTime now))
-        (AtTimeOr X Rel₂ r₂ (middles g) (callTime now)) (AtTimeOr X Rel₃ r₃ (firsts g) (callTime now))
-        (AtTimeOr X Rel₄ r₄ (seconds g) (callTime now)) s H := by
+        (fun T => StackInv num l₁ l₂ u₁ u₂ (AtTime Rel₁ r₁ (bottoms g) T)
+          (AtTime Rel₂ r₂ (middles g) T) (AtTime Rel₃ r₃ (firsts g) T)
+          (AtTime Rel₄ r₄ (seconds g) T)) :=
+      chain_wait (I₁ := AtTime Rel₁ r₁ (bottoms g))
+      (I₂ := fun T => ChainInv l₂ (pairT num u₂ u₁) (AtTime Rel₂ r₂ (middles g) T)
+        (PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T)))
+      (m₁.waits (bottoms g)) wI k₁ kI
+    have atT : StackInv num l₁ l₂ u₁ u₂ (AtTime Rel₁ r₁ (bottoms g) T) (AtTime Rel₂ r₂ (middles g) T)
+        (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T) s H :=
+      StackInv.mono (fun _ _ r => ⟨r, o₁⟩) (fun _ _ r => ⟨r, o₂⟩) (fun _ _ r => ⟨r, o₃⟩)
+        (fun _ _ r => ⟨r, o₄⟩) (parts rel)
+    obtain ⟨w, ew⟩ := chain_wake_of (I₁ := AtTime Rel₁ r₁ (bottoms g))
+      (I₂ := fun T => ChainInv l₂ (pairT num u₂ u₁) (AtTime Rel₂ r₂ (middles g) T)
+        (PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T))) k₁ kI atT
+    have atNow : StackInv num l₁ l₂ u₁ u₂ (AtTime Rel₁ r₁ (bottoms g) (callTime now))
+        (AtTime Rel₂ r₂ (middles g) (callTime now)) (AtTime Rel₃ r₃ (firsts g) (callTime now))
+        (AtTime Rel₄ r₄ (seconds g) (callTime now)) s H := by
       have := wk w ew
       by_cases c' : callTime now ≤ w.val
       · exact wS atT ew le c'
       · have e : callTime now = T := by omega
         rw [e]; exact atT
-    -- Every deferral a part logged is in `H`.
-    obtain ⟨h₁, h₂, h₃, h₄, n₁, n₂, n₃, n₄, d₁, d₂, d₃, d₄⟩ := atNow.deferreds
-    -- The call at that time keeps every part on time, or excused.
-    obtain ⟨H', pre, dH', g', rel', st₁, st₂, st₃, st₄⟩ := hm.call rel c
+    obtain ⟨⟨-, -, n₁⟩, ⟨-, -, n₂⟩, ⟨-, -, n₃⟩, ⟨-, -, n₄⟩⟩ := atNow.leaves
+    -- The call at that time keeps every part on time.
+    obtain ⟨H', g', rel', st₁, st₂, st₃, st₄⟩ := hm.call rel c
     have grow : ∀ {E B U W D : Type} {r : Rfc E B U W D} {l l' : List E},
-        (OnTimeAt r l (callTime now) ∨ ∃ n : U64, DeferredAt H n ∧ n.val < callTime now) →
-        Stamped r l now l' →
-        OnTimeAt r l' (callTime now) ∨ ∃ n : U64, DeferredAt H' n ∧ n.val < callTime now := by
-      intro E B U W D r l l' o st
-      rcases o with o | ⟨n, hd, lt⟩
-      · obtain ⟨es, e, at', on⟩ := st
-        rw [o.clock] at at' on
-        rw [e]; exact Or.inl (o.step at' on)
-      · exact Or.inr ⟨n, hd.of_prefix pre, lt⟩
-    have dD : deferreds H' ⊆ D ++ k.made (stackInside num l₁ l₂ u₁ u₂) s now :=
-      List.Subset.trans dH' (List.append_subset.mpr ⟨List.Subset.trans dH
-        (List.subset_append_left _ _), List.subset_append_right _ _⟩)
-    exact ⟨g', H', rel', dD, grow (n₁.lift d₁ le) st₁, grow (n₂.lift d₂ le) st₂,
-      grow (n₃.lift d₃ le) st₃, grow (n₄.lift d₄ le) st₄⟩
+        OnTimeAt r l (callTime now) → Stamped r l now l' → OnTimeAt r l' (callTime now) := by
+      intro E B U W D r l l' o ⟨es, e, at', on⟩
+      rw [o.clock] at at' on
+      rw [e]; exact o.step at' on
+    exact ⟨g', H', rel', grow n₁ st₁, grow n₂ st₂, grow n₃ st₃, grow n₄ st₄⟩
 
 end Gives
 
@@ -715,9 +657,8 @@ own RFC spec, under the joins' side conditions, from layers just built:
 every state a driven run of the stack's calls reaches at the time `T` of
 its last call has every part's log allowed by its own RFC spec, taking
 exactly what crossed its sides and making exactly what it handed over,
-adjacent parts joined, and each part's log missed no deadline its RFC spec
-set before `T`, or what crossed the stack `H` holds a deferral at a call
-before `T`; every deferral in `H` is one the run made (`D`). -/
+adjacent parts joined, and no part's log missed a deadline its RFC spec set
+before `T`. -/
 theorem stack_on_time
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
@@ -731,24 +672,19 @@ theorem stack_on_time
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper.lower [] [])
     (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
-    (fin₄ : r₄.Recoverable [] 0) {T : Nat} {D : List U64}
+    (fin₄ : r₄.Recoverable [] 0) {T : Nat}
     (run : DrivenReach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄)
-      (pairSized sz₃ sz₄) (stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
-    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ Hp, ∃ H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N),
+      (pairSized sz₃ sz₄) s₀ T s) :
+    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ Hp,
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.upper.first_number s.upper.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ Hp ∧
-      belows H = belows h₁ ∧ came H = came h₁ ∧ downs H = downs h₁ ∧ aboves H = aboves Hp ∧
-      deferreds H ⊆ D ∧
-      (OnTimeAt r₁ g₁ T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₂ g₂ T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₃ g₃ T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) ∧
-      (OnTimeAt r₄ g₄ T ∨ ∃ n : U64, DeferredAt H n ∧ n.val < T) := by
+      OnTimeAt r₁ g₁ T ∧ OnTimeAt r₂ g₂ T ∧ OnTimeAt r₃ g₃ T ∧ OnTimeAt r₄ g₄ T := by
   obtain ⟨Rel, st, hm⟩ := stack_meets_rfc (u₃ := u₃) (u₄ := u₄) (sz₀ := sz₀) (sz₁ := sz₁)
     (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) m₁ m₂ m₃ m₄ p₂ p₃ p₄ total hb start₁ start₂ start₃ start₄
-  obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
-  obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, eb, ec, ed, ea, -⟩ := hm.joined rel
-  exact ⟨_, h₁, _, h₂, _, h₃, _, h₄, Hp, H, j, jp, eb, ec, ed, ea, dH, o₁, o₂, o₃, o₄⟩
+  obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
+  obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, -⟩ := hm.joined rel
+  exact ⟨_, h₁, _, h₂, _, h₃, _, h₄, Hp, j, jp, o₁, o₂, o₃, o₄⟩
 
 end Driven
 

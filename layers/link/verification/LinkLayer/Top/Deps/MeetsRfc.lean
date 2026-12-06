@@ -20,7 +20,6 @@ import LinkLayer.Top.Deps.Prepare
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Deps.Wrap
-import LayerDeferred
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -362,19 +361,14 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
         obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact Machines.Calls.arrive_of_strict ⟨a, s', ha, hh, Or.inr h2⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel
       want := fun now rq hrel => link_want_spec deps now rq hrel
-      prepare := fun now hrel => Machines.Calls.prepare_of_strict
-        (by
-          intro _ _ _ _ hrel'
-          obtain ⟨q, b⟩ := hrel'
-          exact ⟨q, { b with kept := b.kept.deferred }⟩)
-        (link_prepare_spec deps now hrel)
+      prepare := fun now hrel => link_prepare_spec deps now hrel
       unblocked := fun hrel => ⟨_, rfl, hrel⟩
-      wake := fun {_ _ h} hrel => Machines.Calls.wake_of_strict h (link_wake_spec hrel)
+      wake := fun hrel => link_wake_spec hrel
       progress := link_progress_spec deps }
 
 /-! ## Section 5: `#rfc_acceptance`- and `#stack_shape`-clean top-level theorem -/

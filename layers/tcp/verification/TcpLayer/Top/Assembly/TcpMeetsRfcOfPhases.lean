@@ -15,7 +15,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Start.TcpNewInv
-import LayerDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,7 +206,7 @@ theorem tcp_meets_rfc_of_phases
         obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact Machines.Calls.arrive_of_strict ⟨a, s', ha, hh, Or.inr h2⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
@@ -222,11 +221,9 @@ theorem tcp_meets_rfc_of_phases
       pull := fun now hRel => p3.pull_step now hRel
       header := fun rq _ => nomatch rq
       want := fun _ rq _ => nomatch rq
-      prepare := fun now hRel => Machines.Calls.prepare_of_strict (sizedDown := fun _ _ => True)
-        (by intro _ _ _ _ r; exact { r with kept := r.kept.deferred })
-        (p4.prepare_step now hRel)
+      prepare := fun now hRel => p4.prepare_step now hRel
       unblocked := fun hRel => p4.unblocked_step hRel
-      wake := fun {_ _ h} hRel => Machines.Calls.wake_of_strict h (p4.wake_step hRel)
+      wake := fun hRel => p4.wake_step hRel
       progress := p4.progress_step }
 
 #print axioms tcp_meets_rfc_of_phases

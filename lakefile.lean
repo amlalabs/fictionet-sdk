@@ -158,14 +158,13 @@ input_file codecAcceptancePins where
   roots := #[`Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
-    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
-    `JoinDeferred, `LayerOnTime,
+    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
     `LayerNoHangs, `StackForm, `StreamOver, `Feed]
   globs := #[.submodules `CoreProofs] ++ (#[`Table, `AddressOctets, `Endpoints, `QueueFacts,
     `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
     `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
     `ReceiveBufferFacts, `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines,
-    `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin, `JoinDeferred, `LayerOnTime, `LayerNoHangs,
+    `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime, `LayerNoHangs,
     `StackForm, `StreamOver, `Feed] : Array Lean.Name).map Glob.one
   plugins := #[`@fictionet/FragileLint:shared]
 

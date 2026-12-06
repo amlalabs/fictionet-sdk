@@ -5,7 +5,6 @@ import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Obligations
 import LinkLayer.Lemmas.Progress.Encode
-import LayerDeferred
 
 /-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc`
 
@@ -37,7 +36,7 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     obtain ⟨a, s', ha, hh, hdisj⟩ := bare_arrive now b hrel
     rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
     · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-    · exact Machines.Calls.arrive_of_strict ⟨a, s', ha, hh, Or.inr h2⟩
+    · exact ⟨a, s', ha, hh, Or.inr h2⟩
   call := fun now q _ hrel => bare_call now q hrel
   pull := fun now hrel => bare_pull now hrel
   header := fun rq hrel => bare_header rq hrel
@@ -51,10 +50,6 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     exact ⟨s, [], hw, ⟨q, by simpa using hrun, by simpa using hkept, inv⟩,
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _⟩
   prepare := fun {s l h} now ⟨q, hrun, hkept, inv⟩ => by
-    refine Machines.Calls.prepare_of_strict ?_ ?_
-    · intro _ _ _ _ hrel'
-      obtain ⟨q', hrun', hkept', inv'⟩ := hrel'
-      exact ⟨q', hrun', hkept'.deferred, inv'⟩
     obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
@@ -80,7 +75,6 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     exact ⟨q1, hrun1, (bare_done_iff inv1).mpr (by rw [inv1.owed_up_eq, hup0]; simp [ringElems])⟩
   unblocked := fun hrel => ⟨_, rfl, hrel⟩
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
-    refine Machines.Calls.wake_of_strict h ?_
     refine ⟨if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX, bare_wake_eq inv, ?_⟩
     intro _ t hnot
     exact absurd (bare_recoverable_any hrun inv t) hnot
