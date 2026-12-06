@@ -13,11 +13,6 @@ open fictionet_proto_mptcp MptcpOptionBytes MptcpProofs.Effect
 
 namespace MptcpOptionDecode
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-- The spec's decoder past Kind and Length, by subtype. -/
 theorem spec_frame (ctx : MptcpSpec.SegFlags) {k len b2 : U8} {rest : List U8} (hk : k.val = 30)
@@ -77,7 +72,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
     | Err e =>
       rw [hc] at hrel; intro ctx o; rw [hfr ctx 0 h0]; exact hrel ctx o
   · by_cases h1 : b2.val / 16 = 1
-    · simp only [h0, h1, ↓reduceIte]
+    · simp only [h1, ↓reduceIte]
       have hrel := joinEval_rel h hL h40
       cases hj : joinEval buf L (b2.val % 16 % 2 == 1) (rest.headD 0#u8) with
       | Ok j =>
@@ -85,7 +80,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
       | Err e =>
         rw [hj] at hrel; intro ctx o; rw [hfr ctx 1 h1]; exact hrel ctx o
     · by_cases h2 : b2.val / 16 = 2
-      · simp only [h0, h1, h2, ↓reduceIte]
+      · simp only [h2, ↓reduceIte]
         have hrel := dssEval_rel h hL h40
         cases hd : dssEval buf L (rest.headD 0#u8) with
         | Ok d =>
@@ -93,7 +88,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
         | Err e =>
           rw [hd] at hrel; intro ctx o; rw [hfr ctx 2 h2]; exact hrel ctx o
       · by_cases h3 : b2.val / 16 = 3
-        · simp only [h0, h1, h2, h3, ↓reduceIte]
+        · simp only [h3, ↓reduceIte]
           have hrel := addAddrEval_rel h hL h40
           cases ha : addAddrEval buf L (b2.val % 16 % 2 == 1) (rest.headD 0#u8) with
           | Ok a =>
@@ -101,7 +96,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
           | Err e =>
             rw [ha] at hrel; intro ctx o; rw [hfr ctx 3 h3]; exact hrel ctx o
         · by_cases h4 : b2.val / 16 = 4
-          · simp only [h0, h1, h2, h3, h4, ↓reduceIte]
+          · simp only [h4, ↓reduceIte]
             by_cases hr0 : rest.length = 0
             · simp only [show L.val < 4 by omega, ↓reduceIte, Rel]
               intro ctx o; rw [hfr ctx 4 h4]; simp [hr0]
@@ -127,8 +122,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
                   simp only [show ¬ L.val ≠ 12 by omega, ↓reduceIte, Rel]
                   intro ctx o; rw [hfr ctx 6 h6]
                   simp [hd, Fits, abs, window h, List.take_of_length_le]
-                  try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                    and_self, and_true, true_and]
+                  try simp only [MptcpSpec.u64, beNat_wire]
                   exact ⟨fun e => e.symm, fun e => e.symm⟩
                 · simp only [show L.val ≠ 12 by omega, ne_eq, not_false_eq_true, ↓reduceIte, Rel]
                   intro ctx o; rw [hfr ctx 6 h6]
@@ -145,8 +139,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
                     simp only [show ¬ L.val ≠ 12 by omega, ↓reduceIte, Rel]
                     intro ctx o; rw [hfr ctx 7 h7]
                     simp [hd, Fits, abs, window h, List.take_of_length_le]
-                    try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                      and_self, and_true, true_and]
+                    try simp only [MptcpSpec.u64, beNat_wire]
                     exact ⟨fun e => e.symm, fun e => e.symm⟩
                   · simp only [show L.val ≠ 12 by omega, ne_eq, not_false_eq_true, ↓reduceIte, Rel]
                     intro ctx o; rw [hfr ctx 7 h7]
@@ -176,7 +169,7 @@ theorem decode_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8
                       simp only [h15, ↓reduceIte, Rel]
                       intro ctx o; rw [hfr ctx 15 h15]
                       have hn : b2.val &&& 15 = b2.val % 16 := Nat.and_two_pow_sub_one_eq_mod b2.val 4
-                      simp [Fits, abs, spanned, nibble_val, core.convert.num.FromUsizeU8.from_val_eq,
+                      simp [Fits, abs, spanned, core.convert.num.FromUsizeU8.from_val_eq,
                         hL, List.take_of_length_le, hn]
                       exact ⟨fun e => e.symm, fun e => e.symm⟩
                     · simp only [h0, h1, h2, h3, h4, h5, h6, h7, h8, h15, ↓reduceIte, Rel]

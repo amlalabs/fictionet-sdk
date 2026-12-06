@@ -5,11 +5,6 @@ open fictionet_proto_mptcp
 
 namespace MptcpProofs.Effect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-! ## `Encoder` buffer operations -/
 
@@ -84,7 +79,7 @@ theorem put_enc_effect (l : List U8) (xs : Slice U8) (h : l.length + xs.length �
     (by simp [core.convert.num.FromUsizeU8.from_val_eq, hl]; scalar_tac)
   unfold mptcp.Encoder.put
   simp only [lift, bind_ok, hadd, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
-    Array.to_slice_mut, core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeUsizeSlice]
+    Array.to_slice_mut, core.slice.Slice.get_mut]
   have hx : xs.length = xs.val.length := rfl
   have hfit : xs.val.length ≤ 40 - l.length := by omega
   have hsl : (List.slice l.length (l.length + xs.val.length) (l ++ List.replicate (40 - l.length) 0#u8)).length =
@@ -117,7 +112,7 @@ theorem put_full_effect (l : List U8) (xs : Slice U8) (h40 : l.length ≤ 40)
       simp [core.convert.num.FromUsizeU8.from_val_eq, hl] at spec; omega
     have hnf : ¬ (l.length ≤ z.val ∧ z.val ≤ l.length + (40 - l.length)) := by omega
     simp [core.result.Result.Insts.CoreOpsTry.branch, Array.to_slice_mut, core.slice.Slice.get_mut,
-      core.slice.index.SliceIndexRangeUsizeSlice, core.slice.index.SliceIndexRangeUsizeSlice.get_mut,
+      core.slice.index.SliceIndexRangeUsizeSlice.get_mut,
       core.convert.num.FromUsizeU8.from_val_eq, hl, Array.to_slice, enc_bytes h40, hnf]
 
 theorem set_opt_some_enc (l : List U8) (i : Nat) (x : U8) : l.set_opt i (some x) = l.set i x := by
@@ -133,8 +128,7 @@ theorem finish_enc_effect (l : List U8) (h2 : 2 ≤ l.length) (h40 : l.length �
   have hb := enc_bytes h40
   have hi : 1 < (enc l).bytes.val.length := by simp
   unfold mptcp.Encoder.finish
-  simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, Array.to_slice, Slice.getElem?_Usize_eq,
-    List.getElem?_eq_getElem hi]
+  simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, Array.to_slice, Slice.getElem?_Usize_eq]
   apply enc_ext (by simp; omega)
   · rw [Array.from_slice_val _ _ (by simp [Slice.set_opt])]
     simp [Slice.set_opt, hb, set_opt_some_enc, List.set_append_left _ _ (show 1 < l.length by omega)]
@@ -205,7 +199,7 @@ theorem emit_enc_effect (l : List U8) (out : Slice U8) (h40 : l.length ≤ 40) (
       · simp [core.convert.num.FromUsizeU8.from_val_eq, hl, Array.to_slice]
         omega
     refine ⟨_, by
-      simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice,
+      simp only [core.slice.Slice.get,
         core.slice.index.SliceIndexRangeUsizeSlice.get, hc, and_self, ↓reduceIte]
       rfl, ?_⟩
     simp [List.slice, core.convert.num.FromUsizeU8.from_val_eq, enc_at, hl, Array.to_slice, hb]
@@ -284,7 +278,7 @@ theorem dss_valid_fin_effect (d : mptcp.Dss) :
   · simp
   · rcases mp with _ | ⟨dsn, ssn, dll, cs⟩
     · simp
-    · simp only [u16_bne_zero, ok.injEq]
+    · simp only [u16_bne_zero]
       by_cases h0 : dll.val = 0 <;> simp [h0]
 
 def capableSendable (c : mptcp.Capable) : Prop :=
@@ -308,15 +302,15 @@ private theorem capable_sendable_fields (ver : U8) (csr nns : Bool) (alg : U8) (
     mptcp.Capable.sendable (mptcp.Capable.mk ver csr nns alg keys) =
       ok (decide (capableSendable (mptcp.Capable.mk ver csr nns alg keys))) := by
   unfold mptcp.Capable.sendable capableSendable
-  simp only [version_eq, alg_hmac_sha256_eq, ok.injEq]
+  simp only [version_eq, alg_hmac_sha256_eq]
   by_cases hv1 : ver ≤ 1#u8
   · have hv1' : ver.val ≤ 1 := by scalar_tac
     by_cases halg : alg = 1#u8
     · rcases (show ver.val = 0 ∨ ver.val = 1 by omega) with h0 | h1
       · have hv0 : ver = 0#u8 := UScalar.eq_of_val_eq (by simpa using h0)
-        cases nns <;> cases keys <;> simp [hv1, hv0, halg]
+        cases nns <;> cases keys <;> simp [hv0, halg]
       · have hv1e : ver = 1#u8 := UScalar.eq_of_val_eq (by simpa using h1)
-        cases nns <;> cases keys <;> simp [hv1, hv1e, halg]
+        cases nns <;> cases keys <;> simp [hv1e, halg]
     · cases keys <;> simp [hv1, halg]
   · have hv1' : 1 < ver.val := by scalar_tac
     have hne0 : ver ≠ 0#u8 := fun e => by rw [e] at hv1'; simp at hv1'
@@ -390,7 +384,7 @@ theorem emitter_remove_ok_effect (sp : fictionet_codec.parse.Span) (bytes : Slic
   simp [put_enc_effect, core.result.Result.Insts.CoreOpsTry.branch, hs, core.option.Option.ok_or,
     core.slice.Slice.is_empty, hne, max_remove_ids_eq, hgt, Slice.len, hfit, kind_eq]
   rw [finish_enc_effect _ (by simp) (by simp; omega)]
-  simp only [hsv, List.cons_append, List.nil_append, List.length_cons]
+  simp only [hsv, List.length_cons]
   rw [show (List.slice sp.start.val sp.«end».val bytes.val).length + 1 + 1 + 1 =
     3 + (sp.«end».val - sp.start.val) by rw [← hsv, hlen]; omega]
   rfl
@@ -433,9 +427,9 @@ theorem emitter_experimental_ok_effect (lo : U8) (sp : fictionet_codec.parse.Spa
   unfold mptcp.MptcpOption.emitter
   simp only [lift, bind_ok, enc_nil]
   simp [put_enc_effect, core.result.Result.Insts.CoreOpsTry.branch, hs, core.option.Option.ok_or,
-    hgt, Slice.len, hfit, kind_eq]
+    hgt, hfit, kind_eq]
   rw [finish_enc_effect _ (by simp) (by simp; omega)]
-  simp only [hsv, List.cons_append, List.nil_append, List.length_cons]
+  simp only [hsv, List.length_cons]
   rw [show (List.slice sp.start.val sp.«end».val bytes.val).length + 1 + 1 + 1 =
     3 + (sp.«end».val - sp.start.val) by rw [← hsv, hlen]; omega]
   rfl
@@ -513,7 +507,6 @@ theorem emitter_capable_ok_effect (c : mptcp.Capable) (bytes : Slice U8) (hc : c
     simp only [lift, bind_ok, enc_nil, hs, ↓reduceIte, hkeys, hcsr, hnns]
     simp [put_enc_effect, core.result.Result.Insts.CoreOpsTry.branch, finish_enc_effect,
       kind_eq, capable_a_eq, capable_c_eq]
-    try rfl
 
 theorem emitter_capable_err_effect (c : mptcp.Capable) (bytes : Slice U8) (hc : ¬ capableSendable c) :
     mptcp.MptcpOption.emitter (.Capable c) bytes = ok (.Err .Value) := by
@@ -559,8 +552,7 @@ theorem emitter_dss_ok_effect (d : mptcp.Dss) (bytes : Slice U8) (hv : finValid 
         simp only [lift, bind_ok, enc_nil, hf, ↓reduceIte]
         simp [put_enc_effect, encoder_sequence_effect, sequence_width_effect,
           core.result.Result.Insts.CoreOpsTry.branch, finish_enc_effect, seqBytes,
-          kind_eq, dss_data_fin_eq, dss_ack_eq, dss_long_ack_eq, dss_mapping_eq, dss_long_dsn_eq]
-        try rfl
+          kind_eq, dss_ack_eq, dss_long_ack_eq]
     · exfalso; obtain ⟨m, hm, _⟩ := hv rfl; cases hm
   · cases fin <;> rcases ack with _ | ⟨x | x⟩ <;> rcases dsn with y | y <;> rcases cs with _ | c <;>
     · unfold mptcp.MptcpOption.emitter dssBytes dssFlags
@@ -568,7 +560,6 @@ theorem emitter_dss_ok_effect (d : mptcp.Dss) (bytes : Slice U8) (hv : finValid 
       simp [put_enc_effect, encoder_sequence_effect, sequence_width_effect,
         core.result.Result.Insts.CoreOpsTry.branch, finish_enc_effect, seqBytes,
         kind_eq, dss_data_fin_eq, dss_ack_eq, dss_long_ack_eq, dss_mapping_eq, dss_long_dsn_eq]
-      try rfl
 
 theorem emitter_dss_err_effect (d : mptcp.Dss) (bytes : Slice U8) (hv : ¬ finValid d) :
     mptcp.MptcpOption.emitter (.Dss d) bytes = ok (.Err .Value) := by

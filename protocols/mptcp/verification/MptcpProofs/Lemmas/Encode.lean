@@ -17,11 +17,6 @@ open MptcpProofs.Effect
 
 namespace MptcpOptionEncode
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-- The values the emitter may refuse. -/
 def Refused (bytes : Slice U8) (v : mptcp.MptcpOption) : Prop :=

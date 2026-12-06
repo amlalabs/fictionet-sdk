@@ -12,11 +12,6 @@ open fictionet_proto_mptcp MptcpOptionBytes MptcpProofs.Effect
 
 namespace MptcpOptionDecode
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-- An inner decoder's result against the spec's decoder of its subtype. -/
 def RelOf {α : Type} (opt : List U8)
@@ -100,7 +95,7 @@ theorem joinEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List 
     · rintro ⟨syn, ack, rst⟩ hn o
       cases syn <;> cases ack <;> simp_all [MptcpSpec.decodeJoin, Fits]
   · by_cases h16 : L.val = 16
-    · simp only [h12, h16, ↓reduceIte, RelOf]
+    · simp only [h16, ↓reduceIte, RelOf]
       obtain ⟨aid, body, rfl, hb⟩ := cons_of_length (show rest.length = 12 + 1 by omega)
       have ha : (octetsOf 8#usize buf 4#usize (by decide)).val = body.take 8 := by
         simpa using window h 4 8 (by simp; omega)
@@ -118,7 +113,7 @@ theorem joinEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List 
       · rintro ⟨syn, ack, rst⟩ hn o
         cases syn <;> cases ack <;> simp_all [MptcpSpec.decodeJoin, Fits]
     · by_cases h24 : L.val = 24
-      · simp only [h12, h16, h24, ↓reduceIte, RelOf]
+      · simp only [h24, ↓reduceIte, RelOf]
         obtain ⟨r0, body, rfl, hb⟩ := cons_of_length (show rest.length = 20 + 1 by omega)
         have ha : (octetsOf 20#usize buf 4#usize (by decide)).val = body := by
           have := window h 4 20 (by simp; omega)
@@ -152,7 +147,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
     have hL3 : L.val = 3 := by simp at hL; omega
     unfold addAddrEval
     cases (b2.val % 16 % 2 == 1) <;>
-    · simp only [hL3, ↓reduceIte, show (3 : Nat) < 4 by decide, show (3 : Nat) < 12 by decide,
+    · simp only [hL3, ↓reduceIte, show (3 : Nat) < 4 by decide,
         ↓reduceDIte, RelOf]
       intro ctx o
       simp [MptcpSpec.decodeAddAddr]
@@ -195,7 +190,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                 have hwh_w : List.take 8 (List.drop 20 (List.map (fun x : U8 => (⟨x.bv⟩ : UInt8)) buf.val)) =
                     List.drop 16 (List.map (fun x : U8 => (⟨x.bv⟩ : UInt8)) body) := by
                   rw [← List.map_drop, ← List.map_drop, ← List.map_take, hwh]
-                simp [MptcpSpec.decodeAddAddr, hlo, hb, h16e, abs, hwa, wire_take, wire_drop, hwh_w]
+                simp [MptcpSpec.decodeAddAddr, hlo, hb, h16e, abs, hwa, hwh_w]
               · have hb : body.length = 26 := by omega
                 have hwa : (octetsOf 16#usize buf 4#usize (by decide)).val = body.take 16 := by
                   simpa using window h 4 16 (by simp; omega)
@@ -210,7 +205,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                   rw [← List.map_drop, ← List.map_drop, ← List.map_take, hwh]
                 have ep := cast16_of (x := beOf buf 20#usize 2#usize) (l := (body.drop 16).take 2) (by simp [hwp]) (by simp; omega)
                 simp [MptcpSpec.decodeAddAddr, hlo, hb, h18e, abs, hwa, UScalar.cast_val_eq,
-                  wire_take, wire_drop, hwh_w]
+                  hwh_w]
                 refine ⟨by simp [List.take_take], ?_⟩
                 rw [List.drop_take]
                 simpa [wire, wire_take, wire_drop] using ep
@@ -235,7 +230,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                 have hwh_w : List.take 8 (List.drop 8 (List.map (fun x : U8 => (⟨x.bv⟩ : UInt8)) buf.val)) =
                     List.drop 4 (List.map (fun x : U8 => (⟨x.bv⟩ : UInt8)) body) := by
                   rw [← List.map_drop, ← List.map_drop, ← List.map_take, hwh]
-                simp [MptcpSpec.decodeAddAddr, hlo, hb, h4e, abs, hwa, wire_take, wire_drop, hwh_w]
+                simp [MptcpSpec.decodeAddAddr, hlo, hb, h4e, abs, hwa, hwh_w]
               · have hb : body.length = 14 := by omega
                 have hwa : (octetsOf 4#usize buf 4#usize (by decide)).val = body.take 4 := by
                   simpa using window h 4 4 (by simp; omega)
@@ -250,7 +245,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                   rw [← List.map_drop, ← List.map_drop, ← List.map_take, hwh]
                 have ep := cast16_of (x := beOf buf 8#usize 2#usize) (l := (body.drop 4).take 2) (by simp [hwp]) (by simp; omega)
                 simp [MptcpSpec.decodeAddAddr, hlo, hb, h6e, abs, hwa, UScalar.cast_val_eq,
-                  wire_take, wire_drop, hwh_w]
+                  hwh_w]
                 refine ⟨by simp [List.take_take], ?_⟩
                 rw [List.drop_take]
                 simpa [wire, wire_take, wire_drop] using ep
@@ -285,7 +280,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                 simp at this
                 exact this.trans (List.take_of_length_le (by simp; omega))
               have ep := cast16_of (x := beOf buf 20#usize 2#usize) (l := body.drop 16) (by simp [hwp]) (by simp; omega)
-              simp [MptcpSpec.decodeAddAddr, hlo, hb, h18e, abs, hwa, UScalar.cast_val_eq, wire_take]
+              simp [MptcpSpec.decodeAddAddr, hlo, hb, h18e, abs, hwa, UScalar.cast_val_eq]
               refine ⟨by simp [List.take_take], ?_⟩
               rw [List.take_of_length_le (by simp [hb])]
               simpa [wire, wire_drop] using ep
@@ -314,7 +309,7 @@ theorem addAddrEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                 simp at this
                 exact this.trans (List.take_of_length_le (by simp; omega))
               have ep := cast16_of (x := beOf buf 8#usize 2#usize) (l := body.drop 4) (by simp [hwp]) (by simp; omega)
-              simp [MptcpSpec.decodeAddAddr, hlo, hb, h6e, abs, hwa, UScalar.cast_val_eq, wire_take]
+              simp [MptcpSpec.decodeAddAddr, hlo, hb, h6e, abs, hwa, UScalar.cast_val_eq]
               refine ⟨by simp [List.take_take], ?_⟩
               rw [List.take_of_length_le (by simp [hb])]
               simpa [wire, wire_drop] using ep
@@ -355,67 +350,66 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
          · simp only [show ¬ L.val ≠ 4 by omega, ↓reduceIte, RelOf]
            apply iff_of
            · intro ctx _
-             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+             simp [MptcpSpec.decodeDss, abs, hA, hM, hb]
            · intro ctx hn; simp [Fits] at hn
          · simp only [show L.val ≠ 4 by omega, ne_eq, not_false_eq_true, ↓reduceIte, RelOf]
            intro ctx o
-           simp [MptcpSpec.decodeDss, hA, ha, hM, hm, hb])
+           simp [MptcpSpec.decodeDss, hA, hM, hb])
       | (by_cases hb : body.length = 4
          · simp only [show ¬ L.val ≠ 8 by omega, ↓reduceIte, RelOf]
            apply iff_of
            · intro ctx _
-             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
-             try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hb, window h, seq,
+               MptcpSpec.seqField, List.take_of_length_le, u32_ofNat_mod]
+             try simp only [MptcpSpec.u32,
+               beNat_wire]
            · intro ctx hn; simp [Fits] at hn
          · simp only [show L.val ≠ 8 by omega, ne_eq, not_false_eq_true, ↓reduceIte, RelOf]
            intro ctx o
-           simp [MptcpSpec.decodeDss, hA, ha, hM, hm, hb])
+           simp [MptcpSpec.decodeDss, hA, ha, hM, hb])
       | (by_cases hb : body.length = 8
          · simp only [show ¬ L.val ≠ 12 by omega, ↓reduceIte, RelOf]
            apply iff_of
            · intro ctx _
-             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
-             try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hb, window h, seq,
+               MptcpSpec.seqField, List.take_of_length_le]
+             try simp only [
+               MptcpSpec.u64, beNat_wire]
            · intro ctx hn; simp [Fits] at hn
          · simp only [show L.val ≠ 12 by omega, ne_eq, not_false_eq_true, ↓reduceIte, RelOf]
            intro ctx o
-           simp [MptcpSpec.decodeDss, hA, ha, hM, hm, hb])
+           simp [MptcpSpec.decodeDss, hA, ha, hM, hb])
       | (by_cases hb1 : body.length = 10
          · simp only [show L.val = 14 by omega, ne_eq, not_true_eq_false, false_and, ↓reduceIte, RelOf]
            apply iff_of
            · intro ctx _
-             simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb1, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+             simp [MptcpSpec.decodeDss, abs, hA, hM, hm, hb1, window h, seq, mapping,
+               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
              try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+               beNat_wire, and_self]
            · intro ctx hn; simp [Fits] at hn
          · by_cases hb2 : body.length = 12
            · simp only [show L.val = 16 by omega, show (16 : Nat) ≠ 14 by decide, ne_eq,
                not_true_eq_false, and_false, ↓reduceIte, RelOf]
              apply iff_of
              · intro ctx _
-               simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb2, window h, seq, mapping,
-                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+               simp [MptcpSpec.decodeDss, abs, hA, hM, hm, hb2, window h, seq, mapping,
+                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
                try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-                 MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+                 beNat_wire, and_self]
              · intro ctx hn; simp [Fits] at hn
            · simp only [show L.val ≠ 14 by omega, show L.val ≠ 16 by omega, ne_eq,
                not_false_eq_true, and_self, ↓reduceIte, RelOf]
              intro ctx o
-             simp [MptcpSpec.decodeDss, hA, ha, hM, hm, hb1, hb2])
+             simp [MptcpSpec.decodeDss, hA, hM, hm, hb1, hb2])
       | (by_cases hb1 : body.length = 14
          · simp only [show L.val = 18 by omega, ne_eq, not_true_eq_false, false_and, ↓reduceIte, RelOf]
            apply iff_of
            · intro ctx _
              simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb1, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
              try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+               MptcpSpec.u64, beNat_wire, and_self]
            · intro ctx hn; simp [Fits] at hn
          · by_cases hb2 : body.length = 16
            · simp only [show L.val = 20 by omega, show (20 : Nat) ≠ 18 by decide, ne_eq,
@@ -423,9 +417,9 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
              apply iff_of
              · intro ctx _
                simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb2, window h, seq, mapping,
-                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
                try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-                 MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+                 MptcpSpec.u64, beNat_wire, and_self]
              · intro ctx hn; simp [Fits] at hn
            · simp only [show L.val ≠ 18 by omega, show L.val ≠ 20 by omega, ne_eq,
                not_false_eq_true, and_self, ↓reduceIte, RelOf]
@@ -436,9 +430,9 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
            apply iff_of
            · intro ctx _
              simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb1, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
              try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+               MptcpSpec.u64, beNat_wire, and_self]
            · intro ctx hn; simp [Fits] at hn
          · by_cases hb2 : body.length = 20
            · simp only [show L.val = 24 by omega, show (24 : Nat) ≠ 22 by decide, ne_eq,
@@ -446,9 +440,9 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
              apply iff_of
              · intro ctx _
                simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb2, window h, seq, mapping,
-                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
                try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-                 MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+                 MptcpSpec.u64, beNat_wire, and_self]
              · intro ctx hn; simp [Fits] at hn
            · simp only [show L.val ≠ 22 by omega, show L.val ≠ 24 by omega, ne_eq,
                not_false_eq_true, and_self, ↓reduceIte, RelOf]
@@ -459,9 +453,9 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
            apply iff_of
            · intro ctx _
              simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb1, window h, seq, mapping,
-               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+               MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
              try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-               MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+               MptcpSpec.u64, beNat_wire, and_self]
            · intro ctx hn; simp [Fits] at hn
          · by_cases hb2 : body.length = 24
            · simp only [show L.val = 28 by omega, show (28 : Nat) ≠ 26 by decide, ne_eq,
@@ -469,9 +463,9 @@ theorem dssEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U
              apply iff_of
              · intro ctx _
                simp [MptcpSpec.decodeDss, abs, hA, ha, hM, hm, hb2, window h, seq, mapping,
-                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod, u32_ofNat_mod, u64_ofNat_mod]
+                 MptcpSpec.seqField, List.take_of_length_le, u16_ofNat_mod]
                try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u32, MptcpSpec.u16,
-                 MptcpSpec.u64, beNat_wire, and_self, and_true, true_and]
+                 MptcpSpec.u64, beNat_wire, and_self]
              · intro ctx hn; simp [Fits] at hn
            · simp only [show L.val ≠ 26 by omega, show L.val ≠ 28 by omega, ne_eq,
                not_false_eq_true, and_self, ↓reduceIte, RelOf]
@@ -511,7 +505,7 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
     · simp only [hB, ↓reduceIte, RelOf]
       rintro ⟨syn, ack, rst⟩ o
       by_cases hv0 : ver.val = 0 <;> cases syn <;> cases ack <;>
-        (simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, MptcpSpec.flagsV1, hv0, hB];
+        (simp [MptcpSpec.decodeCapable, hv0, hB];
          try (split_ifs <;> simp))
     · simp only [hB, ↓reduceIte]
       have hB0 : fl.val / 64 % 2 = 0 := by omega
@@ -521,42 +515,41 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
         · simp only [halg, ↓reduceIte, RelOf]
           rintro ⟨syn, ack, rst⟩ o
           cases syn <;> cases ack <;>
-            simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hv0, hB0, halg]
+            simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hB0, halg]
         · simp only [halg, ↓reduceIte]
           by_cases h8 : body.length = 8
           · simp only [show L.val = 12 by omega, show (12 : Nat) ≠ 4 by decide, ↓reduceIte,
-              Bool.not_true, and_false, RelOf]
+              Bool.not_true, RelOf]
             apply iff_of
             · rintro ⟨syn, ack, rst⟩ hf
               simp [Fits, hv0] at hf; subst hf
               cases ack <;>
               · simp [MptcpSpec.decodeCapable, abs, capable, flags0, hv0, hB0, halg, h8, hAll0,
-                  window h, MptcpSpec.flagsV0, List.take_of_length_le, u64_ofNat_mod]
-                try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                  and_self, and_true, true_and]
+                  window h, MptcpSpec.flagsV0, List.take_of_length_le]
+                try simp only [MptcpSpec.u64, beNat_wire]
             · rintro ⟨syn, ack, rst⟩ hn o
               cases syn <;> cases ack <;> simp [Fits, hv0] at hn <;>
-                simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hv0, hB0, halg, h8]
+                simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hB0, halg, h8]
           · by_cases h16 : body.length = 16
             · simp only [show L.val = 20 by omega, show (20 : Nat) ≠ 4 by decide,
-                show (20 : Nat) ≠ 12 by decide, ↓reduceIte, Bool.not_true, and_false, RelOf]
+                show (20 : Nat) ≠ 12 by decide, ↓reduceIte, Bool.not_true, RelOf]
               apply iff_of
               · rintro ⟨syn, ack, rst⟩ hf
-                simp [Fits, hv0] at hf; obtain ⟨rfl, rfl⟩ := hf
+                simp [Fits] at hf; obtain ⟨rfl, rfl⟩ := hf
                 simp [MptcpSpec.decodeCapable, abs, capable, flags0, hv0, hB0, halg, h16, hAll0,
-                  window h, MptcpSpec.flagsV0, List.take_of_length_le, u64_ofNat_mod]
+                  window h, MptcpSpec.flagsV0, List.take_of_length_le]
                 try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                  and_self, and_true, true_and]
+                  and_self]
               · rintro ⟨syn, ack, rst⟩ hn o
-                cases syn <;> cases ack <;> simp [Fits, hv0] at hn <;>
-                  simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hv0, hB0, halg, h16]
+                cases syn <;> cases ack <;> simp [Fits] at hn <;>
+                  simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hB0, halg, h16]
             · have hn12 : L.val ≠ 12 := by omega
               have hn20 : L.val ≠ 20 := by omega
               by_cases h0 : L.val = 4 <;> by_cases h22 : L.val = 22 <;> by_cases h24 : L.val = 24 <;>
               · simp only [h0, hn12, hn20, h22, h24, ↓reduceIte, Bool.not_false, and_true, RelOf]
                 rintro ⟨syn, ack, rst⟩ o
                 cases syn <;> cases ack <;>
-                  simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hv0, hB0, halg, h8, h16]
+                  simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV0, hB0, halg, h8, h16]
       · simp only [hv0, ↓reduceIte, hAll]
         by_cases halg : fl.val % 32 = 0
         · simp only [halg, ↓reduceIte, RelOf]
@@ -567,7 +560,7 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
         · simp only [halg, ↓reduceIte]
           by_cases hgt : 1 < ver.val
           · by_cases h0 : body.length = 0
-            · simp only [show L.val = 4 by omega, ne_self_iff_false, not_true_eq_false, and_false,
+            · simp only [show L.val = 4 by omega, ne_self_iff_false, and_false,
                 false_and, Bool.not_false, ↓reduceIte, RelOf]
               apply iff_of
               · rintro ⟨syn, ack, rst⟩ hf
@@ -577,13 +570,13 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
               · rintro ⟨syn, ack, rst⟩ hn o
                 have hv1 : ver.val ≠ 1 := by omega
                 cases syn <;> cases ack <;> simp [Fits, hv0] at hn <;>
-                  (simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv0, hv1, hB0, halg, h0];
+                  (simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv0, hB0, halg, h0];
                    try (split_ifs <;> first | omega | simp))
-            · simp only [hgt, show L.val ≠ 4 by omega, ne_eq, not_false_eq_true, true_and, and_self, ↓reduceIte, RelOf]
+            · simp only [hgt, show L.val ≠ 4 by omega, ne_eq, not_false_eq_true, and_self, ↓reduceIte, RelOf]
               have hv1 : ver.val ≠ 1 := by omega
               rintro ⟨syn, ack, rst⟩ o
               cases syn <;> cases ack <;>
-                (simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv0, hv1, hB0, halg, h0];
+                (simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv0, hB0, halg, h0];
                  try (split_ifs <;> first | omega | simp))
           · have hv1 : ver.val = 1 := by omega
             simp only [hgt, false_and, ↓reduceIte]
@@ -603,9 +596,8 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                 · rintro ⟨syn, ack, rst⟩ hf
                   simp [Fits, hv1] at hf; obtain ⟨rfl, rfl⟩ := hf
                   simp [MptcpSpec.decodeCapable, abs, capable, flags1, hv1, hB0, halg, h8, hAll,
-                    window h, MptcpSpec.flagsV1, List.take_of_length_le, u64_ofNat_mod]
-                  try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                    and_self, and_true, true_and]
+                    window h, MptcpSpec.flagsV1, List.take_of_length_le]
+                  try simp only [MptcpSpec.u64, beNat_wire]
                 · rintro ⟨syn, ack, rst⟩ hn o
                   cases syn <;> cases ack <;> simp [Fits, hv1] at hn <;>
                     simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv1, hB0, halg, h8]
@@ -614,13 +606,13 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                     show (20 : Nat) ≠ 12 by decide, ↓reduceIte, RelOf]
                   apply iff_of
                   · rintro ⟨syn, ack, rst⟩ hf
-                    simp [Fits, hv1] at hf; obtain ⟨rfl, rfl⟩ := hf
+                    simp [Fits] at hf; obtain ⟨rfl, rfl⟩ := hf
                     simp [MptcpSpec.decodeCapable, abs, capable, flags1, hv1, hB0, halg, h16, hAll,
-                      window h, MptcpSpec.flagsV1, List.take_of_length_le, u64_ofNat_mod]
+                      window h, MptcpSpec.flagsV1, List.take_of_length_le]
                     try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u64, beNat_wire,
-                      and_self, and_true, true_and]
+                      and_self]
                   · rintro ⟨syn, ack, rst⟩ hn o
-                    cases syn <;> cases ack <;> simp [Fits, hv1] at hn <;>
+                    cases syn <;> cases ack <;> simp [Fits] at hn <;>
                       simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv1, hB0, halg, h16]
                 · by_cases h18 : body.length = 18
                   · simp only [show L.val = 22 by omega, show (22 : Nat) ≠ 4 by decide,
@@ -629,10 +621,9 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                     · rintro ⟨syn, ack, rst⟩ hf
                       simp [Fits, hv1] at hf; obtain ⟨rfl, rfl⟩ := hf
                       simp [MptcpSpec.decodeCapable, abs, capable, flags1, hv1, hB0, halg, h18, hAll,
-                        window h, MptcpSpec.flagsV1, List.take_of_length_le, u16_ofNat_mod,
-                        u64_ofNat_mod]
+                        window h, MptcpSpec.flagsV1, List.take_of_length_le, u16_ofNat_mod]
                       try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u16, MptcpSpec.u64,
-                        beNat_wire, and_self, and_true, true_and]
+                        beNat_wire, and_self]
                     · rintro ⟨syn, ack, rst⟩ hn o
                       cases syn <;> cases ack <;> simp [Fits, hv1] at hn <;>
                         simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv1, hB0, halg, h18]
@@ -644,10 +635,9 @@ theorem capableEval_rel {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : Li
                       · rintro ⟨syn, ack, rst⟩ hf
                         simp [Fits, hv1] at hf; obtain ⟨rfl, rfl⟩ := hf
                         simp [MptcpSpec.decodeCapable, abs, capable, flags1, hv1, hB0, halg, h20, hAll,
-                          window h, MptcpSpec.flagsV1, List.take_of_length_le, u16_ofNat_mod,
-                          u64_ofNat_mod]
+                          window h, MptcpSpec.flagsV1, List.take_of_length_le, u16_ofNat_mod]
                         try simp only [← List.map_take, ← List.map_drop, MptcpSpec.u16, MptcpSpec.u64,
-                          beNat_wire, and_self, and_true, true_and]
+                          beNat_wire, and_self]
                       · rintro ⟨syn, ack, rst⟩ hn o
                         cases syn <;> cases ack <;> simp [Fits, hv1] at hn <;>
                           simp [MptcpSpec.decodeCapable, MptcpSpec.flagsV1, hv1, hB0, halg, h20]

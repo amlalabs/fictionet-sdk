@@ -15,11 +15,6 @@ open fictionet_proto_mptcp MptcpOptionBytes MptcpOptionDecode MptcpOptionEmit Mp
 
 namespace MptcpOptionWrite
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-! ## Network byte order -/
 
@@ -115,7 +110,8 @@ theorem code_ofCode (c : UInt8) : (MptcpSpec.TcpRstReason.ofCode c).code = c := 
 theorem ofCode_form (c : UInt8) : ∀ d, MptcpSpec.TcpRstReason.ofCode c = .other d → 6 < d.toNat := by
   intro d h
   unfold MptcpSpec.TcpRstReason.ofCode at h
-  split at h <;> simp_all <;> omega
+  split at h <;> simp_all
+  all_goals omega
 
 theorem write_tcprst (t : Bool) (r : U8) (bytes : Slice U8) : Writes (.TcpRst t r) bytes := by
   refine ⟨_, emitter_tcprst_effect t r bytes, by simp, ?_⟩
@@ -249,11 +245,10 @@ theorem write_capable (c : mptcp.Capable) (bytes : Slice U8) (hc : capableSendab
         · apply encodes_of _ (by simp_all [MptcpSpec.SenderForm, MptcpOptionDecode.abs,
               MptcpOptionDecode.capable, Fits])
             (by simp [MptcpSpec.senderValueOk, MptcpSpec.capableSenderOk, MptcpOptionDecode.abs,
-              MptcpOptionDecode.capable, MptcpOptionDecode.flags0, hver, hnns, halg, hkeys, hcsr]) hs
+              MptcpOptionDecode.capable, MptcpOptionDecode.flags0, hver, halg, hkeys, hcsr]) hs
           simp [capableBytes, MptcpSpec.optionBytes, MptcpSpec.optionBody, MptcpOptionDecode.abs,
             MptcpOptionDecode.capable, MptcpOptionDecode.flags0, MptcpSpec.flagsByteV0, wire_be64,
             hver, hnns, halg, hkeys, hcsr]
-          try decide
     · rcases hkeys : c.keys with _ | k | ⟨k, r⟩ | ⟨k, r, n, _ | cs⟩ <;>
         cases hcsr : c.checksum_required <;> cases hnns : c.no_new_subflows <;>
       · rintro ⟨syn, ack, rst⟩ hf hs
@@ -264,7 +259,6 @@ theorem write_capable (c : mptcp.Capable) (bytes : Slice U8) (hc : capableSendab
         simp [capableBytes, MptcpSpec.optionBytes, MptcpSpec.optionBody, MptcpOptionDecode.abs,
           MptcpOptionDecode.capable, MptcpOptionDecode.flags1, MptcpSpec.flagsByteV1, wire_be64,
           wire_be16, MptcpSpec.checksumBytes, hver, halg, hkeys, hcsr, hnns]
-        try decide
 
 /-! ## DSS -/
 
@@ -296,7 +290,6 @@ theorem write_dss (d : mptcp.Dss) (bytes : Slice U8) (hv : FinOk d) : Writes (.D
           simp [dssBytes, dssFlags, seqBytes, MptcpSpec.optionBytes, MptcpSpec.optionBody,
             MptcpOptionDecode.abs, wire_be32, wire_be64, MptcpSpec.SeqField.bytes,
             MptcpOptionDecode.seq]
-          try decide
       · exfalso; obtain ⟨m, hm, -⟩ := hv rfl; cases hm
     · have hdll : fin = true → dll.val ≠ 0 := fun hf => by
         obtain ⟨m, hm, h⟩ := hv hf; simp at hm; subst hm; exact h
@@ -308,7 +301,6 @@ theorem write_dss (d : mptcp.Dss) (bytes : Slice U8) (hv : FinOk d) : Writes (.D
           simp [dssBytes, dssFlags, seqBytes, MptcpSpec.optionBytes, MptcpSpec.optionBody,
             MptcpOptionDecode.abs, wire_be16, wire_be32, wire_be64, MptcpSpec.checksumBytes,
             MptcpSpec.SeqField.bytes, MptcpOptionDecode.seq, MptcpOptionDecode.mapping]
-          try decide
       · have hd16 : UInt16.ofNat dll.val ≠ 0 := ofNat16_ne dll (hdll rfl)
         rcases ack with _ | ⟨x | x⟩ <;> rcases dsn with y | y <;> rcases cs with _ | c <;>
         · intro ctx _ hs
@@ -317,6 +309,5 @@ theorem write_dss (d : mptcp.Dss) (bytes : Slice U8) (hv : FinOk d) : Writes (.D
           simp [dssBytes, dssFlags, seqBytes, MptcpSpec.optionBytes, MptcpSpec.optionBody,
             MptcpOptionDecode.abs, wire_be16, wire_be32, wire_be64, MptcpSpec.checksumBytes,
             MptcpSpec.SeqField.bytes, MptcpOptionDecode.seq, MptcpOptionDecode.mapping]
-          try decide
 
 end MptcpOptionWrite

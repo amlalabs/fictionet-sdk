@@ -5,8 +5,6 @@ open fictionet_proto_mptcp
 
 namespace MptcpProofs.Effect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 
 /-- Parser byte step. -/
 abbrev parserByte := mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte
@@ -97,7 +95,7 @@ theorem parser_store_more_effect (s : mptcp.Parser) (b : U8) (h : s.at.val < 40)
     call := by
       unfold mptcp.Parser.store
       simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, hy, hne', Slice.getElem?_Usize_eq,
-        List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi2]
+        List.getElem?_eq_getElem hi2]
       rfl
     atVal := hyv
     bytesVal := stored_val s b
@@ -131,7 +129,7 @@ theorem parser_store_last_effect (s : mptcp.Parser) (b : U8) (h : s.at.val < 40)
       call := by
         unfold mptcp.Parser.store
         simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, hy, heq', Slice.getElem?_Usize_eq,
-          List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi2]
+          List.getElem?_eq_getElem hi2]
         rw [show (Array.from_slice s.bytes ((Array.to_slice s.bytes).set_opt
           (core.convert.num.FromUsizeU8.from s.at) (some b))) = stored s b from rfl, hr]
         simp
@@ -144,7 +142,7 @@ theorem parser_store_last_effect (s : mptcp.Parser) (b : U8) (h : s.at.val < 40)
       call := by
         unfold mptcp.Parser.store
         simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, hy, heq', Slice.getElem?_Usize_eq,
-          List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi2]
+          List.getElem?_eq_getElem hi2]
         rw [show (Array.from_slice s.bytes ((Array.to_slice s.bytes).set_opt
           (core.convert.num.FromUsizeU8.from s.at) (some b))) = stored s b from rfl, hr]
         simp

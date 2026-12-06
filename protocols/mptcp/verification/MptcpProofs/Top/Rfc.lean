@@ -41,8 +41,6 @@ open fictionet_proto_mptcp
 
 namespace MptcpOptionRfc
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 -- The notations below write out the map from translated values to the
 -- spec's; their bodies bind pattern variables the precheck cannot see.
 set_option quotPrecheck false

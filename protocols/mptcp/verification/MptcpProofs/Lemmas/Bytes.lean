@@ -12,8 +12,6 @@ open MptcpProofs.Effect
 
 namespace MptcpOptionBytes
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 
 theorem returns {α : Type} {result : Result α} {post : α → Prop} (h : result ⦃ post ⦄) :
     ∃ value, result = .ok value ∧ post value :=

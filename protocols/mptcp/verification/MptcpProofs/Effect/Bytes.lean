@@ -6,8 +6,6 @@ open fictionet_proto_mptcp
 
 namespace MptcpProofs.Effect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 
 theorem returns {α : Type} {result : Result α} {post : α → Prop} (h : result ⦃ post ⦄) :
     ∃ value, result = .ok value ∧ post value := by
@@ -262,7 +260,7 @@ theorem span_of_effect {sp : fictionet_codec.parse.Span} {bytes : Slice U8} (h :
   refine ⟨?s, ?h1, ?h2⟩
   case h1 =>
     unfold fictionet_codec.parse.Span.of
-    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice,
+    simp only [core.slice.Slice.get,
       core.slice.index.SliceIndexRangeUsizeSlice.get, hc, and_self, ↓reduceIte]
     rfl
   case h2 => simp
@@ -272,12 +270,12 @@ theorem span_none_effect {sp : fictionet_codec.parse.Span} {bytes : Slice U8}
     fictionet_codec.parse.Span.of sp bytes = ok none := by
   have hc : ¬ (sp.start ≤ sp.«end» ∧ sp.«end».val ≤ bytes.length) := h
   unfold fictionet_codec.parse.Span.of
-  simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice,
+  simp only [core.slice.Slice.get,
     core.slice.index.SliceIndexRangeUsizeSlice.get, hc, ↓reduceIte]
 
 /-! ## Scalar and bit helpers -/
 
-theorem u8_bit_and (x : U8) (m : U8) (k : Nat) (hm : m.val = 2 ^ k) (hk : k < 8) :
+theorem u8_bit_and (x : U8) (m : U8) (k : Nat) (hm : m.val = 2 ^ k) (_hk : k < 8) :
     ((x &&& m) != 0#u8) = (x.val / 2 ^ k % 2 == 1) := by
   have hv : (x &&& m).val = (x.val.testBit k).toNat * 2 ^ k := by
     rw [UScalar.val_and, hm, Nat.and_two_pow]
@@ -351,7 +349,7 @@ theorem u8_bne_lit (x : U8) (n : Nat) (h : n < 2 ^ UScalarTy.U8.numBits) :
     (x != UScalar.ofNatCore n h) = !decide (x.val = n) := by
   by_cases e : x.val = n
   · have : x = UScalar.ofNatCore n h := UScalar.eq_of_val_eq (by simp [e])
-    simp [this, e]
+    simp [this]
   · have : x ≠ UScalar.ofNatCore n h := fun he => e (by rw [he]; simp)
     simp [this, e]
 
@@ -400,7 +398,7 @@ theorem kind_bne (b : U8) : (b != mptcp.KIND) = !decide (b.val = 30) := by
 theorem u16_bne_zero (x : U16) : (x != 0#u16) = !decide (x.val = 0) := by
   by_cases e : x.val = 0
   · have : x = 0#u16 := UScalar.eq_of_val_eq (by rw [e]; rfl)
-    simp [this, e]
+    simp [this]
   · have : x ≠ 0#u16 := fun he => e (by rw [he]; rfl)
     simp [this, e]
 

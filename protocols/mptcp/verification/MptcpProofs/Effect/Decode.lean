@@ -5,8 +5,6 @@ open fictionet_proto_mptcp
 
 namespace MptcpProofs.Effect
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 
 /-! ## `sequence` -/
 
@@ -49,7 +47,7 @@ theorem join_effect (buf : Std.Array U8 40#usize) (length : U8) (backup : Bool) 
       be_effect buf 8#usize 4#usize (by decide) (by decide), lift, bind_ok, hlit]
   · simp [octets_effect 8#usize buf 4#usize (by decide),
       be_effect buf 12#usize 4#usize (by decide) (by decide), lift, bind_ok, hlit]
-  · simp [octets_effect 20#usize buf 4#usize (by decide), lift, bind_ok, hlit]
+  · simp [octets_effect 20#usize buf 4#usize (by decide), bind_ok, hlit]
   · rename_i h12 h16 h24
     have n12 := lit_ne h12 (by decide)
     have n16 := lit_ne h16 (by decide)
@@ -109,7 +107,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             rcases hok with h | h <;> simp [h]
           simp only [hok, ↓reduceDIte, hne, Bool.false_eq_true, ↓reduceIte,
-            octets_effect 16#usize buf 4#usize (by decide), bind_ok, lift]
+            octets_effect 16#usize buf 4#usize (by decide), bind_ok]
           rw [usize_add_eq 4#usize (core.convert.num.FromUsizeU8.from 16#u8) (by simp)]
           simp only [bind_ok, core.convert.num.FromUsizeU8.from_val_eq]
           have h20 : (UScalar.ofNatCore (4#usize.val + 16#u8.val) (by scalar_tac) : Usize) = 20#usize := by
@@ -130,7 +128,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
               intro e; have := congrArg UScalar.val e; simp [hapv] at this; omega
             rw [hap4]
             simp only [h, show (18 : Nat) ≠ 16 by decide, ↓reduceIte, hne16, h20,
-              be_effect buf 20#usize 2#usize (by decide) (by decide), bind_ok, lift,
+              be_effect buf 20#usize 2#usize (by decide) (by decide), bind_ok,
               octets_effect 8#usize buf (UScalar.ofNatCore (4 + 18) (by scalar_tac)) (by simp)]
         · have hne : ((apU != (16#u8 : U8)) && (apU != (18#u8 : U8))) = true := by
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
@@ -147,7 +145,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             rcases hok with h | h <;> simp [h]
           simp only [hok, ↓reduceDIte, hne, Bool.false_eq_true, ↓reduceIte,
-            octets_effect 4#usize buf 4#usize (by decide), bind_ok, lift]
+            octets_effect 4#usize buf 4#usize (by decide), bind_ok]
           rw [usize_add_eq 4#usize (core.convert.num.FromUsizeU8.from 4#u8) (by simp)]
           simp only [bind_ok, core.convert.num.FromUsizeU8.from_val_eq]
           have h8 : (UScalar.ofNatCore (4#usize.val + 4#u8.val) (by scalar_tac) : Usize) = 8#usize := by
@@ -168,7 +166,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
               intro e; have := congrArg UScalar.val e; simp [hapv] at this; omega
             rw [hap4]
             simp only [h, show (6 : Nat) ≠ 4 by decide, ↓reduceIte, hne4, h8,
-              be_effect buf 8#usize 2#usize (by decide) (by decide), bind_ok, lift,
+              be_effect buf 8#usize 2#usize (by decide) (by decide), bind_ok,
               octets_effect 8#usize buf (UScalar.ofNatCore (4 + 6) (by scalar_tac)) (by simp)]
         · have hne : ((apU != (4#u8 : U8)) && (apU != (6#u8 : U8))) = true := by
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
@@ -199,7 +197,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             rcases hok with h | h <;> simp [h]
           simp only [hok, ↓reduceDIte, hne, Bool.false_eq_true, ↓reduceIte,
-            octets_effect 16#usize buf 4#usize (by decide), bind_ok, lift]
+            octets_effect 16#usize buf 4#usize (by decide), bind_ok]
           rw [usize_add_eq 4#usize (core.convert.num.FromUsizeU8.from 16#u8) (by simp)]
           simp only [bind_ok, core.convert.num.FromUsizeU8.from_val_eq]
           have h20 : (UScalar.ofNatCore (4#usize.val + 16#u8.val) (by scalar_tac) : Usize) = 20#usize := by
@@ -211,7 +209,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
           · have hne16 : ¬ apU = 16#u8 := by
               intro e; have := congrArg UScalar.val e; simp [hapv] at this; omega
             simp only [h, show (18 : Nat) ≠ 16 by decide, ↓reduceIte, hne16, h20,
-              be_effect buf 20#usize 2#usize (by decide) (by decide), bind_ok, lift]
+              be_effect buf 20#usize 2#usize (by decide) (by decide), bind_ok]
         · have hne : ((apU != (16#u8 : U8)) && (apU != (18#u8 : U8))) = true := by
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             omega
@@ -227,7 +225,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             rcases hok with h | h <;> simp [h]
           simp only [hok, ↓reduceDIte, hne, Bool.false_eq_true, ↓reduceIte,
-            octets_effect 4#usize buf 4#usize (by decide), bind_ok, lift]
+            octets_effect 4#usize buf 4#usize (by decide), bind_ok]
           rw [usize_add_eq 4#usize (core.convert.num.FromUsizeU8.from 4#u8) (by simp)]
           simp only [bind_ok, core.convert.num.FromUsizeU8.from_val_eq]
           have h8 : (UScalar.ofNatCore (4#usize.val + 4#u8.val) (by scalar_tac) : Usize) = 8#usize := by
@@ -239,7 +237,7 @@ theorem add_addr_effect (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool
           · have hne4 : ¬ apU = 4#u8 := by
               intro e; have := congrArg UScalar.val e; simp [hapv] at this; omega
             simp only [h, show (6 : Nat) ≠ 4 by decide, ↓reduceIte, hne4, h8,
-              be_effect buf 8#usize 2#usize (by decide) (by decide), bind_ok, lift]
+              be_effect buf 8#usize 2#usize (by decide) (by decide), bind_ok]
         · have hne : ((apU != (4#u8 : U8)) && (apU != (6#u8 : U8))) = true := by
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, u8_eq_lit, hapv]
             omega
@@ -312,8 +310,8 @@ theorem dss_effect (buf : Std.Array U8 40#usize) (length fl : U8) :
   rcases (show fl.val / 8 % 2 = 0 ∨ fl.val / 8 % 2 = 1 by omega) with hm | hm
   all_goals
     simp [hA, ha, hM, hm, Nat.div_one, Nat.reducePow, sequence_effect, hfrom,
-      u8_add_eq, usize_add_eq, core.convert.num.FromUsizeU8.from_val_eq,
-      UScalar.ofNatCore_val_eq, u8_bne_lit, u8_eq_lit, be_effect]
+      u8_add_eq, usize_add_eq,
+      UScalar.ofNatCore_val_eq, u8_eq_lit, be_effect]
   all_goals
     first
     | (by_cases hlen : length.val = 4 <;> simp [hlen])
@@ -346,7 +344,7 @@ theorem capable_keys_effect (version flags algorithms : U8) (keys : mptcp.Keys) 
   unfold mptcp.capable_keys capableKeysEval
   cases keys <;>
   · simp only [lift, bind_ok, hA, hC, Nat.reducePow]
-    simp only [u8_eq_zero, u8_bne_lit, Bool.not_false, Bool.not_true, and_false, and_true, ↓reduceIte]
+    simp only [u8_eq_zero, u8_bne_lit, Bool.not_false, Bool.not_true, and_true]
     by_cases hv : version.val = 0 <;> simp [hv]
 
 def capableEval (buf : Std.Array U8 40#usize) (length version flags : U8) :
@@ -384,26 +382,26 @@ theorem capable_effect (buf : Std.Array U8 40#usize) (length version flags : U8)
       Bool.false_and, Bool.false_eq_true]
     by_cases hb : flags.val / 64 % 2 = 1
     · simp only [hb, beq_self_eq_true, ↓reduceIte]
-    · simp only [hb, beq_iff_eq, ↓reduceIte, u8_eq_zero]
+    · simp only [hb, beq_iff_eq, ↓reduceIte]
       by_cases halg : (flags &&& mptcp.algorithm.ALL_V0).val = 0
       · simp only [halg, ↓reduceIte]
       · simp only [halg, ↓reduceIte]
         split
-        · simp [capable_keys_effect, lift, bind_ok, hlit]
+        · simp [capable_keys_effect, hlit]
         · simp [be_effect buf 4#usize 8#usize (by decide) (by decide), capable_keys_effect,
-            lift, bind_ok, hlit]
+            bind_ok, hlit]
         · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
             be_effect buf 12#usize 8#usize (by decide) (by decide), capable_keys_effect,
-            lift, bind_ok, hlit]
+            bind_ok, hlit]
         · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
             be_effect buf 12#usize 8#usize (by decide) (by decide),
             be_effect buf 20#usize 2#usize (by decide) (by decide), capable_keys_effect,
-            lift, bind_ok, hlit]
+            bind_ok, hlit]
         · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
             be_effect buf 12#usize 8#usize (by decide) (by decide),
             be_effect buf 20#usize 2#usize (by decide) (by decide),
             be_effect buf 22#usize 2#usize (by decide) (by decide), capable_keys_effect,
-            show (24#8#uscalar : U8) = 24#u8 from rfl, lift, bind_ok, hlit]
+            show (24#8#uscalar : U8) = 24#u8 from rfl, bind_ok]
         · rename_i h4 h12 h20 h22 h24
           have n4 := lit_ne h4 (by decide)
           have n12 := lit_ne h12 (by decide)
@@ -414,36 +412,35 @@ theorem capable_effect (buf : Std.Array U8 40#usize) (length version flags : U8)
   · simp only [hv0, ↓reduceIte, bind_ok]
     by_cases hb : flags.val / 64 % 2 = 1
     · simp only [hb, beq_self_eq_true, ↓reduceIte]
-    · simp only [hb, beq_iff_eq, ↓reduceIte, u8_eq_zero]
+    · simp only [hb, beq_iff_eq, ↓reduceIte]
       by_cases halg : (flags &&& mptcp.algorithm.ALL).val = 0
       · simp only [halg, ↓reduceIte]
       · simp only [halg, ↓reduceIte]
         by_cases hvn : 1 < version.val ∧ length.val ≠ 4
-        · simp only [hvn, hvn.1, hvn.2, ↓reduceIte, decide_true, Bool.true_and,
-            decide_eq_false_iff_not, Bool.not_false]
-          simp [hvn.1, hvn.2]
+        · simp only [hvn, ↓reduceIte, decide_true, Bool.true_and]
+          simp [hvn.2]
         · have hvn' : ¬ (1 < version.val ∧ (!decide (length.val = 4)) = true) := by
             simp only [Bool.not_eq_true', decide_eq_false_iff_not]; exact hvn
           have hvn'' : ¬ ((decide (1 < version.val) && !decide (length.val = 4)) = true) := by
             simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
               decide_eq_false_iff_not]; exact hvn
-          simp only [hvn, hvn', hvn'', Bool.false_eq_true, ↓reduceIte]
+          simp only [hvn, hvn'', Bool.false_eq_true, ↓reduceIte]
           split
-          · simp [capable_keys_effect, lift, bind_ok, hlit]
+          · simp [capable_keys_effect, hlit]
           · simp [be_effect buf 4#usize 8#usize (by decide) (by decide), capable_keys_effect,
-              lift, bind_ok, hlit]
+              bind_ok, hlit]
           · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
               be_effect buf 12#usize 8#usize (by decide) (by decide), capable_keys_effect,
-              lift, bind_ok, hlit]
+              bind_ok, hlit]
           · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
               be_effect buf 12#usize 8#usize (by decide) (by decide),
               be_effect buf 20#usize 2#usize (by decide) (by decide), capable_keys_effect,
-              lift, bind_ok, hlit]
+              bind_ok, hlit]
           · simp [be_effect buf 4#usize 8#usize (by decide) (by decide),
               be_effect buf 12#usize 8#usize (by decide) (by decide),
               be_effect buf 20#usize 2#usize (by decide) (by decide),
               be_effect buf 22#usize 2#usize (by decide) (by decide), capable_keys_effect,
-              show (24#8#uscalar : U8) = 24#u8 from rfl, lift, bind_ok, hlit]
+              show (24#8#uscalar : U8) = 24#u8 from rfl, bind_ok]
           · rename_i h4 h12 h20 h22 h24
             have n4 := lit_ne h4 (by decide)
             have n12 := lit_ne h12 (by decide)

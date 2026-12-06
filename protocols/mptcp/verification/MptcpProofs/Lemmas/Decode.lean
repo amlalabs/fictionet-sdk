@@ -10,8 +10,6 @@ open fictionet_proto_mptcp MptcpOptionBytes MptcpProofs.Effect
 
 namespace MptcpOptionDecode
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
 
 /-! ## The spec's value of a decoded option -/
 

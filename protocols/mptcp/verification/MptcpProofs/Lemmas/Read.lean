@@ -14,11 +14,6 @@ open fictionet_proto_mptcp MptcpOptionBytes MptcpOptionDecode MptcpProofs.Effect
 
 namespace MptcpOptionRead
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unnecessarySeqFocus false
 
 /-- The parser's byte. -/
 abbrev byte := parserByte
@@ -120,12 +115,12 @@ theorem prefix_frame {ctx : MptcpSpec.SegFlags} {n : List U8} {k : Nat} {o : Mpt
       have := congrArg (fun l => l[0]!) df.eq
       simpa using this
     rw [← this]
-    simp [List.getElem!_eq_getElem?_getD, List.getElem?_take, show 0 < k by omega]
+    simp [List.getElem!_eq_getElem?_getD, show 0 < k by omega]
   · have : (n.take k)[1]! = df.len := by
       have := congrArg (fun l => l[1]!) df.eq
       simpa using this
     rw [← this]
-    simp [List.getElem!_eq_getElem?_getD, List.getElem?_take, show 1 < k by omega]
+    simp [List.getElem!_eq_getElem?_getD, show 1 < k by omega]
 
 /-! ## The parser part way through an option -/
 
