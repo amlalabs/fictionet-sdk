@@ -3,6 +3,7 @@ import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 import DhcpEngine.Effect.Dhcp.Limits
 import DhcpEngine.Effect.Dhcp.Overload
+import DhcpEngine.Effect.Dhcp.EncodeMessage
 
 /-! # A reply buffer keeps its length
 
@@ -27,84 +28,50 @@ namespace DhcpServerOutLen
 or an error. -/
 theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
     (options : Slice dhcp.OptionEntry) (values out : Slice U8)
-    (hov : fixed.overload = .None) (hvl : values.val.length ≤ 65507)
-    (hout : out.val.length ≤ 65507)
+    (hov : fixed.overload = .None) (_hvl : values.val.length ≤ 65507)
+    (_hout : out.val.length ≤ 65507)
     (r : core.result.Result Usize dhcp.EncodeError) (out' : Slice U8)
     (h : dhcp.encode_message fixed sname file options values out = ok (r, out')) :
     out'.val.length = out.val.length := by
-  unfold dhcp.encode_message dhcp.encode_message_padded at h
   obtain ⟨r0, out1, hwf, ⟨hl1, -⟩⟩ := write_fixed_spec fixed sname file out
-  rw [hwf, DhcpEncodeTotal.bind_ok₂] at h
-  cases r0 with
-  | Err e =>
-    simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
-      ok.injEq, Prod.mk.injEq] at h
-    rw [← h.2]
-    exact hl1
-  | Ok u =>
-    simp only [Library.result_branch_ok, bind_ok] at h
-    obtain ⟨tc, htc⟩ := DhcpEncodeTotal.validate_options_total fixed options values hvl
-    rw [htc, bind_ok] at h
-    cases tc with
-    | Err e =>
-      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same,
-        ok.injEq, Prod.mk.injEq] at h
-      rw [← h.2]
-      exact hl1
-    | Ok tc =>
-      obtain ⟨hval, htcv⟩ := validate_options_of_ok fixed options values tc htc
-      simp only [Library.result_branch_ok, bind_ok] at h
-      have hmax65 : dhcp.MAX_MESSAGE.val = 65507 := DhcpEffect.max_message_val
-      have hmin240 : dhcp.MIN_MESSAGE.val = 240 := DhcpEffect.min_message_val
-      have hlim_not_gt : ¬ (Slice.len out1 > dhcp.MAX_MESSAGE) := by
-        change ¬ (dhcp.MAX_MESSAGE.val < out1.val.length); omega
-      simp only [hlim_not_gt, ↓reduceIte, bind_ok] at h
-      split at h
-      · simp only [ok.injEq, Prod.mk.injEq] at h
-        rw [← h.2]
-        exact hl1
-      rename_i hroom
-      have hroom' : 240 < out1.val.length := by
-        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hroom
-        have := hroom.1
-        change ¬ (out1.val.length ≤ dhcp.MIN_MESSAGE.val) at this
+  have hsame : ∀ {e out1'}, dhcp.write_fixed fixed sname file out = ok (e, out1') →
+      out1'.val.length = out.val.length := fun h' => by
+    rw [hwf] at h'; obtain ⟨-, rfl⟩ := Prod.mk.inj (DhcpEffect.ok_inj h'); exact hl1
+  have hf : DhcpEffect.usesFile fixed.overload = false := by rw [hov]; rfl
+  have hs : DhcpEffect.usesSname fixed.overload = false := by rw [hov]; rfl
+  have hnone : ∀ {bf bs}, dhcp.Overload.file fixed.overload = ok bf →
+      dhcp.Overload.sname fixed.overload = ok bs → DhcpEffect.areaCap bf 127 +
+        DhcpEffect.areaCap bs 63 = 0 := fun hbf hbs => by
+    rw [DhcpEffect.overload_file_eq, hf] at hbf
+    rw [DhcpEffect.overload_sname_eq, hs] at hbs
+    cases DhcpEffect.ok_inj hbf; cases DhcpEffect.ok_inj hbs; rfl
+  cases (DhcpEffect.encode_message_effect _ _ _ _ _ _ _ _).mp h with
+  | fixedErr hwf' => exact hsame hwf'
+  | optionsErr hwf' _ => exact hsame hwf'
+  | noWindow hwf' _ _ => exact hsame hwf'
+  | @direct out1 cost len out2 n o' hwf' hvo hwin _ hfit hed hpad =>
+    have hl1' := hsame hwf'
+    obtain ⟨hval, htcv⟩ := validate_options_of_ok fixed options values cost hvo
+    cases hpad with
+    | pad hlt _ _ => simp at hlt
+    | long _ =>
+      have hroom : 240 + (options.val.map (fun e => minTlvCost e.len.val)).sum + 1 ≤
+          out1.val.length := by
+        have h240 := DhcpEffect.min_message_val
+        have hw : DhcpEffect.encodeWindow out1 ≤ out1.val.length := Nat.min_le_left _ _
+        unfold DhcpEffect.optionRoom at hfit
+        rw [← htcv]
         omega
-      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len out1)
-        (y := dhcp.MIN_MESSAGE) (by change dhcp.MIN_MESSAGE.val ≤ out1.val.length; omega))
-      have hi1v' : i1.val = out1.val.length - 240 := by
-        have h1 := hi1v.1; change i1.val = out1.val.length - dhcp.MIN_MESSAGE.val at h1; omega
-      obtain ⟨opt_cap, hoc, hocv⟩ := Library.ok_of_spec (Usize.sub_spec (x := i1) (y := 1#usize)
-        (by scalar_tac))
-      have hocv' : opt_cap.val = out1.val.length - 241 := by simp at hocv; omega
-      rw [hi1, bind_ok, hoc, bind_ok] at h
-      split at h
-      · rename_i hdir
-        have hdir' : tc.val ≤ opt_cap.val := (UScalar.le_equiv _ _).1 hdir
-        obtain ⟨dlen, out2, hdirect, ⟨hdlenv, hl2, -⟩⟩ :=
-          emit_direct_spec fixed.overload options values out1 hval.bounds (by omega)
-        rw [hdirect, DhcpEncodeTotal.bind_ok₂] at h
-        have hng : ¬ (0#usize > dlen) := by
-          intro h; have := (UScalar.lt_equiv _ _).1 h; simp at this
-        simp only [hng, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-        rw [← h.2, hl2, hl1]
-      · rename_i hdir
-        have hdir' : opt_cap.val < tc.val := DhcpEncodeTotal.nle hdir
-        rw [hov] at h
-        simp only [DhcpEffect.overload_file_eq, DhcpEffect.overload_sname_eq, DhcpEffect.usesFile,
-          DhcpEffect.usesSname, Bool.false_eq_true, ↓reduceIte,
-          bind_ok] at h
-        obtain ⟨need, hneed, hneedv⟩ := Library.ok_of_spec (Usize.sub_spec (x := tc)
-          (y := opt_cap) (by omega))
-        obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (Usize.add_spec (x := 0#usize)
-          (y := 0#usize) (by scalar_tac))
-        rw [hneed, bind_ok, hz, bind_ok] at h
-        have hgt : need > z := by
-          change z.val < need.val; simp at hneedv hzv; omega
-        simp only [hgt, ↓reduceIte] at h
-        split at h <;>
-        · simp only [ok.injEq, Prod.mk.injEq] at h
-          rw [← h.2]
-          exact hl1
+      obtain ⟨dlen, out3, hdirect, ⟨-, hl2, -⟩⟩ :=
+        emit_direct_spec fixed.overload options values out1 hval.bounds hroom
+      rw [hdirect] at hed
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (DhcpEffect.ok_inj hed)
+      rw [hl2, hl1']
+  | tight hwf' _ _ _ _ _ => exact hsame hwf'
+  | short hwf' _ _ _ _ _ _ _ _ => exact hsame hwf'
+  | unpacked _ _ _ _ hover _ hbf hbs hfits => have := hnone hbf hbs; omega
+  | allocErr _ _ _ _ hover _ hbf hbs hfits => have := hnone hbf hbs; omega
+  | allocated _ _ _ _ hover _ hbf hbs hfits => have := hnone hbf hbs; omega
 
 /-- `reply::encode` keeps the length of the reply buffer, with a reply or
 without. -/
