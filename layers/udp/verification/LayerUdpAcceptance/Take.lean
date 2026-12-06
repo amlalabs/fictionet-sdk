@@ -105,7 +105,10 @@ theorem ex_del (ctx : Udp.RecvCtx) (h : exArrival.ctx {} = some ctx) : Udp.IpDel
   subst e
   simp [Udp.IpDelivery, Udp.SpecificDestinationValid, Udp.Host.Arrival.ctxAt, exArrival]
 
-theorem ex_facts : (ipFacts exDg exArrival) := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem ex_facts : (ipFacts exDg exArrival) :=
+  ipFacts_iff.2 {
+    source_directed_broadcast := rfl, from_outside := rfl, source_anycast := rfl,
+    directed_broadcast := rfl, link := rfl, specific_destination := rfl }
 
 theorem ex_ports : ∀ p, p ∈ exState.ports ↔ ∃ i s, i.val < (1#usize).val ∧
     oneRow.row exLayer.rows i = ok (some s) ∧ s.port ≠ 0#u16 ∧ p.port = s.port.val ∧
@@ -153,10 +156,16 @@ theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i
   subst hm hp
   have hmx : 4294967295 ≤ Usize.max := by scalar_tac
   rw [← ex_opt]
-  simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate,
-    List.length_cons, List.length_nil, Udp.maxLength, Udp.headerLen]
+  apply rxRoom_iff.2
   have h0 : exArrival.options.length = 0 := rfl
-  refine ⟨by omega, by omega, by omega, by omega, by simp, by simp, fun h => absurd rfl h⟩
+  exact {
+    meta_pos := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; omega
+    room := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate, Udp.maxLength, Udp.headerLen] ; omega
+    pay_fit := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate] ; omega
+    meta_fit := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; omega
+    len_le := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; simp
+    tail_le := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate] ; simp
+    front := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate, List.length_cons, List.length_nil] ; exact fun h => absurd rfl h }
 
 /-- A datagram the layer refuses to deliver to the socket bound to its port
 is one `rfc/udp` delivers: port 53 takes every acceptable datagram to port 53

@@ -1,3 +1,4 @@
+import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Rfc.Verdict
@@ -198,20 +199,6 @@ theorem sendable_spec
     cases checkedOf m.entry <;> cases c <;> simp
   obtain ⟨b, hb⟩ := hex
   exact ⟨b, hb, sendable_iff mem self m b hb⟩
-
-/-- Row `j` of `t`, among the first `n`, holds socket `s`, bound to `port`
-(not zero) and holding the bootstrap permission. -/
-structure AcqAt (t : R) (n : Usize) (port : U16) (j : Usize) (s : Socket M P) : Prop where
-  /-- Among the first `n` rows. -/
-  below : j.val < n.val
-  /-- The row holds the socket. -/
-  row : rowsI.row t j = ok (some s)
-  /-- Bound to `port`. -/
-  port_eq : s.port = port
-  /-- The port is not zero. -/
-  port_ne : port ≠ 0#u16
-  /-- It holds the bootstrap permission. -/
-  acquiring : s.bootstrap = .Acquiring
 
 /-- A socket among the first `n` rows of `t`, bound to `port` (not zero),
 holds the bootstrap permission. -/

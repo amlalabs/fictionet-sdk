@@ -571,8 +571,7 @@ theorem send_rfc (b : Bootstrap)
       · refine Or.inr (Or.inl ⟨(hU _).1 hu, fun sp tos hl df he ⟨hbs, hrow⟩ => hbn ⟨?_, ?_⟩⟩)
         · rw [bootstrap_send_eq, Result.ok.injEq] at hbs; exact hbs
         · rw [he]
-          obtain ⟨j, s', hj, hrw, hpe, hpn, hac⟩ := hrow
-          exact ⟨j, s', { below := hj, row := hrw, port_eq := hpe, port_ne := hpn, acquiring := hac }⟩
+          exact (acqAt_iff _).1 hrow
       · exact Or.inr (Or.inr hnf)
   · obtain ⟨hp, i, s, met, pay, m, sp, sc, tos, hl, df, hg⟩ := h3
     refine ⟨hp, i, s, met, pay, m, sp, sc, tos, hl, df, hg.below, hg.row, hg.nonempty, hg.metas,
@@ -580,7 +579,7 @@ theorem send_rfc (b : Bootstrap)
       hg.fits, hg.length, hg.emits⟩
     rcases hg.source with hres | ⟨hs1, hs2, hs3, hs4, ⟨j, s', hat⟩, hs6⟩
     · exact Or.inl hres
-    · exact Or.inr ⟨hs1, hs2, hs3, hs4, ⟨j, s', hat.below, hat.row, hat.port_eq, hat.port_ne, hat.acquiring⟩,
+    · exact Or.inr ⟨hs1, hs2, hs3, hs4, (acqAt_iff _).2 ⟨j, s', hat⟩,
         hs6⟩
 
 #print axioms send_rfc

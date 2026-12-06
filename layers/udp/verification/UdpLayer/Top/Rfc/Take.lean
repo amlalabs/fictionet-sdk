@@ -1,3 +1,4 @@
+import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Record.Clause.Host
@@ -158,7 +159,7 @@ theorem take_rfc
   rw [fromIp_eq] at haddr
   obtain ⟨A, hA, hctx⟩ := arrival_ctx src dst a haddr
   have hdel' := hdel _ hctx
-  obtain ⟨fsdb, ffo, fany, fdb, flink, fspec⟩ := hfacts
+  have hipf := ipFacts_iff.1 hfacts
   set ctx := a.ctxAt {} A with hctxdef
   have hrf : ctx.refuseNoChecksum = false := rfl
   have htp : ctx.tunnelPorts = Udp.noTunnelPorts := rfl
@@ -200,7 +201,7 @@ theorem take_rfc
         simp [hacq, hends, hbin, hr, hs0, hc]
       · exact Udp.rejectWithoutLogs he
       · exact hno
-    · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts fsdb ffo
+    · obtain ⟨sv, hsv, hsvv⟩ := source_invalid_spec src dst dg ctx.addrs hA a.sourceFacts hipf.source_directed_broadcast hipf.from_outside
       have hsvctx : ctx.sourceInvalid = sv := hsvv.symm
       by_cases hst : sv = true
       · subst hst
@@ -245,7 +246,7 @@ theorem take_rfc
               cases hsd : dg.specific <;>
                 simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte] <;> rfl
             · show a.specificDestination = _
-              rw [fspec]
+              rw [hipf.specific_destination]
               cases hsd : dg.specific with
               | Destination =>
                 rcases src with s1 | s1 <;> simp only [FromIp] at haddr
@@ -270,7 +271,7 @@ theorem take_rfc
                 have hnotg : ¬ (ctx.destinationIsBroadcast = true ∨ d' = [255, 255, 255, 255] ∨
                     (224 ≤ (d'.headD 0).toNat ∧ (d'.headD 0).toNat < 240)) := by
                   have hdb' : ctx.destinationIsBroadcast = false := by
-                    show a.directedBroadcast = false; rw [fdb]; exact hdbF
+                    show a.directedBroadcast = false; rw [hipf.directed_broadcast]; exact hdbF
                   rw [← hd2]
                   obtain ⟨⟨b0, b1, b2, b3⟩, hyl⟩ := v4_list y
                   have hnum := v4_num y b0 b1 b2 b3 hyl
@@ -319,7 +320,7 @@ theorem take_rfc
           have := (receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp hpp hpr hpa
             hs0').1 hrc
           exact hfm i (by simp) hin s hsi this
-        obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a fdb flink fsdb fany
+        obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a hipf.directed_broadcast hipf.link hipf.source_directed_broadcast hipf.source_anycast
         by_cases hut : u = true
         · subst hut
           refine ⟨.Done, self, ?_, ctx, hctx, Or.inr (Or.inl ⟨rfl, ?_, hnorej⟩)⟩
@@ -344,7 +345,7 @@ theorem take_rfc
           fun s p h1 h2 h3 h4 =>
             receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp h1 h2 h3 h4
         have hDsd : D.specificDestination = sp.map addrOcts := hsd
-        clear hsvv hsvctx fspec flink fsdb ffo fany fdb hsd
+        clear hsvv hsvctx hipf hfacts hsd
         have hjn := hfm.below
         obtain ⟨s, hsj, hT⟩ := hfm.takes
         obtain ⟨o', back, hrow', hrm⟩ := hR j
@@ -352,7 +353,12 @@ theorem take_rfc
         subst hrow'
         obtain ⟨met, -, hmet, -, -⟩ := hM s.rx.meta
         obtain ⟨pay, -, hpay, -, -⟩ := hP s.rx.payload
-        obtain ⟨hm0, hpbig, hpover, hdouble, hlq, htq, hsq⟩ := hq j s hjn hsj met pay hmet hpay
+        have hroom := rxRoom_iff.1 (hq j s hjn hsj met pay hmet hpay)
+        -- `omega` below reads these bounds from the context.
+        have := hroom.meta_pos
+        have := hroom.room
+        have := hroom.pay_fit
+        have := hroom.meta_fit
         have hHmax : (spec dd.header).length ≤ Udp.maxLength := by
           show (core.num.U16.from_be_bytes dd.header.length).val ≤ 65535
           scalar_tac
@@ -400,7 +406,7 @@ theorem take_rfc
           rw [← hoptsv, octs_length]
         obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
           (UdpBuild.queueMeta dst src sport 0#usize 0#usize (.Datagram sp c (Slice.len opts))) opts s2 met pay hmet
-          hpay hlq hsq htq hpover hdouble
+          hpay hroom.len_le hroom.front hroom.tail_le hroom.pay_fit hroom.meta_fit
         have hpush := hpo.call
         have hfalse := hpo.full
         have htrue := hpo.queued

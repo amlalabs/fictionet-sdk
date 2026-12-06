@@ -1,0 +1,129 @@
+import RfcFormUdp
+import FictionetInterfaceDatagrams
+import FictionetLayerUdp
+
+/-! # Named views of the chains `take_rfc` and `send_rfc` spell out
+
+The pinned statements of `take_rfc` and `send_rfc` write some of their facts
+as one chain (what IP's record says of an arrival, the room a receive queue
+has, a socket holding the bootstrap permission). Each is a structure here,
+one named field per fact in the statement's order, with a `<view>_iff` that
+says it is the chain. The `_iff` proofs are the only places those chains are
+read by position; the pinned statements are unchanged. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp
+
+set_option autoImplicit false
+
+namespace UdpLayerRfc
+
+/-- What IP's record says of the arrival `a`, by name: its verdicts on the
+source and the destination, how the link frame was addressed, and the
+specific destination. -/
+structure IpFacts (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (a : Udp.Host.Arrival) : Prop where
+  /-- The source is a directed broadcast. -/
+  source_directed_broadcast :
+    a.sourceDirectedBroadcast = fictionet_interface_datagrams.Datagram.source_directed_broadcast dg
+  /-- It came from outside. -/
+  from_outside : a.fromOutside = fictionet_interface_datagrams.Datagram.from_outside dg
+  /-- The source is an anycast address. -/
+  source_anycast : a.sourceAnycast = fictionet_interface_datagrams.Datagram.source_anycast dg
+  /-- The destination is a directed broadcast. -/
+  directed_broadcast : a.directedBroadcast = fictionet_interface_datagrams.Datagram.directed_broadcast dg
+  /-- How the link frame was addressed. -/
+  link : a.link = (match (generalizing := false) fictionet_interface_datagrams.Datagram.link dg with
+    | fictionet_interface_packets.LinkCast.Unicast => StackBoundary.LinkCast.unicast
+    | fictionet_interface_packets.LinkCast.Multicast => StackBoundary.LinkCast.multicast
+    | fictionet_interface_packets.LinkCast.Broadcast => StackBoundary.LinkCast.broadcast)
+  /-- The specific destination. -/
+  specific_destination : a.specificDestination =
+    (match (generalizing := false) fictionet_interface_datagrams.Datagram.specific dg with
+    | fictionet_interface_datagrams.Specific.Destination => some a.destination
+    | fictionet_interface_datagrams.Specific.Own4 x => some (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) x.val)
+    | fictionet_interface_datagrams.Specific.Unknown => none
+    | fictionet_interface_datagrams.Specific.Acquiring => some a.destination)
+
+theorem ipFacts_iff {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {a : Udp.Host.Arrival} :
+    (a.sourceDirectedBroadcast = fictionet_interface_datagrams.Datagram.source_directed_broadcast dg ∧
+      a.fromOutside = fictionet_interface_datagrams.Datagram.from_outside dg ∧
+      a.sourceAnycast = fictionet_interface_datagrams.Datagram.source_anycast dg ∧
+      a.directedBroadcast = fictionet_interface_datagrams.Datagram.directed_broadcast dg ∧
+      a.link = (match (generalizing := false) fictionet_interface_datagrams.Datagram.link dg with
+        | fictionet_interface_packets.LinkCast.Unicast => StackBoundary.LinkCast.unicast
+        | fictionet_interface_packets.LinkCast.Multicast => StackBoundary.LinkCast.multicast
+        | fictionet_interface_packets.LinkCast.Broadcast => StackBoundary.LinkCast.broadcast) ∧
+      a.specificDestination =
+        (match (generalizing := false) fictionet_interface_datagrams.Datagram.specific dg with
+        | fictionet_interface_datagrams.Specific.Destination => some a.destination
+        | fictionet_interface_datagrams.Specific.Own4 x => some (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) x.val)
+        | fictionet_interface_datagrams.Specific.Unknown => none
+        | fictionet_interface_datagrams.Specific.Acquiring => some a.destination)) ↔
+      IpFacts dg a := by
+  constructor
+  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
+    exact ⟨h0, h1, h2, h3, h4, h5⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
+    exact ⟨h0, h1, h2, h3, h4, h5⟩
+
+variable {M P R : Type}
+
+/-- The room the receive queue of `s` has, its entries `met` and octets
+`pay`, by name, for options of `opts` octets. -/
+structure RxRoom (opts : Nat) (s : Socket M P) (met : Slice Meta) (pay : Slice U8) : Prop where
+  /-- At least one entry. -/
+  meta_pos : 0 < met.length
+  /-- Room for the options and the largest data. -/
+  room : opts + (Udp.maxLength - Udp.headerLen) ≤ pay.length
+  /-- The octets' positions fit in `usize` twice over. -/
+  pay_fit : pay.length + pay.length ≤ Usize.max
+  /-- The entries' positions fit in `usize` twice over. -/
+  meta_fit : met.length + met.length ≤ Usize.max
+  /-- The queue holds at most its entries. -/
+  len_le : s.rx.len.val ≤ met.length
+  /-- Its tail is within the octets. -/
+  tail_le : s.rx.tail.val ≤ pay.length
+  /-- A queue that holds a datagram starts within its entries, its front
+  entry within the octets. -/
+  front : s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
+    ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length
+
+theorem rxRoom_iff {opts : Nat} {s : Socket M P} {met : Slice Meta} {pay : Slice U8} :
+    (0 < met.length ∧ opts + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
+      pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
+      s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
+      (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
+        ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) ↔
+      RxRoom opts s met pay := by
+  constructor
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
+    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6⟩
+    exact ⟨h0, h1, h2, h3, h4, h5, h6⟩
+
+variable (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
+/-- Row `j` of `t`, among the first `n`, holds socket `s`, bound to `port`
+(not zero) and holding the bootstrap permission. -/
+structure AcqAt (t : R) (n : Usize) (port : U16) (j : Usize) (s : Socket M P) : Prop where
+  /-- Among the first `n` rows. -/
+  below : j.val < n.val
+  /-- The row holds the socket. -/
+  row : rowsI.row t j = ok (some s)
+  /-- Bound to `port`. -/
+  port_eq : s.port = port
+  /-- The port is not zero. -/
+  port_ne : port ≠ 0#u16
+  /-- It holds the bootstrap permission. -/
+  acquiring : s.bootstrap = .Acquiring
+
+theorem acqAt_iff {t : R} {n : Usize} {port : U16} :
+    (∃ j s, j.val < n.val ∧ rowsI.row t j = ok (some s) ∧ s.port = port ∧ port ≠ 0#u16 ∧
+      s.bootstrap = .Acquiring) ↔ ∃ j s, AcqAt rowsI t n port j s := by
+  constructor
+  · rintro ⟨j, s, h0, h1, h2, h3, h4⟩
+    exact ⟨j, s, ⟨h0, h1, h2, h3, h4⟩⟩
+  · rintro ⟨j, s, ⟨h0, h1, h2, h3, h4⟩⟩
+    exact ⟨j, s, h0, h1, h2, h3, h4⟩
+
+end UdpLayerRfc
