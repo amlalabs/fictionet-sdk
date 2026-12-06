@@ -21,7 +21,7 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ConfFld where
-  | medium | stationHrd | stationHw | stationMac | stationActive | stationPromisc
+  | medium | receiveLimitEq | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | maxResolutionOwedUpEq
   | supportsLifetimesEq | unreachableEq | unreachablePos
@@ -30,6 +30,7 @@ inductive ConfFld where
 /-- The `Part`s of the native record that each field reads. -/
 def ConfFld.reads : ConfFld → List Part
   | .medium => [.medium]
+  | .receiveLimitEq => [.receiveLimit]
   | .stationHrd => []
   | .stationHw => [.address]
   | .stationMac => [.address]
@@ -55,6 +56,7 @@ def ConfFld.reads : ConfFld → List Part
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def ConfFld.specReads : ConfFld → List SpecPart
   | .medium => []
+  | .receiveLimitEq => []
   | .stationHrd => []
   | .stationHw => []
   | .stationMac => []
@@ -85,6 +87,7 @@ def ConfFld.Touched (f : ConfFld) (changed : List Part) (specChanged : List Spec
 def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (_q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .medium => s.medium = .Ethernet
+  | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
   | .stationHrd => c.station.st.hrd = 1
   | .stationHw => c.station.st.hw = s.address.val.map _root_.Link.ofWire
   | .stationMac => c.station.recog.station = macOf s.address
@@ -114,6 +117,7 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro f
   cases f with
   | medium => exact h.medium
+  | receiveLimitEq => exact h.receive_limit_eq
   | stationHrd => exact h.station_hrd
   | stationHw => exact h.station_hw
   | stationMac => exact h.station_mac
@@ -144,6 +148,11 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
   cases f with
   | medium =>
     have e0 : s'.medium = s.medium := ha .medium (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | receiveLimitEq =>
+    have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
     exact h

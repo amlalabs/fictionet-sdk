@@ -67,23 +67,24 @@ def discovery.Link.next_due_loop1
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
-  (t : Clause0_Addresses) (i : Std.Usize) (a1 : Array Std.U32 5#usize)
-  (t1 : Clause0_Neighbours) (i1 : Std.U64) (i2 : Std.U64) (t2 : Clause0_Own)
-  (i3 : Std.Usize) (t3 : Clause0_Neighbours6) (t4 : Clause0_Routers6)
-  (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U8) (i8 : Std.U32)
-  (i9 : Std.U8) (l : nd.Loopback) (i10 : Std.U8) (i11 : Std.U64)
+  Clause0_Routers6 Clause0_Owed) (m : Medium) (i : Std.Usize)
+  (a : Array Std.U8 6#usize) (t : Clause0_Addresses) (i1 : Std.Usize)
+  (a1 : Array Std.U32 5#usize) (t1 : Clause0_Neighbours) (i2 : Std.U64)
+  (i3 : Std.U64) (t2 : Clause0_Own) (i4 : Std.Usize) (t3 : Clause0_Neighbours6)
+  (t4 : Clause0_Routers6) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
+  (i8 : Std.U8) (i9 : Std.U32) (i10 : Std.U8) (l : nd.Loopback) (i11 : Std.U8)
+  (i12 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i12 : Std.U64) (a2 : Array nd.Dest6 8#usize) (e : nd.Enabled)
-  (i13 : Std.U64) (i14 : Std.U64) (w : When) (w1 : When) (i15 : Std.Usize)
-  (t5 : Clause0_Owed) (i16 : Std.Usize) (i17 : Std.Usize)
-  (a3 : Array OwedUp 32#usize) (i18 : Std.Usize) (i19 : Std.Usize)
-  (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64) (due : Std.U64)
+  (i13 : Std.U64) (a2 : Array nd.Dest6 8#usize) (e : nd.Enabled)
+  (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When) (i16 : Std.Usize)
+  (t5 : Clause0_Owed) (i17 : Std.Usize) (i18 : Std.Usize)
+  (a3 : Array OwedUp 32#usize) (i19 : Std.Usize) (i20 : Std.Usize)
+  (i21 : Std.U64) (i22 : Std.U64) (i23 : Std.U64) (due : Std.U64)
   (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.U64
   := do
-  let i23 := Slice.len cache
-  if place < i23
+  let i24 := Slice.len cache
+  if place < i24
   then
     let n ← Slice.index_usize cache place
     let due1 ←
@@ -101,61 +102,62 @@ def discovery.Link.next_due_loop1
         if b
         then ok due2
         else
-          let i24 ←
+          let i25 ←
             discovery.Link.ns_ready_at memoryMemoryInst
               {
                 medium := m,
+                receive_limit := i,
                 address := a,
                 addresses := t,
-                addresses_len := i,
+                addresses_len := i1,
                 ipv4_broadcasts := a1,
                 neighbours := t1,
-                keep_ms := i1,
-                unreachable_ms := i2,
+                keep_ms := i2,
+                unreachable_ms := i3,
                 nd :=
                   {
                     own := t2,
-                    own_len := i3,
+                    own_len := i4,
                     cache := t3,
                     routers := t4,
-                    base_reachable_ms := i4,
-                    reachable_ms := i5,
-                    retrans_ms := i6,
-                    cur_hop_limit := i7,
-                    link_mtu := i8,
-                    dad_transmits := i9,
+                    base_reachable_ms := i5,
+                    reachable_ms := i6,
+                    retrans_ms := i7,
+                    cur_hop_limit := i8,
+                    link_mtu := i9,
+                    dad_transmits := i10,
                     loopback := l,
-                    solicitations := i10,
-                    solicit_at := i11,
+                    solicitations := i11,
+                    solicit_at := i12,
                     random := s,
-                    generation := i12,
+                    generation := i13,
                     dests := a2,
                     enabled := e,
-                    enabled_at := i13,
-                    rs_delay := i14,
+                    enabled_at := i14,
+                    rs_delay := i15,
                     last_rs := w,
                     ns_unheld := w1,
-                    dest_next := i15
+                    dest_next := i16
                   },
                 owed := t5,
-                owed_start := i16,
-                owed_len := i17,
+                owed_start := i17,
+                owed_len := i18,
                 owed_up := a3,
-                owed_up_start := i18,
-                owed_up_len := i19,
-                now := i20,
-                due := i21,
-                arp_due := i22
+                owed_up_start := i19,
+                owed_up_len := i20,
+                now := i21,
+                due := i22,
+                arp_due := i23
               } n.ns_spaced_from
-          let ready ← discovery.active_at i24
+          let ready ← discovery.active_at i25
           if ready < due2
           then ok ready
           else ok due2
       else ok due
     let place1 ← place + 1#usize
-    discovery.Link.next_due_loop1 memoryMemoryInst m a t i a1 t1 i1 i2 t2 i3 t3
-      t4 i4 i5 i6 i7 i8 i9 l i10 i11 s i12 a2 e i13 i14 w w1 i15 t5 i16 i17 a3
-      i18 i19 i20 i21 i22 due1 cache place1
+    discovery.Link.next_due_loop1 memoryMemoryInst m i a t i1 a1 t1 i2 i3 t2 i4
+      t3 t4 i5 i6 i7 i8 i9 i10 l i11 i12 s i13 a2 e i14 i15 w w1 i16 t5 i17 i18
+      a3 i19 i20 i21 i22 i23 due1 cache place1
   else ok due
 partial_fixpoint
 
@@ -199,13 +201,13 @@ def discovery.Link.next_due
     memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.nd.cache
   let due1 ←
-    discovery.Link.next_due_loop1 memoryMemoryInst self.medium self.address
-      self.addresses self.addresses_len self.ipv4_broadcasts self.neighbours
-      self.keep_ms self.unreachable_ms self.nd.own self.nd.own_len
-      self.nd.cache self.nd.routers self.nd.base_reachable_ms
-      self.nd.reachable_ms self.nd.retrans_ms self.nd.cur_hop_limit
-      self.nd.link_mtu self.nd.dad_transmits self.nd.loopback
-      self.nd.solicitations self.nd.solicit_at self.nd.random
+    discovery.Link.next_due_loop1 memoryMemoryInst self.medium
+      self.receive_limit self.address self.addresses self.addresses_len
+      self.ipv4_broadcasts self.neighbours self.keep_ms self.unreachable_ms
+      self.nd.own self.nd.own_len self.nd.cache self.nd.routers
+      self.nd.base_reachable_ms self.nd.reachable_ms self.nd.retrans_ms
+      self.nd.cur_hop_limit self.nd.link_mtu self.nd.dad_transmits
+      self.nd.loopback self.nd.solicitations self.nd.solicit_at self.nd.random
       self.nd.generation self.nd.dests self.nd.enabled self.nd.enabled_at
       self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld self.nd.dest_next
       self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start

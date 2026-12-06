@@ -42,6 +42,7 @@ structure LinkNewFields
     (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N) (unreachable : U64)
     (link : Link M A N O N6 R6 Ow) : Prop where
   mediumEq : link.medium = medium
+  receiveLimitEq : link.receive_limit = core.num.Usize.MAX
   addressEq : link.address = address
   addressesEq : link.addresses = arenas.addresses
   addressesLenEq : link.addresses_len = 0#usize
@@ -67,7 +68,9 @@ def newLink
     (medium : Medium) (address : Std.Array U8 6#usize)
     (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N) (unreachable : U64) :
     Link M A N O N6 R6 Ow :=
-  { medium, address
+  { medium
+    receive_limit := core.num.Usize.MAX
+    address
     addresses := arenas.addresses
     addresses_len := 0#usize
     ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
@@ -185,7 +188,7 @@ theorem link_new_to_run
           let (s, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours
           let s1 ← core.slice.Slice.fill Neighbour.Insts.CoreCloneClone s NO_NEIGHBOUR
-          ok (some (Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
+          ok (some (Link.mk medium core.num.Usize.MAX address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
             (as_mut_back s1) KEEP_MS config.unreachable_ms n arenas.owed 0#usize 0#usize
             (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
             core.num.U64.MAX))) = ok res := by
@@ -200,6 +203,7 @@ theorem link_new_to_run
         obtain rfl := Result.ok_injective h'
         exact .created hlay hfit hpos hbad hnd hnbMut hnbFill {
           mediumEq := rfl
+          receiveLimitEq := rfl
           addressEq := rfl
           addressesEq := rfl
           addressesLenEq := rfl

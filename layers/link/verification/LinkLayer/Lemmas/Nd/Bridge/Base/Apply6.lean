@@ -495,7 +495,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
                       · have hip : ip6Of a ≠ ip6Of addr := fun h => ha (ip6Of_inj h)
                         simp [ha, hip])))
       refine ⟨s, [.collect s.now.val (ip6Of addr)], q_col, happ_noop,
-        by cases s with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+        by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, fun hq _ => hq⟩,
         runs_single hstep_col,
         fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inl ⟨ip6Of addr, rfl⟩,

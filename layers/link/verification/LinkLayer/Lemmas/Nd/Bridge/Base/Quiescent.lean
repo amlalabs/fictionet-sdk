@@ -157,7 +157,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- What `timers_loop0_quiescent` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
-      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
@@ -313,7 +313,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
       s.owed_len.val - k.val ≤ m →
       ∃ s' : ArrayLink,
         discovery.Link.resolve_owed_na_loop Mem s s.now dst link 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
               s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.now, s'.due, s'.arp_due) ∧

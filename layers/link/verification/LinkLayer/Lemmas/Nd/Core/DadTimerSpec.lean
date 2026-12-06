@@ -332,7 +332,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
 /-- What `timers_loop0_spec` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
-      (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
@@ -466,18 +466,20 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
   exact ⟨hnew, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 abbrev LinkStateFields :=
-  Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
+  Medium × Usize × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × U64 × ArrayNd × Std.Array Owed 8#usize ×
     Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × U64
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
-  let addresses := fields.2.2
+  let payload := fields.2
+  let addresses := payload.2.2
   let neighbours := addresses.2.2.2
   let owed := neighbours.2.2.2.2
   let owedUp := owed.2.2.2
   let clocks := owedUp.2.2.2
   { medium := fields.1
-    address := fields.2.1
+    receive_limit := payload.1
+    address := payload.2.1
     addresses := addresses.1
     addresses_len := addresses.2.1
     ipv4_broadcasts := addresses.2.2.1

@@ -19,7 +19,7 @@ namespace LinkRecord
 /-- One field of `fictionet_layer_link.Link` (with `nd` split into its
 fields). -/
 inductive Part where
-  | medium | address | addresses | addressesLen | ipv4Broadcasts | neighbours
+  | medium | receiveLimit | address | addresses | addressesLen | ipv4Broadcasts | neighbours
   | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen
   | now | due | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
@@ -35,6 +35,7 @@ variable {M A N O N6 R6 W : Type}
 /-- `s'` keeps part `p` of `s`. -/
 def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
   | .medium, s, s' => s'.medium = s.medium
+  | .receiveLimit, s, s' => s'.receive_limit = s.receive_limit
   | .address, s, s' => s'.address = s.address
   | .addresses, s, s' => s'.addresses = s.addresses
   | .addressesLen, s, s' => s'.addresses_len = s.addresses_len

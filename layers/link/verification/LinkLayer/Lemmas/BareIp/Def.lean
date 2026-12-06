@@ -33,6 +33,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   maxOwedUp_eq : c.maxOwedUp = some 16
   supportsLifetimes_eq : c.supportsLifetimes = false
   medium : s.medium = .Ip
+  receive_limit_eq : s.receive_limit = core.num.Usize.MAX
   clock_eq : q.arp.clock = s.now.val
   arp_table_nil : q.arp.table = []
   arp_owed_nil : q.arp.owed = []

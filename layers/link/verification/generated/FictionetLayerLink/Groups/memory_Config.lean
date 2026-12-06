@@ -112,6 +112,7 @@ def Link.new
       ok (some
         {
           medium,
+          receive_limit := core.num.Usize.MAX,
           address,
           addresses := arenas.addresses,
           addresses_len := 0#usize,

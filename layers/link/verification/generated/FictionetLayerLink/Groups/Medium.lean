@@ -35,6 +35,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
   (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
   medium : Medium
+  receive_limit : Std.Usize
   address : Array Std.U8 6#usize
   addresses : Clause0_Addresses
   addresses_len : Std.Usize

@@ -79,6 +79,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
   · intro h
     exact
       { medium := h (.conf .medium)
+        receive_limit_eq := h (.conf .receiveLimitEq)
         station_hrd := h (.conf .stationHrd)
         station_hw := h (.conf .stationHw)
         station_mac := h (.conf .stationMac)

@@ -183,6 +183,8 @@ public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.memory_Layout
 public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.memory_Config
+public import FictionetLayerLink.Groups.Link_impl_receive_limit
+public import FictionetLayerLink.Groups.Link_set_receive_limit
 public import FictionetLayerLink.Groups.Link_set_addresses_loop
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len

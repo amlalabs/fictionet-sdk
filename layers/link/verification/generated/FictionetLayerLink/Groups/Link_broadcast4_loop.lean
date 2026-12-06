@@ -77,39 +77,41 @@ def Link.set_ipv4_broadcasts_loop
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
-  (t : Clause0_Addresses) (i : Std.Usize) (broadcasts : Array Std.U32 5#usize)
-  (t1 : Clause0_Neighbours) (i1 : Std.U64) (i2 : Std.U64)
+  Clause0_Routers6 Clause0_Owed) (m : Medium) (i : Std.Usize)
+  (a : Array Std.U8 6#usize) (t : Clause0_Addresses) (i1 : Std.Usize)
+  (broadcasts : Array Std.U32 5#usize) (t1 : Clause0_Neighbours) (i2 : Std.U64)
+  (i3 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i3 : Std.Usize) (i4 : Std.Usize) (a1 : Array OwedUp 32#usize)
-  (i5 : Std.Usize) (i6 : Std.Usize) (i7 : Std.U64) (i8 : Std.U64)
-  (i9 : Std.U64) («at» : Std.Usize) :
+  (i4 : Std.Usize) (i5 : Std.Usize) (a1 : Array OwedUp 32#usize)
+  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.U64) (i9 : Std.U64)
+  (i10 : Std.U64) («at» : Std.Usize) :
   Result Clause0_Neighbours
   := do
-  let i10 ←
+  let i11 ←
     Link.neighbours_len memoryMemoryInst
       {
         medium := m,
+        receive_limit := i,
         address := a,
         addresses := t,
-        addresses_len := i,
+        addresses_len := i1,
         ipv4_broadcasts := broadcasts,
         neighbours := t1,
-        keep_ms := i1,
-        unreachable_ms := i2,
+        keep_ms := i2,
+        unreachable_ms := i3,
         nd := n,
         owed := t2,
-        owed_start := i3,
-        owed_len := i4,
+        owed_start := i4,
+        owed_len := i5,
         owed_up := a1,
-        owed_up_start := i5,
-        owed_up_len := i6,
-        now := i7,
-        due := i8,
-        arp_due := i9
+        owed_up_start := i6,
+        owed_up_len := i7,
+        now := i8,
+        due := i9,
+        arp_due := i10
       }
-  if «at» < i10
+  if «at» < i11
   then
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
@@ -119,23 +121,24 @@ def Link.set_ipv4_broadcasts_loop
       Link.broadcast4 memoryMemoryInst
         {
           medium := m,
+          receive_limit := i,
           address := a,
           addresses := t,
-          addresses_len := i,
+          addresses_len := i1,
           ipv4_broadcasts := broadcasts,
           neighbours := t1,
-          keep_ms := i1,
-          unreachable_ms := i2,
+          keep_ms := i2,
+          unreachable_ms := i3,
           nd := n,
           owed := t2,
-          owed_start := i3,
-          owed_len := i4,
+          owed_start := i4,
+          owed_len := i5,
           owed_up := a1,
-          owed_up_start := i5,
-          owed_up_len := i6,
-          now := i7,
-          due := i8,
-          arp_due := i9
+          owed_up_start := i6,
+          owed_up_len := i7,
+          now := i8,
+          due := i9,
+          arp_due := i10
         } n1.address
     if b
     then
@@ -145,12 +148,12 @@ def Link.set_ipv4_broadcasts_loop
       let s2 ← Slice.update s1 «at» NO_NEIGHBOUR
       let at1 ← «at» + 1#usize
       let t3 := as_mut_back s2
-      Link.set_ipv4_broadcasts_loop memoryMemoryInst m a t i broadcasts t3 i1
-        i2 n t2 i3 i4 a1 i5 i6 i7 i8 i9 at1
+      Link.set_ipv4_broadcasts_loop memoryMemoryInst m i a t i1 broadcasts t3
+        i2 i3 n t2 i4 i5 a1 i6 i7 i8 i9 i10 at1
     else
       let at1 ← «at» + 1#usize
-      Link.set_ipv4_broadcasts_loop memoryMemoryInst m a t i broadcasts t1 i1
-        i2 n t2 i3 i4 a1 i5 i6 i7 i8 i9 at1
+      Link.set_ipv4_broadcasts_loop memoryMemoryInst m i a t i1 broadcasts t1
+        i2 i3 n t2 i4 i5 a1 i6 i7 i8 i9 i10 at1
   else ok t1
 partial_fixpoint
 
@@ -170,11 +173,11 @@ def Link.set_ipv4_broadcasts
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   let t ←
-    Link.set_ipv4_broadcasts_loop memoryMemoryInst self.medium self.address
-      self.addresses self.addresses_len broadcasts self.neighbours self.keep_ms
-      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
-      self.owed_up self.owed_up_start self.owed_up_len self.now self.due
-      self.arp_due 0#usize
+    Link.set_ipv4_broadcasts_loop memoryMemoryInst self.medium
+      self.receive_limit self.address self.addresses self.addresses_len
+      broadcasts self.neighbours self.keep_ms self.unreachable_ms self.nd
+      self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
+      self.owed_up_len self.now self.due self.arp_due 0#usize
   let i ←
     Link.next_arp memoryMemoryInst
       { self with ipv4_broadcasts := broadcasts, neighbours := t }

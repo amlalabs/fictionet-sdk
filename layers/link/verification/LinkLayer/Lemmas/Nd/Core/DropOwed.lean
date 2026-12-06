@@ -79,7 +79,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             | _ => true
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.arp_due) ∧
@@ -208,7 +208,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
         | .Nd out => !((out.destination == dst) && (out.destination != nd.ALL_NODES))
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.arp_due) ∧
@@ -1301,7 +1301,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, a, addrs, al, bc, nb, km, um, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
+        rcases s1 with ⟨med, rl, a, addrs, al, bc, nb, km, um, nds, ow, os, ol, ou, ous, oul, nw, du, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩

@@ -123,7 +123,7 @@ private theorem drop_oldest_unresolved_replyQueue {before after base : ArrayLink
     discovery.Link.drop_oldest_unresolved Mem (withReplyQueue base before) destination =
       ok (withReplyQueue base after) := by
   let loop (s : ArrayLink) (offset : Usize) :=
-    discovery.Link.drop_oldest_unresolved_loop Mem s.medium s.address s.addresses s.addresses_len
+    discovery.Link.drop_oldest_unresolved_loop Mem s.medium s.receive_limit s.address s.addresses s.addresses_len
       s.ipv4_broadcasts s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up
       s.owed_up_start s.owed_up_len s.now s.due s.arp_due destination 8#usize offset
   have carry (remaining : Nat) :

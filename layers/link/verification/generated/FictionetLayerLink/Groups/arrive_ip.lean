@@ -94,44 +94,52 @@ def
     Clause0_Routers6 Clause0_Owed))
   := do
   let now1 ← fictionet_core.layer.call_time now
+  let i := Slice.len below.bytes
   let (m, b) ←
     match self.medium with
     | Medium.Ethernet => ok (Medium.Ethernet, false)
     | Medium.Ip => ok (Medium.Ip, true)
   if b
-  then let a ← arrive_ip below.bytes
-       ok (a, { self with medium := m })
+  then
+    if i > self.receive_limit
+    then ok (fictionet_core.layer.Arrival.Done, { self with medium := m })
+    else let a ← arrive_ip below.bytes
+         ok (a, { self with medium := m })
   else
     let self1 ← Link.advance memoryMemoryInst { self with medium := m } now1
-    let r ← fictionet_proto_link.ethernet.decode below.bytes
-    match r with
-    | core.result.Result.Ok frame =>
-      let b1 := core.option.Option.is_some frame.tag
-      if b1
-      then ok (fictionet_core.layer.Arrival.Done, self1)
-      else
-        let cast ← cast_of frame.destination
-        let b2 ←
-          match cast with
-          | fictionet_interface_packets.LinkCast.Unicast => ok true
-          | fictionet_interface_packets.LinkCast.Multicast => ok false
-          | fictionet_interface_packets.LinkCast.Broadcast => ok false
-        let b3 ←
-          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-            frame.destination self1.address
-        if b2 && b3
+    if i > self.receive_limit
+    then ok (fictionet_core.layer.Arrival.Done, self1)
+    else
+      let r ← fictionet_proto_link.ethernet.decode below.bytes
+      match r with
+      | core.result.Result.Ok frame =>
+        let b1 := core.option.Option.is_some frame.tag
+        if b1
         then ok (fictionet_core.layer.Arrival.Done, self1)
         else
-          match frame.payload with
-          | fictionet_proto_link.ethernet.Payload.Typed kind span =>
-            let s ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) below.bytes
-                { start := span.start, «end» := span.end }
-            Link.client memoryMemoryInst self1 frame.source kind cast s
-          | fictionet_proto_link.ethernet.Payload.Llc _ =>
-            ok (fictionet_core.layer.Arrival.Done, self1)
-    | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self1)
+          let cast ← cast_of frame.destination
+          let b2 ←
+            match cast with
+            | fictionet_interface_packets.LinkCast.Unicast => ok true
+            | fictionet_interface_packets.LinkCast.Multicast => ok false
+            | fictionet_interface_packets.LinkCast.Broadcast => ok false
+          let b3 ←
+            core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+              frame.destination self1.address
+          if b2 && b3
+          then ok (fictionet_core.layer.Arrival.Done, self1)
+          else
+            match frame.payload with
+            | fictionet_proto_link.ethernet.Payload.Typed kind span =>
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                  below.bytes { start := span.start, «end» := span.end }
+              Link.client memoryMemoryInst self1 frame.source kind cast s
+            | fictionet_proto_link.ethernet.Payload.Llc _ =>
+              ok (fictionet_core.layer.Arrival.Done, self1)
+      | core.result.Result.Err _ =>
+        ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/

@@ -593,10 +593,10 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hnoop0 := timers_loop0_quiescent_post.noop
                   rw [hl0, ok.injEq] at hl0'
                   have : s0 = s0' := by
-                    cases s0 with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
-                    cases s0' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
+                    cases s0 with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+                    cases s0' with | mk _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
                     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hl0'
-                    rcases hl0' with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+                    rcases hl0' with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
                   rw [this]; exact hnoop0 (fun j _ hj o ho ht => absurd (Or.inr (Or.inr ⟨j, hj, o, ho, ht⟩)) hhat0)
                 subst s0
                 obtain ⟨s2, timers_loop1_quiescent_pure_post⟩ :=
@@ -635,7 +635,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have h1001v : (1001#u64).val = 1001 := rfl
                 rw [h1001v, hsol_step, Std.bind_ok] at htim_u
                 have hs2_repack : ({
-                    medium := s2.medium, address := s2.address, addresses := s2.addresses,
+                    medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
                     neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {
@@ -656,7 +656,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl]; exact inv.own_len_le)
                 rw [hs2_repack, hd', Std.bind_ok] at htim_u
                 have hs1_eq_d' : ({
-                    medium := s2.medium, address := s2.address, addresses := s2.addresses,
+                    medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
                     neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {

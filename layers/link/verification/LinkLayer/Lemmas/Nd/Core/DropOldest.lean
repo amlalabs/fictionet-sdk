@@ -55,7 +55,7 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (dst : U128)
         pendingFor dst x = false) →
       ∃ s',
         discovery.Link.drop_oldest_unresolved_loop Mem
-          s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms s.unreachable_ms s.nd
+          s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms s.unreachable_ms s.nd
           s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
           s.now s.due s.arp_due dst 8#usize k = ok s' ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧

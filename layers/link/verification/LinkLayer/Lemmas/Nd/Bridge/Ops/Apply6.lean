@@ -376,7 +376,7 @@ theorem timers_loop0_preserves_cache_now :
     ∀ (m : Nat) (x y : ArrayLink) (now : U64) (at' : Usize),
       at'.val ≤ x.nd.own_len.val → x.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem x now at' = ok
-        (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.loopback, y.nd.solicitations, y.nd.solicit_at,
@@ -435,7 +435,7 @@ theorem timers_loop1_no_expired :
       (0 < x.nd.retrans_ms.val →
         HasHole x.nd.cache ∨ ∀ j < pl.val, ∀ n, x.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) →
       discovery.Link.timers_loop1 Mem x now pl = ok
-        (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.arp_due) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
@@ -446,7 +446,7 @@ theorem timers_loop1_no_expired :
     intro x y now pl hle hm hinv hl
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hl
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     have hpl8 : pl.val = 8 := by omega
     refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun h j hj => h j (by omega))⟩

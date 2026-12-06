@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Learn
@@ -628,61 +629,49 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       Mem s now below = ok (a, s')) :
     ResolutionCapacity s' := by
   have hr : ResCapInv s := ⟨cap, inv.cache_nodup⟩
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive at h
-  rw [call_time_eq, Std.bind_ok] at h
-  obtain ⟨⟨m, b⟩, -, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  cases b with
-  | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact cap.frame rfl rfl (le_refl _)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [advance_spec, callNow_callNow, Std.bind_ok] at h
-    generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
-    let s1 : ArrayLink := { s with medium := m, now := now1 }
-    have hr1 : ResCapInv s1 := resCapInv_frame hr rfl rfl (le_refl _)
-    obtain ⟨r, -, h⟩ := result_bind_eq_ok h
-    cases r with
-    | Err _ => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-    | Ok frame =>
-      dsimp only at h
-      split_ifs at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-      · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        split_ifs at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-        · cases hpl : frame.payload with
-          | Llc _ => simp only [hpl, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-          | Typed kind _ =>
-            simp only [hpl] at h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            unfold Link.client at h
-            obtain ⟨b_own, -, h⟩ := result_bind_eq_ok h
-            cases b_own with
-            | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨o, -, h⟩ := result_bind_eq_ok h
-              cases o with
-              | none =>
-                dsimp only at h
-                by_cases harp : kind = ARP
-                · rw [ite_eq_left harp] at h
-                  obtain ⟨s2, ha, h⟩ := result_bind_eq_ok h
-                  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-                  exact (arp_frame_preserves_resCapInv hr1 ha).1
-                · rw [ite_eq_right harp, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
-              | some _ =>
-                dsimp only at h
-                by_cases hv6 : kind = IPV6
-                · rw [ite_eq_left hv6] at h
-                  obtain ⟨⟨_, s2⟩, hd, h⟩ := result_bind_eq_ok h
-                  simp only [uncurry_apply_pair] at h
-                  split_ifs at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
-                · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1.1
+  cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
+  | overLimitIp => exact cap.frame rfl rfl (le_refl _)
+  | ip => exact cap.frame rfl rfl (le_refl _)
+  | @overLimitEth now1 _ htime _ hadv _ =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [advance_spec, callNow_callNow, ok.injEq] at hadv
+    rw [← hadv]
+    exact (resCapInv_frame hr rfl rfl (le_refl _)).1
+  | @eth now1 s1 _ htime _ hadv _ heth =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [advance_spec, callNow_callNow, ok.injEq] at hadv
+    have hr1 : ResCapInv s1 := by rw [← hadv]; exact resCapInv_frame hr rfl rfl (le_refl _)
+    cases heth with
+    | decodeErr => exact hr1.1
+    | tagged => exact hr1.1
+    | otherUnicast => exact hr1.1
+    | llc => exact hr1.1
+    | @client _ _ _ kind _ _ _ _ _ _ _ _ _ _ _ hcli =>
+      unfold Link.client at hcli
+      obtain ⟨b_own, -, hcli⟩ := result_bind_eq_ok hcli
+      cases b_own with
+      | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hcli
+        obtain ⟨o, -, hcli⟩ := result_bind_eq_ok hcli
+        cases o with
+        | none =>
+          dsimp only at hcli
+          by_cases harp : kind = ARP
+          · rw [ite_eq_left harp] at hcli
+            obtain ⟨s2, ha, hcli⟩ := result_bind_eq_ok hcli
+            rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]
+            exact (arp_frame_preserves_resCapInv hr1 ha).1
+          · rw [ite_eq_right harp, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+        | some _ =>
+          dsimp only at hcli
+          by_cases hv6 : kind = IPV6
+          · rw [ite_eq_left hv6] at hcli
+            obtain ⟨⟨_, s2⟩, hd, hcli⟩ := result_bind_eq_ok hcli
+            simp only [uncurry_apply_pair] at hcli
+            split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
+          · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
 
 end LinkLayerResCap

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
@@ -46,10 +47,11 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
   have harr_eq : linkTakes.arrive s now below = (do let a ← arrive_ip below.bytes; ok (a, s)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hm := inv.medium
+    have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
+      rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
     have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
-    simp [hm, hs_ip, LinkLayerState.call_time_eq]
+    rw [LinkEffect.arrive_ip_eq Mem s now (callNow now) below (LinkLayerState.call_time_eq now) hm hlim, hs_ip]
   let raw := below.bytes.val.map _root_.Link.ofWire
   have href_helper : ∀ (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device)
       (es : List _root_.Link.Calls.Ev),
@@ -753,7 +755,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [bare_owed_ref, Std.bind_ok]; dsimp only; rw [hlen8]
   rw [discovery.Link.drop_owed_na_loop, inv.owed_len_zero, ite_eq_right (show ¬ (0#usize < 0#usize) by decide), Std.bind_ok]
   have hs_mk : ({
-    medium := s.medium, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
+    medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by

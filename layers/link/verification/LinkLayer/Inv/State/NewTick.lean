@@ -161,6 +161,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               keep_ms_eq := rfl
               unreachable_eq := rfl
               unreachable_pos := hhold_pos
+              receive_limit_eq := rfl
               transmits_eq := by simp [linkCfg, nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               dad_one := by simp [nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               loopback_c := rfl
@@ -358,6 +359,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
 /-- Initial state facts for a newly constructed bare-IP `Link<Arrays>`. -/
 structure NewOkBareIpPost (s₀ : ArrayLink) : Prop where
   medium : s₀.medium = .Ip
+  receive_limit : s₀.receive_limit = core.num.Usize.MAX
   addresses_len : s₀.addresses_len = 0#usize
   owed_start : s₀.owed_start = 0#usize
   owed_len : s₀.owed_len = 0#usize
@@ -415,7 +417,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
         have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
           rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
-        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [nd₀, nd.MAX_ETHERNET_MTU], rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
           rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn

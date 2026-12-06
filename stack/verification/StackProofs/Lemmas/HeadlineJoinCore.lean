@@ -1,6 +1,7 @@
 import RfcFormTcpInPlace
 import LayerJoin
 import FictionetLayerLink
+import LinkLayer.Effect.Arrive
 import RfcFormLinkReading
 import IpLayer.Top.Pads
 import IpLayer.Top.Rfc.Reasm6Delivers
@@ -131,35 +132,12 @@ theorem link_arrive_ne_held {M A N O N6 R6 Ow : Type}
     (t' : fictionet_layer_link.Link M A N O N6 R6 Ow) :
     (fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
       mem).arrive t now b ≠ ok (.Held, t') := by
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-  dsimp only
-  apply bind_ne_ok_of; intro now1
-  cases hm_med : t.medium with
-  | Ethernet =>
-    simp only [Std.bind_ok]
-    apply bind_ne_ok_of; intro self1
-    apply bind_ne_ok_of; intro r
-    cases r with
-    | Err _ => simp
-    | Ok frame =>
-      by_cases htag : core.option.Option.is_some frame.tag = true
-      · simp only [htag, ↓reduceIte]; simp
-      · simp only [htag]
-        apply bind_ne_ok_of; intro cast
-        apply bind_ne_ok_of; intro b2
-        apply bind_ne_ok_of; intro b3
-        by_cases hdrop : (b2 && b3) = true
-        · simp only [hdrop, ↓reduceIte]; simp
-        · simp only [hdrop]
-          cases frame.payload with
-          | Llc _ => simp
-          | Typed kind span =>
-            apply bind_ne_ok_of; intro s
-            exact link_client_ne_held mem self1 frame.source kind cast s t'
-  | Ip =>
-    simp only [Std.bind_ok]
-    exact bind_pair_fst_ne_ok (arrive_ip_ne_held b.bytes)
+  intro h
+  cases (LinkEffect.arrive_effect mem t now b (.Held, t')).mp h with
+  | ip _ _ _ ha => exact absurd ha (arrive_ip_ne_held b.bytes)
+  | eth _ _ _ _ heth =>
+    cases heth with
+    | client _ _ _ _ _ _ _ hcli => exact absurd hcli (link_client_ne_held mem _ _ _ _ _ t')
 
 /-- IP's `ipBackUp` coincides with `pairBack` of the shared transport refusal relation
 (`TcpProtoSpec.HostCalls.tcpBack` = `Udp.Host.udpBack`). -/

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Arrive
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -88,9 +89,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
-    cases s with
-    | mk medium _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
-      have hm := inv.medium; simp only at hm; subst hm; rfl
+    have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
   obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
   let q1 : _root_.Link.Calls.State := { q.at now1.val with nd := { q.nd with missedDeadline := m_tick } }
   have hstep_tick : _root_.Link.Calls.Step c q (.tick now1.val) q1 :=
@@ -130,10 +129,11 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_ok, call_time_eq, callNow_callNow, advance_spec, s1, now1]
-    rfl
+    have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
+      rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
+    have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
+      rw [hs_eth, advance_spec, callNow_callNow]
+    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (call_time_eq now) inv.medium hadv hlim
   rw [harrive_unfold]
   obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
   rw [hdec, Std.bind_ok]

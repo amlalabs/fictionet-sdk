@@ -26,7 +26,7 @@ namespace LinkBareIpFrame
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | supportsLifetimesEq
-  | medium | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | medium | receiveLimitEq | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Eq | nbEmpty | arpDueMax | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Enabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
@@ -44,6 +44,7 @@ def BareFld.reads : BareFld → List Part
   | .maxOwedUpEq => []
   | .supportsLifetimesEq => []
   | .medium => [.medium]
+  | .receiveLimitEq => [.receiveLimit]
   | .clockEq => [.now]
   | .arpTableNil => []
   | .arpOwedNil => []
@@ -94,6 +95,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .maxOwedUpEq => []
   | .supportsLifetimesEq => []
   | .medium => []
+  | .receiveLimitEq => []
   | .clockEq => [.arpClock]
   | .arpTableNil => [.arpTable]
   | .arpOwedNil => [.arpOwed]
@@ -149,6 +151,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .maxOwedUpEq => c.maxOwedUp = some 16
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .medium => s.medium = .Ip
+  | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
   | .clockEq => q.arp.clock = s.now.val
   | .arpTableNil => q.arp.table = []
   | .arpOwedNil => q.arp.owed = []
@@ -205,6 +208,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxOwedUpEq => exact h.maxOwedUp_eq
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | medium => exact h.medium
+  | receiveLimitEq => exact h.receive_limit_eq
   | clockEq => exact h.clock_eq
   | arpTableNil => exact h.arp_table_nil
   | arpOwedNil => exact h.arp_owed_nil
@@ -272,6 +276,11 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | medium =>
     have e0 : s'.medium = s.medium := ha .medium (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | receiveLimitEq =>
+    have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
@@ -500,6 +509,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         maxOwedUp_eq := h .maxOwedUpEq
         supportsLifetimes_eq := h .supportsLifetimesEq
         medium := h .medium
+        receive_limit_eq := h .receiveLimitEq
         clock_eq := h .clockEq
         arp_table_nil := h .arpTableNil
         arp_owed_nil := h .arpOwedNil

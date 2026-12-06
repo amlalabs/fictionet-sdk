@@ -42,6 +42,9 @@ theorem Keeps.symm (h : Keeps cs s s') : Keeps cs s' s :=
 theorem Keeps.medium (h : Keeps cs s s') (hp : Part.medium ∉ cs := by decide) :
     s'.medium = s.medium := h _ hp
 
+theorem Keeps.receive_limit (h : Keeps cs s s') (hp : Part.receiveLimit ∉ cs := by decide) :
+    s'.receive_limit = s.receive_limit := h _ hp
+
 theorem Keeps.address (h : Keeps cs s s') (hp : Part.address ∉ cs := by decide) :
     s'.address = s.address := h _ hp
 

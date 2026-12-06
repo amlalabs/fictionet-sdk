@@ -38,6 +38,7 @@ def xRandom : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 :=
 empty, Neighbor Discovery at its defaults. -/
 def x : ArrayLink :=
   { medium := .Ethernet
+    receive_limit := core.num.Usize.MAX
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize

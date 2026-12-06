@@ -53,6 +53,8 @@ public import FictionetStack.Groups.Stack_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_any_ip
 public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.Stack_set_loopback
+public import FictionetStack.Groups.Stack_receive_limit
+public import FictionetStack.Groups.Stack_set_receive_limit
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_ethernet_addr
 public import FictionetStack.Groups.Stack_sync6

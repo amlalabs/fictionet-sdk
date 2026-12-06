@@ -297,7 +297,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
     simp [Slice.len, Std.Array.val_to_slice, l.neighbours.property]
   have hloop_bcast : ∀ (rem : Nat) (idx : Usize), idx.val + rem = 8 →
       fictionet_layer_link.Link.set_ipv4_broadcasts_loop LinkMem
-        link.medium link.address link.addresses link.addresses_len
+        link.medium link.receive_limit link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.unreachable_ms link.nd link.owed link.owed_start link.owed_len link.owed_up
         link.owed_up_start link.owed_up_len link.now link.due
@@ -339,7 +339,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
       exact ih idx1 (by omega)
   have hloop_arp : ∀ (rem : Nat) (idx : Usize), idx.val + rem = 8 →
       fictionet_layer_link.Link.next_arp_loop LinkMem
-        link.medium link.address link.addresses link.addresses_len
+        link.medium link.receive_limit link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.unreachable_ms link.nd link.owed link.owed_start link.owed_len link.owed_up
         link.owed_up_start link.owed_up_len link.now link.due
@@ -787,13 +787,13 @@ theorem stack_new_parts
         simp only [h5, ↓reduceIte, Result.ok.injEq] at hlen6; exact hlen6.symm
       subst hlen6_0
       have hc0 : Stack.configure_loop0 link = ok
-          (link.medium, link.address, link.addresses, link.addresses_len,
+          (link.medium, link.receive_limit, link.address, link.addresses, link.addresses_len,
            link.ipv4_broadcasts, link.neighbours, link.keep_ms, link.unreachable_ms, link.nd,
            link.owed, link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
            link.owed_up_len, link.now, link.due, link.arp_due) := by
         rw [Stack.configure_loop0]
         simp [hl_alen]
-      obtain ⟨⟨m0, a0, a1, i0, a2, a3, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, i6, i7, i8⟩, hc0_call, hconf⟩ :=
+      obtain ⟨⟨m0, rlim0, a0, a1, i0, a2, a3, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, i6, i7, i8⟩, hc0_call, hconf⟩ :=
         bind_eq_ok_elim hconf
       have hc1 : Stack.configure_loop1
           (Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR4) 0#usize
@@ -803,7 +803,7 @@ theorem stack_new_parts
         simp
       obtain ⟨⟨host0, link0, bcast1⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
       rw [hc0, Result.ok.injEq] at hc0_call
-      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rw [host_v4_zero_id ip.host hip_v4, hc1, Result.ok.injEq] at hc1_call
       rcases hc1_call with ⟨rfl, rfl, rfl⟩
       obtain ⟨link1, hbcast_call, hconf⟩ := bind_eq_ok_elim hconf
@@ -819,7 +819,7 @@ theorem stack_new_parts
       subst hc2_call
       have hc3 : Stack.configure_loop3
           (Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR6) 0#u64 0#usize link 0#usize = ok
-          (link.medium, link.address, link.addresses, link.addresses_len,
+          (link.medium, link.receive_limit, link.address, link.addresses, link.addresses_len,
            link.ipv4_broadcasts, link.neighbours, link.keep_ms, link.unreachable_ms, link.nd.own,
            link.nd.own_len, link.nd.cache, link.nd.routers,
            link.nd.base_reachable_ms, link.nd.reachable_ms, link.nd.retrans_ms,
@@ -832,7 +832,7 @@ theorem stack_new_parts
            link.arp_due) := by
         rw [Stack.configure_loop3]
         simp [hl_own]
-      obtain ⟨⟨m1, a6, a7, i9, a8, a9, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
+      obtain ⟨⟨m1, rlim1, a6, a7, i9, a8, a9, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
                i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
                i26, a15, i27, i28, i29, i30, i31⟩, hc3_call, hconf⟩ :=
         bind_eq_ok_elim hconf
@@ -861,7 +861,7 @@ theorem stack_new_parts
       rw [hc3, Result.ok.injEq] at hc3_call
       rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       have hip_cfg_props :
           ip_cfg.host.v6_len = 0#usize ∧
           ip_cfg.host.icmp.len = 0#usize ∧

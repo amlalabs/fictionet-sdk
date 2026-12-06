@@ -469,6 +469,7 @@ structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × Nat)) (
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
   medium : s.medium = .Ethernet
+  receive_limit_eq : s.receive_limit = core.num.Usize.MAX
   station_hrd : c.station.st.hrd = 1
   station_hw : c.station.st.hw = s.address.val.map _root_.Link.ofWire
   station_mac : c.station.recog.station = macOf s.address

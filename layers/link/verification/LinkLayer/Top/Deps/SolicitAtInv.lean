@@ -207,7 +207,7 @@ theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
@@ -259,7 +259,7 @@ private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U12
   · obtain ⟨sl, -, h⟩ := bind_ok_elim h
     obtain ⟨res, hlp, h⟩ := bind_ok_elim h
     have hn := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
+    rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
     rw [← ok.injEq.mp h]
     exact Prod.mk.inj hn
 
@@ -552,10 +552,10 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨res0, hl0, h⟩ := bind_ok_elim h
   have hn0 := Prod.mk.inj (hloop0 s 0#usize res0 hl0)
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, now0, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, now0, _, _⟩
   obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
   have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
-  rcases res1 with ⟨_, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, now1, _, _⟩
+  rcases res1 with ⟨_, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, now1, _, _⟩
   obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
   have hn2 := hloop2 n0 0#usize n1 hl2
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -646,10 +646,10 @@ theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
 theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.drop_oldest_unresolved Mem s addr = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ m a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 size k res,
-      discovery.Link.drop_oldest_unresolved_loop Mem m a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 addr size k = ok res →
+  have hloop : ∀ m rl a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 size k res,
+      discovery.Link.drop_oldest_unresolved_loop Mem m rl a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 addr size k = ok res →
       res.now = i6 ∧ rsFields res.nd = rsFields n := by
-    intro m a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 size
+    intro m rl a t i broadcasts t1 i1 i_unr n t2 i2 i3 a1 i4 i5 i6 i7 i8 size
     delta discovery.Link.drop_oldest_unresolved_loop
     refine Lean.Order.fix_induct _
       (motive := fun (f : Usize → Result ArrayLink) =>
@@ -672,7 +672,7 @@ theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink} {addr : U128}
     · rw [ok.injEq] at hres; rw [← hres]; exact ⟨rfl, rfl⟩
   unfold discovery.Link.drop_oldest_unresolved at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
+  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
 
 theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') :
@@ -719,7 +719,7 @@ theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res0, hlp0, h⟩ := bind_ok_elim h
   have hn0 := hloop0 (Slice.len sl) s2 0#usize res0 hlp0
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, n_v0, _, _, _, _, _, _, now_v0, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, n_v0, _, _, _, _, _, _, now_v0, _, _⟩
   have hn0_eq := Prod.mk.inj hn0
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [← ok.injEq.mp h]

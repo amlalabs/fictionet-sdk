@@ -72,7 +72,7 @@ inductive FreedAtRun (s : Link M A N O N6 R6 Ow) : U64 → Prop
 
 private abbrev freedLoop (s : Link M A N O N6 R6 Ow) (rows : Slice Neighbour) (earliest : U64)
     (at_ : Usize) : Result U64 :=
-  Link.freed_at_loop mem s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts
+  Link.freed_at_loop mem s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
     s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
     s.owed_up_len s.now s.due s.arp_due rows earliest at_
 
