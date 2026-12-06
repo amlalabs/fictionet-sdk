@@ -111,7 +111,6 @@ theorem ipInv_of_hostSameCore
     (hq_reasm : q'.reasm = q.reasm) (hq_paths : q'.paths = q.paths)
     (hq_sent4 : q'.sent4 = q.sent4)
     (howes : Owes mem h'.icmp q'.owed)
-    (_hcnt : h'.icmp.count = s.host.icmp.count)
     (hsz : h'.icmp.size = s.host.icmp.size)
     (howedOk : ∀ f ∈ q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf h') f)
     (hlim : LimitInv h'.limit q'.errors6)

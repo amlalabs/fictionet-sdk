@@ -96,7 +96,6 @@ private theorem walkChain_upper_pos_le :
 
 private theorem walkChain_unrecognized_of_upper (cfg : Ipv6Config) (pr : Nat)
     (hpr58 : pr ≠ 58) (hpr50 : pr ≠ 50) (hpr51 : pr ≠ 51)
-    (_hopt : ∀ n, cfg.recognizesOption n = Ipv6Walk.C.recognizesOption n)
     (hup : ∀ n, cfg.recognizesUpper n = decide (n ≠ pr)) :
     ∀ (l : Bytes) (pl nh nhPos pos basePl : Nat) (fromHdr : Bool),
       (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl).result = .ok (.upper pr pos) →
@@ -768,7 +767,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
       obtain ⟨rfl, rfl⟩ := hg
       have hpr50 : nx.val ≠ 50 := fun e => hne50 (UScalar.eq_of_val_eq (by rw [e]; rfl))
       have hpr51 : nx.val ≠ 51 := fun e => hne51 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      exact walkChain_unrecognized_of_upper cfg' nx.val hpr58 hpr50 hpr51 hopt hup
+      exact walkChain_unrecognized_of_upper cfg' nx.val hpr58 hpr50 hpr51 hup
         (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.payload.val nx.val f.val a.val bd.base.val fst hwc_ok
 
 theorem walk_loop_field_unrec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)

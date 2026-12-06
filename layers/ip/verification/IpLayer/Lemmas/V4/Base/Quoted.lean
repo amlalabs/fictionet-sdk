@@ -583,7 +583,7 @@ theorem quoted_spec
     (w : List UInt8) (hw_eq : w = wire d.val)
     (hw : WellFormed4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
-    (httl : h.ttl.val = v4Ttl w) (_hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
+    (httl : h.ttl.val = v4Ttl w) (hdst : h.destination.val = v4Dst w)
     (h8 : 8 ≤ (payload4 w).length)
     (hcast_ne : arrived.cast ≠ .Not)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf arrived.link))

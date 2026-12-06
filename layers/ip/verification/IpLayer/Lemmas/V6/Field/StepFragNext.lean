@@ -236,7 +236,7 @@ private theorem step_frag_next_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) 
     split at hg
     · exfalso; exact ah_never_next p bd.end a hE hle n' a' f' hg
     split at hg
-    · exfalso; exact esp_never_next p bd.end a hE hle n' a' f' hg
+    · exfalso; exact esp_never_next p bd.end a hle n' a' f' hg
     · simp at hg
 
 private theorem step_frag_end_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize) (fst : Bool)

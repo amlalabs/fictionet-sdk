@@ -230,7 +230,7 @@ theorem v4_held_spec
           rcases hkerr with rfl | rfl | rfl <;> decide
         obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
           (quoted_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h
-            { cast := ac, link := cast } unit (wire unit.val) rfl hwf hhl htl httl hsrc hdst
+            { cast := ac, link := cast } unit (wire unit.val) rfl hwf hhl htl httl hdst
             h8 hac_not haddr hours hbc)
         cases ou with
         | none =>
@@ -271,7 +271,7 @@ theorem v4_held_spec
               error_eq := rfl }
           obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
           obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-            specDest_choice c e4 e6 g4 g6 hok (wire unit.val) hwf.1 (castOf cast) haddr d_m hdm
+            specDest_choice c e4 e6 g4 g6 (wire unit.val) hwf.1 (castOf cast) haddr d_m hdm
           refine ⟨some u, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_f, hou], {
             well_formed := hwf
             clean := hclean

@@ -667,7 +667,7 @@ theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
   rw [v6_if_f hnc1, v6_if_f hnc2]
 
 theorem not_carriesIcmp6ErrorOrRedirect_of_upper_ne58 (p : Bytes) (group anyc : Bool)
-    (_h40 : 40 ≤ p.length) (hfit : 40 + v6PacketPayloadLength p ≤ p.length)
+    (hfit : 40 + v6PacketPayloadLength p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
     (pr at_ : Nat)
     (hres : (ipv6Walk Ipv6Walk.C p).result = .ok (.upper pr at_)) (hne58 : pr ≠ 58) :

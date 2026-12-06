@@ -57,7 +57,6 @@ theorem v4_reassembled_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (atIdx : Usize)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -777,8 +776,8 @@ StepCompleteReasmIcmp4Facts.step {
                   simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
                 obtain ⟨h', hecho_post⟩ :=
                   v4_echo_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
-                    (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) hcnt_pos h1 { identifier := idU, sequence := sqU } unit1
-                    (wire unit1.val) rfl hwf1 hwhole1 hclean1 hp1v (castOf sl.cast) hnl_c haddr1 hloc_d
+                    (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) h1 { identifier := idU, sequence := sqU } unit1
+                    (wire unit1.val) rfl hwf1 hwhole1 hclean1 hp1v (castOf sl.cast) haddr1 hloc_d
                     hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
                 have hecho := hecho_post.run
                 have hlim' := hecho_post.limit_last
@@ -984,7 +983,7 @@ StepCompleteReasmIcmp4Facts.step {
                   have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none :=
                     (hheld_post.resolve_left (fun hn => hn hacc1)).2
                   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-                    specDest_choice c e4 e6 g4 g6 hinv.cfgOk (wire unit1.val) hwf1.1 (castOf sl.cast) haddr1 d_m hdm
+                    specDest_choice c e4 e6 g4 g6 (wire unit1.val) hwf1.1 (castOf sl.cast) haddr1 d_m hdm
                   obtain ⟨act, hans⟩ := answer4_of_reassembled_icmp mem c e4 e6 g4 g6 s q hinv t sl unit1 h1 hdst1 ac
                     hbc1 hmc1 hac_not hac_acq h8 kind code hbt0 hbt1 d_m hdm hdm_pay hcond8 hk5 spec_c hspec_c hown_c hdst_c
                   exact hcomp4_icmp act slots hp1v hacc1 hri_none hans cache floor hrun_oth

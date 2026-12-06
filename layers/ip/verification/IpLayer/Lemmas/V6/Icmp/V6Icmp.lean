@@ -195,7 +195,7 @@ theorem v6_icmp_spec
           have hq0 : q0 = m.drop 8 := by simpa [errorQuote6] using hxq
           subst hq0; exact htb1.2 pr hpr _
         | _ => exact htb1
-      obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ false p h40 hv6 h40_at hle hend_le hend32 hsrc hdst hlim
+      obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ false p h40 hv6 h40_at hle hend_le hend32 hlim
       rw [hou_ok, bind_ok, hpost_ok, bind_ok] at hbody_eq
       cases ou with
       | none =>

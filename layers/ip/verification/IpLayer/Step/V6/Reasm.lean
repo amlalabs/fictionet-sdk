@@ -175,7 +175,7 @@ theorem reasm6_delivers_internal
   have hecn_sl : sl.ecn.val =
       (fs.map (fun f => v6TrafficClass f.perFragment % 4)).foldl (fun acc x => acc ||| 2 ^ x) 0 := hecn_fold
   obtain ⟨unit, backU, hum⟩ :=
-    reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hcnt_le hblen hvl
+    reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hblen hvl
       hhd_128 htot_ne htot_le
   have hslot := hum.slot; have humut := hum.unit_mut; have hu_val := hum.unit_val
   have hu_len := hum.unit_length; have hbackU := hum.write_back
@@ -338,7 +338,7 @@ theorem reasm6_delivers_internal
             rw [hpl_pkt, hfull_eq, List.length_append, hhdr_len, hbody_len]; omega
           rw [hlim_eq, List.take_length] at hdg_w
           obtain ⟨r1, ss1, hvl1', hhold⟩ :=
-            reasm_hold_unit mem r_mut atIdx unit1 hSl (by rw [hcnt_m]; exact hat)
+            reasm_hold_unit mem r_mut atIdx unit1 hSl
               (by rw [hhold_m, hcnt_m]; exact hhold_none) ss (by rw [hslots_m]; exact hss)
               (by rw [hcnt_m]; exact hcnt_le) hvl hunit_m
           have hhold_ok := hhold.run

@@ -183,7 +183,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
         by_cases hz : h.source = 0#u128
         · rw [hz]; rfl
         · have hnz : h.source.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq e); simp [hz, hnz]
-      have hsrc_ok := (addressed6_iff c e4 e6 g4 g6 hok (wire p.val) h40w).mp haddr |>.1
+      have hsrc_ok := (addressed6_iff c e4 e6 g4 g6 hok (wire p.val)).mp haddr |>.1
       rw [source6_eq _ h40w, ← hsrc] at hsrc_ok
       have hns_mc : multicast6 (natBytes 16 h.source.val) = false := hsrc_ok.1
       have hns_lb : loopback6 (natBytes 16 h.source.val) = false := hsrc_ok.2
@@ -288,7 +288,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr
-    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' (by omega) hfit_w' hw'_no_mj_ppl.1).upper pr.val at_.val hcw_w'
+    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' hfit_w' hw'_no_mj_ppl.1).upper pr.val at_.val hcw_w'
   exact
     { packet_eq := hpkt_w, link_eq := rfl,
       len_ge_40 := by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim,

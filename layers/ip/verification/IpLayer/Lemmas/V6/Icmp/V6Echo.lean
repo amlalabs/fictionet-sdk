@@ -311,7 +311,7 @@ theorem v6_echo_spec
               Bool.false_eq_true, and_false, ↓reduceIte]
             exact ⟨hmean, Or.inl ⟨out_w, rfl, hrf⟩⟩
           · rw [hreply_lim out_w (by omega) hsrc_w hdst_w htc_w]; omega
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h',
           { echo_ok := hecho_ok
@@ -346,7 +346,7 @@ theorem v6_echo_spec
           simp only [show icmp6NdNoFragmentType (icmpType (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val))) = false from hnd_f,
             Bool.false_eq_true, and_false, ↓reduceIte]
           exact ⟨hmean, Or.inl ⟨out_w, rfl, hrf⟩⟩
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h',
           { echo_ok := hecho_ok
@@ -354,7 +354,7 @@ theorem v6_echo_spec
             limit := hlim_eq
             outcome := Or.inl ⟨.reply out_w, [], { answer := hans, owe_shape := Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, inv := by simpa using hinv' }⟩ }⟩
       · -- `s.host.icmp` full: `IpInv` is preserved with unchanged `q`!
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h',
           { echo_ok := hecho_ok
@@ -386,7 +386,7 @@ theorem v6_echo_spec
           Bool.false_eq_true, and_false, ↓reduceIte]
         exact ⟨hmean, Or.inl ⟨f.bytes, rfl, hrf⟩⟩
       let q' : Whole.State := { q with owed := q.owed ++ [f] }
-      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl (by simpa [q'] using howes') hcnt' hsz'
+      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl (by simpa [q'] using howes') hsz'
         (fun g hg => by
           rw [hostSameCore_redirOf hcore']
           simp only [q', List.mem_append, List.mem_singleton] at hg

@@ -138,7 +138,7 @@ theorem v6_parameter_spec
       · rw [wire_length]; exact Nat.min_le_left _ _
     have hinv_40 : 40 ≤ inv.length := by omega
     have hfix :=
-      v6_fixed_header_prefix (wire p.val) (v6ErrorInspectLength (wire p.val)) hinsp_ge40 (by simpa [wire_length] using hinsp_le)
+      v6_fixed_header_prefix (wire p.val) (v6ErrorInspectLength (wire p.val)) hinsp_ge40
     have hinv_v6 := hfix.version
     have hinv_src := hfix.source
     have hinv_dst := hfix.destination
@@ -210,7 +210,7 @@ theorem v6_parameter_spec
           rintro ⟨addr, hown⟩; simp only [nodeAddresses] at hown; rw [hostOf_own6, he6nil] at hown; cases hown
         · right; exact ⟨rfl, haddr, Or.inr hnoroute⟩
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
-      have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
+      have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hsz'
         (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
       exact ⟨h', hpar, hcore', Or.inl ⟨none, q, hstep, hinv'⟩⟩
     let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
@@ -360,7 +360,7 @@ theorem v6_parameter_spec
             (.reject6 now.val (wire p.val) (cast != .Unicast) err (some f)) q' := ⟨Or.inl hrej, rfl⟩
         have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
         have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
-          (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
+          (by simpa [q', Whole.State.owe] using howes') hsz'
           (fun g hg => by
             simp only [q', Whole.State.owe, Option.toList, List.mem_append, List.mem_singleton] at hg
             rw [hostSameCore_redirOf hcore']

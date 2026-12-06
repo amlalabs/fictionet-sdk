@@ -106,7 +106,7 @@ theorem v6_reassembled_static_spec
     have storedKey := (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2
       source destination ident keyed
     exact addressed6_of_source_and_current_destination c e4 e6 g4 g6 hinv.cfgOk z.header current
-      hzok.head40 hzok.headerSource admitted (storedKey.trans (currentKey source destination ident keyed).symm)
+      hzok.headerSource admitted (storedKey.trans (currentKey source destination ident keyed).symm)
   have hlg_cast : (sl.cast != .Unicast) = z.linkGroup := by
     rw [hlg_eq]; cases sl.cast <;> simp [linkOf, bne]
   have hwf_s := hinv.reasm.wf
@@ -535,7 +535,7 @@ theorem v6_reassembled_static_spec
           | ok t =>
             change (match (ipv6Walk Ipv6Walk.C (wire unit1.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m1 at hmean1
             rw [hw] at hmean1; simp only [Option.some.injEq] at hmean1; rw [← hmean1]
-        have hto_wf1 := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit1.val) hcond1.1 hcond1.2.1 hno_mj1
+        have hto_wf1 := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit1.val) hcond1.2.1 hno_mj1
         cases htl1 : h1.tail with
         | Ipsec pr_i at_i =>
           have hcw_i : (ipv6Walk Ipv6Walk.C (wire unit1.val)).result = .ok (.ipsec pr_i.val at_i.val) := by

@@ -322,7 +322,7 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 theorem specDest_choice (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (_hok : ConfigOk c e4 e6 g4 g6) (w : List UInt8) (hw : 20 ≤ w.length) (link : StackBoundary.LinkCast)
+    (w : List UInt8) (hw : 20 ≤ w.length) (link : StackBoundary.LinkCast)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link) (d : Ipv4Datagram) (hdm : ipv4Meaning w = some d) :
     ∃ spec, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
       ((∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →

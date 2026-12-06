@@ -94,7 +94,7 @@ theorem v6_arrive_carried_spec
               (byteAt (wire p.val) 6 == 0) (8 + 8 * byteAt (wire p.val) (40 + 1) - 2) (40 + 2)
               (40 + (8 + 8 * byteAt (wire p.val) (40 + 1))) <;>
             (rw [ho] at hwalk_u; cases hwalk_u)
-      have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) h40w hfitw hno_mj
+      have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitw hno_mj
       cases hcw : (ipv6Walk Ipv6Walk.C (wire p.val)).result with
       | error errs =>
         exact hto_wf.error errs hcw pr pos hwf_u
@@ -171,7 +171,7 @@ theorem v6_arrive_carried_spec
             have h40w' : 40 ≤ (wire p.val).length := h40w
             have hfsrc' : fixed.source.val = v6Src (wire p.val) := hfsrc
             have hfdst' : fixed.destination.val = v6Dst (wire p.val) := hfdst
-            rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val) h40w']
+            rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val)]
             rw [source6_eq _ h40w', destination6_eq _ h40w', ← hfsrc', ← hfdst']
             exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
           have hpo_spec : ∃ op, v6.problem_of refusal = ok op ∧
@@ -408,7 +408,7 @@ theorem v6_arrive_carried_spec
           have h40w' : 40 ≤ (wire p.val).length := hcond.1
           have hsrc' : h.source.val = v6Src (wire p.val) := hsrc_eq
           have hdst' : h.destination.val = v6Dst (wire p.val) := hdst_eq
-          rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val) h40w']
+          rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val)]
           rw [source6_eq _ h40w', destination6_eq _ h40w', ← hsrc', ← hdst']
           exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
         cases htl : h.tail with
@@ -479,7 +479,7 @@ theorem v6_arrive_carried_spec
               exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', by rw [hqr']; exact hinv6, hs4'⟩)
             | Held | Refused _ => exact False.elim ha_ok
       · have hna : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
-          intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hcond.1] at ha
+          intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val)] at ha
           have hdst' : h.destination.val = v6Dst (wire p.val) := hdst_eq
           rw [destination6_eq _ hcond.1, ← hdst'] at ha
           have := ha.2; rw [← hus_val, Bool.eq_false_iff.mpr hus] at this; cases this
@@ -490,7 +490,7 @@ theorem v6_arrive_carried_spec
           dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
           refine v6_step_bind hus_ok ?_; rw [v6_if_f hus])
     · have hna : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
-        intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hcond.1] at ha
+        intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val)] at ha
         have hsrc' : h.source.val = v6Src (wire p.val) := hsrc_eq
         rw [source6_eq _ hcond.1, ← hsrc'] at ha
         exact hsok (hsrc_ok_iff.mpr ha.1)

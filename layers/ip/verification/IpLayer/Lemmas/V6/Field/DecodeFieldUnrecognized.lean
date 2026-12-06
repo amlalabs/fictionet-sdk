@@ -683,7 +683,7 @@ theorem ah_never_next (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hl
   rw [hi3, bind_ok, hi4, bind_ok] at h
   by_cases h0 : i4 = 0#u32 <;> simp [h0] at h
 
-theorem esp_never_next (p : Slice U8) (e a : Usize) (_hE : e.val ≤ p.length) (hle : a.val ≤ e.val)
+theorem esp_never_next (p : Slice U8) (e a : Usize) (hle : a.val ≤ e.val)
     (u : U8) (a' f' : Usize) (h : ipv6.esp p e a = ok (.Next u a' f')) : False := by
   unfold ipv6.esp at h
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := e) (y := a) hle)

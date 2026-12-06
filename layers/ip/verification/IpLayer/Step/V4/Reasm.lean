@@ -338,7 +338,7 @@ theorem reasm4_delivers_internal
   have hmtu_sl : sl.head.val + sl.total.val ≤ c.mtu.val := hfit_mtu
   have htot_le_sl : sl.total.val ≤ s.reasm.data_max.val := htot_le
   obtain ⟨unit, backU, hum⟩ :=
-    reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hcnt_le hblen hvl
+    reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hblen hvl
       (by omega) htot_ne htot_le
   have hslot := hum.slot; have humut := hum.unit_mut; have hu_val := hum.unit_val
   have hu_len := hum.unit_length; have hbackU := hum.write_back
@@ -430,7 +430,7 @@ theorem reasm4_delivers_internal
             rw [htl1, ← hwl, List.take_length]
           rw [hdat4_u1] at hdg_w
           obtain ⟨r1, ss1, hvl1', hhold⟩ :=
-            reasm_hold_unit mem r_mut atIdx unit1 hSl (by rw [hcnt_m]; exact hat)
+            reasm_hold_unit mem r_mut atIdx unit1 hSl
               (by rw [hhold_m, hcnt_m]; exact hhold_none) ss (by rw [hslots_m]; exact hss)
               (by rw [hcnt_m]; exact hcnt_le) hvl hunit_m
           have hhold_ok := hhold.run

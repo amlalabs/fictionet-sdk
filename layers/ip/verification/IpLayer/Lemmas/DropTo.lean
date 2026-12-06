@@ -272,7 +272,7 @@ theorem part_write_last_hop_spec
         rw [physical]
         intro same
         exact (show index ≠ pre.length by omega)
-          (ring_index_inj q.start.val q.count.val index pre.length start (by omega) preLt same)
+          (ring_index_inj q.start.val q.count.val index pre.length (by omega) preLt same)
       refine ⟨m, ?_, fits, ?_⟩
       · rw [metadata, List.getElem?_set_ne (Ne.symm different)]
         exact read
@@ -293,7 +293,7 @@ theorem part_write_last_hop_spec
       intro same
       have cursorGt : pre.length < cursor := by simp at kept; omega
       exact (show cursor + index ≠ pre.length by omega)
-        (ring_index_inj q.start.val q.count.val (cursor + index) pre.length start
+        (ring_index_inj q.start.val q.count.val (cursor + index) pre.length
           (by omega) preLt same)
     refine ⟨m, ?_, fits, frame⟩
     rw [metadata, List.getElem?_set_ne (Ne.symm different)]
@@ -451,7 +451,7 @@ theorem compact_front_spec
   have otherPlace {j : Nat} (inside : j < q.count.val) (different : j ≠ kept.val) :
       (q.start.val + j) % q.count.val ≠ targetSlot.val := by
     rw [target]
-    exact fun same => different (ring_index_inj q.start.val q.count.val j kept.val start inside keptLt same)
+    exact fun same => different (ring_index_inj q.start.val q.count.val j kept.val inside keptLt same)
   have sourceFits : sourceSlot.val < q.count.val := by rw [source]; exact Nat.mod_lt _ positive
   have targetFits : targetSlot.val < q.count.val := by rw [target]; exact Nat.mod_lt _ positive
   obtain ⟨moved⟩ : Nonempty (CompactMoved mem q kept index sourceSlot targetSlot ms bs message
@@ -655,7 +655,7 @@ theorem drop_to_loop_spec
             have htoc : tgt.val < q.count.val := by rw [htov]; exact Nat.mod_lt _ hc
             have hne : fr.val ≠ tgt.val := by
               rw [hfrv, htov]; intro h
-              exact hkne (ring_index_inj q.start.val q.count.val kept.val i.val hs (by omega) (by omega) h.symm)
+              exact hkne (ring_index_inj q.start.val q.count.val kept.val i.val (by omega) (by omega) h.symm)
             obtain ⟨Q, B, hmovePost⟩ :=
               move_message_spec mem ml q ms bs hms hbs hmsl hbsl fr tgt hfrc htoc hne m1 hm hml
             have hmove := hmovePost.run
@@ -682,7 +682,7 @@ theorem drop_to_loop_spec
                   have hpk : (q.start.val + k) % q.count.val ≠ tgt.val := by
                     rw [htov]; intro h
                     exact (show k ≠ kept.val by omega)
-                      (ring_index_inj q.start.val q.count.val k kept.val hs (by omega) (by omega) h)
+                      (ring_index_inj q.start.val q.count.val k kept.val (by omega) (by omega) h)
                   refine ⟨mk, ?_, hmkl, ?_⟩
                   · rw [hms'v, List.getElem?_set_ne (Ne.symm hpk)]; exact hmk
                   · rw [hfk, hother _ mk (Nat.mod_lt _ hc) hpk hmkl]
@@ -700,7 +700,7 @@ theorem drop_to_loop_spec
                 have hpk : (q.start.val + (i1.val + k)) % q.count.val ≠ tgt.val := by
                   rw [htov]; intro h
                   exact (show i1.val + k ≠ kept.val by omega)
-                    (ring_index_inj q.start.val q.count.val (i1.val + k) kept.val hs
+                    (ring_index_inj q.start.val q.count.val (i1.val + k) kept.val
                       (by simp at hpost; omega) (by omega) h)
                 refine ⟨mk, ?_, hmkl, ?_⟩
                 · rw [hms'v, List.getElem?_set_ne (Ne.symm hpk)]; exact hmk

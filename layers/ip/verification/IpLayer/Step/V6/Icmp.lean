@@ -77,7 +77,7 @@ theorem v6_refused_spec
       ⟨Or.inl hhb, by cases q; simp [Whole.State.owe]⟩
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
       rw [hcore'.now_eq]; omega
-    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
+    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     exact ⟨h', none, q,
       { refused_ok := hrf
@@ -152,7 +152,7 @@ theorem v6_refused_spec
             rw [hw] at hmean; simp only [Option.some.injEq] at hmean
             have ht : m.tail = t := by rw [← hmean]
             rw [← ht, hmtail, htl]
-        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hcond.1 hfitp hno_mj).upper pr.val at_.val hcw_ok
+        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitp hno_mj).upper pr.val at_.val hcw_ok
         have hacc : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr.val at_.val := ⟨hacc0.1, hacc0.2.1, hwf_eq⟩
         obtain ⟨hdst_nl, hdst_nsc0, hdest_node⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hcond.1 hacc0.2.1
         obtain ⟨inv, hinv_ok, hinv_v, hinv_l⟩ :=
@@ -169,7 +169,6 @@ theorem v6_refused_spec
         have hinv_40 : 40 ≤ inv.length := by rw [hinv_l, hend_eq']; omega
         have hfix :=
           v6_fixed_header_prefix (wire p.val) (v6ErrorInspectLength (wire p.val)) (by rw [hinsp_eq, hend_eq']; omega)
-            (by rw [hinsp_eq]; simpa [wire_length] using hend_le)
         have hinv_v6 := hfix.version
         have hinv_src := hfix.source
         have hinv_dst := hfix.destination
@@ -212,7 +211,7 @@ theorem v6_refused_spec
           dsimp only [rep] at hallow hx_eq
           obtain ⟨hdst_nm, huni_cast⟩ := hallow.resolve_right (by decide)
           have hncar := not_carriesIcmp6ErrorOrRedirect_of_upper_ne58 (wire p.val) (IpLayerV4.castOf cast != .unicast)
-            ((hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val))) hcond.1 hcond.2.1 hno_mj pr.val at_.val hcw_ok hne58
+            ((hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val))) hcond.2.1 hno_mj pr.val at_.val hcw_ok hne58
           have hnforb : ∀ ex : Bool, ¬ Icmp6ErrorForbidden
               ⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩ ex := by
             intro ex; unfold Icmp6ErrorForbidden
@@ -231,7 +230,7 @@ theorem v6_refused_spec
           have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
             rw [hcore'.now_eq]; omega
           have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
-            (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
+            (by simpa [q', Whole.State.owe] using howes') hsz'
             (fun g hg => by
               rw [hostSameCore_redirOf hcore']
               simp only [q', Whole.State.owe, Option.toList, List.mem_append, List.mem_singleton] at hg

@@ -60,7 +60,7 @@ theorem handle_redirect_spec
     ∃ h', HandleRedirectPost mem c e4 e6 g4 g6 s q t w link sender msg h' := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-    specDest_choice c e4 e6 g4 g6 hinv.cfgOk w hw.1 link haddr d_m hdm
+    specDest_choice c e4 e6 g4 g6 w hw.1 link haddr d_m hdm
   have hmlen : (payload4 w).length = msg.length := by rw [← hmsg, wire_length]
   have hbyte : ∀ i (hi : i < msg.length), byteAt (payload4 w) i = (msg.val[i]'(by simpa [Slice.length] using hi)).val := by
     intro i hi

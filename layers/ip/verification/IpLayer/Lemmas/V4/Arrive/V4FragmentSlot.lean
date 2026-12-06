@@ -95,56 +95,51 @@ theorem v4_fragment_free_drop
     (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (now : U64)
     (p : Slice U8)
-    (h : fictionet_proto_ip.ipv4.Header)
-    (_htl_le : UScalar.val h.total_len ≤ p.length) :
+    (h : fictionet_proto_ip.ipv4.Header) :
     let eff : U64 := if now > s_o.host.now then now else s_o.host.now;
-    ∀ (_heff_lt : UScalar.val eff < U64.max),
+    UScalar.val eff < U64.max →
     let key : reasm.Key :=
         { source := core.convert.num.FromU128U32.from h.source,
           destination := core.convert.num.FromU128U32.from h.destination,
           id := core.convert.num.FromU32U16.from h.identification,
           version := .V4, protocol := h.protocol };
-    ∀ (_hcanon : KeyCanonical key),
-    ∀ (_hkey_eq : keyOf key = Host.key4 (wire p.val)),
+    KeyCanonical key →
+    keyOf key = Host.key4 (wire p.val) →
     ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
     ∀ (q : State),
-    ∀ (_hinv : IpInv mem c e4 e6 g4 g6 s q),
-    ∀ (_hcntx : s.reasm.count = s_o.reasm.count),
-    ∀ (_hdmx : s.reasm.data_max = s_o.reasm.data_max),
-    ∀ (_hholdx : s.reasm.holding = s_o.reasm.holding),
-    ∀ (_heff_ge : s.host.now.val ≤ eff.val),
+    IpInv mem c e4 e6 g4 g6 s q →
+    s.host.now.val ≤ eff.val →
     ∀ (atIdx : Usize),
     ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-    ∀ (_hcnt0 : r0.count = s.reasm.count),
-    ∀ (_hdm0 : r0.data_max = s.reasm.data_max),
-    ∀ (_hhold0 : r0.holding = s.reasm.holding),
-    ∀ (_hat_lt0 : atIdx.val < r0.count.val),
+    r0.count = s.reasm.count →
+    r0.data_max = s.reasm.data_max →
+    r0.holding = s.reasm.holding →
+    atIdx.val < r0.count.val →
     ∀ (qr0 : List (Key × Reassembly)),
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (bs0 : Slice U8),
-    ∀ (_hbs0 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0),
+    mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0 →
     ∀ (hcnt0_le : UScalar.val r0.count ≤ ss0.length),
-    ∀ (_hblen0 : UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length),
-    ∀ (_huniq0 : ∀ (i j : ℕ) (hi : i < UScalar.val r0.count) (hj : j < UScalar.val r0.count),
+    (∀ (i j : ℕ) (hi : i < UScalar.val r0.count) (hj : j < UScalar.val r0.count),
           i ≠ j → (ss0.val[i]'(by simp only [Slice.length] at hcnt0_le; omega)).phase.isActive = true →
           (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).phase.isActive = true →
           (ss0.val[i]'(by simp only [Slice.length] at hcnt0_le; omega)).key ≠
-          (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).key),
+          (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).key) →
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
-    ∀ (_hgath0 : ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering),
-    ∀ (_hkey0 : ss0.val[UScalar.val atIdx].key = key),
+    ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering →
+    ss0.val[UScalar.val atIdx].key = key →
     let k := Host.key4 (wire p.val);
     let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k));
-    ∀ (_hpw_rest : qrRest.Pairwise (fun (a b : Key × Reassembly) => a.1 ≠ b.1)),
-    ∀ (_hact_qr0 : ∀ i < UScalar.val r0.count,
+    qrRest.Pairwise (fun (a b : Key × Reassembly) => a.1 ≠ b.1) →
+    (∀ i < UScalar.val r0.count,
           ∀ (hilen : i < ss0.val.length),
             ss0.val[i].phase.isActive = true →
               ∃ q,
                 (keyOf ss0.val[i].key, q) ∈ qr0 ∧
-                  SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 i ss0.val[i] (keyOf ss0.val[i].key) q),
-    ∀ (_hqr_act0 : ∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i),
-    ∀ (_hmem_rest_iff : ∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)),
-    ∀ (_hhold_ne0 : r0.holding.val ≠ atIdx.val),
+                  SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 i ss0.val[i] (keyOf ss0.val[i].key) q) →
+    (∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i) →
+    (∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)) →
+    r0.holding.val ≠ atIdx.val →
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff };
     ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
@@ -154,8 +149,8 @@ theorem v4_fragment_free_drop
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
           IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest } := by
-  intro eff heff_lt key hcanon hkey_eq s q hinv hcntx hdmx hholdx heff_ge atIdx r0 hcnt0 hdm0
-    hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le hblen0 huniq0 hvl0 hgath0 hkey0 k qrRest hpw_rest
+  intro eff heff_lt key hcanon hkey_eq s q hinv heff_ge atIdx r0 hcnt0 hdm0
+    hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le huniq0 hvl0 hgath0 hkey0 k qrRest hpw_rest
     hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0 host_eff r_x hwfx hcntx hdmx hholdx hmemx hssx_eq
   obtain ⟨ssx, bsx, hslx⟩ := hwfx.memSlices
   have hssx := hslx.slots_ref
@@ -254,11 +249,10 @@ theorem v4_fragment_past_last_drops
     (link : fictionet_interface_packets.LinkCast)
     (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
-    (_htl_le : UScalar.val h.total_len ≤ p.length)
     (startU : UScalar UScalarTy.Usize)
     (data : Slice U8) :
     let eff : U64 := if now > s_o.host.now then now else s_o.host.now;
-    ∀ (_heff_val : UScalar.val eff = t),
+    UScalar.val eff = t →
     ∀ (endU : UScalar UScalarTy.Usize),
     let key : reasm.Key :=
         { source := core.convert.num.FromU128U32.from h.source,
@@ -267,47 +261,45 @@ theorem v4_fragment_past_last_drops
           version := .V4, protocol := h.protocol };
     ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
     ∀ (q : State),
-    ∀ (_hinv : IpInv mem c e4 e6 g4 g6 s q),
-    ∀ (_fin : (∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
-        ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s'),
+    IpInv mem c e4 e6 g4 g6 s q →
+    ((∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
+        ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s') →
     ∀ (atIdx : Usize),
     ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (bs0 : Slice U8),
-    ∀ (_hcnt0_le : UScalar.val r0.count ≤ ss0.length),
-    ∀ (_hblen0 : UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length),
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
     ∀ (q_base : Reassembly),
-    ∀ (_hgath0 : ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering),
-    ∀ (_hmatch0 : SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 (UScalar.val atIdx) ss0.val[UScalar.val atIdx]
-          (keyOf key) q_base),
+    ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering →
+    SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 (UScalar.val atIdx) ss0.val[UScalar.val atIdx]
+          (keyOf key) q_base →
     let k := Host.key4 (wire p.val);
     let g := piece4 (wire p.val);
     let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
     let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k));
-    ∀ (_hg_finish : g.finish = endU.val),
-    ∀ (_hg_more : g.more = h.more_fragments),
+    g.finish = endU.val →
+    g.more = h.more_fragments →
     let r_new : FictionetSpec.Ip.Host.Reassembly :=
         { q_base with
           fragments := q_base.fragments ++ [g],
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
-    ∀ (_hstep1_drop : ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
+    (∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q'),
-    ∀ (_hqr1_filter : q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest),
-    ∀ (_hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i),
+          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
+    q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest →
+    (∃ sv dv pr i, k = .v4 sv dv pr i) →
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff };
-    ∀ (_hinv_free_drop : ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    (∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
         r_x.memory = r0.memory →
         (∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
           ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
-          IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest }),
-    ∀ (_hfrag_prefix : v4.fragment mem s_o now link p = (do
+          IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest }) →
+    (v4.fragment mem s_o now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
         if b1 then
           let i9 ← lift (h.tos &&& 3#u8)
@@ -351,25 +343,25 @@ theorem v4_fragment_past_last_drops
             ok (.Done, { host := host_eff, reasm := r3 })
         else
           let r2 ← reasm.Reassembly.free mem r1 atIdx
-          ok (.Done, { host := host_eff, reasm := r2 }))),
+          ok (.Done, { host := host_eff, reasm := r2 }))) →
     ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-    ∀ (_hwf1 : ReasmWf mem r1),
-    ∀ (_hcnt1 : r1.count = r0.count),
-    ∀ (_hdm1 : r1.data_max = r0.data_max),
-    ∀ (_hhold1 : r1.holding = r0.holding),
-    ∀ (_hmem1 : r1.memory = r0.memory),
+    ReasmWf mem r1 →
+    r1.count = r0.count →
+    r1.data_max = r0.data_max →
+    r1.holding = r0.holding →
+    r1.memory = r0.memory →
     ∀ (ss1 : Slice reasm.Slot),
-    ∀ (_hss1 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1),
-    ∀ (_hss1_len : ss1.length = ss0.length),
-    ∀ (_htot0 : ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∧ q_base.last = none ∨
-          ss0.val[UScalar.val atIdx].total ≠ reasm.UNKNOWN ∧ q_base.last = some (UScalar.val ss0.val[UScalar.val atIdx].total)),
-    ∀ (_hreach0 : UScalar.val ss0.val[UScalar.val atIdx].reach = q_base.reach),
-    ∀ (_hends : reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments = ok (false, r1)),
-    ∀ (_hm1_iff : h.more_fragments = true →
+    mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
+    ss1.length = ss0.length →
+    ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∧ q_base.last = none ∨
+          ss0.val[UScalar.val atIdx].total ≠ reasm.UNKNOWN ∧ q_base.last = some (UScalar.val ss0.val[UScalar.val atIdx].total) →
+    UScalar.val ss0.val[UScalar.val atIdx].reach = q_base.reach →
+    reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments = ok (false, r1) →
+    (h.more_fragments = true →
           (false = true ↔
               ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∨ endU.val ≤ UScalar.val ss0.val[UScalar.val atIdx].total) ∧
-            ss1.val = ss0.val),
-    ∀ (_hm0_iff : h.more_fragments = false →
+            ss1.val = ss0.val) →
+    (h.more_fragments = false →
           (false = true ↔
               (ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∨ ss0.val[UScalar.val atIdx].total = endU) ∧
                 UScalar.val ss0.val[UScalar.val atIdx].reach ≤ endU.val) ∧
@@ -384,9 +376,9 @@ theorem v4_fragment_past_last_drops
                         ecn := ss0.val[UScalar.val atIdx].ecn, cast := ss0.val[UScalar.val atIdx].cast,
                         next := ss0.val[UScalar.val atIdx].next, field := ss0.val[UScalar.val atIdx].field,
                         zero_quote := ss0.val[UScalar.val atIdx].zero_quote } ∧
-                  endU ≠ reasm.UNKNOWN)),
+                  endU ≠ reasm.UNKNOWN)) →
     ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s' := by
-  intro eff heff_val endU key s q hinv fin atIdx r0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hgath0
+  intro eff heff_val endU key s q hinv fin atIdx r0 ss0 bs0 hvl0 q_base hgath0
     hmatch0 k g z0 qrRest hg_finish hg_more r_new q1 hstep1_drop hqr1_filter hk_v4 host_eff
     hinv_free_drop hfrag_prefix r1 hwf1 hcnt1 hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0
     hends hm1_iff hm0_iff
@@ -482,46 +474,39 @@ theorem v4_fragment_new_fragments
     (link : fictionet_interface_packets.LinkCast)
     (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
-    (_htl_le : UScalar.val h.total_len ≤ p.length)
     (startU : UScalar UScalarTy.Usize)
     (hstart_eq : startU.val = 8 * v4FragmentOffset (wire p.val))
     (data : Slice U8)
     (haligned : Aligned (piece4 (wire p.val)))
     (endU : UScalar UScalarTy.Usize)
     (hend_eq : endU.val = startU.val + data.length) :
-    let _key : reasm.Key :=
-        { source := core.convert.num.FromU128U32.from h.source,
-          destination := core.convert.num.FromU128U32.from h.destination,
-          id := core.convert.num.FromU32U16.from h.identification,
-          version := .V4, protocol := h.protocol };
     ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
-    ∀ (_hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val),
+    startU.val + data.length ≤ s.reasm.data_max.val →
     ∀ (atIdx : Usize),
     ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-    ∀ (_hdm0 : r0.data_max = s.reasm.data_max),
+    r0.data_max = s.reasm.data_max →
     ∀ (ss0 : Slice reasm.Slot),
-    ∀ (_hcnt0_le : UScalar.val r0.count ≤ ss0.length),
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
     ∀ (q_base : Reassembly),
     let g := piece4 (wire p.val);
     let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
-    ∀ (_hg_start : g.start = startU.val),
-    ∀ (_hg_finish : g.finish = endU.val),
-    ∀ (_hg_more : g.more = h.more_fragments),
-    ∀ (_hg_ecn : g.ecn = h.tos.val % 4),
+    g.start = startU.val →
+    g.finish = endU.val →
+    g.more = h.more_fragments →
+    g.ecn = h.tos.val % 4 →
     let r_new : FictionetSpec.Ip.Host.Reassembly :=
         { q_base with
           fragments := q_base.fragments ++ [g],
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     ∀ (ss1 : Slice reasm.Slot),
-    ∀ (_htot0 : ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∧ q_base.last = none ∨
-          ss0.val[UScalar.val atIdx].total ≠ reasm.UNKNOWN ∧ q_base.last = some (UScalar.val ss0.val[UScalar.val atIdx].total)),
-    ∀ (_hfrags0 : ∀ f ∈ q_base.fragments,
+    ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∧ q_base.last = none ∨
+          ss0.val[UScalar.val atIdx].total ≠ reasm.UNKNOWN ∧ q_base.last = some (UScalar.val ss0.val[UScalar.val atIdx].total) →
+    (∀ f ∈ q_base.fragments,
           Aligned f ∧
             f.start % 8 = 0 ∧
-              f.finish ≤ UScalar.val r0.data_max ∧ f.ecn < 4 ∧ (f.more = false → q_base.last = some f.finish)),
-    ∀ (_hm0_iff : h.more_fragments = false →
+              f.finish ≤ UScalar.val r0.data_max ∧ f.ecn < 4 ∧ (f.more = false → q_base.last = some f.finish)) →
+    (h.more_fragments = false →
           (true = true ↔
               (ss0.val[UScalar.val atIdx].total = reasm.UNKNOWN ∨ ss0.val[UScalar.val atIdx].total = endU) ∧
                 UScalar.val ss0.val[UScalar.val atIdx].reach ≤ endU.val) ∧
@@ -536,12 +521,11 @@ theorem v4_fragment_new_fragments
                         ecn := ss0.val[UScalar.val atIdx].ecn, cast := ss0.val[UScalar.val atIdx].cast,
                         next := ss0.val[UScalar.val atIdx].next, field := ss0.val[UScalar.val atIdx].field,
                         zero_quote := ss0.val[UScalar.val atIdx].zero_quote } ∧
-                  endU ≠ reasm.UNKNOWN)),
-    ∀ (_hvl1 : atIdx.val < ss1.val.length),
+                  endU ≠ reasm.UNKNOWN)) →
     ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
         (f.more = false → r_new.last = some f.finish) := by
-  intro key s hfit_dm atIdx r0 hdm0 ss0 hcnt0_le hvl0 q_base g z0 hg_start hg_finish hg_more
-    hg_ecn r_new ss1 htot0 hfrags0 hm0_iff hvl1 f hf
+  intro s hfit_dm atIdx r0 hdm0 ss0 hvl0 q_base g z0 hg_start hg_finish hg_more
+    hg_ecn r_new ss1 htot0 hfrags0 hm0_iff f hf
   simp only [r_new, List.mem_append, List.mem_singleton] at hf
   rcases hf with hm_o | rfl
   · obtain ⟨ha, hs8, hfin_le, he4, hm0⟩ := hfrags0 f hm_o
@@ -576,34 +560,33 @@ theorem v4_fragment_reasm_inv
     (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast)
     (p : Slice U8)
-    (h : fictionet_proto_ip.ipv4.Header)
-    (_htl_le : UScalar.val h.total_len ≤ p.length) :
+    (h : fictionet_proto_ip.ipv4.Header) :
     let key : reasm.Key :=
         { source := core.convert.num.FromU128U32.from h.source,
           destination := core.convert.num.FromU128U32.from h.destination,
           id := core.convert.num.FromU32U16.from h.identification,
           version := .V4, protocol := h.protocol };
-    ∀ (_hcanon : KeyCanonical key),
-    ∀ (_hkey_eq : keyOf key = Host.key4 (wire p.val)),
+    KeyCanonical key →
+    keyOf key = Host.key4 (wire p.val) →
     ∀ (q : State),
     ∀ (atIdx : Usize),
     ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-    ∀ (_hat_lt0 : atIdx.val < r0.count.val),
+    atIdx.val < r0.count.val →
     ∀ (qr0 : List (Key × Reassembly)),
-    ∀ (_hrinv0 : ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0),
+    ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0 →
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (bs0 : Slice U8),
     ∀ (hcnt0_le : UScalar.val r0.count ≤ ss0.length),
-    ∀ (_hblen0 : UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length),
-    ∀ (_huniq0 : ∀ (i j : ℕ) (hi : i < UScalar.val r0.count) (hj : j < UScalar.val r0.count),
+    UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length →
+    (∀ (i j : ℕ) (hi : i < UScalar.val r0.count) (hj : j < UScalar.val r0.count),
           i ≠ j → (ss0.val[i]'(by simp only [Slice.length] at hcnt0_le; omega)).phase.isActive = true →
           (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).phase.isActive = true →
           (ss0.val[i]'(by simp only [Slice.length] at hcnt0_le; omega)).key ≠
-          (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).key),
+          (ss0.val[j]'(by simp only [Slice.length] at hcnt0_le; omega)).key) →
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
     ∀ (q_base : Reassembly),
-    ∀ (_hgath0 : ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering),
-    ∀ (_hkey0 : ss0.val[UScalar.val atIdx].key = key),
+    ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering →
+    ss0.val[UScalar.val atIdx].key = key →
     let k := Host.key4 (wire p.val);
     let g := piece4 (wire p.val);
     let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
@@ -614,16 +597,16 @@ theorem v4_fragment_reasm_inv
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
-    ∀ (_hqr1_pw : q1.reasm.Pairwise (fun (a b : Key × Reassembly) => a.1 ≠ b.1)),
-    ∀ (_hearl0 : UScalar.val r0.earliest = minWake (List.take (UScalar.val r0.count) ss0.val)),
-    ∀ (_hact_qr0 : ∀ i < UScalar.val r0.count,
+    q1.reasm.Pairwise (fun (a b : Key × Reassembly) => a.1 ≠ b.1) →
+    UScalar.val r0.earliest = minWake (List.take (UScalar.val r0.count) ss0.val) →
+    (∀ i < UScalar.val r0.count,
           ∀ (hilen : i < ss0.val.length),
             ss0.val[i].phase.isActive = true →
               ∃ q,
                 (keyOf ss0.val[i].key, q) ∈ qr0 ∧
-                  SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 i ss0.val[i] (keyOf ss0.val[i].key) q),
-    ∀ (_hqr_act0 : ∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i),
-    ∀ (_hmem_rest_iff : ∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)),
+                  SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 i ss0.val[i] (keyOf ss0.val[i].key) q) →
+    (∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i) →
+    (∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)) →
     ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
         (ssc : Slice reasm.Slot) (bsc : Slice U8),
         ReasmWf mem r_cur → r_cur.count = r0.count → r_cur.data_max = r0.data_max →
@@ -714,14 +697,12 @@ theorem v4_fragment_slot_matches
     (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast)
     (p : Slice U8)
-    (h : fictionet_proto_ip.ipv4.Header)
-    (_htl_le : UScalar.val h.total_len ≤ p.length) :
+    (h : fictionet_proto_ip.ipv4.Header) :
     let key : reasm.Key :=
         { source := core.convert.num.FromU128U32.from h.source,
           destination := core.convert.num.FromU128U32.from h.destination,
           id := core.convert.num.FromU32U16.from h.identification,
           version := .V4, protocol := h.protocol };
-    ∀ (hcanon : KeyCanonical key),
     ∀ (hkey_eq : keyOf key = Host.key4 (wire p.val)),
     ∀ (atIdx : Usize),
     ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
@@ -732,7 +713,6 @@ theorem v4_fragment_slot_matches
     ∀ (hblen0 : UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length),
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
     ∀ (q_base : Reassembly),
-    ∀ (hgath0 : ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering),
     ∀ (hkey0 : ss0.val[UScalar.val atIdx].key = key),
     ∀ (hmatch0 : SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 (UScalar.val atIdx) ss0.val[UScalar.val atIdx]
           (keyOf key) q_base),
@@ -809,31 +789,31 @@ theorem v4_fragment_slot_matches
     ∀ (newTot : Usize),
     ∀ (htot1 : newTot = reasm.UNKNOWN ∧ r_new.last = none ∨ newTot ≠ reasm.UNKNOWN ∧ r_new.last = some (UScalar.val newTot)),
     ∀ (ecn' : U8),
-    ∀ (_hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0),
-    ∀ (_hecn'_nmix : (ecn'.val &&& 9) ≠ 9),
+    ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0 →
+    (ecn'.val &&& 9) ≠ 9 →
     ∀ (ss3 : Slice reasm.Slot),
     ∀ (bs3 : Slice U8),
     ∀ (newReach : Usize),
-    ∀ (_hbs3_len : bs3.length = bs0.length),
-    ∀ (_hbs3_hd : ∀ pos, slotBase r0.data_max.val atIdx.val ≤ pos → pos < slotBase r0.data_max.val atIdx.val + 128 →
-        bs3.val[pos]? = bs0.val[pos]?),
+    bs3.length = bs0.length →
+    (∀ pos, slotBase r0.data_max.val atIdx.val ≤ pos → pos < slotBase r0.data_max.val atIdx.val + 128 →
+        bs3.val[pos]? = bs0.val[pos]?) →
     ∀ (hvl3 : atIdx.val < ss3.val.length),
-    ∀ (_hsl3_eq : ss3.val[atIdx.val]'hvl3 =
-        { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach }),
-    ∀ (_hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
-        (f.more = false → r_new.last = some f.finish)),
-    ∀ (_hreach_new : newReach.val = r_new.reach),
-    ∀ (_hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n),
-    ∀ (_hblks_new : ∀ b < r0.data_max.val / 8,
+    ss3.val[atIdx.val]'hvl3 =
+        { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach } →
+    (∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
+        (f.more = false → r_new.last = some f.finish)) →
+    newReach.val = r_new.reach →
+    (∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n) →
+    (∀ b < r0.data_max.val / 8,
         bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
-          ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish),
-    ∀ (_hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
+          ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish) →
+    (∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
         ∃ f ∈ r_new.fragments, ∃ u : U8,
           bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-          f.byteAt pos = some (UInt8.ofBitVec u.bv)),
-    ∀ (_hrnew_z : r_new.zero = q_base.zero),
+          f.byteAt pos = some (UInt8.ofBitVec u.bv)) →
+    r_new.zero = q_base.zero →
     SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
-  intro key _hcanon hkey_eq atIdx r0 hat_lt0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base _hgath0 hkey0
+  intro key hkey_eq atIdx r0 hat_lt0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hkey0
     hmatch0 k g z0 r_new hhd0_0 hzero0 newTot htot1 ecn' hecn'_fold hecn'_nmix ss3 bs3 newReach
     hbs3_len hbs3_hd hvl3 hsl3_eq hfrags_new hreach_new hlw_new hblks_new hdat_new hrnew_z
   rw [hsl3_eq]

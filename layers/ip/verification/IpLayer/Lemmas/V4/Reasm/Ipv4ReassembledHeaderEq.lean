@@ -46,7 +46,6 @@ theorem reasm_hold_unit
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
     (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
-    (_hidx : idx.val < r.count.val)
     (hhold : r.holding = r.count)
     (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
@@ -144,7 +143,6 @@ theorem reasm_unit_mut_local
     (hidx : idx.val < r.count.val)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
     (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs)
-    (_hcnt_le : r.count.val ≤ ss.length)
     (hblen : r.count.val * (128 + r.data_max.val + r.data_max.val / 8) ≤ bs.length)
     (hvl : idx.val < ss.val.length)
     (hhd_le : (ss.val[idx.val]'hvl).head.val ≤ 128)

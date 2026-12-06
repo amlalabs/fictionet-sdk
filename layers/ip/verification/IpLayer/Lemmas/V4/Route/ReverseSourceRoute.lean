@@ -423,7 +423,7 @@ structure ReverseRouteFound (d_m : Ipv4Datagram) (opt_kind : U8) (dst : U32)
               else Ipv4Option.strictSourceRoute 4 route') ∈ out.header.options →
              ReturnRouteRule d_m out)
 
-theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean : Clean4 w)
+theorem reverse_source_route_spec (w : List UInt8) (hclean : Clean4 w)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m)
     (src : U32) (hsrc : src.val = v4Src w)
     (opts : Slice U8) (hopts : wire opts.val = slice w 20 (v4HeaderLen w - 20)) :
@@ -445,7 +445,7 @@ theorem reverse_source_route_spec (w : List UInt8) (hw : WellFormed4 w) (hclean 
       · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hsrc])
       · cases hdm
     · cases hdm
-  obtain ⟨herr_opt, hall_opt⟩ := (options_fault_none_iff w hw).mp hclean
+  obtain ⟨herr_opt, hall_opt⟩ := (options_fault_none_iff w).mp hclean
   rw [← hopts] at herr_opt hall_opt
   have hos_ex : ∃ os, interpretAll (frameIpv4Options 20 (wire opts.val)).items = .ok os ∧
       d_m.header.options = os.map Prod.snd := by

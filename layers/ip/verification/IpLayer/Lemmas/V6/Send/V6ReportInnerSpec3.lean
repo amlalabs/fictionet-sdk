@@ -741,7 +741,7 @@ structure FixedHeaderPrefix (b : Bytes) (n : Nat) : Prop where
   next_header : v6NextHeader (b.take n) = v6NextHeader b
   payload_length : v6PayloadLength (b.take n) = v6PayloadLength b
 
-theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (_hle : n ≤ b.length) :
+theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) :
     FixedHeaderPrefix b n := by
   have hb : ∀ i < 40, byteAt (b.take n) i = byteAt b i := fun i hi => by
     unfold byteAt; rw [List.getElem?_take_of_lt (by omega)]

@@ -199,7 +199,6 @@ theorem send_echo_with_route_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (_hcnt_pos : 0 < s.host.icmp.count.val)
     (from_ : U32) (route : v4.ReturnRoute)
     (hk_sr : route.opt_kind = 131#u8 ∨ route.opt_kind = 137#u8)
     (hcnt_pos : 1 ≤ route.count.val) (hcnt_le9 : route.count.val ≤ 9)

@@ -141,7 +141,6 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend : h.end.val ≤ d.length)
     (hend32 : h.end.val ≤ U32.max)
-    (_hsrc : h.source.val = v6Src (wire d.val)) (_hdst : h.destination.val = v6Dst (wire d.val))
     (hlim : h.end.val = limit6 (wire d.val)) :
     let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
     let q := m.drop 8

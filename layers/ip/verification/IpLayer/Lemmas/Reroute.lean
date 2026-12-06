@@ -61,7 +61,7 @@ private theorem range_ok (s : Slice U8) (a b : Usize)
   exact ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     { start := a, «end» := b } s (by scalar_tac) hb)
 
-private theorem four_bytes (oct : List U8) (_h : 16 ≤ oct.length) (o : Nat) (ho : o + 4 ≤ oct.length) :
+private theorem four_bytes (oct : List U8) (o : Nat) (ho : o + 4 ≤ oct.length) :
     (oct.drop o).take 4 = [oct[o]'(by omega), oct[o + 1]'(by omega), oct[o + 2]'(by omega),
       oct[o + 3]'(by omega)] := by
   apply List.ext_getElem
@@ -145,11 +145,11 @@ theorem on_path4_spec
       rw [Array.make_val] at this; exact this
     have hsrc4 : source4 (wire oct.val) = wire [b12, b13, b14, b15] := by
       unfold source4 slice
-      rw [← wire_drop, ← wire_take, four_bytes oct.val (by omega) 12 (by omega)]
+      rw [← wire_drop, ← wire_take, four_bytes oct.val 12 (by omega)]
       simp only [hb12v, hb13v, hb14v, hb15v]
     have hdst4 : destination4 (wire oct.val) = wire [b16, b17, b18, b19] := by
       unfold destination4 slice
-      rw [← wire_drop, ← wire_take, four_bytes oct.val (by omega) 16 (by omega)]
+      rw [← wire_drop, ← wire_take, four_bytes oct.val 16 (by omega)]
       simp only [hb16v, hb17v, hb18v, hb19v]
     have hnib : byteAt (wire oct.val) 0 / 16 = v4.val := by
       rw [byteAt_wire _ 0 (by omega), hv4v, Nat.shiftRight_eq_div_pow, ← hb0v]
@@ -184,7 +184,7 @@ theorem on_path4_spec
       · rintro ⟨_, h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
 
 /-- Distinct positions of the ring hold distinct places. -/
-theorem ring_index_inj (start count i j : Nat) (_hs : start < count) (hi : i < count) (hj : j < count)
+theorem ring_index_inj (start count i j : Nat) (hi : i < count) (hj : j < count)
     (h : (start + i) % count = (start + j) % count) : i = j := by
   have hc : 0 < count := by omega
   have h1 := Nat.div_add_mod (start + i) count
@@ -376,7 +376,7 @@ theorem reroute4_loop_spec
           · have hne : (q.start.val + i) % q.count.val ≠ at'.val := by
               rw [hatv]
               intro heq
-              exact hij (ring_index_inj q.start.val q.count.val i j.val hs (by omega) (by omega) heq)
+              exact hij (ring_index_inj q.start.val q.count.val i j.val (by omega) (by omega) heq)
             refine ⟨mi, ?_, hmil, ?_⟩
             · show ms'.val[(q.start.val + i) % q.count.val]? = some mi
               rw [hms'v, List.getElem?_set_ne (Ne.symm hne)]

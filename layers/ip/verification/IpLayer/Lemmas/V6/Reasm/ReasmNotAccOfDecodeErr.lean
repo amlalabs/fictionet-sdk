@@ -621,7 +621,7 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
           (byteAt b 6 == 0) (8 + 8 * byteAt b (40 + 1) - 2) (40 + 2)
           (40 + (8 + 8 * byteAt b (40 + 1))) <;>
         (rw [ho] at hwalk_u; cases hwalk_u)
-  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b h40w hfitw hno_mj
+  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b hfitw hno_mj
   cases hcw : (ipv6Walk Ipv6Walk.C b).result with
   | error errs => exact hto_wf.error errs hcw pr pos hwf_u
   | ok tl =>

@@ -95,7 +95,6 @@ theorem v4_arrive_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', V4ArrivePost mem c e4 e6 g4 g6 s q now t link p a s' := by
@@ -158,7 +157,7 @@ theorem v4_arrive_spec
           have hfo_0 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (hfo.trans hfo0)
           simp [hmf_f, hfo_0] at hfrag
         obtain ⟨a, s', hfrag_post⟩ :=
-          v4_fragment_spec mem c e4 e6 g4 g6 s q hinv hunf hcnt_pos now t ht ht_lt link p h hot hwf hclean haddr hnwh
+          v4_fragment_spec mem c e4 e6 g4 g6 s q hinv hunf now t ht ht_lt link p h hot hwf hclean haddr hnwh
             hhl htl htos hid hfo hmf hpr hsrc hdst
         have hfr_op := hfrag_post.run
         have hlim' := hfrag_post.limit_last
@@ -226,7 +225,7 @@ theorem v4_arrive_spec
             · exact (hinv.cfgOk.groups4_ok h.destination hmem).1
           exact ⟨h1, hclsD, h2, h3, h4⟩
         obtain ⟨a, h', hdel⟩ :=
-          v4_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t link p h ac hot hwf hclean hwh hmean_ex
+          v4_deliver_spec mem c e4 e6 g4 g6 s q hinv now t link p h ac hot hwf hclean hwh hmean_ex
             hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hdel_op := hdel.run
         have ha_ok := hdel.not_refused

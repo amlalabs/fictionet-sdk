@@ -148,7 +148,7 @@ theorem v6_deliver_spec
   have hfitw : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) := by
     have : (wire p.val).length = p.length := wire_length p.val; unfold limit6 payloadLength6 at hlim_eq; omega
   have hwf6 : WellFormed6 (wire p.val) := ⟨by simpa [wire_length] using h40, hv6, hfitw⟩
-  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) (by simpa [wire_length] using h40) hfitw hno_mj
+  have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hfitw hno_mj
   cases htl : h.tail with
   | Ipsec pr at_ =>
     rw [htl] at hcw_ok

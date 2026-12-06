@@ -87,7 +87,7 @@ theorem v4_quoted_time_exceeded_ext
     (hd : wire d.val = errorDatagram4)
     (hhl : h.header_len.val = v4HeaderLen errorDatagram4)
     (htl : h.total_len.val = v4TotalLength errorDatagram4)
-    (httl : h.ttl.val = v4Ttl errorDatagram4) (hsrc : h.source.val = v4Src errorDatagram4)
+    (httl : h.ttl.val = v4Ttl errorDatagram4)
     (hdst : h.destination.val = v4Dst errorDatagram4)
     (hcast_ne : arrived.cast ≠ .Not)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) errorDatagram4 (castOf arrived.link))
@@ -102,7 +102,7 @@ theorem v4_quoted_time_exceeded_ext
     unfold WellFormed4 ChecksumVerifies; decide +kernel
   have h8 : 8 ≤ (payload4 errorDatagram4).length := by decide +kernel
   have hq := quoted_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h arrived d errorDatagram4
-    hd.symm hw hhl htl httl hsrc hdst h8 hcast_ne haddr hours hbc
+    hd.symm hw hhl htl httl hdst h8 hcast_ne haddr hours hbc
   obtain ⟨ou, hou, hm⟩ := ok_of_spec hq
   rw [quote4] at hm
   have hp0 : quotedProtocol (original4 ++ List.replicate 100 0 ++ extensionStructure) = some 17 := by
@@ -153,7 +153,7 @@ whose original header is the quoted 40-octet IPv6 header and whose quoted
 upper-layer octets start with the UDP header of ports 1234 and 53. -/
 theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (d : Slice U8) (hd : wire d.val = errorPacket6) (hat : at_.val = 40)
-    (hsrc : h.source.val = v6Src errorPacket6) (hdst : h.destination.val = v6Dst errorPacket6)
+
     (hend : h.end.val = 188) :
     ∃ u r, V6TimeExceededExt h at_ d u r := by
   have hdl : d.length = 188 := by
@@ -161,8 +161,8 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     simp only [wire, List.length_map] at this
     rw [show d.length = d.val.length from rfl, this]; decide +kernel
   have hq := v6_quoted_spec h at_ false d (by omega) (by rw [hd]; decide +kernel) (by omega)
-    (by omega) (by omega) (by rw [hend]; scalar_tac) (by rw [hd]; exact hsrc)
-    (by rw [hd]; exact hdst) (by rw [hd, hend]; decide +kernel)
+    (by omega) (by omega) (by rw [hend]; scalar_tac)
+    (by rw [hd, hend]; decide +kernel)
   obtain ⟨ou, hou, hm⟩ := hq
   simp only [hd, hat] at hm
   rw [quote6] at hm

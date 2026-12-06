@@ -28,7 +28,6 @@ theorem v4_deliver_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken p = ok (some h))
@@ -286,7 +285,7 @@ theorem v4_deliver_spec
         simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
       obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
       obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-        specDest_choice c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 (castOf link) haddr d_m hdm
+        specDest_choice c e4 e6 g4 g6 (wire p.val) hwf.1 (castOf link) haddr d_m hdm
       have hlim1_eq : host1.limit.last = s.host.limit.last := by rw [hhost1_eq]
       by_cases hk8 : kind = 8#u8
       · have ht8 : byteAt (payload4 (wire p.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
@@ -352,8 +351,8 @@ theorem v4_deliver_spec
                 (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
             obtain ⟨h', hecho_post⟩ :=
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
-                (by show 0 < hx.icmp.count.val; rw [hcntx]; exact hcnt_pos) h { identifier := idU, sequence := sqU } p
-                (wire p.val) rfl hwf hwh hclean hp1v (castOf link) hnl_c haddr hloc_d
+                h { identifier := idU, sequence := sqU } p
+                (wire p.val) rfl hwf hwh hclean hp1v (castOf link) haddr hloc_d
                 hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
             have hecho := hecho_post.run
             have hlim' := hecho_post.limit_last
@@ -363,6 +362,7 @@ theorem v4_deliver_spec
             · exfalso
               have h1 : hx.icmp.len.val = hx.icmp.count.val := hpos
               have h2 : hx.icmp.count = s.host.icmp.count := hcntx
+              have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
               rw [h2] at h1; omega
             · refine ⟨h', act, owe, {
                 run := ?_, answer := hans, inv := hinv',
@@ -765,7 +765,7 @@ theorem v4_deliver_spec
                 (by change mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host1.v4 = _; rw [hhost1_eq]; exact hs4)
                 (by change host1.v4_len.val ≤ _; rw [hhost1_eq]; exact hs4le)
                 (by rw [show host2.v4_len = host1.v4_len from rfl, hhost1_eq]; exact hs4eq) h
-                { cast := cast, link := link } p packet rfl hwf hhl htl httl hsrc hdst
+                { cast := cast, link := link } p packet rfl hwf hhl htl httl hdst
                 h8 hcast_ne haddr hours hbc)
             cases ou with
             | none =>

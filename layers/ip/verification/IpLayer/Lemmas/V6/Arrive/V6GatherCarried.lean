@@ -775,13 +775,13 @@ theorem v6_gather_carried_spec
                   have := hbs3_dt pos hpos; rw [hstart0] at this; simp [hend_eq, hstart0] at this; exact this
                 obtain ⟨r5, ss5, bs4, hkz⟩ :=
                   v6_gather_keep_zero_spec mem c e4 e6 g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val hatf8_le hend_le
-                    hlim_eq hfld_pos hv6 haddr hf_next hfm_t hinv_insp hinv_fext hinv_shift
+                    hlim_eq hfld_pos hv6 haddr hf_next hinv_insp hinv_fext hinv_shift
                     data hdata_val hdata_len atIdx r0 r3 (by rw [hdm0, hdmx]; exact hdl_le_dm)
                     key rfl hcanon k hkey_eq r_new hrnew_z
                     g hg_start0 (by rw [hg_finish, hend_eq, hstart0]; simp) (by rw [hg_more, hf_more]; exact hfm_t)
                     hg_ecn (List.mem_append_right _ List.mem_cons_self)
                     ss0 bs0 ss3 bs3
-                    hrinv0.wf.dataMaxAligned hss0 hbs0 hvl0 hgath0 hkey0 hhd0_u hwf3
+                    hrinv0.wf.dataMaxAligned hvl0 hgath0 hkey0 hhd0_u hwf3
                     (by rw [hcnt3, hcnt2, hcnt1]; exact hat_lt0)
                     (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hearl3.trans (hearl2.trans hearl1))
                     (hhold3.trans (hhold2.trans hhold1))
@@ -817,7 +817,7 @@ theorem v6_gather_carried_spec
                   have zeroOk := hzok5 z stored
                   refine { zeroOk with headerAddr := ?_ }
                   exact addressed6_of_current_destination c e4 e6 g4 g6 hinv.cfgOk
-                    (hostOf c e4 e6 g4 g6) z.header (wire p.val) zeroOk.head40 zeroOk.headerAddr haddr
+                    (hostOf c e4 e6 g4 g6) z.header (wire p.val) zeroOk.headerAddr haddr
                     (zeroKeyDestination5 z stored _ _ _ rfl)
                 have hrinv5 : ReasmInv mem (hostOf c e4 e6 g4 g6) r5 q1.reasm :=
                   hmk_rinv r5 ss5 bs4 hwf5 hcnt5 hdm5 hearl5 hss5_ref hbs4 hss5_len hbs4_len (hss5_ne hss5_len)
@@ -876,12 +876,12 @@ theorem v6_gather_carried_spec
                   intro z stored
                   have zeroOk := hzok_same z stored
                   exact addressed6_of_source_and_current_destination c e4 e6 g4 g6 hinv.cfgOk
-                    z.header (wire p.val) zeroOk.head40 zeroOk.headerSource haddr
+                    z.header (wire p.val) zeroOk.headerSource haddr
                     (hkey_new z stored _ _ _ rfl)
                 have hmatch3 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
                   v6_gather_nonfirst_slot_match c e4 e6 g4 g6 r0 atIdx startU endU newTot newReach ecn' key k q_base r_new g
                     ss0 ss3 bs0 bs3 hat_lt0 hvl0 hvl3 hblen0 hbs3_len hrinv0.wf.dataMaxAligned
-                    rfl hcanon hkey_eq hgath0 hkey0 hq_nab (by have hm := hmatch0; rwa [hkey_eq] at hm) hqbase_pos hnov
+                    rfl hgath0 hkey0 (by have hm := hmatch0; rwa [hkey_eq] at hm) hqbase_pos hnov
                     hg_start hg_finish (by omega) rfl rfl rfl hrnew_z hsl3_eq hbs3_hd
                     (fun pos hpos => by
                       have h := hbs3_dt pos hpos

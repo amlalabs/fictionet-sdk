@@ -104,7 +104,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
       | ok t =>
         change (match (ipv6Walk Ipv6Walk.C (wire unit.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m at hmean
         rw [hw] at hmean; simp only [Option.some.injEq] at hmean; rw [← hmean]
-    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hcond.1 hfit hno_mj
+    have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire unit.val) hfit hno_mj
     cases htl : h.tail with
     | Ipsec pr_i at_i =>
       have hcw_i : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok (.ipsec pr_i.val at_i.val) := by
@@ -251,7 +251,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
                       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hrel hheq
-              obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hsrc_eq hdst_eq hlim
+              obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim
               rw [← hheq] at hou_ok
               cases ou with
               | none =>
@@ -623,7 +623,6 @@ theorem v6_timed_out_static_spec
       rw [← hzinv_cat, List.append_assoc, wire_append, List.take_append_of_le_length (by rw [wire_length]),
         List.take_of_length_le (by rw [wire_length])]
     have hfix := v6_fixed_header_prefix z.invoking inv.length hinv_40
-      (by rw [← hzinv_cat, wire_length, List.length_append, List.length_append]; show inv.val.length ≤ inv.val.length + _ + _; omega)
     have hv := hfix.version
     have hs := hfix.source
     have hd := hfix.destination
@@ -657,7 +656,7 @@ theorem v6_timed_out_static_spec
       ∃ h'_ owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h'_ owe := by
     intro h' hrun hcore' hlast howes' hcnt' hsz' hlim'
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
-    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
+    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     have hlen' : h'.icmp.len.val = s.host.icmp.len.val := by
       have h1 := howes'.frames_len; have h2 := hinv.owed.frames_len; omega
@@ -728,7 +727,7 @@ theorem v6_timed_out_static_spec
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
       let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ (Option.map (fun _ => now.val) (some f)).toList }
       have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
-        (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
+        (by simpa [q', Whole.State.owe] using howes') hsz'
         (fun g hg => by
           rw [hostSameCore_redirOf hcore']
           simp only [q', Whole.State.owe, Option.toList, List.mem_append, List.mem_singleton] at hg

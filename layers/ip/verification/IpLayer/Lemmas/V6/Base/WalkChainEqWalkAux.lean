@@ -152,7 +152,7 @@ structure WalkAgrees (cw : ChainWalk) (wk : Walk) : Prop where
   error : (∀ errs, cw.result = .error errs → ∀ pr at_, wk = .upper pr at_ → pr = 50 ∨ pr = 51)
 
 private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (_h40 : 40 ≤ p.length) (hfit : limit6 p ≤ p.length)
+    (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
     ∀ (fuel nh nhPos pos : Nat) (first : Bool),
       40 ≤ pos → pos ≤ limit6 p → limit6 p - pos < fuel →
@@ -442,7 +442,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                 injection h with h1; injection h1 with h2 h3; subst h2; subst h3; rfl
 
 theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Bytes) (h40 : 40 ≤ p.length) (hfit : limit6 p ≤ p.length)
+    (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
     let cw := ipv6Walk Ipv6Walk.C p
     let wk := walkFrom (hostOf c e4 e6 g4 g6) p (limit6 p) (byteAt p 6) 40 6 true
@@ -457,7 +457,7 @@ theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
     simp only [hno_mj, ↓reduceIte, Ipv6Walk.slice_seg, hpl_eq]
     rfl
   unfold walkFrom
-  have hmain := walkChain_eq_walk_aux c e4 e6 g4 g6 p h40 hfit hno_mj (limit6 p + 1) (byteAt p 6) 6 40 true
+  have hmain := walkChain_eq_walk_aux c e4 e6 g4 g6 p hfit hno_mj (limit6 p + 1) (byteAt p 6) 6 40 true
     (le_refl _) (by unfold limit6; omega) (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩)
   rw [heq_cw]
   exact hmain

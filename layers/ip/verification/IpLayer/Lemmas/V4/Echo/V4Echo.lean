@@ -72,11 +72,10 @@ theorem v4_echo_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (w : List UInt8) (hw_eq : w = wire p.val)
     (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
-    (link : StackBoundary.LinkCast) (_hnl_b : link ≠ .broadcast)
+    (link : StackBoundary.LinkCast)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link)
     (hloc_d : IsLocal4 e4 h.destination)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
@@ -93,7 +92,7 @@ theorem v4_echo_spec
   have hicmp_max := hinv.icmpSizeMax
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
-    specDest_choice c e4 e6 g4 g6 hinv.cfgOk w (hw.fields).len_ge_20 link haddr d_m hdm
+    specDest_choice c e4 e6 g4 g6 w (hw.fields).len_ge_20 link haddr d_m hdm
   have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) w link :=
     ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => ⟨hcv, h8, Or.inr (Or.inr (Or.inl ht8))⟩⟩
   have hno_err : ∀ e, ¬ Icmp4HasError d_m.payload e := by
@@ -515,7 +514,7 @@ theorem v4_echo_spec
     have hopts_w : wire opts.val = slice w 20 (v4HeaderLen w - 20) := by
       rw [hopts_eq, hhl]; unfold slice List.slice; rw [wire_take, wire_drop, ← hw_eq]
     obtain ⟨orsr, horsr, hrsr_spec⟩ := ok_of_spec
-      (reverse_source_route_spec w hw hclean d_m hdm h.source hsrc opts hopts_w)
+      (reverse_source_route_spec w hclean d_m hdm h.source hsrc opts hopts_w)
     cases orsr with
     | none =>
       obtain ⟨hrt_src, hrrr_src⟩ := hrsr_spec
@@ -546,7 +545,7 @@ theorem v4_echo_spec
           fun hf => by have := hbforb_iff.mpr hf; cases this
         let route : v4.ReturnRoute := { opt_kind := opt_kind, dst := dst, hops := hops, count := cnt }
         obtain ⟨h', hroute⟩ :=
-          send_echo_with_route_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos h.destination route
+          send_echo_with_route_spec mem c e4 e6 g4 g6 s q hinv h.destination route
             hk_sr hcnt_pos_r hcnt_le9_r req data
         have hsend_r := hroute.run
         have hlim' := hroute.limit_last

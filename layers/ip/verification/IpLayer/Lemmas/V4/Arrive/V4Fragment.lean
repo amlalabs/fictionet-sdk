@@ -28,7 +28,6 @@ theorem v4_fragment_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (_hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -237,7 +236,6 @@ theorem v4_fragment_spec
   have hkey_fresh := hexp_post.unexpired
   rw [heff_val] at hpre
   have heff_ge : s.host.now.val ≤ eff.val := hnowx
-  have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
   have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hdmx]; exact hfit_dm_o
   have hto_eq : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = s.host.config.reassembly_timeout_ms.val := by
     rw [hcfgx]; exact hto_eq_o
@@ -404,9 +402,9 @@ theorem v4_fragment_spec
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
           IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest } :=
-      v4_fragment_free_drop mem c e4 e6 g4 g6 s_o now p h htl_le heff_lt hcanon hkey_eq s q hinv
-        hcntx hdmx hholdx heff_ge atIdx r0 hcnt0 hdm0 hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le
-        hblen0 huniq0 hvl0 hgath0 hkey0 hpw_rest hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0
+      v4_fragment_free_drop mem c e4 e6 g4 g6 s_o now p h heff_lt hcanon hkey_eq s q hinv
+        heff_ge atIdx r0 hcnt0 hdm0 hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le
+        huniq0 hvl0 hgath0 hkey0 hpw_rest hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0
     -- Prefix reduction of `v4.fragment` up to `ends`:
     have hfrag_prefix : v4.fragment mem s_o now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
@@ -495,8 +493,8 @@ theorem v4_fragment_spec
     have hzero0 := hG0.zero_kept
     cases b1 with
     | false =>
-      exact v4_fragment_past_last_drops mem c e4 e6 g4 g6 s_o q_o now t link p h htl_le startU data
-        heff_val endU s q hinv fin atIdx r0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hgath0 hmatch0
+      exact v4_fragment_past_last_drops mem c e4 e6 g4 g6 s_o q_o now t link p h startU data
+        heff_val endU s q hinv fin atIdx r0 ss0 bs0 hvl0 q_base hgath0 hmatch0
         hg_finish hg_more hstep1_drop hqr1_filter hk_v4 hinv_free_drop hfrag_prefix r1 hwf1 hcnt1
         hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0 hends hm1_iff hm0_iff
     | true =>
@@ -695,9 +693,9 @@ theorem v4_fragment_spec
         -- Build common `SlotMatches` proof parts after `place` (used for both `start ≠ 0 ∨ head ≠ 0` and `start = 0 ∧ head = 0`)!
         have hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
             (f.more = false → r_new.last = some f.finish) :=
-          v4_fragment_new_fragments c e4 e6 g4 g6 link p h htl_le startU hstart_eq data haligned
-            endU hend_eq s hfit_dm atIdx r0 hdm0 ss0 hcnt0_le hvl0 q_base hg_start hg_finish hg_more
-            hg_ecn ss1 htot0 hfrags0 hm0_iff hvl1
+          v4_fragment_new_fragments c e4 e6 g4 g6 link p h startU hstart_eq data haligned
+            endU hend_eq s hfit_dm atIdx r0 hdm0 ss0 hvl0 q_base hg_start hg_finish hg_more
+            hg_ecn ss1 htot0 hfrags0 hm0_iff
         have hreach_new : newReach.val = r_new.reach := by
           rw [hnr_val, hreach0, ← hg_finish]; unfold Reassembly.reach; simp only [r_new, reach_append_singleton]
         have hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n := by
@@ -767,7 +765,7 @@ theorem v4_fragment_spec
             (∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
               pos < slotBase r0.data_max.val (j + 1) → bsc.val[pos]? = bs0.val[pos]?) →
             ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm :=
-          v4_fragment_reasm_inv mem c e4 e6 g4 g6 link p h htl_le hcanon hkey_eq q atIdx r0 hat_lt0
+          v4_fragment_reasm_inv mem c e4 e6 g4 g6 link p h hcanon hkey_eq q atIdx r0 hat_lt0
             qr0 hrinv0 ss0 bs0 hcnt0_le hblen0 huniq0 hvl0 q_base hgath0 hkey0 hqr1_pw hearl0 hact_qr0
             hqr_act0 hmem_rest_iff
         -- Branch on `startU = 0#usize ∧ (ss3[atIdx]).head = 0#usize`!
@@ -785,12 +783,12 @@ theorem v4_fragment_spec
             exact ⟨by rw [← hmf]; exact hmf_false,
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
           obtain ⟨r5, ss5, bs4, hkeep⟩ :=
-            v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 s q hinv link p h hwf haddr hhl htl hhl_tl hmf hfo hpr
-              hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq q_base r_new hrnew_z
-              g hg_start0 hg_more (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
+            v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf haddr hhl htl hhl_tl hmf hfo hpr
+              hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq r_new hrnew_z
+              g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
               (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
               hmf_t atIdx r0 r3 ss0 bs0 ss3 bs3
-              hrinv0.wf.dataMaxAligned hss0 hbs0 hvl0 hgath0 hkey0 hhd0_u hwf3
+              hrinv0.wf.dataMaxAligned hvl0 hgath0 hkey0 hhd0_u hwf3
               (by rw [hcnt3, hcnt2, hcnt1]; exact hat_lt0)
               (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hearl3.trans (hearl2.trans hearl1))
               (hhold3.trans (hhold2.trans hhold1))
@@ -817,7 +815,7 @@ theorem v4_fragment_spec
             hmk_rinv r5 ss5 bs4 hwf5 hcnt5 hdm5 hearl5 hss5_ref hbs4 hss5_len hbs4_len (hss5_ne hss5_len)
               (fun h => ⟨(hat5 h).1, (hat5 h).2.1, (hat5 h).2.2, hmatch5 h⟩) hbs4_ot
           obtain ⟨a', s', hfinish⟩ :=
-            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge heff_lt h key
+            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv eff t heff_val heff_ge heff_lt h key
               hks_v hkd_v rfl rfl k r_new atIdx r5 (by rw [hcnt5]; exact hat_lt0)
               (hcnt5.trans hcnt0) (hdm5.trans hdm0) (hhold5.trans hhold0)
               q1 rfl hrinv5
@@ -872,8 +870,8 @@ theorem v4_fragment_spec
               have hg_s_ne : g.start ≠ 0 := fun h0 => hstart_ne (UScalar.eq_of_val_eq (by rw [← hg_start, h0]; rfl))
               simp [r_new, hz_o, z0, zeroIf4, hg_s_ne]
           have hmatch3 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
-            v4_fragment_slot_matches c e4 e6 g4 g6 link p h htl_le hcanon hkey_eq atIdx r0 hat_lt0 ss0
-              bs0 hcnt0_le hblen0 hvl0 q_base hgath0 hkey0 hmatch0 hhd0_0 hzero0 newTot htot1 ecn'
+            v4_fragment_slot_matches c e4 e6 g4 g6 link p h hkey_eq atIdx r0 hat_lt0 ss0
+              bs0 hcnt0_le hblen0 hvl0 q_base hkey0 hmatch0 hhd0_0 hzero0 newTot htot1 ecn'
               hecn'_fold hecn'_nmix ss3 bs3 newReach hbs3_len hbs3_hd hvl3 hsl3_eq hfrags_new hreach_new
               hlw_new hblks_new hdat_new hrnew_z
           have hrinv3 : ReasmInv mem (hostOf c e4 e6 g4 g6) r3 q1.reasm :=
@@ -883,7 +881,7 @@ theorem v4_fragment_spec
               (fun h => ⟨by rw [hsl3_eq]; exact hgath0, by rw [hsl3_eq], by rw [hsl3_eq]; exact hkey0, hmatch3⟩)
               hbs3_ot
           obtain ⟨a', s', hfinish⟩ :=
-            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge heff_lt h key
+            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv eff t heff_val heff_ge heff_lt h key
               hks_v hkd_v rfl rfl k r_new atIdx r3 (by rw [hcnt3, hcnt2, hcnt1]; exact hat_lt0)
               (hcnt3.trans (hcnt2.trans (hcnt1.trans hcnt0))) (hdm3.trans (hdm2.trans (hdm1.trans hdm0)))
               (hhold3.trans (hhold2.trans (hhold1.trans hhold0)))

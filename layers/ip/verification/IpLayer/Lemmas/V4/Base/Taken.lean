@@ -263,7 +263,7 @@ theorem ipv4Meaning_sending_eq_recv_no_opts (b : Bytes) (hhl : v4HeaderLen b = 2
     rw [frameIpv4Options]
   simp only [hf, interpretAll]
 
-theorem options_fault_none_iff (w : List UInt8) (_hw : WellFormed4 w) :
+theorem options_fault_none_iff (w : List UInt8) :
     Clean4 w ↔
       (frameIpv4Options 20 (slice w 20 (v4HeaderLen w - 20))).error = none ∧
       ∀ pos o, (pos, o) ∈ (frameIpv4Options 20 (slice w 20 (v4HeaderLen w - 20))).items →
@@ -526,7 +526,7 @@ theorem taken_spec (p : Slice U8) :
     rw [hhlv] at hopt_iff
     by_cases hopt : optok = true
     · simp only [hopt, ↓reduceIte]
-      have hclean : Clean4 (wire p.val) := (options_fault_none_iff (wire p.val) hwf).mpr (hopt_iff.mp hopt)
+      have hclean : Clean4 (wire p.val) := (options_fault_none_iff (wire p.val)).mpr (hopt_iff.mp hopt)
       obtain ⟨h, hh, hread⟩ := Ipv4Decode.fields_read p hl tl hp20
       rw [hh, bind_ok, bind_ok, WP.spec_ok]
       have htrust : V4HeaderTrusted (wire p.val) := V4HeaderTrustedFields.spec {
@@ -567,7 +567,7 @@ theorem taken_spec (p : Slice U8) :
         destination_eq := hf.destination_eq }
     · simp only [hopt, Bool.false_eq_true, ↓reduceIte, bind_ok, WP.spec_ok]
       intro ⟨_, hclean⟩
-      exact hopt (hopt_iff.mpr ((options_fault_none_iff (wire p.val) hwf).mp hclean))
+      exact hopt (hopt_iff.mpr ((options_fault_none_iff (wire p.val)).mp hclean))
   · simp only [h69, Bool.false_eq_true, ↓reduceIte]
     have hb0_69 : byteAt (wire p.val) 0 = 69 := by
       have heq : b0 = 69#u8 := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr h69)
@@ -593,7 +593,7 @@ theorem taken_spec (p : Slice U8) :
         total_le_len := hdec.total_le_len
         checksum_ok := htrust.fields.checksum_ok }
       have hclean : Clean4 (wire p.val) :=
-        (options_fault_none_iff (wire p.val) hwf).mpr ⟨by rw [hframe_empty], fun _ _ hm => by rw [hframe_empty] at hm; cases hm⟩
+        (options_fault_none_iff (wire p.val)).mpr ⟨by rw [hframe_empty], fun _ _ hm => by rw [hframe_empty] at hm; cases hm⟩
       have hdp' : d.payload = payload4 (wire p.val) := by
         rw [hdp, hdec.header_len_eq, hdec.total_len_eq]; rfl
       exact {

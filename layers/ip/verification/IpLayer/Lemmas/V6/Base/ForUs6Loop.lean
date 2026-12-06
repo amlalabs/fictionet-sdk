@@ -473,7 +473,7 @@ theorem for_us6_spec
         exact Or.inr ⟨(hinv.cfgOk.groups6_ok g hg).1, g, hg, rfl⟩
 
 theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) (_hl : 40 ≤ P.length) :
+    (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) :
     Addressed6 (hostOf c e4 e6 g4 g6) P ↔
       (multicast6 (source6 P) = false ∧ loopback6 (source6 P) = false) ∧
       ((hostOf c e4 e6 g4 g6).own6 (destination6 P) || (hostOf c e4 e6 g4 g6).groups6 (destination6 P)) = true := by
@@ -552,12 +552,12 @@ Current destination admission can be supplied by a newly admitted packet
 with the same destination. -/
 theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
-    (stored current : Bytes) (head40 : 40 ≤ stored.length)
+    (stored current : Bytes)
     (sourceLegal : multicast6 (source6 stored) = false ∧ loopback6 (source6 stored) = false)
     (isAdmitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
     (sameDestination : destination6 stored = destination6 current) :
     Addressed6 (hostOf c e4 e6 g4 g6) stored := by
-  apply (addressed6_iff c e4 e6 g4 g6 hok stored head40).mpr
+  apply (addressed6_iff c e4 e6 g4 g6 hok stored).mpr
   refine ⟨sourceLegal, ?_⟩
   rw [sameDestination]
   have currentDestination := isAdmitted.fields.dst_ours
@@ -569,12 +569,12 @@ theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cid
 
 theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
-    (storedCfg : HostConfig) (stored current : Bytes) (head40 : 40 ≤ stored.length)
+    (storedCfg : HostConfig) (stored current : Bytes)
     (wasAdmitted : Addressed6 storedCfg stored)
     (isAdmitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
     (sameDestination : destination6 stored = destination6 current) :
     Addressed6 (hostOf c e4 e6 g4 g6) stored :=
-  addressed6_of_source_and_current_destination c e4 e6 g4 g6 hok stored current head40
+  addressed6_of_source_and_current_destination c e4 e6 g4 g6 hok stored current
     ⟨wasAdmitted.fields.src_not_multicast, wasAdmitted.fields.src_not_loopback⟩ isAdmitted sameDestination
 
 

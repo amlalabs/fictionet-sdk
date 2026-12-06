@@ -69,7 +69,7 @@ theorem ip_meets_rfc_aux
       cases pkt with
       | Ipv4 p link =>
         obtain ⟨a, s', harrive⟩ :=
-          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) hcnt_pos (callNow now) (r.clock l now)
+          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) (callNow now) (r.clock l now)
             (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) link p
         have harr := harrive.run
         have ha_ok := harrive.not_refused
