@@ -70,10 +70,13 @@ theorem unsent_sim
   obtain ⟨tpop, htpop⟩ :=
     sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
-  obtain ⟨req, rep, pre, post⟩ := tpop
   have hsendOf := htpop.send
   have hsplit := htpop.split
   have hsim2 := htpop.sim
+  generalize tpop.req = req at *
+  generalize tpop.rep = rep at *
+  generalize tpop.pre = pre at *
+  generalize tpop.post = post at *
   dsimp only at hsendOf hsplit hsim2
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
@@ -111,9 +114,9 @@ theorem unsent_sim
           .takeError (ipSendRefusalOf f)], q2,
               { steps := RunSteps.cons (q1 := q1)
                   (by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts])
-                  ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩
+                  (Udp.Host.runStep_send_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl })
                   (RunSteps.cons (q1 := q2) trivial
-                    ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0], rfl⟩ .nil),
+                    (Udp.Host.runStep_takeError_iff.mpr { room := (by simp [q1, herrs0]), host := rfl, sending := rfl, errors := (by simp [q1, q2, herrs0]), ephemeral_binds := rfl }) .nil),
                 below := rfl,
                 above := rfl,
                 up := rfl,

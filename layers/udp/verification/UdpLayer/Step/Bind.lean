@@ -581,7 +581,7 @@ private theorem bind_ephemeral_sim
           { returns := hbe,
             after := ⟨.bound (bindOf chosen).receivePort,
               { q.host with ports := (bindOf chosen).receivePort :: q.host.ports },
-                    { step := ⟨⟨hloc, hrem, hnotin, Or.inr ⟨hreq0, port.val, rfl, heph⟩⟩, rfl⟩,
+                    { step := ⟨UdpClause.bound_iff.mpr { address_held := hloc, remote_ok := hrem, fresh := hnotin, port := Or.inr { zero := hreq0, selected := ⟨port.val, rfl, heph⟩ } }, rfl⟩,
                       answer := rfl,
                       sim := ?_ }⟩ }⟩
       simpa [Udp.Host.nextEphemeralBinds, hreq0, chosen] using hsim'
@@ -717,8 +717,7 @@ theorem bind_sim
           { returns := hcall _ _ hbind,
             after := ⟨.bound (bindOf req).receivePort,
               { q.host with ports := (bindOf req).receivePort :: q.host.ports },
-                    { step := ⟨⟨hloc, hrem, hnotin, Or.inl ⟨rfl, by simp [bindOf, Udp.Host.BindRequest.receivePort]; scalar_tac⟩⟩,
-                        rfl⟩,
+                    { step := ⟨UdpClause.bound_iff.mpr { address_held := hloc, remote_ok := hrem, fresh := hnotin, port := Or.inl ⟨rfl, (by simp [bindOf, Udp.Host.BindRequest.receivePort]; scalar_tac)⟩ }, rfl⟩,
                       answer := rfl,
                       sim := ?_ }⟩ }⟩
       simpa [Udp.Host.nextEphemeralBinds, hreq_ne0] using hsim'

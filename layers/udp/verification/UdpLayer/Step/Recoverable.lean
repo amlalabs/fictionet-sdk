@@ -92,7 +92,7 @@ theorem recoverable_udp
       set q1 : Udp.Host.Run :=
         { q with host := { q.host with sent := q.host.sent - 1 }, errors := rest }
       have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-        ⟨⟨[], rest, her, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl, rfl⟩
+        (Udp.Host.runStep_deliverError_iff.mpr { held := ⟨[], rest, her, rfl⟩, step := ⟨hpos, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl })
       obtain ⟨ext, hown, hfrom, hfin⟩ :=
         ih (l ++ [e]) q1 hsn rfl (by simp at hle; simp [q1]; omega)
           (Rfc.Runs.snoc hr ⟨trivial, hstep⟩)
@@ -131,7 +131,7 @@ theorem recoverable_udp
         have hf : e.Factual facts q := by
           show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]
         have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-          ⟨⟨[], rest, hq, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩
+          (Udp.Host.runStep_send_iff.mpr { held := ⟨[], rest, hq, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl })
         obtain ⟨ext, hown, hfrom, hfin⟩ :=
           ih (l ++ [e]) q1 rfl (Nat.le_trans hle (Nat.le_succ _))
             (fun p' hp' => hall p' (List.mem_cons_of_mem _ hp'))
@@ -150,7 +150,7 @@ theorem recoverable_udp
         have hf : e.Factual facts q := by
           show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]
         have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-          ⟨⟨[], rest, hq, rfl⟩, ⟨hrefuse, rfl⟩, rfl, rfl⟩
+          (Udp.Host.runStep_failSend_iff.mpr { held := ⟨[], rest, hq, rfl⟩, step := ⟨hrefuse, rfl⟩, errors := rfl, ephemeral_binds := rfl })
         obtain ⟨ext, hown, hfrom, hfin⟩ :=
           ih (l ++ [e]) q1 rfl hle
             (fun p' hp' => hall p' (List.mem_cons_of_mem _ hp'))

@@ -265,10 +265,11 @@ theorem prepare_sim
                   apply Bool.false_ne_true
                   apply hbv.2
                   refine ⟨?_, hf⟩
-                  rcases hsrc with ⟨-, -, h0 | ⟨-, hsc⟩⟩ | ⟨hsc, hcb, -⟩
-                  · right; rw [hs4, hs6]; exact h0
-                  · left; rw [hent, hsc]; rfl
-                  · exfalso; apply hU; rw [hent, hsc, hcb]; rfl
+                  rcases hsrc with hck | hbs
+                  · rcases hck.held with h0 | hoth
+                    · right; rw [hs4, hs6]; exact h0
+                    · left; rw [hent, hoth.2]; rfl
+                  · exfalso; apply hU; rw [hent, hbs.unspecified, hbs.acquiring]; rfl
               have hsel' := hidem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
               have hfirst' : Udp.first mem
                   { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
@@ -320,10 +321,10 @@ theorem prepare_sim
               obtain ⟨ob', hob'⟩ := hsendOf.outbound
               have hent := hob'.entry
               have hsrc := hob'.source
-              rcases hsrc with ⟨-, hres0, -⟩ | ⟨hsc, hcb, -⟩
-              · rw [hs4, hs6]; exact hres0
+              rcases hsrc with hck | hbs
+              · rw [hs4, hs6]; exact hck.resolved
               · exact absurd (show (unspecOf m.entry && acquiringOf c.boot) = true by
-                  rw [hent, hsc, hcb]; rfl) hU
+                  rw [hent, hbs.unspecified, hbs.acquiring]; rfl) hU
             obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
               unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
             obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i false = ok rq := by

@@ -283,7 +283,7 @@ theorem udp_meets_rfc
         have hfact : ev.Factual facts q :=
           ⟨hf_hosts.symm, hf_ef.symm, by rw [hf_draw], hf_maxp.symm⟩
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev q' :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))]) :=
@@ -311,7 +311,7 @@ theorem udp_meets_rfc
         set ev : Udp.Host.Ev Msg := .step (.close (handlePort (ups h) hd)) .closed
         have hfact : ev.Factual facts q := trivial
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) :=
@@ -339,7 +339,7 @@ theorem udp_meets_rfc
         set ev : Udp.Host.Ev Msg := .step (.permitBootstrap (handlePort (ups h) hd)) (.bootstrap r)
         have hfact : ev.Factual facts q := trivial
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) :=
@@ -367,7 +367,7 @@ theorem udp_meets_rfc
         set ev : Udp.Host.Ev Msg := .step (.endBootstrap (handlePort (ups h) hd)) (.bootstrap .ended)
         have hfact : ev.Factual facts q := trivial
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) :=
@@ -395,7 +395,7 @@ theorem udp_meets_rfc
         set ev : Udp.Host.Ev Msg := .step (.receive (handlePort (ups h) hd) (some out.length)) r
         have hfact : ev.Factual facts q := trivial
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) :=
@@ -423,7 +423,7 @@ theorem udp_meets_rfc
         set ev : Udp.Host.Ev Msg := .step (.query (hostViewOf c) (queryOf qy)) (.reply r)
         have hfact : ev.Factual facts q := hf_view.symm
         have hrstep : Udp.Host.RunStep (Message := Msg) q ev q :=
-          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+          (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := hstep, sending := rfl, errors := rfl, ephemeral_binds := rfl })
         have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
         have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
             (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))]) :=

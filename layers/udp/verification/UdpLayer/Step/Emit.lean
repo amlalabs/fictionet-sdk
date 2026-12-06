@@ -75,10 +75,13 @@ theorem emit_sim
     sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       s1.send_error s1.send_error_at (q.host.sent + 1) q.errors hs.errs
       (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error
-  obtain ⟨req, rep, pre, post⟩ := tpop
   have hsendOf := htpop.send
   have hsplit := htpop.split
   have hsim2 := htpop.sim
+  generalize tpop.req = req at *
+  generalize tpop.rep = rep at *
+  generalize tpop.pre = pre at *
+  generalize tpop.post = post at *
   dsimp only at hsendOf hsplit hsim2
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
@@ -179,7 +182,7 @@ theorem emit_sim
           { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
                 { length := hout2_len,
                   factual := by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts],
-                  step := ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩,
+                  step := (Udp.Host.runStep_send_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl }),
                   below := rfl,
                   above := rfl,
                   up := rfl,

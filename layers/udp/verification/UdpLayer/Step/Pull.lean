@@ -81,7 +81,7 @@ theorem pull_sim
         { returns := ?_,
           after := ⟨[.deliverError (ipSendRefusalOf f)], q',
                   { factual := fun e he => by simp at he; subst he; trivial,
-                    steps := .one _ _ ⟨⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl, rfl⟩,
+                    steps := .one _ _ (Udp.Host.runStep_deliverError_iff.mpr { held := ⟨[], [], herrs, rfl⟩, step := ⟨hpos, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }),
                     below := rfl,
                     above := rfl,
                     up := .cons rfl .nil,
@@ -167,10 +167,13 @@ theorem pull_sim
               sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
                 s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
                 hsim1.config.send_error
-            obtain ⟨req, rep, pre, post⟩ := tpop
             have hsendOf := htpop.send
             have hsplit := htpop.split
             have hsim_pop := htpop.sim
+            generalize tpop.req = req at *
+            generalize tpop.rep = rep at *
+            generalize tpop.pre = pre at *
+            generalize tpop.post = post at *
             dsimp only at hsendOf hsplit hsim_pop
             obtain ⟨ob, hob⟩ := hsendOf.outbound
             have hent := hob.entry
@@ -246,7 +249,7 @@ theorem pull_sim
                                 simp at he; subst he
                                 show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
                                 rw [hsendFacts]),
-                              steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+                              steps := .one _ _ (Udp.Host.runStep_failSend_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hnotfit, rfl⟩, errors := rfl, ephemeral_binds := rfl }),
                               below := rfl,
                               above := rfl,
                               up := .cons rfl .nil,
@@ -300,7 +303,7 @@ theorem pull_sim
                                 simp at he; subst he
                                 show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
                                 rw [hsendFacts]),
-                              steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotlocal, rfl⟩, rfl, rfl⟩,
+                              steps := .one _ _ (Udp.Host.runStep_failSend_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hnotlocal, rfl⟩, errors := rfl, ephemeral_binds := rfl }),
                               below := rfl,
                               above := rfl,
                               up := .cons rfl .nil,
@@ -352,10 +355,11 @@ theorem pull_sim
               apply Bool.false_ne_true
               apply hbv.2
               refine ⟨?_, hf⟩
-              rcases hsrc with ⟨-, -, h0 | ⟨-, hsc⟩⟩ | ⟨hsc, hcb, -⟩
-              · right; rw [hs4, hs6]; exact h0
-              · left; rw [hent, hsc]; rfl
-              · exfalso; apply hU; rw [hent, hsc, hcb]; rfl
+              rcases hsrc with hck | hbs
+              · rcases hck.held with h0 | hoth
+                · right; rw [hs4, hs6]; exact h0
+                · left; rw [hent, hoth.2]; rfl
+              · exfalso; apply hU; rw [hent, hbs.unspecified, hbs.acquiring]; rfl
           obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s1.rows at'
           have hr' := hrowAt.row
           have hrm := hrowAt.row_mut
@@ -367,10 +371,13 @@ theorem pull_sim
             sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
               s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
               hsim1.config.send_error
-          obtain ⟨req, rep, pre, post⟩ := tpop
           have hsendOf := htpop.send
           have hsplit := htpop.split
           have hsim_pop := htpop.sim
+          generalize tpop.req = req at *
+          generalize tpop.rep = rep at *
+          generalize tpop.pre = pre at *
+          generalize tpop.post = post at *
           dsimp only at hsendOf hsplit hsim_pop
           have hnotfit : ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap req) req := by
             obtain ⟨ob'', hob''⟩ := hsendOf.outbound
@@ -429,7 +436,7 @@ theorem pull_sim
               { returns := ?_,
                 after := ⟨[.failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep .doesNotFit], q_next,
                         { factual := (fun e he => by simp at he; subst he; show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]),
-                          steps := .one _ _ ⟨⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+                          steps := .one _ _ (Udp.Host.runStep_failSend_iff.mpr { held := ⟨pre, post, hsplit, rfl⟩, step := ⟨hnotfit, rfl⟩, errors := rfl, ephemeral_binds := rfl }),
                           below := rfl,
                           above := rfl,
                           up := .cons rfl .nil,

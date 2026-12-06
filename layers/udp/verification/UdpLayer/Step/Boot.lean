@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Clause.Bootstrap
 
 /-! # The bootstrap permission
 
@@ -265,8 +266,11 @@ theorem permit_sim
     have hpv : ∀ x : Socket M P, (portOfSock x).port = p.port → x.port = s0.port := fun x h =>
       UScalar.eq_of_val_eq h
     have hbind : Udp.Host.BootstrapBinding q.host.ports p := by
-      refine ⟨fun h => hp0 (UScalar.eq_of_val_eq (by simpa [hpdef, portOfSock] using h)),
-        Or.inl (by simp [hpdef, portOfSock, hna]), by simp [hpdef, portOfSock, hnr, remoteOf], ?_⟩
+      refine UdpClause.bootstrapBinding_iff.2
+        { port_ne := fun h => hp0 (UScalar.eq_of_val_eq (by simpa [hpdef, portOfSock] using h)),
+          address := Or.inl (by simp [hpdef, portOfSock, hna]),
+          remote := (by simp [hpdef, portOfSock, hnr, remoteOf]),
+          alone := ?_ }
       intro q' hq' hne
       obtain ⟨j, sj, hbj, rfl⟩ := (hs.ports q').1 hq'
       have hj := hbj.lt

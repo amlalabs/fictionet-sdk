@@ -2,6 +2,7 @@ import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Clause.Unclaimed
 import UdpLayer.Record.Build.PortUnreachable
 import UdpLayer.Record.Build.Meta
 
@@ -328,8 +329,9 @@ theorem take_rfc
           · unfold Udp.take
             simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
               ← hsportdef, hspc, hfind, hu]
-          · exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun h => by cases h⟩,
-              fun hnf => absurd (huv.1 rfl) hnf⟩
+          · exact UdpClause.unclaimedRecommended_iff.2
+              ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun h => by cases h⟩,
+                      unreachable := fun hnf => absurd (huv.1 rfl) hnf }⟩
         have huf : u = false := by simpa using hut
         subst huf
         refine ⟨.Refused (UdpBuild.portUnreachable dg), self, ?_, ctx, hctx, rfl, rfl, ?_, hnorej⟩
@@ -338,7 +340,8 @@ theorem take_rfc
             ← hsportdef, hspc, hfind, hu]
         · have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
             have := huv.2 h; cases this
-          exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, fun _ => rfl⟩
+          exact UdpClause.unclaimedRecommended_iff.2
+            ⟨ctx, { ctx_eq := hctx, allowed := ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, unreachable := fun _ => rfl }⟩
       · have hRI : ∀ (s : Socket M P) (p : Udp.Host.ReceivePort), p.port = s.port.val →
             p.remote = remoteOf s.remote →
             p.address.map Udp.Host.Address.octets = localOcts s.address →

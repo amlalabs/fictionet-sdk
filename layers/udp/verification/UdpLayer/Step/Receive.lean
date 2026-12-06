@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.RangeMut
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Clause.TooSmall
 import UdpLayer.Record.Build.Delivered
 import UdpLayer.Record.Build.Held
 import UdpLayer.Record.Build.IpAddrs
@@ -454,7 +455,8 @@ theorem receive_sim
         refine ⟨_, _, _,
             { returns := hcall,
               after := ⟨.receiveTooSmall m.len.val, q.host,
-                { step := ⟨⟨heldOfEntry s0 pay.val m, by rw [hheldSplit]; simp, hheadp, hneed, by omega⟩, rfl⟩,
+                { step := ⟨UdpClause.tooSmall_iff.2 ⟨heldOfEntry s0 pay.val m,
+                    { mem := (by rw [hheldSplit]; simp), port := hheadp, needed_eq := hneed, short := (by omega) }⟩, rfl⟩,
                   answer := rfl,
                   sim := ?_ }⟩ }⟩
         exact hkeep _ (hupTS _ out)
