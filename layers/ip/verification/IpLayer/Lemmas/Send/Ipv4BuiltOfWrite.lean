@@ -111,35 +111,6 @@ theorem payload_max6_spec
     obtain ⟨lo, hi⟩ := hinv.pmtu6Table _ (IpLayerPmtu.slot_mem (by rw [ht]; exact Nat.mod_lt _ (by decide))) h0
     omega
 
-/-- `Host.hop6_for` passes on what `Host.route6_for` refuses. -/
-theorem hop6_for_err
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
-    (e : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-      fictionet_interface_datagrams.SendRefusal)
-    (hr : Host.route6_for mem h rq d = ok (.Err e)) : Host.hop6_for mem h rq d = ok (.Err e) := by
-  unfold Host.hop6_for; rw [hr, bind_ok]
-
-/-- `Host.hop6_for` with no next hop. -/
-theorem hop6_for_none
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
-    (hr : Host.route6_for mem h rq d = ok (.Ok none)) : Host.hop6_for mem h rq d = ok (.Ok none) := by
-  unfold Host.hop6_for; rw [hr, bind_ok]
-  simp [core.option.Option.is_some]
-
-/-- `Host.hop6_for` with a next hop: never a payload longer than the path allows. -/
-theorem hop6_for_some
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128) (a : fictionet_core.addresses.Address)
-    (hr : Host.route6_for mem h rq d = ok (.Ok (some a))) (r : U32)
-    (hp : Host.payload_max6 mem h d = ok r) :
-    Host.hop6_for mem h rq d =
-      if rq.payload > r then ok (.Err (.Never .TooLarge)) else ok (.Ok (some a)) := by
-  unfold Host.hop6_for
-  rw [hr, bind_ok]
-  simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte, hp, bind_ok]
-
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) :
     0 < (hostOf c e4 e6 g4 g6).mdl := by
