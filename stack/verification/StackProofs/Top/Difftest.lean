@@ -2,6 +2,8 @@ import FictionetStack
 import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
+import IpLayer.Effect.ArenasFit
+import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Step.DropTo
@@ -1544,7 +1546,6 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
         slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize } =
       ok need := by
-    unfold fictionet_layer_ip.memory.layout fictionet_layer_ip.reasm.DATA_MAX
     have hdiv : (1504#usize / 8#usize : Result Usize) = ok 188#usize := by
       obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 1504#usize) (y := 8#usize) (by scalar_tac))
       rw [hq]; congr 1; scalar_tac
@@ -1557,8 +1558,27 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     have h4 : (2#usize * 1500#usize : Result Usize) = ok 3000#usize := by
       obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1500#usize) (by scalar_tac))
       rw [hm]; congr 1; scalar_tac
-    simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte,
-      hdiv, hmul8, slot_bytes_1504, h3, h4, Std.bind_ok, need]
+    have hcapped : (IpEffect.cappedDataMax
+        { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
+          slots := 4#usize, data_max := 1504#usize, messages := 2#usize,
+          message_bytes := 1500#usize }) = 1504#usize := by
+      unfold IpEffect.cappedDataMax
+      rw [IpEffect.reasm_DATA_MAX_eq]
+      simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte]
+    rw [IpEffect.layout_effect]
+    exact ⟨{ eighths := 188#usize, slotBytes := 1820#usize },
+      { eighthsCall := by rw [hcapped]; exact hdiv
+        dataMaxCall := hmul8
+        slotBytesCall := slot_bytes_1504
+        reassemblyBytesCall := h3
+        messagesBytesCall := h4
+        addresses4Eq := rfl
+        addresses6Eq := rfl
+        routes4Eq := rfl
+        routes6Eq := rfl
+        slotsEq := rfl
+        messagesEq := rfl
+        messageBytesEq := rfl }⟩
   let arenas : fictionet_layer_ip.memory.Arenas IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
@@ -1575,35 +1595,17 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   have hfit : fictionet_layer_ip.memory.Arenas.fit
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       arenas need = ok true := by
-    unfold fictionet_layer_ip.memory.Arenas.fit
     have hlen : ∀ {α : Type} (n : Usize) (x : α),
         Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
       apply UScalar.eq_of_val_eq
-      simp [Slice.len, Std.Array.to_slice]
-    change (do
-      let s ← ok arenas.addresses4.to_slice
-      if Slice.len s < 4#usize then ok false else
-      let s1 ← ok arenas.addresses6.to_slice
-      if Slice.len s1 < 4#usize then ok false else
-      let s2 ← ok arenas.routes4.to_slice
-      if Slice.len s2 < 8#usize then ok false else
-      let s3 ← ok arenas.routes6.to_slice
-      if Slice.len s3 < 8#usize then ok false else
-      let s4 ← ok arenas.slots.to_slice
-      if Slice.len s4 < 4#usize then ok false else
-      let s5 ← ok arenas.reassembly.to_slice
-      if Slice.len s5 < 7280#usize then ok false else
-      let s6 ← ok arenas.messages.to_slice
-      if Slice.len s6 < 2#usize then ok false else
-      let s7 ← ok arenas.message_bytes.to_slice
-      ok (decide (Slice.len s7 >= 3000#usize))) = ok true
-    simp only [Std.bind_ok, arenas, hlen,
-      show ¬ (4#usize < 4#usize) by decide,
-      show ¬ (8#usize < 8#usize) by decide,
-      show ¬ (7280#usize < 7280#usize) by decide,
-      show ¬ (2#usize < 2#usize) by decide,
-      show (3000#usize ≥ 3000#usize) by decide,
-      decide_true, ↓reduceIte]
+      simp [Slice.len, Std.Array.to_slice, (Std.Array.repeat n x).property]
+    rw [IpEffect.arenas_fit_effect]
+    refine .fits (s4 := arenas.addresses4.to_slice) (s6 := arenas.addresses6.to_slice)
+      (r4 := arenas.routes4.to_slice) (r6 := arenas.routes6.to_slice)
+      (sl := arenas.slots.to_slice) (re := arenas.reassembly.to_slice)
+      (ms := arenas.messages.to_slice) (mb := arenas.message_bytes.to_slice)
+      rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
+    all_goals (simp only [arenas, need, hlen]; decide)
   obtain ⟨ms1, hfill_ms, _⟩ := slice_fill_ok fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone
     (fun _ => rfl) arenas.messages.to_slice fictionet_layer_ip.icmp.NO_MESSAGE
   obtain ⟨a4_1, hfill_a4, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr4.Insts.CoreCloneClone

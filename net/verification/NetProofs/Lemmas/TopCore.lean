@@ -20,6 +20,11 @@ import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
+import IpLayer.Effect.Build
+import IpLayer.Effect.HostNew
+import IpLayer.Effect.IcmpNew
+import IpLayer.Effect.MemoryLayout
+import IpLayer.Effect.New
 
 /-! # Core bridges & parameterized stack proofs for `fictionet-net` (`NetTopCore`)
 
@@ -496,37 +501,14 @@ private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
-  unfold fictionet_layer_ip.Ip.new at hnew
-  obtain ⟨need, _, hnew⟩ := bind_eq_ok_elim hnew
-  obtain ⟨bfit, _, hnew⟩ := bind_eq_ok_elim hnew
-  cases bfit with
-  | false => simp at hnew
-  | true =>
-    simp only [↓reduceIte] at hnew
-    obtain ⟨owed, howed, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨h, hh, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨r, _, hnew⟩ := bind_eq_ok_elim hnew
-    simp only [Result.ok.injEq, Option.some.injEq] at hnew
-    subst hnew
-    unfold fictionet_layer_ip.icmp.Icmp.new at howed
-    obtain ⟨_, _, howed⟩ := bind_eq_ok_elim howed
-    obtain ⟨_, _, howed⟩ := bind_eq_ok_elim howed
-    simp only [Result.ok.injEq] at howed
-    unfold fictionet_layer_ip.Host.new at hh
-    obtain ⟨lim0, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨pm0, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    obtain ⟨_, _, hh⟩ := bind_eq_ok_elim hh
-    simp only [Result.ok.injEq] at hh
-    subst hh
-    subst howed
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
+  | created _ _ icmpNew hostNew _ hostEq _ =>
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect IpMem _ _ _ _ _ _ _).mp hostNew
+    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect IpMem _ _ _ _).mp icmpNew
+    rw [hostEq]
+    exact ⟨host.v4LenEq, host.v6LenEq, host.configEq, by rw [host.icmpEq]; exact owed.lenEq,
+      host.routes4LenEq, host.routes6LenEq, host.last4Eq, host.last4UntilEq, host.last6Eq,
+      host.last6UntilEq⟩
 
 private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : ArrayIp)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
@@ -545,117 +527,35 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : Arr
     have hm : fictionet_layer_ip.icmp.MESSAGE_MAX.val = 1500 := by
       unfold fictionet_layer_ip.icmp.MESSAGE_MAX; rfl
     omega
-  unfold fictionet_layer_ip.Ip.build
   obtain ⟨half64, hhalf64, hhalf64v⟩ := ok_of_spec
     (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide +revert))
-  rw [hhalf64, Std.bind_ok]
-  have h1 : (((((stackIpConfig mtu).hop_limit = 0#u8) ||
-      ((stackIpConfig mtu).reassembly_timeout_ms = 0#u64)) ||
-      ((stackIpConfig mtu).reassembly_timeout_ms > half64))) = false := by
-    have hnot_gt : ¬ ((stackIpConfig mtu).reassembly_timeout_ms > half64) := by
-      intro hgt
-      have hlt : half64.val < 60000 := hgt
-      have hmax64 : core.num.U64.MAX.val = 18446744073709551615 := by decide +revert
-      have h2_64 : (2#u64 : U64).val = 2 := rfl
-      rw [hhalf64v, hmax64, h2_64] at hlt
-      omega
-    have ha : decide ((stackIpConfig mtu).hop_limit = 0#u8) = false := rfl
-    have hb : decide ((stackIpConfig mtu).reassembly_timeout_ms = 0#u64) = false := rfl
-    have hc : decide ((stackIpConfig mtu).reassembly_timeout_ms > half64) = false :=
-      decide_eq_false hnot_gt
-    simp only [ha, hb, hc, Bool.or_self]
-  simp only [h1, Bool.false_eq_true, ↓reduceIte]
-  have his_empty : core.slice.Slice.is_empty (emptySlice fictionet_layer_ip.Cidr6) = ok true := by
-    unfold core.slice.Slice.is_empty emptySlice
-    simp
-  rw [his_empty, Std.bind_ok]
-  simp only [↓reduceIte, Std.bind_ok]
-  have h2 : (((stackIpConfig mtu).mtu < 576#usize) ||
-      ((stackIpConfig mtu).mtu > fictionet_layer_ip.LENGTH_MAX)) = false := by
-    have hlmax : fictionet_layer_ip.LENGTH_MAX.val = 65535 := by
-      unfold fictionet_layer_ip.LENGTH_MAX; rfl
-    have ha : decide ((stackIpConfig mtu).mtu < 576#usize) = false :=
-      decide_eq_false (fun hlt => by have hlt' : mtu.val < 576 := hlt; omega)
-    have hb : decide ((stackIpConfig mtu).mtu > fictionet_layer_ip.LENGTH_MAX) = false :=
-      decide_eq_false (fun hgt => by have hgt' : fictionet_layer_ip.LENGTH_MAX.val < mtu.val := hgt; omega)
-    simp only [ha, hb, Bool.or_self]
-  simp only [h2, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨halfU, hhalfU, hhalfUv⟩ := ok_of_spec
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide +revert))
-  rw [hhalfU, Std.bind_ok]
-  have h3 : ((stackIpLimits.messages = 0#usize) || (stackIpLimits.messages > halfU)) = false := by
-    have hmaxU : core.num.Usize.MAX.val = Usize.max := by
-      unfold core.num.Usize.MAX; simp only [UScalar.ofNatCore_val_eq]
-    have hge : 2 ≤ halfU.val := by
-      have := Usize.cMax_bound
-      have h2v : (2#usize : Usize).val = 2 := rfl
-      rw [hhalfUv, hmaxU, h2v]; scalar_tac
-    have ha : decide (stackIpLimits.messages = 0#usize) = false := rfl
-    have hb : decide (stackIpLimits.messages > halfU) = false :=
-      decide_eq_false (fun hgt => by have : halfU.val < 2 := hgt; omega)
-    simp only [ha, hb, Bool.or_self]
-  simp only [h3, Bool.false_eq_true, ↓reduceIte]
-  have h4 : ((stackIpLimits.message_bytes < (stackIpConfig mtu).mtu) ||
-      (stackIpLimits.message_bytes > fictionet_layer_ip.LENGTH_MAX)) = false := by
-    have hlmax : fictionet_layer_ip.LENGTH_MAX.val = 65535 := by
-      unfold fictionet_layer_ip.LENGTH_MAX; rfl
-    have ha : decide (stackIpLimits.message_bytes < (stackIpConfig mtu).mtu) = false :=
-      decide_eq_false (fun hlt => by have hlt' : 1500 < mtu.val := hlt; omega)
-    have hb : decide (stackIpLimits.message_bytes > fictionet_layer_ip.LENGTH_MAX) = false :=
-      decide_eq_false (fun hgt => by have hgt' : fictionet_layer_ip.LENGTH_MAX.val < 1500 := hgt; omega)
-    simp only [ha, hb, Bool.or_self]
-  simp only [h4, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨emtu, hemtu, hemtuv⟩ : ∃ emtu : Usize,
-      (if (stackIpConfig mtu).mtu > 576#usize then ok (stackIpConfig mtu).mtu else ok 576#usize) =
-        ok emtu ∧ emtu.val ≤ 1500 := by
-    by_cases hgt : mtu > 576#usize
-    · exact ⟨mtu, by simp [stackIpConfig, hgt], hhi⟩
-    · have h576 : (576#usize : Usize).val ≤ 1500 := by scalar_tac
-      exact ⟨576#usize, by simp [stackIpConfig, hgt], h576⟩
-  rw [hemtu, Std.bind_ok]
-  have hnew_copy := hnew
-  unfold fictionet_layer_ip.Ip.new at hnew_copy
-  obtain ⟨lay, hlay, _⟩ := bind_eq_ok_elim hnew_copy
-  have hdm : lay.data_max = 1504#usize := by
-    have hlay0 := hlay
-    unfold fictionet_layer_ip.memory.layout fictionet_layer_ip.reasm.DATA_MAX stackIpLimits at hlay0
-    have hnot_cap : ¬ (1504#usize > 65472#usize) := by decide +revert
-    simp only [hnot_cap, ↓reduceIte] at hlay0
-    obtain ⟨capped, hcap, hlay0⟩ := bind_eq_ok_elim hlay0
-    simp only [Result.ok.injEq] at hcap
-    subst hcap
-    obtain ⟨q, hq, hlay0⟩ := bind_eq_ok_elim hlay0
-    obtain ⟨q', hq', hq'v⟩ := ok_of_spec
-      (Usize.div_spec (x := 1504#usize) (y := 8#usize) (by scalar_tac))
-    rw [hq', Result.ok.injEq] at hq; subst hq
-    have hq'_eq : q' = 188#usize := by apply UScalar.eq_of_val_eq; scalar_tac
-    subst hq'_eq
-    obtain ⟨m, hm, hlay0⟩ := bind_eq_ok_elim hlay0
-    obtain ⟨m', hm', hm'v⟩ := ok_of_spec
-      (Usize.mul_spec (x := 188#usize) (y := 8#usize) (by scalar_tac))
-    rw [hm', Result.ok.injEq] at hm; subst hm
-    have hm'_eq : m' = 1504#usize := by apply UScalar.eq_of_val_eq; scalar_tac
-    subst hm'_eq
-    obtain ⟨_, _, hlay0⟩ := bind_eq_ok_elim hlay0
-    obtain ⟨_, _, hlay0⟩ := bind_eq_ok_elim hlay0
-    obtain ⟨_, _, hlay0⟩ := bind_eq_ok_elim hlay0
-    simp only [Result.ok.injEq] at hlay0
-    rw [← hlay0]
-  rw [hlay, Std.bind_ok]
-  have hh20 : fictionet_layer_ip.v4.HEADER = 20#usize := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  rw [hdm, hh20]
+  have hmaxU : core.num.Usize.MAX.val = Usize.max := by
+    unfold core.num.Usize.MAX; simp only [UScalar.ofNatCore_val_eq]
+  have hhalfU2 : 2 ≤ halfU.val := by
+    have := Usize.cMax_bound
+    have h2v : (2#usize : Usize).val = 2 := rfl
+    rw [hhalfUv, hmaxU, h2v]; scalar_tac
+  have hlength : fictionet_layer_ip.LENGTH_MAX.val = 65535 := by
+    rw [IpEffect.LENGTH_MAX_eq]; rfl
+  obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout stackIpLimits = ok lay := by
+    cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
+    | created layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
+  have hdm : lay.data_max.val = 1504 := by
+    obtain ⟨_, run⟩ := (IpEffect.layout_effect _ _).mp hlay
+    rw [run.data_max_val]
+    have hcap : (IpEffect.cappedDataMax stackIpLimits).val = 1504 := by
+      unfold IpEffect.cappedDataMax stackIpLimits
+      rw [IpEffect.reasm_DATA_MAX_eq]
+      simp only [show ¬ (1504#usize > 65472#usize) by decide +revert, ↓reduceIte]
+      rfl
+    rw [hcap]
   obtain ⟨sum_dm, hsum_dm, hsum_dmv⟩ := ok_of_spec
-    (Usize.add_spec (x := 1504#usize) (y := 20#usize) (by scalar_tac))
-  rw [hsum_dm, Std.bind_ok]
-  have h5 : ((stackIpLimits.slots = 0#usize) || (sum_dm < emtu)) = false := by
-    have ha : decide (stackIpLimits.slots = 0#usize) = false := rfl
-    have hb : decide (sum_dm < emtu) = false :=
-      decide_eq_false (fun hlt => by have : sum_dm.val < emtu.val := hlt; scalar_tac)
-    simp only [ha, hb, Bool.or_self]
-  simp only [h5, Bool.false_eq_true, ↓reduceIte]
-  have hany : (stackIpConfig mtu).any_ip = false := rfl
-  simp only [hany, Bool.false_eq_true, ↓reduceIte]
+    (Usize.add_spec (x := lay.data_max) (y := 20#usize) (by scalar_tac))
+  have hempty : ∀ α : Type, Slice.len (emptySlice α) = 0#usize := fun α =>
+    UScalar.eq_of_val_eq (by simp [emptySlice, Slice.len])
+
   have hvalid : fictionet_layer_ip.Ip.addrs_valid IpMem
       (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6) = ok true := by
     unfold fictionet_layer_ip.Ip.addrs_valid
@@ -666,36 +566,50 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : Arr
       rw [fictionet_layer_ip.Ip.addrs_valid_loop1]
       simp [emptySlice, Slice.len]
     rw [hl0, Std.bind_ok, hl1]
-  rw [hvalid, Std.bind_ok]
-  simp only [↓reduceIte, hnew, Std.bind_ok]
-  have hb0 : fictionet_layer_ip.Ip.build_loop0 IpMem (emptySlice fictionet_layer_ip.Cidr4) ip true 0#usize = ok (ip, true) := by
-    rw [fictionet_layer_ip.Ip.build_loop0]; simp [emptySlice, Slice.len]
-  have hb1 : fictionet_layer_ip.Ip.build_loop1 IpMem (emptySlice fictionet_layer_ip.Cidr6) ip true 0#usize = ok (ip, true) := by
-    rw [fictionet_layer_ip.Ip.build_loop1]; simp [emptySlice, Slice.len]
-  have hb2 : fictionet_layer_ip.Ip.build_loop2 IpMem (emptySlice U32) ip true 0#usize = ok (ip, true) := by
-    rw [fictionet_layer_ip.Ip.build_loop2]; simp [emptySlice, Slice.len]
-  have hb3 : fictionet_layer_ip.Ip.build_loop3 IpMem (emptySlice U128) ip true 0#usize = ok (ip, true) := by
-    rw [fictionet_layer_ip.Ip.build_loop3]; simp [emptySlice, Slice.len]
-  have hs : (do
-      let (ip1', ok1) ← fictionet_layer_ip.Ip.build_loop0 IpMem (emptySlice fictionet_layer_ip.Cidr4) ip true 0#usize
-      let (ip2', ok2) ← fictionet_layer_ip.Ip.build_loop1 IpMem (emptySlice fictionet_layer_ip.Cidr6) ip1' ok1 0#usize
-      let (ip3', ok3) ← fictionet_layer_ip.Ip.build_loop2 IpMem (emptySlice U32) ip2' ok2 0#usize
-      let (ip4', ok4) ← fictionet_layer_ip.Ip.build_loop3 IpMem (emptySlice U128) ip3' ok3 0#usize
-      if ok4 then do let ip5' ← fictionet_layer_ip.Ip.configured IpMem ip4'; ok (some ip5') else ok none)
-      ⦃ r => r = some ip_cfg ⦄ := by
-    have s0 : fictionet_layer_ip.Ip.build_loop0 IpMem (emptySlice fictionet_layer_ip.Cidr4) ip true 0#usize ⦃ p => p = (ip, true) ⦄ := by rw [hb0]; simp
-    have s1 : fictionet_layer_ip.Ip.build_loop1 IpMem (emptySlice fictionet_layer_ip.Cidr6) ip true 0#usize ⦃ p => p = (ip, true) ⦄ := by rw [hb1]; simp
-    have s2 : fictionet_layer_ip.Ip.build_loop2 IpMem (emptySlice U32) ip true 0#usize ⦃ p => p = (ip, true) ⦄ := by rw [hb2]; simp
-    have s3 : fictionet_layer_ip.Ip.build_loop3 IpMem (emptySlice U128) ip true 0#usize ⦃ p => p = (ip, true) ⦄ := by rw [hb3]; simp
-    have sc : fictionet_layer_ip.Ip.configured IpMem ip ⦃ x => x = ip_cfg ⦄ := by rw [hcfg]; simp
-    step with s0 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-    step with s1 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-    step with s2 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-    step with s3 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-    simp only [↓reduceIte]
-    step with sc as ⟨_, e⟩; exact congrArg some e
-  obtain ⟨r, hr, rfl⟩ := ok_of_spec hs
-  exact hr
+  have hchecks : IpEffect.BuildChecksOk (stackIpConfig mtu) stackIpLimits
+      (emptySlice fictionet_layer_ip.Cidr6) lay
+      { halfU64 := half64, halfUsize := halfU, dataPlusHdr := sum_dm } :=
+    { halfU64Call := hhalf64
+      hopPos := by show (64#u8 : U8) ≠ 0#u8; decide
+      timeoutPos := by show (60000#u64 : U64) ≠ 0#u64; decide
+      timeoutBound := by
+        show (60000#u64 : U64).val ≤ half64.val
+        have hmax64 : core.num.U64.MAX.val = 18446744073709551615 := by decide +revert
+        have h2_64 : (2#u64 : U64).val = 2 := rfl
+        have h60 : (60000#u64 : U64).val = 60000 := rfl
+        rw [hhalf64v, hmax64, h2_64, h60]
+        omega
+      mtuLo := by
+        show (IpEffect.buildMinMtu (emptySlice fictionet_layer_ip.Cidr6)).val ≤ mtu.val
+        rw [IpEffect.buildMinMtu_val]
+        simp only [emptySlice, Slice.from]
+        exact hlo
+      mtuHi := by
+        show mtu.val ≤ fictionet_layer_ip.LENGTH_MAX.val
+        omega
+      halfUsizeCall := hhalfU
+      messagesPos := by show (2#usize : Usize) ≠ 0#usize; decide
+      messagesBound := by
+        show (2#usize : Usize).val ≤ halfU.val
+        exact hhalfU2
+      msgBytesLo := by
+        show mtu.val ≤ (1500#usize : Usize).val
+        exact hhi
+      msgBytesHi := by
+        show (1500#usize : Usize).val ≤ fictionet_layer_ip.LENGTH_MAX.val
+        rw [hlength]; decide
+      layoutCall := hlay
+      dataPlusHdrCall := by rw [IpEffect.v4_HEADER_eq]; exact hsum_dm
+      slotsPos := by show (4#usize : Usize) ≠ 0#usize; decide
+      dataFits := by
+        show (IpEffect.buildEmtuR mtu).val ≤ sum_dm.val
+        rw [IpEffect.buildEmtuR_val, hsum_dmv, hdm]
+        have h20 : (20#usize : Usize).val = 20 := rfl
+        rw [h20]
+        omega
+      notAnyIp := rfl }
+  exact IpEffect.ip_build_empty_of_new_and_configured IpMem _ _ _ _ _ _ _
+    (hempty _) (hempty _) (hempty _) (hempty _) hchecks hvalid hnew hcfg
 
 private abbrev ArrayIpHost :=
   fictionet_layer_ip.Host IpArena

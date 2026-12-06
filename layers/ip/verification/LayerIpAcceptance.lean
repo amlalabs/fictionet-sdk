@@ -1,8 +1,10 @@
 import RfcAcceptance
 import IpLayer.Top.Rfc.Reasm6Delivers
 import IpLayer.Top.Routes.SelectSource4Loop
+import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Effect.MemoryLayout
 
 /-! # RFC acceptance: the IP layer
 
@@ -259,8 +261,7 @@ theorem ip_starts_net_default :
       slots := 1#usize, data_max := 1264#usize, reassembly_bytes := 1550#usize,
       messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize }
   have hlay : memory.layout hostLimits = ok need := by
-    unfold memory.layout
-    have hcap : ¬ (1264#usize > reasm.DATA_MAX) := by unfold reasm.DATA_MAX; decide
+    have hcap : ¬ (1264#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
     have hdiv8 : (1264#usize : Usize) / 8#usize = ok 158#usize := by
       obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 1264#usize) (y := 8#usize) (by decide))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
@@ -276,8 +277,26 @@ theorem ip_starts_net_default :
     have hmulm : (2#usize : Usize) * 1280#usize = ok 2560#usize := by
       obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1280#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    dsimp only [hostLimits]
-    simp only [hcap, ↓reduceIte, bind_ok, hdiv8, hmul8, hsb, hsb1550, hmul0, hmulm, need]
+    have hcapped : IpEffect.cappedDataMax hostLimits = 1264#usize := by
+      unfold IpEffect.cappedDataMax
+      dsimp only [hostLimits]
+      simp only [hcap, ↓reduceIte]
+    rw [IpEffect.layout_effect]
+    exact ⟨{ eighths := 158#usize, slotBytes := 1550#usize },
+      { eighthsCall := by rw [hcapped]; exact hdiv8
+        dataMaxCall := hmul8
+        slotBytesCall := by
+          show reasm.slot_bytes 1264#usize = ok 1550#usize
+          rw [hsb, hsb1550]
+        reassemblyBytesCall := hmul0
+        messagesBytesCall := hmulm
+        addresses4Eq := rfl
+        addresses6Eq := rfl
+        routes4Eq := rfl
+        routes6Eq := rfl
+        slotsEq := rfl
+        messagesEq := rfl
+        messageBytesEq := rfl }⟩
   have hgt576 : hostCfg.mtu > 576#usize := by unfold hostCfg; decide
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hadd1284 : (1264#usize : Usize) + 20#usize = ok 1284#usize := by
@@ -293,10 +312,13 @@ theorem ip_starts_net_default :
       ip0.host.config = hostCfg ∧ ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize ∧
       ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize ∧ ip0.host.link_mtu6 = 0#u32 := by
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by
-      unfold memory.Arenas.fit
-      simp only [testMem, idAsRef, bind_ok, hostArenas, need, slOf, Slice.len, Slice.from_val,
-        List.length_replicate]
-      rfl
+      rw [IpEffect.arenas_fit_effect]
+      refine .fits (s4 := hostArenas.addresses4) (s6 := hostArenas.addresses6)
+        (r4 := hostArenas.routes4) (r6 := hostArenas.routes6) (sl := hostArenas.slots)
+        (re := hostArenas.reassembly) (ms := hostArenas.messages) (mb := hostArenas.message_bytes)
+        rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
+      all_goals (simp only [hostArenas, need, slOf, Slice.len, Slice.from_val,
+        List.length_replicate]; decide)
     have hicmp : ∃ owed, icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need = ok owed := by
       obtain ⟨q1, hq1, _⟩ := fill_exists icmp.Message.Insts.CoreCloneClone hostArenas.messages icmp.NO_MESSAGE (fun _ => rfl)
       have hspec : icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need ⦃ _ => True ⦄ := by
