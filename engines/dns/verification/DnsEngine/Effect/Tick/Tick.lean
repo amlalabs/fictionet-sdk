@@ -11,7 +11,6 @@ closes idle connections (`close_idle`). `tick_effect` states a run as
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -31,7 +30,7 @@ private theorem tick_of_run {s s' : Dns L S A C Q P X} {elapsed : U64}
   cases run with
   | run advance service closeIdle =>
     unfold tick.Dns.tick
-    simp only [advance, service, closeIdle, bind_ok, bind_tc_ok]
+    simp only [advance, service, closeIdle, bind_ok]
 
 private theorem run_of_tick {s s' : Dns L S A C Q P X} {elapsed : U64}
     (h : tick.Dns.tick s elapsed = ok s') : TickRun s elapsed s' := by

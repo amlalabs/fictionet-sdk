@@ -2,14 +2,18 @@ import DnsEngine.Lemmas.Responder.UndecodedBase
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Resolve.Malformed
 import DnsEngine.Effect.Responder.Write.Rcodes
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Error.Finish
+import DnsEngine.Lemmas.Responder.Error.Flags
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Read.Kept
+import DnsEngine.Effect.Responder.Read.Opcode
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish DnsResponderEchoed
 
 namespace DnsResponderUndecoded
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -23,7 +27,7 @@ theorem malformed_route (MI : responder.Memory M Z R B O S X) (self : responder.
     (hW : Q.whole = false) :
     responder.resolve.Server.answer MI self on query out ask =
       responder.resolve.Server.malformed MI self Q query on out := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   exact DnsEffect.Responder.Resolve.Answer.eq_malformed
     (DnsResponderAnswer.head_of_read query Q hlen hqr hread) rop
     (DnsResponderAnswer.opcode_eq opval hop) hW
@@ -37,7 +41,7 @@ theorem malformed_plain (MI : responder.Memory M Z R B O S X) (self : responder.
     ∃ r0, responder.write.Reply.empty Q.opt_present = ok r0 ∧
       responder.resolve.Server.malformed MI self Q query on out =
         responder.write.Server.finish MI self Q { r0 with rcode := responder.write.FORMERR } on out := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have ho0 := DnsResponderAnswer.opcode_eq opval hop
   subst ho0
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt_present
@@ -64,7 +68,7 @@ theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.S
     responder.resolve.Server.malformed MI self Q query on out =
       responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
         (echoReply Q.opt_present responder.write.FORMERR len asked) on out := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have ho0 := DnsResponderAnswer.opcode_eq opval hop
   subst ho0
   have h1 : Q.qdcount = 1#u16 := UScalar.eq_of_val_eq (by rw [hq1]; rfl)

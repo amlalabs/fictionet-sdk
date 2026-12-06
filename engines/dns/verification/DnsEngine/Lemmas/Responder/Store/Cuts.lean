@@ -1,13 +1,12 @@
 import DnsEngine.Lemmas.Responder.Store.Inv
 import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
+import DnsEngine.Lemmas.Responder.Names.Order
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-! ## The cuts of a zone -/
 

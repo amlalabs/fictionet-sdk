@@ -10,7 +10,6 @@ offset 0. `span_len_eq` is the only proof that unfolds `parse.Span.len`. -/
 open Aeneas Aeneas.Std Result fictionet_codec
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Codec
 

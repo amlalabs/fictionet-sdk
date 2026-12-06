@@ -21,8 +21,4 @@ theorem has_opt_eq (inst : message.Octets B) (self : message.Message B R) :
   rw [opt_ttl_eq, bind_ok]
   rfl
 
-@[step] theorem has_opt_spec (inst : message.Octets B) (self : message.Message B R) :
-    message.Message.has_opt inst self ⦃ b => b = (optTtlOf self).isSome ⦄ := by
-  rw [has_opt_eq]; simp
-
 end DnsEffect.Message

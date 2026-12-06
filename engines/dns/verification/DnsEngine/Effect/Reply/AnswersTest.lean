@@ -2,18 +2,17 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Reply.Offered
 
-/-! # `Answers`'s test on a transmission
+/-! # `Answers`'s test on a transmission, the one place proofs read it
 
 A reply with ID `t.id`, on route `t.route` and of `t.size` octets answers a
 transmission (`Answers`'s `Test<Attempt>` instance) when it has the same ID
 and route, and the size is within the transmission's offer on UDP
 (`offered`) or within 65,535 octets on TCP. `answers_test_effect` states a
-run as `AnswersTestRun`. -/
+run as `AnswersTestRun`; this file is the only one that unfolds the test. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -52,10 +51,10 @@ private theorem answers_test_of_run {t : reply.Answers} {row : Attempt} {b : Boo
     simp only [hne, ↓reduceIte]
   | other_route id same =>
     unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
-    simp only [id, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, same, bind_ok, bind_tc_ok]
+    simp only [id, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, same, bind_ok]
   | matched id same =>
     unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
-    simp only [id, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, same, bind_ok, bind_tc_ok]
+    simp only [id, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, same, bind_ok]
     exact answers_test_size t row
 
 private theorem run_of_answers_test {t : reply.Answers} {row : Attempt} {b : Bool}
@@ -73,7 +72,7 @@ private theorem run_of_answers_test {t : reply.Answers} {row : Attempt} {b : Boo
         cases hr : t.route with
         | Udp l r =>
           rw [hr] at h
-          simp only [offered_eq, bind_ok, bind_tc_ok] at h
+          simp only [offered_eq, bind_ok] at h
           exact (ok_inj h).symm
         | Tcp k =>
           rw [hr] at h

@@ -16,13 +16,12 @@ import DnsEngine.Effect.Responder.Store.Covered
 import DnsEngine.Effect.Responder.Store.Kinds
 import DnsEngine.Effect.Responder.Store.BesideCname
 import DnsEngine.Effect.Responder.Names.Octet
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 section Rows
 
@@ -380,7 +379,7 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
           (¬ decide (Beside ((recordRows MI s)[i.val]'hil).kind.val))) &&
           (((recordRows MI s)[i.val]'hil).kind != responder.store.CNAME)) = true
       · have hc' := hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
+        simp only [Bool.and_eq_true, decide_eq_true_eq,
           bne_iff_ne, ne_eq] at hc'
         cases b
         · refine .next (goes := .miss hrec hbes hc hown) (fails := ?_)
@@ -392,7 +391,7 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
         · exact .found (holds := ⟨y, { lt := hil, rr := hy.rr, hit := ⟨hc'.1.1, hc'.1.2, hc'.2, hb.mp rfl⟩ }⟩)
             (v := true) (stops := ⟨rfl, .mk hrec hbes hc hown⟩) (ne := by simp)
       · have hc' := hc
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
+        simp only [Bool.and_eq_true, decide_eq_true_eq,
           bne_iff_ne, ne_eq, not_and, not_not] at hc'
         refine .next (goes := .other hrec hbes hc) (fails := ?_)
         rintro ⟨y', hm⟩

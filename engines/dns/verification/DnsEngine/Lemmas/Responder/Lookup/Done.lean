@@ -3,6 +3,10 @@ import DnsEngine.Lemmas.Responder.Lookup.Built.Follow
 import DnsEngine.Lemmas.Responder.Undecoded
 import DnsEngine.Lemmas.Responder.RunFields
 import DnsEngine.Lemmas.Responder.MessageFields
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Names.Limit
 
 /-! # From a complete answer to `AnswerServes`
 
@@ -25,9 +29,6 @@ open DnsResponderEchoed (echoReply)
 
 namespace DnsResponderLookupDone
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -276,7 +277,7 @@ theorem hdr_tc (Q : responder.read.Query) (rp : responder.write.Reply) :
   simp only at a5
   congr 1 <;> first
     | exact Fin.ext (by omega)
-    | simp only [a2, b2, a4, b4, a5, a6, b6, a7, b7]
+    | simp only [a2, b2, a4, b4, a6, b6, a7, b7]
 
 theorem hdr_tc_ad (Q : responder.read.Query) (rp : responder.write.Reply) :
     (hdrOf Q rp).tc = false ∧ (hdrOf Q rp).ad = false := by

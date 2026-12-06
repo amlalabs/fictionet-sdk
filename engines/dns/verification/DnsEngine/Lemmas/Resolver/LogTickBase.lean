@@ -1,13 +1,14 @@
 import DnsEngine.Lemmas.Resolver.LogReplyBase
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Tick.SourceTo
 import DnsEngine.Effect.Reply.ConnectionRemote
 import DnsEngine.Effect.Table.Remove
-import DnsEngine.Effect.Table.Tests
-import DnsEngine.Effect.Lib.QueuedUses
-import DnsEngine.Effect.Lib.RouteIsTcp
+import DnsEngine.Effect.Table.KeyIs
+import DnsEngine.Effect.Table.Uses
+import DnsEngine.Effect.Queued.Uses
+import DnsEngine.Effect.Route.IsTcp
+import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -15,8 +16,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -66,7 +65,7 @@ theorem K.enqueue {m : Nat} {tr : List (LEv S)}
   intro s' h'
   obtain ⟨xs, hxs⟩ := h.holds
   obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named s.output xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named s.output xs hxs x
   match po with
   | { r := b, q' := q3, run := hpush', pushed := hcase } =>
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -228,7 +227,7 @@ theorem QNext.enqueue (s : Dns L S A C Q P X) (x : Queued)
   intro s' h'
   obtain ⟨xs, hxs⟩ := hQ
   obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named s.output xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named s.output xs hxs x
   match po with
   | { r := b, q' := q3, run := hpush', pushed := hcase } =>
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -310,9 +309,11 @@ theorem remove_conns (s : Dns L S A C Q P X) (key : U64) (cc : Usize)
         ok (cc, cs)) :
     connsOf { s with connection_count := cc, connections := cs } =
       (connsOf s).filter (fun c => !decide (c.key = key)) := by
-  obtain ⟨c, hrem, hc⟩ := DnsEffect.Table.remove_spec Connection.Insts.CoreMarkerCopy
+  have hrem := DnsEffect.Table.remove_eq Connection.Insts.CoreMarkerCopy
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection s.connections s.connection_count key
     (fun c => decide (c.key = key)) (fun x _ => DnsEffect.Table.keyIs_test key x)
+  have hc := DnsEffect.Table.keptCount_val s.connections s.connection_count
+    (fun c => decide (c.key = key))
   rw [hrem, ok_eq_ok, Prod.mk.injEq] at h
   obtain ⟨hcc, hcs⟩ := h
   subst hcc hcs

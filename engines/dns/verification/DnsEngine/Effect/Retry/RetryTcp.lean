@@ -1,23 +1,25 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.Spend
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::retry_tcp`
+/-! # `Dns::retry_tcp`, the one place proofs read it
 
 `retry_tcp` (`retryTcp`, RFC 7766 section 5 after a truncated reply) asks
 the lookup in slot `slot` again over TCP: `restart`, the row switched to
 TCP (`retryTcpSwitched`) and written with server `server` preferred when it
 is still eligible over TCP (`lookup::eligible`, `retryTcpPreferred`), then
-`spend`. `retry_tcp_effect` states a run as `RetryTcpRun`. -/
+`spend`. `retry_tcp_effect` states a run as `RetryTcpRun`.
+
+This file is the only one that unfolds `retry.Dns.retry_tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -54,14 +56,14 @@ private theorem retry_tcp_of_run {s s' : Dns L S A C Q P X} {slot server : Usize
       (eligible := eligible) (spend := spend) =>
     unfold retry.Dns.retry_tcp
     simp only [retryTcpSwitched] at eligible
-    rw [restart, bind_ok, rows_index_mut _ slot _ read]
-    simp only [bind_ok, bind_tc_ok, uncurry_apply_pair, eligible]
+    rw [restart, bind_ok, array_index_mut_ok _ slot _ read]
+    simp only [bind_ok, uncurry_apply_pair, eligible]
     cases keep with
     | true =>
-      simp only [↓reduceIte, lift, bind_ok, bind_tc_ok]
+      simp only [↓reduceIte, lift, bind_ok]
       exact spend
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
       exact spend
 
 private theorem run_of_retry_tcp {s s' : Dns L S A C Q P X} {slot server : Usize}
@@ -77,7 +79,7 @@ private theorem run_of_retry_tcp {s s' : Dns L S A C Q P X} {slot server : Usize
   have ho : o = retryTcpPreferred keep server := by
     cases keep with
     | true =>
-      simp only [↓reduceIte, lift, bind_ok, bind_tc_ok] at made
+      simp only [↓reduceIte, lift, bind_ok] at made
       exact (ok_inj made).symm
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at made
@@ -96,7 +98,7 @@ private theorem retry_tcp_not_mem {p q : Part}
     p ∉ [q] := by
   intro h
   apply hp
-  simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at h ⊢
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
   subst h
   exact hq
 
@@ -111,7 +113,7 @@ theorem RetryTcpRun.same {s s' : Dns L S A C Q P X} {slot server : Usize}
   have hspend : p ∉ [Part.lookups, Part.clientCredits] := by
     intro h
     apply hp
-    simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at h ⊢
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
     exact Or.inr h
   match run with
   | .run (s1 := s1) (row := row) (keep := keep) (restart := restart) (read := read)

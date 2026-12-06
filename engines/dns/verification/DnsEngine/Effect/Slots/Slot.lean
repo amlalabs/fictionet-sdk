@@ -1,14 +1,16 @@
 import FictionetEngineDns
 
-/-! # `Slots::slot`
+/-! # `Slots::slot`, the one place proofs read it
 
 The slot of the entry at position `at_`: the order's entry there, or `0`
-past the table. -/
+past the table.
+
+`slot_eq` states what it does; this file is the only one that unfolds
+`slots.Slots.slot`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
@@ -25,7 +27,7 @@ theorem slot_eq (copy : core.marker.Copy T) (s : slots.Slots T N) (at_ : Usize) 
   by_cases h : at_ < N
   · have hv : at_.val < N.val := h
     have hl : at_.val < s.order.val.length := by rw [s.order.property]; exact hv
-    simp [h, hv, Array.index_usize, List.getD, List.getElem?_eq_getElem hl]
+    simp [h, hv, Array.index_usize, List.getD]
   · have hv : ¬ at_.val < N.val := h
     simp [h, hv]
 

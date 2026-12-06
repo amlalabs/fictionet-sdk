@@ -2,19 +2,21 @@ import FictionetEngineDns
 import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
 import CoreProofs.Lemmas.Loop.Admissible
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `Slots::remove_all`
+/-! # `Slots::remove_all`, the one place proofs read it
 
 `remove_all` searches for the first entry the row test picks, and while the
 position it finds is below the count, removes the entry there and searches
 again from that position. `RemoveAllFrom` states that loop as a relation over
-its rounds, each stated with `remove_at` and `find_from`. -/
+its rounds, each stated with `remove_at` and `find_from`.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`remove_all_effect` states what it does; this file is the only one that unfolds
+`slots.Slots.remove_all`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace DnsEffect.Slots
 
@@ -33,18 +35,6 @@ inductive RemoveAllFrom (copy : core.marker.Copy T) (inst : table.Test K T) (tes
 
 private def Rets {γ : Type} (call : Result γ) (P : γ → Prop) : Prop := ∀ r, call = ok r → P r
 
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- A finished loop is a run of rounds. -/
 private theorem loop_sound (copy : core.marker.Copy T) (inst : table.Test K T) (test : K) :

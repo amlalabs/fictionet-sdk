@@ -1,8 +1,9 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
-import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Record.Resolver.WithRow
+import DnsEngine.Record.Resolver.SameTrans
+import DnsEngine.Effect.Lib.Scalar
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Tick.Touch
 
@@ -19,7 +20,6 @@ lookup asks (`question`). A slot past the table changes nothing.
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -72,11 +72,11 @@ private theorem send_of_run {s s' : Dns L S A C Q P X} {slot server : Usize} {ro
     obtain ⟨hr, hi, ho, ht⟩ := attempt
     simp only at hr hi ho ht
     subst hr hi ho ht
-    simp only [inside, ↓reduceIte, read, send_opt_eq, rows_index_mut _ _ _ read, record, charge,
-      bind_ok, bind_tc_ok, uncurry_apply_pair, lift]
+    simp only [inside, ↓reduceIte, read, send_opt_eq, array_index_mut_ok _ _ _ read, record, charge,
+      bind_ok, uncurry_apply_pair, lift]
     have touch' := touch
     dsimp only [withRow] at touch'
-    simp only [touch', ask, reread, bind_ok, bind_tc_ok]
+    simp only [touch', ask, reread, bind_ok]
     exact enqueue
 
 private theorem run_of_send {s s' : Dns L S A C Q P X} {slot server : Usize} {route : Route}
@@ -87,12 +87,12 @@ private theorem run_of_send {s s' : Dns L S A C Q P X} {slot server : Usize} {ro
   by_cases inside : slot < L
   · simp only [inside, ↓reduceIte] at h
     obtain ⟨row, read, h⟩ := bind_ok_inv h
-    simp only [send_opt_eq, rows_index_mut _ _ _ read, bind_ok, bind_tc_ok,
+    simp only [send_opt_eq, array_index_mut_ok _ _ _ read, bind_ok, 
       uncurry_apply_pair] at h
     obtain ⟨row', record, h⟩ := bind_ok_inv h
     obtain ⟨cred, charge, h⟩ := bind_ok_inv h
     obtain ⟨s1, touch, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok, bind_tc_ok] at h
+    simp only [lift, bind_ok] at h
     obtain ⟨q, ask, h⟩ := bind_ok_inv h
     obtain ⟨row1, reread, h⟩ := bind_ok_inv h
     exact .sent inside read ⟨rfl, rfl, rfl, rfl⟩ record charge touch ask reread h
@@ -122,15 +122,15 @@ theorem SendRun.same {s s' : Dns L S A C Q P X} {slot server : Usize} {route : R
     have h2 := ((touch_effect _ _ route).mp touch).same
     have h3 : ∀ p, p ∉ [Part.draw] → p.Same s1 { s1 with draw := none } := by dns_same
     have h4 := DnsEffect.Dns.enqueue_frame enqueue
-    have h12 := l2_same_trans (l := [Part.lookups, Part.clientCredits,
+    have h12 := same_trans (l := [Part.lookups, Part.clientCredits,
       Part.connections]) h1 h2 (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
-    have h123 := l2_same_trans (l := [Part.lookups, Part.clientCredits,
+    have h123 := same_trans (l := [Part.lookups, Part.clientCredits,
       Part.connections, Part.draw]) h12 h3 (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
-    exact l2_same_trans h123 h4 (by
+    exact same_trans h123 h4 (by
       intro p hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
 

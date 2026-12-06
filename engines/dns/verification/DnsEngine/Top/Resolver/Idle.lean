@@ -2,10 +2,11 @@ import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Queue
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.RouteIsTcp
-import DnsEngine.Effect.Lib.QueuedUses
+import DnsEngine.Effect.Route.IsTcp
+import DnsEngine.Effect.Queued.Uses
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.OnTcp
+import DnsEngine.Effect.Table.Uses
 import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Slots.Any
 import DnsEngine.Effect.Tick.CloseIfIdle

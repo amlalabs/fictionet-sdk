@@ -2,19 +2,20 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::outstanding`
+/-! # `Dns::outstanding`, the one place proofs read it
 
 `outstanding` says whether the TCP connection with key `key` still has work:
 a lookup with a transmission on it (`Slots::any` with the `OnTcp` test), or
 else a queued output that uses it (`table::queue_any` with the `Uses` test,
 which cycles the output queue and answers it). `outstanding_effect` states a
 run as `OutstandingRun`. A run changes the output queue only
-(`OutstandingRun.same`). -/
+(`OutstandingRun.same`).
+
+This file is the only one that unfolds `wake.Dns.outstanding`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Wake
 
@@ -40,10 +41,10 @@ private theorem outstanding_of_run {s : Dns L S A C Q P X} {key : U64}
   cases run with
   | lookup any =>
     unfold wake.Dns.outstanding
-    simp only [any, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [any, bind_ok, ↓reduceIte]
   | queued any scan =>
     unfold wake.Dns.outstanding
-    simp only [any, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte, scan,
+    simp only [any, bind_ok, Bool.false_eq_true, ↓reduceIte, scan,
       uncurry_apply_pair]
 
 private theorem run_of_outstanding {s : Dns L S A C Q P X} {key : U64}

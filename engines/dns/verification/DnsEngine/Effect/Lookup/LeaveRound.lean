@@ -1,52 +1,27 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lookup.RoundPlace
 import DnsEngine.Effect.Slots.ShiftUp
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `lookup::leave_round`
+/-! # `lookup::leave_round`, the one place proofs read it
 
 `removeServer`'s `tried`: the round without server `server`. When the
 server has a place in the round, the later entries move up one position
-(`dropped`) and the round's length drops by one; otherwise nothing changes. -/
+(`dropped`) and the round's length drops by one; otherwise nothing changes.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`leave_round_effect` states what it does; this file is the only one that unfolds
+`lookup.leave_round`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem index_lt {α : Type} {n : Usize} {v : Array α n} {i : Usize} {x : α}
-    (h : Array.index_usize v i = ok x) : i.val < v.val.length := by
-  unfold Array.index_usize at h
-  rw [Array.getElem?_Usize_eq] at h
-  by_contra hn
-  rw [List.getElem?_eq_none_iff.mpr (by omega)] at h
-  have h1 : (ok x : Result α) ⦃ fun _ => True ⦄ := by simp
-  rw [← h] at h1; simp at h1
 
 /-- The round with its entry at `place` taken out, the later ones up one. -/
 def dropped (p : Pending S A) (place : Nat) : Array U8 S :=
@@ -75,7 +50,7 @@ private theorem loop_eq (o cur : Array U8 S) (count place at_ : Usize) (fits : c
   unfold lookup.leave_round_loop
   have hol : o.val.length = S.val := o.property
   have hcl : cur.val.length = S.val := cur.property
-  obtain ⟨i, hi, hiv⟩ := usize_succ at_ count (by omega)
+  obtain ⟨i, hi, hiv⟩ := loopIndex_next at_ count (by omega)
   simp only [hi, bind_ok]
   by_cases hc : i < count
   · have hcv : i.val < count.val := hc
@@ -120,11 +95,11 @@ private theorem loop_fits (cur r : Array U8 S) (count at_ : Usize)
     (h : lookup.leave_round_loop cur count at_ = ok r) (hlt : at_.val + 1 < count.val) :
     count.val ≤ S.val := by
   unfold lookup.leave_round_loop at h
-  obtain ⟨i, hi, hiv⟩ := usize_succ at_ count (by omega)
+  obtain ⟨i, hi, hiv⟩ := loopIndex_next at_ count (by omega)
   simp only [hi, bind_ok, show i < count from (by scalar_tac : i.val < count.val), ↓reduceIte] at h
   obtain ⟨x, hx, h⟩ := bind_ok_inv h
   obtain ⟨cur1, hu, h⟩ := bind_ok_inv h
-  have hil : i.val < S.val := by have := index_lt hx; rw [cur.property] at this; exact this
+  have hil : i.val < S.val := loopIndex_lt hx
   by_cases hnext : i.val + 1 < count.val
   · exact loop_fits cur1 r count i h hnext
   · omega
@@ -135,7 +110,8 @@ decreasing_by all_goals omega
 theorem leave_round_effect (p p' : Pending S A) (server : Usize) :
     lookup.leave_round p server = ok p' ↔ LeaveRound p server p' := by
   unfold lookup.leave_round
-  obtain ⟨place, hplace, hpv⟩ := round_place_spec p server
+  obtain ⟨place, hpv⟩ := usize_of_le (roundPlace_le p server.val)
+  have hplace := (round_place_effect p server place).mpr hpv
   rw [hplace, bind_ok]
   by_cases hin : place < p.round_count
   · have hinv : place.val < p.round_count.val := hin

@@ -1,15 +1,16 @@
 import FictionetEngineDns
 
-/-! # `reply::offered`
+/-! # `reply::offered`, the one place proofs read it
 
 `offered` is the UDP payload size a transmission offered: its OPT's size, a
 size below 512 counting as 512, or 512 without OPT (RFC 6891 section 6.2.5).
-`offered_eq` states it as the closed form `offeredSize`. -/
+`offered_eq` states it as the closed form `offeredSize`.
+
+This file is the only one that unfolds `reply.offered`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 

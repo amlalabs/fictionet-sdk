@@ -15,9 +15,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 
 namespace DnsResponderLookupSets
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The walk: every answer and authority RR's target has its addresses (RFC 1035 3.3, RFC 3596 3) -/
@@ -420,7 +417,7 @@ theorem node_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {config : responder.Config} {held : List Dns.RR} {A0 : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (hI : DnsResponderLookupNegative.AInv MI config held .Answer A0 s rp)
-    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) {r s' rp'}
+    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (_hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     (r = .Ok .Done → ADone MI config held A0 s' rp') := by
   cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with

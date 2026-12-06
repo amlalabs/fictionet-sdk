@@ -1,16 +1,17 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::connection_remote`
+/-! # `reply::connection_remote`, the one place proofs read it
 
 `connection_remote` is the remote end of connection `key` among the first
 `count` connections: the last of them with that key, or none.
-`connection_remote_eq` states it as the closed form `connectionRemoteOf`. -/
+`connection_remote_eq` states it as the closed form `connectionRemoteOf`.
+
+This file is the only one that unfolds `reply.connection_remote`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -73,14 +74,14 @@ private theorem connection_remote_loop_eq (conns : Array Connection C) (count : 
       rw [hrest]
       by_cases hkey : (conns.val[pos.val]'hl).key = key
       · unfold reply.connection_remote_loop
-        simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, next,
+        simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, next,
           ih _ pos1 (by scalar_tac)]
         simp only [List.filter_cons, hkey, decide_true, ↓reduceIte]
         rw [connection_remote_last]
       · unfold reply.connection_remote_loop
-        simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, next,
+        simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, next,
           ih _ pos1 (by scalar_tac)]
-        simp [List.filter_cons, hkey]
+        simp [hkey]
     · have hnil : ∀ q : Usize, pos.val ≤ q.val → connectionRemoteRest conns count q = [] := by
         intro q hq
         unfold connectionRemoteRest
@@ -88,7 +89,7 @@ private theorem connection_remote_loop_eq (conns : Array Connection C) (count : 
         simp only [List.length_take]
         scalar_tac
       unfold reply.connection_remote_loop
-      simp only [hlt, hC, ↓reduceIte, bind_ok, bind_tc_ok, next, ih _ pos1 (by scalar_tac),
+      simp only [hlt, hC, ↓reduceIte, bind_ok, next, ih _ pos1 (by scalar_tac),
         hnil pos1 (by scalar_tac), hnil pos (le_refl _)]
 
 /-- The effect lemma of `reply::connection_remote`. -/
@@ -114,7 +115,7 @@ theorem connectionRemoteOf_some (conns : Array Connection C) (count : Usize) (ke
 theorem connectionRemoteOf_none (conns : Array Connection C) (count : Usize) (key : U64) :
     connectionRemoteOf conns count key = none ↔ ∀ c ∈ conns.val.take count.val, c.key ≠ key := by
   unfold connectionRemoteOf
-  simp [List.filter_eq_nil_iff]
+  simp
 
 /-- `connection_remote` reads only the keys and the remote ends of the
 connections. -/

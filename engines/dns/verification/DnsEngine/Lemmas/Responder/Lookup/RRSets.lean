@@ -21,9 +21,6 @@ open DnsResponderRun DnsResponderFinish DnsResponderLookupFrame DnsResponderLook
 
 namespace DnsResponderLookupRRSets
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -47,12 +44,12 @@ theorem fin_eq_of_val {n : Nat} {a b : Fin n} (h : a.val = b.val) : a = b := Fin
 RR from row `n` on has the zone row's owner, class and type. -/
 theorem rrset_in_reply_walk_false (MI : responder.Memory M Z R B O S X)
     (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s)
+    {s : responder.Server M Z R B O S X} (_hg : DnsResponderStore.StoreGood MI config s)
     {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
     (hrow : DnsResponderStore.RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
     (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
     ∀ (n : Usize) b, DnsEffect.Responder.Resolve.RrsetInReply.Walk MI s rp row st n b → b = false →
-      ∀ j (hj : n.val ≤ j) (hja : j < L.an.length), ¬ SameOwnerClassType (L.an[j]'hja) y := by
+      ∀ j (_hj : n.val ≤ j) (hja : j < L.an.length), ¬ SameOwnerClassType (L.an[j]'hja) y := by
   obtain ⟨st', rows, _hba⟩ := hb
   have hst' := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
   have hcnt := _hba.sections_fit; have fA := _hba.answers_flat

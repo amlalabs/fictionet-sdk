@@ -1093,7 +1093,7 @@ theorem DnsResponderNames.limit_rfc
 statement 1800228539
 spec Dns.Spec.ProtoSpec Dns.tcpMessageLimit 17451260764069285307
 spec Dns.Spec.ProtoSpec Dns.udpMaxPayload 3459425689074164553
-own DnsEngine.Effect.Responder.Names DnsResponderNames.limit_rfc.match_1 8285157847029387789
+own DnsEngine.Lemmas.Responder.Names.Limit DnsResponderNames.limit_rfc.match_1 8285157847029387789
 
 theorem DnsResponderNames.selects_rfc
 statement 443319946

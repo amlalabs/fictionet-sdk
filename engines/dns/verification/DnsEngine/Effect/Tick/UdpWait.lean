@@ -2,19 +2,20 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `tick::udp_wait`
+/-! # `tick::udp_wait`, the one place proofs read it
 
 `udp_wait row config all_in` is the earliest time at which one of the
 lookup's servers that is next in turn (`lookup::is_next`) and has a
 configured source of its family (`Config::source_for`) is due
 (`server_next`), or `none` when no server qualifies. It folds over the
 servers; `udp_wait_effect` states a run as `UdpWaitRun`, the fold's
-iterations (`LoopFold`) with one `UdpWaitStep` per server. -/
+iterations (`LoopFold`) with one `UdpWaitStep` per server.
+
+This file is the only one that unfolds `tick.udp_wait`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

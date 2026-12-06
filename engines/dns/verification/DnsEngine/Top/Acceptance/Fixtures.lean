@@ -2,7 +2,7 @@ import Queue
 import DnsEngine.Record.Build
 import DnsEngine.Lemmas.Resolver.Endpoint
 import DnsEngine.Lemmas.Resolver.UsablePort
-import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Top.Resolver.Config
 import DnsEngine.Lemmas.Names.NameValid
@@ -21,24 +21,19 @@ import DnsEngine.Record.Clause.Expire
 import DnsEngine.Effect.Retry.RetryTcp
 import DnsEngine.Top.Resolver.Expire
 import DnsEngine.Top.Resolver.RetryTcp
-import DnsEngine.Effect.Lib.QueuedUses
+import DnsEngine.Effect.Queued.Uses
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Wake.Outstanding
 import DnsEngine.Top.Resolver.Idle
-import DnsEngine.Effect.Responder.Names
-import DnsEngine.Effect.Responder.Udp
 import DnsEngine.Lemmas.Resolver.QueryWire
 import DnsEngine.Top.Resolver.QueryWire
-import DnsEngine.Effect.Responder.Overflow
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsEngineAcceptance
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-! ## Concrete fixtures for witnesses and refutations -/
 

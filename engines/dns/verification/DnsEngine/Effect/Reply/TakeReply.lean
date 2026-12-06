@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::take_reply`
+/-! # `Dns::take_reply`, the one place proofs read it
 
 The reply step: the reply `msg` on `route`, matched to the lookup at list
 position `pos`. A position past the list or a slot out of range ends with
@@ -13,12 +13,13 @@ ends the lookup (`finish` with `Truncated`); one on UDP goes to TCP
 the lookup asks again when it is still listed; NOERROR and NXDOMAIN record
 the RTT sample (`record_rtt`) and give the answer section to the caller.
 `take_reply_effect` states a run as `TakeReplyRun`, one constructor per
-outcome, with the shared reads in `TakeReplyPick`. -/
+outcome, with the shared reads in `TakeReplyPick`.
+
+This file is the only one that unfolds `reply.Dns.take_reply`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -100,7 +101,7 @@ private theorem take_reply_pick {octInst : message.Octets B} {s : Dns L S A C Q 
   have hb : ¬ s.lookups.count ≤ pos := by have := pick.listed; scalar_tac
   have hL : ¬ L ≤ slot := by have := pick.inL; scalar_tac
   unfold reply.Dns.take_reply
-  simp only [ge_iff_le, hb, ↓reduceIte, pick.slot_eq, bind_ok, bind_tc_ok, hL, pick.server_eq,
+  simp only [ge_iff_le, hb, ↓reduceIte, pick.slot_eq, bind_ok, hL, pick.server_eq,
     pick.read, pick.header]
   cases act <;> rfl
 
@@ -115,21 +116,21 @@ private theorem take_reply_of_run {octInst : message.Octets B} {s : Dns L S A C 
   | unslotted listed slot_eq big =>
     have hb : ¬ s.lookups.count ≤ pos := by scalar_tac
     unfold reply.Dns.take_reply
-    simp only [ge_iff_le, hb, ↓reduceIte, slot_eq, bind_ok, bind_tc_ok, big]
+    simp only [ge_iff_le, hb, ↓reduceIte, slot_eq, bind_ok, big]
   | truncated pick finish =>
     rw [take_reply_pick pick]
-    simp only [finish, bind_ok, bind_tc_ok]
+    simp only [finish, bind_ok]
   | over_tcp pick again => rw [take_reply_pick pick]; exact again
   | classic pick again => rw [take_reply_pick pick]; exact again
   | fault_kept pick readId fault kept =>
     rw [take_reply_pick pick]
-    simp only [readId, fault, kept, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [readId, fault, kept, bind_ok, ↓reduceIte]
   | fault_ended pick readId fault gone =>
     rw [take_reply_pick pick]
-    simp only [readId, fault, gone, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [readId, fault, gone, bind_ok, ↓reduceIte]
   | answer pick rtt =>
     rw [take_reply_pick pick]
-    simp only [rtt, bind_ok, bind_tc_ok]
+    simp only [rtt, bind_ok]
 
 private theorem run_of_take_reply {octInst : message.Octets B} {s : Dns L S A C Q P X}
     {pos : Usize} {route : Route} {msg : message.Message B R} {t : reply.Taken}
@@ -146,11 +147,11 @@ private theorem run_of_take_reply {octInst : message.Octets B} {s : Dns L S A C 
   simp only [ge_iff_le, big, ↓reduceIte] at h
   obtain ⟨slot, slot_eq, h⟩ := bind_ok_inv h
   by_cases bigL : L ≤ slot
-  · simp only [ge_iff_le, bigL, ↓reduceIte] at h
+  · simp only [bigL, ↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact .unslotted listed slot_eq bigL
   have inL : slot < L := by scalar_tac
-  simp only [ge_iff_le, bigL, ↓reduceIte] at h
+  simp only [bigL, ↓reduceIte] at h
   obtain ⟨server, server_eq, h⟩ := bind_ok_inv h
   obtain ⟨row, read, h⟩ := bind_ok_inv h
   obtain ⟨act, header, -⟩ := bind_ok_inv h

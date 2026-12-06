@@ -6,8 +6,6 @@ open DnsResolverRecord
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -124,12 +122,12 @@ theorem rows_index (rows : Array (Pending S A) L) (slot : Usize) (p : Pending S 
   by_cases hs : slot.val < L.val
   · have hl : slot.val < rows.val.length := by rw [rows.property]; exact hs
     have hidx : Array.index_usize rows slot = ok (rows.val[slot.val]'hl) := by
-      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
+      simp [Array.index_usize, List.getElem?_eq_getElem hl]
     rw [hidx, ok_eq_ok] at h
     exact ⟨hs, h.symm⟩
   · have hl : ¬ slot.val < rows.val.length := by rw [rows.property]; exact hs
     have hidx : Array.index_usize rows slot = fail .arrayOutOfBounds := by
-      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_none (by omega : rows.val.length ≤ slot.val)]
+      simp [Array.index_usize, List.getElem?_eq_none (by omega : rows.val.length ≤ slot.val)]
     rw [hidx] at h
     exact absurd h fail_not_ok
 

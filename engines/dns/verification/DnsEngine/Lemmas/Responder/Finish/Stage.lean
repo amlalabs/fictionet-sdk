@@ -1,4 +1,9 @@
-import DnsEngine.Effect.Encoder.Fields
+import DnsEncoder
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Error.Stage
+import DnsEngine.Record.Clause.Encoder.Mean
+import DnsEngine.Record.Clause.Encoder.Emitted
 import DnsEngine.Lemmas.Responder.Trunc
 import DnsEngine.Lemmas.Responder.Echo
 import DnsEngine.Effect.Responder.Write.Emit
@@ -34,8 +39,6 @@ open DnsResponderRun DnsResponderLift DnsResponderError
 
 namespace DnsResponderFinish
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -429,11 +432,11 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
     have hedel : (Array.to_slice responder.write.EDE_BLOCKED).length = 6 := by
       simp [Slice.length, hede, edeOctets]
     have hlen6 : Slice.len (Array.to_slice responder.write.EDE_BLOCKED) = 6#usize := by
-      apply UScalar.eq_of_val_eq; simp [hedel]
+      apply UScalar.eq_of_val_eq; simp []
     obtain ⟨t2, st2, i2, _hsg2⟩ := stage_gen MI
       { self with arenas := { self.arenas with stage := t1 } } { reply with staged := i1 }
       (Array.to_slice responder.write.EDE_BLOCKED) 0#usize 6#usize st1 hlaw hst1
-      (by simp [hedel]) (by simp only [Slice.length] at hroom hl1 ⊢; simp [hi1]; omega)
+      (by simp []) (by simp only [Slice.length] at hroom hl1 ⊢; simp [hi1]; omega)
       (by rw [hl1]; exact hmax) (by rw [hedel]; simp only [Slice.length] at hroom hmax; omega)
     have hs2 := _hsg2.ok_eq; have hi2 := _hsg2.staged_val; have hst2 := _hsg2.stage_ref
     have hl2 := _hsg2.len_eq; have hv2 := _hsg2.val_eq
@@ -477,7 +480,7 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       have h2 : st1.val.drop (reply.staged.val + 1 + 6) = st.val.drop (reply.staged.val + 1 + 6) := by
         rw [hcopy1, ← List.drop_drop, List.drop_left' hA, List.drop_drop]
       rw [hv2, hede, hi1]
-      simp only [DnsEffect.Responder.Names.copied, ↓reduceIte, List.drop_zero,
+      simp only [DnsEffect.Responder.Names.copied, List.drop_zero,
         show (1#usize : Std.Usize).val = 1 from rfl, show (6#usize : Std.Usize).val = 6 from rfl,
         show (0#usize : Std.Usize).val = 0 from rfl]
       rw [h1, h2]
@@ -722,7 +725,7 @@ theorem opt_row_size (rec : fictionet_proto_dns.dns_message.Record) (payload rco
   unfold recSize
   rw [hn1, hn2, hd1, hd2]
   cases blocked <;>
-    simp [Dns.Encode.additional, Dns.Encode.opt, optOf, edeBlocked, Dns.Encode.option, Dns.Wire.length_beBytes]
+    simp [Dns.Encode.additional, Dns.Encode.opt, optOf, edeBlocked, Dns.Encode.option]
 
 /-! ## The other steps of `finish` -/
 
@@ -854,7 +857,7 @@ theorem message_length (H : Dns.Header) (qs : List Dns.Question) (an ns : List D
 
 theorem question_length (qn : Dns.Name) (t c : Fin (2 ^ 16)) :
     (Dns.Encode.question ⟨qn, t, c⟩).length = qn.flat.length + 4 := by
-  simp [Dns.Encode.question, Dns.Wire.length_beBytes]
+  simp [Dns.Encode.question]
 
 theorem slice_set_split {α : Type} (l : List α) (b c : Nat) (x : α) (hb : b < c) (hc : c ≤ l.length) :
     (l.set b x).slice b c = x :: l.slice (b + 1) c := by

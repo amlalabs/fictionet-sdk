@@ -5,8 +5,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 section AddRecord
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)

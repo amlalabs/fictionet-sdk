@@ -1,39 +1,29 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Table.Any
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::servers_valid`
+/-! # `lookup::servers_valid`, the one place proofs read it
 
 The first `count` servers (at most `S`) are valid and distinct: each is valid
 (`Endpoint::valid`) and is the same endpoint (`Endpoint::same`) as none
 before it. For `Endpoint::valid` and `Endpoint::same` answering `valid` and
-`same` on those servers, the call answers `serversOk`. -/
+`same` on those servers, the call answers `serversOk`.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`servers_valid_eq` states what it does; this file is the only one that unfolds
+`lookup.servers_valid`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 open DnsEffect.Table
 
 variable {S : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem range_cons (a n : Nat) (h : a < n) :
-    List.range' a (n - a) = a :: List.range' (a + 1) (n - (a + 1)) := by
-  rw [show n - a = (n - (a + 1)) + 1 by omega]; rfl
-
-private theorem range_nil (a n : Nat) (h : n ≤ a) : List.range' a (n - a) = [] := by
-  rw [show n - a = 0 by omega]; rfl
 
 /-- Server `i` is valid and the same as none before it. -/
 def serverOk (servers : Array Endpoint S) (valid : Endpoint → Bool)
@@ -58,7 +48,7 @@ private theorem loop_eq (servers : Array Endpoint S) (count : Usize) (valid : En
   have hsl : servers.val.length = S.val := servers.property
   by_cases hc : at_ < count
   · have hcv : at_.val < count.val := hc
-    obtain ⟨at1, hat1, hv⟩ := usize_succ at_ count hcv
+    obtain ⟨at1, hat1, hv⟩ := loopIndex_next at_ count hcv
     have ih := loop_eq servers count valid same hvalid hsame at1
     rw [hv] at ih
     simp only [hc, ↓reduceIte]
@@ -86,7 +76,7 @@ private theorem loop_eq (servers : Array Endpoint S) (count : Usize) (valid : En
             rw [ht] at hx
             exact List.mem_of_mem_take hx
           exact hsame x hx' _ hmem
-      rw [range_cons _ _ (by omega), List.all_cons]
+      rw [range_from_cons _ _ (by omega), List.all_cons]
       unfold serverOk
       rw [hget]
       simp only [hs, ↓reduceIte, hidx, bind_ok, hvalid _ hmem]
@@ -100,9 +90,9 @@ private theorem loop_eq (servers : Array Endpoint S) (count : Usize) (valid : En
         · rfl
     · have hsv : S.val ≤ at_.val := by scalar_tac
       simp only [hs, ↓reduceIte, hat1, bind_ok, ih]
-      rw [range_nil _ _ (by omega), range_nil _ _ (by omega)]
+      rw [range_from_nil _ _ (by omega), range_from_nil _ _ (by omega)]
   · have hcv : count.val ≤ at_.val := by scalar_tac
-    rw [range_nil _ _ (by omega)]
+    rw [range_from_nil _ _ (by omega)]
     simp [hc]
 termination_by count.val - at_.val
 decreasing_by all_goals omega

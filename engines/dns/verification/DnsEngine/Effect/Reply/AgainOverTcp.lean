@@ -1,19 +1,20 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::again_over_tcp`
+/-! # `Dns::again_over_tcp`, the one place proofs read it
 
 After a truncated UDP reply from server `server` of the lookup at list
 position `pos` (slot `slot`), `again_over_tcp` retries it over TCP at that
 server (`retry_tcp`, RFC 2181 section 9, RFC 7766 section 5); a server
 outside the lookup's servers ends it (`finish` with `Truncated`).
 `again_over_tcp_effect` states a run as `AgainOverTcpRun`, one constructor
-per outcome. -/
+per outcome.
+
+This file is the only one that unfolds `reply.Dns.again_over_tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -39,11 +40,11 @@ private theorem again_over_tcp_of_run {s s' : Dns L S A C Q P X} {pos slot serve
   cases run with
   | ended read count outside finish =>
     unfold reply.Dns.again_over_tcp
-    simp only [read, count, ge_iff_le, outside, finish, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [read, count, ge_iff_le, outside, finish, bind_ok, ↓reduceIte]
   | @again row n s1 read count inside tcp =>
     have out : ¬ n ≤ server := by scalar_tac
     unfold reply.Dns.again_over_tcp
-    simp only [read, count, ge_iff_le, out, tcp, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [read, count, ge_iff_le, out, tcp, bind_ok, ↓reduceIte]
 
 private theorem run_of_again_over_tcp {s s' : Dns L S A C Q P X} {pos slot server : Usize}
     {t : reply.Taken} (h : reply.Dns.again_over_tcp s pos slot server = ok (t, s')) :
@@ -82,6 +83,6 @@ theorem again_over_tcp_inside (s : Dns L S A C Q P X) (pos slot server : Usize)
       (do let s' ← retry.Dns.retry_tcp s slot server; ok (reply.Taken.Again, s')) := by
   have out : ¬ n ≤ server := by scalar_tac
   unfold reply.Dns.again_over_tcp
-  simp only [read, count, ge_iff_le, out, bind_ok, bind_tc_ok, ↓reduceIte]
+  simp only [read, count, ge_iff_le, out, bind_ok, ↓reduceIte]
 
 end DnsEffect.Reply

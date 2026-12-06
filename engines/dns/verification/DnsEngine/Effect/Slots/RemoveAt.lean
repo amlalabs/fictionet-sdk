@@ -1,35 +1,27 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.ShiftUp
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `Slots::remove_at`
+/-! # `Slots::remove_at`, the one place proofs read it
 
 Removing the entry at a live position `at_` (below the count, with the count
 inside the table): the later entries move up one position, its slot becomes
 the first free one (`movedOrder`), and the count drops by one. Any other
-position changes nothing. The rows never move. -/
+position changes nothing. The rows never move.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`remove_at_effect` states what it does; this file is the only one that unfolds
+`slots.Slots.remove_at`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
 variable {T K : Type} {N : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 /-- The order after removing position `at_`: the later entries up one, the
 removed slot at position `count - 1`. -/
@@ -96,7 +88,7 @@ theorem remove_at_effect (copy : core.marker.Copy T) (s s' : slots.Slots T N) (a
       have hl : at_.val < s.order.val.length := by omega
       have hidx : Array.index_usize s.order at_ = ok (s.order.val[at_.val]'hl) := by
         simp [Array.index_usize, List.getElem?_eq_getElem hl]
-      obtain ⟨fr, hfr, hfrv⟩ := usize_succ at_ s.count hv
+      obtain ⟨fr, hfr, hfrv⟩ := loopIndex_next at_ s.count hv
       obtain ⟨c, hc, hcv⟩ := usize_pred s.count (by omega)
       have hsh := shift_up_eq s.order fr s.count
       obtain ⟨fin, hfin, hfinv⟩ := ok_of_spec (Array.update_spec (shifted s.order fr s.count) c
@@ -140,6 +132,53 @@ theorem RemoveAt.count_le {s s' : slots.Slots T N} {at_ : Usize} (h : RemoveAt s
     rw [dec] at hs; simp at hs
     show c.val ≤ s.count.val
     omega
+
+/-- `remove_at` of a live position: every position of the new order, read
+through the old one. -/
+theorem RemoveAt.order_getElem? {s s' : slots.Slots T N} {at_ : Usize} (h : RemoveAt s at_ s')
+    (hat : at_.val < s.count.val) (fits : s.count.val ≤ N.val) (i : Nat) :
+    s'.order.val[i]? =
+      if i + 1 = s.count.val then s.order.val[at_.val]?
+      else if at_.val ≤ i ∧ i + 1 < s.count.val then s.order.val[i + 1]?
+      else s.order.val[i]? := by
+  cases h with
+  | outside h => omega
+  | live _ _ _ => exact movedOrder_getElem? s at_ hat fits i
+
+/-- `remove_at` keeps the order's entries among the old ones. -/
+theorem RemoveAt.order_sub {s s' : slots.Slots T N} {at_ : Usize} (h : RemoveAt s at_ s') :
+    ∀ v ∈ s'.order.val, v ∈ s.order.val := by
+  cases h with
+  | outside _ => exact fun v hv => hv
+  | @live c hat fits _ =>
+    intro v hv
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hv
+    change (movedOrder s at_).val[i]? = some v at hi
+    rw [movedOrder_getElem? s at_ hat fits i] at hi
+    split at hi
+    · exact List.mem_of_getElem? hi
+    · split at hi <;> exact List.mem_of_getElem? hi
+
+/-- `remove_at` of a live position leaves the live slots without the one at
+`at_`, in order. -/
+theorem RemoveAt.order_erase {s s' : slots.Slots T N} {at_ : Usize} (h : RemoveAt s at_ s')
+    (hat : at_.val < s.count.val) (fits : s.count.val ≤ N.val) :
+    s'.order.val.take s'.count.val = (s.order.val.take s.count.val).eraseIdx at_.val := by
+  have hcount := h.count_val hat fits
+  apply List.ext_getElem?
+  intro idx
+  rw [List.getElem?_take, List.getElem?_eraseIdx, h.order_getElem? hat fits idx, hcount]
+  by_cases hidx : idx < s.count.val - 1
+  · have h2 : ¬ (idx + 1 = s.count.val) := by omega
+    by_cases hlo : idx < at_.val
+    · have h3 : ¬ (at_.val ≤ idx ∧ idx + 1 < s.count.val) := by omega
+      have h4 : idx < s.count.val := by omega
+      simp only [hidx, h2, h3, hlo, h4, List.getElem?_take, ↓reduceIte]
+    · have h3 : at_.val ≤ idx ∧ idx + 1 < s.count.val := by omega
+      simp only [hidx, h2, h3, hlo, List.getElem?_take, and_self, ↓reduceIte]
+  · have hlo : ¬ idx < at_.val := by omega
+    have h5 : ¬ idx + 1 < s.count.val := by omega
+    simp only [hidx, hlo, h5, List.getElem?_take, ↓reduceIte]
 
 /-- `remove_at` always answers. -/
 theorem remove_at_ok (copy : core.marker.Copy T) (s : slots.Slots T N) (at_ : Usize) :

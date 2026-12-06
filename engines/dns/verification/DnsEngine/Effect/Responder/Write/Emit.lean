@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `Server::emit`, the one place proofs read it
 
@@ -21,22 +22,6 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
   constructor
@@ -202,7 +187,7 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
     (h : responder.write.Server.emit mem s query reply tc count out = ok (res, s', out')) :
     EmitRun mem s query reply tc count out res s' out' := by
   unfold responder.write.Server.emit at h
-  obtain ⟨qs, hqs, h⟩ := bind_eq_ok.mp h
+  obtain ⟨qs, hqs, h⟩ := Library.bind_eq_ok.mp h
   have hQ : Questions reply qs := by
     cases hecho : reply.echo with
     | true =>
@@ -213,9 +198,9 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
       simp only [hecho, Bool.false_eq_true, ↓reduceIte, Array.index_SliceIndexRangeToUsizeSlice]
         at hqs
       exact .silent hecho (by rw [to_val hqs]; simp [List.slice])
-  obtain ⟨stage, hst, h⟩ := bind_eq_ok.mp h
-  obtain ⟨rows, hrows, h⟩ := bind_eq_ok.mp h
-  obtain ⟨n, hn, h⟩ := bind_eq_ok.mp h
+  obtain ⟨stage, hst, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨rows, hrows, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨n, hn, h⟩ := Library.bind_eq_ok.mp h
   have hnv := (add_iff _ _ _).mp hn
   split at h
   · rename_i hover
@@ -226,12 +211,12 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
   · rename_i hfit
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt] at hfit
     obtain ⟨⟨hc, hs⟩, hnc⟩ := hfit
-    obtain ⟨f, hf, h⟩ := bind_eq_ok.mp h
-    obtain ⟨a1, ha1, h⟩ := bind_eq_ok.mp h
-    obtain ⟨a2, ha2, h⟩ := bind_eq_ok.mp h
-    obtain ⟨a3, ha3, h⟩ := bind_eq_ok.mp h
-    obtain ⟨st, hst', h⟩ := bind_eq_ok.mp h
-    obtain ⟨⟨r, scratch⟩, henc, h⟩ := bind_eq_ok.mp h
+    obtain ⟨f, hf, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨a1, ha1, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨a2, ha2, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨a3, ha3, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨st, hst', h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨⟨r, scratch⟩, henc, h⟩ := Library.bind_eq_ok.mp h
     simp only [uncurry_apply_pair] at h
     rw [Slice.index_SliceIndexRangeToUsizeSliceInst] at ha1 hst'
     rw [Slice.index_SliceIndexRangeUsizeSliceInst] at ha2 ha3
@@ -246,7 +231,7 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
       exact .refused hst hrows hnv (by scalar_tac) (by scalar_tac) (by scalar_tac) hf hQ sec
         (to_val hst') henc
     | Ok wm =>
-      obtain ⟨⟨⟨len, done⟩, w, out1⟩, hw, h⟩ := bind_eq_ok.mp h
+      obtain ⟨⟨⟨len, done⟩, w, out1⟩, hw, h⟩ := Library.bind_eq_ok.mp h
       simp only [uncurry_apply_pair] at h
       have run := EmitRun.encoded (mem := mem) (out := out) (tc := tc) hst hrows hnv
         (by scalar_tac) (by scalar_tac) (by scalar_tac) hf hQ sec (to_val hst') henc hw
@@ -322,7 +307,7 @@ theorem emit_of_run {s : responder.Server M Z R B O S X} {query : responder.read
     cases hecho : reply.echo <;>
       simp only [↓reduceIte, Bool.false_eq_true, bind_ok,
         Array.index_SliceIndexRangeToUsizeSlice] <;>
-      (try (rw [bind_eq_ok]; refine ⟨_, (to_exists _ 0#usize (by simp)).choose_spec, ?_⟩)) <;>
+      (try (rw [Library.bind_eq_ok]; refine ⟨_, (to_exists _ 0#usize (by simp)).choose_spec, ?_⟩)) <;>
       rw [stageView, bind_ok, rowsView, bind_ok, (add_iff _ _ _).mpr sum, bind_ok] <;>
       split <;>
       (try rfl) <;>
@@ -330,7 +315,7 @@ theorem emit_of_run {s : responder.Server M Z R B O S X} {query : responder.read
         exfalso; scalar_tac)
   | @refused stage staged rows n f qs msg e scratch stageView rowsView sum rowsFit stageFit
       sectionsFit flags questions message stagedOctets encode =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨qs, ?_, ?_⟩
     · questions_ok
     rw [stageView, bind_ok, rowsView, bind_ok, (add_iff _ _ _).mpr sum, bind_ok]
@@ -345,7 +330,7 @@ theorem emit_of_run {s : responder.Server M Z R B O S X} {query : responder.read
   | @encoded stage staged rows n f qs msg writer writer' scratch length done out' stageView
       rowsView sum rowsFit stageFit sectionsFit flags questions message stagedOctets encode
       write =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨qs, ?_, ?_⟩
     · questions_ok
     rw [stageView, bind_ok, rowsView, bind_ok, (add_iff _ _ _).mpr sum, bind_ok]

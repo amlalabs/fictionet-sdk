@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `Server::emit_truncated`, the one place proofs read it
 
@@ -14,22 +15,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -82,9 +67,9 @@ theorem emit_truncated_to_run (s : responder.Server M Z R B O S X) (query : resp
     (h : responder.write.Server.emit_truncated mem s query reply out = ok (res, s', out')) :
     TruncatedRun mem s query reply out res s' out' := by
   unfold responder.write.Server.emit_truncated at h
-  obtain ⟨at_, hat, h⟩ := bind_eq_ok.mp h
-  obtain ⟨opt, hrow, h⟩ := bind_eq_ok.mp h
-  obtain ⟨⟨b, s1⟩, hput, h⟩ := bind_eq_ok.mp h
+  obtain ⟨at_, hat, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨opt, hrow, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨⟨b, s1⟩, hput, h⟩ := Library.bind_eq_ok.mp h
   simp only [uncurry_apply_pair] at h
   cases b with
   | false =>
@@ -93,7 +78,7 @@ theorem emit_truncated_to_run (s : responder.Server M Z R B O S X) (query : resp
     exact .unplaced ((add_iff _ _ _).mp hat) hrow hput
   | true =>
     simp only [↓reduceIte] at h
-    obtain ⟨count, hcount, h⟩ := bind_eq_ok.mp h
+    obtain ⟨count, hcount, h⟩ := Library.bind_eq_ok.mp h
     exact .emitted ((add_iff _ _ _).mp hat) hrow hput hcount h
 
 theorem emit_truncated_of_run {s : responder.Server M Z R B O S X} {query : responder.read.Query}

@@ -23,8 +23,6 @@ open DnsResponderRun DnsResponderLift
 
 namespace DnsResponderAnswerAll
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 

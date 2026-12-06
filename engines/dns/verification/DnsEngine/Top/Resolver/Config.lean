@@ -1,10 +1,10 @@
 import FictionetEngineDns
 import Dns.Spec.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.Constants
-import DnsEngine.Effect.Lib.AddressIsOf
-import DnsEngine.Effect.Lib.ConfigUdpDelay
-import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Constants.ClockLimit
+import DnsEngine.Effect.Address.IsOf
+import DnsEngine.Effect.Config.UdpDelay
+import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Record.Clause.NewConfig
 import DnsEngine.Record.Notation
@@ -36,7 +36,16 @@ theorem udp_delay_rfc (cfg : Config P X) (predicted : Std.U64)
   have hcl := DnsEffect.Lib.clock_limit_val
   have fits : DnsEffect.Lib.UdpDelayFits predicted := by
     unfold DnsEffect.Lib.UdpDelayFits; omega
-  obtain ⟨d, hd, hv⟩ := DnsEffect.Lib.ok_of_spec (DnsEffect.Lib.udp_delay_spec cfg predicted fits)
+  have hmin := cfg.udp_minimum.hBounds
+  have hfit : DnsEffect.Lib.udpDelay cfg predicted < 2 ^ UScalarTy.U64.numBits := by
+    unfold DnsEffect.Lib.udpDelay
+    unfold DnsEffect.Lib.UdpDelayFits at fits
+    simp only [UScalarTy.numBits] at hmin ⊢
+    exact max_lt (by omega) (by omega)
+  obtain ⟨d, hd, hv⟩ : ∃ d : Std.U64, Config.udp_delay cfg predicted = ok d ∧
+      d.val = DnsEffect.Lib.udpDelay cfg predicted :=
+    ⟨UScalar.ofNatCore _ hfit, (DnsEffect.Lib.udp_delay_effect cfg predicted _).mpr ⟨fits, UScalar.ofNatCore_val_eq _⟩,
+      UScalar.ofNatCore_val_eq _⟩
   refine ⟨d, hd, ?_⟩
   unfold Dns.Resolver.TimeoutOk
   rw [hv]

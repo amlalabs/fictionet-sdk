@@ -17,7 +17,6 @@ only proof that unfolds `query.query_wire`. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Query
 
@@ -232,7 +231,7 @@ private theorem query_wire_of_run {id : U16} {question : Question} {opt : Option
       ↓reduceIte, query_wire_take _ _ hc, query_wire_take _ 0#usize (by decide)]
     refine Eq.trans (query_wire_emitter_bind
       (query_wire_message_ext (by query_wire_message) built.message) emitter) ?_
-    simp only [uncurry_apply_pair, emit, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [uncurry_apply_pair, emit, bind_ok, ↓reduceIte]
   | cut built emitter emit =>
     have hc := query_wire_count_le built.opts
     unfold query.query_wire
@@ -240,7 +239,7 @@ private theorem query_wire_of_run {id : U16} {question : Question} {opt : Option
       ↓reduceIte, query_wire_take _ _ hc, query_wire_take _ 0#usize (by decide)]
     refine Eq.trans (query_wire_emitter_bind
       (query_wire_message_ext (by query_wire_message) built.message) emitter) ?_
-    simp only [uncurry_apply_pair, emit, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [uncurry_apply_pair, emit, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 private theorem query_wire_run_of {id : U16} {question : Question} {opt : Option U16}
     {scratch : fictionet_proto_dns.dns_message.Scratch} {out : Slice U8}
@@ -333,7 +332,7 @@ theorem query_wire_ends {id : U16} {question : Question} {opt : Option U16}
   | Err e => exact ⟨_, rfl⟩
   | Ok wm =>
     obtain ⟨⟨⟨len, done⟩, wm1, out1⟩, emit⟩ := hw wm rfl
-    simp only [emit, bind_ok, bind_tc_ok]
+    simp only [emit, bind_ok]
     cases done <;> exact ⟨_, rfl⟩
 
 end DnsEffect.Query

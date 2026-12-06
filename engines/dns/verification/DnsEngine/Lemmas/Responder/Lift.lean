@@ -3,6 +3,9 @@ import DnsEngine.Effect.Responder.New
 import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
 import DnsEngine.Effect.Responder.Stream.Serve
+import DnsEngine.Lemmas.Responder.Udp
+import Library
+import DnsFraming
 
 /-! # From one answer to the UDP and TCP calls
 
@@ -27,23 +30,9 @@ open DnsResponderRun
 
 namespace DnsResponderLift
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
-private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- The spec's transport of a translated one, on TCP connection `conn`. -/
 def tOf (on : responder.Transport) (conn : Nat) : Dns.Transport :=
@@ -647,7 +636,7 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
       rw [hs2]
       apply Slice.ext
       rw [hmutv.2.2, hmutv.1]
-      rw [setSlice_full _ _ _ hi1 (by simp [Slice.length])]
+      rw [setSlice_full _ _ _ hi1 (by simp [])]
       exact List.take_append_drop _ _
     show LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer
       st.consumed.val st.written.val (st.consumed, st.written, none, server1, back s2, buffer1)

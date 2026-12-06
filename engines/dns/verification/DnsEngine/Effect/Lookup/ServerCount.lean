@@ -1,13 +1,15 @@
 import FictionetEngineDns
 
-/-! # `lookup::server_count`
+/-! # `lookup::server_count`, the one place proofs read it
 
-The servers a request gives: its `server_count`, at most `S`. -/
+The servers a request gives: its `server_count`, at most `S`.
+
+`server_count_eq` states what it does; this file is the only one that unfolds
+`lookup.server_count`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 

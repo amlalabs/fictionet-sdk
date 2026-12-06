@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::udp::own`, the one place proofs read it
 
@@ -15,22 +16,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Udp
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -83,7 +68,7 @@ private theorem loop_iff (local_ : Endpoint) (addresses : Slice Address) :
     simp only [hlt, ↓reduceIte, hidx, bind_ok]
     constructor
     · intro e
-      obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
+      obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
       cases b with
       | true =>
         simp only [↓reduceIte, ok.injEq] at e
@@ -91,7 +76,7 @@ private theorem loop_iff (local_ : Endpoint) (addresses : Slice Address) :
         exact .found (List.getElem?_eq_getElem hl) hb
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at e
-        obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
+        obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
         have hv : next.val = at_.val + 1 := by
           have := (add_iff _ _ _).mp hnext; simpa using this
         exact .next (List.getElem?_eq_getElem hl) hb hv

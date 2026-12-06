@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::names::valid`, the one place proofs read it
 
@@ -12,22 +13,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Names
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -71,14 +56,14 @@ theorem valid_effect (x : Slice Std.U8) (b : Bool) :
   unfold responder.names.valid
   constructor
   · intro e
-    obtain ⟨v, hv, e⟩ := bind_eq_ok.mp e
+    obtain ⟨v, hv, e⟩ := Library.bind_eq_ok.mp e
     cases v with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at e
       subst e; exact .invalid hv
     | true =>
       simp only [↓reduceIte] at e
-      obtain ⟨en, hen, e⟩ := bind_eq_ok.mp e
+      obtain ⟨en, hen, e⟩ := Library.bind_eq_ok.mp e
       rw [ok.injEq] at e
       subst e
       have hd : decide (en = Slice.len x) = decide (en.val = x.length) := by

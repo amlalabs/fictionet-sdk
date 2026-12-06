@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::answered`
+/-! # `reply::answered`, the one place proofs read it
 
 `answered` is whether lookup `p` is within its deadline at clock `now`, has
 a transmission the test `test` picks (`table::any` with `Answers`'s test),
 and asks the reply's question (`question_fits`). `answered_effect` states a
-run as `AnsweredRun`, one constructor per outcome. -/
+run as `AnsweredRun`, one constructor per outcome.
+
+This file is the only one that unfolds `reply.answered`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -42,10 +43,10 @@ private theorem answered_of_run {octInst : message.Octets B} {p : Pending S A} {
     simp only [due, ↓reduceIte]
   | unsent live none =>
     unfold reply.answered
-    simp only [live, ↓reduceIte, none, bind_ok, bind_tc_ok, Bool.false_eq_true]
+    simp only [live, ↓reduceIte, none, bind_ok, Bool.false_eq_true]
   | sent live some fits =>
     unfold reply.answered
-    simp only [live, ↓reduceIte, some, bind_ok, bind_tc_ok, fits]
+    simp only [live, ↓reduceIte, some, bind_ok, fits]
 
 private theorem run_of_answered {octInst : message.Octets B} {p : Pending S A} {now : U64}
     {route : Route} {msg : message.Message B R} {test : reply.Answers} {b : Bool}

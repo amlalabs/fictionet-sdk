@@ -1,36 +1,22 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::count_send`
+/-! # `lookup::count_send`, the one place proofs read it
 
 One more send to server `server` on the lookup's transport: its TCP or UDP
-send count grows by one; nothing changes for a server past the table. -/
+send count grows by one; nothing changes for a server past the table.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`count_send_effect` states what it does; this file is the only one that unfolds
+`lookup.count_send`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- What `count_send` does. -/
 inductive CountSend (p : Pending S A) (server : Usize) : Pending S A → Prop

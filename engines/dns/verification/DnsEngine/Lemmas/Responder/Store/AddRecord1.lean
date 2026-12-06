@@ -7,8 +7,6 @@ open DnsResponderRun
 
 namespace DnsResponderStore
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-! ## `add_record` -/
 
@@ -461,7 +459,7 @@ theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result
     (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
       (core.convert.FromSame responder.Refusal) (.Err e) = ok r1) : r1 = .Err e := by
   simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame] at h
+    ] at h
   exact h.symm
 
 /-- A refused call keeps the policy. -/

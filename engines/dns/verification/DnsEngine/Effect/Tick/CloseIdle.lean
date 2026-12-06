@@ -1,6 +1,5 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L2Loops
 import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::close_idle`, the one place proofs read it
@@ -14,7 +13,6 @@ that unfolds `tick.Dns.close_idle` or names its loop. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -49,11 +47,11 @@ private theorem close_idle_loop_of_steps {s s' : Dns L S A C Q P X} {at_ : Usize
     rfl
   | closed within close _ ih =>
     rw [tick.Dns.close_idle_loop]
-    simp only [within, ↓reduceIte, close, bind_ok, bind_tc_ok, uncurry_apply_pair, eq_self_iff_true]
+    simp only [within, ↓reduceIte, close, bind_ok, uncurry_apply_pair]
     exact ih
   | kept within close next _ ih =>
     rw [tick.Dns.close_idle_loop]
-    simp only [within, ↓reduceIte, close, bind_ok, bind_tc_ok, uncurry_apply_pair,
+    simp only [within, ↓reduceIte, close, bind_ok, uncurry_apply_pair,
       Bool.false_eq_true,
       next]
     exact ih
@@ -74,7 +72,7 @@ private theorem steps_of_close_idle_loop :
       simp only [uncurry_apply_pair] at h
       cases b with
       | true =>
-        simp only [eq_self_iff_true, ↓reduceIte] at h
+        simp only [↓reduceIte] at h
         obtain ⟨s', rest, hr⟩ := ih s1 at_ r h
         exact ⟨s', .closed within close rest, hr⟩
       | false =>
@@ -88,7 +86,7 @@ private theorem steps_of_close_idle_loop :
 private theorem close_idle_of_steps {s s' : Dns L S A C Q P X}
     (steps : CloseIdleSteps s 0#usize s') : tick.Dns.close_idle s = ok s' := by
   unfold tick.Dns.close_idle
-  simp only [close_idle_loop_of_steps steps, closeIdleOut, bind_ok, bind_tc_ok, uncurry_apply_pair]
+  simp only [close_idle_loop_of_steps steps, closeIdleOut, bind_ok, uncurry_apply_pair]
 
 private theorem steps_of_close_idle {s s' : Dns L S A C Q P X}
     (h : tick.Dns.close_idle s = ok s') : CloseIdleSteps s 0#usize s' := by

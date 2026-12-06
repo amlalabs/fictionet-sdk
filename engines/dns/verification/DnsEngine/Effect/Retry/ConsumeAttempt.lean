@@ -1,20 +1,22 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::consume_attempt`
+/-! # `Dns::consume_attempt`, the one place proofs read it
 
 `consume_attempt` removes from the lookup in slot `slot` its transmissions
 with the answered route and ID (`table::remove` with the key
 `consumeAttemptKey`), and writes the row back with the transmissions left
 (`consumeAttemptRow`). `consume_attempt_effect` states a run as
-`ConsumeAttemptRun`. -/
+`ConsumeAttemptRun`.
+
+This file is the only one that unfolds `retry.Dns.consume_attempt`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -54,8 +56,8 @@ private theorem consume_attempt_of_run {s s' : Dns L S A C Q P X} {slot : Usize}
   | run read remove =>
     unfold retry.Dns.consume_attempt
     simp only [consumeAttemptKey] at remove
-    rw [rows_index_mut s slot _ read]
-    simp only [bind_ok, bind_tc_ok, uncurry_apply_pair, remove]
+    rw [array_index_mut_ok _ slot _ read]
+    simp only [bind_ok, uncurry_apply_pair, remove]
     rfl
 
 private theorem run_of_consume_attempt {s s' : Dns L S A C Q P X} {slot : Usize}

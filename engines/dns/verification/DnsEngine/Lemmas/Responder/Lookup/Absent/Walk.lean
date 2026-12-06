@@ -10,9 +10,6 @@ open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLook
 open DnsResponderLookupNegative
 
 namespace DnsResponderLookupAbsent
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The absent-name rules at every name the walk visits -/
@@ -114,7 +111,7 @@ theorem zone_is_p (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 theorem one_name_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (hg : DnsResponderStore.StoreGood MI config s)
-    (hstg : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st → rp.staged.val ≤ st.length)
+    (_hstg : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st → rp.staged.val ≤ st.length)
     (at_ len : Usize) (hn : NameIn MI s rp at_ len) (first : Bool) (ask : responder.Ask) {r s' rp'}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (r, s', rp')) :
     Keeps MI 0 s s' ∧ rp'.qtype = rp.qtype ∧ rp'.qclass = rp.qclass := by

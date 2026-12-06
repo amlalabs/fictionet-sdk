@@ -6,13 +6,12 @@ import DnsEngine.Effect.Responder.Store.CutPartner
 import DnsEngine.Effect.Responder.Store.DelegationData
 import DnsEngine.Effect.Responder.Store.DsBelow
 import DnsEngine.Effect.Responder.Store.CutOf
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 section Rows
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
@@ -162,8 +161,8 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     · simp at good
     have hst := storable_true kind storable
     have httl : ttl.val < 2 ^ 31 := by
-      simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv,
-        not_le] at good
+      simp only [ge_iff_le, UScalar.le_equiv,
+        ] at good
       scalar_tac
     obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
     rw [hzr, ok.injEq] at read

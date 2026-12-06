@@ -32,9 +32,6 @@ open DnsResponderRun
 
 namespace DnsResponderLookupFrame
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -333,7 +330,7 @@ theorem from_residual_err {T : Type} {r : core.result.Result Never responder.res
   | Ok x => cases x
   | Err e =>
     simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame, core.convert.FromSame.from] at h
+      core.convert.FromSame.from] at h
     exact ⟨e, h.symm⟩
 
 theorem branch_cont {T : Type} {r : core.result.Result T responder.resolve.Full} {v : T}

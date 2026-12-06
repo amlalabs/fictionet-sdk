@@ -7,8 +7,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 section AddZone
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
@@ -115,11 +113,11 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     simp only [ne_eq, Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv, not_le] at hcl
     have := hcl.2; scalar_tac
   have hnsk : ns.kind = responder.store.NS := by
-    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_eq_eq_not, Bool.not_true, not_or,
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or,
       not_not] at hns
     exact hns.1
   have hb1t : b1 = true := by
-    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_eq_eq_not, Bool.not_true, not_or,
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or,
       not_not] at hns
     simpa using hns.2
   obtain ⟨b2, hb2, hb2v⟩ := is_blocked_spec MI hlaw hgw origin on hv hx
@@ -517,7 +515,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
           origin := s.octets_len, origin_len := Slice.len origin, «class» := cls,
           soa := s.records_len } := by
       simp only [DnsResponderRun.zoneRows, hzs3, hzl3, hout.zones]
-      simp [hzroom]
+      simp []
     have hrules := hg3.zones _ (zoneOf_mem MI s3 s.zones_len.val hp)
     rw [hzr3] at hrules ⊢
     have hzo : (zoneOf MI s3 s.zones_len.val

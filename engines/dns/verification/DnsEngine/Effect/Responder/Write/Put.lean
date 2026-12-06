@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 import DnsEngine.Record.Responder
 
 /-! # `responder::write::Server::put`, the one place proofs read it
@@ -14,22 +15,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -85,14 +70,14 @@ theorem put_effect (s : responder.Server M Z R B O S X) (n : Std.Usize)
   unfold responder.write.Server.put
   constructor
   · intro h
-    obtain ⟨⟨rows, back⟩, hv, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨rows, back⟩, hv, h⟩ := Library.bind_eq_ok.mp h
     try simp only [uncurry_apply_pair] at h
     by_cases hn : n ≥ Slice.len rows
     · simp only [hn, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact .outside hv (by scalar_tac)
     · simp only [hn, ↓reduceIte] at h
-      obtain ⟨rows1, hu, h⟩ := bind_eq_ok.mp h
+      obtain ⟨rows1, hu, h⟩ := Library.bind_eq_ok.mp h
       obtain ⟨hin, rfl⟩ := (update_iff _ _ _ _).mp hu
       rw [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
@@ -100,18 +85,18 @@ theorem put_effect (s : responder.Server M Z R B O S X) (n : Std.Usize)
   · intro h
     cases h with
     | @outside rows back view out =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(rows, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
       have hn : n ≥ Slice.len rows := by scalar_tac
       simp only [hn, ↓reduceIte]
     | @stored rows back view inside =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(rows, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
       have hn : ¬ n ≥ Slice.len rows := by scalar_tac
       simp only [hn, ↓reduceIte]
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       exact ⟨rows.set n record, (update_iff _ _ _ _).mpr ⟨inside, rfl⟩, rfl⟩
 
 /-- The frame of `Server::put`: only the sections arena changes. -/

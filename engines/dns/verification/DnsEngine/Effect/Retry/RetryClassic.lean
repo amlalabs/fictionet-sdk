@@ -1,19 +1,21 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::retry_classic`
+/-! # `Dns::retry_classic`, the one place proofs read it
 
 `retry_classic` (`retryClassic`, RFC 6891 section 6.2.2) asks again without
 OPT in a new round: `restart`, the row written as `classic` (no OPT, round
 emptied, no preferred server), then `spend`. `retry_classic_effect` states a
-run as `RetryClassicRun`. -/
+run as `RetryClassicRun`.
+
+This file is the only one that unfolds `retry.Dns.retry_classic`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -37,8 +39,8 @@ private theorem retry_classic_of_run {s s' : Dns L S A C Q P X} {slot : Usize}
   cases run with
   | run restart read spend =>
     unfold retry.Dns.retry_classic
-    rw [restart, bind_ok, rows_index_mut _ slot _ read]
-    simp only [bind_ok, bind_tc_ok]
+    rw [restart, bind_ok, array_index_mut_ok _ slot _ read]
+    simp only [bind_ok]
     exact spend
 
 private theorem run_of_retry_classic {s s' : Dns L S A C Q P X} {slot : Usize}

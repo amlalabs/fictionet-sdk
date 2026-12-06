@@ -1,8 +1,8 @@
 import DnsEngine.Lemmas.Resolver.LogStepBase
 import DnsEngine.Lemmas.Resolver.ReleaseUnsent
-import DnsEngine.Effect.Lib.DnsUnsend
-import DnsEngine.Effect.Lib.DnsLoseConnection
-import DnsEngine.Effect.Lib.RouteIsTcp
+import DnsEngine.Effect.Dns.Unsend
+import DnsEngine.Effect.Dns.LoseConnection
+import DnsEngine.Effect.Route.IsTcp
 import DnsEngine.Effect.Lookup.Lose
 import DnsEngine.Effect.Lookup.LoseAll
 import DnsEngine.Effect.Table.Remove
@@ -11,8 +11,6 @@ import DnsEngine.Effect.Table.DropWhere
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverLog
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
@@ -438,7 +436,7 @@ theorem unsend1_live (key : U64) (remote : Endpoint)
       have hf := find_handle t.lookups hh _ find
       have hsL : slot.val < L.val := hinside
       obtain ⟨hsL', rfl⟩ := DnsResolverInv.rows_index _ _ _ hp
-      dsimp only [DnsEffect.Lib.withRow]
+      dsimp only [DnsResolverRecord.withRow]
       have hsa := rowAt_slot _ _ hsl at_ slot (by scalar_tac) hslot
       obtain ⟨o, ho, hso⟩ := hsa.order
       have hrowAt := hsa.row
@@ -464,7 +462,7 @@ theorem unsend1_live (key : U64) (remote : Endpoint)
         by_cases hia : i = at_.val
         · subst hia
           rw [hpl] at hy; cases hy
-          refine ⟨p2, by simp [List.getElem?_set, (List.getElem?_eq_some_iff.mp hpl).1],
+          refine ⟨p2, by simp [(List.getElem?_eq_some_iff.mp hpl).1],
             fun _ => ⟨sv, hsv, hp2⟩, fun hne => absurd (by rw [hk, hp0h]) hne⟩
         · refine ⟨y, by rw [List.getElem?_set_ne (Ne.symm hia)]; exact hy, fun he => ?_, fun _ => rfl⟩
           exfalso
@@ -631,10 +629,12 @@ theorem lose_keep (p p' : Pending S A) (key now : U64) (h : lookup.lose p key no
       udp_sends := rfl,
       remaining_le := Nat.le_refl _ }⟩
   | .drop (c := c) (rows := rows) (rm := rm) .. =>
-    obtain ⟨c', hrm, hcv⟩ := DnsEffect.Table.remove_spec Attempt.Insts.CoreMarkerCopy
+    have hrm := DnsEffect.Table.remove_eq Attempt.Insts.CoreMarkerCopy
       table.OnTcp.Insts.Fictionet_engine_dnsTableTestAttempt p.attempts p.attempt_count key
       (fun a => DnsEffect.Lib.routeIsTcp a.route key)
       (fun a _ => DnsEffect.Lib.route_is_tcp_eq a.route key)
+    have hcv := DnsEffect.Table.keptCount_val p.attempts p.attempt_count
+      (fun a => DnsEffect.Lib.routeIsTcp a.route key)
     rw [rm, ok.injEq, Prod.mk.injEq] at hrm
     obtain ⟨rfl, rfl⟩ := hrm
     refine ⟨Keep.of (h7 := fun x hx => ?_), {
@@ -739,14 +739,14 @@ theorem countP_qTcp_split (s : Dns L S A C Q P X) (key hh : U64)
             by_cases hh' : h' = hh
             · subst hh'; simp [qTcpTo, hs]; omega
             · simp [qTcpTo, hh']
-          · simp only [hs, ↓reduceIte, qTcpTo, decide_eq_true_eq, and_false, decide_false,
+          · simp only [hs, ↓reduceIte, qTcpTo, and_false, decide_false,
               Bool.false_eq_true, Nat.add_zero]
         · simp only [usesKey, hk, decide_false, Bool.not_false, ↓reduceIte, List.countP_cons]
           split
-          · simp only [List.countP_cons, onKey, hk, ↓reduceIte, reduceCtorEq, decide_false,
+          · simp only [onKey, hk, ↓reduceIte, reduceCtorEq, decide_false,
               Bool.false_eq_true, Nat.add_zero]
             omega
-          · simp only [onKey, hk, ↓reduceIte, reduceCtorEq, decide_false, Bool.false_eq_true,
+          · simp only [
               Nat.add_zero]
     | _ =>
       simp only [usesKey, Bool.not_false, ↓reduceIte, List.countP_cons, qTcpTo, onKey,

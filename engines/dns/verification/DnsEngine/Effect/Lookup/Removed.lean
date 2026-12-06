@@ -1,22 +1,21 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::removed`
+/-! # `lookup::removed`, the one place proofs read it
 
 Server `j` was removed after a failure when bit `j` of the lookup's
-`removed` mask is set; a server at `64` or past it never is. -/
+`removed` mask is set; a server at `64` or past it never is.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`removed_eq` states what it does; this file is the only one that unfolds
+`lookup.removed`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
 
 /-- Bit `j` of the lookup's `removed` mask. -/
 def removedBit (p : Pending S A) (j : Nat) : Bool :=
@@ -34,7 +33,7 @@ theorem removed_eq (p : Pending S A) (j : Usize) : lookup.removed p j = ok (remo
     have hand : (z &&& 1#u64).val = p.removed.val / 2 ^ j.val % 2 := by
       rw [UScalar.val_and, show (1#u64).val = 1 from rfl, Nat.and_one_is_mod, hzv,
         Nat.shiftRight_eq_div_pow]
-    simp only [hj, ↓reduceIte, hz, lift, bind_ok, bind_tc_ok]
+    simp only [hj, ↓reduceIte, hz, lift, bind_ok]
     rcases Nat.mod_two_eq_zero_or_one (p.removed.val / 2 ^ j.val) with h | h
     · have hne : ¬ (z &&& 1#u64 = 1#u64) := fun he => by
         have := congrArg UScalar.val he

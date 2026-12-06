@@ -1,18 +1,16 @@
 import DnsEngine.Lemmas.Resolver.TickHelpers
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Lookup.Unsend
-import DnsEngine.Effect.Lib.DnsUnsend
-import DnsEngine.Effect.Lib.QueuedTcpQueryOn
-import DnsEngine.Effect.Lib.RouteIsTcp
-import DnsEngine.Effect.Lib.DnsReleaseUnsent
+import DnsEngine.Effect.Dns.Unsend
+import DnsEngine.Effect.Queued.TcpQueryOn
+import DnsEngine.Effect.Route.IsTcp
+import DnsEngine.Effect.Dns.ReleaseUnsent
 import DnsEngine.Effect.Queue.Len
+import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -246,7 +244,7 @@ private theorem pop_push_holds {q q1 q' : fictionet_core.queue.Queue Queued Q} {
   rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop
   obtain ⟨-, rfl⟩ := hpop
   have hlen : rest.length < Q.val := by have := hxs.2.1; simp at this; omega
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named q1 rest hq2 x
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named q1 rest hq2 x
   match po with
   | { r := res, q' := q3, run := hpush, pushed := hcase } =>
   rw [push, ok_eq_ok, Prod.mk.injEq] at hpush

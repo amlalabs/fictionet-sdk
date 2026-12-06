@@ -1,5 +1,4 @@
 import DnsEngine.Lemmas.Responder.Lift
-import DnsEngine.Effect.Responder.Error
 import Dns.Facts.Spelling
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Lemmas.Responder.RunFields
@@ -26,8 +25,6 @@ open DnsResponderRun DnsResponderLift
 
 namespace DnsResponderServed
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-- RFC 1035 4.2.1 ("Longer messages are truncated"), RFC 2181 9: a response
 whose encoding fits the channel goes out whole, with TC clear: it is its own

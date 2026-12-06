@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `Server::stage_opt`, the one place proofs read it
 
@@ -20,22 +21,6 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
   constructor
@@ -184,7 +169,7 @@ set_option hygiene false in
 /-- Build the tail of `stage_opt` from the record's facts `dnssec` and `opt`
 on the reply `rc`'s RCODE, after the EDE length is read. -/
 local macro "build_tail" rc:term : tactic => `(tactic| (
-  rw [bind_eq_ok]
+  rw [Library.bind_eq_ok]
   refine ⟨d, ?_, ?_⟩
   · cases dnssec with
     | absent hn => simp [hn]
@@ -207,13 +192,13 @@ set_option hygiene false in
 /-- Read the tail of `stage_opt` (the EDE length, the DO bit, the TTL and the
 record's spans) off `h`, leaving `hl`, `hd` and the record's facts. -/
 local macro "read_tail" : tactic => `(tactic| (
-  obtain ⟨len, hlen, h⟩ := bind_eq_ok.mp h
-  obtain ⟨d, hd, h⟩ := bind_eq_ok.mp h
-  obtain ⟨i2, hi2, h⟩ := bind_eq_ok.mp h
-  obtain ⟨ttl, httl, h⟩ := bind_eq_ok.mp h
-  obtain ⟨ttl1, httl1, h⟩ := bind_eq_ok.mp h
-  obtain ⟨i3, hi3, h⟩ := bind_eq_ok.mp h
-  obtain ⟨i4, hi4, h⟩ := bind_eq_ok.mp h
+  obtain ⟨len, hlen, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨d, hd, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨i2, hi2, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨ttl, httl, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨ttl1, httl1, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨i3, hi3, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨i4, hi4, h⟩ := Library.bind_eq_ok.mp h
   rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h))
 
@@ -224,7 +209,7 @@ theorem stage_opt_to_run (s : responder.Server M Z R B O S X) (query : responder
     StageOptRun mem s query reply r s' rp' := by
   unfold responder.write.Server.stage_opt at h
   simp only [lift, bind_ok] at h
-  obtain ⟨⟨o, s1, rp1⟩, hroot, h⟩ := bind_eq_ok.mp h
+  obtain ⟨⟨o, s1, rp1⟩, hroot, h⟩ := Library.bind_eq_ok.mp h
   simp only [uncurry_apply_pair] at h
   cases o with
   | none =>
@@ -235,7 +220,7 @@ theorem stage_opt_to_run (s : responder.Server M Z R B O S X) (query : responder
     cases hb : rp1.blocked with
     | true =>
       simp only [hb, ↓reduceIte] at h
-      obtain ⟨⟨o1, s2, rp2⟩, hcode, h⟩ := bind_eq_ok.mp h
+      obtain ⟨⟨o1, s2, rp2⟩, hcode, h⟩ := Library.bind_eq_ok.mp h
       simp only [uncurry_apply_pair] at h
       cases o1 with
       | none =>
@@ -272,19 +257,19 @@ theorem stage_opt_of_run {s : responder.Server M Z R B O S X} {query : responder
   simp only [lift, bind_ok]
   cases run with
   | noRoot stageRoot =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     exact ⟨_, stageRoot, by simp only [uncurry_apply_pair]⟩
   | noCode stageRoot blocked stageCode =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨_, stageRoot, ?_⟩
     simp only [uncurry_apply_pair, blocked, ↓reduceIte]
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     exact ⟨_, stageCode, by simp only [uncurry_apply_pair]⟩
   | @coded root at_ s1 s2 rp1 rp2 d row stageRoot blocked stageCode dnssec opt =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨_, stageRoot, ?_⟩
     simp only [uncurry_apply_pair, blocked, ↓reduceIte]
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨_, stageCode, ?_⟩
     simp only [uncurry_apply_pair]
     have e6 : (Slice.len (Array.to_slice responder.write.EDE_BLOCKED)).val = 6 := edeBlocked_len
@@ -300,7 +285,7 @@ theorem stage_opt_of_run {s : responder.Server M Z R B O S X} {query : responder
       rw [(add_iff at_ 0#usize row.data.end).mpr (by rw [opt.dataEnd]; rfl), bind_ok]
       rw [← hrt, ← opt.ownerStart, ← opt.kind, ← opt.payload, ← opt.dataStart]
   | @plain root s1 rp1 d row stageRoot unblocked dnssec opt =>
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨_, stageRoot, ?_⟩
     simp only [uncurry_apply_pair, unblocked, Bool.false_eq_true, ↓reduceIte, bind_ok]
     build_tail rp'.rcode

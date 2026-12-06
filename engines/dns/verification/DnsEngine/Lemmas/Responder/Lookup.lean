@@ -3,6 +3,9 @@ import DnsEngine.Lemmas.Responder.Lookup.Frame.Follow
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Effect.Responder.Resolve.Standard
 import DnsEngine.Effect.Responder.Resolve.OptRoom
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Names.Limit
 
 /-! # The zone lookup's replies, against `AnswerServes`
 
@@ -28,9 +31,6 @@ open DnsResponderLookupFrame
 
 namespace DnsResponderLookup
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -272,7 +272,7 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
     unfold echoMsg Dns.Message.rcode
     rw [DnsResponderTrunc.reply_opt]
     have hr4 : (hdrOf Q rcode).rcode.val = rcode.val % 16 := by
-      simp only [hdrOf, DnsResponderTrunc.reply]; rw [a9, fa_rcode]; rfl
+      simp only [hdrOf]; rw [a9, fa_rcode]; rfl
     cases hq : Q.opt.isSome with
     | true =>
       simp only [↓reduceIte, optOf, DnsResponderTrunc.reply]

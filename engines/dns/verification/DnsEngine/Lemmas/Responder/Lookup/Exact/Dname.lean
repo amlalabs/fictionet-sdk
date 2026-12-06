@@ -8,9 +8,6 @@ open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLooku
 open DnsResponderLookupNegative (AInv negative_ainv additional_ainv)
 
 namespace DnsResponderLookupExact
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 variable (MI : responder.Memory M Z R B O S X)
 
@@ -45,7 +42,7 @@ theorem beside_answers_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
         exact (hiff.mp rfl) j hj y hy hrz (fun kk hkk => by cases hkk; exact hrk) he
       | some c => rfl
   · have hbc : responder.store.beside_cname qtype = ok false := by
-      rw [beside_cname_eq]; simp only [decide_eq_true_eq, hb, decide_false]
+      rw [beside_cname_eq]; simp only [hb, decide_false]
     exact ⟨false, (DnsEffect.Responder.Resolve.beside_answers_effect MI s z at_ qtype _).mpr (.notBeside hbc),
       by simp only [Bool.false_eq_true, false_iff]; exact fun h => hb h.1⟩
 
@@ -176,7 +173,7 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
 /-! ## `dname`: a name below a DNAME -/
 
 /-- `inv_restage` with the answer section's RRs. -/
-theorem ainv_restage (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem ainv_restage (_hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part} {A : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held ph A s rp)
     (t : S) (i : Usize) (hm : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t } }
@@ -595,7 +592,7 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
 
 /-- `followed` at the name `m`: true exactly when a CNAME in the answer
 section is owned by `m` (RFC 1034 3.6.2: the name was followed before). -/
-theorem followed_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+theorem followed_spec (_hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {held : List Dns.RR} {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (hI : AInv MI config held .Answer A s rp) (at_ : Usize) (m : Dns.Name) (hmv : m.Valid)
     (hm : StagedName MI s rp at_ m) {b : Bool}
@@ -616,7 +613,7 @@ theorem followed_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     have hr : n < rows.val.length := by
       have := hba.sections_fit; have := optN_le rp; simp [Slice.length] at *; omega
     have hsl : n < (rows.val.slice 0 rp.answers.val).length := by
-      rw [List.slice_length]; simp [Slice.length] at hr ⊢; omega
+      rw [List.slice_length]; simp [] at hr ⊢; omega
     refine ⟨hr, ?_⟩
     have := forall₂_getElem hba.answers_flat n hsl (hal n hn)
     have e : (rows.val.slice 0 rp.answers.val)[n]'hsl = rows.val[n]'hr := by simp [List.slice]

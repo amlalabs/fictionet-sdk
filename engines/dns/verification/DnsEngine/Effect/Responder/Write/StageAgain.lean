@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 import DnsEngine.Record.Responder
 
 /-! # `responder::write::Server::stage_again`, the one place proofs read it
@@ -16,22 +17,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -120,11 +105,11 @@ private theorem loop_iff (from_ len at_ : Std.Usize) :
     simp only [hlt, ↓reduceIte]
     constructor
     · intro h
-      obtain ⟨i1, hi1, h⟩ := bind_eq_ok.mp h
-      obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
-      obtain ⟨i3, hi3, h⟩ := bind_eq_ok.mp h
-      obtain ⟨out1, hu, h⟩ := bind_eq_ok.mp h
-      obtain ⟨i4, hi4, h⟩ := bind_eq_ok.mp h
+      obtain ⟨i1, hi1, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨b, hb, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨i3, hi3, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨out1, hu, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨i4, hi4, h⟩ := Library.bind_eq_ok.mp h
       have hi1v := (add_iff _ _ _).mp hi1
       have hi3v := (add_iff _ _ _).mp hi3
       have hi4v := (add_iff _ _ _).mp hi4
@@ -147,15 +132,15 @@ private theorem loop_iff (from_ len at_ : Std.Usize) :
         have hset : out1 = out.set i3 b := by
           apply Slice.ext
           rw [write, Slice.set_val_eq, hi3v]
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨i1, hi1, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨b, (index_iff _ _ _).mpr (by rw [hi1v]; exact read), ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨i3, hi3, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨out1, (update_iff _ _ _ _).mpr ⟨by rw [hi3v]; exact inside, hset⟩, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         exact ⟨next, (add_iff _ _ _).mpr succ, (ih (len.val - next.val) (by omega) next _ r rfl).mpr rest⟩
   · simp only [hlt, ↓reduceIte, ok.injEq]
     have hge : len.val ≤ i.val := by scalar_tac
@@ -195,10 +180,10 @@ theorem stage_again_effect (s : responder.Server M Z R B O S X) (rp : responder.
   unfold responder.write.Server.stage_again
   constructor
   · intro h
-    obtain ⟨⟨out, back⟩, hv, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨out, back⟩, hv, h⟩ := Library.bind_eq_ok.mp h
     try simp only [uncurry_apply_pair] at h
-    obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
-    obtain ⟨i3, hi3, h⟩ := bind_eq_ok.mp h
+    obtain ⟨i, hi, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨i3, hi3, h⟩ := Library.bind_eq_ok.mp h
     obtain ⟨hle, hiv⟩ := (sub_iff _ _ _).mp hi
     obtain ⟨hle3, hi3v⟩ := (sub_iff _ _ _).mp hi3
     simp only [Slice.len_val] at hle3 hi3v
@@ -219,8 +204,8 @@ theorem stage_again_effect (s : responder.Server M Z R B O S X) (rp : responder.
       obtain ⟨⟨⟨-, hg2⟩, -⟩, hg4⟩ := hg
       have h2 : len.val ≤ i.val := hg2
       have h4 : len.val ≤ i3.val := hg4
-      obtain ⟨out1, hl, h⟩ := bind_eq_ok.mp h
-      obtain ⟨i4, hi4, h⟩ := bind_eq_ok.mp h
+      obtain ⟨out1, hl, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨i4, hi4, h⟩ := Library.bind_eq_ok.mp h
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact .copied hv (by omega) (by omega)
@@ -228,37 +213,37 @@ theorem stage_again_effect (s : responder.Server M Z R B O S X) (rp : responder.
   · intro h
     cases h with
     | @copied out out' back i view source room copy grown =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(out, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
       obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := rp.staged) (y := from_) (by
         scalar_tac))
       obtain ⟨d3, hd3, hd3v⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len out) (y := rp.staged) (by
         simp only [Slice.len_val]; omega))
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨d, hd, ?_⟩
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨d3, hd3, ?_⟩
       have hg : ¬ ((from_ > rp.staged || len > d) || rp.staged > Slice.len out || len > d3) = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt]
         simp only [Slice.len_val] at hd3v
         refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> scalar_tac
       simp only [hg, Bool.false_eq_true, ↓reduceIte]
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨out', (loop_iff from_ len rp.staged _ 0#usize out out' rfl).mpr copy, ?_⟩
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       exact ⟨i, (add_iff _ _ _).mpr grown, rfl⟩
     | @refused out back view below staged tooLong =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(out, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
       obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := rp.staged) (y := from_) (by
         scalar_tac))
       obtain ⟨d3, hd3, hd3v⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len out) (y := rp.staged) (by
         simp only [Slice.len_val]; omega))
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨d, hd, ?_⟩
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨d3, hd3, ?_⟩
       have hg : ((from_ > rp.staged || len > d) || rp.staged > Slice.len out || len > d3) = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq]

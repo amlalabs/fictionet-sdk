@@ -1,17 +1,15 @@
 import DnsEngine.Top.Resolver.LogCall.Events
 import DnsEngine.Effect.Dns.Lookup
 import DnsEngine.Effect.Dns.Enqueue
-import DnsEngine.Effect.Lib.DnsAdmit
-import DnsEngine.Effect.Lib.DnsBegin
-import DnsEngine.Effect.Lib.DnsStep
-import DnsEngine.Effect.Lib.DnsEntropy
+import DnsEngine.Effect.Dns.Admit
+import DnsEngine.Effect.Dns.Begin
+import DnsEngine.Effect.Dns.Step
+import DnsEngine.Effect.Dns.Entropy
 import DnsEngine.Effect.Reply.RouteServer
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverLog
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
@@ -470,7 +468,7 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
   subst hpe
   have hidx : Array.index_usize s.lookups.rows slot =
       ok (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
-    simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem
+    simp [Array.index_usize, List.getElem?_eq_getElem
       (show slot.val < s.lookups.rows.val.length by rw [s.lookups.rows.property]; exact hsL)]
   have hfrom : ∀ remote, reply.server_at (s.lookups.rows.val[slot.val]'(by
       rw [s.lookups.rows.property]; exact hsL)) remote = ok k →

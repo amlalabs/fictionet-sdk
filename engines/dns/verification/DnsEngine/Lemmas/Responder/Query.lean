@@ -1,6 +1,9 @@
-import DnsEngine.Effect.Responder.Read
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Read.Events
+import DnsEngine.Lemmas.Responder.Read.Kept
 import DnsEngine.Inv.Responder.Run
 import DnsRowsShape
+import DnsEncSender
 
 /-! # What the responder knows of a query that decodes, against `rfc/dns`
 
@@ -20,8 +23,6 @@ open DnsResponderRead DnsResponderRun
 
 namespace DnsResponderQuery
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 local macro "wire(" l:term ")" : term =>
   `(List.map (fun b : U8 => UInt8.ofBitVec b.bv) $l)
@@ -190,19 +191,19 @@ theorem firstOpt_additional (msg : Slice U8) :
           obtain ⟨rfl, hk, _, _hr6⟩ := h; obtain ⟨-, -, hrest⟩ := _hr6
           have h1 := ih { m with additional := rest } hrest
           have he : m.opt? = ({ m with additional := rest } : Dns.Message).opt? := by
-            simp [Dns.Message.opt?, hadds, List.findSome?_cons]
+            simp [Dns.Message.opt?, hadds]
           have hf : firstOpt (.Record .Additional rec :: es) = firstOpt es := by
-            simp [firstOpt, List.findSome?_cons, hk]
+            simp [firstOpt, hk]
           rw [he, hf]
           exact h1
         | opt o =>
           simp only [DnsMessage.RecordsMatch] at h
           obtain ⟨rfl, _, hk, _hr4⟩ := h; obtain ⟨hcl, _, hv, _hr5⟩ := _hr4; obtain ⟨hdo, -⟩ := _hr5
           have he : m.opt? = some o := by
-            simp [Dns.Message.opt?, hadds, List.findSome?_cons]
+            simp [Dns.Message.opt?, hadds]
           rw [he]
           refine ⟨(rec.class, rec.ttl), ?_, hcl, ⟨hv, hdo⟩⟩
-          simp [firstOpt, List.findSome?_cons, hk]
+          simp [firstOpt, hk]
 
 /-! ## A query that decodes -/
 
@@ -229,7 +230,7 @@ theorem whole_opt (q : Slice U8) (Q : responder.read.Query) (evs : List fictione
   have hcount := lenient_optCount _ m hd
   have hfirst : firstOpt evs = firstOpt evsAr := by
     have h1 : firstOpt evs = firstOpt (evsQ ++ evsAn ++ evsNs ++ evsAr) := by
-      rw [hevs]; simp [firstOpt, List.findSome?_cons]
+      rw [hevs]; simp [firstOpt]
     rw [h1, firstOpt_append', firstOpt_append', firstOpt_append',
       firstOpt_questions q _ _ hq, firstOpt_plain q .Answer (by decide) _ _ han,
       firstOpt_plain q .Authority (by decide) _ _ hns]

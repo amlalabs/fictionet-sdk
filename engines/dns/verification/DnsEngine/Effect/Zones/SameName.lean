@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `zones::same_name`, the one place proofs read it
 
@@ -7,56 +10,11 @@ side: the same length octets, each label equal by `zones::same_label`, until
 both reach the root octet. `SameName x y here there r` is that walk;
 `same_name_effect` is the only proof that reads the loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Zones
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
-  constructor
-  · intro e
-    have h := UScalar.add_equiv a b
-    rw [e] at h
-    simp at h
-    exact h.2.1
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-
-private theorem index_iff (x : Slice Std.U8) (here : Std.Usize) (t : Std.U8) :
-    Slice.index_usize x here = ok t ↔ x.val[here.val]? = some t := by
-  unfold Slice.index_usize
-  simp only [Slice.getElem?_Usize_eq]
-  cases x.val[here.val]? with
-  | none =>
-    simp only [reduceCtorEq, iff_false]
-    intro h
-    have h1 : (ok t : Result Std.U8) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | some v => simp only [ok.injEq, Option.some.injEq]
-
 
 /-- The walk of `same_name` from `here` in `x` and `there` in `y`. -/
 inductive SameName (x y : Slice Std.U8) : Std.Usize → Std.Usize → Bool → Prop
@@ -93,7 +51,7 @@ private theorem loop_iff (x y : Slice Std.U8) :
   by_cases hlt : here < Slice.len x
   · have hl : here.val < x.val.length := by scalar_tac
     have hread : x.val[here.val]? = some (x.val[here.val]'hl) := List.getElem?_eq_getElem hl
-    have hidx : Slice.index_usize x here = ok (x.val[here.val]'hl) := (index_iff x here _).mpr hread
+    have hidx : Slice.index_usize x here = ok (x.val[here.val]'hl) := (slice_index_iff x here _).mpr hread
     simp only [hlt, ↓reduceIte, hidx, bind_ok]
     generalize x.val[here.val]'hl = tag at hread
     have readEq : ∀ {t : Std.U8}, x.val[here.val]? = some t → t = tag := by
@@ -115,7 +73,7 @@ private theorem loop_iff (x y : Slice Std.U8) :
     have hly : there.val < y.val.length := by scalar_tac
     have hreadY : y.val[there.val]? = some (y.val[there.val]'hly) := List.getElem?_eq_getElem hly
     have hidxY : Slice.index_usize y there = ok (y.val[there.val]'hly) :=
-      (index_iff y there _).mpr hreadY
+      (slice_index_iff y there _).mpr hreadY
     simp only [hidxY, bind_ok]
     generalize y.val[there.val]'hly = other at hreadY
     have readYEq : ∀ {t : Std.U8}, y.val[there.val]? = some t → t = other := by
@@ -141,21 +99,21 @@ private theorem loop_iff (x y : Slice Std.U8) :
         have hcast : (UScalar.cast .Usize other).val = other.val := by scalar_tac
         constructor
         · intro e
-          obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
+          obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
           cases b with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at e
             subst e; exact .labelDiffer hread hreadY h0 hb
           | true =>
             simp only [↓reduceIte, lift, bind_ok] at e
-            obtain ⟨i4, hi4, e⟩ := bind_eq_ok.mp e
-            obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
-            obtain ⟨i6, hi6, e⟩ := bind_eq_ok.mp e
-            obtain ⟨next', hnext', e⟩ := bind_eq_ok.mp e
-            have h4 := (add_iff _ _ _).mp hi4
-            have hn := (add_iff _ _ _).mp hnext
-            have h6 := (add_iff _ _ _).mp hi6
-            have hn' := (add_iff _ _ _).mp hnext'
+            obtain ⟨i4, hi4, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨i6, hi6, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨next', hnext', e⟩ := Library.bind_eq_ok.mp e
+            have h4 := (Library.add_iff _ _ _).mp hi4
+            have hn := (Library.add_iff _ _ _).mp hnext
+            have h6 := (Library.add_iff _ _ _).mp hi6
+            have hn' := (Library.add_iff _ _ _).mp hnext'
             simp at h4 h6
             exact .label hread hreadY h0 hb (by omega) (by omega)
               ((ih (x.length - next.val) (by scalar_tac) next rfl next' r).mp e)
@@ -175,10 +133,10 @@ private theorem loop_iff (x y : Slice Std.U8) :
             obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec
               (x := UScalar.cast .Usize other) (y := 1#usize) (by scalar_tac))
             simp at hi4v
-            rw [bind_eq_ok]; refine ⟨i4, hi4, ?_⟩
-            rw [bind_eq_ok]; refine ⟨next, (add_iff _ _ _).mpr (by omega), ?_⟩
-            rw [bind_eq_ok]; refine ⟨i4, hi4, ?_⟩
-            rw [bind_eq_ok]; refine ⟨next', (add_iff _ _ _).mpr (by omega), ?_⟩
+            rw [Library.bind_eq_ok]; refine ⟨i4, hi4, ?_⟩
+            rw [Library.bind_eq_ok]; refine ⟨next, (Library.add_iff _ _ _).mpr (by omega), ?_⟩
+            rw [Library.bind_eq_ok]; refine ⟨i4, hi4, ?_⟩
+            rw [Library.bind_eq_ok]; refine ⟨next', (Library.add_iff _ _ _).mpr (by omega), ?_⟩
             exact (ih (x.length - next.val) (by scalar_tac) next rfl next' r).mpr rest
     · have hbne : (other != tag) = true := by simp [bne, hne]
       simp only [hbne, ↓reduceIte, ok.injEq]

@@ -12,7 +12,6 @@ import DnsEngine.Effect.Tick.TcpRoute
 import DnsEngine.Effect.Tick.UdpRoute
 import DnsEngine.Effect.Lookup.FirstNext
 import DnsEngine.Effect.Lookup.AllInRound
-import DnsEngine.Effect.Table.Tests
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -20,8 +19,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -71,12 +68,12 @@ theorem Inv2.later {m : Nat} {tr : List (LEv S)}
     rw [qsends_noq _ _ _ xs (hn xs hxs), qsends_noq _ _ _ xs (hn xs hxs)]
   refine inv2_frame h [.dns .now] (by inv2_same) (fun f hf => ?_)
   cases f with
-  | backoff => intro xs hxs hh d; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
-  | armed => intro xs hxs p hp j hj hjc t0 ht0; simp only [Inv2Fld.holds] at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
-  | counted => intro xs hxs p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
-  | strays => intro xs hxs p hp d' hd; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
-  | capped => intro xs hxs hh d hnl; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
-  | countedGe => intro xs hxs p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.countedGe xs hxs p hp j hj hjc
+  | backoff => intro xs hxs hh d; simp only; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
+  | armed => intro xs hxs p hp j hj hjc t0 ht0; simp only at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
+  | counted => intro xs hxs p hp j hj hjc; simp only; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
+  | strays => intro xs hxs p hp d' hd; simp only; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
+  | capped => intro xs hxs hh d hnl; simp only; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
+  | countedGe => intro xs hxs p hp j hj hjc; simp only; rw [hrec xs hxs]; exact h.countedGe xs hxs p hp j hj hjc
   | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
 theorem expire_J {m : Nat} {tr : List (LEv S)}

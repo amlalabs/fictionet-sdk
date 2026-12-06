@@ -2,7 +2,9 @@ import FictionetEngineDns
 import Queue
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Queue.Len
-import DnsEngine.Effect.Table.Rounds
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Queue.Push
+import DnsEngine.Effect.Queue.Pop
 
 /-! # `table::queue_any`, the one place proofs read it
 
@@ -15,10 +17,9 @@ answers `p` on them the call answers `xs.any p` (`AnyWalk.found`) and the
 queue holds `xs` again (`AnyWalk.holds`); such a test always gives a run
 (`AnyWalk.total`). -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Queue DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Table
 
@@ -67,7 +68,7 @@ private theorem loop_walk (inst : table.Test K T) (test : K) :
     obtain ⟨⟨o, q1⟩, hpop, h⟩ := DnsEffect.Lib.bind_ok_inv h
     obtain ⟨⟨q2, found1⟩, hm, h⟩ := DnsEffect.Lib.bind_ok_inv h
     obtain ⟨left1, hl1, h⟩ := DnsEffect.Lib.bind_ok_inv h
-    have rest := ih q2 found1 left1 r (by have := pred_val hpos hl1; omega) h
+    have rest := ih q2 found1 left1 r (by have := usize_pred_val hpos hl1; omega) h
     cases o with
     | none =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj hm)
@@ -94,7 +95,7 @@ from nothing found. -/
 theorem queue_any_effect (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
     (r : Bool × fictionet_core.queue.Queue T N) :
     table.queue_any inst q test = ok r ↔ AnyWalk inst test q false q.len r := by
-  simp only [table.queue_any, DnsEffect.Queue.len_eq, bind_tc_ok, bind_ok]
+  simp only [table.queue_any, DnsEffect.Queue.len_eq, bind_ok]
   exact ⟨loop_walk inst test _ q false q.len r rfl, walk_loop inst test⟩
 
 /-- A walk with `left` rounds over a queue holding `zs` tested each of the
@@ -118,7 +119,7 @@ private theorem walk_tests (inst : table.Test K T) (test : K)
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
     have hcap := holds_cap hh
     have hh2 := push_holds hh1 (by simp at hcap; omega) push
-    rw [pred_val more next] at hle hy
+    rw [usize_pred_val more next] at hle hy
     rw [List.take_succ_cons, List.mem_cons] at hy
     rcases hy with rfl | hy
     · exact ⟨_, answer⟩
@@ -154,7 +155,7 @@ private theorem walk_rounds (inst : table.Test K T) (test : K) (p : T → Bool)
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
     have hcap := holds_cap hh
     have hh2 := push_holds hh1 (by simp at hcap; omega) push
-    rw [pred_val more next] at hle htest ⊢
+    rw [usize_pred_val more next] at hle htest ⊢
     rw [List.take_succ_cons] at htest
     have hx := htest _ List.mem_cons_self
     rw [answer] at hx

@@ -2,36 +2,26 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Lookup.InRound
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::others_tried`
+/-! # `lookup::others_tried`, the one place proofs read it
 
 Whether every server of the request other than `server` that is not removed
-was tried in this round (`removeServer`'s test for a new round). -/
+was tried in this round (`removeServer`'s test for a new round).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`others_tried_eq` states what it does; this file is the only one that unfolds
+`lookup.others_tried`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem range_cons (a n : Nat) (h : a < n) :
-    List.range' a (n - a) = a :: List.range' (a + 1) (n - (a + 1)) := by
-  rw [show n - a = (n - (a + 1)) + 1 by omega]; rfl
-
-private theorem range_nil (a n : Nat) (h : n ≤ a) : List.range' a (n - a) = [] := by
-  rw [show n - a = 0 by omega]; rfl
 
 /-- Server `o` is `j`, is removed, or was tried in this round. -/
 def triedOther (p : Pending S A) (j o : Nat) : Bool :=
@@ -49,10 +39,10 @@ private theorem loop_eq (p : Pending S A) (server count other : Usize) :
   unfold lookup.others_tried_loop
   by_cases hc : other < count
   · have hcv : other.val < count.val := hc
-    obtain ⟨o1, h1, hv⟩ := usize_succ other count hcv
+    obtain ⟨o1, h1, hv⟩ := loopIndex_next other count hcv
     have ih := loop_eq p server count o1
     rw [hv] at ih
-    rw [range_cons _ _ hcv, List.all_cons]
+    rw [range_from_cons _ _ hcv, List.all_cons]
     simp only [hc, ↓reduceIte]
     by_cases he : other.val = server.val
     · have he' : other = server := UScalar.eq_of_val_eq he
@@ -69,7 +59,7 @@ private theorem loop_eq (p : Pending S A) (server count other : Usize) :
       · have hl : triedOther p server.val other.val = true := by simp [triedOther, hr]
         simp [he', removed_eq, hr, hl, h1, ih]
   · have hcv : count.val ≤ other.val := by scalar_tac
-    rw [range_nil _ _ hcv]
+    rw [range_from_nil _ _ hcv]
     simp [hc]
 termination_by count.val - other.val
 decreasing_by all_goals omega

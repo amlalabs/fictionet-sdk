@@ -6,15 +6,13 @@ import DnsEngine.Effect.Responder.Store.SameData
 import DnsEngine.Effect.Responder.Store.SameTwoNames
 import DnsEngine.Effect.Responder.Store.SameMx
 import DnsEngine.Effect.Responder.Resolve.SameAsRow
+import DnsEngine.Lemmas.Responder.Names.Selects
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 open DnsResponderLookupNegative (AInv negative_ainv additional_ainv)
 
 namespace DnsResponderLookupExact
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 variable (MI : responder.Memory M Z R B O S X)
 
@@ -201,7 +199,7 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
               have htl : ([s1, s2, s3, s4, s5].flatMap fun n => Dns.beBytes 4 n.val) =
                   ([t1, t2, t3, t4, t5].flatMap fun n => Dns.beBytes 4 n.val) := by
                 refine eq_of_octets hax3 hay3 ?_ ?_
-                · simp [Dns.Wire.length_beBytes]
+                · simp []
                 · intro j hj
                   exact hoct j (by omega)
               have hz : Dns.RData.soa mn rn t1 t2 t3 t4 t5 = Dns.RData.soa mn rn s1 s2 s3 s4 s5 := by
@@ -221,7 +219,7 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
     obtain ⟨p, n, rfl, hn⟩ := mx_shape hfx
     obtain ⟨p', n', rfl, hn'⟩ := mx_shape hfy
     simp only [Dns.flatRData] at hax hay hlx hly
-    have hbl : ∀ q : Fin (2 ^ 16), (Dns.beBytes 2 q.val).length = 2 := fun q => by simp [Dns.Wire.length_beBytes]
+    have hbl : ∀ q : Fin (2 ^ 16), (Dns.beBytes 2 q.val).length = 2 := fun q => by simp []
     simp only [List.length_append, hbl] at hlx hly
     have hp1 := flat_pos n
     have hp2 := flat_pos n'

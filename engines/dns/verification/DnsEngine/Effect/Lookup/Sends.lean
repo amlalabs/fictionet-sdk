@@ -1,14 +1,16 @@
 import FictionetEngineDns
 
-/-! # `lookup::sends`
+/-! # `lookup::sends`, the one place proofs read it
 
 The sends a lookup counted to server `j` over TCP or UDP: `0` for a server
-past the table. -/
+past the table.
+
+`sends_eq` states what it does; this file is the only one that unfolds
+`lookup.sends`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 

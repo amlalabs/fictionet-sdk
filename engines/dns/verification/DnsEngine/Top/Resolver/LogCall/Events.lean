@@ -2,8 +2,8 @@ import DnsEngine.Top.Resolver
 import DnsEngine.Step.Resolver.LogReply
 import DnsEngine.Step.Resolver.LogTick
 import DnsEngine.Step.Resolver.LogStep
-import DnsEngine.Effect.Lib.DnsStep
-import DnsEngine.Effect.Lib.QueuedEmit
+import DnsEngine.Effect.Dns.Step
+import DnsEngine.Effect.Queued.Emit
 import DnsEngine.Effect.Reply.RouteServer
 
 /-! # The events each call shows, and `Inv2` across calls
@@ -20,8 +20,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 open Classical
 
@@ -440,13 +438,13 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
       rcases List.mem_append.mp he with he | he
       · exact h.inv.clock e he t ht
       · simp at he; subst he; simp [LEv.time?] at ht; simp only; omega
-    | backoff => intro ys hys hh d; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.inv.backoff _ hxs hh d
-    | armed => intro ys hys p hp j hj hjc t0 ht0; simp only [Inv2Fld.holds] at ht0; rw [hrec ys hys] at ht0; exact h.inv.armed _ hxs p hp j hj hjc t0 ht0
-    | counted => intro ys hys p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.inv.counted _ hxs p hp j hj hjc
-    | strays => intro ys hys p hp d hd; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.inv.strays _ hxs p hp d hd
-    | capped => intro ys hys hh d hnl; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.inv.capped _ hxs hh d hnl
-    | worked => intro ys hys p hp; simp only [Inv2Fld.holds]; rw [hwork ys hys]; exact h.inv.worked _ hxs p hp
-    | workCap => intro ys hys hh hnl; simp only [Inv2Fld.holds]; rw [hwork ys hys]; exact h.inv.workCap _ hxs hh hnl
+    | backoff => intro ys hys hh d; simp only; rw [hrec ys hys]; exact h.inv.backoff _ hxs hh d
+    | armed => intro ys hys p hp j hj hjc t0 ht0; simp only at ht0; rw [hrec ys hys] at ht0; exact h.inv.armed _ hxs p hp j hj hjc t0 ht0
+    | counted => intro ys hys p hp j hj hjc; simp only; rw [hrec ys hys]; exact h.inv.counted _ hxs p hp j hj hjc
+    | strays => intro ys hys p hp d hd; simp only; rw [hrec ys hys]; exact h.inv.strays _ hxs p hp d hd
+    | capped => intro ys hys hh d hnl; simp only; rw [hrec ys hys]; exact h.inv.capped _ hxs hh d hnl
+    | worked => intro ys hys p hp; simp only; rw [hwork ys hys]; exact h.inv.worked _ hxs p hp
+    | workCap => intro ys hys hh hnl; simp only; rw [hwork ys hys]; exact h.inv.workCap _ hxs hh hnl
     | rowsGood => exact hRG
     | countedGe => exact hCG
     | optOk => exact hOpt

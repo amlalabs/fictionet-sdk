@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 import DnsEngine.Record.Responder
 
 /-! # `responder::write::Server::stage`, the one place proofs read it
@@ -15,22 +16,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -77,36 +62,36 @@ theorem stage_effect (s : responder.Server M Z R B O S X) (rp : responder.write.
   unfold responder.write.Server.stage
   constructor
   · intro h
-    obtain ⟨⟨out, back⟩, hv, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨out, back⟩, hv, h⟩ := Library.bind_eq_ok.mp h
     try simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨b, out'⟩, hc, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨b, out'⟩, hc, h⟩ := Library.bind_eq_ok.mp h
     try simp only [uncurry_apply_pair] at h
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact .refused hv hc
     · simp only [↓reduceIte] at h
-      obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+      obtain ⟨i, hi, h⟩ := Library.bind_eq_ok.mp h
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact .copied hv hc ((add_iff _ _ _).mp hi)
   · intro h
     cases h with
     | @copied out out' back i view copy grown =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(out, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(true, out'), copy, ?_⟩
       try simp only [uncurry_apply_pair]
       simp only [↓reduceIte]
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       exact ⟨i, (add_iff _ _ _).mpr grown, rfl⟩
     | @refused out out' back view copy =>
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(out, back), view, ?_⟩
       try simp only [uncurry_apply_pair]
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       refine ⟨(false, out'), copy, ?_⟩
       try simp only [uncurry_apply_pair]
       simp only [Bool.false_eq_true, ↓reduceIte]

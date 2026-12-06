@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::edns_refused`
+/-! # `reply::edns_refused`, the one place proofs read it
 
 `edns_refused` is whether an EDNS query was answered without OPT with
 FORMERR or NOTIMP, or for a lookup that requires EDNS (RFC 6891 section
 6.2.2). `edns_refused_effect` states a run as `EdnsRefusedRun`, one
-constructor per outcome. -/
+constructor per outcome.
+
+This file is the only one that unfolds `reply.edns_refused`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -59,10 +60,10 @@ private theorem edns_refused_of_run {octInst : message.Octets B} {p : Pending S 
     simp only [off, Bool.false_eq_true, ↓reduceIte]
   | answered on opt =>
     unfold reply.edns_refused
-    simp only [on, ↓reduceIte, opt, bind_ok, bind_tc_ok]
+    simp only [on, ↓reduceIte, opt, bind_ok]
   | bare on opt =>
     unfold reply.edns_refused ednsRefusal ednsRequired
-    simp only [on, ↓reduceIte, opt, bind_ok, bind_tc_ok, Bool.false_eq_true]
+    simp only [on, ↓reduceIte, opt, bind_ok, Bool.false_eq_true]
     cases p.request.edns <;> simp
 
 private theorem run_of_edns_refused {octInst : message.Octets B} {p : Pending S A}
@@ -98,6 +99,6 @@ theorem edns_refused_effect (octInst : message.Octets B) (p : Pending S A)
 theorem ednsRefusal_true (rcode : U16) (mode : EdnsMode) :
     ednsRefusal rcode mode = true ↔ (rcode = 1#u16 ∨ rcode = 4#u16 ∨ mode = .Required) := by
   unfold ednsRefusal ednsRequired
-  cases mode <;> simp [or_assoc]
+  cases mode <;> simp
 
 end DnsEffect.Reply

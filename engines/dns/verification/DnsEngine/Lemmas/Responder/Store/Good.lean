@@ -2,6 +2,7 @@ import DnsEngine.Lemmas.Responder.Store.Block
 import DnsEngine.Lemmas.Responder.Store.AddRecord2
 import DnsEngine.Lemmas.Responder.Store.AddZone3
 import DnsEngine.Effect.Responder.New
+import DnsEngine.Effect.Responder.StageFits
 import DnsEngine.Effect.Responder.StageFixed
 import DnsEngine.Effect.Responder.Names.NameMax
 
@@ -9,8 +10,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -60,10 +59,9 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
       (viewSections := viewSections) (least := least) (most := most) (stageFixed := stageFixed) (sum := sum) =>
   have hz0 := fields.zones_len; have hr0 := fields.records_len; have hb0 := fields.blocked_len
   have ho := fields.octets_len; have hc := fields.config; have ha := fields.arenas
-  obtain ⟨fits, hfitRun, hfits⟩ := DnsResponderNewBound.stage_fits_spec (Slice.len stage)
-  rw [checked, ok.injEq] at hfitRun
+  rw [DnsEffect.Responder.stage_fits_eq, ok.injEq] at checked
   have hhead : stage.length + 65600 ≤ Usize.max := by
-    simpa [Slice.len_val] using hfits.mp hfitRun.symm
+    simpa [Slice.len_val] using of_decide_eq_true checked
   have hfix := (DnsEffect.Responder.STAGE_FIXED_effect fixed).mp stageFixed
   rw [DnsEffect.Responder.Names.NAME_MAX_val] at hfix sum
   have hlen : (octetsOf MI s).length = octets.length := by

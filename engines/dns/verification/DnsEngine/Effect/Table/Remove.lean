@@ -1,18 +1,21 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Table.Any
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `table::remove`
 
 `table::remove` drops the live rows (`live rows count`) that pass the row
 test and keeps the others in order at the front. For a test that answers `p`
-on every live row, the call answers the number of kept rows and the rows
-`removed rows count p`: the kept rows (`kept rows count p`) first, then the
-array as it was from that position on. -/
+on every live row, the call answers the number of kept rows (`keptCount`)
+and the rows `removed rows count p`: the kept rows (`kept rows count p`)
+first, then the array as it was from that position on. `remove_eq` states
+it; it is the only proof that unfolds `table::remove`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Table
 
@@ -46,15 +49,6 @@ theorem removed_val (rows : Array T N) (count : Usize) (p : T → Bool) :
     (removed rows count p).val = kept rows count p ++ rows.val.drop (kept rows count p).length := by
   simp only [removed, Array.from_val]
 
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
 /-- The kept rows among the first `a` live rows. -/
 private def keptTo (rows : Array T N) (count : Usize) (p : T → Bool) (a : Nat) : List T :=
   ((live rows count).take a).filter (fun x => !p x)
@@ -79,7 +73,7 @@ private theorem remove_loop_spec (inst : table.Test K T) (rows : Array T N) (cou
   unfold table.remove_loop
   by_cases hc : at_ < count
   · have hcv : at_.val < count.val := hc
-    obtain ⟨at1, hat1, hv⟩ := usize_succ at_ count hcv
+    obtain ⟨at1, hat1, hv⟩ := loopIndex_next at_ count hcv
     simp only [hc, ↓reduceIte]
     by_cases hn : at_ < N
     · have hnv : at_.val < N.val := hn
@@ -114,7 +108,7 @@ private theorem remove_loop_spec (inst : table.Test K T) (rows : Array T N) (cou
         have hkcN : kc.val < N.val := by omega
         obtain ⟨cur1, hu, hcur1⟩ := ok_of_spec (Array.update_spec cur kc
           (rows.val[at_.val]'(by omega)) (by scalar_tac))
-        obtain ⟨kc1, hkc1, hkv⟩ := usize_succ kc count (by omega)
+        obtain ⟨kc1, hkc1, hkv⟩ := loopIndex_next kc count (by omega)
         simp only [Bool.false_eq_true, ↓reduceIte, hu, hkc1, hat1, bind_ok]
         apply remove_loop_spec inst rows count test p htest cur1 kc1 at1
         · rw [hcur1, Array.set_val_eq, hcur, hkeep, hkc]
@@ -122,7 +116,7 @@ private theorem remove_loop_spec (inst : table.Test K T) (rows : Array T N) (cou
           simp only [Nat.sub_self, List.length_append, List.length_singleton, List.append_assoc]
           congr 1
           rw [List.drop_eq_getElem_cons (by rw [hlen]; omega)]
-          simp only [List.set_cons_zero, List.singleton_append, List.drop_drop]
+          simp only [List.set_cons_zero, List.singleton_append]
         · rw [hkv, hkc, hkeep, List.length_append, List.length_singleton]
     · have hnv : N.val ≤ at_.val := by scalar_tac
       have hkeep : keptTo rows count p at1.val = keptTo rows count p at_.val := by
@@ -142,16 +136,24 @@ private theorem remove_loop_spec (inst : table.Test K T) (rows : Array T N) (cou
 termination_by count.val - at_.val
 decreasing_by all_goals omega
 
-/-- The effect of `table::remove`: the number of kept rows, and the rows with
-the kept ones first. -/
-theorem remove_spec (copy : core.marker.Copy T) (inst : table.Test K T) (rows : Array T N)
+/-- The count of rows `remove` keeps. -/
+def keptCount (rows : Array T N) (count : Usize) (p : T → Bool) : Usize :=
+  UScalar.ofNatCore (kept rows count p).length
+    (Nat.lt_of_le_of_lt (kept_length_le rows count p) N.hBounds)
+
+theorem keptCount_val (rows : Array T N) (count : Usize) (p : T → Bool) :
+    (keptCount rows count p).val = (kept rows count p).length :=
+  UScalar.ofNatCore_val_eq _
+
+/-- The effect lemma of `table::remove`: the count of kept rows, and the rows
+with the kept ones first. -/
+theorem remove_eq (copy : core.marker.Copy T) (inst : table.Test K T) (rows : Array T N)
     (count : Usize) (test : K) (p : T → Bool)
     (htest : ∀ x ∈ live rows count, inst.test test x = ok (p x)) :
-    ∃ c : Usize, table.remove copy inst rows count test = ok (c, removed rows count p) ∧
-      c.val = (kept rows count p).length := by
+    table.remove copy inst rows count test = ok (keptCount rows count p, removed rows count p) := by
   unfold table.remove
-  apply remove_loop_spec inst rows count test p htest rows 0#usize 0#usize
-  · simp [keptTo]
-  · simp [keptTo]
+  obtain ⟨c, hc, hv⟩ := remove_loop_spec inst rows count test p htest rows 0#usize 0#usize
+    (by simp [keptTo]) (by simp [keptTo])
+  rw [hc, UScalar.eq_of_val_eq (hv.trans (keptCount_val rows count p).symm)]
 
 end DnsEffect.Table

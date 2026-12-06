@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `names::Name::valid` and `names::valid_from`, the one place proofs read them
 
@@ -13,7 +14,6 @@ proofs that unfold these functions or name their loop. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Names
 
@@ -44,14 +44,10 @@ def nameValid (n : names.Name) : Bool := nameLabelsValid (n.wire.val.take n.len.
 
 private theorem name_valid_index (wire : Array U8 255#usize) (i : Usize) (h : i.val < 255) :
     Array.index_usize wire i = ok (wire.val[i.val]'(by rw [wire.property]; exact h)) := by
-  simp [Array.index_usize, Slice.index_usize,
+  simp [Array.index_usize, 
     List.getElem?_eq_getElem (by rw [wire.property]; exact h : i.val < wire.val.length)]
 
-private theorem name_valid_add (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
-    ∃ z : Usize, a + b = ok z ∧ z.val = a.val + b.val := by
-  have hs := UScalar.add_spec (x := a) (y := b) (by scalar_tac)
-  revert hs
-  cases a + b <;> simp_all
+
 
 /-- The loop of `valid_from`: from `at_`, it reads the labels of
 `wire[at_..len]`. -/
@@ -75,7 +71,7 @@ private theorem name_valid_from_loop_eq (wire : Array U8 255#usize) (len : Usize
     by_cases hz : (wire.val[at_.val]'(by omega)).val = 0
     · have hcast : UScalar.cast .Usize (wire.val[at_.val]'(by omega)) = 0#usize :=
         UScalar.eq_of_val_eq (by rw [htv, hz]; rfl)
-      obtain ⟨at1, hat1, hat1v⟩ := name_valid_add at_ 1#usize (by scalar_tac)
+      obtain ⟨at1, hat1, hat1v⟩ := Library.usize_add_ok at_ 1#usize (by scalar_tac)
       have hend : (at1 = len) ↔ ((wire.val.take len.val).drop (at_.val + 1)).isEmpty = true := by
         rw [List.isEmpty_iff, List.drop_eq_nil_iff, List.length_take]
         constructor
@@ -96,9 +92,9 @@ private theorem name_valid_from_loop_eq (wire : Array U8 255#usize) (len : Usize
         simp only [hlt, ↓reduceIte, hidx, lift, bind_ok, hcast, hgt, hz, hbig]
       · have hgt : ¬ UScalar.cast .Usize (wire.val[at_.val]'(by omega)) > 63#usize := by
           scalar_tac
-        obtain ⟨i1, hi1, hi1v⟩ := name_valid_add
+        obtain ⟨i1, hi1, hi1v⟩ := Library.usize_add_ok
           (UScalar.cast .Usize (wire.val[at_.val]'(by omega))) 1#usize (by scalar_tac)
-        obtain ⟨at1, hat1, hat1v⟩ := name_valid_add at_ i1 (by scalar_tac)
+        obtain ⟨at1, hat1, hat1v⟩ := Library.usize_add_ok at_ i1 (by scalar_tac)
         have hsum : at1.val = at_.val + 1 + (wire.val[at_.val]'(by omega)).val := by
           simp at hi1v; omega
         have hnext := ih (len.val - at1.val) (by omega) at1 rfl

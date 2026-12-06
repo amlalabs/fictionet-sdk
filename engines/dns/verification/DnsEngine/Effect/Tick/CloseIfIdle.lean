@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::close_if_idle`
+/-! # `Dns::close_if_idle`, the one place proofs read it
 
 `close_if_idle` (`idleDue` and its close) closes connection `at` when its
 idle time (`idle_ms`) has passed since its last activity, no work is in
@@ -9,12 +9,13 @@ flight or queued on it (`outstanding`), and the queue has a place for the
 close (`room`): the connection leaves the table (`table::remove` with
 `KeyIs`) and its close is queued. It says whether it closed. A position past
 the table changes nothing. `close_if_idle_effect` states a run as
-`CloseIfIdleRun`. -/
+`CloseIfIdleRun`.
+
+This file is the only one that unfolds `tick.Dns.close_if_idle`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -81,19 +82,19 @@ private theorem close_if_idle_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {b
   cases run with
   | outside out => simp only [out, ↓reduceIte]
   | early inside read idleMs young =>
-    simp only [inside, ↓reduceIte, read, idleMs, young, bind_ok, bind_tc_ok]
+    simp only [inside, ↓reduceIte, read, idleMs, young, bind_ok]
   | active inside read idleMs due cutoff recent =>
-    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, recent, bind_ok, bind_tc_ok]
+    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, recent, bind_ok]
   | busy inside read idleMs due cutoff idleSince outstanding =>
     simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding,
-      bind_ok, bind_tc_ok, uncurry_apply_pair, eq_self_iff_true]
+      bind_ok, uncurry_apply_pair]
   | full inside read idleMs due cutoff idleSince outstanding room =>
     simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding, room,
-      bind_ok, bind_tc_ok, uncurry_apply_pair, Bool.false_eq_true]
+      bind_ok, uncurry_apply_pair, Bool.false_eq_true]
   | closed inside read idleMs due cutoff idleSince outstanding room remove enqueue =>
     simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding, room,
-      remove, enqueue, bind_ok, bind_tc_ok, uncurry_apply_pair, Bool.false_eq_true,
-      eq_self_iff_true]
+      remove, enqueue, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+      ]
 
 private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool}
     (h : tick.Dns.close_if_idle s at_ = ok (b, s')) : CloseIfIdleRun s at_ b s' := by
@@ -120,7 +121,7 @@ private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b
   simp only [uncurry_apply_pair] at h
   cases kept with
   | true =>
-    simp only [eq_self_iff_true, ↓reduceIte] at h
+    simp only [↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact .busy out read idleMs young cutoff recent outstanding
   | false =>
@@ -128,7 +129,7 @@ private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b
     obtain ⟨free, room, h⟩ := bind_ok_inv h
     cases free with
     | true =>
-      simp only [eq_self_iff_true, ↓reduceIte] at h
+      simp only [↓reduceIte] at h
       obtain ⟨⟨count, conns⟩, remove, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       obtain ⟨s2, enqueue, h⟩ := bind_ok_inv h

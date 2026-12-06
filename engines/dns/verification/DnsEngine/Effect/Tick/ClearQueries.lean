@@ -2,18 +2,19 @@ import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::clear_queries`
+/-! # `Dns::clear_queries`, the one place proofs read it
 
 `clear_queries` drops from the output queue the queued queries of the
 transmissions of the lookup in slot `slot` (`table::drop_where` with the
 lookup itself as the test); a lookup with no transmission leaves the queue
 as it is. `clear_queries_effect` states a run as `ClearQueriesRun`. The test it drops by,
-`Pending`'s `Test<Queued>` instance, is read through `pending_test_*`. -/
+`Pending`'s `Test<Queued>` instance, is read through `pending_test_*`.
+
+This file is the only one that unfolds `tick.Dns.clear_queries`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -62,11 +63,11 @@ private theorem clear_of_run {s s' : Dns L S A C Q P X} {slot : Usize}
   cases run with
   | none read empty =>
     unfold tick.Dns.clear_queries
-    simp only [read, bind_ok, bind_tc_ok, empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    simp only [read, bind_ok, empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   | @dropped row q read some drop =>
     unfold tick.Dns.clear_queries
     have hne : (row.attempt_count != 0#usize) = true := by simpa [bne_iff_ne] using some
-    simp only [read, bind_ok, bind_tc_ok, hne, ↓reduceIte, drop]
+    simp only [read, bind_ok, hne, ↓reduceIte, drop]
 
 private theorem run_of_clear {s s' : Dns L S A C Q P X} {slot : Usize}
     (h : tick.Dns.clear_queries s slot = ok s') : ClearQueriesRun s slot s' := by

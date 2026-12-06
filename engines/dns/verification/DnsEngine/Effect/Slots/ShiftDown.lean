@@ -1,29 +1,24 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `slots::shift_down`
+/-! # `slots::shift_down`, the one place proofs read it
 
 `shift_down(order, count)` moves the entries at positions `0` to
 `count - 1` down one position, from the last one: afterwards position `i`
 holds the entry that was at `i - 1` when `1 ≤ i ≤ count`, and keeps its
-entry otherwise (`shiftDown`). -/
+entry otherwise (`shiftDown`).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`shift_down_eq` states what it does; this file is the only one that unfolds
+`slots.shift_down`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
 variable {T K : Type} {N : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 /-- The list with the entries at positions `0` to `count - 1` moved down one. -/
 def shiftDown {α : Type} (o : List α) (count : Nat) : List α :=

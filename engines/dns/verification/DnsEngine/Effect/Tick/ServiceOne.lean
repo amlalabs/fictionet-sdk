@@ -14,7 +14,6 @@ that unfolds `tick.Dns.service_one`. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -85,20 +84,20 @@ private theorem service_one_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {b :
     (run : ServiceOneRun s at_ b s') : tick.Dns.service_one s at_ = ok (b, s') := by
   unfold tick.Dns.service_one
   cases run with
-  | outside find out => simp only [find, bind_ok, bind_tc_ok, out, ↓reduceIte]
+  | outside find out => simp only [find, bind_ok, out, ↓reduceIte]
   | waiting find inside read early =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, early]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, early]
   | full find inside read due room =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, due, room, Bool.false_eq_true]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, due, room, Bool.false_eq_true]
   | noServers find inside read ready none finish =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, ready.due, ready.room,
-      eq_self_iff_true, ready.round, ready.firstNext, ready.servers, none, finish]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, ready.due, ready.room,
+      ready.round, ready.firstNext, ready.servers, none, finish]
   | tcp find inside read ready some overTcp serve =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, ready.due, ready.room,
-      eq_self_iff_true, ready.round, ready.firstNext, ready.servers, some, overTcp, serve]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, ready.due, ready.room,
+      ready.round, ready.firstNext, ready.servers, some, overTcp, serve]
   | udp find inside read ready some overUdp serve =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, ready.due, ready.room,
-      eq_self_iff_true, ready.round, ready.firstNext, ready.servers, some, overUdp,
+    simp only [find, bind_ok, inside, ↓reduceIte, read, ready.due, ready.room,
+      ready.round, ready.firstNext, ready.servers, some, overUdp,
       Bool.false_eq_true, serve]
 
 private theorem run_of_service_one {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool}
@@ -123,7 +122,7 @@ private theorem run_of_service_one {s s' : Dns L S A C Q P X} {at_ : Usize} {b :
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact .full find out read early room
   | true =>
-    simp only [eq_self_iff_true, ↓reduceIte] at h
+    simp only [↓reduceIte] at h
     obtain ⟨allIn, round, h⟩ := bind_ok_inv h
     obtain ⟨first, firstNext, h⟩ := bind_ok_inv h
     obtain ⟨count, servers, h⟩ := bind_ok_inv h
@@ -137,7 +136,7 @@ private theorem run_of_service_one {s s' : Dns L S A C Q P X} {at_ : Usize} {b :
     · simp only [none, ↓reduceIte] at h
       cases overTcp : row.tcp with
       | true =>
-        simp only [overTcp, eq_self_iff_true, ↓reduceIte] at h
+        simp only [overTcp, ↓reduceIte] at h
         exact .tcp find out read ready none overTcp h
       | false =>
         simp only [overTcp, Bool.false_eq_true, ↓reduceIte] at h

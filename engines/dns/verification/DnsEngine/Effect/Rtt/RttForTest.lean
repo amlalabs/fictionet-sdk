@@ -9,7 +9,6 @@ pair `(local, remote)`; the key's test on a row is `Rtt::is_for`.
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 

@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::reply_lookup`
+/-! # `Dns::reply_lookup`, the one place proofs read it
 
 `reply_lookup` (`ReplyMatches`) is the list position of the first lookup a
 reply on `route` answers (`first_answered`), or the number of lookups when it
@@ -9,12 +9,13 @@ answers none: a reply is a response (QR) to a standard query (OPCODE 0), and
 a TCP reply comes on a live connection (`has_connection`). The test it
 searches with has the route, the reply's ID and its size.
 `reply_lookup_effect` states a run as `ReplyLookupRun`, one constructor per
-outcome. -/
+outcome.
+
+This file is the only one that unfolds `reply.Dns.reply_lookup`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -58,26 +59,26 @@ private theorem reply_lookup_of_run {octInst : message.Octets B} {s : Dns L S A 
   cases run with
   | query resp =>
     unfold reply.Dns.reply_lookup
-    simp only [resp, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [resp, bind_ok, Bool.false_eq_true, ↓reduceIte]
   | @other_opcode op resp opcode nonzero =>
     unfold reply.Dns.reply_lookup
     have hne : (op != 0#u8) = true := by simpa [bne_iff_ne] using nonzero
-    simp only [resp, opcode, hne, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [resp, opcode, hne, bind_ok, ↓reduceIte]
   | closed resp opcode tcp gone =>
     subst tcp
     unfold reply.Dns.reply_lookup
-    simp only [resp, opcode, gone, bind_ok, bind_tc_ok, bne_self_eq_false, Bool.false_eq_true,
+    simp only [resp, opcode, gone, bind_ok, bne_self_eq_false, Bool.false_eq_true,
       ↓reduceIte]
   | @searched id size r test resp opcode live readId readSize testRoute testId testSize first =>
     obtain ⟨troute, tid, tsize⟩ := test
     subst testRoute testId testSize
     unfold reply.Dns.reply_lookup
-    simp only [resp, opcode, bind_ok, bind_tc_ok, bne_self_eq_false, Bool.false_eq_true,
+    simp only [resp, opcode, bind_ok, bne_self_eq_false, Bool.false_eq_true,
       ↓reduceIte]
     cases live with
-    | udp l r0 => simp only [bind_ok, bind_tc_ok, ↓reduceIte, readId, readSize]; exact first
+    | udp l r0 => simp only [bind_ok, ↓reduceIte, readId, readSize]; exact first
     | tcp has =>
-      simp only [has, bind_ok, bind_tc_ok, ↓reduceIte, readId, readSize]; exact first
+      simp only [has, bind_ok, ↓reduceIte, readId, readSize]; exact first
 
 private theorem run_of_reply_lookup {octInst : message.Octets B} {s : Dns L S A C Q P X}
     {route : Route} {msg : message.Message B R} {r : Usize}

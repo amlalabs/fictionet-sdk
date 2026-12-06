@@ -1,8 +1,8 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Lib.ConfigUsablePort
+import DnsEngine.Effect.Config.UsablePort
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.PortIs
 
 /-! # `Config::usable_port` against `rfc/dns`
 

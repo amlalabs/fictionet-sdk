@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `zones::skip`, the one place proofs read it
 
@@ -7,56 +10,11 @@ reads the length octet with `message::octet` (`0` past the end) and moves
 past the label. `Skip x n here k r` is that walk from `here` with `k` labels
 skipped; `skip_effect` is the only proof that reads the loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Zones
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
-  constructor
-  · intro e
-    have h := UScalar.add_equiv a b
-    rw [e] at h
-    simp at h
-    exact h.2.1
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-
-private theorem index_iff (x : Slice Std.U8) (here : Std.Usize) (t : Std.U8) :
-    Slice.index_usize x here = ok t ↔ x.val[here.val]? = some t := by
-  unfold Slice.index_usize
-  simp only [Slice.getElem?_Usize_eq]
-  cases x.val[here.val]? with
-  | none =>
-    simp only [reduceCtorEq, iff_false]
-    intro h
-    have h1 : (ok t : Result Std.U8) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | some v => simp only [ok.injEq, Option.some.injEq]
-
 
 /-- The walk of `skip` over `n` labels from `here`, `k` already skipped. -/
 inductive Skip (x : Slice Std.U8) (n : Std.Usize) : Std.Usize → Std.Usize → Std.Usize → Prop
@@ -79,14 +37,14 @@ private theorem loop_iff (x : Slice Std.U8) (n : Std.Usize) :
   · simp only [hlt, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨tag, htag, e⟩ := bind_eq_ok.mp e
+      obtain ⟨tag, htag, e⟩ := Library.bind_eq_ok.mp e
       simp only [lift, bind_ok] at e
-      obtain ⟨i2, hi2, e⟩ := bind_eq_ok.mp e
-      obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
-      obtain ⟨k', hk, e⟩ := bind_eq_ok.mp e
-      have hi2v := (add_iff _ _ _).mp hi2
-      have hnv := (add_iff _ _ _).mp hnext
-      have hkv := (add_iff _ _ _).mp hk
+      obtain ⟨i2, hi2, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨k', hk, e⟩ := Library.bind_eq_ok.mp e
+      have hi2v := (Library.add_iff _ _ _).mp hi2
+      have hnv := (Library.add_iff _ _ _).mp hnext
+      have hkv := (Library.add_iff _ _ _).mp hk
       have hcast : (UScalar.cast .Usize tag).val = tag.val := by scalar_tac
       exact .label (by scalar_tac) htag (by simp at hi2v; omega) (by simpa using hkv)
         ((ih (n.val - k'.val) (by simp at hkv; scalar_tac) k' rfl next r).mp e)
@@ -99,12 +57,12 @@ private theorem loop_iff (x : Slice Std.U8) (n : Std.Usize) :
         have hcast : (UScalar.cast .Usize tag).val = tag.val := by scalar_tac
         obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec
           (x := UScalar.cast .Usize tag) (y := 1#usize) (by scalar_tac))
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨i2, hi2, ?_⟩
-        rw [bind_eq_ok]
-        refine ⟨next, (add_iff _ _ _).mpr (by simp at hi2v; omega), ?_⟩
-        rw [bind_eq_ok]
-        refine ⟨k', (add_iff _ _ _).mpr (by simpa using counted), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨next, (Library.add_iff _ _ _).mpr (by simp at hi2v; omega), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨k', (Library.add_iff _ _ _).mpr (by simpa using counted), ?_⟩
         exact (ih (n.val - k'.val) (by scalar_tac) k' rfl next r).mpr rest
   · simp only [hlt, ↓reduceIte, ok.injEq]
     have hout : n.val ≤ k.val := by scalar_tac

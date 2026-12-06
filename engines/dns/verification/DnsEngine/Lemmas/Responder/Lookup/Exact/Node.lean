@@ -29,9 +29,6 @@ open DnsResponderLookupNegative (AInv negative_ainv additional_ainv)
 
 namespace DnsResponderLookupExact
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::write::Server::head_size`, the one place proofs read it
 
@@ -12,22 +13,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -67,14 +52,14 @@ theorem head_size_effect (s : responder.Server M Z R B O S X) (rp : responder.wr
   · simp only [↓reduceIte]
     constructor
     · intro h
-      obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+      obtain ⟨i, hi, h⟩ := Library.bind_eq_ok.mp h
       rw [(add_iff _ _ _).mp h, (add_iff _ _ _).mp hi]
       rfl
     · intro e
       have hn := n.hBounds
       obtain ⟨i, hi, hiv⟩ := ok_of_spec
         (UScalar.add_spec (x := 12#usize) (y := rp.qname_len) (by scalar_tac))
-      rw [bind_eq_ok]
+      rw [Library.bind_eq_ok]
       exact ⟨i, hi, (add_iff _ _ _).mpr (by simp at hiv ⊢; omega)⟩
 
 @[step] theorem head_size_spec (s : responder.Server M Z R B O S X) (rp : responder.write.Reply)

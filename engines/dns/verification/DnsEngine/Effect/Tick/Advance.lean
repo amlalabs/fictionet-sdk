@@ -1,22 +1,23 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Record.Resolver.SameTrans
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Tick.Expire
 import CoreProofs.Lemmas.Loop.Admissible
 
-/-! # `Dns::advance`
+/-! # `Dns::advance`, the one place proofs read it
 
 `advance` moves the clock on by `elapsed`, then walks the lookup list by
 position: `expire` at each position, staying at a position whose lookup
 left the list and moving past one that stayed (`AdvanceSteps`), and at the
 end drops the opens past their deadline (`table::remove` with `Expired`).
-`advance_effect` states a run as `AdvanceRun`. -/
+`advance_effect` states a run as `AdvanceRun`.
+
+This file is the only one that unfolds `tick.Dns.advance`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -61,12 +62,12 @@ private theorem advance_loop_of_steps {s s' : Dns L S A C Q P X} {at_ : Usize}
     rfl
   | left within expire _ ih =>
     rw [tick.Dns.advance_loop]
-    simp only [within, ↓reduceIte, expire, bind_ok, bind_tc_ok, uncurry_apply_pair,
-      eq_self_iff_true]
+    simp only [within, ↓reduceIte, expire, bind_ok, uncurry_apply_pair,
+      ]
     exact ih
   | kept within expire next _ ih =>
     rw [tick.Dns.advance_loop]
-    simp only [within, ↓reduceIte, expire, bind_ok, bind_tc_ok, uncurry_apply_pair,
+    simp only [within, ↓reduceIte, expire, bind_ok, uncurry_apply_pair,
       Bool.false_eq_true,
       next]
     exact ih
@@ -87,7 +88,7 @@ private theorem steps_of_advance_loop :
       simp only [uncurry_apply_pair] at h
       cases b with
       | true =>
-        simp only [eq_self_iff_true, ↓reduceIte] at h
+        simp only [↓reduceIte] at h
         obtain ⟨s', rest, hr⟩ := ih s1 at_ r h
         exact ⟨s', .left within expire rest, hr⟩
       | false =>
@@ -103,7 +104,7 @@ private theorem advance_of_run {s s' : Dns L S A C Q P X} {elapsed : U64}
   cases run with
   | run clock walk drop =>
     unfold tick.Dns.advance
-    simp only [clock, bind_ok, bind_tc_ok, advance_loop_of_steps walk, advanceOut,
+    simp only [clock, bind_ok, advance_loop_of_steps walk, advanceOut,
       uncurry_apply_pair,
       drop]
 
@@ -132,9 +133,9 @@ theorem AdvanceSteps.same {s s' : Dns L S A C Q P X} {at_ : Usize}
   induction steps with
   | done => intro p _; exact Part.Same.refl p _
   | left _ expire _ ih =>
-    exact l2_same_trans ((expire_effect _ _ _ _).mp expire).same ih (fun p hp => hp.elim id id)
+    exact same_trans ((expire_effect _ _ _ _).mp expire).same ih (fun p hp => hp.elim id id)
   | kept _ expire _ _ ih =>
-    exact l2_same_trans ((expire_effect _ _ _ _).mp expire).same ih (fun p hp => hp.elim id id)
+    exact same_trans ((expire_effect _ _ _ _).mp expire).same ih (fun p hp => hp.elim id id)
 
 /-- `advance` changes the clock, the lookups, the client credits, the output
 queue and the open table and its count only. -/
@@ -145,13 +146,13 @@ theorem AdvanceRun.same {s s' : Dns L S A C Q P X} {elapsed : U64}
   cases run with
   | @run now s1 count opening _ walk _ =>
     have h1 : ∀ p, p ∉ [Part.now] → p.Same s { s with now := now } := by dns_same
-    have h2 := l2_same_trans h1 walk.same (l := [Part.now, Part.lookups,
+    have h2 := same_trans h1 walk.same (l := [Part.now, Part.lookups,
       Part.clientCredits, Part.output]) (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
     have h3 : ∀ p, p ∉ [Part.opening, Part.openingCount] →
         p.Same s1 { s1 with opening_count := count, opening := opening } := by dns_same
-    exact l2_same_trans h2 h3 (by
+    exact same_trans h2 h3 (by
       intro p hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto)
 

@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `zones::valid_name`, the one place proofs read it
 
@@ -8,67 +11,11 @@ false at a longer label or when the walk runs off the end of `x`.
 `ValidName x a here b` is that walk from `here`; `valid_name_effect` is the
 only proof that reads the loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Zones
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
-  constructor
-  · intro e
-    have h := UScalar.add_equiv a b
-    rw [e] at h
-    simp at h
-    exact h.2.1
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-
-private theorem index_iff (x : Slice Std.U8) (here : Std.Usize) (t : Std.U8) :
-    Slice.index_usize x here = ok t ↔ x.val[here.val]? = some t := by
-  unfold Slice.index_usize
-  simp only [Slice.getElem?_Usize_eq]
-  cases x.val[here.val]? with
-  | none =>
-    simp only [reduceCtorEq, iff_false]
-    intro h
-    have h1 : (ok t : Result Std.U8) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | some v => simp only [ok.injEq, Option.some.injEq]
-
-
-private theorem sub_iff (a b r : Std.Usize) : a - b = ok r ↔ b.val ≤ a.val ∧ r.val = a.val - b.val := by
-  constructor
-  · intro e
-    have h := UScalar.sub_equiv a b
-    rw [e] at h
-    simp at h
-    omega
-  · rintro ⟨hle, e⟩
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
 
 /-- The walk of `valid_name` for the name at `a`, from `here`, to its answer. -/
 inductive ValidName (x : Slice Std.U8) (a : Std.Usize) : Std.Usize → Bool → Prop
@@ -96,15 +43,15 @@ private theorem loop_iff (x : Slice Std.U8) (a : Std.Usize) :
   by_cases hlt : here < Slice.len x
   · have hl : here.val < x.val.length := by scalar_tac
     have hidx : Slice.index_usize x here = ok (x.val[here.val]'hl) :=
-      (index_iff x here _).mpr (List.getElem?_eq_getElem hl)
+      (slice_index_iff x here _).mpr (List.getElem?_eq_getElem hl)
     have hread : x.val[here.val]? = some (x.val[here.val]'hl) := List.getElem?_eq_getElem hl
     simp only [hlt, ↓reduceIte, hidx, bind_ok]
     by_cases h0 : x.val[here.val]'hl = 0#u8
     · simp only [h0, ↓reduceIte]
       constructor
       · intro e
-        obtain ⟨d, hd, e⟩ := bind_eq_ok.mp e
-        obtain ⟨hle, hdv⟩ := (sub_iff _ _ _).mp hd
+        obtain ⟨d, hd, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨hle, hdv⟩ := (usize_sub_iff _ _ _).mp hd
         rw [ok.injEq] at e
         subst e
         have hdec : decide (d < 255#usize) = decide (here.val - a.val < 255) := by
@@ -143,10 +90,10 @@ private theorem loop_iff (x : Slice Std.U8) (a : Std.Usize) :
           scalar_tac
         constructor
         · intro e
-          obtain ⟨i2, hi2, e⟩ := bind_eq_ok.mp e
-          obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
-          have hi2v := (add_iff _ _ _).mp hi2
-          have hnv := (add_iff _ _ _).mp hnext
+          obtain ⟨i2, hi2, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
+          have hi2v := (Library.add_iff _ _ _).mp hi2
+          have hnv := (Library.add_iff _ _ _).mp hnext
           have hstep : next.val = here.val + (x.val[here.val]'hl).val + 1 := by
             simp at hi2v; omega
           exact .label hread h0 (by scalar_tac) hstep
@@ -164,10 +111,10 @@ private theorem loop_iff (x : Slice Std.U8) (a : Std.Usize) :
             subst read
             obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec
               (x := UScalar.cast .Usize (x.val[here.val]'hl)) (y := 1#usize) (by scalar_tac))
-            rw [bind_eq_ok]
+            rw [Library.bind_eq_ok]
             refine ⟨i2, hi2, ?_⟩
-            rw [bind_eq_ok]
-            refine ⟨next, (add_iff _ _ _).mpr (by simp at hi2v; omega), ?_⟩
+            rw [Library.bind_eq_ok]
+            refine ⟨next, (Library.add_iff _ _ _).mpr (by simp at hi2v; omega), ?_⟩
             exact (ih (x.length - next.val) (by scalar_tac) next rfl b).mpr rest
   · simp only [hlt, ↓reduceIte, ok.injEq]
     have hout : x.length ≤ here.val := by scalar_tac

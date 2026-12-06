@@ -1,7 +1,7 @@
 import DnsEngine.Inv.Resolver.Slots
-import DnsEngine.Effect.Lib.QueuedUses
+import DnsEngine.Effect.Queued.Uses
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.QueryOf
 import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Wake.Outstanding
@@ -34,8 +34,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 

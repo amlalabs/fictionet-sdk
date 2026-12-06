@@ -2,18 +2,19 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `Config::unreachable`
+/-! # `Config::unreachable`, the one place proofs read it
 
 `unreachable request` is the mask of the request's servers (the first 64)
 that no configured source reaches: bit `j` is set when `source_to` finds no
 source for server `j` and its wanted source address. It folds over the
 servers; `unreachable_effect` states a run as `UnreachableRun`, the fold's
-iterations (`LoopFold`) with one `UnreachableStep` per server. -/
+iterations (`LoopFold`) with one `UnreachableStep` per server.
+
+This file is the only one that unfolds `tick.Config.unreachable`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

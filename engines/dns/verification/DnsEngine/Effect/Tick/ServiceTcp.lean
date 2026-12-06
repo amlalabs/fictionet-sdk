@@ -16,7 +16,6 @@ states a run as `ServiceTcpRun`; this file is the only proof that unfolds
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

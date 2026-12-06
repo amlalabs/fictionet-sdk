@@ -2,15 +2,16 @@ import DnsEngine.Lemmas.Resolver.LogTickBase
 import DnsEngine.Effect.Lookup.Valid
 import DnsEngine.Effect.Lookup.Begin
 import DnsEngine.Effect.Names.NameValid
-import DnsEngine.Effect.Lib.EndpointValid
-import DnsEngine.Effect.Lib.EndpointSame
-import DnsEngine.Effect.Lib.DnsHandleInUse
-import DnsEngine.Effect.Lib.DnsBegin
+import DnsEngine.Effect.Endpoint.Valid
+import DnsEngine.Effect.Endpoint.Same
+import DnsEngine.Effect.Dns.HandleInUse
+import DnsEngine.Effect.Dns.Begin
 import DnsEngine.Effect.Tick.Unreachable
 import DnsEngine.Effect.Slots.Any
 import DnsEngine.Effect.Slots.Find
 import DnsEngine.Effect.Slots.Free
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.HandleIs
+import DnsEngine.Effect.Table.QueryOf
 
 /-! # `Inv2` through the caller's inputs, and the events a call shows
 
@@ -25,8 +26,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 open Classical
 
@@ -102,7 +101,7 @@ theorem index_usize_val {α : Type} {n : Usize} (a : Array α n) (i : Usize) (hi
     v = a.val[i.val]'(by rw [a.property]; exact hi) := by
   have hl : i.val < a.val.length := by rw [a.property]; exact hi
   have hidx : Array.index_usize a i = ok (a.val[i.val]'hl) := by
-    simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
+    simp [Array.index_usize, List.getElem?_eq_getElem hl]
   rw [hidx, ok.injEq] at h
   exact h.symm
 
@@ -578,7 +577,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       refine ⟨h.inv.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp at hb; subst hb; rw [hreq]; exact hfree a ha
     | begun =>
-      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      intro x hx; simp only at hx ⊢; rw [hlive] at hx
       rw [lastBegin_snoc, endedIn_snoc]; simp only
       rcases List.mem_append.mp hx with hx | hx
       · rw [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree x hx)))]
@@ -586,7 +585,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         simp [LEv.begins, LEv.endsFor, Ne.symm (hfree x hx), (h.inv.begun x hx).2]
       · simp at hx; subst hx; rw [hreq]; simp [LEv.begins]
     | servers =>
-      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      intro x hx; simp only at hx ⊢; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · exact h.inv.servers x hx
       · simp at hx; subst hx; rw [hreq]; exact valid_servers req hv
@@ -623,7 +622,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
               · rfl
             | Tcp k => rfl
           | _ => rfl
-        simp only [Inv2Fld.holds] at this ⊢
+        simp only at this ⊢
         rw [this]
         intro k t hk; simp at hk
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append]
@@ -634,7 +633,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         exact this
     | armed =>
       intro xs hxs x hx j hj hjc t0 ht0
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       unfold recordOfServer at ht0
       rw [lifeOf_snoc] at ht0
       rcases List.mem_append.mp hx with hx | hx
@@ -674,7 +673,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         cases ht0
     | counted =>
       intro xs hxs x hx j hj hjc
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hrecB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
@@ -683,7 +682,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         simp [hreq]
     | strays =>
       intro xs hxs x hx d hd
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hrecB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
@@ -692,14 +691,14 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         simp [hreq]
     | sendsCap =>
       intro x hx j hj hjc
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · exact h.inv.sendsCap x hx j hj hjc
       · simp at hx; subst hx
         simp [hus, Array.repeat]
     | capped =>
       intro xs hxs hh d hnl
-      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      simp only at hnl ⊢; rw [hlive] at hnl
       have hne : hh ≠ req.handle := fun he =>
         hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
       rw [hrecB xs hxs]
@@ -707,7 +706,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       exact h.inv.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
     | worked =>
       intro xs hxs x hx
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hworkB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
@@ -716,7 +715,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         simp [hreq, hrm]
     | workCap =>
       intro xs hxs hh hnl
-      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      simp only at hnl ⊢; rw [hlive] at hnl
       have hne : hh ≠ req.handle := fun he =>
         hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
       rw [hworkB xs hxs]

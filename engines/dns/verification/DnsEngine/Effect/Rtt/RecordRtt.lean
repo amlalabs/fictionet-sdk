@@ -3,18 +3,19 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.Remember
 
-/-! # `Dns::record_rtt`
+/-! # `Dns::record_rtt`, the one place proofs read it
 
 `record_rtt` (`recordRtt`) keeps the RTT estimate a reply gives: a reply on
 TCP changes nothing; a reply on UDP with an estimate (`rtt_mean`) has it
 remembered for the route's pair (`remember`); without one nothing changes.
 `record_rtt_effect` states a run as `RecordRttRun`. A run changes the RTT cache only
-(`RecordRttRun.same`). -/
+(`RecordRttRun.same`).
+
+This file is the only one that unfolds `rtt.Dns.record_rtt`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -39,10 +40,10 @@ private theorem record_rtt_of_run {s s' : Dns L S A C Q P X} {slot : Usize} {rou
   | tcp key => unfold rtt.Dns.record_rtt; rfl
   | noMean mean =>
     unfold rtt.Dns.record_rtt
-    simp only [mean, bind_ok, bind_tc_ok]
+    simp only [mean, bind_ok]
   | remembered mean remember =>
     unfold rtt.Dns.record_rtt
-    simp only [mean, bind_ok, bind_tc_ok, remember]
+    simp only [mean, bind_ok, remember]
 
 private theorem run_of_record_rtt {s s' : Dns L S A C Q P X} {slot : Usize} {route : Route}
     (h : rtt.Dns.record_rtt s slot route = ok s') : RecordRttRun s slot route s' := by

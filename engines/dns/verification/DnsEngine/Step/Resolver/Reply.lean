@@ -16,8 +16,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 

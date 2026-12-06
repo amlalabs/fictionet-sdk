@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `Dns::lookup`, the one place proofs read it
 
@@ -6,26 +7,13 @@ A lookup request: refused silently when its handle is in use, failed with
 `Busy` when there is no room for another lookup, otherwise admitted
 (`Dns::admit`). -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Dns
 
 variable {L S A C Q P X : Usize}
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- What `Dns::lookup` does. -/
 inductive Lookup (s : Dns L S A C Q P X) (request : fictionet_engine_dns.Lookup S) :

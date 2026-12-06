@@ -2,6 +2,7 @@ import FictionetEngineDns
 import Queue
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Queue.Push
 
 /-! # `Dns::enqueue`, the one place proofs read it
 
@@ -44,18 +45,18 @@ theorem enqueue_frame {s s' : Dns L S A C Q P X} {o : Queued} (h : Dns.enqueue s
 theorem enqueue_room (s : Dns L S A C Q P X) (o : Queued) (xs : List Queued)
     (hh : QueueProofs.Holds s.output xs) (room : xs.length < Q.val) :
     ∃ q, Dns.enqueue s o = ok { s with output := q } ∧ QueueProofs.Holds q (xs ++ [o]) := by
-  obtain ⟨r, q, hp, hcase⟩ := QueueProofs.push_spec s.output xs hh o
-  rcases hcase with ⟨_, _, held⟩ | ⟨full, _, _⟩
-  · exact ⟨q, (enqueue_effect s _ o).mpr ⟨r, q, hp, rfl⟩, held⟩
-  · omega
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named s.output xs hh o
+  cases po.pushed with
+  | stored _ _ held => exact ⟨po.q', (enqueue_effect s _ o).mpr ⟨po.r, po.q', po.run, rfl⟩, held⟩
+  | full full _ _ => omega
 
 /-- On a full output queue, `Dns::enqueue` changes nothing. -/
 theorem enqueue_full (s : Dns L S A C Q P X) (o : Queued) (xs : List Queued)
     (hh : QueueProofs.Holds s.output xs) (full : Q.val ≤ xs.length) :
     Dns.enqueue s o = ok s := by
-  obtain ⟨r, q, hp, hcase⟩ := QueueProofs.push_spec s.output xs hh o
-  rcases hcase with ⟨room, _, _⟩ | ⟨_, _, rfl⟩
-  · omega
-  · exact (enqueue_effect s _ o).mpr ⟨r, s.output, hp, rfl⟩
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named s.output xs hh o
+  cases po.pushed with
+  | stored room _ _ => omega
+  | full _ _ same => exact (enqueue_effect s _ o).mpr ⟨po.r, po.q', po.run, by rw [same]⟩
 
 end DnsEffect.Dns

@@ -2,6 +2,7 @@ import DnsEngine.Effect.Responder.Resolve.Node
 import DnsEngine.Lemmas.Responder.Lookup.Sets.AWalk2
 import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
+import DnsEngine.Lemmas.Responder.Names.Selects
 
 /-! # The authority section of a complete answer (RFC 2308 3, RFC 1034 4.3.2 step 3b)
 
@@ -15,9 +16,6 @@ open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLooku
 
 namespace DnsResponderLookupAuth
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

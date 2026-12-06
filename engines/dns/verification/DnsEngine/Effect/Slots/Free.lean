@@ -1,14 +1,16 @@
 import FictionetEngineDns
 
-/-! # `Slots::free`
+/-! # `Slots::free`, the one place proofs read it
 
 The first free slot: the order's entry at position `count`, or `N` when
-every slot is live. -/
+every slot is live.
+
+`free_eq` states what it does; this file is the only one that unfolds
+`slots.Slots.free`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
@@ -25,7 +27,7 @@ theorem free_eq (copy : core.marker.Copy T) (s : slots.Slots T N) :
   by_cases h : s.count < N
   · have hv : s.count.val < N.val := h
     have hl : s.count.val < s.order.val.length := by rw [s.order.property]; exact hv
-    simp [h, hv, Array.index_usize, List.getD, List.getElem?_eq_getElem hl]
+    simp [h, hv, Array.index_usize, List.getD]
   · have hv : ¬ s.count.val < N.val := h
     simp [h, hv]
 

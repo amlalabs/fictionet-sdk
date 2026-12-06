@@ -4,9 +4,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish
 
 namespace DnsResponderLookupBuilt
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## Names in the stage and the lookup's steps -/
@@ -209,7 +206,7 @@ theorem cname_next (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (hc : c.val < s.records_len.val) (y : Dns.RR)
     (hy : rrOf (octetsOf MI s) ((recordRows MI s)[c.val]'hil) = some y)
     (hk : ((recordRows MI s)[c.val]'hil).kind = responder.store.CNAME)
-    (hdl : d.val + ((recordRows MI s)[c.val]'hil).data_len.val = rp1.staged.val)
+    (_hdl : d.val + ((recordRows MI s)[c.val]'hil).data_len.val = rp1.staged.val)
     (hat : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st →
       Dns.Wire.At (wireOf (st.val.take rp1.staged.val)) d.val (Dns.flatRData y.rdata)) :
     NameIn MI s1 rp1 d ((recordRows MI s)[c.val]'hil).data_len := by
@@ -340,7 +337,7 @@ theorem moves_mono {MI : responder.Memory M Z R B O S X} {k k' : Nat} {s s' : re
 /-- A step that rewrites only the stage, keeps its staged octets and stages
 no fewer, and changes only how many octets are staged, keeps the
 invariant. -/
-theorem inv_restage {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem inv_restage {MI : responder.Memory M Z R B O S X} (_hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held ph s rp)
     (t : S) (i : Usize) (hm : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t } }
@@ -381,7 +378,7 @@ theorem inv_restage {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderAr
 
 /-- `stage_again` rewrites only the stage, and only how many octets are
 staged. -/
-theorem stage_again_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem stage_again_shape (MI : responder.Memory M Z R B O S X) (_hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (fr len : Usize)
     {o : Option Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (h : responder.write.Server.stage_again MI s rp fr len = ok (o, s', rp')) :
@@ -391,7 +388,7 @@ theorem stage_again_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   | copied => exact ⟨_, rfl, Or.inr ⟨_, rfl, rfl⟩⟩
   | refused => exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
-theorem stage_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem stage_shape (MI : responder.Memory M Z R B O S X) (_hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (x : Slice U8) (fr len : Usize)
     {o : Option Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (h : responder.write.Server.stage MI s rp x fr len = ok (o, s', rp')) :

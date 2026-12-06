@@ -5,9 +5,6 @@ open DnsResponderRun DnsResponderLookupSets
 
 namespace DnsResponderLookupNoDup
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

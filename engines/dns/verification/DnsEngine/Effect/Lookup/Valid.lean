@@ -2,16 +2,18 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Lookup.ServersValid
 
-/-! # `lookup::valid`
+/-! # `lookup::valid`, the one place proofs read it
 
 `Lookup.Valid` but for the handle: a valid name (`Name::valid`), not a
 transfer QTYPE (251, 252), a nonempty server list, and its servers valid and
-distinct (`lookup::servers_valid`). -/
+distinct (`lookup::servers_valid`).
+
+`valid_eq` states what it does; this file is the only one that unfolds
+`lookup.valid`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
@@ -43,7 +45,7 @@ theorem valid_eq (r : Lookup S) (nameOk : Bool)
     · simp only [ht, Bool.false_eq_true, ↓reduceIte, server_count_eq, bind_ok]
       by_cases hz : serverCount r = 0#usize
       · have hzv : (serverCount r).val = 0 := by rw [hz]; rfl
-        simp [hz, hzv]
+        simp [hz]
       · have hzv : (serverCount r).val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq (by rw [h]; rfl))
         simp [hz, hzv, servers_valid_eq _ _ valid same hvalid hsame]
 

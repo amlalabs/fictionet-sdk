@@ -1,14 +1,16 @@
 import FictionetEngineDns
 
-/-! # `lookup::ready`
+/-! # `lookup::ready`, the one place proofs read it
 
 RFC 1035 section 7.2: a UDP query may go to server `j` at `now` when its
-own retry wait (`server_next`) has passed; never to a server past the table. -/
+own retry wait (`server_next`) has passed; never to a server past the table.
+
+`ready_eq` states what it does; this file is the only one that unfolds
+`lookup.ready`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
@@ -27,6 +29,6 @@ theorem ready_eq (p : Pending S A) (j : Usize) (now : U64) :
   · have hn : ¬ j.val < S.val := by scalar_tac
     simp [hj, hn]
   · have hlt : j.val < S.val := by scalar_tac
-    simp [hj, hlt, Array.index_usize, List.getD, List.getElem?_eq_getElem (show j.val < p.server_next.val.length by omega)]
+    simp [hj, hlt, Array.index_usize, List.getD]
 
 end DnsEffect.Lookup

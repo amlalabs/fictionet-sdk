@@ -1,10 +1,9 @@
 import DnsEngine.Lemmas.Resolver.LogTickHelpers
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Tick.Send
 import DnsEngine.Effect.Lookup.Record
 import DnsEngine.Effect.Tick.StartOpen
-import DnsEngine.Effect.Lib.DnsRoom
+import DnsEngine.Effect.Dns.Room
 import DnsEngine.Effect.Lookup.IsNext
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.Removed
@@ -23,7 +22,7 @@ import DnsEngine.Effect.Tick.CloseIdle
 import DnsEngine.Effect.Tick.Tick
 import DnsEngine.Effect.Table.Any
 import CoreProofs.Lemmas.Loop.For
-import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Effect.Config.UdpDelay
 import DnsEngine.Effect.Lookup.ArmServer
 import DnsEngine.Effect.Lookup.Ready
 import DnsEngine.Effect.Tick.Fits
@@ -32,7 +31,9 @@ import DnsEngine.Effect.Tick.UdpRoute
 import DnsEngine.Effect.Tick.UdpSource
 import DnsEngine.Effect.Tick.TcpRoute
 import DnsEngine.Effect.Tick.TcpConnection
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.ClientTo
+import DnsEngine.Effect.Table.Uses
+import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -40,8 +41,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -50,7 +49,7 @@ theorem enqueue_qholds (s : Dns L S A C Q P X) (x : Queued)
   intro s' h'
   obtain ⟨xs, hxs⟩ := h
   obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named s.output xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named s.output xs hxs x
   match po with
   | { r := b, q' := q3, run := hpush', pushed := hcase } =>
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -142,7 +141,7 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     have e3 := _hs32.now
     simp only at e1 e2 e3
     have hrows1 : s1.lookups.rows = s.lookups.rows.set slot p2 := by
-      simp only [e1, DnsEffect.Lib.withRow]
+      simp only [e1, DnsResolverRecord.withRow]
     have hp3' : p3 = p2 := by
       rw [hrows1] at hp3
       rw [DnsEngineTakeReplyRetry.index_set _ slot p2 hsL, ok_eq_ok] at hp3
@@ -156,7 +155,7 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     obtain ⟨xs, hxs⟩ := hQ
     have hxs1 : QueueProofs.Holds s1.output xs := by rw [e2]; exact hxs
     obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
-    obtain ⟨po⟩ := DnsEffect.Dns.push_named s1.output xs hxs1
+    obtain ⟨po⟩ := DnsEffect.Queue.push_named s1.output xs hxs1
       (Queued.Query p3.request.handle route id question (DnsEffect.Tick.sendOpt p))
     match po with
     | { r := b, q' := q3, run := hpush', pushed := hcase } =>
@@ -169,7 +168,7 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     rcases mem_set_other _ hi2.handles at_.val p p3 hpl y hy with rfl | ⟨hy, hne⟩
     · have hs := attempt.sentAt
       rw [hs] at hnx
-      dsimp only [DnsEffect.Lib.withRow]
+      dsimp only [DnsResolverRecord.withRow]
       omega
     · have hys' : ∃ x ∈ xs, qIs y.request.handle x = true := by
         obtain ⟨x, hm', hqx⟩ := hm

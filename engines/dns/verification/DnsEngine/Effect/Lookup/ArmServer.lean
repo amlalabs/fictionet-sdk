@@ -1,26 +1,25 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::arm_server`
+/-! # `lookup::arm_server`, the one place proofs read it
 
 RFC 1035 section 7.2: after a UDP send to server `server`, the server waits
 as long as the lookup does: its `server_next` becomes the lookup's `next`.
-Over TCP, or for a server past the table, nothing changes (`armed`). -/
+Over TCP, or for a server past the table, nothing changes (`armed`).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`arm_server_eq` states what it does; this file is the only one that unfolds
+`lookup.arm_server`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
 
 open DnsResolverRecord
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
 
 /-- The row after `arm_server`. -/
 def armed (p : Pending S A) (server : Usize) : Pending S A :=

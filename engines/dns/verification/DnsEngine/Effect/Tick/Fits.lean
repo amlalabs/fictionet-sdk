@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `tick::fits`
+/-! # `tick::fits`, the one place proofs read it
 
 `fits from remote wanted` says whether the configured source `from` may send
 to `remote` for a server that asks for source address `wanted`: it must be of
 `remote`'s address family, and `wanted` is either unspecified or `from`'s
-own address. `fits_effect` states a run as `FitsRun`. -/
+own address. `fits_effect` states a run as `FitsRun`.
+
+This file is the only one that unfolds `tick.fits`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

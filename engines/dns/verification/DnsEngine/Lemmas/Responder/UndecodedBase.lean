@@ -1,5 +1,12 @@
 import DnsEngine.Lemmas.Responder.AnswerAll
 import DnsEngine.Lemmas.Responder.Store.Good
+import DnsEngine.Lemmas.Responder.Error.Flags
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Names.Limit
+import DnsEngine.Lemmas.Responder.Read.Events
+import DnsEngine.Lemmas.Responder.Read.Kept
+import DnsEngine.Lemmas.Responder.Read.Recovered
 
 /-! # The replies to octets that do not decode, against `AnswerServes`
 
@@ -22,8 +29,6 @@ open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish DnsRe
 
 namespace DnsResponderUndecoded
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -253,7 +258,7 @@ theorem first_asked_received (query : Slice U8) (qs : List Dns.Question)
       have hs12 := hhead qev rest0 rfl
       have hfirst : DnsResponderRead.firstAsked evs = some (qev.name.wire, qev.kind, qev.class) := by
         rw [hevs]
-        simp [DnsResponderRead.firstAsked, List.findSome?_cons]
+        simp [DnsResponderRead.firstAsked]
       have hqs : ∃ p t, Dns.decodeQuestions (wireOf query.val) (Dns.be16 (wireOf query.val) 4) [] 12 =
           .ok (q0 :: qs', p, t) := by
         unfold Dns.receivedQuestions at hrq
@@ -411,7 +416,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     unfold echoMsgB Dns.Message.rcode
     rw [DnsResponderTrunc.reply_opt]
     have hr4 : (hdrOf Q rcode).rcode.val = rcode.val % 16 := by
-      simp only [hdrOf, DnsResponderTrunc.reply]; rw [a9, fa_rcode]; rfl
+      simp only [hdrOf]; rw [a9, fa_rcode]; rfl
     cases hq : b with
     | true =>
       simp only [↓reduceIte, optOf, DnsResponderTrunc.reply]

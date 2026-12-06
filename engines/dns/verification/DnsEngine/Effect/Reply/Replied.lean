@@ -1,20 +1,22 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::replied`
+/-! # `Dns::replied`, the one place proofs read it
 
 `replied` (RFC 1035 section 7.2 with RFC 6891 section 6.2.2): a reply from
 server `server` ends its retry wait, so the lookup in slot `slot` may ask it
 again at once: the row's `server_next` at `server` becomes the clock; a
 server index out of range changes nothing. `replied_effect` states a run as
-`RepliedRun`. -/
+`RepliedRun`.
+
+This file is the only one that unfolds `reply.Dns.replied`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -34,8 +36,8 @@ private theorem replied_of_run {s s' : Dns L S A C Q P X} {slot server : Usize}
   | stamped inS read stamp =>
     unfold reply.Dns.replied
     simp only [inS, ↓reduceIte]
-    rw [rows_index_mut s slot _ read]
-    simp only [bind_ok, bind_tc_ok, uncurry_apply_pair, stamp]
+    rw [array_index_mut_ok _ slot _ read]
+    simp only [bind_ok, uncurry_apply_pair, stamp]
     rfl
   | skipped out =>
     unfold reply.Dns.replied
@@ -69,17 +71,5 @@ theorem RepliedRun.same {s s' : Dns L S A C Q P X} {slot server : Usize}
   cases run with
   | stamped => exact withRow_same s slot _
   | skipped => intro p _; exact Part.Same.refl p s
-
-/-- `replied` runs on a slot in range. -/
-@[step] theorem replied_spec (s : Dns L S A C Q P X) (slot server : Usize) (row : Pending S A)
-    (read : Array.index_usize s.lookups.rows slot = ok row) :
-    reply.Dns.replied s slot server ⦃ s' => RepliedRun s slot server s' ⦄ := by
-  by_cases inS : server < S
-  · obtain ⟨next, stamp, -⟩ := ok_of_spec
-      (Std.Array.update_spec row.server_next server s.now (by scalar_tac))
-    rw [replied_of_run (RepliedRun.stamped inS read stamp), WP.spec_ok]
-    exact .stamped inS read stamp
-  · rw [replied_of_run (RepliedRun.skipped inS), WP.spec_ok]
-    exact .skipped inS
 
 end DnsEffect.Reply

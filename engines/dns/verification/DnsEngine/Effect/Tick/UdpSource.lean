@@ -3,19 +3,20 @@ import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 import DnsEngine.Effect.Tick.Fits
 
-/-! # `Dns::udp_source`
+/-! # `Dns::udp_source`, the one place proofs read it
 
 `udp_source slot server id port` picks the local endpoint a UDP query with
 ID `id` from local port `port` toward server `server` of the lookup in slot
 `slot` goes out from: the first configured source that `fits` the server
 and its wanted source address, with port `port`, whose route is `fresh` for
 `id`; `none` when the server index is past the server table or no source
-qualifies. `udp_source_effect` states a run as `UdpSourceRun`. -/
+qualifies. `udp_source_effect` states a run as `UdpSourceRun`.
+
+This file is the only one that unfolds `tick.Dns.udp_source`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

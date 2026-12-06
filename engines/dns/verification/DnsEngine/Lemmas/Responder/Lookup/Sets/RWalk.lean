@@ -7,9 +7,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 
 namespace DnsResponderLookupSets
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The walk: the answer section's RRSets whole (RFC 2181 5.1, 5.3.1) -/

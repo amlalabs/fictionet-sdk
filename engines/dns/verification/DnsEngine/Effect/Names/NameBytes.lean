@@ -10,7 +10,6 @@ unfolds `names.Name.bytes`. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Names
 

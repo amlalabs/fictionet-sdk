@@ -12,7 +12,6 @@ that unfolds `tick.Dns.fresh`. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -36,7 +35,7 @@ private theorem fresh_of_run {s : Dns L S A C Q P X} {route : Route} {id : U16} 
     simp only at onRoute withId
     subst onRoute withId
     unfold tick.Dns.fresh
-    simp only [any, bind_ok, bind_tc_ok]
+    simp only [any, bind_ok]
     cases found <;> rfl
 
 private theorem run_of_fresh {s : Dns L S A C Q P X} {route : Route} {id : U16} {b : Bool}
@@ -61,7 +60,7 @@ theorem fresh_of_any {s : Dns L S A C Q P X} {route : Route} {id : U16} {found :
           ok found) :
     tick.Dns.fresh s route id = ok (!found) := by
   unfold tick.Dns.fresh
-  simp only [any, bind_ok, bind_tc_ok]
+  simp only [any, bind_ok]
   cases found <;> rfl
 
 end DnsEffect.Tick

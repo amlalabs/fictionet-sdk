@@ -6,7 +6,7 @@ import DnsEngine.Effect.Lookup.FirstNext
 import DnsEngine.Effect.Lookup.AllInRound
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Record.Notation
-import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Rtt.SoleSend
 import DnsEngine.Effect.Rtt.Tally

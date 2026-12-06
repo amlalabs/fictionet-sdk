@@ -1,4 +1,5 @@
 import DnsEngine.Effect.Responder.Resolve.Addresses
+import Library
 import DnsEngine.Effect.Responder.Resolve.Target
 import DnsEngine.Effect.Responder.Resolve.SameAsRow
 import DnsEngine.Effect.Codec.Span
@@ -8,9 +9,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 
 namespace DnsResponderLookupSets
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The target of an RR's additional section processing -/
@@ -23,7 +21,7 @@ theorem fmt_kind_one (T C n : Nat) (f : Dns.RDataFormat)
     (h : Dns.rdataFormat T C = f) : T = n := by
   unfold Dns.rdataFormat at h
   rcases hf with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    simp only [ite_eq_iff, reduceCtorEq, false_and, and_false, or_false, false_or, and_true, true_and] at h <;>
+    simp only [ite_eq_iff, reduceCtorEq, and_false, or_false, false_or, and_true] at h <;>
     simp only [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx] at h <;> omega
@@ -93,12 +91,12 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     have hK : r.kind = responder.store.MX := kind_eq (by rw [← htype, hT]) responder.store.MX MX_val
     have h1 := kind_ne (by rw [← htype, hT]) responder.store.NS 2 hNS (by omega)
     simp only [Dns.flatRData] at hdat hdend
-    have hbl : (Dns.beBytes 2 p.val).length = 2 := by simp [Dns.Wire.length_beBytes]
+    have hbl : (Dns.beBytes 2 p.val).length = 2 := by simp []
     obtain ⟨-, hat2⟩ := Dns.Wire.at_append.mp hdat
     rw [hbl] at hat2
     have hfp := DnsResponderLookupExact.flat_pos n
     have h2 : (2#usize).val = 2 := by simp
-    obtain ⟨t, ht2, htv⟩ := usize_add_ok r.data.start 2#usize (by
+    obtain ⟨t, ht2, htv⟩ := Library.usize_add_ok r.data.start 2#usize (by
       have : r.data.end.val ≤ (st.val.take k).length := hdle
       simp only [List.length_append, hbl] at hdend
       rw [h2]; omega)
@@ -153,7 +151,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
         rw [hf6] at hat2
         have hfp := DnsResponderLookupExact.flat_pos n
         have h6 : (6#usize).val = 6 := by simp
-        obtain ⟨t, ht2, htv⟩ := usize_add_ok r.data.start 6#usize (by
+        obtain ⟨t, ht2, htv⟩ := Library.usize_add_ok r.data.start 6#usize (by
           have : r.data.end.val ≤ (st.val.take k).length := hdle
           simp only [List.length_append, hf6] at hdend
           rw [h6]; omega)

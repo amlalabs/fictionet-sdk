@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Retry.Restart
@@ -47,14 +47,14 @@ theorem retry_tcp_rfc
   have hread0 : Array.index_usize self1.lookups.rows slot = ok row0 :=
     DnsEffect.Table.index_live self1.lookups.rows slot hslot_lt
   have hrestart := (DnsEffect.Retry.restart_effect _ _ _).mpr (.run hclear hread0)
-  have hread1 := DnsEffect.Lib.withRow_index self1 slot
+  have hread1 := DnsResolverRecord.withRow_index self1 slot
     (DnsEffect.Retry.restarted row0 self1.now) hslot_lt
   have helig := eligible_tcp (DnsEffect.Retry.restarted row0 self1.now) server self1.config.retry_limit
   set row2 := DnsEffect.Retry.retryTcpRow (DnsEffect.Retry.restarted row0 self1.now)
     (DnsEffect.Retry.retryTcpPreferred
       (tcpOk (DnsEffect.Retry.restarted row0 self1.now) server self1.config.retry_limit) server)
-  have hread2 := DnsEffect.Lib.withRow_index
-    (DnsEffect.Lib.withRow self1 slot (DnsEffect.Retry.restarted row0 self1.now)) slot row2 hslot_lt
+  have hread2 := DnsResolverRecord.withRow_index
+    (DnsResolverRecord.withRow self1 slot (DnsEffect.Retry.restarted row0 self1.now)) slot row2 hslot_lt
   have hgt0 : row0.remaining > 0#u32 := by scalar_tac
   obtain ⟨rem1, hrem1, -⟩ := DnsEffect.Lib.ok_of_spec
     (UScalar.sub_spec (x := row0.remaining) (y := 1#u32) (by scalar_tac))
@@ -67,7 +67,7 @@ theorem retry_tcp_rfc
       retry.Dns.retry_tcp self slot server = ok self' ∧
       self'.lookups.rows.val[slot.val]'(by rw [self'.lookups.rows.property]; exact hslot_lt) =
         { row2 with remaining := rem1 } :=
-    ⟨_, hrun, by simp [DnsEffect.Lib.withRow, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]⟩
+    ⟨_, hrun, by simp [DnsResolverRecord.withRow, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]⟩
   refine ⟨self', hself, ?_⟩
   rw [hget]
   refine ⟨rfl, rfl, rfl, ?_⟩

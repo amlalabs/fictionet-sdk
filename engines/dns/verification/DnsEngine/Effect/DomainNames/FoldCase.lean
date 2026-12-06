@@ -10,7 +10,6 @@ unfolds `fold_case`. -/
 open Aeneas Aeneas.Std Result fictionet_proto_domain_names
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.DomainNames
 

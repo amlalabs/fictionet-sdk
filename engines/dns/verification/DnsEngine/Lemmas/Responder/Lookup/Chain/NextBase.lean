@@ -6,9 +6,6 @@ open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLooku
 open DnsResponderLookupExact
 
 namespace DnsResponderLookupChain
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 section Done2
@@ -173,12 +170,10 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI)
       rcases stopType with stop | stop
       · exact notCname (by
           rw [← hW.qtype]
-          change rp.qtype.val = _
           rw [show rp.qtype = responder.store.CNAME from stop, CNAME_val]
           rfl)
       · exact notAny (by
           rw [← hW.qtype]
-          change rp.qtype.val = _
           rw [show rp.qtype = responder.resolve.ANY from stop, DnsResponderLookupNegative.ANY_val]
           rfl)
     refine walk_close MI hW L hB ?_ ?_ ?_ ?_
@@ -253,12 +248,10 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI)
       rcases stopType with stop | stop
       · exact False.elim (notCname (by
           rw [← hW.qtype]
-          change rp.qtype.val = _
           rw [show rp.qtype = responder.store.CNAME from stop, CNAME_val]
           rfl))
       · exact False.elim (notAny (by
           rw [← hW.qtype]
-          change rp.qtype.val = _
           rw [show rp.qtype = responder.resolve.ANY from stop, DnsResponderLookupNegative.ANY_val]
           rfl))
 

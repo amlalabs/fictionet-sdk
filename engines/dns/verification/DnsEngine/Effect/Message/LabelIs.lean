@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `Message::label_is`, the one place proofs read it
 
@@ -9,57 +12,13 @@ octets differ; else the walk `LabelWalk` over the label's octets, each
 folded with `fold_case` (our octet `0` past the 255-octet wire).
 `label_is_effect` is the only proof that reads the function or its loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Message
 
 variable {B : Type} {R : Std.Usize}
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
-  constructor
-  · intro e
-    have h := UScalar.add_equiv a b
-    rw [e] at h
-    simp at h
-    exact h.2.1
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-
-private theorem index_iff (a : Array Std.U8 255#usize) (i : Std.Usize) (t : Std.U8) :
-    Array.index_usize a i = ok t ↔ a.val[i.val]? = some t := by
-  unfold Array.index_usize
-  simp only [Array.getElem?_Usize_eq]
-  cases a.val[i.val]? with
-  | none =>
-    simp only [reduceCtorEq, iff_false]
-    intro h
-    have h1 : (ok t : Result Std.U8) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | some v => simp only [ok.injEq, Option.some.injEq]
 
 /-- Our octet at `pos` of the wire, folded: `0` past the wire's 255 octets. -/
 inductive Ours (wire : Array Std.U8 255#usize) (pos : Std.Usize) : Std.U8 → Prop
@@ -72,7 +31,7 @@ private theorem ours_iff (wire : Array Std.U8 255#usize) (pos : Std.Usize) (o : 
         (do let w ← Array.index_usize wire pos; fictionet_proto_domain_names.fold_case w)
       else ok 0#u8) = ok o ↔ Ours wire pos o := by
   by_cases h : pos < 255#usize
-  · simp only [h, ↓reduceIte, bind_eq_ok, index_iff]
+  · simp only [h, ↓reduceIte, Library.bind_eq_ok, array_index_iff]
     have hlt : pos.val < 255 := by scalar_tac
     constructor
     · rintro ⟨w, hw, hf⟩
@@ -127,45 +86,45 @@ private theorem loop_iff (here : Std.Usize) (wire : Array Std.U8 255#usize) (min
     simp only [hle, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨theirsAt, hta, e⟩ := bind_eq_ok.mp e
-      obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
-      obtain ⟨theirs, hth, e⟩ := bind_eq_ok.mp e
-      obtain ⟨oursAt, hoa, e⟩ := bind_eq_ok.mp e
-      obtain ⟨ours, hours, e⟩ := bind_eq_ok.mp e
+      obtain ⟨theirsAt, hta, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨theirs, hth, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨oursAt, hoa, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨ours, hours, e⟩ := Library.bind_eq_ok.mp e
       have hO := (ours_iff wire oursAt ours).mp hours
       by_cases hne : theirs = ours
       · subst hne
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
-        obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
-        exact .same hk ((add_iff _ _ _).mp hta) hb hth ((add_iff _ _ _).mp hoa) hO
-          (by simpa using (add_iff _ _ _).mp hnext)
-          ((ih (tag.val + 1 - next.val) (by have := (add_iff _ _ _).mp hnext; scalar_tac)
+        obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
+        exact .same hk ((Library.add_iff _ _ _).mp hta) hb hth ((Library.add_iff _ _ _).mp hoa) hO
+          (by simpa using (Library.add_iff _ _ _).mp hnext)
+          ((ih (tag.val + 1 - next.val) (by have := (Library.add_iff _ _ _).mp hnext; scalar_tac)
             next rfl r).mp e)
       · have hb' : (theirs != ours) = true := by simp [bne, hne]
         simp only [hb', ↓reduceIte, ok.injEq] at e
         subst e
-        exact .differ hk ((add_iff _ _ _).mp hta) hb hth ((add_iff _ _ _).mp hoa) hO hne
+        exact .differ hk ((Library.add_iff _ _ _).mp hta) hb hth ((Library.add_iff _ _ _).mp hoa) hO hne
     · intro w
       cases w with
       | done past => omega
       | differ _ atTheirs read foldTheirs atOurs readOurs ne =>
         have hb' := bne_iff_ne.mpr ne
-        rw [bind_eq_ok]
-        refine ⟨_, (add_iff _ _ _).mpr atTheirs, ?_⟩
-        rw [read, bind_ok, foldTheirs, bind_ok, bind_eq_ok]
-        refine ⟨_, (add_iff _ _ _).mpr atOurs, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
+        refine ⟨_, (Library.add_iff _ _ _).mpr atTheirs, ?_⟩
+        rw [read, bind_ok, foldTheirs, bind_ok, Library.bind_eq_ok]
+        refine ⟨_, (Library.add_iff _ _ _).mpr atOurs, ?_⟩
+        rw [Library.bind_eq_ok]
         refine ⟨_, (ours_iff _ _ _).mpr readOurs, ?_⟩
         simp only [hb', ↓reduceIte]
       | @same _ next _ _ _ _ _ _ atTheirs read foldTheirs atOurs readOurs succ rest =>
-        rw [bind_eq_ok]
-        refine ⟨_, (add_iff _ _ _).mpr atTheirs, ?_⟩
-        rw [read, bind_ok, foldTheirs, bind_ok, bind_eq_ok]
-        refine ⟨_, (add_iff _ _ _).mpr atOurs, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
+        refine ⟨_, (Library.add_iff _ _ _).mpr atTheirs, ?_⟩
+        rw [read, bind_ok, foldTheirs, bind_ok, Library.bind_eq_ok]
+        refine ⟨_, (Library.add_iff _ _ _).mpr atOurs, ?_⟩
+        rw [Library.bind_eq_ok]
         refine ⟨_, (ours_iff _ _ _).mpr readOurs, ?_⟩
-        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_eq_ok]
-        exact ⟨next, (add_iff _ _ _).mpr (by simpa using succ),
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Library.bind_eq_ok]
+        exact ⟨next, (Library.add_iff _ _ _).mpr (by simpa using succ),
           (ih (tag.val + 1 - next.val) (by scalar_tac) next rfl r).mpr rest⟩
   · have hk : tag.val < k.val := by scalar_tac
     simp only [hle, ↓reduceIte, ok.injEq]
@@ -204,16 +163,16 @@ theorem label_is_effect (inst : message.Octets B) (self : message.Message B R)
   simp only [lift, bind_ok]
   constructor
   · intro e
-    obtain ⟨bytes, hb, e⟩ := bind_eq_ok.mp e
+    obtain ⟨bytes, hb, e⟩ := Library.bind_eq_ok.mp e
     by_cases hge : mine >= UScalar.cast .Usize nm.len
     · simp only [hge, ↓reduceIte, ok.injEq] at e
       subst e
       exact .short hb (by scalar_tac)
     · simp only [hge, ↓reduceIte] at e
       have hin : mine.val < nm.len.val := by scalar_tac
-      obtain ⟨tag, ht, e⟩ := bind_eq_ok.mp e
-      obtain ⟨w, hw, e⟩ := bind_eq_ok.mp e
-      have hw' := (index_iff _ _ _).mp hw
+      obtain ⟨tag, ht, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨w, hw, e⟩ := Library.bind_eq_ok.mp e
+      have hw' := (array_index_iff _ _ _).mp hw
       by_cases hne : w = tag
       · subst hne
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
@@ -232,11 +191,11 @@ theorem label_is_effect (inst : message.Octets B) (self : message.Message B R)
       have hge : ¬ mine >= UScalar.cast .Usize nm.len := by scalar_tac
       have hb' := bne_iff_ne.mpr ne
       rw [octets, bind_ok]
-      simp only [hge, ↓reduceIte, read, bind_ok, (index_iff _ _ _).mpr ours, hb']
+      simp only [hge, ↓reduceIte, read, bind_ok, (array_index_iff _ _ _).mpr ours, hb']
     | walk octets inside read ours labelWalk =>
       have hge : ¬ mine >= UScalar.cast .Usize nm.len := by scalar_tac
       rw [octets, bind_ok]
-      simp only [hge, ↓reduceIte, read, bind_ok, (index_iff _ _ _).mpr ours, bne_self_eq_false,
+      simp only [hge, ↓reduceIte, read, bind_ok, (array_index_iff _ _ _).mpr ours, bne_self_eq_false,
         Bool.false_eq_true]
       exact (loop_iff here nm.wire mine _ _ _ _ rfl r).mpr labelWalk
 

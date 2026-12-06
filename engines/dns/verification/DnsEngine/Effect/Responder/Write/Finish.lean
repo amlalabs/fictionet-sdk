@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `Server::finish`, the one place proofs read it
 
@@ -16,22 +17,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -151,18 +136,18 @@ private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder
         then responder.write.Server.emit mem s query rp false required out
         else responder.write.Server.emit_truncated mem s query rp out) = ok (res, s', out')) :
     Sized mem s query rp on out res s' out' := by
-  obtain ⟨room, hroom, h⟩ := bind_eq_ok.mp h
-  obtain ⟨head, hhead, h⟩ := bind_eq_ok.mp h
-  obtain ⟨count, hcount, h⟩ := bind_eq_ok.mp h
-  obtain ⟨size, hsize, h⟩ := bind_eq_ok.mp h
+  obtain ⟨room, hroom, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨head, hhead, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨count, hcount, h⟩ := Library.bind_eq_ok.mp h
+  obtain ⟨size, hsize, h⟩ := Library.bind_eq_ok.mp h
   have measured : Measured mem s query rp on room head count size := ⟨hroom, hhead, hcount, hsize⟩
   simp only [lift, bind_ok] at h
   split at h
   · rename_i fits
     exact .whole measured fits h
   · rename_i over
-    obtain ⟨required, hreq, h⟩ := bind_eq_ok.mp h
-    obtain ⟨part, hpart, h⟩ := bind_eq_ok.mp h
+    obtain ⟨required, hreq, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨part, hpart, h⟩ := Library.bind_eq_ok.mp h
     split at h
     · rename_i fits
       exact .required measured over ((sub_iff _ _ _).mp hreq) hpart fits h
@@ -214,8 +199,8 @@ theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.re
     exact .plain hopt (sized_to mem s query rp on out res s' out' h)
   | true =>
     simp only [hopt, ↓reduceIte] at h
-    obtain ⟨base, hbase, h⟩ := bind_eq_ok.mp h
-    obtain ⟨⟨o, s1, rp1⟩, hstage, h⟩ := bind_eq_ok.mp h
+    obtain ⟨base, hbase, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨⟨o, s1, rp1⟩, hstage, h⟩ := Library.bind_eq_ok.mp h
     simp only [uncurry_apply_pair] at h
     cases o with
     | none =>
@@ -223,7 +208,7 @@ theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.re
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact .unstaged hopt ((add_iff _ _ _).mp hbase) hstage
     | some row =>
-      obtain ⟨⟨b, s2⟩, hput, h⟩ := bind_eq_ok.mp h
+      obtain ⟨⟨b, s2⟩, hput, h⟩ := Library.bind_eq_ok.mp h
       simp only [uncurry_apply_pair] at h
       cases b with
       | false =>

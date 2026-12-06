@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::write::Server::row`, the one place proofs read it
 
@@ -11,22 +12,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem index_iff {α : Type} (x : Slice α) (i : Std.Usize) (t : α) :
     Slice.index_usize x i = ok t ↔ x.val[i.val]? = some t := by
@@ -53,7 +38,7 @@ theorem row_effect (s : responder.Server M Z R B O S X) (n : Std.Usize)
   unfold responder.write.Server.row
   constructor
   · intro h
-    obtain ⟨rows, hrows, h⟩ := bind_eq_ok.mp h
+    obtain ⟨rows, hrows, h⟩ := Library.bind_eq_ok.mp h
     refine ⟨rows, hrows, ?_⟩
     by_cases hn : n < Slice.len rows
     · simp only [hn, ↓reduceIte] at h

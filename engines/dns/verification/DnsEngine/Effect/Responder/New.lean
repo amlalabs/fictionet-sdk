@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::Server::new`, the one place proofs read it
 
@@ -17,22 +18,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -131,8 +116,8 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
     · simp only [hsmall, ↓reduceIte, ok.injEq] at e
       subst e; exact .payload hsmall
     simp only [hsmall, ↓reduceIte] at e
-    obtain ⟨so, hso, e⟩ := bind_eq_ok.mp e
-    obtain ⟨ss, hss, e⟩ := bind_eq_ok.mp e
+    obtain ⟨so, hso, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨ss, hss, e⟩ := Library.bind_eq_ok.mp e
     split at e
     · rename_i hc
       simp only [ok.injEq] at e
@@ -141,14 +126,14 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
       exact .rows hsmall hso hss (by scalar_tac)
     rename_i hc
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
-    obtain ⟨r1, hr1, e⟩ := bind_eq_ok.mp e
-    obtain ⟨i, hi, e⟩ := bind_eq_ok.mp e
-    obtain ⟨i1, hi1, e⟩ := bind_eq_ok.mp e
-    obtain ⟨i2, hi2, e⟩ := bind_eq_ok.mp e
-    obtain ⟨fx, hfx, e⟩ := bind_eq_ok.mp e
-    obtain ⟨need, hneed, e⟩ := bind_eq_ok.mp e
-    obtain ⟨st, hst, e⟩ := bind_eq_ok.mp e
-    obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
+    obtain ⟨r1, hr1, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨i, hi, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨i1, hi1, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨i2, hi2, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨fx, hfx, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨need, hneed, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨st, hst, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
     have vr1 := sub_val hr1
     have vi := mul_val hi
     have vi1 := mul_val hi1
@@ -170,7 +155,7 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
       · exact Or.inr (by simpa using h)
     rename_i hc2
     simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or] at hc2
-    obtain ⟨sc, hsc, e⟩ := bind_eq_ok.mp e
+    obtain ⟨sc, hsc, e⟩ := Library.bind_eq_ok.mp e
     simp only [ok.injEq] at e
     subst e
     have hbt : b = true := by cases b <;> simp_all

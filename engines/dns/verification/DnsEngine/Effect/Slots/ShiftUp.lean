@@ -1,34 +1,26 @@
 import FictionetEngineDns
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `slots::shift_up`
+/-! # `slots::shift_up`, the one place proofs read it
 
 `shift_up(order, from, count)` moves the entries at positions `from` to
 `count - 1` up one position: afterwards position `i` holds the entry that
 was at `i + 1` when `from ≤ i + 1 < count` (and `i + 1` is inside the
-array), and keeps its entry otherwise (`shiftUp`). -/
+array), and keeps its entry otherwise (`shiftUp`).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`shift_up_eq` states what it does; this file is the only one that unfolds
+`slots.shift_up`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
 variable {T K : Type} {N : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 /-- The list with the entries at positions `from` to `count - 1` moved up one. -/
 def shiftUp {α : Type} (o : List α) (from_ count : Nat) : List α :=
@@ -48,11 +40,11 @@ theorem shiftUp_getElem? {α : Type} (o : List α) (from_ count i : Nat) :
     simp only [Option.map_some]
     by_cases hc : from_ ≤ i + 1 ∧ i + 1 < count
     · by_cases hl : i + 1 < o.length
-      · simp [hc, hl, List.getD, List.getElem?_eq_getElem hl]
-      · simp [hc, hl, List.getD, List.getElem?_eq_none_iff.mpr (by omega : o.length ≤ i + 1)]
+      · simp [hc, hl, List.getD]
+      · simp [hc, hl, List.getD]
     · have hc' : ¬ (from_ ≤ i + 1 ∧ i + 1 < count ∧ i + 1 < o.length) :=
         fun h => hc ⟨h.1, h.2.1⟩
-      simp only [hc, hc', ↓reduceIte, List.getElem?_eq_getElem hi]
+      simp only [hc, hc', ↓reduceIte]
   · rw [List.getElem?_eq_none_iff.mpr (by omega : o.length ≤ i)]
     simp [show ¬ i + 1 < o.length by omega]
 
@@ -76,7 +68,7 @@ private theorem loop_eq (order cur : Array U16 N) (from_ count k : Usize)
   unfold slots.shift_up_loop
   by_cases hc : k < count
   · have hcv : k.val < count.val := hc
-    obtain ⟨k1, hk1, hv⟩ := usize_succ k count hcv
+    obtain ⟨k1, hk1, hv⟩ := loopIndex_next k count hcv
     have hlen : cur.val.length = N.val := cur.property
     have hol : order.val.length = N.val := order.property
     simp only [hc, ↓reduceIte]

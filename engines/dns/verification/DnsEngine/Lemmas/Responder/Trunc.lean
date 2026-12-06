@@ -1,4 +1,5 @@
-import DnsEngine.Effect.Encoder.Fields
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Record.Clause.Encoder.MessageFits
 import DnsEngine.Lemmas.Responder.Served
 import DnsEngine.Lemmas.Responder.MessageFields
 
@@ -25,8 +26,6 @@ open Dns DnsResponderError
 
 namespace DnsResponderTrunc
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-- A reply: header, question, answer, authority, OPT when there is one, and
 additional RRs after it. -/
@@ -52,7 +51,7 @@ theorem reply_opt (H : Header) (qs : List Question) (an ns : List RR) (oo : Opti
     simp only [reply, addsOf, List.nil_append, Message.opt?]
     induction ar with
     | nil => rfl
-    | cons a rest ih => simp [List.findSome?_cons]
+    | cons a rest ih => simp []
   | some o => simp [reply, addsOf, Message.opt?]
 
 theorem reply_rcode (H H' : Header) (qs qs' : List Question) (an ns an' ns' : List RR)
@@ -64,7 +63,7 @@ theorem reply_rcode (H H' : Header) (qs qs' : List Question) (an ns an' ns' : Li
 
 theorem optCount_reply (oo : Option Opt) (ar : List RR) :
     optCount (addsOf oo ++ ar.map .rr) = optCount (addsOf oo) := by
-  cases oo <;> simp [optCount, addsOf, List.filter_append, List.filter_map]
+  cases oo <;> simp [optCount, addsOf, List.filter_map]
 
 /-! ## A reply with some of the records -/
 
@@ -201,7 +200,7 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
 
 theorem header_length (h : Header) (qd an ns ar : Nat) :
     (Encode.header h qd an ns ar).length = 12 := by
-  simp [Encode.header, Wire.length_beBytes]
+  simp [Encode.header]
 
 /-- The encoding's length does not depend on the header's flags. -/
 theorem message_length_header (H H' : Header) (qs : List Question) (an ns : List RR)

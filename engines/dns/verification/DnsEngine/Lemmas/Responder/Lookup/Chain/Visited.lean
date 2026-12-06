@@ -3,6 +3,7 @@ import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Lemmas.Responder.Lookup.Exact.Node
 import DnsEngine.Lemmas.Responder.Lookup.Referral.Rows
 import DnsEngine.Lemmas.Responder.Lookup
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 
 /-! # The names a complete answer reaches, against the zone rules
 
@@ -28,9 +29,6 @@ open DnsResponderLookupExact
 
 namespace DnsResponderLookupChain
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

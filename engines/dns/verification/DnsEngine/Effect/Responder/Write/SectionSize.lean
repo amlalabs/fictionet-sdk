@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::write::Server::section_size`, the one place proofs read it
 
@@ -12,22 +13,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -73,22 +58,22 @@ private theorem loop_iff (s : responder.Server M Z R B O S X) (upto : Std.Usize)
     simp only [hlt, ↓reduceIte]
     constructor
     · intro h
-      obtain ⟨r, hr, h⟩ := bind_eq_ok.mp h
-      obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+      obtain ⟨r, hr, h⟩ := Library.bind_eq_ok.mp h
+      obtain ⟨i, hi, h⟩ := Library.bind_eq_ok.mp h
       simp only [lift, bind_ok] at h
-      obtain ⟨n1, hn1, h⟩ := bind_eq_ok.mp h
+      obtain ⟨n1, hn1, h⟩ := Library.bind_eq_ok.mp h
       have hn1v := (add_iff _ _ _).mp hn1
       exact .step hnl hr hi hn1v ((ih (upto.val - n1.val) (by simp at hn1v; omega) _ n1 res rfl).mp h)
     · intro w
       cases w with
       | done stop => omega
       | @step _ _ next _ i r _ row sized succ rest =>
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨r, row, ?_⟩
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨i, sized, ?_⟩
         simp only [lift, bind_ok]
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         exact ⟨next, (add_iff _ _ _).mpr succ,
           (ih (upto.val - next.val) (by omega) _ next res rfl).mpr rest⟩
   · simp only [hlt, ↓reduceIte, ok.injEq]

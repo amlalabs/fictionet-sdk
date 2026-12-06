@@ -48,9 +48,6 @@ end DnsResponderLookupMeets
 
 namespace DnsResponderLookupAnswerNoDup
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -133,7 +130,7 @@ theorem add_once_cases (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         have : rows.length = rows.val.length := rfl
         omega
       have hsl : j < (rows.val.slice 0 rp.answers.val).length := by
-        rw [List.slice_length]; simp [Slice.length] at hjr ⊢; omega
+        rw [List.slice_length]; simp [] at hjr ⊢; omega
       have hrf := DnsResponderLookupExact.forall₂_getElem fA j hsl hj
       have e : (rows.val.slice 0 rp.answers.val)[j]'hsl = rows.val[j]'hjr := by simp [List.slice]
       rw [e] at hrf

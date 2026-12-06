@@ -1,4 +1,5 @@
-import DnsEngine.Effect.Encoder.Fields
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Record.Clause.Encoder.MessageFits
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Effect.Responder.Resolve.Outside
 import DnsEngine.Lemmas.Responder.Lookup.Content
@@ -26,9 +27,6 @@ open DnsResponderLookup (staged0)
 
 namespace DnsResponderLookupMisc
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

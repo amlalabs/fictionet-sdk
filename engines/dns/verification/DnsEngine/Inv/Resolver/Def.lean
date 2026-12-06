@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsEngine.Effect.Dns.Pushed
+import Library
 import Queue
 import DnsEngine.Inv.Resolver.Run
 import DnsEngine.Lemmas.Resolver.Select
@@ -8,6 +8,7 @@ import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.RetryTcp
 import DnsEngine.Effect.Table.DropWhere
 import DnsEngine.Effect.Table.QueueAny
+import DnsEngine.Effect.Queue.Push
 
 /-! # The resolver's run invariant
 
@@ -34,8 +35,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -52,20 +51,20 @@ theorem bind_eq_ok {α β : Type _} {x : Result α} {f : α → Result β} {r : 
   · rintro ⟨a, rfl, h⟩; simpa using h
 
 theorem bind_tc_eq_ok {α β : Type _} {x : Result α} {f : α → Result β} {r : β} :
-    (x >>= f) = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := bind_eq_ok
+    (x >>= f) = ok r ↔ ∃ a, x = ok a ∧ f a = ok r := Library.bind_eq_ok
 
 unseal Result in
 theorem itree_bind_eq_ok {α β : Type _} {x : Aeneas.Data.Coinductive.ITree RustEffect α}
     {f : α → Aeneas.Data.Coinductive.ITree RustEffect β} {r : β} :
     Aeneas.Data.Coinductive.ITree.bind x f = ok r ↔ ∃ a, x = ok a ∧ f a = ok r :=
-  bind_eq_ok (x := x) (f := f)
+  Library.bind_eq_ok (x := x) (f := f)
 
 theorem ok_eq_ok {α : Type _} {a b : α} : (ok a : Result α) = ok b ↔ a = b :=
   ⟨fun h => Result.ok_injective h, fun h => h ▸ rfl⟩
 
 /-- The simp set that turns `call = ok r` into the calls it made. -/
 macro "ok_simp" h:ident : tactic =>
-  `(tactic| ((try dsimp only at $h:ident); simp only [bind_tc_eq_ok, bind_eq_ok, itree_bind_eq_ok,
+  `(tactic| ((try dsimp only at $h:ident); simp only [bind_tc_eq_ok, Library.bind_eq_ok, itree_bind_eq_ok,
     Prod.exists, Aeneas.Std.uncurry_apply_pair, ok_eq_ok] at $h:ident))
 
 /-- Every `ok` result of `x` meets `P`. -/
@@ -235,7 +234,7 @@ theorem qgood_push {cfg : Config P X} {d : List (U16 × U16)}
     Ok (fictionet_core.queue.Queue.push q x) fun r => QGood cfg d r.2 := by
   obtain ⟨xs, hxs, hall⟩ := h
   intro r hr
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named q xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named q xs hxs x
   match po with
   | { r := b, q' := q', run := hpush, pushed := hcase } =>
   rw [hpush, ok_eq_ok] at hr

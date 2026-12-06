@@ -27,9 +27,6 @@ open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLooku
 
 namespace DnsResponderLookupSets
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -315,7 +312,7 @@ theorem forall₂_slice {α β : Type} {Rel : α → β → Prop} {l : List α} 
 the zone row's owner, class and type. -/
 theorem rrset_in_reply_walk_true (MI : responder.Memory M Z R B O S X)
     (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
+    {s : responder.Server M Z R B O S X} (_hg : StoreGood MI config s)
     {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
     (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
     (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :

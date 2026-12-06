@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 import DnsEngine.Effect.Responder.Read.Be16
 
 /-! # `responder::read::start`, the one place proofs read it
@@ -14,22 +15,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Read
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 /-- The `Query` `start` makes from the ID, flag word and QDCOUNT it read. -/
 structure Started (i f c : Std.U16) (Q : responder.read.Query) : Prop where
@@ -55,9 +40,9 @@ theorem start_effect (q : Slice Std.U8) (Q : responder.read.Query) :
   constructor
   · intro e
     unfold responder.read.start at e
-    obtain ⟨i, hi, e⟩ := bind_eq_ok.mp e
-    obtain ⟨f, hf, e⟩ := bind_eq_ok.mp e
-    obtain ⟨c, hc, e⟩ := bind_eq_ok.mp e
+    obtain ⟨i, hi, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨f, hf, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨c, hc, e⟩ := Library.bind_eq_ok.mp e
     rw [ok.injEq] at e
     subst e
     exact .read hi hf hc

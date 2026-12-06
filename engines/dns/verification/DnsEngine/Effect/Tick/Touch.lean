@@ -1,8 +1,9 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L2Loops
 import CoreProofs.Lemmas.Loop.Admissible
+import DnsEngine.Record.Resolver.SameTrans
+import DnsEngine.Effect.Lib.Scalar
 
 /-! # `Dns::touch`, the one place proofs read it
 
@@ -15,7 +16,6 @@ file is the only one that unfolds `tick.Dns.touch` or names its loop. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -66,17 +66,17 @@ private theorem touch_loop_of_steps {key : U64} {s s' : Dns L S A C Q P X} {at_ 
     rfl
   | outside within out next _ ih =>
     rw [tick.Dns.touch_loop]
-    simp only [within, out, ↓reduceIte, next, bind_ok, bind_tc_ok]
+    simp only [within, out, ↓reduceIte, next, bind_ok]
     exact ih
   | other within inside read differs next _ ih =>
     rw [tick.Dns.touch_loop]
-    simp only [within, inside, ↓reduceIte, read, eq_false differs, next, bind_ok, bind_tc_ok]
+    simp only [within, inside, ↓reduceIte, read, eq_false differs, next, bind_ok]
     exact ih
   | active within inside read same next _ ih =>
     rw [tick.Dns.touch_loop]
-    simp only [within, inside, ↓reduceIte, read, eq_true same, l2_index_mut _ _ _ read, next,
+    simp only [within, inside, ↓reduceIte, read, eq_true same, array_index_mut_ok _ _ _ read, next,
       bind_ok,
-      bind_tc_ok, uncurry_apply_pair]
+      uncurry_apply_pair]
     exact ih
 
 private theorem steps_of_touch_loop (key : U64) :
@@ -95,7 +95,7 @@ private theorem steps_of_touch_loop (key : U64) :
       · simp only [inside, ↓reduceIte] at h
         obtain ⟨c, read, h⟩ := bind_ok_inv h
         by_cases same : c.key = key
-        · simp only [eq_true same, ↓reduceIte, l2_index_mut _ _ _ read, bind_ok, bind_tc_ok,
+        · simp only [eq_true same, ↓reduceIte, array_index_mut_ok _ _ _ read, bind_ok, 
             uncurry_apply_pair] at h
           obtain ⟨at1, next, h⟩ := bind_ok_inv h
           obtain ⟨s', rest, hr⟩ := ih _ at1 r h
@@ -117,7 +117,7 @@ private theorem touch_of_run {s s' : Dns L S A C Q P X} {route : Route}
   | udp l r => rfl
   | tcp walk =>
     unfold tick.Dns.touch
-    simp only [touch_loop_of_steps walk, touchOut, bind_ok, bind_tc_ok, uncurry_apply_pair]
+    simp only [touch_loop_of_steps walk, touchOut, bind_ok, uncurry_apply_pair]
 
 private theorem run_of_touch {s s' : Dns L S A C Q P X} {route : Route}
     (h : tick.Dns.touch s route = ok s') : TouchRun s route s' := by
@@ -148,7 +148,7 @@ theorem TouchSteps.same {key : U64} {s s' : Dns L S A C Q P X} {at_ : Usize}
   | outside _ _ _ _ ih => exact ih
   | other _ _ _ _ _ _ ih => exact ih
   | active _ _ _ _ _ _ ih =>
-    exact l2_same_trans (l1 := [Part.connections]) (l2 := [Part.connections])
+    exact same_trans (l1 := [Part.connections]) (l2 := [Part.connections])
       (by dns_same) ih (fun p hp => by rcases hp with hp | hp <;> exact hp)
 
 /-- `touch` changes the connection table only. -/
@@ -178,7 +178,7 @@ theorem TouchSteps.keys {key : U64} {s s' : Dns L S A C Q P X} {at_ : Usize}
     intro k
     simp only [Aeneas.Std.Array.set_val_eq, List.getElem?_map, List.getElem?_set]
     split
-    · rename_i hk; subst hk; simp [List.getElem?_eq_getElem hl, hl, touched]
+    · rename_i hk; subst hk; simp [List.getElem?_eq_getElem hl, touched]
     · rfl
 
 /-- `touch` keeps the key and the remote end of every connection. -/

@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::stream::serve`, the one place proofs read it
 
@@ -18,22 +19,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Stream
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -181,8 +166,8 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
     simp only [hin, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨rest, hrest, e⟩ := bind_eq_ok.mp e
-      obtain ⟨o, ho, e⟩ := bind_eq_ok.mp e
+      obtain ⟨rest, hrest, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨o, ho, e⟩ := Library.bind_eq_ok.mp e
       cases o with
       | none =>
         obtain ⟨h1, h2⟩ := tuple_inj (s := st) (a := none) (Eq.mp ok.injEq e)
@@ -191,27 +176,27 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
       | some p =>
         obtain ⟨sm, tail⟩ := p
         simp only [] at e
-        obtain ⟨taken, htaken, e⟩ := bind_eq_ok.mp e
-        obtain ⟨⟨o1, ⟨server1, buffer1⟩⟩, hans, e⟩ := bind_eq_ok.mp e
+        obtain ⟨taken, htaken, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨⟨o1, ⟨server1, buffer1⟩⟩, hans, e⟩ := Library.bind_eq_ok.mp e
         have framed : Framed stream st.consumed sm taken :=
           .parse hrest ho (by have := (add_iff _ _ _).mp htaken; simpa using this)
         cases o1 with
         | Dropped =>
-          obtain ⟨c1, hc1, e⟩ := bind_eq_ok.mp e
-          obtain ⟨t1, ht1, e⟩ := bind_eq_ok.mp e
+          obtain ⟨c1, hc1, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨t1, ht1, e⟩ := Library.bind_eq_ok.mp e
           exact .dropped within framed hans ((add_iff _ _ _).mp hc1)
             (by have := (add_iff _ _ _).mp ht1; simpa using this)
             ((ih (stream.length + 1 - t1.val) (by have := (add_iff _ _ _).mp ht1; simp at this; omega)
               { st with server := server1, buffer := buffer1, consumed := c1 } t1 rfl fin missing).mp e)
         | Reply length =>
-          obtain ⟨s, hs, e⟩ := bind_eq_ok.mp e
-          obtain ⟨⟨s1, back⟩, hview, e⟩ := bind_eq_ok.mp e
-          obtain ⟨⟨r, s2⟩, hwrote, e⟩ := bind_eq_ok.mp e
+          obtain ⟨s, hs, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨⟨s1, back⟩, hview, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨⟨r, s2⟩, hwrote, e⟩ := Library.bind_eq_ok.mp e
           cases r with
           | Ok k =>
-            obtain ⟨w1, hw1, e⟩ := bind_eq_ok.mp e
-            obtain ⟨c1, hc1, e⟩ := bind_eq_ok.mp e
-            obtain ⟨t1, ht1, e⟩ := bind_eq_ok.mp e
+            obtain ⟨w1, hw1, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨c1, hc1, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨t1, ht1, e⟩ := Library.bind_eq_ok.mp e
             exact .replied (reply := fictionet_proto_dns.dns_framing.StreamMessage.mk s) within framed hans hs hview hwrote
               ((add_iff _ _ _).mp hw1) ((add_iff _ _ _).mp hc1)
               (by have := (add_iff _ _ _).mp ht1; simpa using this)
@@ -236,51 +221,51 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
       cases w with
       | spent over => exact absurd over (by omega)
       | incomplete _ slice parsed =>
-        refine bind_eq_ok.mpr ⟨_, slice, ?_⟩
-        exact bind_eq_ok.mpr ⟨none, parsed, rfl⟩
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        exact Library.bind_eq_ok.mpr ⟨none, parsed, rfl⟩
       | @dropped _ _ _ turn1 taken consumed1 sm server1 buffer1 _ _ framed answered moved next rest =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
-        refine bind_eq_ok.mpr ⟨_, slice, ?_⟩
-        refine bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
-        refine bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
-        refine bind_eq_ok.mpr ⟨_, answered, ?_⟩
-        refine bind_eq_ok.mpr ⟨consumed1, (add_iff _ _ _).mpr moved, ?_⟩
-        refine bind_eq_ok.mpr ⟨turn1, (add_iff _ _ _).mpr (by rw [next]; rfl), ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, answered, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨consumed1, (add_iff _ _ _).mpr moved, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨turn1, (add_iff _ _ _).mpr (by rw [next]; rfl), ?_⟩
         exact (ih (stream.length + 1 - turn1.val) (by omega) _ turn1 rfl _ _).mpr rest
       | @replied _ _ _ turn1 taken consumed1 written1 length k sm reply server1 buffer1 s1 s2 back _
           _ framed answered sliced view wrote advanced moved next rest =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
-        refine bind_eq_ok.mpr ⟨_, slice, ?_⟩
-        refine bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
-        refine bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
-        refine bind_eq_ok.mpr ⟨_, answered, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, sliced, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, view, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, wrote, ?_⟩
-        refine bind_eq_ok.mpr ⟨written1, (add_iff _ _ _).mpr advanced, ?_⟩
-        refine bind_eq_ok.mpr ⟨consumed1, (add_iff _ _ _).mpr moved, ?_⟩
-        refine bind_eq_ok.mpr ⟨turn1, (add_iff _ _ _).mpr (by rw [next]; rfl), ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, answered, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, sliced, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, view, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, wrote, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨written1, (add_iff _ _ _).mpr advanced, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨consumed1, (add_iff _ _ _).mpr moved, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨turn1, (add_iff _ _ _).mpr (by rw [next]; rfl), ?_⟩
         exact (ih (stream.length + 1 - turn1.val) (by omega) _ turn1 rfl _ _).mpr rest
       | @unwritten _ _ taken length sm reply server1 buffer1 s1 s2 back flaw _ framed answered
           sliced view wrote =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
-        refine bind_eq_ok.mpr ⟨_, slice, ?_⟩
-        refine bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
-        refine bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
-        refine bind_eq_ok.mpr ⟨_, answered, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, sliced, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, view, ?_⟩
-        exact bind_eq_ok.mpr ⟨_, wrote, rfl⟩
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, answered, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, sliced, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, view, ?_⟩
+        exact Library.bind_eq_ok.mpr ⟨_, wrote, rfl⟩
       | @wanting _ _ taken length sm server1 buffer1 _ framed answered =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
-        refine bind_eq_ok.mpr ⟨_, slice, ?_⟩
-        refine bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
-        refine bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
-        exact bind_eq_ok.mpr ⟨_, answered, rfl⟩
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
+        exact Library.bind_eq_ok.mpr ⟨_, answered, rfl⟩
   · have over : stream.length < turn.val := by scalar_tac
     simp only [hin, ↓reduceIte, ok.injEq]
     constructor
@@ -318,7 +303,7 @@ theorem serve_effect (mem : responder.Memory M Z R B O S X) (server : responder.
   constructor
   · intro e
     unfold responder.stream.serve at e
-    obtain ⟨res, hl, e⟩ := bind_eq_ok.mp e
+    obtain ⟨res, hl, e⟩ := Library.bind_eq_ok.mp e
     obtain ⟨c, res⟩ := res
     obtain ⟨w, res⟩ := res
     obtain ⟨o, res⟩ := res

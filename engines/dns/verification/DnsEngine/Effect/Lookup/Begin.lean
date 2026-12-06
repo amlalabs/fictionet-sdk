@@ -1,18 +1,20 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 
-/-! # `lookup::begin`
+/-! # `lookup::begin`, the one place proofs read it
 
 `beginLookup` in the row's own place (`begun`): the request, a fresh clock
 and work count, the transmission, round and send logs empty by their counts,
 the per-server send counts and send times cleared, the servers in
 `unreachable` removed, the transport and EDNS from the request. The
-transmission, round and send tables themselves are kept. -/
+transmission, round and send tables themselves are kept.
+
+`begin_eq` states what it does; this file is the only one that unfolds
+`lookup.begin`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 

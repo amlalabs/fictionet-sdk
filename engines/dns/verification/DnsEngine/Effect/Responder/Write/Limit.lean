@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 import DnsEngine.Effect.Responder.Write.Asked
 
 /-! # `responder::write::limit`, the one place proofs read it
@@ -13,22 +14,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 /-- The largest TCP reply, a frame's length field's largest value. -/
 theorem TCP_LIMIT_eq : responder.write.TCP_LIMIT = 65535#usize := by
@@ -72,7 +57,7 @@ theorem limit_effect (on : responder.Transport) (q : responder.read.Query) (own 
     obtain ⟨sv, hsv, hsvv⟩ := hserver
     constructor
     · intro h
-      obtain ⟨req, hreq, h⟩ := bind_eq_ok.mp h
+      obtain ⟨req, hreq, h⟩ := Library.bind_eq_ok.mp h
       rw [hsv, bind_ok] at h
       refine .udp hreq ?_
       by_cases hlt : sv < req

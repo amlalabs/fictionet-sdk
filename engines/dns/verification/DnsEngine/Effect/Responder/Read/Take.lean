@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::read::take`, the one place proofs read it
 
@@ -60,22 +61,6 @@ private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b
   · intro e
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
     rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 /-- The effect lemma of `read::take`. -/
 theorem take_effect (q : responder.read.Query) (ev : fictionet_proto_dns.dns_message.Event)
@@ -87,8 +72,8 @@ theorem take_effect (q : responder.read.Query) (ev : fictionet_proto_dns.dns_mes
     cases ev with
     | Header h => rw [ok.injEq] at e; subst e; exact .header
     | Question asked =>
-      obtain ⟨o, ho, e⟩ := bind_eq_ok.mp e
-      obtain ⟨n, hn, e⟩ := bind_eq_ok.mp e
+      obtain ⟨o, ho, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨n, hn, e⟩ := Library.bind_eq_ok.mp e
       rw [ok.injEq] at e
       subst e
       refine .question ((add_iff _ _ _).mp hn) ?_
@@ -111,8 +96,8 @@ theorem take_effect (q : responder.read.Query) (ev : fictionet_proto_dns.dns_mes
         simp only [bind_ok, Bool.true_and] at e
         by_cases hk : record.kind = 41#u16
         · simp only [hk, decide_true, ↓reduceIte] at e
-          obtain ⟨o, ho, e⟩ := bind_eq_ok.mp e
-          obtain ⟨n, hn, e⟩ := bind_eq_ok.mp e
+          obtain ⟨o, ho, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨n, hn, e⟩ := Library.bind_eq_ok.mp e
           rw [ok.injEq] at e
           subst e
           refine .opt hk ((add_iff _ _ _).mp hn) ?_

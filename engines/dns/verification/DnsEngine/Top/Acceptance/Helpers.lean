@@ -1,18 +1,19 @@
 import DnsEngine.Top.Acceptance.Fixtures
 import DnsEngine.Effect.DnsMessage.ScratchNew
 import DnsEngine.Record.Responder.Arena
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Dns.Enqueue
-import DnsEngine.Effect.Lib.AddressIsOf
-import DnsEngine.Effect.Lib.Address
-import DnsEngine.Effect.Lib.Constants
-import DnsEngine.Effect.Lib.DnsNew
-import DnsEngine.Effect.Lib.DnsRoom
-import DnsEngine.Effect.Lib.EndpointSame
-import DnsEngine.Effect.Lib.EndpointValid
-import DnsEngine.Effect.Lib.RouteIsTcp
-import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Address.IsOf
+import DnsEngine.Effect.Address.Zero
+import DnsEngine.Effect.Address.Unspecified
+import DnsEngine.Effect.Constants.ClockLimit
+import DnsEngine.Effect.Constants.HighPorts
+import DnsEngine.Effect.Dns.New
+import DnsEngine.Effect.Dns.Room
+import DnsEngine.Effect.Endpoint.Same
+import DnsEngine.Effect.Endpoint.Valid
+import DnsEngine.Effect.Route.IsTcp
+import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Lookup.AllInRound
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.Empty
@@ -33,7 +34,10 @@ import DnsEngine.Effect.Slots.Slot
 import DnsEngine.Effect.Table.DropWhere
 import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Table.Remove
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.KeyIs
+import DnsEngine.Effect.Table.OnTcp
+import DnsEngine.Effect.Table.PortTaken
+import DnsEngine.Effect.Table.TransmissionPending
 import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Tick.Finish
@@ -43,13 +47,12 @@ import DnsEngine.Effect.Tick.UdpRoute
 import DnsEngine.Effect.Tick.UdpSource
 import DnsEngine.Effect.Wake.IdleMs
 import DnsEngine.Effect.Wake.Outstanding
+import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsEngineAcceptance
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-! ## Helper lemmas for witnesses and refutations -/
 
@@ -150,7 +153,7 @@ theorem u64_sub_eq (a b c : U64) (h : b.val ≤ a.val) (hc : a.val - b.val = c.v
 
 theorem array_make1_idx0 {T : Type} (x : T) (h : [x].length = (1#usize).val) :
     (Array.make 1#usize [x] h).index_usize 0#usize = ok x := by
-  simp [Array.index_usize, Slice.index_usize, Array.make_val]
+  simp [Array.index_usize, Array.make_val]
 
 theorem ep_same_self (e : Endpoint) : Endpoint.same e e = ok true := by
   rw [DnsEffect.Lib.endpoint_same_eq, DnsEffect.Lib.endpointSame_self]
@@ -173,7 +176,7 @@ theorem emptyQueue_holds (T : Type) :
   refine ⟨rfl, by simp, ⟨fun _ => by simp [DnsBuild.queue], fun k _ hk => ?_⟩, fun k hk => by simp at hk⟩
   have hk0 : k = 0 := by
     have h1 : (1#usize).val = 1 := rfl
-    simp [DnsBuild.queue, h1] at hk; omega
+    simp [h1] at hk; omega
   subst hk0
   simp [DnsBuild.queue, QueueProofs.pos, Array.repeat_val]
 
@@ -185,7 +188,7 @@ theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty :
 theorem queue_push_empty_ok {T : Type} (item : T) :
     ∃ q, fictionet_core.queue.Queue.push (DnsBuild.queue T 1#usize) item =
       ok (core.result.Result.Ok (), q) := by
-  obtain ⟨po⟩ := DnsEffect.Dns.push_named (DnsBuild.queue T 1#usize) [] (emptyQueue_holds T) item
+  obtain ⟨po⟩ := DnsEffect.Queue.push_named (DnsBuild.queue T 1#usize) [] (emptyQueue_holds T) item
   match po with
   | { r := r, q' := q', run := hpush, pushed := hcase } =>
   cases hcase with
@@ -362,14 +365,15 @@ theorem sampleEng_close_idle_ok :
   have hroom : Dns.room { sampleEngIdleConn with output := q } = ok true :=
     (DnsEffect.Lib.room_effect _ _).mpr
       ⟨by simp only [hlen]; decide, by simp only [DnsEffect.Lib.roomFor, hlen]; decide⟩
-  obtain ⟨count, hremove, -⟩ := DnsEffect.Table.remove_spec Connection.Insts.CoreMarkerCopy
+  have hremove := DnsEffect.Table.remove_eq Connection.Insts.CoreMarkerCopy
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection sampleEngIdleConn.connections
     sampleEngIdleConn.connection_count (7#u64 : table.KeyIs) (fun row => decide (row.key = 7#u64))
     (fun x _ => DnsEffect.Table.keyIs_test 7#u64 x)
   obtain ⟨q1, henq, -⟩ := DnsEffect.Dns.enqueue_room
     { sampleEngIdleConn with
       output := q
-      connection_count := count
+      connection_count := DnsEffect.Table.keptCount sampleEngIdleConn.connections
+        sampleEngIdleConn.connection_count (fun row => decide (row.key = 7#u64))
       connections := DnsEffect.Table.removed sampleEngIdleConn.connections
         sampleEngIdleConn.connection_count (fun row => decide (row.key = 7#u64)) }
     (Queued.Close 7#u64) [] hq (by decide)

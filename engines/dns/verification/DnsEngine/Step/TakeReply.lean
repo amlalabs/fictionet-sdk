@@ -7,20 +7,21 @@ import DnsEngine.Lemmas.Resolver.Select
 import DnsEngine.Lemmas.Resolver.LookupValid
 import DnsEngine.Record.Clause.Expire
 import DnsEngine.Effect.Tick.Expire
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.RetryTcp
 import DnsEngine.Lemmas.Resolver.ReplyLookup
-import DnsEngine.Effect.TakeReply.Header
-import DnsEngine.Effect.TakeReply.Retry
-import DnsEngine.Effect.TakeReply.Fault
-import DnsEngine.Effect.TakeReply.Rtt
-import DnsEngine.Effect.TakeReply.Server
+import DnsEngine.Lemmas.Resolver.TakeReply.Header
+import DnsEngine.Lemmas.Resolver.TakeReply.Retry
+import DnsEngine.Lemmas.Resolver.TakeReply.Fault
+import DnsEngine.Lemmas.Resolver.TakeReply.Rtt
+import DnsEngine.Lemmas.Resolver.TakeReply.Server
 import DnsEngine.Effect.Reply.TakeReply
 import DnsEngine.Lemmas.Resolver.TakeReplyFacts
 import DnsEngine.Record.Clause.Reply
 import DnsEngine.Record.Notation
+import DnsEngine.Lemmas.Resolver.TakeReplyNotation
 
 /-! # The client's reply step, `reply::Dns::take_reply`, against `rfc/dns`
 
@@ -49,29 +50,7 @@ open DnsEngineNotation
 
 namespace DnsEngineTakeReply
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-
 variable {B : Type} {L S A C Q P X R : Std.Usize}
-
--- The lookup's server count (`lookup::server_count`); `S` is the server
--- table's size where the macro is used.
-set_option hygiene false in
-local macro "cntOf(" q:term ")" : term =>
-  `((if ($q).request.server_count < S then ($q).request.server_count else S).val)
-
--- The live servers of a row: the first `cntOf` configured servers whose bit
--- in `removed` is clear, as endpoints.
-local macro "liveOf(" q:term "," c:term ")" : term =>
-  `((List.range $c).filterMap fun j =>
-    if j < 64 ∧ ($q).removed.val / 2 ^ j % 2 = 1 then none
-    else ((($q).request.servers.val[j]?).map fun e => epOf(e)))
-
--- An EDNS query answered without OPT with FORMERR or NOTIMP, or where EDNS
--- is required (RFC 6891 6.2.2).
-local macro "refusedOf(" q:term "," r:term ")" : term =>
-  `(($q).edns = true ∧ ($r).opt? = none ∧
-    (($r).rcode = 1 ∨ ($r).rcode = 4 ∨ ($q).request.edns = .Required))
 
 theorem live_all_removed (sv : Array Endpoint S) (cnt m : Nat)
     (h : ∀ j, j < cnt → j < 64 ∧ m / 2 ^ j % 2 = 1) :
@@ -227,15 +206,15 @@ theorem take_reply_rfc
       subst hactT
       have hagain := DnsEngineTakeReplyServer.again_over_tcp_spec self at_ slot k' p hrow hkc
       obtain ⟨rt⟩ := DnsEngineTakeReplyRetry.retry_tcp_spec self slot k' p xs hrow hac hout hcred2
-      refine ⟨.Again, rt.state, run _ _ (.over_tcp pick (by simp only [hagain, rt.ok_eq, bind_ok, bind_tc_ok])),
+      refine ⟨.Again, rt.state, run _ _ (.over_tcp pick (by simp only [hagain, rt.ok_eq, bind_ok])),
         (takeReplyFacts_iff self rt.state r p slot (.Udp loc rem) peer replyLimit .Again).mp
         { truncated := fun _ => ⟨DnsReplyFields.tcReplyHandling_iff.mpr
               { limit := hlim, requery_le := fun n hn => (by injection hn with h; omega)
                 truncated := fun _ => ⟨rfl, fun hlt => ⟨_, rfl, (by unfold Dns.tcpMessageLimit; omega)⟩⟩ },
             ⟨rt.next, rt.row_eq hrow, (tcpAgainRow_iff ..).mp
-              { tcp := by simp only [DnsEngineTakeReplyRetry.RetryOut.next]
-                restarted := by simp [DnsEngineTakeReplyRetry.RetryOut.next]
-                due := by simp only [DnsEngineTakeReplyRetry.RetryOut.next] }⟩⟩
+              { tcp := by simp only
+                restarted := by simp
+                due := by simp only }⟩⟩
           edns_failure := fun h => absurd h hnF
           server_fault := fun h => absurd h hnF
           answer_used := fun h => absurd h hnF
@@ -263,24 +242,24 @@ theorem take_reply_rfc
       · obtain ⟨rc⟩ := DnsEngineTakeReplyRetry.retry_classic_spec self slot p xs hrow hac hout hcred2
         obtain ⟨sn, hrep, -, -⟩ := DnsEngineTakeReplyServer.replied_spec rc.state slot k' rc.next
           (rc.row_eq hrow)
-        refine ⟨.Again, DnsEffect.Lib.withRow rc.state slot { rc.next with server_next := sn },
+        refine ⟨.Again, DnsResolverRecord.withRow rc.state slot { rc.next with server_next := sn },
           run _ _ (.classic pick (by
-            simp only [hcl.1 hopt.1 hopt.2, rc.ok_eq, hrep, bind_ok, bind_tc_ok,
-              DnsEffect.Lib.withRow])),
+            simp only [hcl.1 hopt.1 hopt.2, rc.ok_eq, hrep, bind_ok, 
+              DnsResolverRecord.withRow])),
           (takeReplyFacts_iff self _ r p slot route peer replyLimit .Again).mp
           { truncated := fun h => (hnT h).elim
             edns_failure := fun _ _ =>
               ⟨fun h => (by rw [hopt.2] at h; cases h),
                 ⟨_, DnsEngineTakeReplyRetry.set_get _ slot rc.next _ (rc.row_eq hrow),
                   (ednsAgainRow_iff ..).mp
-                    { edns_off := by simp only [DnsEngineTakeReplyRetry.RetryOut.next]
-                      due := by simp only [DnsEngineTakeReplyRetry.RetryOut.next] }⟩⟩
+                    { edns_off := by simp only
+                      due := by simp only }⟩⟩
             server_fault := fun _ h1 h2 => (hnotfault h1 h2).elim
             answer_used := fun _ h1 h2 => (hnotfault h1 h2).elim
             answered := trivial }⟩
       · obtain ⟨s, hfin⟩ := DnsEngineTakeReplyRetry.finish_spec
           self at_ slot .EdnsUnavailable p xs hslot hrow hat hcnt hout hcred
-        refine ⟨.Ended, s, run _ _ (.classic pick (by simp only [hcl.2 hopt, hfin.ok_eq, bind_ok, bind_tc_ok])),
+        refine ⟨.Ended, s, run _ _ (.classic pick (by simp only [hcl.2 hopt, hfin.ok_eq, bind_ok])),
           (takeReplyFacts_iff self s r p slot route peer replyLimit .Ended).mp
           { truncated := fun h => (hnT h).elim
             edns_failure := fun _ _ => ⟨fun _ => rfl, hfin.count_pred⟩

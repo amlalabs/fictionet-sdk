@@ -1,43 +1,23 @@
 import FictionetEngineDns
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::round_place`
+/-! # `lookup::round_place`, the one place proofs read it
 
 The position of server `srv` in the lookup's round (`roundPlace`): the first
 position below `round_count` (and inside the table) naming it, or
-`round_count` when none does. -/
+`round_count` when none does. `round_place_effect` states it; this file is
+the only one that unfolds `lookup.round_place`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem range_cons (a n : Nat) (h : a < n) :
-    List.range' a (n - a) = a :: List.range' (a + 1) (n - (a + 1)) := by
-  rw [show n - a = (n - (a + 1)) + 1 by omega]; rfl
-
-private theorem range_nil (a n : Nat) (h : n ≤ a) : List.range' a (n - a) = [] := by
-  rw [show n - a = 0 by omega]; rfl
-
-private theorem usize_effect {m : Result Usize} {n : Nat} (h : ∃ r, m = ok r ∧ r.val = n)
-    (r : Usize) : m = ok r ↔ r.val = n := by
-  obtain ⟨r0, h0, hv⟩ := h
-  rw [h0, ok.injEq]
-  constructor
-  · rintro rfl; exact hv
-  · intro hr; exact UScalar.eq_of_val_eq (hv.trans hr.symm)
 
 /-- Whether position `j` of the round is inside the table and names server `srv`. -/
 def roundHit (p : Pending S A) (srv : Nat) (j : Nat) : Bool :=
@@ -54,10 +34,10 @@ private theorem loop_spec (p : Pending S A) (srv at_ : Usize) (h : at_.val ≤ p
   unfold lookup.round_place_loop
   by_cases hc : at_ < p.round_count
   · have hcv : at_.val < p.round_count.val := hc
-    obtain ⟨at1, hat1, hv⟩ := usize_succ at_ p.round_count hcv
+    obtain ⟨at1, hat1, hv⟩ := loopIndex_next at_ p.round_count hcv
     obtain ⟨r, hr1, hrv⟩ := loop_spec p srv at1 (by omega)
     rw [hv] at hrv
-    rw [range_cons _ _ hcv, List.findIdx_cons]
+    rw [range_from_cons _ _ hcv, List.findIdx_cons]
     by_cases hs : at_ < S
     · have hsv : at_.val < S.val := hs
       have hl : at_.val < p.round.val.length := by rw [p.round.property]; exact hsv
@@ -85,21 +65,17 @@ private theorem loop_spec (p : Pending S A) (srv at_ : Usize) (h : at_.val ≤ p
       simp [hc, hs, hat1, hr1]
   · have hcv : p.round_count.val ≤ at_.val := by scalar_tac
     refine ⟨p.round_count, by simp [hc], ?_⟩
-    rw [range_nil _ _ hcv]; simp; omega
+    rw [range_from_nil _ _ hcv]; simp; omega
 termination_by p.round_count.val - at_.val
 decreasing_by all_goals omega
 
-/-- `lookup::round_place` answers `roundPlace`. -/
-theorem round_place_spec (p : Pending S A) (srv : Usize) :
-    ∃ r, lookup.round_place p srv = ok r ∧ r.val = roundPlace p srv.val := by
+/-- The effect of `lookup::round_place`. -/
+theorem round_place_effect (p : Pending S A) (srv r : Usize) :
+    lookup.round_place p srv = ok r ↔ r.val = roundPlace p srv.val := by
+  apply usize_ok_iff _ r
   obtain ⟨r, hr, hv⟩ := loop_spec p srv 0#usize (by simp)
   refine ⟨r, hr, ?_⟩
   rw [hv]; unfold roundPlace; simp [List.range_eq_range']
-
-/-- The effect of `lookup::round_place`. -/
-theorem round_place_effect (p : Pending S A) (srv r : Usize) :
-    lookup.round_place p srv = ok r ↔ r.val = roundPlace p srv.val :=
-  usize_effect (round_place_spec p srv) r
 
 theorem roundPlace_le (p : Pending S A) (srv : Nat) : roundPlace p srv ≤ p.round_count.val := by
   have := List.findIdx_le_length (p := roundHit p srv) (xs := List.range p.round_count.val)

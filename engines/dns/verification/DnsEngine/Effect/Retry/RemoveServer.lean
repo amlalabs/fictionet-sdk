@@ -1,9 +1,10 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::remove_server`
+/-! # `Dns::remove_server`, the one place proofs read it
 
 `remove_server` takes server `server` out of the lookup in slot `slot`
 after a server fault. With no other live server the lookup ends
@@ -12,12 +13,13 @@ removed mask (`removeServerMark`), the server leaves the round
 (`lookup::leave_round`), a new round starts when every other server was
 tried, the row is due now with no preferred server (`removeServerRow`), and
 one unit of work is spent (`spend`). `remove_server_effect` states a run as
-`RemoveServerRun`. -/
+`RemoveServerRun`.
+
+This file is the only one that unfolds `retry.Dns.remove_server`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -56,19 +58,19 @@ private theorem remove_server_of_run {s s' : Dns L S A C Q P X} {at_ slot server
   cases run with
   | noServers read live finish =>
     unfold retry.Dns.remove_server
-    simp only [read, bind_ok, bind_tc_ok, live, Bool.false_eq_true, ↓reduceIte, finish]
+    simp only [read, bind_ok, live, Bool.false_eq_true, ↓reduceIte, finish]
   | @removed p row tried bit _ read live others shift leave spend =>
     unfold retry.Dns.remove_server
     simp only [removeServerMark] at leave
-    rw [rows_index_mut s slot _ read]
-    simp only [read, bind_ok, bind_tc_ok, live, ↓reduceIte, others, uncurry_apply_pair,
+    rw [array_index_mut_ok _ slot _ read]
+    simp only [read, bind_ok, live, ↓reduceIte, others, uncurry_apply_pair,
       shift, lift, leave]
     cases tried with
     | true =>
-      simp only [↓reduceIte, bind_ok, bind_tc_ok]
+      simp only [↓reduceIte, bind_ok]
       exact spend
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
       exact spend
 
 private theorem run_of_remove_server {s s' : Dns L S A C Q P X} {at_ slot server : Usize}
@@ -84,10 +86,10 @@ private theorem run_of_remove_server {s s' : Dns L S A C Q P X} {at_ slot server
   | true =>
     simp only [↓reduceIte] at h
     obtain ⟨tried, others, h⟩ := bind_ok_inv h
-    rw [rows_index_mut s slot _ read] at h
-    simp only [bind_ok, bind_tc_ok, uncurry_apply_pair] at h
+    rw [array_index_mut_ok _ slot _ read] at h
+    simp only [bind_ok, uncurry_apply_pair] at h
     obtain ⟨bit, shift, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok, bind_tc_ok] at h
+    simp only [lift, bind_ok] at h
     obtain ⟨row, leave, h⟩ := bind_ok_inv h
     obtain ⟨row2, made, h⟩ := bind_ok_inv h
     have hrow2 : row2 = (if tried then { row with round_count := 0#usize } else row) := by
@@ -137,6 +139,6 @@ theorem remove_server_no_servers (s : Dns L S A C Q P X) (at_ slot server : Usiz
     (live : lookup.others_live p server = ok false) :
     retry.Dns.remove_server s at_ slot server = tick.Dns.finish s at_ Failure.NoServers := by
   unfold retry.Dns.remove_server
-  simp only [read, bind_ok, bind_tc_ok, live, Bool.false_eq_true, ↓reduceIte]
+  simp only [read, bind_ok, live, Bool.false_eq_true, ↓reduceIte]
 
 end DnsEffect.Retry

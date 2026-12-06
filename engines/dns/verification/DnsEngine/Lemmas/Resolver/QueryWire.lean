@@ -3,7 +3,9 @@ import Dns.Facts.ProtoSpec
 import Dns.Facts.Wire
 import DnsEncoder
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Encoder.Fields
+import DnsEngine.Record.Clause.Encoder.Emitted
+import DnsEngine.Record.Clause.Encoder.Mean
+import DnsEngine.Record.Clause.Encoder.MessageFits
 import DnsEngine.Effect.Names.NameBytes
 import DnsEngine.Effect.Query.Constants
 import DnsEngine.Effect.Query.Offered

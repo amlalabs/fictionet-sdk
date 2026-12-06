@@ -2,17 +2,18 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `Dns::tcp_connection`
+/-! # `Dns::tcp_connection`, the one place proofs read it
 
 `tcp_connection remote id` answers the key of the first open client
 connection to `remote` (`ClientTo`'s test) whose route is `fresh` for the
 query ID `id`, or `none`. `tcp_connection_effect` states a run as
-`TcpConnectionRun`. -/
+`TcpConnectionRun`.
+
+This file is the only one that unfolds `tick.Dns.tcp_connection`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

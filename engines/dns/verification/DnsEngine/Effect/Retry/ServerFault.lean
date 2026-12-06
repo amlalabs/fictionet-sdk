@@ -1,18 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::server_fault`
+/-! # `Dns::server_fault`, the one place proofs read it
 
 `server_fault` handles a reply with a server fault from server `server`:
 the server is taken out of the lookup (`remove_server`); when the lookup
 goes on (the lookup count is unchanged), the answered transmission is
 consumed (`consume_attempt`). `server_fault_effect` states a run as
-`ServerFaultRun`. -/
+`ServerFaultRun`.
+
+This file is the only one that unfolds `retry.Dns.server_fault`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -37,10 +38,10 @@ private theorem server_fault_of_run {s s' : Dns L S A C Q P X} {at_ slot server 
   cases run with
   | ended remove gone =>
     unfold retry.Dns.server_fault
-    simp only [remove, bind_ok, bind_tc_ok, gone, ↓reduceIte]
+    simp only [remove, bind_ok, gone, ↓reduceIte]
   | kept remove stays consume =>
     unfold retry.Dns.server_fault
-    simp only [remove, bind_ok, bind_tc_ok, stays, ↓reduceIte, consume]
+    simp only [remove, bind_ok, stays, ↓reduceIte, consume]
 
 private theorem run_of_server_fault {s s' : Dns L S A C Q P X} {at_ slot server : Usize}
     {route : Route} {id : U16} (h : retry.Dns.server_fault s at_ slot server route id = ok s') :

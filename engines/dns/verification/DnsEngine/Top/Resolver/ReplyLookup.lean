@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Reply.AnswersTest
 import DnsEngine.Lemmas.Resolver.ReplyLookup
 import DnsEngine.Record.Clause.Reply

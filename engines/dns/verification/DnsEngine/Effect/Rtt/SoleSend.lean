@@ -1,18 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `rtt::sole_send`
+/-! # `rtt::sole_send`, the one place proofs read it
 
 `sole_send` scans a lookup's transmissions in order, `tally`ing each against
 the route, and gives the send time of the transmission on the route when
 exactly one is (RFC 1035 section 7.3: an ambiguous reply gives no sample).
 The scan is `SoleSendScan`, one step per transmission; `sole_send_effect`
-states a run as `SoleSendRun`. -/
+states a run as `SoleSendRun`.
+
+This file is the only one that unfolds `rtt.sole_send`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -45,7 +46,7 @@ private theorem loop_of_scan {p : Pending S A} {route : Route} {found : Usize} {
     simp only [stop, ↓reduceIte]
   | next more read tally inc _ ih =>
     unfold rtt.sole_send_loop
-    simp only [more, ↓reduceIte, read, bind_ok, bind_tc_ok, tally, uncurry_apply_pair, inc, ih]
+    simp only [more, ↓reduceIte, read, bind_ok, tally, uncurry_apply_pair, inc, ih]
 
 private theorem scan_of_loop_fuel (p : Pending S A) (route : Route) :
     ∀ (n : Nat) (found : Usize) (sent : U64) (at_ : Usize) (r : Usize × U64),
@@ -102,11 +103,11 @@ private theorem sole_send_of_run {p : Pending S A} {route : Route} {o : Option U
   cases run with
   | sole scan =>
     unfold rtt.sole_send
-    simp only [(sole_send_loop_iff p route _ _ _ _).mpr scan, bind_ok, bind_tc_ok,
+    simp only [(sole_send_loop_iff p route _ _ _ _).mpr scan, bind_ok, 
       uncurry_apply_pair, ↓reduceIte]
   | notSole scan count =>
     unfold rtt.sole_send
-    simp only [(sole_send_loop_iff p route _ _ _ _).mpr scan, bind_ok, bind_tc_ok,
+    simp only [(sole_send_loop_iff p route _ _ _ _).mpr scan, bind_ok, 
       uncurry_apply_pair, count, ↓reduceIte]
 
 private theorem run_of_sole_send {p : Pending S A} {route : Route} {o : Option U64}

@@ -14,7 +14,6 @@ only proofs that unfold `case_equal` or name its loop. -/
 open Aeneas Aeneas.Std Result fictionet_proto_domain_names DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.DomainNames
 

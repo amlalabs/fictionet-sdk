@@ -1,6 +1,6 @@
 import DnsEngine.Top.Resolver.Limits
-import DnsEngine.Effect.TakeReply.Header
-import DnsEngine.Effect.TakeReply.Retry
+import DnsEngine.Lemmas.Resolver.TakeReply.Header
+import DnsEngine.Lemmas.Resolver.TakeReply.Retry
 import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.Spend
@@ -48,12 +48,12 @@ theorem restart_rows (s : Dns L S A C Q P X) (slot : Usize) :
   | .run (s1 := s1) (row := row) (clear := clear) (read := read) =>
     obtain ⟨hl, hn⟩ := clear_queries_rows s slot s1 clear
     obtain ⟨hsl, hrow⟩ := arr_index _ _ _ read
-    refine ⟨hn, by rw [DnsEffect.Lib.withRow_count, hl], fun p hp => ?_⟩
+    refine ⟨hn, by rw [DnsResolverRecord.withRow_count, hl], fun p hp => ?_⟩
     have hp1 : s1.lookups.rows.val[slot.val]? = some p := by rw [hl]; exact hp
     have hrp : row = p := by
       rw [hrow]; exact Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hp1)
     subst hrp
-    rw [DnsEffect.Lib.withRow_rows, hn]
+    rw [DnsResolverRecord.withRow_rows, hn]
     exact DnsEngineTakeReplyRetry.set_get _ slot _ _ hp1
 
 theorem spend_rows (s : Dns L S A C Q P X) (slot : Usize) :
@@ -110,7 +110,7 @@ theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
   | .run (s1 := s1) (row := row) (restart := restart) (read := read) (spend := spend) .. =>
     obtain ⟨hn1, hc1, hr1⟩ := restart_rows s slot s1 restart
     obtain ⟨-, hc2, hr2⟩ := spend_rows _ slot s' spend
-    refine ⟨by rw [hc2, DnsEffect.Lib.withRow_count, hc1], fun p hp => ?_⟩
+    refine ⟨by rw [hc2, DnsResolverRecord.withRow_count, hc1], fun p hp => ?_⟩
     have hp1 := hr1 p hp
     obtain ⟨hsl, hrow⟩ := arr_index _ _ _ read
     have hrp : row = { p with attempt_count := 0#usize, next := s.now } := by

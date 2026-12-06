@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::read::read`, the one place proofs read it
 
@@ -18,22 +19,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Read
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -213,14 +198,14 @@ private theorem loop_iff (q : Slice Std.U8) (turns : Std.Usize) :
       rw [rest_eq q pos, bind_ok]
       constructor
       · intro e
-        obtain ⟨⟨n', reader1⟩, hran, e⟩ := bind_eq_ok.mp e
-        obtain ⟨pos1, hpos1, e⟩ := bind_eq_ok.mp e
+        obtain ⟨⟨n', reader1⟩, hran, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨pos1, hpos1, e⟩ := Library.bind_eq_ok.mp e
         have hp1 : pos1 = core.num.Usize.saturating_add pos n' := by
           simp only [lift, ok.injEq] at hpos1; exact hpos1.symm
         subst hp1
-        obtain ⟨⟨o, reader2⟩, hpoll, e⟩ := bind_eq_ok.mp e
-        obtain ⟨⟨reader3, ⟨query1, ⟨events1, ended1⟩⟩⟩, hcase, e⟩ := bind_eq_ok.mp e
-        obtain ⟨turn1, hturn, e⟩ := bind_eq_ok.mp e
+        obtain ⟨⟨o, reader2⟩, hpoll, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨⟨reader3, ⟨query1, ⟨events1, ended1⟩⟩⟩, hcase, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨turn1, hturn, e⟩ := Library.bind_eq_ok.mp e
         have fed : Fed q { reader, query, pos, events, ended := .More } reader2
             (core.num.Usize.saturating_add pos n') o := .run hran hpoll
         have vt : turn1.val = turn.val + 1 := by
@@ -232,8 +217,8 @@ private theorem loop_iff (q : Slice Std.U8) (turns : Std.Usize) :
         have step : Step q { reader, query, pos, events, ended := .More } st' := by
           cases o with
           | none =>
-            obtain ⟨⟨r, reader4⟩, hend, hcase⟩ := bind_eq_ok.mp hcase
-            obtain ⟨t, ht, hcase⟩ := bind_eq_ok.mp hcase
+            obtain ⟨⟨r, reader4⟩, hend, hcase⟩ := Library.bind_eq_ok.mp hcase
+            obtain ⟨t, ht, hcase⟩ := Library.bind_eq_ok.mp hcase
             have htt : t = endTurn r := by
               cases r <;> simp only [endTurn, ok.injEq] at ht ⊢ <;> exact ht.symm
             simp only [ok.injEq, Prod.mk.injEq] at hcase
@@ -243,20 +228,20 @@ private theorem loop_iff (q : Slice Std.U8) (turns : Std.Usize) :
           | some res =>
             cases res with
             | Ok f =>
-              obtain ⟨⟨q1, ⟨i1, t⟩⟩, hf, hcase⟩ := bind_eq_ok.mp hcase
+              obtain ⟨⟨q1, ⟨i1, t⟩⟩, hf, hcase⟩ := Library.bind_eq_ok.mp hcase
               have hc := Eq.mp ok.injEq hcase
               simp only [Prod.mk.injEq] at hc
               obtain ⟨rfl, rfl, rfl, rfl⟩ := hc
               cases f with
               | More ev =>
-                obtain ⟨query2, htake, hf⟩ := bind_eq_ok.mp hf
-                obtain ⟨events2, hev, hf⟩ := bind_eq_ok.mp hf
+                obtain ⟨query2, htake, hf⟩ := Library.bind_eq_ok.mp hf
+                obtain ⟨events2, hev, hf⟩ := Library.bind_eq_ok.mp hf
                 simp only [ok.injEq, Prod.mk.injEq] at hf
                 obtain ⟨rfl, rfl, rfl⟩ := hf
                 exact .event fed htake (by have := (add_iff _ _ _).mp hev; simpa using this)
               | Last ev =>
-                obtain ⟨query2, htake, hf⟩ := bind_eq_ok.mp hf
-                obtain ⟨events2, hev, hf⟩ := bind_eq_ok.mp hf
+                obtain ⟨query2, htake, hf⟩ := Library.bind_eq_ok.mp hf
+                obtain ⟨events2, hev, hf⟩ := Library.bind_eq_ok.mp hf
                 simp only [ok.injEq, Prod.mk.injEq] at hf
                 obtain ⟨rfl, rfl, rfl⟩ := hf
                 exact .event fed htake (by have := (add_iff _ _ _).mp hev; simpa using this)
@@ -279,41 +264,41 @@ private theorem loop_iff (q : Slice Std.U8) (turns : Std.Usize) :
           | @ended reader2 reader4 pos1 r fed closed =>
             cases fed with
             | @run n reader1 _ _ ran polled =>
-            refine bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
-            refine bind_eq_ok.mpr ⟨_, rfl, ?_⟩
-            refine bind_eq_ok.mpr ⟨(none, reader2), polled, ?_⟩
-            refine bind_eq_ok.mpr ⟨(reader4, query, events, endTurn r), ?_, ?_⟩
-            · refine bind_eq_ok.mpr ⟨(r, reader4), closed, ?_⟩
-              refine bind_eq_ok.mpr ⟨endTurn r, ?_, rfl⟩
+            refine Library.bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(none, reader2), polled, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(reader4, query, events, endTurn r), ?_, ?_⟩
+            · refine Library.bind_eq_ok.mpr ⟨(r, reader4), closed, ?_⟩
+              refine Library.bind_eq_ok.mpr ⟨endTurn r, ?_, rfl⟩
               cases r <;> rfl
-            refine bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
             exact hrest
           | @event reader2 pos1 events2 f query2 fed took counted =>
             cases fed with
             | @run n reader1 _ _ ran polled =>
             have hev : events + 1#usize = ok events2 := (add_iff _ _ _).mpr (by rw [counted]; rfl)
-            refine bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
-            refine bind_eq_ok.mpr ⟨_, rfl, ?_⟩
-            refine bind_eq_ok.mpr ⟨(some (.Ok f), reader2), polled, ?_⟩
-            refine bind_eq_ok.mpr ⟨(reader2, query2, events2, fedTurn f), ?_, ?_⟩
-            · refine bind_eq_ok.mpr ⟨(query2, events2, fedTurn f), ?_, rfl⟩
+            refine Library.bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(some (.Ok f), reader2), polled, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(reader2, query2, events2, fedTurn f), ?_, ?_⟩
+            · refine Library.bind_eq_ok.mpr ⟨(query2, events2, fedTurn f), ?_, rfl⟩
               cases f with
               | More ev =>
-                refine bind_eq_ok.mpr ⟨query2, took, ?_⟩
-                exact bind_eq_ok.mpr ⟨events2, hev, rfl⟩
+                refine Library.bind_eq_ok.mpr ⟨query2, took, ?_⟩
+                exact Library.bind_eq_ok.mpr ⟨events2, hev, rfl⟩
               | Last ev =>
-                refine bind_eq_ok.mpr ⟨query2, took, ?_⟩
-                exact bind_eq_ok.mpr ⟨events2, hev, rfl⟩
-            refine bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
+                refine Library.bind_eq_ok.mpr ⟨query2, took, ?_⟩
+                exact Library.bind_eq_ok.mpr ⟨events2, hev, rfl⟩
+            refine Library.bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
             exact hrest
           | @failed reader2 pos1 err fed =>
             cases fed with
             | @run n reader1 _ _ ran polled =>
-            refine bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
-            refine bind_eq_ok.mpr ⟨_, rfl, ?_⟩
-            refine bind_eq_ok.mpr ⟨(some (.Err err), reader2), polled, ?_⟩
-            refine bind_eq_ok.mpr ⟨(reader2, query, events, .Failed), rfl, ?_⟩
-            refine bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(n, reader1), ran, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(some (.Err err), reader2), polled, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨(reader2, query, events, .Failed), rfl, ?_⟩
+            refine Library.bind_eq_ok.mpr ⟨turn1, hturn, ?_⟩
             exact hrest
   · have done : turns.val ≤ turn.val := by scalar_tac
     simp only [hgo, ↓reduceIte, ok.injEq]
@@ -347,16 +332,16 @@ theorem read_effect (q : Slice Std.U8) (Q : responder.read.Query) :
   constructor
   · intro e
     unfold responder.read.read at e
-    obtain ⟨reader, hp, e⟩ := bind_eq_ok.mp e
-    obtain ⟨query, hs, e⟩ := bind_eq_ok.mp e
-    obtain ⟨turns, ht, e⟩ := bind_eq_ok.mp e
-    obtain ⟨res, hl, e⟩ := bind_eq_ok.mp e
+    obtain ⟨reader, hp, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨query, hs, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨turns, ht, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨res, hl, e⟩ := Library.bind_eq_ok.mp e
     obtain ⟨reader1, res⟩ := res
     obtain ⟨query1, res⟩ := res
     obtain ⟨pos, res⟩ := res
     obtain ⟨events, ended⟩ := res
-    obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
-    obtain ⟨b1, hb1, e⟩ := bind_eq_ok.mp e
+    obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨b1, hb1, e⟩ := Library.bind_eq_ok.mp e
     have walk := (loop_iff q turns _ (begin reader query) 0#usize rfl
       { reader := reader1, query := query1, pos, events, ended }).mp hl
     have hbv : b = lastTurn ended := by

@@ -1,22 +1,23 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Record.Resolver.SameTrans
 import DnsEngine.Effect.Dns.Enqueue
 
-/-! # `Dns::finish`
+/-! # `Dns::finish`, the one place proofs read it
 
 `finish` fails the lookup at list position `at` with `why`: when the
 position names a slot of the table, the lookup leaves the list
 (`remove_at`), its credits (two per unit of work left, and one for its
 result) are released, every query of its handle still queued leaves the
 output queue (`QueryOf`), and its failure is queued. A position past the
-table changes nothing. `finish_effect` states a run as `FinishRun`. -/
+table changes nothing. `finish_effect` states a run as `FinishRun`.
+
+This file is the only one that unfolds `tick.Dns.finish`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -64,13 +65,13 @@ private theorem finish_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {why : Fa
   cases run with
   | outside find out =>
     unfold tick.Dns.finish
-    simp only [find, bind_ok, bind_tc_ok, out, ↓reduceIte]
+    simp only [find, bind_ok, out, ↓reduceIte]
   | @failed slot row credits cred lookups q _ find inside read cost remove release drop enqueue =>
     unfold tick.Dns.finish
     obtain ⟨i1, c, hc⟩ := finish_credits row
     have hcred : c = credits := by have := hc.value; scalar_tac
     subst hcred
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, lift, hc.double, hc.plusOne,
+    simp only [find, bind_ok, inside, ↓reduceIte, read, lift, hc.double, hc.plusOne,
       remove, release, drop]
     exact enqueue
 
@@ -81,7 +82,7 @@ private theorem run_of_finish {s s' : Dns L S A C Q P X} {at_ : Usize} {why : Fa
   by_cases inside : slot < L
   · simp only [inside, ↓reduceIte] at h
     obtain ⟨row, read, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok, bind_tc_ok] at h
+    simp only [lift, bind_ok] at h
     obtain ⟨i1, hmul, h⟩ := bind_ok_inv h
     obtain ⟨c, hadd, h⟩ := bind_ok_inv h
     obtain ⟨lookups, remove, h⟩ := bind_ok_inv h
@@ -112,7 +113,7 @@ theorem FinishRun.same {s s' : Dns L S A C Q P X} {at_ : Usize} {why : Failure}
   cases run with
   | outside => intro p _; exact Part.Same.refl p s
   | failed _ _ _ _ _ _ _ enqueue =>
-    refine l2_same_trans (l1 := [Part.lookups, Part.clientCredits, Part.output])
+    refine same_trans (l1 := [Part.lookups, Part.clientCredits, Part.output])
       (l2 := [Part.output]) (by dns_same) (DnsEffect.Dns.enqueue_frame enqueue) ?_
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢

@@ -27,8 +27,8 @@ theorem response_eq_qr (octInst : message.Octets B)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
     message.Message.response octInst msg = ok r.header.qr := by
   have h2lt : 2 < bytes.val.length := by change 2 < bytes.length; omega
-  rw [DnsEffect.Message.response_eq octInst msg hoct, List.getElem?_eq_getElem h2lt,
-    Option.getD_some]
+  rw [(DnsEffect.Message.response_effect octInst msg _).mpr ⟨bytes, hoct, rfl⟩,
+    List.getElem?_eq_getElem h2lt, Option.getD_some]
   set b2 := bytes.val[2]'h2lt with hb2
   have hqr : r.header.qr = ((b2.val / 128) % 2 == 1) := by
     rw [hdec]
@@ -54,8 +54,13 @@ theorem opcode_eq_header (octInst : message.Octets B)
     rw [hdec]
     simp [Dns.decodeHeader, Dns.bits, Dns.octet, List.getD,
       List.getElem?_map, List.getElem?_eq_getElem h2lt]
-  obtain ⟨o, ho, hov⟩ :=
-    DnsEffect.Lib.ok_of_spec (DnsEffect.Message.opcode_spec octInst msg hoct)
+  have hfits : (bytes.val[2]?.getD 0#u8).val / 8 % 16 < 2 ^ UScalarTy.U8.numBits := by
+    simp only [UScalarTy.numBits]; omega
+  obtain ⟨o, ho, hov⟩ : ∃ o : Std.U8, message.Message.opcode octInst msg = ok o ∧
+      o.val = (bytes.val[2]?.getD 0#u8).val / 8 % 16 :=
+    ⟨UScalar.ofNatCore _ hfits,
+      (DnsEffect.Message.opcode_effect octInst msg _).mpr ⟨bytes, hoct, UScalar.ofNatCore_val_eq _⟩,
+      UScalar.ofNatCore_val_eq _⟩
   refine ⟨o, ho, ?_⟩
   rw [hov, List.getElem?_eq_getElem h2lt, Option.getD_some, hop]
 
@@ -67,7 +72,16 @@ theorem id_eq_header (octInst : message.Octets B)
     ∃ v, message.Message.id octInst msg = ok v ∧ v.val = r.header.id.val := by
   have h0lt : 0 < bytes.val.length := by change 0 < bytes.length; omega
   have h1lt : 1 < bytes.val.length := by change 1 < bytes.length; omega
-  obtain ⟨v, hv, hvv⟩ := DnsEffect.Lib.ok_of_spec (DnsEffect.Message.id_spec octInst msg hoct)
+  have hb0 := (bytes.val[0]?.getD 0#u8).hBounds
+  have hb1 := (bytes.val[1]?.getD 0#u8).hBounds
+  have hfits : (bytes.val[0]?.getD 0#u8).val * 256 + (bytes.val[1]?.getD 0#u8).val <
+      2 ^ UScalarTy.U16.numBits := by
+    simp only [UScalarTy.numBits] at hb0 hb1 ⊢; omega
+  obtain ⟨v, hv, hvv⟩ : ∃ v : Std.U16, message.Message.id octInst msg = ok v ∧
+      v.val = (bytes.val[0]?.getD 0#u8).val * 256 + (bytes.val[1]?.getD 0#u8).val :=
+    ⟨UScalar.ofNatCore _ hfits,
+      (DnsEffect.Message.id_effect octInst msg _).mpr ⟨bytes, hoct, UScalar.ofNatCore_val_eq _⟩,
+      UScalar.ofNatCore_val_eq _⟩
   refine ⟨v, hv, ?_⟩
   have hbe := DnsEngineReply.be16_wire bytes 0 h1lt
   have hlt : v.val < 2 ^ 16 := by scalar_tac

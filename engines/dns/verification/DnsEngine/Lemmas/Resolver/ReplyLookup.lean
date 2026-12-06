@@ -58,7 +58,7 @@ theorem reply_lookup_rfc
   have hresp := response_eq_qr octInst msg bytes r hoct hlen hdec
   obtain ⟨o, hop, hov⟩ := opcode_eq_header octInst msg bytes r hoct hlen hdec
   obtain ⟨v, hid, hidv⟩ := id_eq_header octInst msg bytes r hoct hlen hdec
-  have hsize := DnsEffect.Message.size_eq octInst msg hoct
+  have hsize := (DnsEffect.Message.size_effect octInst msg _).mpr ⟨bytes, hoct, rfl⟩
   refine ⟨?_, ?_, ?_⟩
   · intro hqr
     rw [hqr] at hresp

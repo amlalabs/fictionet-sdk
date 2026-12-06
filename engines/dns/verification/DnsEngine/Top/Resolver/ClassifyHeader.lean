@@ -47,8 +47,8 @@ theorem classify_header_tc_rfc
   have hmod1 : ((bytes.val[2]'h2lt).val / 2) % 2 = 1 := by
     rw [htc] at htc_val; simpa using htc_val.symm
   have htrunc_ok : message.Message.truncated octInst msg = ok true := by
-    rw [DnsEffect.Message.truncated_eq octInst msg hoct, List.getElem?_eq_getElem h2lt,
-      Option.getD_some]
+    rw [(DnsEffect.Message.truncated_effect octInst msg _).mpr ⟨bytes, hoct, rfl⟩,
+      List.getElem?_eq_getElem h2lt, Option.getD_some]
     simp [hmod1]
   cases route with
   | Tcp key =>

@@ -5,8 +5,6 @@ open DnsResolverInv DnsEngineCancel DnsResolverRecord
 
 namespace DnsResolverLog
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 
@@ -130,7 +128,7 @@ theorem countP_qTcp_filter (xs ys : List Queued)
     | cons x zs ih =>
       cases x with
       | Query h' r id q o => simp [List.countP_cons, List.filter_cons, isQuery, ih]
-      | _ => simp [List.countP_cons, List.filter_cons, isQuery, qTcpTo, ih]
+      | _ => simp [isQuery, qTcpTo, ih]
   rw [this ys, this xs, hq]
 
 /-- No query is queued. -/

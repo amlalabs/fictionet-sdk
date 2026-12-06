@@ -1,14 +1,12 @@
 import DnsEngine.Inv.Responder.Frame
 import DnsEngine.Effect.Responder.Store.Kinds
 import DnsEngine.Effect.Responder.Store.DnameAbove
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderRecord
 
 namespace DnsResponderLookupBuilt
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 theorem Inv.mono {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}

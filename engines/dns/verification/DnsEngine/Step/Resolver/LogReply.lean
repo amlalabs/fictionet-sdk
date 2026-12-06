@@ -8,9 +8,9 @@ import DnsEngine.Effect.Lookup.LeaveRound
 import DnsEngine.Effect.Rtt.RecordRtt
 import DnsEngine.Effect.Rtt.Remember
 import DnsEngine.Effect.Table.Remove
-import DnsEngine.Effect.Table.Tests
-import DnsEngine.Effect.Lib.RouteSame
-import DnsEngine.Effect.Lib.EndpointSame
+import DnsEngine.Effect.Table.Transmission
+import DnsEngine.Effect.Route.Same
+import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Reply.ClassifyHeader
 import DnsEngine.Effect.Reply.Truncation
 import DnsEngine.Effect.Reply.EdnsRefused
@@ -26,8 +26,6 @@ import DnsEngine.Effect.Reply.Replied
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverLog
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 
 variable {B : Type} {L S A C Q P X R : Usize}
@@ -229,7 +227,7 @@ theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
   set pr : Attempt → Bool := fun x =>
     if x.id != (DnsEffect.Retry.consumeAttemptKey route id).id then false
     else DnsEffect.Lib.routeSame x.route (DnsEffect.Retry.consumeAttemptKey route id).route with hpr
-  obtain ⟨c, hc, hcv⟩ := DnsEffect.Table.remove_spec Attempt.Insts.CoreMarkerCopy
+  have hc := DnsEffect.Table.remove_eq Attempt.Insts.CoreMarkerCopy
     table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt row.attempts row.attempt_count
     (DnsEffect.Retry.consumeAttemptKey route id) pr
     (fun x _ => by
@@ -238,8 +236,10 @@ theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
       split
       · rfl
       · exact DnsEffect.Lib.route_same_eq _ _)
+  have hcv := DnsEffect.Table.keptCount_val row.attempts row.attempt_count pr
   rw [remove, ok.injEq, Prod.mk.injEq] at hc
-  obtain ⟨rfl, rfl⟩ := hc
+  obtain ⟨hcount, rfl⟩ := hc
+  rw [← hcount] at hcv
   have hsub : ∀ x ∈ attList (DnsEffect.Retry.consumeAttemptRow row
       (DnsEffect.Table.removed row.attempts row.attempt_count pr) count),
       x ∈ attList row := by
@@ -306,7 +306,7 @@ theorem retry_classic_J {m : Nat} {tr : List (LEv S)}
   have hr1 := restart_req s at_ slot h.inv.slots hp r hr s1 restart
   have hp1 := hp.congr ho1 hc1
   obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
-  set w : Dns L S A C Q P X := DnsEffect.Lib.withRow s1 slot (DnsEffect.Retry.classic
+  set w : Dns L S A C Q P X := DnsResolverRecord.withRow s1 slot (DnsEffect.Retry.classic
     (s1.lookups.rows.val[slot.val]'(by rw [s1.lookups.rows.property]; exact hsL))) with hwdef
   have hpw : LivePos w at_ slot := hp1.congr rfl rfl
   have hw : J m tr w := by

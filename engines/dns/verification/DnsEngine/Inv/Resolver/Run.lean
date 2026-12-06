@@ -2,7 +2,7 @@ import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
 import DnsEngine.Lemmas.Resolver.QueryWire
 import DnsEngine.Effect.DnsMessage.ScratchNew
-import DnsEngine.Effect.Names.NameRoot
+import DnsEngine.Effect.Names.Root
 import DnsEngine.Effect.Lookup.Empty
 
 /-! # What a stub resolver's whole run must show

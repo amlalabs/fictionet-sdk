@@ -4,13 +4,13 @@ import DnsEngine.Effect.Responder.Write.Row
 import DnsEngine.Effect.Responder.Write.SectionSize
 import DnsEngine.Effect.Responder.Write.EmitTruncated
 import DnsEngine.Effect.Responder.Write.Finish
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Names.Limit
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError
 
 namespace DnsResponderFinish
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 variable {M Z R B O S X : Type}
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -392,7 +392,7 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
       have h0 : 0 < rows.val.length := by simp only [Slice.length] at h1; omega
       simp only [↓reduceIte, addsOf]
       rw [slice_cons_at _ 0 1 (by omega) (by simp; omega)]
-      simp only [List.getElem_set_self, List.slice, List.drop_one, Nat.sub_self, List.take_zero]
+      simp only [List.getElem_set_self, List.slice, Nat.sub_self, List.take_zero]
       rw [hoptv]
       exact List.Forall₂.cons hom List.Forall₂.nil
   have hmini := emit_gen MI { s with arenas := { s.arenas with sections := t } } Q rz true i out st
@@ -743,7 +743,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
             | cons _ _ => simp at h1
           subst hr
           rw [h2 op (by simp)]
-          simp [edeBlocked, Dns.Encode.option, Dns.Wire.length_beBytes]
+          simp [edeBlocked, Dns.Encode.option]
     simp only [List.flatMap_nil, List.length_nil]
     omega
   have hoptok : ∀ o, optFor self.config.udp_payload Q rp = some o → o.options.length ≤ 1 ∧

@@ -1,19 +1,19 @@
 import DnsEngine.Lemmas.Resolver.ReleaseUnsent
 import DnsEngine.Effect.Slots.TakeFree
-import DnsEngine.Effect.Lib.DnsBegin
+import DnsEngine.Effect.Dns.Begin
 import DnsEngine.Effect.Lookup.Begin
-import DnsEngine.Effect.Lib.DnsAdmit
+import DnsEngine.Effect.Dns.Admit
 import DnsEngine.Effect.Dns.Lookup
-import DnsEngine.Effect.Lib.DnsRemoveOpening
-import DnsEngine.Effect.Lib.DnsEstablished
+import DnsEngine.Effect.Dns.RemoveOpening
+import DnsEngine.Effect.Dns.Established
 import DnsEngine.Effect.Lookup.Lose
 import DnsEngine.Effect.Lookup.LoseAll
-import DnsEngine.Effect.Lib.DnsLoseConnection
-import DnsEngine.Effect.Lib.DnsAbortConnection
-import DnsEngine.Effect.Lib.DnsReduceUdp
+import DnsEngine.Effect.Dns.LoseConnection
+import DnsEngine.Effect.Dns.AbortConnection
+import DnsEngine.Effect.Dns.ReduceUdp
 import DnsEngine.Effect.Lookup.ReduceAllowed
-import DnsEngine.Effect.Lib.DnsReduceRow
-import DnsEngine.Effect.Lib.DnsCancel
+import DnsEngine.Effect.Dns.ReduceRow
+import DnsEngine.Effect.Dns.Cancel
 import DnsEngine.Effect.Lookup.RemoveHandle
 import DnsEngine.Lemmas.Resolver.LookupValid
 
@@ -31,8 +31,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 

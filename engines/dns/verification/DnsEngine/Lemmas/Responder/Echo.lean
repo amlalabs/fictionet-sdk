@@ -1,6 +1,7 @@
 import DnsEngine.Lemmas.Responder.Query
 import DnsEngine.Lemmas.Responder.Lift
-import DnsEngine.Effect.Responder.Error
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Read.Kept
 import DnsEncFlat
 import DnsNameRun
 import DnsEngine.Effect.Responder.Names.Copy
@@ -29,8 +30,6 @@ namespace DnsResponderEcho
 
 open DnsEffect.Responder.Names (copied copied_length copied_getElem)
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -337,7 +336,7 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
       have hs12 := hhead qev rest rfl
       have hfirst : DnsResponderRead.firstAsked evs = some (qev.name.wire, qev.kind, qev.class) := by
         rw [hevs]
-        simp [DnsResponderRead.firstAsked, List.findSome?_cons]
+        simp [DnsResponderRead.firstAsked]
       obtain ⟨p, t, hqs⟩ := decodeWith_questions true _ m hd
       rw [hq] at hqs
       have hfirstq : ∃ e t', Dns.decodeQuestion (wireOf query.val) [] 12 = .ok (q0, e, t') := by

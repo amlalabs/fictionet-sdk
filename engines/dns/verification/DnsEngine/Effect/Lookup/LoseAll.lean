@@ -1,45 +1,26 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Lose
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::lose_all`
+/-! # `lookup::lose_all`, the one place proofs read it
 
 `loseConnection` for every outstanding lookup, in list order: each live
 position whose slot is inside the table has its row taken through
 `lookup::lose`. `LoseFrom` states the loop as a relation over its rounds;
-the order and the count are kept. -/
+the order and the count are kept.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`lose_all_effect` states what it does; this file is the only one that unfolds
+`lookup.lose_all`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 namespace DnsEffect.Lookup
 
 variable {L S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
 
 /-- The rounds of `lose_all` from position `at_`, and the rows they leave. -/
 inductive LoseFrom (key now : U64) :
@@ -69,7 +50,7 @@ private theorem loop_sound (key now : U64) (s : slots.Slots (Pending S A) L) (at
   unfold lookup.lose_all_loop at h
   by_cases hc : at_ < s.count
   · have hcv : at_.val < s.count.val := hc
-    obtain ⟨at1, hat1, hv⟩ := usize_succ at_ s.count hcv
+    obtain ⟨at1, hat1, hv⟩ := loopIndex_next at_ s.count hcv
     simp only [hc, ↓reduceIte] at h
     obtain ⟨a, ha, h⟩ := bind_ok_inv h
     obtain ⟨at1', hat1', h⟩ := bind_ok_inv h
@@ -117,7 +98,7 @@ private theorem loop_sound (key now : U64) (s : slots.Slots (Pending S A) L) (at
     simp only [hc, ↓reduceIte, ok.injEq] at h
     exact ⟨s.rows, .done hcv, h.symm⟩
 termination_by s.count.val - at_.val
-decreasing_by all_goals (first | omega | (simp only; omega))
+decreasing_by all_goals omega
 
 private theorem loop_complete (key now : U64) {s : slots.Slots (Pending S A) L} {at_ : Usize}
     {rows : Array (Pending S A) L} (h : LoseFrom key now s at_ rows) :

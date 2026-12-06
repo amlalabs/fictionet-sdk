@@ -6,6 +6,14 @@ import DnsEngine.Lemmas.Responder.Query
 import DnsEngine.Lemmas.Responder.Answer
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Effect.Responder.Read.Version
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Error.Finish
+import DnsEngine.Lemmas.Responder.Error.Flags
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Read.Events
+import DnsEngine.Lemmas.Responder.Read.Kept
+import DnsEngine.Effect.Responder.Read.Opcode
 
 /-! # The header-only answers to queries that decode, against `AnswerServes`
 
@@ -28,8 +36,6 @@ open DnsResponderRun DnsResponderLift DnsResponderError
 
 namespace DnsResponderBare
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -119,11 +125,11 @@ theorem headerOnly_length (id F : Nat) (oo : Option Dns.Opt)
     (Dns.Encode.message (headerOnly id F (addsOf oo))).length ≤ 23 := by
   cases oo with
   | none =>
-    simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf, Dns.Wire.length_beBytes]
+    simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf]
   | some o =>
     have hop := ho o rfl
     simp [Dns.Encode.message, Dns.Encode.header, Dns.Encode.additional, Dns.Encode.opt, headerOnly,
-      addsOf, Dns.Wire.length_beBytes, hop]
+      addsOf, hop]
 
 theorem headerOnly_opt (id F : Nat) (oo : Option Dns.Opt) :
     (headerOnly id F (addsOf oo)).opt? = oo := by
@@ -208,7 +214,7 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
 /-- RFC 6891 6.1.3: `Opt::version` reads VERSION, the TTL's second octet. -/
 theorem version_val (o : responder.read.Opt) :
     ∃ v, responder.read.Opt.version o = ok v ∧ v.val = o.ttl.val / 2 ^ 16 % 256 := by
-  obtain ⟨v, h⟩ := DnsResponderOverflow.version_ok o
+  obtain ⟨v, h, -⟩ := DnsEffect.Responder.Read.version_answers o
   exact ⟨v, h, (DnsEffect.Responder.Read.version_effect o v).mp h⟩
 
 /-- What `read` gives on octets that decode, with QR clear, to `m`: the
@@ -277,7 +283,6 @@ theorem decoded_reads (query : Slice U8) (hmax : query.val.length + 65600 ≤ Us
   simp only [Dns.decodeHeader, Dns.bits] at h
   rw [o2] at h
   rw [hfl]
-  try simp only [wireOf]
   rw [h2, h]
   omega
 
@@ -426,7 +431,7 @@ theorem answer_count_finish (MI : responder.Memory M Z R B O S X)
         ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
           version ≠ 0#u32) ∧
       (rcode = responder.write.FORMERR ∨ rcode = responder.write.BADVERS) := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have hq1 : Q.qdcount ≠ 1#u16 := fun h => hqd (by rw [h]; rfl)
   have hfb : responder.write.FORMERR ≠ responder.write.BADVERS := by
     rw [DnsEffect.Responder.Write.FORMERR_eq, DnsEffect.Responder.Write.BADVERS_eq]; decide
@@ -448,7 +453,7 @@ theorem answer_count_finish (MI : responder.Memory M Z R B O S X)
     refine ⟨route none true (.none opt), ?_, ?_⟩
     · simp [DnsEffect.Responder.Resolve.countRcode, hfb, opt]
     · left; simp [DnsEffect.Responder.Resolve.countRcode]
-  · obtain ⟨v, version⟩ := DnsResponderOverflow.version_ok o
+  · obtain ⟨v, version, -⟩ := DnsEffect.Responder.Read.version_answers o
     refine ⟨DnsEffect.Responder.Resolve.countRcode Q.qdcount (v = 0#u32), r0, empty, ?_⟩
     refine ⟨route Q.opt (v = 0#u32) (.some opt version), ?_, ?_⟩
     · constructor

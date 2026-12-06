@@ -1,19 +1,20 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::again_classic`
+/-! # `Dns::again_classic`, the one place proofs read it
 
 After a failed extension from server `server`, `again_classic` asks again
 without OPT (`retry_classic`, RFC 6891 section 6.2.2) when the lookup in
 slot `slot` sent OPT and may go on without it, at once at that server
 (`replied`); otherwise the lookup at list position `pos` ends (`finish` with
 `EdnsUnavailable`). `again_classic_effect` states a run as
-`AgainClassicRun`, one constructor per outcome. -/
+`AgainClassicRun`, one constructor per outcome.
+
+This file is the only one that unfolds `reply.Dns.again_classic`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -48,13 +49,13 @@ private theorem again_classic_of_run {s s' : Dns L S A C Q P X} {pos slot server
   cases run with
   | again read on optional classic replied =>
     unfold reply.Dns.again_classic
-    simp only [read, optional, on, bind_ok, bind_tc_ok, Bool.and_self, ↓reduceIte, classic,
+    simp only [read, optional, on, bind_ok, Bool.and_self, ↓reduceIte, classic,
       replied]
   | @ended row s1 read stop finish =>
     unfold reply.Dns.again_classic
-    simp only [read, bind_ok, bind_tc_ok]
+    simp only [read, bind_ok]
     cases hm : row.request.edns <;> cases he : row.edns <;>
-      simp_all [finish]
+      simp_all
 
 private theorem run_of_again_classic {s s' : Dns L S A C Q P X} {pos slot server : Usize}
     {t : reply.Taken} (h : reply.Dns.again_classic s pos slot server = ok (t, s')) :
@@ -105,7 +106,7 @@ theorem again_classic_split (s : Dns L S A C Q P X) (pos slot server : Usize)
         (do let s1 ← tick.Dns.finish s pos Failure.EdnsUnavailable
             ok (reply.Taken.Ended, s1))) := by
   unfold reply.Dns.again_classic
-  simp only [read, bind_ok, bind_tc_ok]
+  simp only [read, bind_ok]
   cases hm : row.request.edns <;> cases he : row.edns <;> simp
 
 end DnsEffect.Reply

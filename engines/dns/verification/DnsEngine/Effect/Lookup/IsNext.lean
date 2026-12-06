@@ -2,16 +2,18 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Eligible
 import DnsEngine.Effect.Lookup.InRound
 
-/-! # `lookup::is_next`
+/-! # `lookup::is_next`, the one place proofs read it
 
 RFC 1035 sections 4.2.1 and 7.2 (`NextServer`): server `j` is eligible, and
 it is the server that sent TC when there is one, otherwise one not tried in
-this round unless every eligible server was (`allIn`). -/
+this round unless every eligible server was (`allIn`).
+
+`is_next_eq` states what it does; this file is the only one that unfolds
+`lookup.is_next`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 

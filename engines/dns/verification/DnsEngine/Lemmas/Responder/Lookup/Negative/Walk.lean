@@ -4,14 +4,12 @@ import DnsEngine.Effect.Responder.Resolve.OneName
 import DnsEngine.Effect.Responder.Resolve.Nxdomain
 import DnsEngine.Effect.Responder.Resolve.Selects
 import DnsEngine.Lemmas.Responder.Lookup.Negative.Base
+import DnsEngine.Lemmas.Responder.Names.Selects
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
 
 namespace DnsResponderLookupNegative
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The walk of `Server::follow`

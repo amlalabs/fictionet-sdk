@@ -1,19 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::first_answered`
+/-! # `reply::first_answered`, the one place proofs read it
 
 `first_answered` is the list position of the first lookup that `answered`
 picks (within its deadline, a transmission the test picks, the reply's
 question), or the lookup count when none does; a position whose slot is out
 of range is passed over. `first_answered_effect` states a run as
 `FirstAnsweredRun`: the position found, with every earlier position passed
-over (`FirstAnsweredSkip`), or the count with every position passed over. -/
+over (`FirstAnsweredSkip`), or the count with every position passed over.
+This file is the only one that unfolds `reply.first_answered`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -76,12 +76,12 @@ private theorem first_answered_loop_skip (octInst : message.Octets B)
     unfold reply.first_answered_loop
     simp only [lt, ↓reduceIte]
     rw [slot]
-    simp only [big, bind_ok, bind_tc_ok, next, rest, ↓reduceIte]
+    simp only [big, bind_ok, next, rest, ↓reduceIte]
   | unanswered slot inL read no =>
     unfold reply.first_answered_loop
     simp only [lt, ↓reduceIte]
     rw [slot]
-    simp only [inL, read, no, bind_ok, bind_tc_ok, next, rest, Bool.false_eq_true, ↓reduceIte]
+    simp only [inL, read, no, bind_ok, next, rest, Bool.false_eq_true, ↓reduceIte]
 
 private theorem first_answered_of_found (octInst : message.Octets B)
     (lookups : slots.Slots (Pending S A) L) (now : U64)
@@ -105,7 +105,7 @@ private theorem first_answered_of_found (octInst : message.Octets B)
     unfold reply.first_answered_loop
     simp only [lt, ↓reduceIte]
     rw [slot]
-    simp only [inL, read, yes, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [inL, read, yes, bind_ok, ↓reduceIte]
   | succ n ih =>
     intro pos hn hle skips
     have hlt : pos < r := by scalar_tac
@@ -183,10 +183,10 @@ private theorem run_of_first_answered_loop (octInst : message.Octets B)
         rw [← ok_inj h]
         exact .found hpc skips slot inL read hb
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, next, bind_ok, bind_tc_ok] at h
+        simp only [Bool.false_eq_true, ↓reduceIte, next, bind_ok] at h
         exact ih pos1 (by scalar_tac)
           (fun j hj => more j hj (.unanswered slot inL read hb)) h
-    · simp only [inL, ↓reduceIte, next, bind_ok, bind_tc_ok] at h
+    · simp only [inL, ↓reduceIte, next, bind_ok] at h
       exact ih pos1 (by scalar_tac) (fun j hj => more j hj (.outside slot inL)) h
 
 private theorem first_answered_of_run {octInst : message.Octets B}

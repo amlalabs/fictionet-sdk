@@ -1,7 +1,9 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Dns.Facts.Wire
-import DnsEngine.Effect.Encoder.Fields
+import DnsEngine.Record.Clause.Encoder.Emitted
+import DnsEngine.Record.Clause.Encoder.Mean
+import DnsEngine.Record.Clause.Encoder.MessageFits
 import DnsEngine.Record.Notation
 
 /-! # The standard query the client sends, as `rfc/dns` reads it

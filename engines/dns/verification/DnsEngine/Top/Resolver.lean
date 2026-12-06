@@ -1,10 +1,10 @@
 import DnsEngine.Top.Resolver.Step
 import DnsEngine.Lemmas.Resolver.Endpoint
 import DnsEngine.Lemmas.Resolver.UsablePort
-import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
-import DnsEngine.Effect.Lib.ConfigUdpDelay
-import DnsEngine.Effect.Lib.AddressIsOf
+import DnsEngine.Effect.Config.UdpDelay
+import DnsEngine.Effect.Address.IsOf
 import DnsEngine.Top.Resolver.Config
 import DnsEngine.Effect.Lookup.Empty
 import DnsEngine.Effect.Slots.New
@@ -31,8 +31,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 
@@ -55,7 +53,7 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
     List.mem_iff_getElem.mpr ⟨i, by simp [DnsEffect.Table.live, cfg.sources.property]; omega,
       by simp [DnsEffect.Table.live, List.getElem_take]⟩
   have hany := hf _ hmem
-  simp only [Bool.not_eq_true', Bool.not_eq_false', Bool.not_eq_false] at hany
+  simp only [Bool.not_eq_true', Bool.not_eq_false] at hany
   obtain ⟨a, ha, hae⟩ := List.any_eq_true.mp (by simpa using hany)
   have hoct := (DnsEffect.Lib.addressIsOf_iff a _).mp hae
   unfold DnsEffect.Lib.addressOctets DnsEffect.Lib.addressOctetCount DnsEffect.Lib.endpointAddrOctets

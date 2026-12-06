@@ -1,8 +1,7 @@
 import DnsEngine.Lemmas.Responder.Lift
 import DnsEncFlat
 import DnsEngine.Lemmas.Responder.Encodable
-import DnsEngine.Effect.Responder.NewBound
-import DnsEngine.Effect.Responder.StoreShare
+import DnsEngine.Lemmas.Responder.Store.ZoneShare
 import DnsEngine.Effect.Zones.ValidName
 import DnsEngine.Effect.Zones.NameEnd
 import DnsEngine.Effect.Responder.Names.Valid
@@ -54,8 +53,6 @@ open DnsResponderRun
 
 namespace DnsResponderStore
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-- The octets `o` hold at `at_` the valid name `n` uncompressed, in `len`
 octets, all before `lim`. -/
@@ -249,7 +246,6 @@ noncomputable def cutsAt (s : responder.Server M Z R B O S X) (k : Nat) : List D
   | some zr => (zoneOf MI s k zr).1.cuts
   | none => []
 
-set_option linter.unusedVariables false in
 /-- The store invariant: `Good` of `DnsResponderLift.AnswerContracts`. -/
 structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
   sizes : Sizes MI config s
@@ -264,7 +260,7 @@ structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O 
       (zoneOf MI s j (zoneRows MI s)[j]).1.origin
   blocked : ∀ b ∈ blockedRows MI s, ∃ n, NameAt (octetsOf MI s) s.octets_len.val b.name.val b.len.val n ∧
     ∀ x ∈ (dataOf MI s).held, ¬ Dns.Name.AtOrBelow x.name n
-  rrsets : ∀ i j (hi : i < (zoneRows MI s).length) (hj : j < (zoneRows MI s).length), i ≠ j →
+  rrsets : ∀ i j (_hi : i < (zoneRows MI s).length) (_hj : j < (zoneRows MI s).length), i ≠ j →
     ∀ a ∈ zoneRRs MI s i, ∀ b ∈ zoneRRs MI s j, Dns.SameRRSet a b →
       a.type.val = Dns.RRType.ns ∧ ∃ c ∈ zoneRRs MI s i, Dns.SameRR c b
   nested : ∀ i j (hi : i < (zoneRows MI s).length) (hj : j < (zoneRows MI s).length), i ≠ j →
@@ -314,13 +310,12 @@ theorem StoreGood.toW {config : responder.Config} {s : responder.Server M Z R B 
     blocked := hg.blocked,
     apex := (fun p hp _ => ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1) }
 
-set_option linter.unusedVariables false in
 theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s)
     (hw : ∀ p (hp : p < (zoneRows MI s).length), w = some p →
       ApexNs (zoneOf MI s p (zoneRows MI s)[p]).1 (zoneOf MI s p (zoneRows MI s)[p]).2.1
         (zoneOf MI s p (zoneRows MI s)[p]).2.2)
-    (hr : ∀ i j (hi : i < (zoneRows MI s).length) (hj : j < (zoneRows MI s).length), i ≠ j →
+    (hr : ∀ i j (_hi : i < (zoneRows MI s).length) (_hj : j < (zoneRows MI s).length), i ≠ j →
       ∀ a ∈ zoneRRs MI s i, ∀ b ∈ zoneRRs MI s j, Dns.SameRRSet a b →
         a.type.val = Dns.RRType.ns ∧ ∃ c ∈ zoneRRs MI s i, Dns.SameRR c b)
     (hn : ∀ i j (hi : i < (zoneRows MI s).length) (hj : j < (zoneRows MI s).length), i ≠ j →

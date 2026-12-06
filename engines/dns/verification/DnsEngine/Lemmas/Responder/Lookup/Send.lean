@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Done
+import DnsEngine.Lemmas.Responder.Error.Message
 
 /-! # The sender rules of a complete answer
 
@@ -24,9 +25,6 @@ open DnsResponderRun DnsResponderFinish DnsResponderLookupBuilt DnsResponderLook
 
 namespace DnsResponderLookupSend
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 

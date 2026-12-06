@@ -1,21 +1,22 @@
 import DnsEngine.Lemmas.Resolver.LogStepUnsent
-import DnsEngine.Effect.Lib.DnsRemoveOpening
-import DnsEngine.Effect.Lib.DnsEstablished
-import DnsEngine.Effect.Lib.DnsHasConnection
-import DnsEngine.Effect.Lib.DnsAbortConnection
-import DnsEngine.Effect.Lib.DnsReduceUdp
-import DnsEngine.Effect.Lib.DnsReduceRow
-import DnsEngine.Effect.Lib.DnsCancel
+import DnsEngine.Effect.Dns.RemoveOpening
+import DnsEngine.Effect.Dns.Established
+import DnsEngine.Effect.Dns.HasConnection
+import DnsEngine.Effect.Dns.AbortConnection
+import DnsEngine.Effect.Dns.ReduceUdp
+import DnsEngine.Effect.Dns.ReduceRow
+import DnsEngine.Effect.Dns.Cancel
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Lookup.RemoveHandle
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.KeyIs
+import DnsEngine.Effect.Table.OwnedBy
+import DnsEngine.Effect.Table.QueryOf
+import DnsEngine.Lemmas.Resolver.Cancel
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverLog
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
@@ -121,7 +122,7 @@ theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
     cases (DnsEffect.Lib.dns_reduce_row_effect s s' slot size).mp reduce with
     | run read spend =>
       obtain ⟨hsL, rfl⟩ := DnsResolverInv.rows_index _ _ _ read
-      refine spend_K (DnsEffect.Lib.withRow s slot (DnsEffect.Lib.reducedRow _ size)) at_ slot ?_
+      refine spend_K (DnsResolverRecord.withRow s slot (DnsEffect.Lib.reducedRow _ size)) at_ slot ?_
         (hp.congr rfl rfl) s' spend
       exact h.write at_ slot hp hsL (DnsEffect.Lib.reducedRow _ size) {
         request := rfl,
@@ -194,8 +195,8 @@ theorem countP_drop_owned (h hh : U64) (xs : List Queued) :
       by_cases h1 : hq = h <;> by_cases h2 : hh = h <;>
         simp_all [ownedBy, qIs, List.countP_cons]
     | Failed hf w =>
-      by_cases h1 : hf = h <;> simp_all [ownedBy, qIs, List.countP_cons]
-    | _ => simp_all [ownedBy, qIs, List.countP_cons]
+      by_cases h1 : hf = h <;> simp_all [ownedBy, qIs]
+    | _ => simp_all [ownedBy, qIs]
 
 theorem countP_filter_of {α : Type} (f g : α → Bool) (xs : List α)
     (h : ∀ y, f y = false → g y = false) : (xs.filter f).countP g = xs.countP g := by
@@ -249,7 +250,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
         | Query h' r id' q' o' =>
           simp only [queryOf, Bool.not_eq_false', decide_eq_true_eq] at hy
           subst hy
-          cases r <;> simp [qTcpTo, hne, Ne.symm hne]
+          cases r <;> simp [qTcpTo, Ne.symm hne]
         | _ => simp [qTcpTo]
     · have hn : ∀ p ∈ live s.lookups, p.request.handle ≠ handle :=
         fun p hp he => hl' ⟨p, hp, he⟩
@@ -267,7 +268,7 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
         | Query h' r id' q' o' =>
           simp only [ownedBy, Bool.not_eq_false', decide_eq_true_eq] at hy
           subst hy
-          cases r <;> simp [qTcpTo, hne, Ne.symm hne]
+          cases r <;> simp [qTcpTo, Ne.symm hne]
         | _ => simp [qTcpTo]
   have hkeep : ∀ x ∈ live s'.lookups, x ∈ live s.lookups ∧ x.request.handle ≠ handle := by
     intro x hx

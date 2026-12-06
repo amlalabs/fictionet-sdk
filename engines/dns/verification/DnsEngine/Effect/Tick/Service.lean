@@ -1,6 +1,5 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.L2Loops
 import CoreProofs.Lemmas.Loop.Admissible
 
 /-! # `Dns::service`, the one place proofs read it
@@ -14,7 +13,6 @@ unfolds `tick.Dns.service` or names its loop. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -49,11 +47,11 @@ private theorem service_loop_of_steps {s s' : Dns L S A C Q P X} {at_ : Usize}
     rfl
   | left within serve _ ih =>
     rw [tick.Dns.service_loop]
-    simp only [within, ↓reduceIte, serve, bind_ok, bind_tc_ok, uncurry_apply_pair, eq_self_iff_true]
+    simp only [within, ↓reduceIte, serve, bind_ok, uncurry_apply_pair]
     exact ih
   | kept within serve next _ ih =>
     rw [tick.Dns.service_loop]
-    simp only [within, ↓reduceIte, serve, bind_ok, bind_tc_ok, uncurry_apply_pair,
+    simp only [within, ↓reduceIte, serve, bind_ok, uncurry_apply_pair,
       Bool.false_eq_true,
       next]
     exact ih
@@ -74,7 +72,7 @@ private theorem steps_of_service_loop :
       simp only [uncurry_apply_pair] at h
       cases b with
       | true =>
-        simp only [eq_self_iff_true, ↓reduceIte] at h
+        simp only [↓reduceIte] at h
         obtain ⟨s', rest, hr⟩ := ih s1 at_ r h
         exact ⟨s', .left within serve rest, hr⟩
       | false =>
@@ -88,7 +86,7 @@ private theorem steps_of_service_loop :
 private theorem service_of_steps {s s' : Dns L S A C Q P X}
     (steps : ServiceSteps s 0#usize s') : tick.Dns.service s = ok s' := by
   unfold tick.Dns.service
-  simp only [service_loop_of_steps steps, serviceOut, bind_ok, bind_tc_ok, uncurry_apply_pair]
+  simp only [service_loop_of_steps steps, serviceOut, bind_ok, uncurry_apply_pair]
 
 private theorem steps_of_service {s s' : Dns L S A C Q P X}
     (h : tick.Dns.service s = ok s') : ServiceSteps s 0#usize s' := by

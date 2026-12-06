@@ -1,16 +1,21 @@
 import FictionetEngineDns
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `table::any`
+/-! # `table::any`, the one place proofs read it
 
 `table::any` asks whether one of the first `count` rows passes the row test.
 For a test that answers `p` on every row it reads, the call answers
 `(live rows count).any p`: the rows from position `0` to `count` (all `N`
-rows when `count` passes `N`). -/
+rows when `count` passes `N`).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`any_eq` states what it does; this file is the only one that unfolds
+`table.any`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Table
 
@@ -19,18 +24,9 @@ variable {T K : Type _} {N : Usize}
 /-- The rows a table's `count` names: the first `count`, at most all `N`. -/
 def live (rows : Array T N) (count : Usize) : List T := rows.val.take count.val
 
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
 theorem index_live (rows : Array T N) (at_ : Usize) (h : at_.val < N.val) :
     Array.index_usize rows at_ = ok (rows.val[at_.val]'(by rw [rows.property]; exact h)) := by
-  simp [Array.index_usize, Slice.index_usize,
+  simp [Array.index_usize, 
     List.getElem?_eq_getElem (show at_.val < rows.val.length by rw [rows.property]; exact h)]
 
 /-- The loop from position `at_`: the live rows from `at_` on. -/
@@ -42,7 +38,7 @@ theorem any_loop_eq (inst : table.Test K T) (rows : Array T N) (count : Usize) (
   by_cases hc : at_ < count
   · simp only [hc, ↓reduceIte]
     have hcv : at_.val < count.val := hc
-    obtain ⟨at1, hat1, hv⟩ := usize_succ at_ count hcv
+    obtain ⟨at1, hat1, hv⟩ := loopIndex_next at_ count hcv
     by_cases hn : at_ < N
     · have hnv : at_.val < N.val := hn
       have hi : at_.val < (live rows count).length := by

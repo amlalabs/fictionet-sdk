@@ -2,6 +2,7 @@ import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
 import DnsEngine.Record.Notation
+import DnsEngine.Lemmas.Resolver.TakeReplyNotation
 
 /-! # What `take_reply_rfc` states, by name
 
@@ -17,25 +18,6 @@ open DnsEngineNotation
 namespace DnsEngineTakeReply
 
 variable {L S A C Q P X : Std.Usize}
-
--- The lookup's server count (`lookup::server_count`); `S` is the server
--- table's size where the macro is used.
-set_option hygiene false in
-local macro "cntOf(" q:term ")" : term =>
-  `((if ($q).request.server_count < S then ($q).request.server_count else S).val)
-
--- The live servers of a row: the first `cntOf` configured servers whose bit
--- in `removed` is clear, as endpoints.
-local macro "liveOf(" q:term "," c:term ")" : term =>
-  `((List.range $c).filterMap fun j =>
-    if j < 64 ∧ ($q).removed.val / 2 ^ j % 2 = 1 then none
-    else ((($q).request.servers.val[j]?).map fun e => epOf(e)))
-
--- An EDNS query answered without OPT with FORMERR or NOTIMP, or where EDNS
--- is required (RFC 6891 6.2.2).
-local macro "refusedOf(" q:term "," r:term ")" : term =>
-  `(($q).edns = true ∧ ($r).opt? = none ∧
-    (($r).rcode = 1 ∨ ($r).rcode = 4 ∨ ($q).request.edns = .Required))
 
 /-- The row a truncated UDP reply leaves (RFC 2181 9): over TCP, its
 transmissions gone, due now. -/

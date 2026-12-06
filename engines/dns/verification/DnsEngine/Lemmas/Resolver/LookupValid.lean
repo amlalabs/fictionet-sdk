@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.EndpointSame
+import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Lookup.Valid
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Lemmas.Names.NameValid

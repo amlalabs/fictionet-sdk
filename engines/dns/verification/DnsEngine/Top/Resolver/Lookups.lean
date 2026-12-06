@@ -1,9 +1,9 @@
 import DnsEngine.Top.Resolver.LogCall.Calls
 import DnsEngine.Top.Resolver.Replies
-import DnsEngine.Effect.Lib.DnsNew
-import DnsEngine.Effect.Lib.DnsStep
-import DnsEngine.Effect.Lib.QueuedEmit
-import DnsEngine.Effect.Lib.Constants
+import DnsEngine.Effect.Dns.New
+import DnsEngine.Effect.Dns.Step
+import DnsEngine.Effect.Queued.Emit
+import DnsEngine.Effect.Constants.HighPorts
 import DnsEngine.Effect.Slots.New
 
 /-! # Every lookup of every run keeps the log rules
@@ -44,8 +44,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 
@@ -628,7 +626,7 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       subst item
       have hx : x = .Failed h why := by
         cases x with
-        | Query _ _ _ _ _ => rw [DnsEffect.Lib.queued_emit_query, ok_eq_ok] at ho1; cases ho1; try rfl
+        | Query _ _ _ _ _ => rw [DnsEffect.Lib.queued_emit_query, ok_eq_ok] at ho1; cases ho1
         | Connect _ _ => rw [DnsEffect.Lib.queued_emit_connect, ok_eq_ok] at ho1; cases ho1
         | Close _ => rw [DnsEffect.Lib.queued_emit_close, ok_eq_ok] at ho1; cases ho1
         | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1; try rfl
@@ -709,7 +707,7 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
         | Query _ _ _ _ _ => rw [DnsEffect.Lib.queued_emit_query, ok_eq_ok] at ho1; cases ho1; try rfl
         | Connect _ _ => rw [DnsEffect.Lib.queued_emit_connect, ok_eq_ok] at ho1; cases ho1
         | Close _ => rw [DnsEffect.Lib.queued_emit_close, ok_eq_ok] at ho1; cases ho1
-        | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1; try rfl
+        | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1
       subst hx
       obtain ⟨p, hp, pq⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
       have hph := pq.handle

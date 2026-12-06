@@ -2,13 +2,13 @@ import DnsEngine.Lemmas.Responder.Store.Rows2
 import DnsEngine.Effect.Responder.Store.PushRow
 import DnsEngine.Effect.Responder.Store.IsCut
 import DnsEngine.Effect.Responder.Store.DelegationOk
+import DnsEngine.Lemmas.Responder.Names.Order
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-! ## One more record row -/
 
@@ -296,9 +296,7 @@ structure SigFields (rd : Dns.RData) (f : Dns.Bytes) (ns : List Dns.Name) (t : D
 theorem fields_of_sig (fmt : Dns.RDataFormat) (hfmt : fmt = .sig ∨ fmt = .rrsig) (rd : Dns.RData)
     (hf : Dns.Wire.RData.Fits fmt rd) : ∃ f ns t, SigFields rd f ns t := by
   rcases hfmt with rfl | rfl <;> cases rd <;> simp only [Dns.Wire.RData.Fits] at hf
-  all_goals first
-    | exact absurd hf (by simp)
-    | (rename_i f ns t; exact ⟨f, ns, t, { rdata_eq := rfl, fixed_len := hf.2.1.1 }⟩)
+  all_goals (rename_i f ns t; exact ⟨f, ns, t, { rdata_eq := rfl, fixed_len := hf.2.1.1 }⟩)
 
 theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize)
     (a x : Dns.RR) (hat : a.type = fin16 k) (hxt : x.type = fin16 k)
@@ -330,12 +328,12 @@ theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize)
     simp only [Option.some.injEq] at hcov
     have e0 : f[0]'(by omega) = f'[0]'(by omega) := by
       have := congrArg (fun l => l[0]?) hcov
-      simp [List.getElem?_take] at this
+      simp [] at this
       rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
       exact Option.some.inj this
     have e1 : f[1]'(by omega) = f'[1]'(by omega) := by
       have := congrArg (fun l => l[1]?) hcov
-      simp [List.getElem?_take] at this
+      simp [] at this
       rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
       exact Option.some.inj this
     rw [hrd] at hsl

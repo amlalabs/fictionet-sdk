@@ -1,16 +1,14 @@
 import DnsEngine.Step.Resolver.Tick
 import DnsEngine.Step.Resolver.Inputs
 import DnsEngine.Step.Resolver.Reply
-import DnsEngine.Effect.Lib.DnsStep
-import DnsEngine.Effect.Lib.DnsEntropy
-import DnsEngine.Effect.Lib.QueuedEmit
+import DnsEngine.Effect.Dns.Step
+import DnsEngine.Effect.Dns.Entropy
+import DnsEngine.Effect.Queued.Emit
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 

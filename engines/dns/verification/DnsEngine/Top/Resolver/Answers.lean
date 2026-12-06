@@ -1,8 +1,8 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.EndpointSame
-import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Endpoint.Same
+import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Reply.Offered
 import DnsEngine.Effect.Reply.AnswersTest
 import DnsEngine.Lemmas.Resolver.Endpoint

@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `Dns::udp_route`
+/-! # `Dns::udp_route`, the one place proofs read it
 
 `udp_route slot all_in id port` picks the server and route the next UDP
 query of the lookup in slot `slot` goes to, with ID `id` from local port
@@ -10,12 +10,13 @@ query of the lookup in slot `slot` goes to, with ID `id` from local port
 otherwise the first of the lookup's servers that is next in turn
 (`lookup::is_next`), whose wait has passed (`lookup::ready`) and that has a
 source (`Dns::udp_source`); none when no server qualifies.
-`udp_route_effect` states a run as `UdpRouteRun`. -/
+`udp_route_effect` states a run as `UdpRouteRun`.
+
+This file is the only one that unfolds `tick.Dns.udp_route`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

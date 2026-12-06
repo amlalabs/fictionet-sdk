@@ -3,45 +3,27 @@ import DnsEngine.Effect.Lookup.RoundPlace
 import DnsEngine.Effect.Lookup.AllInRound
 import DnsEngine.Effect.Slots.ShiftDown
 import DnsEngine.Record.Resolver
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::rotate`
+/-! # `lookup::rotate`, the one place proofs read it
 
 `nextRound`: the round restarts when every eligible server was tried
 (`allIn`, `restarted`); `server` moves to the front of the round from its
 place (`fronted`), the round growing by one when it was not in it; and the
 round restarts again when that completes it. A server with no place inside
-the table leaves the round as it is. -/
+the table leaves the round as it is.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`rotate_effect` states what it does; this file is the only one that unfolds
+`lookup.rotate`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 /-- The lookup with its round restarted when `allIn`. -/
 def restarted (p : Pending S A) (allIn : Bool) : Pending S A :=
@@ -170,7 +152,8 @@ theorem rotate_effect (p p' : Pending S A) (server : Usize) (retry : U32) (allIn
     lookup.rotate p server retry allIn = ok p' ↔ Rotate p server retry allIn p' := by
   unfold lookup.rotate
   rw [restart_eq, bind_ok]
-  obtain ⟨place, hplace, -⟩ := round_place_spec (restarted p allIn) server
+  obtain ⟨place, hpv⟩ := usize_of_le (roundPlace_le (restarted p allIn) server.val)
+  have hplace := (round_place_effect (restarted p allIn) server place).mpr hpv
   rw [hplace, bind_ok]
   by_cases hin : place < S
   · have hinv : place.val < S.val := hin

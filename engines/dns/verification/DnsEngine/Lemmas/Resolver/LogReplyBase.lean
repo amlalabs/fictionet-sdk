@@ -1,5 +1,4 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Send
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Lemmas.Resolver.ReplyLookup
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.Restart
@@ -8,6 +7,8 @@ import DnsEngine.Effect.Tick.ClearQueries
 import DnsEngine.Effect.Table.DropWhere
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Slots.Slot
+import DnsEngine.Effect.Slots.RemoveAt
+import DnsEngine.Effect.Queue.Push
 
 /-! # `Inv2` through the reply step
 
@@ -23,8 +24,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -136,7 +135,7 @@ theorem finish_queue (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
         (fun x _ => DnsEngineCancel.queryOf_test p.request.handle x)
     obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
     try dsimp only at hpush
-    obtain ⟨po⟩ := DnsEffect.Dns.push_named q _ hh'
+    obtain ⟨po⟩ := DnsEffect.Queue.push_named q _ hh'
       (Queued.Failed p.request.handle why)
     match po with
     | { r := b, q' := q3, run := hpush', pushed := hcase } =>
@@ -245,8 +244,8 @@ theorem restart_J {m : Nat} {tr : List (LEv S)}
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
     refine {
       inv := ?_
-      order := by rw [DnsEffect.Lib.withRow_order, hl1]
-      count := by rw [DnsEffect.Lib.withRow_count, hl1]
+      order := by rw [DnsResolverRecord.withRow_order, hl1]
+      count := by rw [DnsResolverRecord.withRow_count, hl1]
       now := hn1 }
     refine h1.write at_ slot hat hslot hsL _ ?_ rfl rfl rfl
       (hg := fun g => RowGood.keep (Keep.of (h7 := fun a ha => by
@@ -296,8 +295,10 @@ theorem finish_count (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
     exfalso
     have hsa := rowAt_slot _ _ hsl at_ _ hat find; obtain ⟨o, _, _⟩ := hsa.order; have hsL := hsa.lt
     exact out (by scalar_tac)
-  | .failed (remove := remove) (enqueue := enqueue) .. =>
-    obtain ⟨-, hc, -⟩ := remove_at_order _ _ _ at_ hat hsl.count_le remove
+  | .failed (lookups := lookups) (remove := remove) (enqueue := enqueue) .. =>
+    have hc : lookups.count.val + 1 = s.lookups.count.val := by
+      have := ((DnsEffect.Slots.remove_at_effect _ _ _ _).mp remove).count_val hat hsl.count_le
+      omega
     obtain ⟨res, q2, -, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
     exact hc
 

@@ -1,6 +1,7 @@
 import DnsEngine.Inv.Resolver
-import DnsEngine.Effect.Cancel
+import DnsEngine.Lemmas.Resolver.Live
 import DnsEngine.Effect.Slots.Slot
+import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.TakeFree
 
 /-! # The lookup table's slots
@@ -19,8 +20,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 /-- The slot table is well formed: the order names each slot at most once,
 every slot it names is a row, and the count fits. -/
@@ -129,7 +128,10 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     (s s' : slots.Slots T N) (h : SlotsOk s) (at_ : Usize) (hat : at_.val < s.count.val)
     (hr : slots.Slots.remove_at inst s at_ = ok s') :
     SlotsOk s' ∧ live s' = (live s).eraseIdx at_.val := by
-  obtain ⟨hrows, hcnt, hord⟩ := remove_at_order inst s s' at_ hat h.count_le hr
+  have run := (DnsEffect.Slots.remove_at_effect inst s s' at_).mp hr
+  have hrows := run.rows
+  have hcnt : s'.count.val + 1 = s.count.val := by have := run.count_val hat h.count_le; omega
+  have hord := run.order_getElem? hat h.count_le
   have hol : at_.val < s.order.val.length := by rw [s.order.property]; have := h.count_le; omega
   -- the new order is the old one with the slot at `at_` moved to the end of the live part
   have heq : s'.order.val = ((s.order.val.take s.count.val).eraseIdx at_.val ++
@@ -151,8 +153,8 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
       by_cases h2 : idx + 1 < s.count.val
       · rw [List.append_assoc, List.getElem?_append_left (by omega), List.getElem?_eraseIdx]
         by_cases h3 : idx < at_.val
-        · simp [h3, show ¬ (at_.val ≤ idx) by omega, List.getElem?_take, show idx < s.count.val by omega]
-        · simp [h3, show at_.val ≤ idx by omega, h2, List.getElem?_take]
+        · simp [h3, show ¬ (at_.val ≤ idx) by omega, show idx < s.count.val by omega]
+        · simp [h3, show at_.val ≤ idx by omega, h2]
       · have h4 : ¬ (at_.val ≤ idx ∧ idx + 1 < s.count.val) := by omega
         simp only [h4, ↓reduceIte]
         rw [List.append_assoc, List.getElem?_append_right (by omega), hlen]

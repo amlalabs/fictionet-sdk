@@ -1,16 +1,18 @@
 import Aeneas
+import Library
 
 /-! # Reading a run of a translated `do` block
 
 The effect proofs read a run `f … = ok r` of a translated body step by step:
-`bind_ok_inv` splits a bind that answered into the first call's answer and
-the rest. -/
+`Library.bind_eq_ok` says a bind answered exactly when its first call answered and
+the rest answered from that; `bind_ok_inv` is its reading direction. -/
 
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
 
 namespace DnsEffect.Lib
+
 
 /-- A bind that answered `y`: its first computation answered some `x`, and
 the rest answered `y` from it. -/

@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::write::Reply::additional`, the one place proofs read it
 
@@ -11,22 +12,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -56,8 +41,8 @@ theorem additional_effect (rp : responder.write.Reply) (n : Std.Usize) :
   unfold responder.write.Reply.additional additionalCount
   constructor
   · intro h
-    obtain ⟨o, ho, h⟩ := bind_eq_ok.mp h
-    obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+    obtain ⟨o, ho, h⟩ := Library.bind_eq_ok.mp h
+    obtain ⟨i, hi, h⟩ := Library.bind_eq_ok.mp h
     have hov : o.val = if rp.opt then 1 else 0 := by
       cases hopt : rp.opt <;>
         simp only [hopt, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ho <;> (subst ho; rfl)
@@ -71,9 +56,9 @@ theorem additional_effect (rp : responder.write.Reply) (n : Std.Usize) :
       · exact ⟨1#usize, rfl, rfl⟩
     obtain ⟨o, ho, hov⟩ := hov
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := o) (y := rp.glue) (by scalar_tac))
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     refine ⟨o, ho, ?_⟩
-    rw [bind_eq_ok]
+    rw [Library.bind_eq_ok]
     exact ⟨i, hi, (add_iff _ _ _).mpr (by omega)⟩
 
 @[step] theorem additional_spec (rp : responder.write.Reply)

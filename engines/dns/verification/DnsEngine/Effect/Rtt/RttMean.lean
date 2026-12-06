@@ -1,18 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::rtt_mean`
+/-! # `Dns::rtt_mean`, the one place proofs read it
 
 `rtt_mean` is the RTT estimate a UDP reply on `route` to the lookup in slot
 `slot` gives: none for a slot out of range or with no sample
 (`sole_send`); otherwise the sample `now - sent` (`rttMeanSample`, saturating),
 averaged with the value remembered for the pair when there is one.
-`rtt_mean_effect` states a run as `RttMeanRun`. -/
+`rtt_mean_effect` states a run as `RttMeanRun`.
+
+This file is the only one that unfolds `rtt.Dns.rtt_mean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -58,15 +59,15 @@ private theorem rtt_mean_of_run {s : Dns L S A C Q P X} {slot : Usize} {route : 
     simp only [big, ↓reduceIte]
   | noSample inside read sole =>
     unfold rtt.Dns.rtt_mean
-    simp only [inside, ↓reduceIte, read, bind_ok, bind_tc_ok, sole]
+    simp only [inside, ↓reduceIte, read, bind_ok, sole]
   | first inside read sole past =>
     unfold rtt.Dns.rtt_mean
-    simp only [inside, ↓reduceIte, read, bind_ok, bind_tc_ok, sole, lift, past]
+    simp only [inside, ↓reduceIte, read, bind_ok, sole, lift, past]
     rfl
   | mean inside read sole past add halve =>
     unfold rtt.Dns.rtt_mean
     simp only [rttMeanSample] at add
-    simp only [inside, ↓reduceIte, read, bind_ok, bind_tc_ok, sole, lift, past, add, halve]
+    simp only [inside, ↓reduceIte, read, bind_ok, sole, lift, past, add, halve]
 
 private theorem run_of_rtt_mean {s : Dns L S A C Q P X} {slot : Usize} {route : Route}
     {loc rem : Endpoint} {o : Option U64} (h : rtt.Dns.rtt_mean s slot route loc rem = ok o) :
@@ -85,7 +86,7 @@ private theorem run_of_rtt_mean {s : Dns L S A C Q P X} {slot : Usize} {route : 
       rw [← ok_inj h]
       exact .noSample big read sole
     | some sent =>
-      simp only [lift, bind_ok, bind_tc_ok] at h
+      simp only [lift, bind_ok] at h
       obtain ⟨po, past, h⟩ := bind_ok_inv h
       cases po with
       | none =>

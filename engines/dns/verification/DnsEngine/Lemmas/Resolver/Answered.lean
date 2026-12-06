@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.RouteSame
+import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Reply.AnswersTest
 import DnsEngine.Effect.Reply.Answered

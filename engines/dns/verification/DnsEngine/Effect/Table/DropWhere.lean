@@ -2,21 +2,23 @@ import FictionetEngineDns
 import Queue
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Queue.Len
-import DnsEngine.Effect.Table.Rounds
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Queue.Push
+import DnsEngine.Effect.Queue.Pop
 
-/-! # `table::drop_where`
+/-! # `table::drop_where`, the one place proofs read it
 
 `table::drop_where` takes each queued item out once and puts back the ones
 the test does not pick, in order. `drop_where_effect` states a run as a
 `DropWalk`, round by round. The facts after it read the walk on a queue holding
 `xs`: every item of `xs` was tested (`DropWalk.tests`), and for a test that
 answers `p` on them the queue after the call holds `xs.filter (!p ·)`
-(`DropWalk.holds`); such a test always gives a run (`DropWalk.total`). -/
+(`DropWalk.holds`); such a test always gives a run (`DropWalk.total`). This
+file is the only one that unfolds `table.drop_where`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Queue DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Table
 
@@ -68,7 +70,7 @@ private theorem loop_walk (inst : table.Test K T) (test : K) :
     obtain ⟨⟨o, q1⟩, hpop, h⟩ := DnsEffect.Lib.bind_ok_inv h
     obtain ⟨q2, hm, h⟩ := DnsEffect.Lib.bind_ok_inv h
     obtain ⟨left1, hl1, h⟩ := DnsEffect.Lib.bind_ok_inv h
-    have rest := ih q2 left1 r (by have := pred_val hpos hl1; omega) h
+    have rest := ih q2 left1 r (by have := usize_pred_val hpos hl1; omega) h
     cases o with
     | none =>
       obtain rfl := DnsEffect.Lib.ok_inj hm
@@ -100,7 +102,7 @@ private theorem walk_loop (inst : table.Test K T) (test : K)
 theorem drop_where_effect (inst : table.Test K T) (q : fictionet_core.queue.Queue T N) (test : K)
     (r : fictionet_core.queue.Queue T N) :
     table.drop_where inst q test = ok r ↔ DropWalk inst test q q.len r := by
-  simp only [table.drop_where, DnsEffect.Queue.len_eq, bind_tc_ok, bind_ok]
+  simp only [table.drop_where, DnsEffect.Queue.len_eq, bind_ok]
   exact ⟨loop_walk inst test _ q q.len r rfl, walk_loop inst test⟩
 
 /-- A walk with `left` rounds over a queue holding `zs` tested each of the
@@ -121,7 +123,7 @@ private theorem walk_tests (inst : table.Test K T) (test : K)
   | drop more pop picked next _ ih =>
     intro zs hh hle y hy
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
-    rw [pred_val more next] at hle hy
+    rw [usize_pred_val more next] at hle hy
     rw [List.take_succ_cons, List.mem_cons] at hy
     rcases hy with rfl | hy
     · exact ⟨true, picked⟩
@@ -131,7 +133,7 @@ private theorem walk_tests (inst : table.Test K T) (test : K)
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
     have hcap := holds_cap hh
     have hh2 := push_holds hh1 (by simp at hcap; omega) push
-    rw [pred_val more next] at hle hy
+    rw [usize_pred_val more next] at hle hy
     rw [List.take_succ_cons, List.mem_cons] at hy
     rcases hy with rfl | hy
     · exact ⟨false, passed⟩
@@ -158,7 +160,7 @@ private theorem walk_holds (inst : table.Test K T) (test : K) (p : T → Bool)
   | drop more pop picked next _ ih =>
     intro zs hh hle htest
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
-    rw [pred_val more next] at hle htest ⊢
+    rw [usize_pred_val more next] at hle htest ⊢
     rw [List.take_succ_cons] at htest ⊢
     have hx := htest _ List.mem_cons_self
     rw [picked] at hx
@@ -170,7 +172,7 @@ private theorem walk_holds (inst : table.Test K T) (test : K) (p : T → Bool)
     obtain ⟨rest, rfl, hh1⟩ := pop_some hh pop
     have hcap := holds_cap hh
     have hh2 := push_holds hh1 (by simp at hcap; omega) push
-    rw [pred_val more next] at hle htest ⊢
+    rw [usize_pred_val more next] at hle htest ⊢
     rw [List.take_succ_cons] at htest ⊢
     have hx := htest _ List.mem_cons_self
     rw [passed] at hx

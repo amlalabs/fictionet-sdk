@@ -1,18 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::server_at`
+/-! # `reply::server_at`, the one place proofs read it
 
 `server_at` is the index among lookup `p`'s servers of the first server the
 same as `remote` (`Endpoint::same`), or the server count
 (`lookup::server_count`) when none is. `server_at_effect` states a run as
 `ServerAtRun`: the server found, every earlier one not the same
-(`ServerAtMiss`), or the count with every server not the same. -/
+(`ServerAtMiss`), or the count with every server not the same.
+
+This file is the only one that unfolds `reply.server_at`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -157,21 +158,21 @@ private theorem run_of_server_at_loop (p : Pending S A) (remote : Endpoint) (cou
       obtain ⟨b, same, hm⟩ := bind_ok_inv hm
       cases b with
       | true =>
-        simp only [↓reduceIte, bind_ok, bind_tc_ok] at hm
+        simp only [↓reduceIte, bind_ok] at hm
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hm)
-        simp only [uncurry_apply_pair, next, bind_ok, bind_tc_ok] at h
+        simp only [uncurry_apply_pair, next, bind_ok] at h
         have ne : pos ≠ count := fun he => by rw [he] at hpc; scalar_tac
         rw [server_at_loop_kept p.request remote count pos ne _ pos1 rfl] at h
         rw [← ok_inj h]
         exact .found cnt hpc inS read same (fun j hj => misses j hj (by scalar_tac))
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok] at hm
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at hm
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hm)
-        simp only [uncurry_apply_pair, next, bind_ok, bind_tc_ok] at h
+        simp only [uncurry_apply_pair, next, bind_ok] at h
         exact ih pos1 (by scalar_tac) (fun j hj => more j hj (fun _ => .miss read same)) h
     · unfold reply.server_at_loop at h
       simp only [hpc, inS, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-        bind_ok, bind_tc_ok, uncurry_apply_pair, next] at h
+        bind_ok, uncurry_apply_pair, next] at h
       exact ih pos1 (by scalar_tac) (fun j hj => more j hj (fun h' => absurd h' inS)) h
 
 private theorem server_at_of_run {p : Pending S A} {remote : Endpoint} {k : Usize}
@@ -179,12 +180,12 @@ private theorem server_at_of_run {p : Pending S A} {remote : Endpoint} {k : Usiz
   cases run with
   | found count lt inS read same before =>
     unfold reply.server_at
-    simp only [count, bind_ok, bind_tc_ok]
+    simp only [count, bind_ok]
     exact server_at_loop_of_found p.request remote _ _ _ lt inS read same _ 0#usize rfl
       (by scalar_tac) (fun j _ h2 => before j h2)
   | none count all =>
     unfold reply.server_at
-    simp only [count, bind_ok, bind_tc_ok]
+    simp only [count, bind_ok]
     exact server_at_loop_of_none p.request remote _ _ 0#usize rfl (fun j _ h2 h3 => all j h2 h3)
 
 private theorem run_of_server_at {p : Pending S A} {remote : Endpoint} {k : Usize}

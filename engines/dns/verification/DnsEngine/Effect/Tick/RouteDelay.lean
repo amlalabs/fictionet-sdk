@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::route_delay`
+/-! # `Dns::route_delay`, the one place proofs read it
 
 `route_delay route` is how long a send on `route` waits for its reply: on
 UDP, `Config::udp_delay` of the round trip `predicted` for the route's two
 endpoints; on TCP, the configured `tcp_wait`. `route_delay_effect` states a
-run as `RouteDelayRun`. -/
+run as `RouteDelayRun`.
+
+This file is the only one that unfolds `tick.Dns.route_delay`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

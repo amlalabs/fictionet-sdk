@@ -2,15 +2,13 @@ import DnsEngine.Lemmas.Responder.Lookup.Chain.Visited
 import DnsEngine.Lemmas.Responder.Store.SpecFields
 import DnsEngine.Effect.Responder.Resolve.AtCut
 import DnsEngine.Effect.Responder.Resolve.BesideAnswers
+import DnsEngine.Lemmas.Responder.Names.Selects
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 open DnsResponderLookupExact
 
 namespace DnsResponderLookupChain
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 section Store
@@ -636,7 +634,7 @@ theorem node_nodata (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     omega
   | .data (beside := beside) (notWanted := notWanted) .. =>
     rw [hbf _ beside, hqd] at notWanted
-    simp [DnsEffect.Responder.Resolve.cnameWanted, kind_eq_iff, DS_val, CNAME_val,
+    simp [DnsEffect.Responder.Resolve.cnameWanted, DS_val, CNAME_val,
       DnsResponderLookupNegative.ANY_val] at notWanted
 
 end Store

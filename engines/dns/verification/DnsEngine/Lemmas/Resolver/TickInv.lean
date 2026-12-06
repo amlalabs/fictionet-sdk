@@ -4,7 +4,7 @@ import DnsEngine.Effect.Tick.Expire
 import DnsEngine.Effect.Tick.Advance
 import DnsEngine.Effect.Tick.Touch
 import DnsEngine.Effect.Tick.Send
-import DnsEngine.Effect.Lib.DnsQuestion
+import DnsEngine.Effect.Dns.Question
 import DnsEngine.Effect.Tick.UdpSource
 import DnsEngine.Effect.Tick.UdpRoute
 import DnsEngine.Effect.Tick.TcpRoute
@@ -18,8 +18,6 @@ import DnsEngine.Effect.Tick.Service
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -114,7 +112,7 @@ theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
     have helig := is_next_elig _ server _ ai hnx hsrv
     rw [h.config] at helig
     have hrow2 := record_rowOk _ server _ _ _ _ hrow h.dims.1 h.dims.2 hsrv helig row' record
-    have hinv0 : Inv cfg d { DnsEffect.Lib.withRow s slot row' with client_credits := cred } :=
+    have hinv0 : Inv cfg d { DnsResolverRecord.withRow s slot row' with client_credits := cred } :=
       h.row slot row' hrow2 rfl rfl rfl rfl
     have hs1 := touch_inv _ route hinv0 s1 touch
     have hs1' : Inv cfg d { s1 with draw := none } :=
@@ -292,7 +290,7 @@ theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
 private theorem start_open_charge_inv {cfg : Config P X} {d : List (U16 × U16)}
     {s : Dns L S A C Q P X} {slot : Usize} {row : Pending S A} {rem : U32} {cred : U64}
     (h : Inv cfg d s) (cost : DnsEffect.Tick.StartOpenCharge s slot row rem cred) :
-    Inv cfg d (DnsEffect.Lib.withRow s slot { row with remaining := rem }) := by
+    Inv cfg d (DnsResolverRecord.withRow s slot { row with remaining := rem }) := by
   have hv := u32_pred cost.take
   have hc : SameCount row { row with remaining := rem } := {
     sent := rfl

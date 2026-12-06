@@ -4,8 +4,9 @@ import DnsEngine.Effect.Slots.RemoveAt
 import DnsEngine.Effect.Slots.FindFrom
 import DnsEngine.Effect.Slots.Find
 import CoreProofs.Lemmas.Loop.Admissible
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::remove_handle`
+/-! # `lookup::remove_handle`, the one place proofs read it
 
 Every lookup with handle `handle` leaves the list, the others keeping their
 order, and the call answers the credits they held (`pendingCredits`: two per
@@ -13,13 +14,14 @@ unit of work left, plus one). The search finds the first such lookup; while
 the position found is below the count, its credits are added (`Gain`), the
 entry is removed (`Slots::remove_at`) and the search goes on from that
 position (`Slots::find_from`). `RemoveHandleFrom` states that loop as a
-relation over its rounds. -/
+relation over its rounds.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`remove_handle_effect` states what it does; this file is the only one that unfolds
+`lookup.remove_handle`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace DnsEffect.Lookup
 
@@ -51,18 +53,6 @@ inductive RemoveHandleFrom (handle : U64) :
 
 private def Rets {γ : Type} (call : Result γ) (P : γ → Prop) : Prop := ∀ r, call = ok r → P r
 
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 private theorem gain_sound (s : slots.Slots (Pending S A) L) (sl : Usize) (credits c : U64)
     (h : (if sl < L then do

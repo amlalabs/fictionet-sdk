@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::write::record_size`, the one place proofs read it
 
@@ -12,22 +13,6 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder.Write
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 
 
 /-- A run of `record_size`, stated with `Span::len`: the owner's length `a`
@@ -43,9 +28,9 @@ theorem record_size_effect (r : fictionet_proto_dns.dns_message.Record) (n : Std
   unfold responder.write.record_size
   constructor
   · intro h
-    obtain ⟨a, ha, h⟩ := bind_eq_ok.mp h
+    obtain ⟨a, ha, h⟩ := Library.bind_eq_ok.mp h
     simp only [lift, bind_ok] at h
-    obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
+    obtain ⟨b, hb, h⟩ := Library.bind_eq_ok.mp h
     rw [ok.injEq] at h
     subst h
     exact .sized ha hb

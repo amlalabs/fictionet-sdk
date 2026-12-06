@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::read::expand`, the one place proofs read it
 
@@ -19,22 +20,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Read
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -160,13 +145,13 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
     simp only [hf, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨tag, ht, e⟩ := bind_eq_ok.mp e
+      obtain ⟨tag, ht, e⟩ := Library.bind_eq_ok.mp e
       by_cases hp : tag >= 192#u8
       · simp only [hp, ↓reduceIte, lift, bind_ok] at e
         obtain ⟨i4, hi4, hv⟩ := ptr_val tag
         rw [hi4, bind_ok] at e
-        obtain ⟨h1, hh1, e⟩ := bind_eq_ok.mp e
-        obtain ⟨lo, hlo, e⟩ := bind_eq_ok.mp e
+        obtain ⟨h1, hh1, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨lo, hlo, e⟩ := Library.bind_eq_ok.mp e
         try simp only [lift, bind_ok] at e
         have ptr : PointerTo m here tag (i4 ||| UScalar.cast .Usize lo) :=
           .read (by scalar_tac) (by have := (add_iff _ _ _).mp hh1; simpa using this) hlo (hv lo)
@@ -175,7 +160,7 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
           subst e
           exact .forward fuel ht ptr (by scalar_tac)
         · simp only [hge, ↓reduceIte] at e
-          obtain ⟨hops1, hh, e⟩ := bind_eq_ok.mp e
+          obtain ⟨hops1, hh, e⟩ := Library.bind_eq_ok.mp e
           have vh : hops1.val = hops.val + 1 := by have := (add_iff _ _ _).mp hh; simpa using this
           exact .back fuel ht ptr (by scalar_tac) vh
             ((ih (m.length + 1 - hops1.val) (by omega) _ len hops1 out rfl r).mp e)
@@ -185,8 +170,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
           subst e
           exact .wide fuel ht (by scalar_tac) (by scalar_tac)
         · simp only [hw, ↓reduceIte, lift, bind_ok] at e
-          obtain ⟨size, hsize, e⟩ := bind_eq_ok.mp e
-          obtain ⟨total, htotal, e⟩ := bind_eq_ok.mp e
+          obtain ⟨size, hsize, e⟩ := Library.bind_eq_ok.mp e
+          obtain ⟨total, htotal, e⟩ := Library.bind_eq_ok.mp e
           have hc : (UScalar.cast .Usize tag).val = tag.val := by scalar_tac
           have vsize : size.val = tag.val + 1 := by
             have := (add_iff _ _ _).mp hsize; simp only [hc] at this; simpa using this
@@ -197,8 +182,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
             subst e
             exact .long fuel ht (by scalar_tac) vtotal (by scalar_tac)
           · simp only [hover, ↓reduceIte] at e
-            obtain ⟨dest, hdest, e⟩ := bind_eq_ok.mp e
-            obtain ⟨⟨b, out1⟩, hcopy, e⟩ := bind_eq_ok.mp e
+            obtain ⟨dest, hdest, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨⟨b, out1⟩, hcopy, e⟩ := Library.bind_eq_ok.mp e
             have copied : Copy m dst here len out tag total size b out1 :=
               .run (by scalar_tac) vtotal (by scalar_tac) vsize ((add_iff _ _ _).mp hdest) hcopy
             cases b with
@@ -214,8 +199,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
                 subst e
                 exact .root fuel ht copied hz
               · simp only [hz, ↓reduceIte] at e
-                obtain ⟨here1, hh1, e⟩ := bind_eq_ok.mp e
-                obtain ⟨hops1, hh, e⟩ := bind_eq_ok.mp e
+                obtain ⟨here1, hh1, e⟩ := Library.bind_eq_ok.mp e
+                obtain ⟨hops1, hh, e⟩ := Library.bind_eq_ok.mp e
                 have vh : hops1.val = hops.val + 1 := by
                   have := (add_iff _ _ _).mp hh; simpa using this
                 exact .label fuel ht copied hz ((add_iff _ _ _).mp hh1) vh
@@ -274,8 +259,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
         rw [(add_iff (UScalar.cast .Usize tag) 1#usize size).mpr (by simp only [hc]; simpa using sized),
           bind_ok, (add_iff len size total).mpr (by omega), bind_ok]
         simp only [show ¬ (total > responder.names.NAME_MAX) by scalar_tac, ↓reduceIte]
-        refine bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, copy, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, copy, ?_⟩
         rfl
       | @root _ _ _ total size _ out1 tag _ read copied zero =>
         rw [read, bind_ok]
@@ -287,8 +272,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
         rw [(add_iff (UScalar.cast .Usize tag) 1#usize size).mpr (by simp only [hc]; simpa using sized),
           bind_ok, (add_iff len size total).mpr (by omega), bind_ok]
         simp only [show ¬ (total > responder.names.NAME_MAX) by scalar_tac, ↓reduceIte]
-        refine bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, copy, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, copy, ?_⟩
         change (if tag = 0#u8 then _ else _) = _
         simp only [zero, ↓reduceIte]
       | @label _ _ _ total size here1 hops1 _ out1 tag _ _ read copied nonzero next step rest =>
@@ -301,8 +286,8 @@ private theorem loop_iff (m : Slice Std.U8) (dst : Std.Usize) (hm : m.length < U
         rw [(add_iff (UScalar.cast .Usize tag) 1#usize size).mpr (by simp only [hc]; simpa using sized),
           bind_ok, (add_iff len size total).mpr (by omega), bind_ok]
         simp only [show ¬ (total > responder.names.NAME_MAX) by scalar_tac, ↓reduceIte]
-        refine bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
-        refine bind_eq_ok.mpr ⟨_, copy, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, (add_iff _ _ _).mpr at_, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, copy, ?_⟩
         change (if tag = 0#u8 then _ else _) = _
         simp only [↓reduceIte, nonzero, (add_iff _ _ _).mpr next, bind_ok,
           (add_iff _ _ _).mpr (show hops1.val = hops.val + (1#usize).val by rw [step]; rfl)]
@@ -332,7 +317,7 @@ theorem expand_effect (m : Slice Std.U8) (at_ : Std.Usize) (out : Slice Std.U8) 
   · intro e
     have hm : m.length < Usize.max := by
       unfold responder.read.expand responder.read.expand_loop at e
-      obtain ⟨i1, hi1, -⟩ := bind_eq_ok.mp e
+      obtain ⟨i1, hi1, -⟩ := Library.bind_eq_ok.mp e
       have := (add_iff _ _ _).mp hi1
       have := i1.hBounds
       scalar_tac

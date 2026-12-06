@@ -1,7 +1,8 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
+import DnsEngine.Effect.Lib.Scalar
 
 /-! # `Dns::service_udp`, the one place proofs read it
 
@@ -18,7 +19,6 @@ drops the draw when there is no route. `service_udp_effect` states a run as
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -78,7 +78,7 @@ private theorem run_of_service_udp {s s' : Dns L S A C Q P X} {at_ slot : Usize}
     by_cases hl : s.now < time
     · simp only [gt_iff_lt, hl, ↓reduceIte] at h
       obtain ⟨⟨p1, back⟩, hmut, h⟩ := bind_ok_inv h
-      rw [rows_index_mut s slot row read] at hmut
+      rw [array_index_mut_ok _ slot row read] at hmut
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut)
       simp only [uncurry_apply_pair] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
@@ -119,7 +119,7 @@ private theorem service_udp_of_run {s s' : Dns L S A C Q P X} {at_ slot : Usize}
   | exhausted read wait finish => simp only [read, wait, finish, bind_ok]
   | later read wait not_yet =>
     simp only [read, wait, bind_ok, gt_iff_lt, not_yet, ↓reduceIte]
-    rw [rows_index_mut s slot _ read]
+    rw [array_index_mut_ok _ slot _ read]
     simp only [bind_ok, uncurry_apply_pair]
     rfl
   | noDraw read wait due draw =>

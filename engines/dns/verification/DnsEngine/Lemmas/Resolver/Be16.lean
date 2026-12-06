@@ -29,14 +29,24 @@ theorem be16_wire (bytes : Slice Std.U8) (at_ : Nat) (h1lt : at_ + 1 < bytes.val
   rw [Dns.be16, hslice, Dns.beNat]
   simp [List.foldl, u8ToByte_toNat]
 
-/-- `message::be16` (`Message.be16_spec`) is the spec's `Dns.be16`. -/
+/-- `message::be16` (`Message.be16_effect`) is the spec's `Dns.be16`. -/
 theorem message_be16_eq (bytes : Slice Std.U8) (at_ : Std.Usize)
     (hfit : at_.val + 1 < bytes.length) :
     ∃ v, message.be16 bytes at_ = ok v ∧
       v.val = Dns.be16 (bytes.val.map u8ToByte) at_.val := by
   have h1lt : at_.val + 1 < bytes.val.length := hfit
   have h0lt : at_.val < bytes.val.length := by omega
-  obtain ⟨v, hv, hvv⟩ := DnsEffect.Lib.ok_of_spec (DnsEffect.Message.be16_spec bytes at_ (by scalar_tac))
+  have hb0 := (bytes.val[at_.val]?.getD 0#u8).hBounds
+  have hb1 := (bytes.val[at_.val + 1]?.getD 0#u8).hBounds
+  have hfits : (bytes.val[at_.val]?.getD 0#u8).val * 256 + (bytes.val[at_.val + 1]?.getD 0#u8).val <
+      2 ^ UScalarTy.U16.numBits := by
+    simp only [UScalarTy.numBits] at hb0 hb1 ⊢; omega
+  obtain ⟨v, hv, hvv⟩ : ∃ v : Std.U16, message.be16 bytes at_ = ok v ∧
+      v.val = (bytes.val[at_.val]?.getD 0#u8).val * 256 +
+        (bytes.val[at_.val + 1]?.getD 0#u8).val :=
+    ⟨UScalar.ofNatCore _ hfits,
+      (DnsEffect.Message.be16_effect bytes at_ _).mpr ⟨by scalar_tac, UScalar.ofNatCore_val_eq _⟩,
+      UScalar.ofNatCore_val_eq _⟩
   refine ⟨v, hv, ?_⟩
   rw [hvv, be16_wire bytes at_.val h1lt, List.getElem?_eq_getElem h0lt,
     List.getElem?_eq_getElem h1lt, Option.getD_some, Option.getD_some]

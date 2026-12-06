@@ -2,7 +2,7 @@ import DnsEngine.Inv.Resolver.Log
 import DnsEngine.Lemmas.Resolver.TickHelpers
 import DnsEngine.Effect.Lookup.Record
 import DnsEngine.Effect.Lookup.Ready
-import DnsEngine.Effect.Lib.ConfigUdpDelay
+import DnsEngine.Effect.Config.UdpDelay
 import DnsEngine.Effect.Tick.RouteDelay
 import DnsEngine.Effect.Tick.UdpSource
 import DnsEngine.Effect.Tick.UdpRoute
@@ -23,8 +23,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel DnsResolverRecord
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 

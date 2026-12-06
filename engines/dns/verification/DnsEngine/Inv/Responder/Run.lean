@@ -1,5 +1,5 @@
-import DnsEngine.Effect.Responder.Overflow
-import DnsEngine.Effect.Responder.Udp
+import FictionetEngineDns
+import DnsEngine.Record.Responder.Arena
 import Dns.Facts.ResponderData
 import Dns.Facts.Liveness
 
@@ -36,8 +36,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResponderRun
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 

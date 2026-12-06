@@ -1,8 +1,11 @@
 import DnsEngine.Lemmas.Responder.Lift
-import DnsEngine.Effect.Responder.Error
+import DnsEngine.Lemmas.Responder.Decode
+import DnsEngine.Lemmas.Responder.Error.Finish
 import DnsEngine.Effect.Responder.Names.Octet
 import DnsEngine.Effect.Responder.Write.Empty
 import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Read.Opcode
+import DnsEngine.Effect.Responder.Read.Version
 
 /-! # `Server::answer` against `AnswerServes`, branch by branch
 
@@ -22,8 +25,6 @@ open DnsResponderRun DnsResponderLift
 
 namespace DnsResponderAnswer
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
@@ -46,8 +47,8 @@ theorem names_octet_two (query : Slice U8) :
       ok (if h : 2 < query.val.length then query.val[2]'h else 0#u8) := by
   rw [DnsEffect.Responder.Names.octet_eq]
   by_cases h : 2 < query.val.length
-  · simp [h, List.getElem?_eq_getElem h]
-  · simp [h, List.getElem?_eq_none (Nat.le_of_not_lt h)]
+  · simp [h]
+  · simp [h]
 
 /-- A query of a header's octets with QR clear, read as `Q`, passes the
 header test of `Server::answer`. -/
@@ -178,7 +179,7 @@ theorem answer_unsupported_finish
         ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
           version ≠ 0#u32) ∧
       (rcode = responder.write.NOTIMP ∨ rcode = responder.write.BADVERS) := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have route : responder.resolve.Server.answer MI self on query out ask =
       responder.resolve.Server.unsupported MI self Q on out :=
     Answer.eq_unsupported (head_of_read query Q hlen hqr hread) rop (opcode_ne opval hop)
@@ -195,7 +196,7 @@ theorem answer_unsupported_finish
       simp [unsupportedRcode]
     · simp [hnb]
   | some o =>
-    obtain ⟨v, version⟩ := DnsResponderOverflow.version_ok o
+    obtain ⟨v, version, -⟩ := DnsEffect.Responder.Read.version_answers o
     have ver : Version Q Q.opt (v = 0#u32) := .some opt version
     refine ⟨unsupportedRcode Q.whole (v = 0#u32), ?_, ?_, ?_⟩
     · rw [route, Unsupported.eq_finish ver empty]
@@ -204,7 +205,7 @@ theorem answer_unsupported_finish
         unfold unsupportedRcode at h
         split at h
         · rename_i hb
-          simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hb
+          simp only [Bool.and_eq_true] at hb
           have facts : some o = some o ∧ responder.read.Opt.version o = ok v ∧ v ≠ 0#u32 :=
             ⟨rfl, version, by simpa using hb.2⟩
           exact ⟨hb.1, o, v, facts⟩

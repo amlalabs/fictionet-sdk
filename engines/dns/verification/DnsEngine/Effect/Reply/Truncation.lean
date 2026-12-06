@@ -10,7 +10,6 @@ proof that unfolds `reply.truncation`. -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 

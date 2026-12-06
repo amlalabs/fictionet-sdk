@@ -1,14 +1,12 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Base
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Tick.Send
-import DnsEngine.Effect.Lib.DnsQuestion
+import DnsEngine.Effect.Dns.Question
 import DnsEngine.Effect.Lookup.Record
+import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverLog
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
@@ -75,7 +73,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     have _hs12 := touch_frame _ route s1 htouch; have e1 := _hs12.lookups; have e2 := _hs12.output
     have e3 := _hs12.now; have e4 := _hs12.draw; have e5 := _hs12.config
     have e6 := _hs12.connection_count; have e7 := _hs12.conn_ids
-    simp only [DnsEffect.Lib.withRow] at e1 e2 e3 e4 e5 e6 e7
+    simp only [DnsResolverRecord.withRow] at e1 e2 e3 e4 e5 e6 e7
     -- the row the query is read from is the recorded one
     have hrows1 : s1.lookups.rows = s.lookups.rows.set slot p2 := by rw [e1]
     have hp3' : p3 = p2 := by
@@ -149,7 +147,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     have hpush : fictionet_core.queue.Queue.push s1.output nq = ok (res, q2) := hpush
     have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ys = xs ++ [nq] ∨ ys = xs := by
       intro ys hys
-      obtain ⟨po⟩ := DnsEffect.Dns.push_named s1.output xs hxs1 nq
+      obtain ⟨po⟩ := DnsEffect.Queue.push_named s1.output xs hxs1 nq
       match po with
       | { r := b, q' := q3, run := hpush', pushed := hcase } =>
       rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -202,7 +200,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     -- with room in the queue, the query is queued
     have hq2' : ∀ ys, QueueProofs.Holds q2 ys → ys = xs ++ [nq] := by
       intro ys hys
-      obtain ⟨po⟩ := DnsEffect.Dns.push_named s1.output xs hxs1 nq
+      obtain ⟨po⟩ := DnsEffect.Queue.push_named s1.output xs hxs1 nq
       match po with
       | { r := b, q' := q3, run := hpush', pushed := hcase } =>
       rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -415,7 +413,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         exact ⟨y, hy, xq.of_same hyr hyc⟩
     | backoff =>
       intro ys hys hh d
-      simp only [Inv2Fld.holds]
+      simp only
       rw [hnow1]
       rcases hq2 ys hys with rfl | rfl
       · have hb := h.backoff xs hxs hh d
@@ -435,7 +433,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       · exact h.backoff ys hxs hh d
     | armed =>
       intro ys hys y hy j hj hjc t0 ht0
-      simp only [Inv2Fld.holds] at hy ht0 ⊢
+      simp only at hy ht0 ⊢
       rw [hnow1] at ht0
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · -- the recorded row
@@ -501,7 +499,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     | counted =>
       -- RFC 1035 7.1: the recorded row counts its new query
       intro ys hys y hy j hj hjc
-      simp only [Inv2Fld.holds] at hy ⊢
+      simp only at hy ⊢
       rw [hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
@@ -538,7 +536,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         · exact h.counted ys hxs y hy j hj hjc
     | strays =>
       intro ys hys y hy d hd
-      simp only [Inv2Fld.holds] at hy ⊢
+      simp only at hy ⊢
       rw [hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · rw [hreq] at hd ⊢
@@ -563,7 +561,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         · exact h.strays ys hxs y hy d hd
     | sendsCap =>
       intro y hy j hj hjc
-      simp only [Inv2Fld.holds] at hy ⊢
+      simp only at hy ⊢
       rw [e5]
       rcases hother y hy with rfl | ⟨hy, -⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
@@ -584,7 +582,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       · exact h.sendsCap y hy j hj hjc
     | capped =>
       intro ys hys hh d hnl
-      simp only [Inv2Fld.holds] at hnl ⊢
+      simp only at hnl ⊢
       rw [hnow1, e5]
       have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
       have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by
@@ -601,7 +599,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       · exact h.capped ys hxs hh d hnl'
     | worked =>
       intro ys hys y hy
-      simp only [Inv2Fld.holds] at hy ⊢
+      simp only at hy ⊢
       rw [e5]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hw := h.worked xs hxs p hpmem
@@ -615,7 +613,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         · exact h.worked ys hxs y hy
     | workCap =>
       intro ys hys hh hnl
-      simp only [Inv2Fld.holds] at hnl ⊢
+      simp only at hnl ⊢
       rw [e5]
       have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
       have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by

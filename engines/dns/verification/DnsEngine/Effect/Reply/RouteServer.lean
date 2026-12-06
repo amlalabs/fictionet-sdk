@@ -1,18 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `Dns::route_server`
+/-! # `Dns::route_server`, the one place proofs read it
 
 `route_server` is the server of the lookup in slot `slot` that a reply on
 `route` came from (`server_at`): the remote end of a UDP route, or of the
 live connection a TCP route names (`connection_remote`); with no such
 connection, the server count. `route_server_effect` states a run as
-`RouteServerRun`, one constructor per outcome. -/
+`RouteServerRun`, one constructor per outcome.
+
+This file is the only one that unfolds `reply.Dns.route_server`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -41,17 +42,17 @@ private theorem route_server_of_run {s : Dns L S A C Q P X} {slot : Usize} {rout
   cases run with
   | udp read server =>
     unfold reply.Dns.route_server
-    simp only [read, server, bind_ok, bind_tc_ok]
+    simp only [read, server, bind_ok]
   | tcp read conn server =>
     unfold reply.Dns.route_server
-    simp only [read, bind_ok, bind_tc_ok]
+    simp only [read, bind_ok]
     rw [conn]
-    simp only [bind_ok, bind_tc_ok, server]
+    simp only [bind_ok, server]
   | closed read conn count =>
     unfold reply.Dns.route_server
-    simp only [read, bind_ok, bind_tc_ok]
+    simp only [read, bind_ok]
     rw [conn]
-    simp only [bind_ok, bind_tc_ok, count]
+    simp only [bind_ok, count]
 
 private theorem run_of_route_server {s : Dns L S A C Q P X} {slot : Usize} {route : Route}
     {k : Usize} (h : reply.Dns.route_server s slot route = ok k) :

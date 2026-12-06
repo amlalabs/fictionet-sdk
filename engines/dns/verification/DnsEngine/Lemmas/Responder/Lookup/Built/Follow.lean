@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Built.Steps
+import Library
 import DnsEngine.Effect.Zones.Skip
 import DnsEngine.Effect.Message.Octet
 import DnsEngine.Effect.Responder.Resolve.DsZone
@@ -7,21 +8,9 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish
 
 namespace DnsResponderLookupBuilt
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## Names in place: `zones::skip` -/
-
-theorem ok_of_spec' {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-theorem usize_add_ok' (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max) :
-    ∃ z : Std.Usize, a + b = ok z ∧ z.val = a.val + b.val := by
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec' (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-  exact ⟨z, hz, by simpa using hzv⟩
 
 /-- An octet as the spec's. -/
 def u8b (b : Std.U8) : UInt8 := UInt8.ofBitVec b.bv
@@ -66,16 +55,16 @@ theorem skip_walk (x : Slice Std.U8) (nlim : Std.Usize) :
         have := congrArg List.head? hx'; simp at this
         have hl' := hl; simp only [Dns.Label.Valid] at hl'
         have hmod : l.length.toUInt8.toNat = l.length := by
-          simp [Nat.toUInt8, UInt8.toNat_ofNat, Nat.mod_eq_of_lt (by omega : l.length < 256)]
+          simp [Nat.toUInt8, Nat.mod_eq_of_lt (by omega : l.length < 256)]
         have hval := congrArg UInt8.toNat this
         rwa [u8b_toNat, hmod] at hval
       have htag_cast : (UScalar.cast .Usize (x.val[here.val]'hx_lt)).val = l.length := by
         have : (UScalar.cast .Usize (x.val[here.val]'hx_lt)).val = (x.val[here.val]'hx_lt).val := by scalar_tac
         omega
-      obtain ⟨i2, -, hi2v⟩ := usize_add_ok' (UScalar.cast .Usize (x.val[here.val]'hx_lt)) 1#usize (by
+      obtain ⟨i2, -, hi2v⟩ := Library.usize_add_ok (UScalar.cast .Usize (x.val[here.val]'hx_lt)) 1#usize (by
         have := hl.2; scalar_tac)
-      obtain ⟨here1, -, hhere1v⟩ := usize_add_ok' here i2 (by simp at hi2v; scalar_tac)
-      obtain ⟨k1, -, hk1v⟩ := usize_add_ok' k 1#usize (by scalar_tac)
+      obtain ⟨here1, -, hhere1v⟩ := Library.usize_add_ok here i2 (by simp at hi2v; scalar_tac)
+      obtain ⟨k1, -, hk1v⟩ := Library.usize_add_ok k 1#usize (by scalar_tac)
       have hsum : here1.val = here.val + (l.length + 1) := by simp at hi2v hhere1v; omega
       have hx_next : (x.val.drop here1.val).map u8b = Dns.Name.flat ls ++ rest := by
         have hd := congrArg (List.drop (l.length + 1)) hx'

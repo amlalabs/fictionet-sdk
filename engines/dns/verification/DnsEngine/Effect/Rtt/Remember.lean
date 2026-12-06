@@ -3,19 +3,20 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.RttForTest
 
-/-! # `Dns::remember`
+/-! # `Dns::remember`, the one place proofs read it
 
 `remember` stores `value` as the RTT of the pair `(local, remote)`: the
 cache's rows for the pair leave it (`Slots::remove_all` with the key
 `rttForKey`); a full cache (`RTT_ROWS` rows) drops its last row in order
 (`Slots::remove_at`); the new row `rememberRow` goes first in order
 (`Slots::push_front`). `remember_effect` states a run as `RememberRun`. A run changes the RTT cache
-only (`RememberRun.same`). -/
+only (`RememberRun.same`).
+
+This file is the only one that unfolds `rtt.Dns.remember`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -61,11 +62,11 @@ private theorem remember_of_run {s s' : Dns L S A C Q P X} {loc rem : Endpoint} 
   | fits clear room push =>
     unfold rtt.Dns.remember
     simp only [rttForKey, rememberRow] at clear push
-    simp only [clear, bind_ok, bind_tc_ok, room, ↓reduceIte, push]
+    simp only [clear, bind_ok, room, ↓reduceIte, push]
   | full clear room back drop push =>
     unfold rtt.Dns.remember
     simp only [rttForKey, rememberRow] at clear push
-    simp only [clear, bind_ok, bind_tc_ok, room, ↓reduceIte, back, drop, push]
+    simp only [clear, bind_ok, room, ↓reduceIte, back, drop, push]
 
 private theorem run_of_remember {s s' : Dns L S A C Q P X} {loc rem : Endpoint} {value : U64}
     (h : rtt.Dns.remember s loc rem value = ok s') : RememberRun s loc rem value s' := by
@@ -78,7 +79,7 @@ private theorem run_of_remember {s s' : Dns L S A C Q P X} {loc rem : Endpoint} 
     obtain ⟨s2, push, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     exact .full clear room back drop push
-  · simp only [room, ↓reduceIte, bind_ok, bind_tc_ok] at h
+  · simp only [room, ↓reduceIte, bind_ok] at h
     obtain ⟨s2, push, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     exact .fits clear room push

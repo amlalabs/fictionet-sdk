@@ -2,16 +2,17 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `Config::source_for`
+/-! # `Config::source_for`, the one place proofs read it
 
 `source_for` answers the first configured source (index below
 `source_count`) of the same address family as `remote`, or `source_count`
-when there is none. `source_for_effect` states a run as `SourceForRun`. -/
+when there is none. `source_for_effect` states a run as `SourceForRun`.
+
+This file is the only one that unfolds `tick.Config.source_for`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

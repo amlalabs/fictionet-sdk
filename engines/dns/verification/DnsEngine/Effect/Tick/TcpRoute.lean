@@ -2,18 +2,19 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `Dns::tcp_route`
+/-! # `Dns::tcp_route`, the one place proofs read it
 
 `tcp_route slot all_in id` picks the server and open connection the next
 TCP query of the lookup in slot `slot`, with ID `id`, goes on: the first of
 the lookup's servers that is next in turn (`lookup::is_next`) and has an
 open connection fresh for `id` (`Dns::tcp_connection`), or `none`.
-`tcp_route_effect` states a run as `TcpRouteRun`. -/
+`tcp_route_effect` states a run as `TcpRouteRun`.
+
+This file is the only one that unfolds `tick.Dns.tcp_route`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 

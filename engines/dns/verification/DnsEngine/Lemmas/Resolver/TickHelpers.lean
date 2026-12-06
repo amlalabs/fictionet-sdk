@@ -1,5 +1,5 @@
 import DnsEngine.Inv.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lookup.Rotate
 import DnsEngine.Effect.Lookup.CountSend
 import DnsEngine.Effect.Lookup.ArmServer
@@ -23,8 +23,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
@@ -74,12 +72,12 @@ theorem arr_index {α : Type _} {n : Usize} (v : Array α n) (i : Usize) (x : α
   by_cases hs : i.val < n.val
   · have hl : i.val < v.val.length := by rw [v.property]; exact hs
     have hidx : Array.index_usize v i = ok (v.val[i.val]'hl) := by
-      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
+      simp [Array.index_usize, List.getElem?_eq_getElem hl]
     rw [hidx, ok_eq_ok] at h
     exact ⟨hs, h.symm⟩
   · have hl : ¬ i.val < v.val.length := by rw [v.property]; exact hs
     have hidx : Array.index_usize v i = fail .arrayOutOfBounds := by
-      simp [Array.index_usize, Slice.index_usize,
+      simp [Array.index_usize, 
         List.getElem?_eq_none (by omega : v.val.length ≤ i.val)]
     rw [hidx] at h
     exact absurd h fail_not_ok
@@ -111,7 +109,7 @@ theorem sendsIn_snoc (es : List Sent) (e : Sent) (j : Nat) (tcp : Bool) :
       by_cases h1 : e.server.val = j
       · exact Or.inr (fun h2 => hc ⟨h1, h2⟩)
       · exact Or.inl h1
-    simp [List.filter_cons, this]
+    simp [this]
 
 /-- A server `is_next` picks has had fewer than `retry_limit` sends on the
 row's transport (`lookup::eligible`). -/
@@ -272,7 +270,7 @@ theorem edns_unavailable_ok :
 theorem Inv.withRow {cfg : Config P X} {d : List (U16 × U16)}
     {s : Dns L S A C Q P X} (h : Inv cfg d s) {slot : Usize} {row row' : Pending S A}
     (read : Array.index_usize s.lookups.rows slot = ok row) (hk : SameKey row row')
-    (hc : SameCount row row') : Inv cfg d (DnsEffect.Lib.withRow s slot row') := by
+    (hc : SameCount row row') : Inv cfg d (DnsResolverRecord.withRow s slot row') := by
   obtain ⟨hsl, rfl⟩ := rows_index _ _ _ read
   exact h.row slot _ (rowOk_of_same (rowsOk_get h.rows slot hsl) hk hc) rfl rfl rfl rfl
 

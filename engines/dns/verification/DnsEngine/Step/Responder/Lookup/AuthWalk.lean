@@ -29,9 +29,6 @@ open DnsResponderLookup (staged0)
 
 namespace DnsResponderLookupAuthWalk
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -244,7 +241,7 @@ theorem negCall_ns {s : responder.Server M Z R B O S X} {z : Usize} {rc : U16}
 /-- `negative` completing the answer at `m`, for zone `z` of the question's
 class with RCODE `rc`: `AuthEnd` given `End` when `rc` is NOERROR. -/
 theorem authEnd_neg (hlaw : DnsResponderArena.MemoryLawful MI)
-    (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {z : Usize} {rc : U16}
+    (_hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {z : Usize} {rc : U16}
     (hzl : z.val < (zoneRows MI s).length)
     (hzc : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass)
     {s' rp'} (hc : DnsResponderLookupAbsentDone.NegCall MI config held s z rc s' rp')

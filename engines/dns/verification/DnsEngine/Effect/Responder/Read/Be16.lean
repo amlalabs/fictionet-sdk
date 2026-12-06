@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::read::be16`, the one place proofs read it
 
@@ -13,22 +14,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Read
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -74,11 +59,11 @@ theorem be16_effect (x : Slice Std.U8) (at_ : Std.Usize) (v : Std.U16) :
   constructor
   · intro e
     unfold responder.read.be16 at e
-    obtain ⟨hi, hhi, e⟩ := bind_eq_ok.mp e
+    obtain ⟨hi, hhi, e⟩ := Library.bind_eq_ok.mp e
     simp only [lift, bind_ok] at e
-    obtain ⟨i2, hi2, e⟩ := bind_eq_ok.mp e
-    obtain ⟨i3, hi3, e⟩ := bind_eq_ok.mp e
-    obtain ⟨lo, hlo, e⟩ := bind_eq_ok.mp e
+    obtain ⟨i2, hi2, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨i3, hi3, e⟩ := Library.bind_eq_ok.mp e
+    obtain ⟨lo, hlo, e⟩ := Library.bind_eq_ok.mp e
     simp only [lift, bind_ok, ok.injEq] at e
     obtain ⟨sh, hsh, hshv, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec
       (x := UScalar.cast .U16 hi) (y := 8#i32) (size := UScalar.size .U16)

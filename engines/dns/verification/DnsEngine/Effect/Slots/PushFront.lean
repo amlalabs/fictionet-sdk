@@ -1,16 +1,19 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.ShiftDown
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `Slots::push_front`
+/-! # `Slots::push_front`, the one place proofs read it
 
 Puts `entry` first, in the first free slot: its row takes the entry, the
 other entries move down one position (`frontOrder`), and the count grows by
-one. Nothing changes when every slot is live. -/
+one. Nothing changes when every slot is live.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`push_front_effect` states what it does; this file is the only one that unfolds
+`slots.Slots.push_front`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
@@ -32,10 +35,6 @@ inductive PushFront (s : slots.Slots T N) (entry : T) : slots.Slots T N → Prop
           rows := s.rows.set (UScalar.cast .Usize (firstFree s)) entry
           order := frontOrder s
           count := c }
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
 
 /-- The effect of `Slots::push_front`. -/
 theorem push_front_effect (copy : core.marker.Copy T) (s s' : slots.Slots T N) (entry : T) :

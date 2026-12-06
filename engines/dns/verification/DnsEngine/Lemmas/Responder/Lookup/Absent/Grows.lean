@@ -10,9 +10,6 @@ open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLook
 open DnsResponderLookupNegative
 
 namespace DnsResponderLookupAbsent
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The answer section only grows

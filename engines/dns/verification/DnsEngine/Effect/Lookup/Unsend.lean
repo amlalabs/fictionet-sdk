@@ -1,5 +1,8 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.ShiftUp
+import CoreProofs.Lemmas.Loop.For
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `lookup::unsend`, the one place proofs read it
 
@@ -11,29 +14,14 @@ table, or when there is no such send or no TCP send counted. `unsend_effect`
 is the only proof that reads the loops `lookup.unsend_loop0` and
 `lookup.unsend_loop1`. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem usize_succ (a b : Usize) (h : a.val < b.val) :
-    ∃ c : Usize, a + 1#usize = ok c ∧ c.val = a.val + 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simpa using hv⟩
-
-private theorem usize_pred (a : Usize) (h : 0 < a.val) :
-    ∃ c : Usize, a - 1#usize = ok c ∧ c.val = a.val - 1 := by
-  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := 1#usize) (by scalar_tac))
-  exact ⟨c, hc, by simp at hv; omega⟩
 
 /-- Entry `j` of the log is a TCP send to server `server`. -/
 def tcpHit (log : List Sent) (server j : Nat) : Bool :=
@@ -160,7 +148,7 @@ private theorem loop1_eq (o cur : Array Sent A) (count found i : Usize)
   unfold lookup.unsend_loop1
   have hol : o.val.length = A.val := o.property
   have hcl : cur.val.length = A.val := cur.property
-  obtain ⟨i1, hi1, hv⟩ := usize_succ i count hic
+  obtain ⟨i1, hi1, hv⟩ := loopIndex_next i count hic
   simp only [hi1, bind_ok]
   by_cases hc : i1 < count
   · have hcv : i1.val < count.val := hc

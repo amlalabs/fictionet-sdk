@@ -2,17 +2,18 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Rtt.RttForTest
 
-/-! # `Dns::remembered`
+/-! # `Dns::remembered`, the one place proofs read it
 
 `remembered` looks up the RTT cache for the pair `(local, remote)`: the first
 row in order for the pair (`Slots::find` with the key `rttForKey`), its slot
 (`Slots::slot`), and the value of the row in that slot when the slot is a
-row of the cache. `remembered_effect` states a run as `RememberedRun`. -/
+row of the cache. `remembered_effect` states a run as `RememberedRun`.
+
+This file is the only one that unfolds `rtt.Dns.remembered`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -48,15 +49,15 @@ private theorem remembered_of_run {s : Dns L S A C Q P X} {loc rem : Endpoint}
   | absent find past =>
     unfold rtt.Dns.remembered
     simp only [rttForKey] at find
-    simp only [find, bind_ok, bind_tc_ok, past, ↓reduceIte]
+    simp only [find, bind_ok, past, ↓reduceIte]
   | outside find within place big =>
     unfold rtt.Dns.remembered
     simp only [rttForKey] at find
-    simp only [find, bind_ok, bind_tc_ok, within, ↓reduceIte, place, big]
+    simp only [find, bind_ok, within, ↓reduceIte, place, big]
   | found find within place small read =>
     unfold rtt.Dns.remembered
     simp only [rttForKey] at find
-    simp only [find, bind_ok, bind_tc_ok, within, ↓reduceIte, place, small, read]
+    simp only [find, bind_ok, within, ↓reduceIte, place, small, read]
 
 private theorem run_of_remembered {s : Dns L S A C Q P X} {loc rem : Endpoint}
     {o : Option U64} (h : rtt.Dns.remembered s loc rem = ok o) :

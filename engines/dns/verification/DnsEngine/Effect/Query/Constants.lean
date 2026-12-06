@@ -9,7 +9,6 @@ pseudo-record's type, 41 (RFC 6891 6.1.1). -/
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Query
 

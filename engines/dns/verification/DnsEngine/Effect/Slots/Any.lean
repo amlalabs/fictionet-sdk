@@ -1,14 +1,17 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Slots.Find
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Slots::any`
+/-! # `Slots::any`, the one place proofs read it
 
-Whether an entry passes the row test: the search finds one below the count. -/
+Whether an entry passes the row test: the search finds one below the count.
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`any_eq` states what it does; this file is the only one that unfolds
+`slots.Slots.any`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Slots
 
@@ -22,8 +25,8 @@ theorem any_eq (copy : core.marker.Copy T) (inst : table.Test K T) (s : slots.Sl
     (test : K) (p : T → Bool) (htest : ∀ x ∈ s.rows.val, inst.test test x = ok (p x)) :
     slots.Slots.any copy inst s test = ok (anyPicked s p) := by
   unfold slots.Slots.any anyPicked
-  obtain ⟨r, hr, hv⟩ := find_spec copy inst s test p htest
-  rw [hr, bind_ok, ← hv]
+  obtain ⟨r, hv⟩ := usize_of_le (findFrom_le s p 0)
+  rw [(find_effect copy inst s test p htest r).mpr hv, bind_ok, ← hv]
   rfl
 
 theorem anyPicked_iff (s : slots.Slots T N) (p : T → Bool) :

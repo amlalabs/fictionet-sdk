@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import Library
 
 /-! # `responder::udp::same_family`, the one place proofs read it
 
@@ -15,22 +16,6 @@ set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Udp
 
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -101,7 +86,7 @@ private theorem loop_iff (addresses : Slice Address) (wide : Bool) :
     · simp only [hw, ↓reduceIte]
       constructor
       · intro e
-        obtain ⟨next, hnext, e⟩ := bind_eq_ok.mp e
+        obtain ⟨next, hnext, e⟩ := Library.bind_eq_ok.mp e
         have hv : next.val = at_.val + 1 := by
           have := (add_iff _ _ _).mp hnext; simpa using this
         exact .next (List.getElem?_eq_getElem hl) hw hv

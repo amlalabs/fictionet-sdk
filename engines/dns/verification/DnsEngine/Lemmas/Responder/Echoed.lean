@@ -1,10 +1,15 @@
-import DnsEngine.Effect.Encoder.Fields
+import DnsEngine.Lemmas.Responder.Error.Flags
+import DnsEngine.Lemmas.Responder.Error.Header
+import DnsEngine.Lemmas.Responder.Error.Message
+import DnsEngine.Lemmas.Responder.Names.Limit
+import DnsEngine.Record.Clause.Encoder.MessageFits
 import DnsEngine.Lemmas.Responder.Finish.Emit
 import DnsEngine.Lemmas.Responder.Bare
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Effect.Responder.Resolve.Standard
 import DnsEngine.Record.Build
+import DnsEngine.Effect.Responder.Read.Opcode
 
 /-! # The error replies that echo the question, against `AnswerServes`
 
@@ -25,8 +30,6 @@ open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish
 
 namespace DnsResponderEchoed
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -102,7 +105,7 @@ theorem echo_route (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       else
         responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
           (echoReply Q.opt.isSome responder.write.BADVERS len asked) on out := by
-  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have hq1 : Q.qdcount = 1#u16 := UScalar.eq_of_val_eq (by rw [hqd]; rfl)
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt.isSome
   have expanded : DnsEffect.Responder.Resolve.Answer.Expanded MI self query Q asked r0 s back s1
@@ -356,7 +359,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     unfold echoMsg Dns.Message.rcode
     rw [DnsResponderTrunc.reply_opt]
     have hr4 : (hdrOf Q rcode).rcode.val = rcode.val % 16 := by
-      simp only [hdrOf, DnsResponderTrunc.reply]; rw [a9, fa_rcode]; rfl
+      simp only [hdrOf]; rw [a9, fa_rcode]; rfl
     cases hq : Q.opt.isSome with
     | true =>
       simp only [↓reduceIte, optOf, DnsResponderTrunc.reply]

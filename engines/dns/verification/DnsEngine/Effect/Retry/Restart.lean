@@ -1,19 +1,21 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
-import DnsEngine.Effect.Lib.WithRow
+import DnsEngine.Record.Resolver.WithRow
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 
-/-! # `Dns::restart`
+/-! # `Dns::restart`, the one place proofs read it
 
 `restart` starts a retry of the lookup in slot `slot`: its queued queries
 leave the queue (`clear_queries`), and its row has no transmission in flight
 and is due now (`restarted`). `restart_effect` states a run as
-`RestartRun`. -/
+`RestartRun`.
+
+This file is the only one that unfolds `retry.Dns.restart`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Retry
 
@@ -36,8 +38,8 @@ private theorem restart_of_run {s s' : Dns L S A C Q P X} {slot : Usize}
   cases run with
   | run clear read =>
     unfold retry.Dns.restart
-    rw [clear, bind_ok, rows_index_mut _ slot _ read]
-    simp only [bind_ok, bind_tc_ok]
+    rw [clear, bind_ok, array_index_mut_ok _ slot _ read]
+    simp only [bind_ok]
     rfl
 
 private theorem run_of_restart {s s' : Dns L S A C Q P X} {slot : Usize}

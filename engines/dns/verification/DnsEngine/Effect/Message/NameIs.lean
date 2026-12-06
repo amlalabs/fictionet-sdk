@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `Message::name_is`, the one place proofs read it
 
@@ -9,56 +12,13 @@ with as many units as the message has octets. `NameWalk` is that walk, one
 constructor per step; `name_is_effect` is the only proof that reads the
 function or its loop. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Message
 
 variable {B : Type} {R : Std.Usize}
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem add_iff (a b r : Std.Usize) : a + b = ok r ↔ r.val = a.val + b.val := by
-  constructor
-  · intro e
-    have h := UScalar.add_equiv a b
-    rw [e] at h
-    simp at h
-    exact h.2.1
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
-
-private theorem sub_iff (a b r : Std.Usize) : a - b = ok r ↔ r.val + b.val = a.val := by
-  constructor
-  · intro e
-    have h := UScalar.sub_equiv a b
-    rw [e] at h
-    simp at h
-    omega
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
 
 /-- The position a compression pointer names: the low six bits of its first
 octet, then its second octet. -/
@@ -130,25 +90,25 @@ private theorem loop_iff (inst : message.Octets B) (self : message.Message B R)
     simp only [hf, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨fuel', hfuel', e⟩ := bind_eq_ok.mp e
-      have hsp : fuel'.val + 1 = fuel.val := by have := (sub_iff _ _ _).mp hfuel'; simpa using this
-      obtain ⟨tag, ht, e⟩ := bind_eq_ok.mp e
+      obtain ⟨fuel', hfuel', e⟩ := Library.bind_eq_ok.mp e
+      have hsp : fuel'.val + 1 = fuel.val := by have := (usize_sub_iff _ _ _).mp hfuel'; simp at this; omega
+      obtain ⟨tag, ht, e⟩ := Library.bind_eq_ok.mp e
       by_cases hp : tag >= 192#u8
       · simp only [hp, ↓reduceIte] at e
-        obtain ⟨hi, hhi, e⟩ := bind_eq_ok.mp e
-        obtain ⟨lowAt, hla, e⟩ := bind_eq_ok.mp e
-        obtain ⟨lo, hlo, e⟩ := bind_eq_ok.mp e
+        obtain ⟨hi, hhi, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨lowAt, hla, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨lo, hlo, e⟩ := Library.bind_eq_ok.mp e
         obtain ⟨hi', hhi', hhiv⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec
           (x := UScalar.cast .Usize (tag &&& 63#u8)) (y := 8#i32) (size := UScalar.size .Usize)
           (by decide) (by rcases System.Platform.numBits_eq with h | h <;> simp [h]) rfl)
         rw [hhi, ok.injEq] at hhi'
         subst hhi'
         have hpv := pointer_val tag lo hi (by simpa using hhiv.1)
-        exact .pointer hsp ht (by scalar_tac) (by simpa using (add_iff _ _ _).mp hla) hlo hpv
+        exact .pointer hsp ht (by scalar_tac) (by simpa using (Library.add_iff _ _ _).mp hla) hlo hpv
           ((ih fuel'.val (by omega) _ mine fuel' rfl r).mp e)
       · simp only [hp, ↓reduceIte] at e
         have hlt : tag.val < 192 := by scalar_tac
-        obtain ⟨b, hb, e⟩ := bind_eq_ok.mp e
+        obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
         cases b with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at e
@@ -162,14 +122,14 @@ private theorem loop_iff (inst : message.Octets B) (self : message.Message B R)
             subst e
             exact .root hpos ht hb
           · simp only [hz, ↓reduceIte] at e
-            obtain ⟨i6, hi6, e⟩ := bind_eq_ok.mp e
-            obtain ⟨here', hh', e⟩ := bind_eq_ok.mp e
-            obtain ⟨i8, hi8, e⟩ := bind_eq_ok.mp e
-            obtain ⟨mine', hm', e⟩ := bind_eq_ok.mp e
-            have v6 := (add_iff _ _ _).mp hi6
-            have v8 := (add_iff _ _ _).mp hi8
-            have vh := (add_iff _ _ _).mp hh'
-            have vm := (add_iff _ _ _).mp hm'
+            obtain ⟨i6, hi6, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨here', hh', e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨i8, hi8, e⟩ := Library.bind_eq_ok.mp e
+            obtain ⟨mine', hm', e⟩ := Library.bind_eq_ok.mp e
+            have v6 := (Library.add_iff _ _ _).mp hi6
+            have v8 := (Library.add_iff _ _ _).mp hi8
+            have vh := (Library.add_iff _ _ _).mp hh'
+            have vm := (Library.add_iff _ _ _).mp hm'
             have hc : (UScalar.cast .Usize tag).val = tag.val := by scalar_tac
             exact .next hsp ht hlt hz hb (by rw [vh, v6, hc]; rfl) (by rw [vm, v8, hc]; rfl)
               ((ih fuel'.val (by omega) here' mine' fuel' rfl r).mp e)
@@ -185,42 +145,42 @@ private theorem loop_iff (inst : message.Octets B) (self : message.Message B R)
           (by decide) (by rcases System.Platform.numBits_eq with h | h <;> simp [h]) rfl)
         have htgt : (hi ||| UScalar.cast .Usize lo) = target :=
           UScalar.eq_of_val_eq (by rw [pointer_val tag lo hi (by simpa using hhiv.1), jump])
-        rw [bind_eq_ok]
-        refine ⟨fuel', (sub_iff _ _ _).mpr (by simpa using spend), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨fuel', (usize_sub_iff _ _ _).mpr (by simp; omega), ?_⟩
         rw [read, bind_ok]
         simp only [hp, ↓reduceIte]
-        rw [hhi, bind_ok, bind_eq_ok]
-        refine ⟨lowAt, (add_iff _ _ _).mpr (by simpa using atLow), ?_⟩
+        rw [hhi, bind_ok, Library.bind_eq_ok]
+        refine ⟨lowAt, (Library.add_iff _ _ _).mpr (by simpa using atLow), ?_⟩
         rw [readLow, bind_ok, htgt]
         exact (ih fuel'.val (by omega) target mine fuel' rfl r).mpr rest
       | @differ _ _ _ tag live read label other =>
         have hp : ¬ tag >= 192#u8 := by scalar_tac
         rw [hf1, bind_ok, read, bind_ok]
         simp only [hp, ↓reduceIte]
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         exact ⟨false, other, by simp⟩
       | root live read same =>
         have hp : ¬ (0#u8 : Std.U8) >= 192#u8 := by decide
         rw [hf1, bind_ok, read, bind_ok]
         simp only [hp, ↓reduceIte]
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         exact ⟨true, same, by simp⟩
       | @next _ _ _ fuel' here' mine' tag _ spend read label nonzero same skip skipMine rest =>
         have hp : ¬ tag >= 192#u8 := by scalar_tac
         have hc : (UScalar.cast .Usize tag).val = tag.val := by scalar_tac
         obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec (UScalar.add_spec
           (x := UScalar.cast .Usize tag) (y := 1#usize) (by scalar_tac))
-        rw [bind_eq_ok]
-        refine ⟨fuel', (sub_iff _ _ _).mpr (by simpa using spend), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨fuel', (usize_sub_iff _ _ _).mpr (by simp; omega), ?_⟩
         rw [read, bind_ok]
         simp only [hp, ↓reduceIte]
-        rw [bind_eq_ok]
+        rw [Library.bind_eq_ok]
         refine ⟨true, same, ?_⟩
         simp only [↓reduceIte, nonzero]
-        rw [hi6, bind_ok, bind_eq_ok]
-        refine ⟨here', (add_iff _ _ _).mpr (by simp at hi6v; omega), ?_⟩
-        rw [bind_ok, bind_eq_ok]
-        refine ⟨mine', (add_iff _ _ _).mpr (by simp at hi6v; omega), ?_⟩
+        rw [hi6, bind_ok, Library.bind_eq_ok]
+        refine ⟨here', (Library.add_iff _ _ _).mpr (by simp at hi6v; omega), ?_⟩
+        rw [bind_ok, Library.bind_eq_ok]
+        refine ⟨mine', (Library.add_iff _ _ _).mpr (by simp at hi6v; omega), ?_⟩
         exact (ih fuel'.val (by omega) here' mine' fuel' rfl r).mpr rest
   · have hz : fuel.val = 0 := by scalar_tac
     simp only [hf, ↓reduceIte, ok.injEq]
@@ -243,7 +203,7 @@ theorem name_is_effect (inst : message.Octets B) (self : message.Message B R)
       inst.octets self.octets = ok bytes ∧
       NameWalk inst self nm bytes at_ 0#usize (Slice.len bytes) r := by
   unfold message.Message.name_is
-  rw [bind_eq_ok]
+  rw [Library.bind_eq_ok]
   constructor
   · rintro ⟨bytes, hb, e⟩
     exact ⟨bytes, hb, (loop_iff inst self nm bytes _ at_ 0#usize (Slice.len bytes) rfl r).mp e⟩

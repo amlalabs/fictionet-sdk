@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Lib.EndpointValid
-import DnsEngine.Effect.Lib.EndpointSameAddr
+import DnsEngine.Effect.Endpoint.Valid
+import DnsEngine.Effect.Endpoint.SameAddr
 import DnsEngine.Record.Notation
 
 /-! # Endpoints against `rfc/dns`

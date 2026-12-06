@@ -1,13 +1,13 @@
 import DnsEngine.Lemmas.Resolver.LogRows
-import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Lemmas.Resolver.TickInv
-import DnsEngine.Effect.TakeReply.Retry
-import DnsEngine.Effect.TakeReply.Server
+import DnsEngine.Lemmas.Resolver.TakeReply.Retry
+import DnsEngine.Lemmas.Resolver.TakeReply.Server
 import DnsEngine.Effect.Tick.Finish
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Reply.ConnectionRemote
 import DnsEngine.Effect.Tick.Touch
 import DnsEngine.Effect.Table.DropWhere
+import DnsEngine.Effect.Queue.Push
 
 /-! # `Inv2` through the engine's functions
 
@@ -23,8 +23,6 @@ namespace DnsResolverLog
 
 open DnsResolverInv DnsEngineCancel
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 open Classical
 
@@ -117,7 +115,7 @@ theorem countP_drop_query (h hh : U64) (xs : List Queued) :
     | Query hq r id q opt =>
       by_cases h1 : hq = h <;> by_cases h2 : hh = h <;>
         simp_all [queryOf, qIs, List.countP_cons]
-    | _ => simp_all [queryOf, qIs, List.countP_cons]
+    | _ => simp_all [queryOf, qIs]
 
 theorem countP_nonquery (hh : U64) (zs : List Queued) (hz : ∀ z ∈ zs, isQuery z = false) :
     zs.countP (qIs hh) = 0 := by
@@ -198,7 +196,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       have hh' : QueueProofs.Holds q (xs.filter fun x => !queryOf x p.request.handle) :=
         DnsEffect.Table.DropWalk.holds ((DnsEffect.Table.drop_where_effect _ _ _ _).mp hq) hxs
           (fun x _ => DnsEngineCancel.queryOf_test p.request.handle x)
-      obtain ⟨po⟩ := DnsEffect.Dns.push_named q _ hh'
+      obtain ⟨po⟩ := DnsEffect.Queue.push_named q _ hh'
         (Queued.Failed p.request.handle why)
       match po with
       | { r := b, q' := q3, run := hpush', pushed := hcase } =>
@@ -304,10 +302,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     | slots => exact hok
     | handles => simp only [Inv2Fld.holds]; rw [hlive]; exact h.handles.sublist (List.eraseIdx_sublist _ _)
     | begun =>
-      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      intro x hx; simp only at hx ⊢; rw [hlive] at hx
       exact h.begun x (List.mem_of_mem_eraseIdx hx)
     | servers =>
-      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      intro x hx; simp only at hx ⊢; rw [hlive] at hx
       exact h.servers x (List.mem_of_mem_eraseIdx hx)
     | queries =>
       intro ys hys hh route id qq opt hm
@@ -344,7 +342,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
           have hzz := hzs z hz'
           cases z <;> simp [isQuery, qsendOf] at hzz ⊢
         rw [this, List.append_nil]
-      simp only [Inv2Fld.holds]
+      simp only
       rw [hz, qsends_drop_query]
       split
       · rw [List.append_nil]; exact BOk.prefix hb
@@ -355,7 +353,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       have hxs := fq.held
       obtain rfl := fq.split
       have hzs := fq.noQuery
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       have hne := key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
         h.handles hpl hx
       have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
@@ -375,23 +373,23 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     | counted =>
       intro ys hys x hx j hj hjc
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hr]; simp only [hnot x hx, ↓reduceIte]
       exact h.counted xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc
     | strays =>
       intro ys hys x hx d hd
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hr]; simp only [hnot x hx, ↓reduceIte]
       exact h.strays xs hxs x (List.mem_of_mem_eraseIdx hx) d hd
     | sendsCap =>
       intro x hx j hj hjc
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       exact h.sendsCap x (List.mem_of_mem_eraseIdx hx) j hj hjc
     | capped =>
       intro ys hys hh d hnl
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      simp only at hnl ⊢; rw [hlive] at hnl
       rw [hr]
       split
       · rename_i hhe
@@ -408,13 +406,13 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     | worked =>
       intro ys hys x hx
       obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
-      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      simp only at hx ⊢; rw [hlive] at hx
       rw [hr]; simp only [hnot x hx, ↓reduceIte]
       exact h.worked xs hxs x (List.mem_of_mem_eraseIdx hx)
     | workCap =>
       intro ys hys hh hnl
       obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
-      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      simp only at hnl ⊢; rw [hlive] at hnl
       rw [hr]
       split
       · rename_i hhe

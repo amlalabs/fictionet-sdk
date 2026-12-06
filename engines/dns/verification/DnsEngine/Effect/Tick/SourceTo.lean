@@ -13,7 +13,6 @@ as `SourceToRun`; this file is the only proof that unfolds
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -85,7 +84,7 @@ private theorem source_to_loop_iff (c : Config P X) (remote : Endpoint) (wanted 
     simp only [hl, ↓reduceIte]
     by_cases hP : i < P
     · obtain ⟨e, he⟩ := loopIndex_ok c.sources i (by scalar_tac)
-      simp only [hP, decide_true, Bool.true_and, Bool.and_true, ↓reduceIte, he, bind_ok]
+      simp only [hP, decide_true, Bool.and_true, ↓reduceIte, he, bind_ok]
       constructor
       · intro h
         obtain ⟨found2, hf2, h⟩ := bind_ok_inv h

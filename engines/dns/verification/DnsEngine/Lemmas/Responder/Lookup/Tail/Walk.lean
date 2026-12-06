@@ -13,9 +13,6 @@ open DnsResponderLookupRRSets (AnSep anSep_add rrset_in_reply_false)
 open DnsResponderLookupReferral (RefAddr)
 
 namespace DnsResponderLookupTail
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-! ## The walk's branches
@@ -88,7 +85,7 @@ theorem node_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
     {A : List Dns.RR} (hA : AnIs MI s rp A)
-    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) {r s' rp'}
+    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (_hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     (r = .Ok .Done → Fin MI s' rp' A held) := by
   cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with

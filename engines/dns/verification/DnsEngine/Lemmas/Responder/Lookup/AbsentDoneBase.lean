@@ -1,6 +1,7 @@
 import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
 import DnsEngine.Effect.Responder.Resolve.Nxdomain
+import DnsEngine.Lemmas.Responder.Names.Selects
 
 /-! # The absent-name rules of a complete answer
 
@@ -36,9 +37,6 @@ open DnsResponderLookup (staged0)
 
 namespace DnsResponderLookupAbsentDone
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 variable {M Z R B O S X : Type}
 
@@ -486,7 +484,7 @@ such wildcard, NXDOMAIN from `negative` (RFC 2308 2.1). -/
 theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held .Answer A s rp)
-    (hrc : rp.rcode = responder.write.NOERROR) (z : Usize) (hz : z.val < s.zones_len.val)
+    (_hrc : rp.rcode = responder.write.NOERROR) (z : Usize) (_hz : z.val < s.zones_len.val)
     (at_ len : Usize) (m : Dns.Name) (hm : NameIs MI s rp at_ len m) (k : Nat) (hk0 : 0 < k)
     (hkl : k ≤ m.length) (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
     (rest : Dns.Bytes) (hrest : (st.val.drop at_.val).map u8b = m.flat ++ rest) (ancestor : Usize)

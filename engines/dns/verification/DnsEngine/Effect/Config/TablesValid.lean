@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Table.Any
-import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Table.Foreign
+import DnsEngine.Effect.Table.OnPort
 
 /-! # `Config::tables_valid`, the one place proofs read it
 

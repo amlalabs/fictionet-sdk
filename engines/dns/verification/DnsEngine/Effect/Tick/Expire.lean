@@ -3,18 +3,19 @@ import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Tick.Finish
 
-/-! # `Dns::expire`
+/-! # `Dns::expire`, the one place proofs read it
 
 `expire` finishes the lookup at list position `at` when its deadline has
 passed (`Timeout`), or when its work is used up and its current wait has
 elapsed (`Exhausted`), and says whether it left the list. A position past
 the table, or a lookup with neither, changes nothing. `expire_effect` states
-a run as `ExpireRun`. -/
+a run as `ExpireRun`.
+
+This file is the only one that unfolds `tick.Dns.expire`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -55,11 +56,11 @@ private theorem expire_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool
     (run : ExpireRun s at_ b s') : tick.Dns.expire s at_ = ok (b, s') := by
   unfold tick.Dns.expire
   cases run with
-  | outside find out => simp only [find, bind_ok, bind_tc_ok, out, ↓reduceIte]
+  | outside find out => simp only [find, bind_ok, out, ↓reduceIte]
   | timeout find inside read late finish =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, late, finish]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, late, finish]
   | exhausted find inside read early spent due finish =>
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, early, spent, due, decide_true,
+    simp only [find, bind_ok, inside, ↓reduceIte, read, early, spent, due, decide_true,
       Bool.and_self, finish]
   | @kept slot row find inside read early busy =>
     have hc : ((decide (row.remaining = 0#u32)) && (decide (row.next ≤ s.now))) = false := by
@@ -67,7 +68,7 @@ private theorem expire_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool
       by_cases h : row.remaining = 0#u32
       · exact .inr (fun h' => busy ⟨h, h'⟩)
       · exact .inl h
-    simp only [find, bind_ok, bind_tc_ok, inside, ↓reduceIte, read, early, hc, Bool.false_eq_true]
+    simp only [find, bind_ok, inside, ↓reduceIte, read, early, hc, Bool.false_eq_true]
 
 private theorem run_of_expire {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool}
     (h : tick.Dns.expire s at_ = ok (b, s')) : ExpireRun s at_ b s' := by

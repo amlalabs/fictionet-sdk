@@ -2,7 +2,7 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Reply.Truncation
 
-/-! # `reply::classify_header`
+/-! # `reply::classify_header`, the one place proofs read it
 
 `classify_header` is what the header of a reply decides for lookup `p`
 before its answer section is read: a truncated reply goes by the channel it
@@ -11,12 +11,13 @@ an extension refused (`edns_refused`, RFC 6891 sections 6.1.3 and 6.2.2), is
 an extension failure; another RCODE than NOERROR and NXDOMAIN is a server
 fault; NOERROR and NXDOMAIN go on to the answer section.
 `classify_header_effect` states a run as `ClassifyHeaderRun`, one
-constructor per outcome. -/
+constructor per outcome.
+
+This file is the only one that unfolds `reply.classify_header`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -68,23 +69,23 @@ private theorem classify_header_of_run {octInst : message.Octets B} {p : Pending
   cases run with
   | truncated tc =>
     unfold reply.classify_header
-    simp only [tc, bind_ok, bind_tc_ok, ↓reduceIte, truncation_eq]
+    simp only [tc, bind_ok, ↓reduceIte, truncation_eq]
   | badvers tc rc bad on =>
     unfold reply.classify_header
-    simp only [tc, rc, bad, on, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte,
+    simp only [tc, rc, bad, on, bind_ok, Bool.false_eq_true, ↓reduceIte,
       decide_true, Bool.and_self]
   | refused tc rc notBad refused =>
     unfold reply.classify_header
-    simp only [tc, rc, classify_header_not_bad notBad, refused, bind_ok, bind_tc_ok,
+    simp only [tc, rc, classify_header_not_bad notBad, refused, bind_ok, 
       Bool.false_eq_true, ↓reduceIte]
   | fault tc rc notBad kept error =>
     unfold reply.classify_header
-    simp only [tc, rc, classify_header_not_bad notBad, kept, bind_ok, bind_tc_ok,
+    simp only [tc, rc, classify_header_not_bad notBad, kept, bind_ok, 
       Bool.false_eq_true, ↓reduceIte]
     simp [error.1, error.2]
   | answer tc rc notBad kept fine =>
     unfold reply.classify_header
-    simp only [tc, rc, classify_header_not_bad notBad, kept, bind_ok, bind_tc_ok,
+    simp only [tc, rc, classify_header_not_bad notBad, kept, bind_ok, 
       Bool.false_eq_true, ↓reduceIte]
     rcases fine with h | h <;> simp [h]
 

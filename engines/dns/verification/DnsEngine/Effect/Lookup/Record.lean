@@ -2,42 +2,27 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Rotate
 import DnsEngine.Effect.Lookup.CountSend
 import DnsEngine.Effect.Lookup.ArmServer
+import DnsEngine.Effect.Lib.Bind
 
-/-! # `lookup::record`
+/-! # `lookup::record`, the one place proofs read it
 
 `sentState` for the lookup: rotate the round (`lookup::rotate`), keep the
 transmission and log the send while their tables have room (`Logged`),
 count the send (`lookup::count_send`), note a UDP send at the middle EDNS
 size (`middleTried`), make the lookup due `delay` after the send, use one
 unit of work, forget the preferred server, and arm the server's own retry
-wait (`lookup::arm_server`). -/
+wait (`lookup::arm_server`).
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+`record_effect` states what it does; this file is the only one that unfolds
+`lookup.record`. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace DnsEffect.Lookup
 
 variable {S A : Usize}
-
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x, rfl, h⟩
-  | vis e k =>
-    rw [hm, bind_tc_vis] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
-  | div =>
-    rw [hm, bind_tc_div] at h
-    have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-    rw [← h] at h1; simp at h1
 
 /-- An entry appended to a table at `count` while it has room. -/
 inductive Logged {α : Type} {n : Usize} (arr : Array α n) (count : Usize) (x : α) :

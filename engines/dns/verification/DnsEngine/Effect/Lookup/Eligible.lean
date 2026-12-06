@@ -2,15 +2,17 @@ import FictionetEngineDns
 import DnsEngine.Effect.Lookup.Removed
 import DnsEngine.Effect.Lookup.Sends
 
-/-! # `lookup::eligible`
+/-! # `lookup::eligible`, the one place proofs read it
 
 RFC 1035 section 7.1 (`eligibleServers`): server `j` is not removed and was
-sent to fewer than `retry` times on the lookup's current transport. -/
+sent to fewer than `retry` times on the lookup's current transport.
+
+`eligible_eq` states what it does; this file is the only one that unfolds
+`lookup.eligible`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Lookup
 

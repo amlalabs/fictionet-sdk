@@ -1,4 +1,7 @@
 import FictionetEngineDns
+import Library
+import DnsEngine.Effect.Lib.Scalar
+import DnsEngine.Effect.Lib.Bind
 
 /-! # `Message::question_is`, the one place proofs read it
 
@@ -7,45 +10,13 @@ and QCLASS (`be16` 4 and 2 octets before `question_end`) are ours, and
 `name_is` finds our name at `question_at`. A question that ends before
 octet 4 is not ours. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_dns
+open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
 
 namespace DnsEffect.Message
 
 variable {B : Type} {R : Std.Usize}
-
-private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-private theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {y : β} :
-    Aeneas.Std.bind m f = ok y ↔ ∃ x, m = ok x ∧ f x = ok y := by
-  constructor
-  · intro h
-    cases hm : m with
-    | ret x => rw [hm, bind_ok] at h; exact ⟨x, rfl, h⟩
-    | vis e k =>
-      rw [hm, bind_vis] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-    | div =>
-      rw [hm, bind_div] at h
-      have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
-      rw [← h] at h1; simp at h1
-  · rintro ⟨x, hm, hf⟩
-    rw [hm, bind_ok, hf]
-
-private theorem sub_iff (a b r : Std.Usize) : a - b = ok r ↔ r.val + b.val = a.val := by
-  constructor
-  · intro e
-    have h := UScalar.sub_equiv a b
-    rw [e] at h
-    simp at h
-    omega
-  · intro e
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
-    rw [hz, UScalar.eq_of_val_eq (show z.val = r.val by omega)]
 
 /-- What `question_is` answers. -/
 inductive QuestionIs (inst : message.Octets B) (self : message.Message B R) (nm : names.Name)
@@ -98,50 +69,50 @@ theorem question_is_effect (inst : message.Octets B) (self : message.Message B R
   · simp only [hlt, ↓reduceIte]
     constructor
     · intro e
-      obtain ⟨bytes, hb, e⟩ := bind_eq_ok.mp e
-      obtain ⟨typeAt, hta, e⟩ := bind_eq_ok.mp e
-      obtain ⟨t, ht, e⟩ := bind_eq_ok.mp e
-      have vta := (sub_iff _ _ _).mp hta
+      obtain ⟨bytes, hb, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨typeAt, hta, e⟩ := Library.bind_eq_ok.mp e
+      obtain ⟨t, ht, e⟩ := Library.bind_eq_ok.mp e
+      have vta := (usize_sub_iff _ _ _).mp hta
       by_cases hne : t = qtype
       · subst hne
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
-        obtain ⟨classAt, hca, e⟩ := bind_eq_ok.mp e
-        obtain ⟨c, hc, e⟩ := bind_eq_ok.mp e
-        have vca := (sub_iff _ _ _).mp hca
+        obtain ⟨classAt, hca, e⟩ := Library.bind_eq_ok.mp e
+        obtain ⟨c, hc, e⟩ := Library.bind_eq_ok.mp e
+        have vca := (usize_sub_iff _ _ _).mp hca
         by_cases hcne : c = qclass
         · subst hcne
           simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
-          exact .asked hb (by simpa [hcast] using vta) ht (by simpa [hcast] using vca) hc hcastAt e
+          exact .asked hb (by simp [hcast] at vta ⊢; omega) ht (by simp [hcast] at vca ⊢; omega) hc hcastAt e
         · simp only [bne_iff_ne.mpr hcne, ↓reduceIte, ok.injEq] at e
           subst e
-          exact .otherClass hb (by simpa [hcast] using vta) ht (by simpa [hcast] using vca) hc hcne
+          exact .otherClass hb (by simp [hcast] at vta ⊢; omega) ht (by simp [hcast] at vca ⊢; omega) hc hcne
       · simp only [bne_iff_ne.mpr hne, ↓reduceIte, ok.injEq] at e
         subst e
-        exact .otherType hb (by simpa [hcast] using vta) ht hne
+        exact .otherType hb (by simp [hcast] at vta ⊢; omega) ht hne
     · intro run
       cases run with
       | short lt => exact absurd lt (by scalar_tac)
-      | otherType octets atType readType ne =>
-        rw [octets, bind_ok, bind_eq_ok]
-        refine ⟨_, (sub_iff _ _ _).mpr (by simp [hcast]; omega), ?_⟩
+      | @otherType bytes typeAt t octets atType readType ne =>
+        rw [octets, bind_ok, Library.bind_eq_ok]
+        refine ⟨typeAt, (usize_sub_iff _ _ _).mpr ⟨by simp [hcast]; omega, by simp [hcast]; omega⟩, ?_⟩
         rw [readType, bind_ok]
         simp only [bne_iff_ne.mpr ne, ↓reduceIte]
-      | otherClass octets atType readType atClass readClass ne =>
-        rw [octets, bind_ok, bind_eq_ok]
-        refine ⟨_, (sub_iff _ _ _).mpr (by simp [hcast]; omega), ?_⟩
+      | @otherClass bytes typeAt classAt c octets atType readType atClass readClass ne =>
+        rw [octets, bind_ok, Library.bind_eq_ok]
+        refine ⟨typeAt, (usize_sub_iff _ _ _).mpr ⟨by simp [hcast]; omega, by simp [hcast]; omega⟩, ?_⟩
         rw [readType, bind_ok]
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        rw [bind_eq_ok]
-        refine ⟨_, (sub_iff _ _ _).mpr (by simp [hcast]; omega), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨classAt, (usize_sub_iff _ _ _).mpr ⟨by simp [hcast]; omega, by simp [hcast]; omega⟩, ?_⟩
         rw [readClass, bind_ok]
         simp only [bne_iff_ne.mpr ne, ↓reduceIte]
-      | asked octets atType readType atClass readClass atName found =>
-        rw [octets, bind_ok, bind_eq_ok]
-        refine ⟨_, (sub_iff _ _ _).mpr (by simp [hcast]; omega), ?_⟩
+      | @asked bytes typeAt classAt nameAt _ octets atType readType atClass readClass atName found =>
+        rw [octets, bind_ok, Library.bind_eq_ok]
+        refine ⟨typeAt, (usize_sub_iff _ _ _).mpr ⟨by simp [hcast]; omega, by simp [hcast]; omega⟩, ?_⟩
         rw [readType, bind_ok]
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        rw [bind_eq_ok]
-        refine ⟨_, (sub_iff _ _ _).mpr (by simp [hcast]; omega), ?_⟩
+        rw [Library.bind_eq_ok]
+        refine ⟨classAt, (usize_sub_iff _ _ _).mpr ⟨by simp [hcast]; omega, by simp [hcast]; omega⟩, ?_⟩
         rw [readClass, bind_ok]
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
         rw [show UScalar.cast .Usize self.question_at = _ from

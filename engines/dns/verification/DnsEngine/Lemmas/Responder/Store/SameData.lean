@@ -18,9 +18,6 @@ namespace DnsResponderLookupExact
 
 open DnsResponderStore
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 theorem fields_exists (f : Dns.Bytes) (ns : List Dns.Name) (t : Dns.Bytes) :
     ∃ f' ns' t', Dns.RData.fields f ns t = .fields f' ns' t' :=
@@ -172,9 +169,6 @@ namespace DnsResponderLookupSets
 
 open DnsResponderStore
 
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 theorem sameRRSet_trans {a b c : Dns.RR} (h1 : Dns.SameRRSet a b) (h2 : Dns.SameRRSet b c) :
     Dns.SameRRSet a c := by
@@ -245,7 +239,7 @@ theorem fmt_name_kind (T C : Nat) (f : Dns.RDataFormat)
     (h : Dns.rdataFormat T C = f) : (2 ≤ T ∧ T ≤ 9) ∨ T = 12 ∨ T = 14 ∨ T = 15 := by
   unfold Dns.rdataFormat at h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [ite_eq_iff, reduceCtorEq, false_and, and_false, or_false, false_or, and_true, true_and] at h <;>
+    simp only [ite_eq_iff, reduceCtorEq, and_false, or_false, false_or, and_true] at h <;>
     simp only [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx] at h <;> omega
@@ -257,7 +251,7 @@ theorem canon_id (k c : Nat) (hk : ¬ ((2 ≤ k ∧ k ≤ 9) ∨ k = 12 ∨ k = 
   have key : ∀ f : Dns.RDataFormat, (f = .ns ∨ f = .md ∨ f = .mf ∨ f = .cname ∨ f = .soa ∨ f = .mb ∨
       f = .mg ∨ f = .mr ∨ f = .ptr ∨ f = .minfo ∨ f = .mx) → fmt ≠ f :=
     fun f hfl e => hk (fmt_name_kind k c f hfl (hfm.trans e))
-  cases r <;> first | rfl | skip
+  cases r <;> try rfl
   all_goals (exfalso; (cases fmt <;> simp only [Dns.Wire.RData.Fits] at hf); exact key _ (by simp) rfl)
 
 /-- The walk of `same_octets`'s loop saying no: two octets differ. -/
@@ -453,7 +447,7 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     simp only [Dns.RData.canon, Dns.RData.mx.injEq] at hcan
     obtain ⟨rfl, hcm⟩ := hcan
     simp only [Dns.flatRData] at hax hay hlx hly
-    have hbl : ∀ q : Fin (2 ^ 16), (Dns.beBytes 2 q.val).length = 2 := fun q => by simp [Dns.Wire.length_beBytes]
+    have hbl : ∀ q : Fin (2 ^ 16), (Dns.beBytes 2 q.val).length = 2 := fun q => by simp []
     simp only [List.length_append, hbl] at hlx hly
     have hp1 := flat_pos n
     have hp2 := flat_pos n'

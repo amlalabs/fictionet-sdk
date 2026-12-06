@@ -1,8 +1,9 @@
 import FictionetEngineDns
 import DnsEngine.Record.Resolver
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Lib.WithRow
-import DnsEngine.Effect.Lib.L2Loops
+import DnsEngine.Record.Resolver.WithRow
+import DnsEngine.Record.Resolver.SameTrans
+import DnsEngine.Effect.Lib.Scalar
 import DnsEngine.Effect.Dns.Enqueue
 
 /-! # `Dns::start_open`, the one place proofs read it
@@ -16,7 +17,6 @@ two credits, and the connect is queued. `start_open_effect` states a run as
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Tick
 
@@ -71,12 +71,12 @@ private theorem start_open_of_run {s s' : Dns L S A C Q P X} {slot : Usize}
     obtain ⟨hl, hr, hd⟩ := made
     simp only at hl hr hd
     subst hl hr hd
-    simp only [free, ↓reduceIte, wait, put, next, bind_ok, bind_tc_ok, cost.read, cost.take,
-      rows_index_mut _ _ _ cost.read, cost.charge, uncurry_apply_pair]
+    simp only [free, ↓reduceIte, wait, put, next, bind_ok, cost.read, cost.take,
+      array_index_mut_ok _ _ _ cost.read, cost.charge, uncurry_apply_pair]
     exact enqueue
   | full noPlace cost enqueue =>
-    simp only [noPlace, ↓reduceIte, bind_ok, bind_tc_ok, cost.read, cost.take,
-      rows_index_mut _ _ _ cost.read, cost.charge, uncurry_apply_pair]
+    simp only [noPlace, ↓reduceIte, bind_ok, cost.read, cost.take,
+      array_index_mut_ok _ _ _ cost.read, cost.charge, uncurry_apply_pair]
     exact enqueue
 
 private theorem run_of_start_open {s s' : Dns L S A C Q P X} {slot : Usize}
@@ -94,13 +94,13 @@ private theorem run_of_start_open {s s' : Dns L S A C Q P X} {slot : Usize}
     simp only [uncurry_apply_pair] at h
     obtain ⟨row, read, h⟩ := bind_ok_inv h
     obtain ⟨rem, take, h⟩ := bind_ok_inv h
-    simp only [rows_index_mut _ _ _ read, bind_ok, bind_tc_ok, uncurry_apply_pair] at h
+    simp only [array_index_mut_ok _ _ _ read, bind_ok, uncurry_apply_pair] at h
     obtain ⟨cred, charge, h⟩ := bind_ok_inv h
     exact .opened free wait ⟨rfl, rfl, rfl⟩ put next ⟨read, take, charge⟩ h
-  · simp only [free, ↓reduceIte, bind_ok, bind_tc_ok, uncurry_apply_pair] at h
+  · simp only [free, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
     obtain ⟨row, read, h⟩ := bind_ok_inv h
     obtain ⟨rem, take, h⟩ := bind_ok_inv h
-    simp only [rows_index_mut _ _ _ read, bind_ok, bind_tc_ok, uncurry_apply_pair] at h
+    simp only [array_index_mut_ok _ _ _ read, bind_ok, uncurry_apply_pair] at h
     obtain ⟨cred, charge, h⟩ := bind_ok_inv h
     exact .full free ⟨read, take, charge⟩ h
 
@@ -125,8 +125,8 @@ theorem StartOpenRun.same {s s' : Dns L S A C Q P X} {slot : Usize} {local_ remo
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp ⊢; tauto
   cases run with
   | opened _ _ _ _ _ _ enqueue =>
-    exact l2_same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
+    exact same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
   | full _ _ enqueue =>
-    exact l2_same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
+    exact same_trans (by unfold withRow; dns_same) (DnsEffect.Dns.enqueue_frame enqueue) hl
 
 end DnsEffect.Tick

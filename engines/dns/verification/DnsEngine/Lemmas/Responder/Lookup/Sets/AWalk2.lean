@@ -7,9 +7,6 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 
 namespace DnsResponderLookupSets
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 section AWalk
@@ -155,7 +152,7 @@ theorem nt_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {
     (hzone : responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best))
     (hz : responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z)
     (ho : responder.store.Server.cut_of MI s z st at_ = ok none)
-    (hb3 : responder.store.Server.name_exists MI s z st at_ = ok false) (ask : responder.Ask) {a l : Usize} {s1 rp1}
+    (_hb3 : responder.store.Server.name_exists MI s z st at_ = ok false) (ask : responder.Ask) {a l : Usize} {s1 rp1}
     (habs : responder.resolve.Server.absent MI s { rp with aa := first || rp.aa } z at_ len ask =
       ok (.Ok (.Next a l), s1, rp1)) :
     ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ NT A1 := by

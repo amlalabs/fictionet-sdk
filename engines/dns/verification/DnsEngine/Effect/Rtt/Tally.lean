@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `rtt::tally`
+/-! # `rtt::tally`, the one place proofs read it
 
 `tally` counts one transmission toward `sole_send`'s scan: a transmission on
 the route (`Route::same`) adds one to the count and gives its send time; any
 other leaves the count and time as they were. `tally_effect` states a run as
-`TallyRun`. -/
+`TallyRun`.
+
+This file is the only one that unfolds `rtt.tally`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Rtt
 
@@ -32,10 +33,10 @@ private theorem tally_of_run {found : Usize} {sent : U64} {row : Attempt} {route
   cases run with
   | counted same inc =>
     unfold rtt.tally
-    simp only [same, bind_ok, bind_tc_ok, ↓reduceIte, inc]
+    simp only [same, bind_ok, ↓reduceIte, inc]
   | skipped same =>
     unfold rtt.tally
-    simp only [same, bind_ok, bind_tc_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [same, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 private theorem run_of_tally {found : Usize} {sent : U64} {row : Attempt} {route : Route}
     {r : Usize × U64} (h : rtt.tally found sent row route = ok r) :

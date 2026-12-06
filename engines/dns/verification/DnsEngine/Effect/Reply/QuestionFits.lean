@@ -1,17 +1,18 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `reply::question_fits`
+/-! # `reply::question_fits`, the one place proofs read it
 
 `question_fits` is whether a reply's question section fits lookup `p`'s
 current question: one question that matches it, or none on TCP (RFC 7766
 section 7). `question_fits_effect` states a run as `QuestionFitsRun`, one
-constructor per outcome. -/
+constructor per outcome.
+
+This file is the only one that unfolds `reply.question_fits`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace DnsEffect.Reply
 
@@ -43,15 +44,15 @@ private theorem question_fits_of_run {octInst : message.Octets B} {msg : message
   cases run with
   | empty count =>
     unfold reply.question_fits
-    simp only [count, bind_ok, bind_tc_ok, ↓reduceIte]
+    simp only [count, bind_ok, ↓reduceIte]
     cases route <;> rfl
   | many count some more =>
     unfold reply.question_fits
-    simp only [count, bind_ok, bind_tc_ok, some, more, ↓reduceIte, bne_iff_ne, ne_eq,
+    simp only [count, bind_ok, some, more, ↓reduceIte, bne_iff_ne, ne_eq,
       not_false_eq_true]
   | one count is =>
     unfold reply.question_fits
-    simp only [count, bind_ok, bind_tc_ok, is]
+    simp only [count, bind_ok, is]
     rfl
 
 private theorem run_of_question_fits {octInst : message.Octets B} {msg : message.Message B R}

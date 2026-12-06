@@ -1,5 +1,10 @@
 import RfcAcceptance
 import DnsEngine.Top.Acceptance.Helpers
+import DnsEngine.Lemmas.Responder.Names.Limit
+import DnsEngine.Lemmas.Responder.Names.Selects
+import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
+import DnsEngine.Lemmas.Responder.Udp
+import DnsEngine.Top.Responder.Overflow
 
 /-! # DNS engine: the RFC acceptance test
 
@@ -548,7 +553,7 @@ private theorem tcDnsMsg_rows :
       1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 18253412421708587454)
+  (pin := 2539738632110354525)
 
 /-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
 
