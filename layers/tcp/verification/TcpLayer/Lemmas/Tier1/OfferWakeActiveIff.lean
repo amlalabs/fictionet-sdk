@@ -20,6 +20,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.User.SendWrittenUrgent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
