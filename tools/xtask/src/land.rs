@@ -3,7 +3,8 @@
 //! result, and only when every check passes moves `rel/main-candidate` and
 //! `main` to it, both at once, each only if it is still where it was read
 //! (compare and swap). If either moved meanwhile, it rebases and verifies
-//! again. It never pushes.
+//! again. It never pushes, and it never changes a lane's worktree: it reads
+//! the worktree's HEAD and rebases those commits in a checkout of its own.
 //!
 //! Queued, it lands the waiting requests in rounds: each is rebased onto the
 //! one before it in queue order, every stacked commit (A, A+B, A+B+C, ...)
@@ -27,9 +28,11 @@ pub const USAGE: &str = "cargo xtask land\n\
         rel/main-candidate (or main, if main is ahead of it), run cargo xtask verify on the\n\
         result, and only if every check passes move rel/main-candidate and main to it, together,\n\
         each only if it has not moved since it was read; if either moved, rebase and verify\n\
-        again. A failed check lands nothing and leaves the worktree on the rebased commits; a\n\
-        rebase conflict lands nothing and leaves the worktree as it was. It never pushes. The\n\
-        worktree must have no uncommitted changes to tracked files. Verify runs on the exact commit\n\
+        again. It never pushes, and never changes the worktree: the rebase runs in a checkout\n\
+        of the lander's own (rebase, beside the land slots), and the worktree stays at the HEAD\n\
+        it asked to land from, whether the commits land, fail or conflict. A request from a\n\
+        worktree with uncommitted changes or untracked files is refused before anything is\n\
+        touched. Verify runs on the exact commit\n\
         that lands, in a checkout of the lander's own (land-slot-<n>, under slots/ beside the\n\
         requests, or target/land-slots), never in a lane's worktree, and the commit lands only if\n\
         that checkout is still at it, unchanged, when verify ends. Verify runs here, or, when\n\
@@ -45,15 +48,16 @@ pub const USAGE: &str = "cargo xtask land\n\
         (one that conflicts fails alone), up to LAND_VERIFIES requests (default 1); verifies\n\
         every one of those stacked commits at the same time; moves both branches to the last\n\
         commit of the longest run of passes from the first; and fails the first request whose\n\
-        verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
+        verify failed, with the log of that verify (in logs/ beside the requests). A failure is\n\
+        final: that HEAD is never verified again. The requests\n\
         after it wait for the next round. A verify that gave no verdict (killed by a signal, or\n\
-        $XTASK_REMOTE exited 2, 75 or 255: the build machine or its connection; or the checkout\n\
-        changed) answers no one:\n\
+        $XTASK_REMOTE exited 2, 75 or 255: the build machine or its connection; the checkout\n\
+        changed; or its checkout or run could not be made) answers no one:\n\
         that request and those after it wait for the next round. A request whose verify gave no\n\
         verdict in 2 rounds (counted in <request>.noverdict) is held as stuck: it is answered\n\
         with exit code 1, nothing landed, and LAND_STUCK_<worktree name> goes on the board. An\n\
-        error of the round itself (git or a file) answers no one either: the round's worktrees go\n\
-        back where they asked to land from, the requests wait for the next round, and the error\n\
+        error of the round itself (git or a file) answers no one it has not answered (a pass or a\n\
+        failure it gave stands): the other requests wait for the next round, and the error\n\
         goes on the board as LAND_ROUND_ERROR, once while it repeats round after round. A request\n\
         for the same worktree and HEAD as an\n\
         earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
@@ -186,7 +190,7 @@ fn serve(root: &Path, file: &Path) -> io::Result<()> {
         Err(error) => {
             let error = error.to_string();
             let line = format!(
-                "the round failed, so it answers no one; its worktrees are back where they asked to land from and the requests wait for the next round: {error}"
+                "the round failed, so it answers no one it had not answered; the other requests wait for the next round: {error}"
             );
             let before = fs::read_to_string(&posted).unwrap_or_default();
             if before.split('\0').any(|text| text == error) {
@@ -380,7 +384,7 @@ fn stall(batch: &mut [Request], chain: &[(usize, String)], verdicts: &[Verdict])
             .unwrap_or(request.worktree.as_os_str())
             .to_string_lossy();
         let message = format!(
-            "held as stuck: the verify of {} at {} gave no verdict in {} rounds, so it is not tried again:\n{}\nnothing landed; the worktree is back at {}",
+            "held as stuck: the verify of {} at {} gave no verdict in {} rounds, so it is not tried again:\n{}\nnothing landed; the worktree is untouched at {}",
             request.worktree.display(),
             short(&request.head),
             request.stalls.len(),
@@ -394,9 +398,9 @@ fn stall(batch: &mut [Request], chain: &[(usize, String)], verdicts: &[Verdict])
 }
 
 /// One round over `batch`: answers the requests it lands or fails; the
-/// others are back where they asked to land from, for the next round. An
-/// error of the round itself answers no one it has not landed and puts
-/// their worktrees back.
+/// others wait for the next round. An
+/// error of the round itself answers no one it has not answered. A lane's
+/// worktree is only read, never changed.
 fn land(
     root: &Path,
     batch: &mut [Request],
@@ -405,14 +409,11 @@ fn land(
 ) -> io::Result<()> {
     let mut ready = Vec::new();
     for (index, request) in batch.iter_mut().enumerate() {
-        match git(
-            &request.worktree,
-            &["status", "--porcelain", "--untracked-files=no"],
-        ) {
+        match git(&request.worktree, &["status", "--porcelain"]) {
             Ok(changes) if !changes.is_empty() => {
-                request.outcome = Some(Err(
-                    "the worktree has uncommitted changes; commit them, then land".to_owned(),
-                ));
+                request.outcome = Some(Err(format!(
+                    "the worktree has uncommitted changes or untracked files; commit or remove them, then land; nothing landed and nothing was touched:\n{changes}"
+                )));
             }
             Ok(_) => match git(&request.worktree, &["rev-parse", "HEAD"]) {
                 Ok(head) if head == request.head => ready.push(index),
@@ -428,27 +429,10 @@ fn land(
             Err(error) => request.outcome = Some(Err(error.to_string())),
         }
     }
-    let Err(error) = round(root, batch, &ready, logs, verifies) else {
-        return Ok(());
-    };
-    for &index in &ready {
-        let request = &mut batch[index];
-        if matches!(request.outcome, Some(Ok(_))) {
-            continue;
-        }
-        request.outcome = None;
-        if let Err(reset) = git(
-            &request.worktree,
-            &["reset", "--quiet", "--hard", &request.head],
-        ) {
-            say(&format!(
-                "could not put {} back at {}: {reset}",
-                request.worktree.display(),
-                short(&request.head)
-            ))?;
-        }
-    }
-    Err(error)
+    // A pass or a failure the round gave stands, even when the round then
+    // errs: a failing HEAD is never verified again, so a flaky check cannot
+    // pass it on a retry. The rest wait for the next round.
+    round(root, batch, &ready, logs, verifies)
 }
 
 /// Stacks up to `verifies` of the requests `ready` onto the branches,
@@ -462,7 +446,11 @@ fn round(
     verifies: usize,
 ) -> io::Result<()> {
     let (candidate, main, base) = branches(root)?;
-    let chain = stack(batch, ready, &base, verifies)?;
+    let slots = logs.map_or_else(
+        || root.join("target/land-slots"),
+        |logs| logs.with_file_name("slots"),
+    );
+    let chain = stack(root, &slots.join("rebase"), batch, ready, &base, verifies)?;
     if chain.is_empty() {
         return Ok(());
     }
@@ -473,11 +461,7 @@ fn round(
         short(&base),
         heads.join(", ")
     ))?;
-    let slots = logs.map_or_else(
-        || root.join("target/land-slots"),
-        |logs| logs.with_file_name("slots"),
-    );
-    let verdicts = verify_all(root, &slots, &chain, logs)?;
+    let verdicts = verify_all(root, &slots, &chain, logs);
     let passed = verdicts
         .iter()
         .take_while(|verdict| matches!(verdict, Verdict::Passed))
@@ -485,15 +469,15 @@ fn round(
     if passed > 0 {
         let top = &chain[passed - 1].1;
         if !swap(root, top, &candidate, &main)? {
-            say(
+            return say(
                 "rel/main-candidate or main moved while verifying; the requests wait for the next round",
-            )?;
-            return back(batch, &chain);
+            );
         }
         for (index, head) in &chain[..passed] {
             batch[*index].outcome = Some(Ok(format!(
-                "landed {} with {} of {} verified at once: rel/main-candidate and main moved from {} and {} to {}",
+                "landed {} (rebased from {}; the worktree is untouched there) with {} of {} verified at once: rel/main-candidate and main moved from {} and {} to {}",
                 short(head),
+                short(&batch[*index].head),
                 passed,
                 chain.len(),
                 short(&candidate),
@@ -507,15 +491,15 @@ fn round(
         match &verdicts[passed] {
             Verdict::Failed(failure) => {
                 batch[*index].outcome = Some(Err(format!(
-                    "{failure}\nnothing landed; the worktree is on the rebased commits, at {} on {}",
+                    "{failure}\nnothing landed; the failing commit is {}, rebased onto {}; the worktree is untouched at {}",
                     short(head),
-                    short(below)
+                    short(below),
+                    short(&batch[*index].head)
                 )));
                 say(&format!(
                     "{} requests after it wait for the next round",
                     chain.len() - passed - 1
                 ))?;
-                back(batch, &chain[passed + 1..])?;
             }
             Verdict::NotRun(why) => {
                 say(&format!(
@@ -523,7 +507,6 @@ fn round(
                     short(head),
                     chain.len() - passed - 1
                 ))?;
-                back(batch, &chain[passed..])?;
             }
             Verdict::Passed => {}
         }
@@ -534,6 +517,8 @@ fn round(
 /// Rebases up to `verifies` of the requests `ready` each onto the one before,
 /// from `base`, and gives them with their stacked commits.
 fn stack(
+    root: &Path,
+    slot: &Path,
     batch: &mut [Request],
     ready: &[usize],
     base: &str,
@@ -546,10 +531,11 @@ fn stack(
             break;
         }
         let request = &mut batch[index];
-        match rebase(request, &tip)? {
+        match rebase(root, slot, request, &tip)? {
             Ok(head) if head == tip => {
                 request.outcome = Some(Err(format!(
-                    "nothing to land: the worktree is at {}",
+                    "nothing to land: {} is already on {}",
+                    short(&request.head),
                     short(&tip)
                 )));
             }
@@ -563,35 +549,49 @@ fn stack(
     Ok(chain)
 }
 
-/// Verifies every stacked commit of `chain` at the same time.
+/// Verifies every stacked commit of `chain` at the same time. A commit whose
+/// checkout or verify run could not be made gave no verdict, like one whose
+/// build machine could not be reached: it waits for the next round, and is
+/// held as stuck after `STUCK_ROUNDS` of them.
 fn verify_all(
     root: &Path,
     slots: &Path,
     chain: &[(usize, String)],
     logs: Option<&Path>,
-) -> io::Result<Vec<Verdict>> {
+) -> Vec<Verdict> {
     let mut checkouts = Vec::new();
     for (number, (_, head)) in chain.iter().enumerate() {
         let slot = slots.join(format!("land-slot-{}", number + 1));
-        checkout(root, &slot, head)?;
-        checkouts.push((slot, head));
+        let made = checkout(root, &slot, head).map_err(|error| error.to_string());
+        checkouts.push((slot, head, made));
     }
-    let results: Vec<io::Result<Verdict>> = thread::scope(|scope| {
+    thread::scope(|scope| {
         let mut runs = Vec::new();
-        for (slot, head) in &checkouts {
+        for (slot, head, made) in &checkouts {
             runs.push(scope.spawn(move || {
-                let verdict = verify(slot, head, logs)?;
-                Ok(match at(slot, head) {
+                if let Err(error) = made {
+                    return Verdict::NotRun(format!(
+                        "its checkout {} could not be made: {error}",
+                        slot.display()
+                    ));
+                }
+                let verdict = match verify(slot, head, logs) {
+                    Ok(verdict) => verdict,
+                    Err(error) => return Verdict::NotRun(format!("verify could not run: {error}")),
+                };
+                match at(slot, head) {
                     Ok(()) => verdict,
                     Err(changed) => Verdict::NotRun(format!("{changed} while it was verified")),
-                })
+                }
             }));
         }
         runs.into_iter()
-            .map(|run| run.join().expect("a verify thread panicked"))
+            .map(|run| {
+                run.join()
+                    .unwrap_or_else(|_| Verdict::NotRun("its verify thread panicked".to_owned()))
+            })
             .collect()
-    });
-    results.into_iter().collect()
+    })
 }
 
 /// Puts the lander's own checkout `slot` (made if missing) at exactly
@@ -639,18 +639,6 @@ fn at(slot: &Path, head: &str) -> Result<(), String> {
     }
 }
 
-/// Puts the worktrees of `chain` back where they asked to land from.
-fn back(batch: &[Request], chain: &[(usize, String)]) -> io::Result<()> {
-    for (index, _) in chain {
-        let request = &batch[*index];
-        git(
-            &request.worktree,
-            &["reset", "--quiet", "--hard", &request.head],
-        )?;
-    }
-    Ok(())
-}
-
 /// Where `rel/main-candidate` and `main` are, and the later of the two,
 /// which a landing builds on.
 fn branches(root: &Path) -> io::Result<(String, String, String)> {
@@ -683,38 +671,54 @@ fn ancestor(root: &Path, older: &str, newer: &str) -> io::Result<bool> {
     }
 }
 
-/// Puts the worktree at the commits it asked to land, rebased onto `base`
-/// unless they already contain it, and gives the new HEAD. On a conflict,
-/// puts the worktree back and gives the conflict.
-fn rebase(request: &Request, base: &str) -> io::Result<Result<String, String>> {
-    let worktree = &request.worktree;
-    git(worktree, &["reset", "--quiet", "--hard", &request.head])?;
-    if !ancestor(worktree, base, "HEAD")? {
-        say(&format!(
-            "rebasing {} onto {}",
-            worktree.display(),
-            short(base)
-        ))?;
-        let output = Command::new("git")
-            .current_dir(worktree)
-            .args(["rebase", "--quiet", base])
-            .stdin(Stdio::null())
-            .output()?;
-        if !output.status.success() {
-            let _ = Command::new("git")
-                .current_dir(worktree)
-                .args(["rebase", "--abort"])
-                .status();
-            git(worktree, &["reset", "--quiet", "--hard", &request.head])?;
-            return Ok(Err(format!(
-                "the rebase onto {} stopped; nothing landed and the worktree is as it was:\n{}{}",
-                short(base),
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            )));
-        }
+/// Rebases the commits the request asked to land onto `base` in the
+/// lander's own checkout `slot`, never in the lane's worktree, and gives the
+/// rebased HEAD (the request's own HEAD if it already contains `base`). On a
+/// conflict, gives the conflict.
+fn rebase(
+    root: &Path,
+    slot: &Path,
+    request: &Request,
+    base: &str,
+) -> io::Result<Result<String, String>> {
+    if ancestor(root, base, &request.head)? {
+        return Ok(Ok(request.head.clone()));
     }
-    Ok(Ok(git(worktree, &["rev-parse", "HEAD"])?))
+    say(&format!(
+        "rebasing {} ({}) onto {}",
+        request.worktree.display(),
+        short(&request.head),
+        short(base)
+    ))?;
+    if slot.join(".git").exists() {
+        // A rebase a stopped lander left half done.
+        let _ = Command::new("git")
+            .current_dir(slot)
+            .args(["rebase", "--abort"])
+            .stderr(Stdio::null())
+            .status();
+        git(slot, &["clean", "--quiet", "-fd"])?;
+    }
+    checkout(root, slot, &request.head)?;
+    let output = Command::new("git")
+        .current_dir(slot)
+        .args(["rebase", "--quiet", base])
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        let _ = Command::new("git")
+            .current_dir(slot)
+            .args(["rebase", "--abort"])
+            .status();
+        return Ok(Err(format!(
+            "the rebase of {} onto {} stopped; nothing landed and the worktree is untouched:\n{}{}",
+            short(&request.head),
+            short(base),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    Ok(Ok(git(slot, &["rev-parse", "HEAD"])?))
 }
 
 /// `cargo xtask verify` on the worktree's commit `head`: here, or through
@@ -775,7 +779,11 @@ fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Verdic
         short(head),
         path.display()
     ))?;
-    let text = fs::read_to_string(&path)?;
+    // Bytes, read lossily: a log that is not UTF-8 still fails its request.
+    let text = fs::read(&path).map_or_else(
+        |error| format!("(the log could not be read: {error})"),
+        |bytes| String::from_utf8_lossy(&bytes).into_owned(),
+    );
     let lines: Vec<_> = text.lines().collect();
     Ok(Verdict::Failed(format!(
         "verify of {} failed ({status}); its log is {}, which ends:\n{}",
