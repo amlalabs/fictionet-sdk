@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcRefines
+import TcpLayer.Effect.Seq.Constants
 
 /-! # `Tcp::step_clock`, the one place proofs read it
 
@@ -32,8 +33,7 @@ def clockAt (now : U64) : U64 :=
 theorem clock_at_eq (now : U64) : seq.clock_at now = ok (clockAt now) := by
   unfold seq.clock_at clockAt
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   by_cases h : now.val < U64.max
   · have h' : now < seq.FAR := by
       show now.val < seq.FAR.val; rw [hfar]; rw [hmax] at h; exact h
@@ -41,7 +41,7 @@ theorem clock_at_eq (now : U64) : seq.clock_at now = ok (clockAt now) := by
   · have h' : ¬ now < seq.FAR := by
       show ¬ now.val < seq.FAR.val; rw [hfar]; rw [hmax] at h; exact h
     simp only [h', h, ↓reduceIte]
-    have hs : seq.FAR = 18446744073709551615#u64 := by unfold seq.FAR; rfl
+    have hs : seq.FAR = 18446744073709551615#u64 := by rw [seq.FAR_eq]; rfl
     rw [hs]; rfl
 
 theorem clockAt_val (now : U64) : (clockAt now).val = callTime now := by
@@ -164,7 +164,7 @@ theorem callTime_le (now : U64) : callTime now ≤ now.val := Nat.min_le_left _ 
 /-- A call runs below `FAR`. -/
 theorem callTime_lt_far (now : U64) : callTime now < seq.FAR.val := by
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   unfold callTime; rw [hmax, hfar]; omega
 
 /-- A call at a clock already below `FAR` reads that clock. -/
@@ -192,7 +192,7 @@ theorem callTime_clockAt (now : U64) : callTime (clockAt now) = callTime now := 
 /-- A time below `FAR` is read as itself. -/
 theorem callTime_of_lt {t : U64} (h : t.val < seq.FAR.val) : callTime t = t.val := by
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   unfold callTime; rw [hmax]; rw [hfar] at h; omega
 
 /-- The clock a call answers stays below `FAR` when the host's clock does. -/
