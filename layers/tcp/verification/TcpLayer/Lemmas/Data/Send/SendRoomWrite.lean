@@ -1,5 +1,7 @@
 import FictionetLayerTcp
 import RfcFormTcpInPlace
+import TcpLayer.Effect.Stream.NamedMut
+import TcpLayer.Effect.Stream.SendRoom
 import TcpLayer.Lemmas.Data.Ring.FreeRunsWriteSpec
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Lemmas.Scoreboard
@@ -159,10 +161,7 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     have hid := laws.rows.2.2.2 s.rows nm.row rback hmut
     obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.named_mut mem s nm = ok (none, back) ∧
         ∀ x, back x = { s with rows := rback none } := by
-      unfold stream.Tcp.named_mut
-      simp only [hmut, bind_ok, uncurry_apply_pair]
-      refine ⟨_, rfl, fun _ => ?_⟩
-      rfl
+      exact ⟨_, (TcpEffect.named_mut_effect mem s nm _ _).mpr (.missing (lookup := hmut)), fun _ => rfl⟩
     exact ⟨none, back, hres, fun _ x => ⟨rback none, hbk x, by rw [hid], fun j => by rw [hid]⟩,
       fun r hr => (by rw [hrow] at hr; cases ok_inj hr), fun r h => (by cases h)⟩
   | some row =>
@@ -177,37 +176,15 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     have hrow' : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := fun r hr => by rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
     by_cases hlive : row.incarnation.state ≠ .Closed ∧ row.generation = nm.generation
-    · obtain ⟨hcl, hg⟩ := hlive
-      have hb : (row.generation != nm.generation) = false := by simp [hg]
-      obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.named_mut mem s nm = ok (some row, back) ∧
+    · obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.named_mut mem s nm = ok (some row, back) ∧
           ∀ c, back (some c) = { s with rows := rback (some c) } := by
-        unfold stream.Tcp.named_mut
-        simp only [hmut, bind_ok, uncurry_apply_pair]
-        cases hst : row.incarnation.state
-        case Closed => exact absurd hst hcl
-        all_goals
-          simp only [bind_ok, hb, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-          refine ⟨_, rfl, fun _ => ?_⟩
-          rfl
+        exact ⟨_, (TcpEffect.named_mut_effect mem s nm _ _).mpr (.live (lookup := hmut) (current := hlive)), fun _ => rfl⟩
       exact ⟨some row, back, hres, fun h => (by cases h),
         fun r hr _ _ => (by obtain rfl := hrow' r hr; rfl),
         fun r h => (by cases h; exact ⟨hrow, fun c => ⟨rback (some c), hbk c, (hl c).1, (hl c).2⟩⟩)⟩
     · obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.named_mut mem s nm = ok (none, back) ∧
           ∀ x, back x = { s with rows := rback (some row) } := by
-        unfold stream.Tcp.named_mut
-        by_cases hcl : row.incarnation.state = .Closed
-        · simp only [hmut, bind_ok, uncurry_apply_pair, hcl, Bool.true_or, ↓reduceIte]
-          refine ⟨_, rfl, fun _ => ?_⟩
-          rfl
-        · have hg : row.generation ≠ nm.generation := fun hg => hlive ⟨hcl, hg⟩
-          have hb : (row.generation != nm.generation) = true := by simp [hg]
-          simp only [hmut, bind_ok, uncurry_apply_pair]
-          cases hst : row.incarnation.state
-          case Closed => exact absurd hst hcl
-          all_goals
-            simp only [bind_ok, hb, Bool.or_true, ↓reduceIte]
-            refine ⟨_, rfl, fun _ => ?_⟩
-            rfl
+        exact ⟨_, (TcpEffect.named_mut_effect mem s nm _ _).mpr (.stale (lookup := hmut) (expired := hlive)), fun _ => rfl⟩
       exact ⟨none, back, hres, fun _ x => ⟨rback (some row), hbk x, (hl row).1, hsame⟩,
         fun r hr hcl hg => (by obtain rfl := hrow' r hr; exact absurd ⟨hcl, hg⟩ hlive),
         fun r h => (by cases h)⟩
@@ -234,9 +211,7 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
   | none =>
     obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.send_room mem s nm = ok (none, back) ∧
         back none = nback none := by
-      unfold stream.Tcp.send_room
-      simp only [hnm, bind_ok, uncurry_apply_pair]
-      exact ⟨_, rfl, rfl⟩
+      exact ⟨_, (TcpEffect.send_room_effect mem s nm _ _).mpr (.missing (named := hnm)), rfl⟩
     obtain ⟨rows', hb, hc, hr⟩ := hnone rfl none
     refine ⟨none, back, hres, rows', hbk.trans hb,
       ⟨hc, fun i r₁ h => ⟨r₁, by rw [← hr i]; exact h, SendHeld.refl r₁⟩,
@@ -250,10 +225,7 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
       free_runs_write_ring (bufLaw laws) row.send_buffer d (hwf row hrow)
     obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.send_room mem s nm = ok (o1, back) ∧
         ∀ o2, back o2 = nback (some { row with send_buffer := fback o2 }) := by
-      unfold stream.Tcp.send_room
-      simp only [hnm, bind_ok, uncurry_apply_pair, hfr]
-      refine ⟨_, rfl, fun _ => ?_⟩
-      rfl
+      exact ⟨_, (TcpEffect.send_room_effect mem s nm _ _).mpr (.live (named := hnm) (free := hfr)), fun _ => rfl⟩
     obtain ⟨rows', hb, hc, hr⟩ := hset { row with send_buffer := R' }
     have hrw : roomWritten back o1 d = nback (some { row with send_buffer := R' }) := by
       rw [← hR']; rcases o1 with _ | ⟨a, b⟩ <;> exact hbk _

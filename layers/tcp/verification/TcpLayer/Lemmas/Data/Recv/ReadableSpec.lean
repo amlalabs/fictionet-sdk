@@ -1,5 +1,9 @@
 import FictionetLayerTcp
 import StorageLaws
+import Library
+import TcpLayer.Effect.Stream.Named
+import TcpLayer.Effect.Stream.Readable
+import TcpLayer.Effect.Stream.ReadyOf
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 
@@ -22,10 +26,6 @@ namespace TcpLayerTopDataRecv
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem okInj {α : Type} {x y : α} (h : (Result.ok x : Result α) = Result.ok y) : x = y := by
-  have := congrArg Result.match h
-  simpa using this
-
 /-- `Tcp::readable`: the two runs are the octets the named live row's receive
 ring holds, and empty when the name names no live row. -/
 theorem tcp_readable_spec
@@ -46,34 +46,28 @@ theorem tcp_readable_spec
       stream.Tcp.readable mem s nm =
         ok (Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)) := by
     intro hn
-    unfold stream.Tcp.readable
-    rw [hn, bind_ok]
-    simp only [lift, bind_ok]
+    exact (TcpEffect.readable_effect mem s nm _).mpr (.missing (named := hn))
   have hnil : (Array.to_slice (Std.Array.empty U8)).val ++ (Array.to_slice (Std.Array.empty U8)).val
       = ([] : List U8) := rfl
   cases o with
   | none =>
     have hn : stream.Tcp.named mem s nm = ok none := by
-      unfold stream.Tcp.named
-      rw [hrow, bind_ok]
+      exact (TcpEffect.named_effect mem s nm none).mpr (.missing (lookup := hrow))
     refine ⟨_, _, hempty hn, fun _ => hnil, fun row hr => ?_⟩
-    rw [hrow] at hr; cases okInj hr
+    rw [hrow] at hr; cases Library.ok_inj hr
   | some row =>
     have hrow_eq : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := by
-      intro r hr; rw [hrow] at hr; exact (Option.some.inj (okInj hr)).symm
+      intro r hr; rw [hrow] at hr; exact (Option.some.inj (Library.ok_inj hr)).symm
     by_cases hlive : row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed
     · have hn : stream.Tcp.named mem s nm = ok (some row) := by
-        unfold stream.Tcp.named
-        rw [hrow, bind_ok]
-        obtain ⟨hg, hcl⟩ := hlive
-        cases hst : row.incarnation.state <;> first | exact absurd hst hcl | simp [hst, hg]
+        exact (TcpEffect.named_effect mem s nm (some row)).mpr (.live (lookup := hrow) (current := ⟨hlive.right, hlive.left⟩))
       obtain ⟨a, b, hfront, hab⟩ := ring_front_spec (bufLaw laws) row.recv_buffer (hwf row hrow)
       refine ⟨a, b, ?_, ?_, ?_⟩
-      · unfold stream.Tcp.readable
-        rw [hn, bind_ok]
+      · apply (TcpEffect.readable_effect mem s nm (a, b)).mpr (.live (named := hn) (ready := ?_))
+        rw [TcpEffect.ready_of_eq]
         exact hfront
-      · intro h; rw [hrow] at h; cases okInj h
+      · intro h; rw [hrow] at h; cases Library.ok_inj h
       · intro r hr
         obtain rfl := hrow_eq r hr
         exact ⟨fun _ _ => hab, fun h => by
@@ -81,15 +75,11 @@ theorem tcp_readable_spec
           · exact absurd hlive.1 h
           · exact absurd h hlive.2⟩
     · have hn : stream.Tcp.named mem s nm = ok none := by
-        unfold stream.Tcp.named
-        rw [hrow, bind_ok]
-        by_cases hg : row.generation = nm.generation
-        · have hcl : row.incarnation.state = .Closed :=
-            Classical.not_not.mp (fun h => hlive ⟨hg, h⟩)
-          simp [hcl]
-        · cases hst : row.incarnation.state <;> simp [hst, hg]
+        refine (TcpEffect.named_effect mem s nm none).mpr (.stale (lookup := hrow) (expired := ?_))
+        intro current
+        exact hlive ⟨current.right, current.left⟩
       refine ⟨_, _, hempty hn, ?_, ?_⟩
-      · intro h; rw [hrow] at h; cases okInj h
+      · intro h; rw [hrow] at h; cases Library.ok_inj h
       intro r hr
       obtain rfl := hrow_eq r hr
       exact ⟨fun hg hcl => absurd ⟨hg, hcl⟩ hlive, fun _ => hnil⟩
