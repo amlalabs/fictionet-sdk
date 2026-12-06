@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Reassemble.AllMarkedLoop
+import IpLayer.Inv.Reasm
 import IpLayer.Record.Reassembly
 
 /-! # Frame lemma for `ReasmSlices` and `ReasmSlicesExc`

@@ -1,9 +1,11 @@
 import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.WireMut
+import IpLayer.Inv.Owes
+import IpLayer.Inv.Limit
 
 /-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
 
-This file: `frameAt`, `Owes`, `length_u32_ok`, `front_spec`, `pop_spec`, `pop_into_spec`, and more. -/
+This file: `length_u32_ok`, `front_spec`, `pop_spec`, `pop_into_spec`, `slot_push`, `limit_take_ok`, and more. `Owes` is in `Inv/Owes.lean`, `LimitInv` in `Inv/Limit.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -15,43 +17,6 @@ namespace IpLayerQueue
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## The ICMP output ring -/
-
-/-- The frame stored in slot `k` of the ring, given message metadata `m` and
-the flat byte arena `bs` with stride `size`. -/
-def frameAt (m : icmp.Message) (bs : Slice U8) (size k : Nat) : StackBoundary.Frame :=
-  ⟨addrOf m.hop, wire ((bs.val.drop (k * size)).take m.len.val), 0⟩
-
-/-- The arenas `ms`, `bs` of the ring `q` and the frames `fs` its active slots hold (the last
-part of `Owes`), by name. -/
-structure OwesSlices
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (ms : Slice icmp.Message) (bs : Slice U8) : Prop where
-  queue_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
-  bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
-  message_room : q.count.val ≤ ms.length
-  byte_room : q.count.val * q.size.val ≤ bs.length
-  slots : ∀ (i : Nat) (hi : i < fs.length),
-      ∃ m, ms.val[(q.start.val + i) % q.count.val]? = some m ∧
-        m.len.val ≤ q.size.val ∧ fs[i] = frameAt m bs q.size.val ((q.start.val + i) % q.count.val)
-
-/-- The ring `q` owes exactly the frames `fs`, in FIFO order, in memory `mem`:
-* `count > 0`, `start < count`, `len ≤ count`, `count * size ≤ Usize.max`,
-  `size ≤ U32.max`;
-* the metadata arena has length `≥ count` and the byte arena has length
-  `≥ count * size`;
-* each of the `len` active slots holds a message of length `≤ size` whose
-  frame is `fs[i]`. -/
-structure Owes
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) : Prop where
-  count_pos : 0 < q.count.val
-  start_lt : q.start.val < q.count.val
-  len_le : q.len.val ≤ q.count.val
-  arena_bound : q.count.val * q.size.val ≤ Usize.max
-  size_le : q.size.val ≤ U32.max
-  frames_len : fs.length = q.len.val
-  slices : ∃ (ms : Slice icmp.Message) (bs : Slice U8), OwesSlices mem q fs ms bs
 
 theorem length_u32_ok (n : Usize) (h : n.val ≤ U32.max) :
     fictionet_interface_datagrams.length n = ok (UScalar.cast .U32 n) ∧
@@ -765,30 +730,6 @@ theorem slot_push
         rw [hfrv]; omega
 
 /-! ## `icmp::Limit` vs `Icmp6RateLimited 10 10` (RFC 4443 2.4 (f)) -/
-
-/-- Token-bucket invariant linking `lim : icmp.Limit` (100 ms ticks, `BURST = 10`,
-refill +1 per 100 ms tick) to the history `past` of ICMPv6 error origination
-timestamps (in milliseconds), giving an exact mathematical bijection with
-`Icmp6RateLimited 9 1 (past.map (· / 100))` (RFC 4443 2.4 (f)):
-* `lim.tokens ≤ 10` (`BURST`),
-* every recorded time `x ∈ past` has `x / 100 ≤ lim.last.val / 100`,
-* `Icmp6RateLimited 9 1 (past.map (· / 100))` holds,
-* upper potential: for every tick `t`, `count(past, ≥ t) + lim.tokens ≤ 10 + (last/100 - t)`,
-* tightness: whenever `lim.tokens < 10`, some tick `t ≤ last/100` achieves equality,
-  so `Limit.take` returns `false` if and only if appending `now` violates `Icmp6RateLimited 9 1`. -/
-structure LimitInv (lim : icmp.Limit) (past : List Nat) : Prop where
-  tokens_le : lim.tokens.val ≤ 10
-  past_le_last : ∀ x ∈ past, x / 100 ≤ lim.last.val / 100
-  rate_limited : Icmp6RateLimited 9 1 (past.map (· / 100))
-  /-- Upper potential: per tick `t`, the errors since `t` plus the tokens left stay within the
-  burst plus the refills since `t`. -/
-  potential : ∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val ≤
-    10 + (lim.last.val / 100 - t)
-  /-- Tightness: below a full bucket some tick `t ≤ last / 100` meets the potential exactly. -/
-  tight : lim.tokens.val < 10 →
-    ∃ t, t ≤ lim.last.val / 100 ∧
-      (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val =
-        10 + (lim.last.val / 100 - t)
 
 theorem limitInv_new :
     icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧

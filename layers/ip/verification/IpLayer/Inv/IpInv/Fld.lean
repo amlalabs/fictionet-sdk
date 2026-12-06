@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Inv.IpInv
 import IpLayer.Record.Touched
 
 /-! # The fields of `IpInv0` and `IpInv`, one by one

@@ -5,10 +5,11 @@ import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Lemmas.SpecFields.MaySend
 import IpLayer.Lemmas.SpecFields.Whole
+import IpLayer.Inv.IpInv
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
-This file: `sendOf`, `ipWire_eq_wire`, `OwedFrameOk`, `IpInv0`, `recOn`, `frozen_of`, and more. -/
+This file: `sendOf`, `ipWire_eq_wire`, `frozen_of`, `recOn`, and more. The invariant is in `Inv/IpInv.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -19,7 +20,7 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
-/-! ## Request reading and core invariants -/
+/-! ## Request reading -/
 
 /-- A translated `IpSend` with its payload octets, read as `rfc/ip`'s `Send`.
 Definitionally equal to `RfcFormIpReading.ipSendOf`. -/
@@ -27,122 +28,6 @@ abbrev sendOf := RfcFormIpReading.ipSendOf
 
 theorem ipWire_eq_wire (l : List U8) : RfcFormIpReading.ipWire l = wire l := rfl
 
-/-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
-link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
-dropped, `outTooBig`), with TOS 0,
-carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) when IPv4,
-and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
-`PathsInv c redir` from any `PathsInv c redir` state. -/
-def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
-    (f : StackBoundary.Frame) : Prop :=
-  let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
-  let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
-  f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-  (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
-    d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
-    byteAt f.bytes 0 / 16 = 4) ∧
-  ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
-    ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
-
-/-- The host's payload limits and its IPv6 link MTU: the IPv4 payload limit is the link MTU less
-the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most
-65,535; that MTU is the host's, between `min mtu 1280` and the link MTU. -/
-structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
-  payload4 : s.host.payload_max.1.val = c.mtu.val - 20
-  payload6 : s.host.payload_max.2.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535
-  mtu6_eq : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 s.host
-  mtu6_floor : min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-  mtu6_le : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val
-
-/-- `PayloadMax` reads the host only through its payload limits and its IPv6 link MTU, and the
-records only through their IPv6 MTU: a step that keeps those keeps it. -/
-theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
-    {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
-    (h : PayloadMax c e4 e6 g4 g6 s q)
-    (payload : s'.host.payload_max = s.host.payload_max)
-    (hostMtu6 : IpLayerPmtu.hostMtu6 s'.host = IpLayerPmtu.hostMtu6 s.host)
-    (mtu6 : (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6) :
-    PayloadMax c e4 e6 g4 g6 s' q' :=
-  { payload4 := by rw [payload]; exact h.payload4
-    payload6 := by rw [payload, mtu6]; exact h.payload6
-    mtu6_eq := by rw [hostMtu6, mtu6]; exact h.mtu6_eq
-    mtu6_floor := by rw [mtu6]; exact h.mtu6_floor
-    mtu6_le := by rw [mtu6]; exact h.mtu6_le }
-
-/-- Core invariant linking an `Ip` state `s` to `RfcFormIpHost.Whole.State` `q`
-on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
-structure IpInv0
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
-  memLaws : MemLaws mem
-  cfgEq : s.host.config = c
-  cfgOk : ConfigOk c e4 e6 g4 g6
-  pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
-    s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
-  groups4 : s.host.groups4_len.val ≤ 8 ∧
-    s.host.groups4.val.take s.host.groups4_len.val = g4
-  groups6 : s.host.groups6_len.val ≤ 8 ∧
-    s.host.groups6.val.take s.host.groups6_len.val = g6
-  last4 : ∀ d nh, s.host.last4 = (d, some nh) →
-    s.host.redirect4_set = false ∧
-    ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
-      hop4For c e4 none src d tos = some nh
-  last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
-    e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
-  reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
-  reasmV4Ok : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
-    ∀ redir st, PathsInv c redir st →
-      V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
-  owed : Owes mem s.host.icmp q.owed
-  icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSize : c.mtu.val ≤ s.host.icmp.size.val ∧ s.host.icmp.size.val ≤ 65535
-  owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
-  limit : LimitInv s.host.limit q.errors6
-  limit4 : s.host.limit4.tokens.val ≤ 10
-  /-- The ICMP limiter's last time is no later than the host clock, and the host clock is below `u64::MAX`:
-  every call reads its time through `call_time`. -/
-  limitNow : s.host.limit.last.val ≤ s.host.now.val ∧ s.host.now.val < U64.max
-  paths : PathsInv c (redirOf s.host) q.paths
-  sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
-  heldNone : q.held = none
-  defaults : c.any_ip = false ∧ s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize
-  /-- What `Ip::build` fixes and no call changes: the spec's slot count and reply ring are the Rust's, and
-  the reassembly data room covers `EMTU_R` (the build check `data_max + 20 ≥ max 576 mtu`). -/
-  frozen : q.slots = s.reasm.count.val ∧ q.ring = s.host.icmp.count.val ∧
-    FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
-  /-- No reassembly in the table can leave without a timed event: none is finished or defective
-  (`IpLayerRuns.Sound`). -/
-  sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
-  /-- Only IPv6 reassemblies are abandoned: `Reasm::abandon` is called only by `v6::gather`, so an IPv4 slot
-  found by key is always gathering. -/
-  v4Live : ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
-  /-- The IPv6 Path MTU entries are the PMTU records of `q.paths` (RFC 8201 5.2), each within
-  its bounds. -/
-  pmtu : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val ∧
-    IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
-  /-- The IPv4 transport query sees the current tagged cache and its MTU floor. -/
-  pmtu4 : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 ∧
-    ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
-  /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
-  acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
-
-/-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
-is the one case where `IpInv0` holds and this does not). -/
-structure IpInv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop
-    extends IpInv0 mem c e4 e6 g4 g6 s q where
-  holdNone : s.reasm.holding = s.reasm.count
 
 /-- The frozen facts survive a step that changes neither the counts nor the data room. -/
 theorem IpInv0.frozen_of
