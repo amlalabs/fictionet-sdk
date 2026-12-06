@@ -61,10 +61,10 @@ theorem enqueue_qholds (s : Dns L S A C Q P X) (x : Queued)
     subst h3; exact ⟨_, hxs⟩
 
 theorem send_qholds (s : Dns L S A C Q P X) (slot srv : Usize)
-    (route : Route) (id : U16) (delay : U64) (all_in : Bool) (h : QHolds s) :
-    Ok (tick.Dns.send s slot srv route id delay all_in) QHolds := by
+    (route : Route) (draw : Draw) (delay : U64) (all_in : Bool) (h : QHolds s) :
+    Ok (tick.Dns.send s slot srv route draw delay all_in) QHolds := by
   intro s' h'
-  match (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
+  match (DnsEffect.Tick.send_effect s s' slot srv route draw delay all_in).mp h' with
   | .outside .. => exact h
   | .sent (s1 := s1) (touch := touch) (enqueue := enqueue) .. =>
     have e2 := (touch_frame _ route s1 touch).output
@@ -116,16 +116,16 @@ theorem mem_set_other (l : List (Pending S A))
 
 /-- `send` keeps `QNext`: the lookup it sends for waits for at least `delay`. -/
 theorem send_qnext {m : Nat} {tr : List (LEv S)}
-    (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (id : U16) (delay : U64)
+    (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (draw : Draw) (delay : U64)
     (all_in : Bool) (hi2 : Inv2 m tr s) (hQ : QHolds s) (hq : QNext s) (hp : LivePos s at_ slot)
     (hdel : 0 < delay.val) :
-    Ok (tick.Dns.send s slot srv route id delay all_in) QNext := by
+    Ok (tick.Dns.send s slot srv route draw delay all_in) QNext := by
   intro s' h'
-  match (DnsEffect.Tick.send_effect s s' slot srv route id delay all_in).mp h' with
+  match (DnsEffect.Tick.send_effect s s' slot srv route draw delay all_in).mp h' with
   | .outside .. => exact hq
   | .sent (row := p0) (row' := p2) (row1 := p3) (att := att) (cred := cred) (s1 := s1)
-      (q := question) (read := hp0) (attempt := attempt) (record := hrec) (touch := htouch)
-      (reread := hp3) (enqueue := enqueue) .. =>
+      (q := question) (cased := cased) (read := hp0) (attempt := attempt) (record := hrec)
+      (touch := htouch) (reread := hp3) (enqueue := enqueue) .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     have hsa := rowAt_slot _ _ hi2.slots at_ slot hp.1 hp.2
@@ -156,7 +156,8 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     have hxs1 : QueueProofs.Holds s1.output xs := by rw [e2]; exact hxs
     obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
     obtain ⟨po⟩ := DnsEffect.Queue.push_named s1.output xs hxs1
-      (Queued.Query p3.request.handle route id question (DnsEffect.Tick.sendOpt p))
+      (Queued.Query p3.request.handle route draw.id { question with «name» := cased }
+        (DnsEffect.Tick.sendOpt p))
     match po with
     | { r := b, q' := q3, run := hpush', pushed := hcase } =>
     rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
@@ -376,10 +377,10 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
   | .noDraw .. => exact ⟨h, hq⟩
   | .noRoute .. =>
     exact ⟨⟨Inv2.frame h.inv h.inv.slots rfl rfl (QKeep.same rfl), h.holds⟩, hq.same rfl rfl rfl⟩
-  | .sent (row := row) (time := time) (id := id) (port := port) (server := srv) (route := route)
+  | .sent (row := row) (time := time) (draw := draw) (server := srv) (route := route)
       (d := delay) (s1 := s') (read := hp0) (pick := ho1) (delay := hdelay) (send := hs1) .. =>
         obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
-        match (DnsEffect.Tick.udp_route_effect s slot all_in id port _).mp ho1 with
+        match (DnsEffect.Tick.udp_route_effect s slot all_in draw.id draw.port _).mp ho1 with
         | .found (read := read) (count := count) (below := below) (next := hnx) (ready := hrdy)
             (src := src) .. =>
         rw [hp0, ok_eq_ok] at read
@@ -390,7 +391,7 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
         have hcnt : srv.val < cntOf (s.lookups.rows.val[slot.val]'(by
             rw [s.lookups.rows.property]; exact hsL)).request := by
           rw [← server_count_cnt _ _ count]; exact below
-        match (DnsEffect.Tick.udp_source_effect s slot srv id port _).mp src with
+        match (DnsEffect.Tick.udp_source_effect s slot srv draw.id draw.port _).mp src with
         | .found (e := e) (remote := rem) (read := read) (toward := hrem) .. =>
         rw [hp0, ok_eq_ok] at read
         subst read
@@ -400,10 +401,10 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
             obtain ⟨-, hdv⟩ := (DnsEffect.Lib.udp_delay_effect _ _ _).mp hd
             have := DnsEffect.Lib.udpDelay_ge s.config pr
             rw [← hdv, hi.config] at this; omega
-        refine ⟨⟨send_inv2 s at_ slot srv _ id delay all_in h.inv h.holds hL hp.1 hp.2 (fun p' hp' => ?_)
+        refine ⟨⟨send_inv2 s at_ slot srv _ draw delay all_in h.inv h.holds hL hp.1 hp.2 (fun p' hp' => ?_)
           hroom (fun _ _ _ => by omega) (fun _ _ key _ he => by cases he) s' hs1,
-          send_qholds s slot srv _ id delay all_in h.holds s' hs1⟩,
-          send_qnext s at_ slot srv _ id delay all_in h.inv h.holds hq hp (by omega) s' hs1⟩
+          send_qholds s slot srv _ draw delay all_in h.holds s' hs1⟩,
+          send_qnext s at_ slot srv _ draw delay all_in h.inv h.holds hq hp (by omega) s' hs1⟩
         rw [hp0, ok_eq_ok] at hp'
         subst hp'
         refine { lt := hsS, udp := fun loc' rem' he => ?_, tcp := fun key he => by cases he }
@@ -443,12 +444,12 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
   | .wait .. => exact ⟨h, hq⟩
   | .opens (start := start) .. => exact start_open_K s at_ slot _ _ h hq hp _ start
   | .exhausted (read := hp0) (choice := hch) .. => exact absurd rfl (hopen _ hp0 _ hch)
-  | .sent (id := id) (port := port) (srv := srv) (key := key) (s1 := s') (pick := ho) (send := hs1) .. =>
-        match (DnsEffect.Tick.tcp_route_effect s slot all_in id _).mp ho with
+  | .sent (draw := draw) (srv := srv) (key := key) (s1 := s') (pick := ho) (send := hs1) .. =>
+        match (DnsEffect.Tick.tcp_route_effect s slot all_in draw.id _).mp ho with
         | .found (remote := remote) (read := read) (count := count) (below := below)
             (toward := toward) (conn := conn) .. =>
         have hsS : srv.val < S.val := Nat.lt_of_lt_of_le below (server_count_le _ _ count)
-        match (DnsEffect.Tick.tcp_connection_effect s _ id _).mp conn with
+        match (DnsEffect.Tick.tcp_connection_effect s _ draw.id _).mp conn with
         | .found (i := i) (below := cbelow) (read := hci) (test := test) .. =>
         obtain ⟨hi, rfl⟩ := DnsResolverInv.arr_index _ _ _ hci
         set key := (s.connections.val[i.val]'(by rw [s.connections.property]; exact hi)).key
@@ -457,15 +458,15 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
           unfold connsOf
           exact List.mem_iff_getElem.mpr ⟨i.val, by rw [List.length_take, s.connections.property]; omega,
             by simp⟩
-        refine ⟨⟨send_inv2 s at_ slot srv (Route.Tcp key) id s.config.tcp_wait all_in h.inv h.holds hL
+        refine ⟨⟨send_inv2 s at_ slot srv (Route.Tcp key) draw s.config.tcp_wait all_in h.inv h.holds hL
           hp.1 hp.2 (fun p' hp' => {
             lt := hsS
             udp := fun loc rem (he : Route.Tcp key = Route.Udp loc rem) => Route.noConfusion he
             tcp := fun _ _ => htcp p' hp' }) hroom
           (fun loc rem (he : Route.Tcp key = Route.Udp loc rem) => Route.noConfusion he)
           (fun p' hp' key' hs he => ?_) s' hs1,
-          send_qholds s slot srv _ id _ all_in h.holds s' hs1⟩,
-          send_qnext s at_ slot srv _ id _ all_in h.inv h.holds hq hp htw s' hs1⟩
+          send_qholds s slot srv _ draw _ all_in h.holds s' hs1⟩,
+          send_qnext s at_ slot srv _ draw _ all_in h.inv h.holds hq hp htw s' hs1⟩
         simp only [Route.Tcp.injEq] at he
         subst he
         rw [read, ok_eq_ok] at hp'

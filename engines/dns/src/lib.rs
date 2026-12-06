@@ -375,9 +375,13 @@ pub enum Input<const S: usize> {
     ServerIdlePolicy {
         milliseconds: u64,
     },
+    /// One entropy draw (`Transition.entropy`): a query ID and a source
+    /// port (RFC 5452 section 9.2), and the case bits of the query's name
+    /// ([`Name::with_case`], draft-vixie-dnsext-dns0x20).
     Entropy {
         id: u16,
         port: u16,
+        case: [u8; 32],
     },
     Drain,
     /// Time moves on by `elapsed_ms` milliseconds (`Transition.tick`). The
@@ -519,8 +523,18 @@ impl Sent {
     };
 }
 
+/// One entropy draw: a query ID, a source port and the case bits of the
+/// query's name.
+#[derive(Clone, Copy)]
+pub struct Draw {
+    pub id: u16,
+    pub port: u16,
+    pub case: [u8; 32],
+}
+
 /// One in-flight transmission (`Attempt`). Its question is the lookup's
-/// current question: a new question clears the attempts.
+/// current question: a new question clears the attempts. Its name went out
+/// with the case bits `case` ([`Name::with_case`]).
 #[derive(Clone, Copy)]
 pub struct Attempt {
     pub route: Route,
@@ -528,6 +542,7 @@ pub struct Attempt {
     /// The UDP payload size offered in OPT, when OPT was sent.
     pub opt: Option<u16>,
     pub sent: u64,
+    pub case: [u8; 32],
 }
 
 impl Attempt {
@@ -536,6 +551,7 @@ impl Attempt {
         id: 0,
         opt: None,
         sent: 0,
+        case: [0; 32],
     };
 }
 
@@ -619,7 +635,7 @@ pub struct Dns<
     /// `clientCredits`: the sum of `2 * remaining + 1` over the lookups.
     client_credits: u64,
     /// The one entropy draw not yet used (`draws`).
-    draw: Option<(u16, u16)>,
+    draw: Option<Draw>,
     server_idle: Option<u64>,
     output: Queue<Queued, Q>,
     config: Config<P, X>,
@@ -635,6 +651,30 @@ pub struct Dns<
 /// and an RTT-based retry delay overflows: 2^62 milliseconds is 146
 /// million years.
 pub const CLOCK_LIMIT: u64 = 4_611_686_018_427_387_904;
+
+/// The shortest configurable UDP retry delay, in milliseconds.
+pub const UDP_MINIMUM_LOWER_MS: u32 = 2_000;
+const UDP_MINIMUM_UPPER_MS: u32 = 5_000;
+/// The smallest configurable RTT estimate without sample history, in milliseconds.
+pub const NO_HISTORY_LOWER_MS: u32 = 5_000;
+const NO_HISTORY_UPPER_MS: u32 = 10_000;
+
+/// Whether the configured retry timing fits the resolver's scheduling bounds.
+#[must_use]
+pub const fn timers_valid(
+    udp_minimum: u32,
+    no_history: u32,
+    retry_limit: u32,
+    tcp_wait: u64,
+) -> bool {
+    (udp_minimum >= UDP_MINIMUM_LOWER_MS)
+        & (udp_minimum <= UDP_MINIMUM_UPPER_MS)
+        & (no_history >= NO_HISTORY_LOWER_MS)
+        & (no_history <= NO_HISTORY_UPPER_MS)
+        & (retry_limit != 0)
+        & (tcp_wait != 0)
+        & (tcp_wait < CLOCK_LIMIT)
+}
 
 /// Usable query ports from 1024 up (RFC 5452 section 9.2).
 const HIGH_PORTS: u64 = 64512;
@@ -671,13 +711,12 @@ impl<
         if (S > 64) | (config.work_limit as u64 > A as u64) {
             return None;
         }
-        if (config.udp_minimum < 2000) | (config.udp_minimum > 5000) {
-            return None;
-        }
-        if (config.no_history < 5000) | (config.no_history > 10000) {
-            return None;
-        }
-        if (config.retry_limit == 0) | (config.tcp_wait == 0) | (config.tcp_wait >= CLOCK_LIMIT) {
+        if !timers_valid(
+            config.udp_minimum,
+            config.no_history,
+            config.retry_limit,
+            config.tcp_wait,
+        ) {
             return None;
         }
         if (config.source_count > P) | (config.excluded_count > X) {
@@ -756,8 +795,8 @@ impl<
                 self.server_idle = Some(milliseconds);
                 None
             }
-            Input::Entropy { id, port } => {
-                self.entropy(id, port);
+            Input::Entropy { id, port, case } => {
+                self.entropy(Draw { id, port, case });
                 None
             }
             Input::Tick { elapsed_ms } => {
@@ -864,10 +903,10 @@ impl<
 
     /// `Transition.entropy`, for the one draw slot the driver fills only
     /// when it is empty (`InputBelow`).
-    fn entropy(&mut self, id: u16, port: u16) {
+    fn entropy(&mut self, draw: Draw) {
         match self.draw {
             Some(_) => {}
-            None => self.draw = Some((id, port)),
+            None => self.draw = Some(draw),
         }
     }
 

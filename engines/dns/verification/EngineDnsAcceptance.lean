@@ -178,17 +178,19 @@ set_option linter.unusedTactic false
   (pin := 5498342238347907690)
 
 #rfc_acceptance DnsEngineReply.answers_udp_rfc
-  (witness := ⟨ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, 100#usize, trivial⟩)
+  (witness := ⟨ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, Array.repeat 32#usize 0#u8,
+    100#usize, trivial⟩)
   (mutant reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test := fun self row => do
     if row.id != self.id then ok false else row.route.same self.route)
   (refutes := by
     intro h
-    obtain ⟨b, hb, hiff⟩ := h ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 600#usize
+    obtain ⟨b, hb, hiff⟩ := h ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64
+      (Array.repeat 32#usize 0#u8) 600#usize
     have hsame : Route.same (.Udp ep53 epSrv) (.Udp ep53 epSrv) = ok true := udp_route_same_self ep53 epSrv
     simp [hsame] at hb; subst hb
     obtain ⟨-, -, -, hle⟩ := hiff.mp rfl
     exact absurd hle (by decide))
-  (pin := 7167558831755543895)
+  (pin := 1855834377069013957)
 
 #rfc_acceptance DnsEngineReply.classify_header_tc_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, .Udp ep53 epSrv,

@@ -565,7 +565,7 @@ structure LookupsMeet (inst : message.Octets B) (cfg : Config P X) (n : Nat) (st
     (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb)
   question : ∀ k < n, ∀ h route id q opt, call k = .step .Drain →
     ans k = .stepped (some (.Query h route id q opt)) →
-    ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ q = req.question
+    ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ QuestionOfCase req.question q
   sends : ∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d)) ≤
     cfg.retry_limit.val
   works : ∀ k ≤ n, ∀ h, (lifeOf (logOf inst st call ans k) h).countP (LEv.queryOf h) ≤
@@ -590,7 +590,7 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) ∧
     (∀ k < n, ∀ h route id q opt, call k = .step .Drain →
       ans k = .stepped (some (.Query h route id q opt)) →
-      ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ q = req.question) ∧
+      ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ QuestionOfCase req.question q) ∧
     (∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d)) ≤
       cfg.retry_limit.val) ∧
     (∀ k ≤ n, ∀ h, (lifeOf (logOf inst st call ans k) h).countP (LEv.queryOf h) ≤
@@ -714,8 +714,8 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       have hpq := pq.question
       refine ⟨p.request, by rw [← hph]; exact (hi2.begun p hp).1, ?_⟩
       have hrow := live_rowOk hinv hi2.slots p hp
-      rw [hpq]
-      unfold questionOf
-      rw [hrow.1]
+      unfold questionOf at hpq
+      rw [hrow.1] at hpq
+      exact hpq
 
 end DnsResolverLog

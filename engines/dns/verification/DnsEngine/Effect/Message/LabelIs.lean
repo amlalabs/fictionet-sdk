@@ -6,11 +6,13 @@ import DnsEngine.Effect.Lib.Bind
 /-! # `Message::label_is`, the one place proofs read it
 
 `label_is` compares the label at `here` in the message with the label at
-`mine` in `name`'s wire, without ASCII case (RFC 1035 section 2.3.3, RFC
-4343 section 3): false when `mine` is past the name, or the two length
-octets differ; else the walk `LabelWalk` over the label's octets, each
-folded with `fold_case` (our octet `0` past the 255-octet wire).
-`label_is_effect` is the only proof that reads the function or its loop. -/
+`mine` in `name`'s wire under comparison mode `case` (`Case::Folded` for
+RFC 1035 section 2.3.3 / RFC 4343 section 3, or `Case::Exact` for exact-case
+echo): false when `mine` is past the name, or the two length octets differ;
+else the walk `LabelWalk` over the label's octets, each mapped with
+`message::compared` (our octet `0` past the 255-octet wire). `label_is_effect`
+is the only proof that reads `message.Message.label_is` or
+`message.Message.label_is_loop`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
@@ -20,16 +22,19 @@ namespace DnsEffect.Message
 
 variable {B : Type} {R : Std.Usize}
 
-/-- Our octet at `pos` of the wire, folded: `0` past the wire's 255 octets. -/
-inductive Ours (wire : Array Std.U8 255#usize) (pos : Std.Usize) : Std.U8 → Prop
+/-- Our octet at `pos` of the wire, mapped under `case`: `0` past the wire's
+255 octets. -/
+inductive Ours (wire : Array Std.U8 255#usize) (case : message.Case) (pos : Std.Usize) :
+    Std.U8 → Prop
   | inside {w o : Std.U8} (lt : pos.val < 255) (read : wire.val[pos.val]? = some w)
-      (fold : fictionet_proto_domain_names.fold_case w = ok o) : Ours wire pos o
-  | outside (ge : 255 ≤ pos.val) : Ours wire pos 0#u8
+      (cmp : message.compared w case = ok o) : Ours wire case pos o
+  | outside (ge : 255 ≤ pos.val) : Ours wire case pos 0#u8
 
-private theorem ours_iff (wire : Array Std.U8 255#usize) (pos : Std.Usize) (o : Std.U8) :
+private theorem ours_iff (wire : Array Std.U8 255#usize) (case : message.Case)
+    (pos : Std.Usize) (o : Std.U8) :
     (if pos < 255#usize then
-        (do let w ← Array.index_usize wire pos; fictionet_proto_domain_names.fold_case w)
-      else ok 0#u8) = ok o ↔ Ours wire pos o := by
+        (do let w ← Array.index_usize wire pos; message.compared w case)
+      else ok 0#u8) = ok o ↔ Ours wire case pos o := by
   by_cases h : pos < 255#usize
   · simp only [h, ↓reduceIte, Library.bind_eq_ok, array_index_iff]
     have hlt : pos.val < 255 := by scalar_tac
@@ -37,44 +42,44 @@ private theorem ours_iff (wire : Array Std.U8 255#usize) (pos : Std.Usize) (o : 
     · rintro ⟨w, hw, hf⟩
       exact .inside hlt hw hf
     · intro w
-      cases w with
-      | inside _ read fold => exact ⟨_, read, fold⟩
-      | outside ge => omega
+      match w with
+      | .inside (read := read) (cmp := cmp) .. => exact ⟨_, read, cmp⟩
+      | .outside (ge := ge) => omega
   · simp only [h, ↓reduceIte, ok.injEq]
     have hge : 255 ≤ pos.val := by scalar_tac
     constructor
     · intro e; subst e; exact .outside hge
     · intro w
-      cases w with
-      | inside lt _ _ => omega
-      | outside _ => rfl
+      match w with
+      | .inside (lt := lt) .. => omega
+      | .outside .. => rfl
 
 /-- The walk of `label_is` over a label of `tag` octets from octet `k`:
-theirs at `here + k` and ours at `mine + k`, both folded. -/
+theirs at `here + k` and ours at `mine + k`, both mapped under `case`. -/
 inductive LabelWalk (bytes : Slice Std.U8) (here : Std.Usize) (wire : Array Std.U8 255#usize)
-    (mine : Std.Usize) (tag : Std.U8) : Std.Usize → Bool → Prop
+    (mine : Std.Usize) (case : message.Case) (tag : Std.U8) : Std.Usize → Bool → Prop
   /-- Past the label: every octet matched. -/
-  | done {k : Std.Usize} (past : tag.val < k.val) : LabelWalk bytes here wire mine tag k true
+  | done {k : Std.Usize} (past : tag.val < k.val) : LabelWalk bytes here wire mine case tag k true
   /-- Octet `k` differs. -/
   | differ {k theirsAt oursAt : Std.Usize} {b theirs ours : Std.U8} (inside : k.val ≤ tag.val)
       (atTheirs : theirsAt.val = here.val + k.val) (read : message.octet bytes theirsAt = ok b)
-      (foldTheirs : fictionet_proto_domain_names.fold_case b = ok theirs)
-      (atOurs : oursAt.val = mine.val + k.val) (readOurs : Ours wire oursAt ours)
-      (ne : theirs ≠ ours) : LabelWalk bytes here wire mine tag k false
+      (cmpTheirs : message.compared b case = ok theirs)
+      (atOurs : oursAt.val = mine.val + k.val) (readOurs : Ours wire case oursAt ours)
+      (ne : theirs ≠ ours) : LabelWalk bytes here wire mine case tag k false
   /-- Octet `k` matches: the walk goes on at `k + 1`. -/
   | same {k next theirsAt oursAt : Std.Usize} {b theirs : Std.U8} {r : Bool}
       (inside : k.val ≤ tag.val)
       (atTheirs : theirsAt.val = here.val + k.val) (read : message.octet bytes theirsAt = ok b)
-      (foldTheirs : fictionet_proto_domain_names.fold_case b = ok theirs)
-      (atOurs : oursAt.val = mine.val + k.val) (readOurs : Ours wire oursAt theirs)
-      (succ : next.val = k.val + 1) (rest : LabelWalk bytes here wire mine tag next r) :
-      LabelWalk bytes here wire mine tag k r
+      (cmpTheirs : message.compared b case = ok theirs)
+      (atOurs : oursAt.val = mine.val + k.val) (readOurs : Ours wire case oursAt theirs)
+      (succ : next.val = k.val + 1) (rest : LabelWalk bytes here wire mine case tag next r) :
+      LabelWalk bytes here wire mine case tag k r
 
 private theorem loop_iff (here : Std.Usize) (wire : Array Std.U8 255#usize) (mine : Std.Usize)
-    (bytes : Slice Std.U8) (tag : Std.U8) :
+    (case : message.Case) (bytes : Slice Std.U8) (tag : Std.U8) :
     ∀ (n : Nat) (k : Std.Usize), tag.val + 1 - k.val = n → ∀ r,
-      message.Message.label_is_loop here wire mine bytes tag k = ok r ↔
-        LabelWalk bytes here wire mine tag k r := by
+      message.Message.label_is_loop here wire mine case bytes tag k = ok r ↔
+        LabelWalk bytes here wire mine case tag k r := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
@@ -91,7 +96,7 @@ private theorem loop_iff (here : Std.Usize) (wire : Array Std.U8 255#usize) (min
       obtain ⟨theirs, hth, e⟩ := Library.bind_eq_ok.mp e
       obtain ⟨oursAt, hoa, e⟩ := Library.bind_eq_ok.mp e
       obtain ⟨ours, hours, e⟩ := Library.bind_eq_ok.mp e
-      have hO := (ours_iff wire oursAt ours).mp hours
+      have hO := (ours_iff wire case oursAt ours).mp hours
       by_cases hne : theirs = ours
       · subst hne
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
@@ -103,26 +108,29 @@ private theorem loop_iff (here : Std.Usize) (wire : Array Std.U8 255#usize) (min
       · have hb' : (theirs != ours) = true := by simp [bne, hne]
         simp only [hb', ↓reduceIte, ok.injEq] at e
         subst e
-        exact .differ hk ((Library.add_iff _ _ _).mp hta) hb hth ((Library.add_iff _ _ _).mp hoa) hO hne
+        exact .differ hk ((Library.add_iff _ _ _).mp hta) hb hth ((Library.add_iff _ _ _).mp hoa)
+          hO hne
     · intro w
-      cases w with
-      | done past => omega
-      | differ _ atTheirs read foldTheirs atOurs readOurs ne =>
+      match w with
+      | .done (past := past) => omega
+      | .differ (atTheirs := atTheirs) (read := read) (cmpTheirs := cmpTheirs)
+          (atOurs := atOurs) (readOurs := readOurs) (ne := ne) .. =>
         have hb' := bne_iff_ne.mpr ne
         rw [Library.bind_eq_ok]
         refine ⟨_, (Library.add_iff _ _ _).mpr atTheirs, ?_⟩
-        rw [read, bind_ok, foldTheirs, bind_ok, Library.bind_eq_ok]
+        rw [read, bind_ok, cmpTheirs, bind_ok, Library.bind_eq_ok]
         refine ⟨_, (Library.add_iff _ _ _).mpr atOurs, ?_⟩
         rw [Library.bind_eq_ok]
-        refine ⟨_, (ours_iff _ _ _).mpr readOurs, ?_⟩
+        refine ⟨_, (ours_iff _ _ _ _).mpr readOurs, ?_⟩
         simp only [hb', ↓reduceIte]
-      | @same _ next _ _ _ _ _ _ atTheirs read foldTheirs atOurs readOurs succ rest =>
+      | .same (next := next) (atTheirs := atTheirs) (read := read) (cmpTheirs := cmpTheirs)
+          (atOurs := atOurs) (readOurs := readOurs) (succ := succ) (rest := rest) .. =>
         rw [Library.bind_eq_ok]
         refine ⟨_, (Library.add_iff _ _ _).mpr atTheirs, ?_⟩
-        rw [read, bind_ok, foldTheirs, bind_ok, Library.bind_eq_ok]
+        rw [read, bind_ok, cmpTheirs, bind_ok, Library.bind_eq_ok]
         refine ⟨_, (Library.add_iff _ _ _).mpr atOurs, ?_⟩
         rw [Library.bind_eq_ok]
-        refine ⟨_, (ours_iff _ _ _).mpr readOurs, ?_⟩
+        refine ⟨_, (ours_iff _ _ _ _).mpr readOurs, ?_⟩
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Library.bind_eq_ok]
         exact ⟨next, (Library.add_iff _ _ _).mpr (by simpa using succ),
           (ih (tag.val + 1 - next.val) (by scalar_tac) next rfl r).mpr rest⟩
@@ -131,34 +139,34 @@ private theorem loop_iff (here : Std.Usize) (wire : Array Std.U8 255#usize) (min
     constructor
     · intro e; subst e; exact .done hk
     · intro w
-      cases w with
-      | done _ => rfl
-      | differ inside => omega
-      | same inside => omega
+      match w with
+      | .done .. => rfl
+      | .differ (inside := inside) .. => omega
+      | .same (inside := inside) .. => omega
 
 /-- What `label_is` answers. -/
 inductive LabelIs (inst : message.Octets B) (self : message.Message B R) (here : Std.Usize)
-    (nm : names.Name) (mine : Std.Usize) : Bool → Prop
+    (nm : names.Name) (mine : Std.Usize) (case : message.Case) : Bool → Prop
   /-- `mine` is at or past the end of our name. -/
   | short {bytes : Slice Std.U8} (octets : inst.octets self.octets = ok bytes)
-      (past : nm.len.val ≤ mine.val) : LabelIs inst self here nm mine false
+      (past : nm.len.val ≤ mine.val) : LabelIs inst self here nm mine case false
   /-- The two length octets differ. -/
   | otherLength {bytes : Slice Std.U8} {tag w : Std.U8}
       (octets : inst.octets self.octets = ok bytes) (inside : mine.val < nm.len.val)
       (read : message.octet bytes here = ok tag) (ours : nm.wire.val[mine.val]? = some w)
-      (ne : w ≠ tag) : LabelIs inst self here nm mine false
+      (ne : w ≠ tag) : LabelIs inst self here nm mine case false
   /-- The same length octet `tag`: the walk over the label's octets answers. -/
   | walk {bytes : Slice Std.U8} {tag : Std.U8} {r : Bool}
       (octets : inst.octets self.octets = ok bytes) (inside : mine.val < nm.len.val)
       (read : message.octet bytes here = ok tag) (ours : nm.wire.val[mine.val]? = some tag)
-      (labelWalk : LabelWalk bytes here nm.wire mine tag 1#usize r) :
-      LabelIs inst self here nm mine r
+      (labelWalk : LabelWalk bytes here nm.wire mine case tag 1#usize r) :
+      LabelIs inst self here nm mine case r
 
 /-- The effect lemma of `Message::label_is`. -/
 theorem label_is_effect (inst : message.Octets B) (self : message.Message B R)
-    (here : Std.Usize) (nm : names.Name) (mine : Std.Usize) (r : Bool) :
-    message.Message.label_is inst self here nm mine = ok r ↔
-      LabelIs inst self here nm mine r := by
+    (here : Std.Usize) (nm : names.Name) (mine : Std.Usize) (case : message.Case) (r : Bool) :
+    message.Message.label_is inst self here nm mine case = ok r ↔
+      LabelIs inst self here nm mine case r := by
   unfold message.Message.label_is
   simp only [lift, bind_ok]
   constructor
@@ -176,27 +184,29 @@ theorem label_is_effect (inst : message.Octets B) (self : message.Message B R)
       by_cases hne : w = tag
       · subst hne
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at e
-        exact .walk hb hin ht hw' ((loop_iff here nm.wire mine bytes w _ _ rfl r).mp e)
+        exact .walk hb hin ht hw' ((loop_iff here nm.wire mine case bytes w _ _ rfl r).mp e)
       · have hb' : (w != tag) = true := by simp [bne, hne]
         simp only [hb', ↓reduceIte, ok.injEq] at e
         subst e
         exact .otherLength hb hin ht hw' hne
   · intro run
-    cases run with
-    | short octets past =>
+    match run with
+    | .short (octets := octets) (past := past) .. =>
       have hge : mine >= UScalar.cast .Usize nm.len := by scalar_tac
       rw [octets, bind_ok]
       simp only [hge, ↓reduceIte]
-    | otherLength octets inside read ours ne =>
+    | .otherLength (octets := octets) (inside := inside) (read := read) (ours := ours)
+        (ne := ne) .. =>
       have hge : ¬ mine >= UScalar.cast .Usize nm.len := by scalar_tac
       have hb' := bne_iff_ne.mpr ne
       rw [octets, bind_ok]
       simp only [hge, ↓reduceIte, read, bind_ok, (array_index_iff _ _ _).mpr ours, hb']
-    | walk octets inside read ours labelWalk =>
+    | .walk (octets := octets) (inside := inside) (read := read) (ours := ours)
+        (labelWalk := labelWalk) .. =>
       have hge : ¬ mine >= UScalar.cast .Usize nm.len := by scalar_tac
       rw [octets, bind_ok]
       simp only [hge, ↓reduceIte, read, bind_ok, (array_index_iff _ _ _).mpr ours, bne_self_eq_false,
         Bool.false_eq_true]
-      exact (loop_iff here nm.wire mine _ _ _ _ rfl r).mpr labelWalk
+      exact (loop_iff here nm.wire mine case _ _ _ _ rfl r).mpr labelWalk
 
 end DnsEffect.Message

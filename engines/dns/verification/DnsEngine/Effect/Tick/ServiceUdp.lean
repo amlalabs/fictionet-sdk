@@ -45,21 +45,21 @@ inductive ServiceUdpRun (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Boo
       (draw : s.draw = none) :
       ServiceUdpRun s at_ slot all_in false s
   /-- Due, but no route for the drawn ID and port: the draw is dropped. -/
-  | noRoute {row : Pending S A} {time : U64} {id port : U16}
+  | noRoute {row : Pending S A} {time : U64} {draw : Draw}
       (read : Array.index_usize s.lookups.rows slot = ok row)
       (wait : tick.udp_wait row s.config all_in = ok (some time)) (due : ¬ s.now < time)
-      (draw : s.draw = some (id, port))
-      (pick : tick.Dns.udp_route s slot all_in id port = ok none) :
+      (held : s.draw = some draw)
+      (pick : tick.Dns.udp_route s slot all_in draw.id draw.port = ok none) :
       ServiceUdpRun s at_ slot all_in false { s with draw := none }
   /-- Due, with a route: the query is sent. -/
-  | sent {row : Pending S A} {time : U64} {id port : U16} {server : Usize} {route : Route}
+  | sent {row : Pending S A} {time : U64} {draw : Draw} {server : Usize} {route : Route}
       {d : U64} {s1 : Dns L S A C Q P X}
       (read : Array.index_usize s.lookups.rows slot = ok row)
       (wait : tick.udp_wait row s.config all_in = ok (some time)) (due : ¬ s.now < time)
-      (draw : s.draw = some (id, port))
-      (pick : tick.Dns.udp_route s slot all_in id port = ok (some (server, route)))
+      (held : s.draw = some draw)
+      (pick : tick.Dns.udp_route s slot all_in draw.id draw.port = ok (some (server, route)))
       (delay : tick.Dns.route_delay s route = ok d)
-      (send : tick.Dns.send s slot server route id d all_in = ok s1) :
+      (send : tick.Dns.send s slot server route draw d all_in = ok s1) :
       ServiceUdpRun s at_ slot all_in false s1
 
 private theorem run_of_service_udp {s s' : Dns L S A C Q P X} {at_ slot : Usize} {all_in : Bool}
@@ -89,8 +89,7 @@ private theorem run_of_service_udp {s s' : Dns L S A C Q P X} {at_ slot : Usize}
         rw [hd] at h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact .noDraw read wait hl hd
-      | some p =>
-        obtain ⟨id, port⟩ := p
+      | some draw =>
         rw [hd] at h
         simp only at h
         obtain ⟨o1, pick, h⟩ := bind_ok_inv h

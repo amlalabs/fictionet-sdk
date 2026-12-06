@@ -1,14 +1,16 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Config.TimersValid
 
 /-! # `Dns::new`, the one place proofs read it
 
-`new` checks the configuration against the table sizes (`DnsNewChecks`) and
-the configured tables (`Config::tables_valid`); when both pass it builds a
-resolver with an empty output queue (`Queue::new`), empty lookup slots
-(`lookup::empty`, `Slots::new`), empty RTT slots, no connections, no
-openings, no credits, no draw and the clock at zero (`DnsNewFields`);
-otherwise it answers `None`. `dns_new_effect` states a run as `DnsNewRun`.
+`new` checks the configuration against the table sizes (`DnsNewChecks`), the
+timer bounds (`timers_valid`), and the configured tables
+(`Config::tables_valid`); when all pass it builds a resolver with an empty
+output queue (`Queue::new`), empty lookup slots (`lookup::empty`,
+`Slots::new`), empty RTT slots, no connections, no openings, no credits, no
+draw and the clock at zero (`DnsNewFields`); otherwise it answers `None`.
+`dns_new_effect` states a run as `DnsNewRun`.
 
 This file is the only one that unfolds `Dns.new`. -/
 
@@ -139,7 +141,8 @@ private theorem dns_new_refused {cfg : Config P X} (bad : ¬ DnsNewChecks L S A 
   have cM : (UScalar.cast .U64 cfg.max_lookups).val = cfg.max_lookups.val := by scalar_tac
   have cW : (UScalar.cast .U64 cfg.work_limit).val = cfg.work_limit.val := by scalar_tac
   unfold Dns.new
-  simp only [lift, bind_ok, hm, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [lift, bind_ok, DnsEffect.Config.timers_valid_eq, hm, Bool.or_eq_true,
+    decide_eq_true_eq]
   by_cases g1 : (cfg.work_limit = 0#u32 ∨ cfg.max_retained = 0#u64) ∨ cfg.udp_receive < 512#u16
   · simp only [g1, ↓reduceIte]
   simp only [g1, ↓reduceIte]
@@ -153,33 +156,33 @@ private theorem dns_new_refused {cfg : Config P X} (bad : ¬ DnsNewChecks L S A 
   by_cases g4 : S > 64#usize ∨ UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A
   · simp only [g4, ↓reduceIte]
   simp only [g4, ↓reduceIte]
-  by_cases g5 : cfg.udp_minimum < 2000#u32 ∨ cfg.udp_minimum > 5000#u32
-  · simp only [g5, ↓reduceIte]
-  simp only [g5, ↓reduceIte]
-  by_cases g6 : cfg.no_history < 5000#u32 ∨ cfg.no_history > 10000#u32
-  · simp only [g6, ↓reduceIte]
-  simp only [g6, ↓reduceIte]
-  by_cases g7 : (cfg.retry_limit = 0#u32 ∨ cfg.tcp_wait = 0#u64) ∨ cfg.tcp_wait ≥ CLOCK_LIMIT
-  · simp only [g7, ↓reduceIte]
-  simp only [g7, ↓reduceIte]
-  by_cases g8 : cfg.source_count > P ∨ cfg.excluded_count > X
-  · simp only [g8, ↓reduceIte]
-  simp only [g8, ↓reduceIte]
-  by_cases g9 : UScalar.cast .U64 L ≥ HIGH_PORTS ∨
-      UScalar.cast .U64 cfg.excluded_count ≥ HIGH_PORTS
-  · simp only [g9, ↓reduceIte]
-  simp only [g9, ↓reduceIte]
-  simp only [not_or] at g1 g2 g3 g4 g5 g6 g7 g8 g9
-  obtain ⟨t, ht, htv⟩ := dns_new_add cfg hmv (by scalar_tac)
-  rw [ht, bind_ok]
-  by_cases g10 : t ≥ HIGH_PORTS
-  · simp only [g10, ↓reduceIte]
-  simp only [g10, ↓reduceIte]
-  by_cases g11 : cfg.unicast_count > P
-  · simp only [g11, ↓reduceIte]
-  exfalso
-  apply bad
-  constructor <;> scalar_tac
+  cases htv_b : DnsEffect.Config.timersValid cfg.udp_minimum cfg.no_history
+      cfg.retry_limit cfg.tcp_wait with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  | true =>
+    simp only [↓reduceIte]
+    have htb := (DnsEffect.Config.timersValid_iff cfg.udp_minimum cfg.no_history
+      cfg.retry_limit cfg.tcp_wait).mp htv_b
+    cases htb
+    by_cases g8 : cfg.source_count > P ∨ cfg.excluded_count > X
+    · simp only [g8, ↓reduceIte]
+    simp only [g8, ↓reduceIte]
+    by_cases g9 : UScalar.cast .U64 L ≥ HIGH_PORTS ∨
+        UScalar.cast .U64 cfg.excluded_count ≥ HIGH_PORTS
+    · simp only [g9, ↓reduceIte]
+    simp only [g9, ↓reduceIte]
+    simp only [not_or] at g1 g2 g3 g4 g8 g9
+    obtain ⟨t, ht, htv⟩ := dns_new_add cfg hmv (by scalar_tac)
+    rw [ht, bind_ok]
+    by_cases g10 : t ≥ HIGH_PORTS
+    · simp only [g10, ↓reduceIte]
+    simp only [g10, ↓reduceIte]
+    by_cases g11 : cfg.unicast_count > P
+    · simp only [g11, ↓reduceIte]
+    exfalso
+    apply bad
+    constructor <;> scalar_tac
 
 /-- Under the checks, a run of `new` reads the configured tables and builds. -/
 private theorem dns_new_checked {cfg : Config P X} (checks : DnsNewChecks L S A C Q cfg)
@@ -206,13 +209,11 @@ private theorem dns_new_checked {cfg : Config P X} (checks : DnsNewChecks L S A 
   have a7 : ¬ cfg.max_retained > UScalar.cast .U64 Q := by scalar_tac
   have a8 : ¬ S > 64#usize := by scalar_tac
   have a9 : ¬ UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A := by scalar_tac
-  have a10 : ¬ cfg.udp_minimum < 2000#u32 := by scalar_tac
-  have a11 : ¬ cfg.udp_minimum > 5000#u32 := by scalar_tac
-  have a12 : ¬ cfg.no_history < 5000#u32 := by scalar_tac
-  have a13 : ¬ cfg.no_history > 10000#u32 := by scalar_tac
-  have a14 : ¬ cfg.retry_limit = 0#u32 := by scalar_tac
-  have a15 : ¬ cfg.tcp_wait = 0#u64 := by scalar_tac
-  have a16 : ¬ cfg.tcp_wait ≥ CLOCK_LIMIT := by scalar_tac
+  have atimers : DnsEffect.Config.timersValid cfg.udp_minimum cfg.no_history
+      cfg.retry_limit cfg.tcp_wait = true :=
+    (DnsEffect.Config.timersValid_iff _ _ _ _).mpr
+      ⟨by scalar_tac, by scalar_tac, by scalar_tac, by scalar_tac,
+        by scalar_tac, by scalar_tac, by scalar_tac⟩
   have a17 : ¬ cfg.source_count > P := by scalar_tac
   have a18 : ¬ cfg.excluded_count > X := by scalar_tac
   have a19 : ¬ UScalar.cast .U64 L ≥ HIGH_PORTS := by scalar_tac
@@ -220,8 +221,8 @@ private theorem dns_new_checked {cfg : Config P X} (checks : DnsNewChecks L S A 
   have a21 : ¬ t ≥ HIGH_PORTS := by scalar_tac
   have a22 : ¬ cfg.unicast_count > P := by scalar_tac
   unfold Dns.new
-  simp only [lift, bind_ok, hm, ht, Bool.or_eq_true, decide_eq_true_eq, a1, a2, a3,
-    a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22,
+  simp only [lift, bind_ok, DnsEffect.Config.timers_valid_eq, atimers, hm, ht, Bool.or_eq_true,
+    decide_eq_true_eq, a1, a2, a3, a4, a5, a6, a7, a8, a9, a17, a18, a19, a20, a21, a22,
     or_self, ↓reduceIte]
   constructor
   · intro h

@@ -4,12 +4,14 @@ public import Aeneas
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
+public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
+public import FictionetEngineDns.Groups.names_flip
 public import FictionetEngineDns.Groups.lookup_arm_server
 public import FictionetEngineDns.Groups.lookup_count_send
 public import FictionetEngineDns.Groups.lookup_all_in_round_loop
@@ -139,7 +141,7 @@ def lookup.record
 def tick.Dns.send
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) (server : Std.Usize) (route : Route) (id : Std.U16)
+  (slot : Std.Usize) (server : Std.Usize) (route : Route) (draw : Draw)
   (delay : Std.U64) (all_in : Bool) :
   Result (Dns L S A C Q P X)
   := do
@@ -151,8 +153,9 @@ def tick.Dns.send
                 else ok none
     let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
     let p2 ←
-      lookup.record p1 server { route, id, opt, sent := self.now } delay
-        self.config.retry_limit all_in
+      lookup.record p1 server
+        { route, id := draw.id, opt, sent := self.now, case := draw.case }
+        delay self.config.retry_limit all_in
     let i ← self.client_credits - 2#u64
     let a := index_mut_back p2
     let self1 ←
@@ -163,10 +166,11 @@ def tick.Dns.send
             client_credits := i, lookups := { self.lookups with rows := a }
         } route
     let i1 ← lift (UScalar.cast .U16 slot)
-    let question ← Dns.question { self1 with draw := none } i1
+    let asked ← Dns.question { self1 with draw := none } i1
+    let n ← names.Name.with_case asked.name draw.case
     let p3 ← Array.index_usize self1.lookups.rows slot
     Dns.enqueue { self1 with draw := none } (Queued.Query p3.request.handle
-      route id question opt)
+      route draw.id { asked with «name» := n } opt)
   else ok self
 
 end fictionet_engine_dns

@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Resolver.TickHelpers
 import DnsEngine.Lemmas.Resolver.UdpRoute
+import DnsEngine.Lemmas.Names.WithCase
 import DnsEngine.Effect.Tick.Expire
 import DnsEngine.Effect.Tick.Advance
 import DnsEngine.Effect.Tick.Touch
@@ -92,20 +93,21 @@ theorem question_ok {cfg : Config P X} {d : List (U16 × U16)}
     exact ⟨by simp only; rw [hrow.current]; exact hrow.name_ok, hrow.not_axfr⟩
 
 theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
-    (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (id : U16) (delay : U64)
+    (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (draw : Draw) (delay : U64)
     (all_in : Bool) (h : Inv cfg d s) (hsrv : server.val < S.val)
     (hnext : ∀ p, Array.index_usize s.lookups.rows slot = ok p →
       ∃ ai, lookup.is_next p server s.config.retry_limit ai = ok true)
-    (hdraw : ∃ port, (id, port) ∈ d ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port)
+    (hdraw : ∃ port, (draw.id, port) ∈ d ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port)
     (hudp : ∀ loc rem, route = .Udp loc rem →
       Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
         Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg) :
-    Ok (tick.Dns.send s slot server route id delay all_in) (Inv cfg d) := by
+    Ok (tick.Dns.send s slot server route draw delay all_in) (Inv cfg d) := by
   intro s' h'
-  match (DnsEffect.Tick.send_effect s s' slot server route id delay all_in).mp h' with
+  match (DnsEffect.Tick.send_effect s s' slot server route draw delay all_in).mp h' with
   | .outside .. => exact h
-  | .sent (row := row) (row' := row') (cred := cred) (s1 := s1) (q := q) (read := read)
-      (record := record) (touch := touch) (ask := ask) (enqueue := enqueue) .. =>
+  | .sent (row := row) (row' := row') (cred := cred) (s1 := s1) (q := q) (cased := cased)
+      (read := read) (record := record) (touch := touch) (ask := ask) (with_case := hwc)
+      (enqueue := enqueue) .. =>
     obtain ⟨hs, rfl⟩ := rows_index _ _ _ read
     have hrow := rowsOk_get h.rows slot hs
     obtain ⟨ai, hnx⟩ := hnext _ read
@@ -117,10 +119,11 @@ theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
     have hs1 := touch_inv _ route hinv0 s1 touch
     have hs1' : Inv cfg d { s1 with draw := none } :=
       Inv.frame hs1 [.dns .draw] (by inv_same)
-        (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
+        (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ hd; cases hd)
     have hq := question_ok _ _ hs1' q ask
+    have hcased : NameOk cased := DnsEngineNames.with_case_preserves_valid q.name cased draw.case hwc hq.1
     refine enqueue_inv _ _ hs1' ?_ s' enqueue
-    refine { name_ok := hq.1, not_axfr := hq.2, opt_le := ?_, drawn := hdraw, udp_route := hudp }
+    refine { name_ok := hcased, not_axfr := hq.2, opt_le := ?_, drawn := hdraw, udp_route := hudp }
     intro sz hsz
     unfold DnsEffect.Tick.sendOpt at hsz
     split at hsz
@@ -276,14 +279,14 @@ theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
   | .noDraw .. => exact h
   | .noRoute .. =>
     exact Inv.frame h [.dns .draw] (by inv_same)
-      (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
-  | .sent (id := id) (port := port) (server := server) (route := route) (read := read)
-      (draw := draw) (pick := pick) (send := send) .. =>
+      (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ hd; cases hd)
+  | .sent (draw := draw) (server := server) (route := route) (read := read)
+      (held := held) (pick := pick) (send := send) .. =>
     obtain ⟨hs, -⟩ := rows_index _ _ _ read
-    obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in id port h (h.draw id port draw) server
-      route pick
-    obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in id port _ pick server route rfl
-    exact send_inv s slot server route id _ all_in h hsrv (fun p hp => ⟨all_in, (hnx p hp).1⟩)
+    obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in draw.id draw.port h (h.draw draw held)
+      server route pick
+    obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in draw.id draw.port _ pick server route rfl
+    exact send_inv s slot server route draw _ all_in h hsrv (fun p hp => ⟨all_in, (hnx p hp).1⟩)
       hdr hudp s' send
 
 /-- `start_open`'s charge: one unit of work and two credits. -/
@@ -320,12 +323,12 @@ theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
   | .noDraw .. => exact h
   | .noRoute .. =>
     exact Inv.frame h [.dns .draw] (by inv_same)
-      (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
-  | .sent (id := id) (port := port) (srv := srv) (key := key) (draw := draw) (pick := pick)
+      (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ hd; cases hd)
+  | .sent (draw := draw) (srv := srv) (key := key) (held := held) (pick := pick)
       (send := send) .. =>
-    obtain ⟨hsrv, hnx⟩ := tcp_route_next s slot all_in id _ pick srv key rfl
-    exact send_inv s slot srv (Route.Tcp key) id _ all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
-      ⟨port, h.draw id port draw, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s' send
+    obtain ⟨hsrv, hnx⟩ := tcp_route_next s slot all_in draw.id _ pick srv key rfl
+    exact send_inv s slot srv (Route.Tcp key) draw _ all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
+      ⟨draw.port, h.draw draw held, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s' send
   | .wait .. => exact h
   | .opens (start := start) .. => exact start_open_inv s slot _ _ h s' start
   | .exhausted (finish := finish) .. => exact finish_inv s at_ _ h exhausted_ok s' finish

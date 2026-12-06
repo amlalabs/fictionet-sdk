@@ -58,7 +58,7 @@ def InvFld.holds (cfg : Config P X) (d : List (U16 × U16)) (s : Dns L S A C Q P
   | .cfgOk => CfgOk cfg
   | .queue => QGood cfg d s.output
   | .rows => RowsOk cfg s.lookups.rows
-  | .draw => ∀ id port, s.draw = some (id, port) → (id, port) ∈ d
+  | .draw => ∀ dr, s.draw = some dr → (dr.id, dr.port) ∈ d
   | .dims => S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val
 
 /-- Extract any field from `Inv`. -/
@@ -129,8 +129,8 @@ theorem InvFld.frame {cfg : Config P X} {d d' : List (U16 × U16)} {s s' : Dns L
   | draw =>
     have hdw : s'.draw = s.draw := hs (.dns .draw) (by simp [InvFld.reads])
     have hd : ∀ x ∈ d, x ∈ d' := hs .draws (by simp [InvFld.reads])
-    intro id port heq
-    exact hd _ (hf id port (hdw ▸ heq))
+    intro dr heq
+    exact hd _ (hf dr (hdw ▸ heq))
   | dims => exact hf
 
 /-- Field-indexed frame for `Inv`: prove only the fields whose `reads`

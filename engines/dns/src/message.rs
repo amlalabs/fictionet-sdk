@@ -213,11 +213,24 @@ impl<B: Octets, const R: usize> Message<B, R> {
         }
     }
 
+    /// The one question's name is `name` octet for octet, in the same
+    /// ASCII case (draft-vixie-dnsext-dns0x20: a reply must echo the
+    /// query's name in the case it was sent in).
+    pub fn question_name_exact(&self, name: &Name) -> bool {
+        self.name_as(self.question_at as usize, name, Case::Exact)
+    }
+
     /// The name at `at` is `name` without regard to ASCII case (RFC 1035
-    /// sections 2.3.3 and 4.1.4). A pointer goes to an earlier name field
-    /// (the decoder's table holds only prior occurrences), so the walk
-    /// takes at most as many steps as the message has octets.
+    /// sections 2.3.3 and 4.1.4).
     pub fn name_is(&self, at: usize, name: &Name) -> bool {
+        self.name_as(at, name, Case::Folded)
+    }
+
+    /// The name at `at` is `name`, compared as `case` says. A pointer goes
+    /// to an earlier name field (the decoder's table holds only prior
+    /// occurrences), so the walk takes at most as many steps as the
+    /// message has octets.
+    fn name_as(&self, at: usize, name: &Name, case: Case) -> bool {
         let bytes = self.octets.octets();
         let mut here = at;
         let mut mine = 0;
@@ -228,7 +241,7 @@ impl<B: Octets, const R: usize> Message<B, R> {
             if tag >= 192 {
                 here = (((tag & 63) as usize) << 8) | (octet(bytes, here + 1) as usize);
             } else {
-                if !self.label_is(here, name, mine) {
+                if !self.label_is(here, name, mine, case) {
                     return false;
                 }
                 if tag == 0 {
@@ -242,8 +255,8 @@ impl<B: Octets, const R: usize> Message<B, R> {
     }
 
     /// The label at `here` is the label at `mine` in `name`: the same
-    /// length octet and the same octets without regard to ASCII case.
-    fn label_is(&self, here: usize, name: &Name, mine: usize) -> bool {
+    /// length octet and the same octets, compared as `case` says.
+    fn label_is(&self, here: usize, name: &Name, mine: usize, case: Case) -> bool {
         let bytes = self.octets.octets();
         if mine >= name.len as usize {
             return false;
@@ -254,9 +267,9 @@ impl<B: Octets, const R: usize> Message<B, R> {
         }
         let mut k = 1;
         while k <= tag as usize {
-            let theirs = fold_case(octet(bytes, here + k));
+            let theirs = compared(octet(bytes, here + k), case);
             let ours = if mine + k < 255 {
-                fold_case(name.wire[mine + k])
+                compared(name.wire[mine + k], case)
             } else {
                 0
             };
@@ -266,5 +279,22 @@ impl<B: Octets, const R: usize> Message<B, R> {
             k += 1;
         }
         true
+    }
+}
+
+/// How the octets of two names are compared.
+#[derive(Clone, Copy)]
+enum Case {
+    /// Without regard to ASCII case (RFC 1035 section 2.3.3).
+    Folded,
+    /// Octet for octet.
+    Exact,
+}
+
+/// `octet` as `case` compares it.
+fn compared(octet: u8, case: Case) -> u8 {
+    match case {
+        Case::Folded => fold_case(octet),
+        Case::Exact => octet,
     }
 }

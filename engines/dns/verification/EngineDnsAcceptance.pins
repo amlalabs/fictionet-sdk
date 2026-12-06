@@ -128,7 +128,7 @@ spec Dns.Spec.ProtoSpec Dns.Name.flat 10177211345483677836
 spec Dns.Spec.ProtoSpec Dns.Name.wireLength 5043086634383043277
 
 theorem DnsEngineReply.answers_udp_rfc
-statement 2401611546
+statement 1547178953
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.EdnsOption 14871277294338285823
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
@@ -138,7 +138,7 @@ spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 spec Dns.Spec.ProtoSpec Dns.Opt.mk 18387773282508645256
 spec Dns.Spec.ProtoSpec Dns.Opt.payloadSize 6662476048188331642
 spec Dns.Spec.ProtoSpec Dns.Opt.udpPayloadSize 2288708550909094317
-own DnsEngine.Top.Resolver.Answers DnsEngineReply.offered_payload_rfc.match_1 8525828915947799389
+own DnsEngine.Top.Resolver.Answers DnsEngineReply.answers_udp_rfc.match_1 5390944167485767158
 
 theorem DnsEngineReply.classify_header_tc_rfc
 statement 4263425980

@@ -7,7 +7,8 @@
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken, QueryOf};
 use crate::{
-    Address, Attempt, Config, Dns, Endpoint, Failure, Lookup, Open, Pending, Queued, Route, lookup,
+    Address, Attempt, Config, Dns, Draw, Endpoint, Failure, Lookup, Open, Pending, Question,
+    Queued, Route, lookup,
 };
 
 impl<
@@ -152,10 +153,10 @@ impl<
         }
         match self.draw {
             None => {}
-            Some((id, port)) => match self.udp_route(slot, all_in, id, port) {
+            Some(draw) => match self.udp_route(slot, all_in, draw.id, draw.port) {
                 Some((server, route)) => {
                     let delay = self.route_delay(&route);
-                    self.send(slot, server, route, id, delay, all_in);
+                    self.send(slot, server, route, draw, delay, all_in);
                 }
                 None => self.draw = None,
             },
@@ -252,10 +253,10 @@ impl<
         if self.tcp_server(slot, all_in) {
             match self.draw {
                 None => {}
-                Some((id, _)) => match self.tcp_route(slot, all_in, id) {
+                Some(draw) => match self.tcp_route(slot, all_in, draw.id) {
                     Some((server, key)) => {
                         let delay = self.config.tcp_wait;
-                        self.send(slot, server, Route::Tcp { key }, id, delay, all_in);
+                        self.send(slot, server, Route::Tcp { key }, draw, delay, all_in);
                     }
                     None => self.draw = None,
                 },
@@ -362,13 +363,14 @@ impl<
     }
 
     /// `sentState`: keep the transmission in the lookup in slot `slot`,
-    /// mark the connection active, use the draw up and queue the query.
+    /// mark the connection active, use the draw up and queue the query:
+    /// the draw's ID, and the question's name in the draw's case.
     fn send(
         &mut self,
         slot: usize,
         server: usize,
         route: Route,
-        id: u16,
+        draw: Draw,
         delay: u64,
         all_in: bool,
     ) {
@@ -380,11 +382,13 @@ impl<
             } else {
                 None
             };
+            let id = draw.id;
             let attempt = Attempt {
                 route,
                 id,
                 opt,
                 sent: now,
+                case: draw.case,
             };
             lookup::record(
                 &mut self.lookups.rows[slot],
@@ -397,7 +401,11 @@ impl<
             self.client_credits -= 2;
             self.touch(route);
             self.draw = None;
-            let question = self.question(slot as u16);
+            let asked = self.question(slot as u16);
+            let question = Question {
+                name: asked.name.with_case(&draw.case),
+                ..asked
+            };
             let handle = self.lookups.rows[slot].request.handle;
             self.enqueue(Queued::Query {
                 handle,

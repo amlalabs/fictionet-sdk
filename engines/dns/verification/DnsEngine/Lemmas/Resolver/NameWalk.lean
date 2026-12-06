@@ -2,9 +2,10 @@ import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.DomainNames.FoldCase
+import DnsEngine.Effect.Message.Compared
 import DnsEngine.Effect.Message.Octet
 import DnsEngine.Effect.Message.LabelIs
-import DnsEngine.Effect.Message.NameIs
+import DnsEngine.Effect.Message.NameAs
 import DnsEngine.Lemmas.Names.Wire
 
 /-! # The walks of `label_is` and `name_is`, against `rfc/dns`
@@ -28,7 +29,7 @@ theorem label_walk_folds (here : Std.Usize) (a : Array Std.U8 255#usize)
     (hHere : here.val + tag.val < bytes.length)
     (hMine : mine.val + tag.val < 255) :
     ∀ (rem : Nat) (k : Std.Usize), k.val + rem = tag.val + 1 →
-      ∃ b, DnsEffect.Message.LabelWalk bytes here a mine tag k b ∧
+      ∃ b, DnsEffect.Message.LabelWalk bytes here a mine .Folded tag k b ∧
         (b = true ↔ ∀ j, k.val ≤ j → ∀ (hj2 : j ≤ tag.val),
           Dns.foldCase (u8ToByte (bytes.val[here.val + j]'(by change here.val + j < bytes.length; omega))) =
           Dns.foldCase (u8ToByte (a.val[mine.val + j]'(by rw [a.property]; change mine.val + j < 255; omega)))) := by
@@ -45,19 +46,19 @@ theorem label_walk_folds (here : Std.Usize) (a : Array Std.U8 255#usize)
         (UScalar.add_spec (x := here) (y := k) (by scalar_tac))
     have hoct := DnsEffect.Message.octet_of_lt (bytes := bytes) (at_ := i1) (by omega)
     simp only [hi1v] at hoct
-    obtain ⟨th, hth, hth_eq⟩ : ∃ r, fictionet_proto_domain_names.fold_case
-        (bytes.val[here.val + k.val]'(by change here.val + k.val < bytes.length; omega)) = ok r ∧
+    obtain ⟨th, hth, hth_eq⟩ : ∃ r, message.compared
+        (bytes.val[here.val + k.val]'(by change here.val + k.val < bytes.length; omega)) .Folded = ok r ∧
         u8ToByte r = Dns.foldCase
           (u8ToByte (bytes.val[here.val + k.val]'(by change here.val + k.val < bytes.length; omega))) :=
-      ⟨_, DnsEffect.DomainNames.fold_case_eq _, foldCase_byte _⟩
+      ⟨_, DnsEffect.Message.compared_eq _ .Folded, foldCase_byte _⟩
     obtain ⟨i3, -, hi3v⟩ := DnsEffect.Lib.ok_of_spec
         (UScalar.add_spec (x := mine) (y := k) (by scalar_tac))
     have hidx_lt : mine.val + k.val < a.val.length := by rw [a.property]; change mine.val + k.val < 255; omega
-    obtain ⟨ou, hou, hou_eq⟩ : ∃ r, fictionet_proto_domain_names.fold_case
-        (a.val[mine.val + k.val]'hidx_lt) = ok r ∧
+    obtain ⟨ou, hou, hou_eq⟩ : ∃ r, message.compared
+        (a.val[mine.val + k.val]'hidx_lt) .Folded = ok r ∧
         u8ToByte r = Dns.foldCase (u8ToByte (a.val[mine.val + k.val]'hidx_lt)) :=
-      ⟨_, DnsEffect.DomainNames.fold_case_eq _, foldCase_byte _⟩
-    have hours : DnsEffect.Message.Ours a i3 ou :=
+      ⟨_, DnsEffect.Message.compared_eq _ .Folded, foldCase_byte _⟩
+    have hours : DnsEffect.Message.Ours a .Folded i3 ou :=
       .inside (by omega) (by rw [hi3v]; exact List.getElem?_eq_getElem hidx_lt) hou
     by_cases hne : th = ou
     · subst hne
@@ -100,7 +101,7 @@ theorem name_walk_canon
       here.val + (Dns.Name.flat rName).length ≤ bytes.length →
       ((nm.wire.val.take nm.len.val).drop mine.val).map u8ToByte = Dns.Name.flat qName →
       rName.length + 1 ≤ fuel.val →
-      ∃ b, DnsEffect.Message.NameWalk octInst msg nm bytes here mine fuel b ∧
+      ∃ b, DnsEffect.Message.NameWalk octInst msg nm .Folded bytes here mine fuel b ∧
         (b = true ↔ Dns.Name.canon rName = Dns.Name.canon qName) := by
   intro rName
   induction rName with
@@ -142,8 +143,8 @@ theorem name_walk_canon
         exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat hhd)
       rw [hTag0] at hoctH
       rw [hWire0] at hOursM
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok true :=
-        (DnsEffect.Message.label_is_effect octInst msg here nm mine true).mpr
+      have hlbl : message.Message.label_is octInst msg here nm mine .Folded = ok true :=
+        (DnsEffect.Message.label_is_effect octInst msg here nm mine .Folded true).mpr
           (.walk hoct hMineLt hoctH hOursM (.done (by decide)))
       refine ⟨true, .root (by scalar_tac) hoctH hlbl, ?_⟩
       simp [Dns.Name.canon]
@@ -163,8 +164,8 @@ theorem name_walk_canon
         have : (u8ToByte 0#u8).toNat = 0 := rfl
         have := hlV.1; omega
       rw [hTag0] at hoctH
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok false :=
-        (DnsEffect.Message.label_is_effect octInst msg here nm mine false).mpr
+      have hlbl : message.Message.label_is octInst msg here nm mine .Folded = ok false :=
+        (DnsEffect.Message.label_is_effect octInst msg here nm mine .Folded false).mpr
           (.otherLength hoct hMineLt hoctH hOursM hWireNe)
       refine ⟨false, .differ (by scalar_tac) hoctH (by decide) hlbl, ?_⟩
       simp [Dns.Name.canon]
@@ -223,8 +224,8 @@ theorem name_walk_canon
         exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat hhd)
       have hNeTag : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
         rw [hWire0]; exact hNotZero.symm
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok false :=
-        (DnsEffect.Message.label_is_effect octInst msg here nm mine false).mpr
+      have hlbl : message.Message.label_is octInst msg here nm mine .Folded = ok false :=
+        (DnsEffect.Message.label_is_effect octInst msg here nm mine .Folded false).mpr
           (.otherLength hoct hMineLt hoctH hOursM hNeTag)
       refine ⟨false, .differ (by scalar_tac) hoctH hTagLt hlbl, ?_⟩
       simp [Dns.Name.canon]
@@ -255,8 +256,8 @@ theorem name_walk_canon
         obtain ⟨bl, hbl, hbl_iff⟩ := label_walk_folds here nm.wire mine bytes tag
           hHereFit hMineFit tag.val 1#usize (by simp; omega)
         rw [hWireEq] at hOursM
-        have hlbl : message.Message.label_is octInst msg here nm mine = ok bl :=
-          (DnsEffect.Message.label_is_effect octInst msg here nm mine bl).mpr
+        have hlbl : message.Message.label_is octInst msg here nm mine .Folded = ok bl :=
+          (DnsEffect.Message.label_is_effect octInst msg here nm mine .Folded bl).mpr
             (.walk hoct hMineLt hoctH hOursM hbl)
         have hBytesElem : ∀ j (hj : j < l1.length),
             u8ToByte (bytes.val[here.val + 1 + j]'(by change here.val + 1 + j < bytes.length; omega)) = l1[j]'hj := by
@@ -362,8 +363,8 @@ theorem name_walk_canon
           simp [Dns.Name.canon, Dns.Label.canon, hL1EqL2]
       · have hWireNe : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
           intro h; have := congrArg UScalar.val h; omega
-        have hlbl : message.Message.label_is octInst msg here nm mine = ok false :=
-          (DnsEffect.Message.label_is_effect octInst msg here nm mine false).mpr
+        have hlbl : message.Message.label_is octInst msg here nm mine .Folded = ok false :=
+          (DnsEffect.Message.label_is_effect octInst msg here nm mine .Folded false).mpr
             (.otherLength hoct hMineLt hoctH hOursM hWireNe)
         refine ⟨false, .differ (by scalar_tac) hoctH hTagLt hlbl, ?_⟩
         constructor

@@ -28,15 +28,15 @@ inductive ServiceTcpRun (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Boo
   | noDraw (server : tick.Dns.tcp_server s slot all_in = ok true) (draw : s.draw = none) :
       ServiceTcpRun s at_ slot all_in false s
   /-- No route for the drawn ID: the draw is dropped. -/
-  | noRoute {id port : U16} (server : tick.Dns.tcp_server s slot all_in = ok true)
-      (draw : s.draw = some (id, port)) (pick : tick.Dns.tcp_route s slot all_in id = ok none) :
+  | noRoute {draw : Draw} (server : tick.Dns.tcp_server s slot all_in = ok true)
+      (held : s.draw = some draw) (pick : tick.Dns.tcp_route s slot all_in draw.id = ok none) :
       ServiceTcpRun s at_ slot all_in false { s with draw := none }
   /-- The query is sent on connection `key` to server `srv`. -/
-  | sent {id port : U16} {srv : Usize} {key : U64} {s1 : Dns L S A C Q P X}
+  | sent {draw : Draw} {srv : Usize} {key : U64} {s1 : Dns L S A C Q P X}
       (server : tick.Dns.tcp_server s slot all_in = ok true)
-      (draw : s.draw = some (id, port))
-      (pick : tick.Dns.tcp_route s slot all_in id = ok (some (srv, key)))
-      (send : tick.Dns.send s slot srv (.Tcp key) id s.config.tcp_wait all_in = ok s1) :
+      (held : s.draw = some draw)
+      (pick : tick.Dns.tcp_route s slot all_in draw.id = ok (some (srv, key)))
+      (send : tick.Dns.send s slot srv (.Tcp key) draw s.config.tcp_wait all_in = ok s1) :
       ServiceTcpRun s at_ slot all_in false s1
   /-- No open connection; one is being opened: nothing changes. -/
   | wait {row : Pending S A} (server : tick.Dns.tcp_server s slot all_in = ok false)
@@ -72,8 +72,7 @@ private theorem run_of_service_tcp {s s' : Dns L S A C Q P X} {at_ slot : Usize}
       rw [hd] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact .noDraw server hd
-    | some p =>
-      obtain ⟨id, port⟩ := p
+    | some draw =>
       rw [hd] at h
       simp only at h
       obtain ⟨o, pick, h⟩ := bind_ok_inv h

@@ -15,15 +15,15 @@ variable {L S A C Q P X : Usize}
 /-! ## One call of `Dns::step` -/
 
 theorem entropy_inv {cfg : Config P X} {d : List (U16 × U16)}
-    (s : Dns L S A C Q P X) (id port : U16) (h : Inv cfg d s) :
-    Ok (Dns.entropy s id port) (Inv cfg (d ++ [(id, port)])) := by
-  have hm : ∀ x ∈ d, x ∈ d ++ [(id, port)] := fun x hx => List.mem_append_left _ hx
+    (s : Dns L S A C Q P X) (draw : Draw) (h : Inv cfg d s) :
+    Ok (Dns.entropy s draw) (Inv cfg (d ++ [(draw.id, draw.port)])) := by
+  have hm : ∀ x ∈ d, x ∈ d ++ [(draw.id, draw.port)] := fun x hx => List.mem_append_left _ hx
   intro s' h'
-  cases (DnsEffect.Lib.dns_entropy_effect s s' id port).mp h' with
+  cases (DnsEffect.Lib.dns_entropy_effect s s' draw).mp h' with
   | drawn =>
     refine Inv.frame h [.dns .draw] (by inv_same) (by
       intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
-      intro i p hd
+      intro dr hd
       simp only [Option.some.injEq] at hd
       rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _))
   | held => exact inv_mono hm h
@@ -59,7 +59,7 @@ theorem step_contract {cfg : Config P X} {d : List (U16 × U16)}
   | abortConnection abort =>
     exact ⟨hnil (abort_connection_inv s _ h _ abort), fun x hx => by cases hx⟩
   | serverIdlePolicy => exact ⟨hnil (h.same rfl rfl rfl rfl), fun x hx => by cases hx⟩
-  | entropy draw => exact ⟨entropy_inv s _ _ h _ draw, fun x hx => by cases hx⟩
+  | entropy draw => exact ⟨entropy_inv s _ h _ draw, fun x hx => by cases hx⟩
   | drainEmpty pop =>
     obtain ⟨hq, -⟩ := qgood_pop h.queue _ pop
     exact ⟨hnil (h.output rfl hq rfl rfl), fun x hx => by cases hx⟩

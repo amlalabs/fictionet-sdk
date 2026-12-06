@@ -24,12 +24,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::message::Case]
+    Source: 'engines/dns/src/message.rs' -/
+@[discriminant isize]
+inductive message.Case where
+| Folded : message.Case
+| Exact : message.Case
+
+/-- [fictionet_engine_dns::message::compared]:
+    Source: 'engines/dns/src/message.rs' -/
+def message.compared
+  (octet : Std.U8) (case : message.Case) : Result Std.U8 := do
+  match case with
+  | message.Case.Folded => fictionet_proto_domain_names.fold_case octet
+  | message.Case.Exact => ok octet
+
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::label_is]: loop 0:
     Source: 'engines/dns/src/message.rs' -/
 @[rust_loop]
 def message.Message.label_is_loop
   (here : Std.Usize) (a : Array Std.U8 255#usize) (mine : Std.Usize)
-  (bytes : Slice Std.U8) (tag : Std.U8) (k : Std.Usize) :
+  (case : message.Case) (bytes : Slice Std.U8) (tag : Std.U8) (k : Std.Usize) :
   Result Bool
   := do
   let i ← lift (UScalar.cast .Usize tag)
@@ -37,20 +52,19 @@ def message.Message.label_is_loop
   then
     let i1 ← here + k
     let i2 ← message.octet bytes i1
-    let theirs ← fictionet_proto_domain_names.fold_case i2
+    let theirs ← message.compared i2 case
     let i3 ← mine + k
     let ours ←
       if i3 < 255#usize
-      then
-        do
-        let i4 ← Array.index_usize a i3
-        fictionet_proto_domain_names.fold_case i4
+      then do
+           let i4 ← Array.index_usize a i3
+           message.compared i4 case
       else ok 0#u8
     if theirs != ours
     then ok false
     else
       let k1 ← k + 1#usize
-      message.Message.label_is_loop here a mine bytes tag k1
+      message.Message.label_is_loop here a mine case bytes tag k1
   else ok true
 partial_fixpoint
 
@@ -59,7 +73,7 @@ partial_fixpoint
 def message.Message.label_is
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
   (self : message.Message B R) (here : Std.Usize) («name» : names.Name)
-  (mine : Std.Usize) :
+  (mine : Std.Usize) (case : message.Case) :
   Result Bool
   := do
   let bytes ← OctetsInst.octets self.octets
@@ -72,17 +86,18 @@ def message.Message.label_is
     if i1 != tag
     then ok false
     else
-      message.Message.label_is_loop here «name».wire mine bytes tag 1#usize
+      message.Message.label_is_loop here «name».wire mine case bytes tag
+        1#usize
 
-/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_is]: loop 0:
-    Source: 'engines/dns/src/message.rs'
-    Visibility: public -/
+/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_as]: loop 0:
+    Source: 'engines/dns/src/message.rs' -/
 @[rust_loop]
-def message.Message.name_is_loop
+def message.Message.name_as_loop
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B) (t : B)
   (i : Std.U16) (i1 : Std.U16) (a : Array message.Record R) (i2 : Std.U16)
-  (i3 : Std.U16) (i4 : Std.U16) («name» : names.Name) (bytes : Slice Std.U8)
-  (here : Std.Usize) (mine : Std.Usize) (fuel : Std.Usize) :
+  (i3 : Std.U16) (i4 : Std.U16) («name» : names.Name) (case : message.Case)
+  (bytes : Slice Std.U8) (here : Std.Usize) (mine : Std.Usize)
+  (fuel : Std.Usize) :
   Result Bool
   := do
   if fuel > 0#usize
@@ -98,8 +113,8 @@ def message.Message.name_is_loop
       let i9 ← message.octet bytes i8
       let i10 ← lift (UScalar.cast .Usize i9)
       let here1 ← lift (i7 ||| i10)
-      message.Message.name_is_loop OctetsInst t i i1 a i2 i3 i4 «name» bytes
-        here1 mine fuel1
+      message.Message.name_as_loop OctetsInst t i i1 a i2 i3 i4 «name» case
+        bytes here1 mine fuel1
     else
       let b ←
         message.Message.label_is OctetsInst
@@ -111,7 +126,7 @@ def message.Message.name_is_loop
             answers := i2,
             authorities := i3,
             additionals := i4
-          } here «name» mine
+          } here «name» mine case
       if b
       then
         if tag = 0#u8
@@ -123,11 +138,25 @@ def message.Message.name_is_loop
           let i7 ← lift (UScalar.cast .Usize tag)
           let i8 ← i7 + 1#usize
           let mine1 ← mine + i8
-          message.Message.name_is_loop OctetsInst t i i1 a i2 i3 i4 «name»
-            bytes here1 mine1 fuel1
+          message.Message.name_as_loop OctetsInst t i i1 a i2 i3 i4 «name»
+            case bytes here1 mine1 fuel1
       else ok false
   else ok false
 partial_fixpoint
+
+/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_as]:
+    Source: 'engines/dns/src/message.rs' -/
+def message.Message.name_as
+  {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
+  (self : message.Message B R) («at» : Std.Usize) («name» : names.Name)
+  (case : message.Case) :
+  Result Bool
+  := do
+  let bytes ← OctetsInst.octets self.octets
+  let fuel := Slice.len bytes
+  message.Message.name_as_loop OctetsInst self.octets self.question_at
+    self.question_end self.records self.answers self.authorities
+    self.additionals «name» case bytes «at» 0#usize fuel
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_is]:
     Source: 'engines/dns/src/message.rs'
@@ -137,11 +166,7 @@ def message.Message.name_is
   (self : message.Message B R) («at» : Std.Usize) («name» : names.Name) :
   Result Bool
   := do
-  let bytes ← OctetsInst.octets self.octets
-  let fuel := Slice.len bytes
-  message.Message.name_is_loop OctetsInst self.octets self.question_at
-    self.question_end self.records self.answers self.authorities
-    self.additionals «name» bytes «at» 0#usize fuel
+  message.Message.name_as OctetsInst self «at» «name» message.Case.Folded
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::question_is]:
     Source: 'engines/dns/src/message.rs'

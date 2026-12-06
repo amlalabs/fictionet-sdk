@@ -194,7 +194,7 @@ structure Inv (cfg : Config P X) (draws : List (U16 × U16))
   cfgOk : CfgOk cfg
   queue : QGood cfg draws s.output
   rows : RowsOk cfg s.lookups.rows
-  draw : ∀ id port, s.draw = some (id, port) → (id, port) ∈ draws
+  draw : ∀ dr, s.draw = some dr → (dr.id, dr.port) ∈ draws
   /-- What `Dns::new` checked of the table sizes: at most 64 servers, and
   room for every transmission's record. -/
   dims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val

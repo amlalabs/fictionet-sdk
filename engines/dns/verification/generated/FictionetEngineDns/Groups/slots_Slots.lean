@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 @[expose] public section
@@ -42,7 +43,7 @@ structure Dns (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
   connection_count : Std.Usize
   opening_count : Std.Usize
   client_credits : Std.U64
-  draw : Option (Std.U16 × Std.U16)
+  draw : Option Draw
   server_idle : Option Std.U64
   output : fictionet_core.queue.Queue Queued Q
   config : Config P X

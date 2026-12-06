@@ -145,7 +145,11 @@ fn cycle(engine: &mut Engine, handle: u64, id: u16) -> bool {
     let mut request = lookup(handle, 1);
     request.deadline = engine.now() + 100;
     black_box(engine.step(Input::Lookup(black_box(request))));
-    black_box(engine.step(Input::Entropy { id, port: 41000 }));
+    black_box(engine.step(Input::Entropy {
+        id,
+        port: 41000,
+        case: [0; 32],
+    }));
     black_box(engine.step(Input::Tick { elapsed_ms: 0 }));
     let sent = matches!(
         black_box(engine.step(Input::Drain)),

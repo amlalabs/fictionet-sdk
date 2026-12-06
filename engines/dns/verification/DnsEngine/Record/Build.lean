@@ -72,7 +72,7 @@ given. -/
 @[simp] def dns {L S A C Q P X : Usize} (config : Config P X) (lookups : slots.Slots (Pending S A) L)
     (output : fictionet_core.queue.Queue Queued Q := queue Queued Q) (now : U64 := 0#u64)
     (connection_count : Usize := 0#usize) (opening_count : Usize := 0#usize)
-    (client_credits : U64 := 0#u64) (draw : Option (U16 × U16) := none)
+    (client_credits : U64 := 0#u64) (draw : Option Draw := none)
     (server_idle : Option U64 := none)
     (rtts : slots.Slots Rtt 1024#usize := slots Rtt.ZERO)
     (connections : Array Connection C := Array.repeat C Connection.ZERO)

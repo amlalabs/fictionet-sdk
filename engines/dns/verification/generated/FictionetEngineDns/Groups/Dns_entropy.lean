@@ -5,6 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Input
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
@@ -36,11 +37,11 @@ namespace fictionet_engine_dns
 def Dns.entropy
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (id : Std.U16) (port : Std.U16) :
+  (draw : Draw) :
   Result (Dns L S A C Q P X)
   := do
   match self.draw with
-  | none => ok { self with draw := (some (id, port)) }
+  | none => ok { self with draw := (some draw) }
   | some _ => ok self
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::step]:
@@ -69,8 +70,8 @@ def Dns.step
     ok (none, self1)
   | Input.ServerIdlePolicy milliseconds =>
     ok (none, { self with server_idle := (some milliseconds) })
-  | Input.Entropy id port =>
-    let self1 ← Dns.entropy self id port
+  | Input.Entropy id port case =>
+    let self1 ← Dns.entropy self { id, port, case }
     ok (none, self1)
   | Input.Drain =>
     let (o, q) ← fictionet_core.queue.Queue.pop self.output

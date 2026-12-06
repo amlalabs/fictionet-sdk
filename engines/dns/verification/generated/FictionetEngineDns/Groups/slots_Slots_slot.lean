@@ -85,15 +85,14 @@ def tick.Dns.service_tcp
   then
     match self.draw with
     | none => ok (false, self)
-    | some p =>
-      let (id, _) := p
-      let o ← tick.Dns.tcp_route self slot all_in id
+    | some draw =>
+      let o ← tick.Dns.tcp_route self slot all_in draw.id
       match o with
       | none => ok (false, { self with draw := none })
-      | some p1 =>
-        let (server, key) := p1
+      | some p =>
+        let (server, key) := p
         let self1 ←
-          tick.Dns.send self slot server (Route.Tcp key) id
+          tick.Dns.send self slot server (Route.Tcp key) draw
             self.config.tcp_wait all_in
         ok (false, self1)
   else

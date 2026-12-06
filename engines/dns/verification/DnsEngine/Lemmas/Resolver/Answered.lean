@@ -1,8 +1,9 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
+import DnsEngine.Effect.Lib.Scalar
 import DnsEngine.Effect.Route.Same
-import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Reply.AnswersTest
+import DnsEngine.Effect.Reply.CasedAttempt
 import DnsEngine.Effect.Reply.Answered
 
 /-! # What `reply::answered` shows
@@ -61,6 +62,31 @@ structure AnsweredTrue (octInst : message.Octets B) (p : Pending S A) (now : Std
       (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true
   fits : reply.question_fits octInst msg route p = ok true
 
+private theorem cased_attempt_walk_true {octInst : message.Octets B}
+    {p : Pending S A} {msg : message.Message B R} {test : reply.Answers} {echoed : Bool}
+    {at_ : Std.Usize} {b : Bool}
+    (w : DnsEffect.Reply.CasedAttemptWalk octInst p msg test echoed at_ b) (hb : b = true) :
+    ∃ (i : Nat) (hi : i < A.val), i < p.attempt_count.val ∧
+      reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test test
+        (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true := by
+  match w with
+  | .done .. => cases hb
+  | .outside (rest := rest) .. => exact cased_attempt_walk_true rest hb
+  | .other (rest := rest) .. => exact cased_attempt_walk_true rest hb
+  | .matched_no_echo (at_ := at_) (row := row) (below := below) (inA := inA) (read := read)
+      (passed := passed) .. =>
+    have hl : at_.val < p.attempts.val.length := by rw [p.attempts.property]; exact inA
+    have hidx := DnsEffect.Lib.array_index_ok p.attempts at_ hl
+    have hrow : p.attempts.val[at_.val]'hl = row := DnsEffect.Lib.ok_inj (hidx.symm.trans read)
+    exact ⟨at_.val, inA, below, by rw [hrow]; exact passed⟩
+  | .matched_exact (at_ := at_) (row := row) (below := below) (inA := inA) (read := read)
+      (passed := passed) .. =>
+    have hl : at_.val < p.attempts.val.length := by rw [p.attempts.property]; exact inA
+    have hidx := DnsEffect.Lib.array_index_ok p.attempts at_ hl
+    have hrow : p.attempts.val[at_.val]'hl = row := DnsEffect.Lib.ok_inj (hidx.symm.trans read)
+    exact ⟨at_.val, inA, below, by rw [hrow]; exact passed⟩
+  | .case_mismatch (rest := rest) .. => exact cased_attempt_walk_true rest hb
+
 /-- `reply::answered` holds only for a lookup within its deadline, with a
 transmission the test takes, whose question the reply fits. -/
 theorem answered_true (octInst : message.Octets B)
@@ -68,20 +94,13 @@ theorem answered_true (octInst : message.Octets B)
     (test : reply.Answers)
     (h : reply.answered octInst p now route msg test = ok true) :
     AnsweredTrue octInst p now route msg test := by
-  cases (DnsEffect.Reply.answered_effect octInst p now route msg test true).mp h with
-  | sent live hsome fits =>
-    have hany := DnsEffect.Table.any_eq reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt
-      p.attempts p.attempt_count test (answersOf test)
-      (fun a _ => answers_of_eq test a)
-    have htrue := DnsEffect.Lib.ok_inj (hsome.symm.trans hany)
-    obtain ⟨a, ha, hpa⟩ := List.any_eq_true.mp htrue.symm
-    obtain ⟨i, hi, hget⟩ := List.getElem_of_mem ha
-    have hlen : p.attempts.val.length = A.val := p.attempts.property
-    simp only [DnsEffect.Table.live, List.length_take, hlen] at hi
-    simp only [DnsEffect.Table.live, List.getElem_take] at hget
-    exact {
-      live := by scalar_tac
-      sent := ⟨i, by omega, by omega, by rw [answers_of_eq, hget, hpa]⟩
-      fits := fits }
+  match (DnsEffect.Reply.answered_effect octInst p now route msg test true).mp h with
+  | .sent (live := live) (some := hsome) (fits := fits) .. =>
+    match (DnsEffect.Reply.cased_attempt_effect octInst p msg test true).mp hsome with
+    | .run (walk := walk) .. =>
+      exact {
+        live := by scalar_tac
+        sent := cased_attempt_walk_true walk rfl
+        fits := fits }
 
 end DnsEngineReplyLookup

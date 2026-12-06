@@ -43,7 +43,7 @@ def OutOk (cfg : Config P X) (d : List (U16 × U16)) : Output → Prop
 
 /-- The entropy draw an input hands over, if any. -/
 def drawsOf : Input S → List (U16 × U16)
-  | .Entropy id port => [(id, port)]
+  | .Entropy id port _ => [(id, port)]
   | _ => []
 
 /-! ## A new lookup -/

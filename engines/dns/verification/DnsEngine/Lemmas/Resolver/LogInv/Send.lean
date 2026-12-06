@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Base
+import DnsEngine.Lemmas.Names.WithCase
 import DnsEngine.Effect.Tick.Send
 import DnsEngine.Effect.Dns.Question
 import DnsEngine.Effect.Lookup.Record
@@ -45,7 +46,7 @@ the row records the send, and the query, for the lookup's handle and
 question, is queued. Over UDP the route goes to the server's endpoint, the
 server's own wait has passed and the retry wait is at least `m`. -/
 theorem send_inv2 {m : Nat} {tr : List (LEv S)}
-    (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (id : U16) (delay : U64)
+    (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (draw : Draw) (delay : U64)
     (all_in : Bool) (h : Inv2 m tr s) (hQ : ∃ xs, QueueProofs.Holds s.output xs)
     (hL : L.val < 2 ^ 16) (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
@@ -53,11 +54,13 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     (hroom : s.output.len.val < Q.val) (hdelay : ∀ loc rem, route = .Udp loc rem → 0 < delay.val)
     (hsrcT : ∀ p, Array.index_usize s.lookups.rows slot = ok p → ∀ key (hs : srv.val < S.val),
       route = .Tcp key → srcOf s (.Tcp key) = some (serverOf p.request srv.val hs)) :
-    Ok (tick.Dns.send s slot srv route id delay all_in) (Inv2 m tr) := by
+    Ok (tick.Dns.send s slot srv route draw delay all_in) (Inv2 m tr) := by
   intro s' h'
   match (DnsEffect.Tick.send_effect _ _ _ _ _ _ _ _).mp h' with
   | .outside .. => exact h
-  | .sent (row := p) (row' := p2) (row1 := p3) (att := att) (s1 := s1) (q := question) (read := hp) (attempt := attempt) (record := hrec) (touch := htouch) (ask := hq) (reread := hp3) (enqueue := h') .. =>
+  | .sent (row := p) (row' := p2) (row1 := p3) (att := att) (s1 := s1) (q := question)
+      (cased := cased) (read := hp) (attempt := attempt) (record := hrec) (touch := htouch)
+      (ask := hq) (with_case := hwc) (reread := hp3) (enqueue := h') .. =>
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
     have hsend := hrow p hp; have hsS := hsend.lt; have hudp := hsend.udp; have htcp := hsend.tcp
@@ -143,7 +146,8 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     obtain ⟨xs, hxs⟩ := hQ
     have hxs1 : QueueProofs.Holds s1.output xs := by rw [e2]; exact hxs
     obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp h'
-    set nq := Queued.Query p3.request.handle route id question (DnsEffect.Tick.sendOpt p) with hnq
+    set nq := Queued.Query p3.request.handle route draw.id { question with «name» := cased }
+      (DnsEffect.Tick.sendOpt p) with hnq
     have hpush : fictionet_core.queue.Queue.push s1.output nq = ok (res, q2) := hpush
     have hq2 : ∀ ys, QueueProofs.Holds q2 ys → ys = xs ++ [nq] ∨ ys = xs := by
       intro ys hys
@@ -405,7 +409,10 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           exact ⟨y, hy, xq.of_same hyr hyc⟩
         · simp only [List.mem_singleton, hnq] at hm
           cases hm
-          refine ⟨p3, hmem3, { handle := rfl, question := hq', server := fun loc rem he => ?_ }⟩
+          have hfc := DnsEngineNames.with_case_preserves_foldCase question.name cased draw.case hwc
+          have hqc : QuestionOfCase (questionOf p3) { question with «name» := cased } :=
+            ⟨by simp [hq'], by simp [hq'], by simpa [hq'] using hfc.1, by simpa [hq'] using hfc.2⟩
+          refine ⟨p3, hmem3, { handle := rfl, question := hqc, server := fun loc rem he => ?_ }⟩
           have hus := hudp loc rem he; have hsrv := hus.server; have hre := hus.ep
           exact ⟨srv.val, hsS, by rw [hreq]; exact hsrv, by rw [hreq]; exact hre⟩
       · obtain ⟨x, hx, xq⟩ := h.queries ys hxs hh r' id' q' opt' hm

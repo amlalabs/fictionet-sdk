@@ -345,11 +345,22 @@ noncomputable def qTcpTo (s : Dns L S A C Q P X) (h : U64) (d : Dns.Endpoint) :
   | .Query h' (.Tcp key) _ _ _ => decide (h' = h ∧ srcOf s (.Tcp key) = some d)
   | _ => false
 
+/-- A query question `q` matches `asked` up to RFC 1035 section 2.3.3 ASCII
+case folding on its wire name: same QTYPE, QCLASS, and wire length, and every
+wire octet within the length matches under `Dns.foldCase`. -/
+def QuestionOfCase (asked q : Question) : Prop :=
+  q.qtype = asked.qtype ∧ q.qclass = asked.qclass ∧
+    q.name.len = asked.name.len ∧
+    ∀ i < q.name.len.val,
+      Dns.foldCase (UInt8.ofBitVec (q.name.wire.val.getD i 0#u8).bv) =
+        Dns.foldCase (UInt8.ofBitVec (asked.name.wire.val.getD i 0#u8).bv)
+
 /-- What a queued query shows of the live lookup `p` it belongs to: the
-lookup's handle, its question, and, over UDP, one of its servers. -/
+lookup's handle, its question (up to 0x20 case randomization), and, over UDP,
+one of its servers. -/
 structure QueryOf (p : Pending S A) (h : U64) (route : Route) (q : Question) : Prop where
   handle : p.request.handle = h
-  question : q = questionOf p
+  question : QuestionOfCase (questionOf p) q
   server : ∀ loc rem, route = .Udp loc rem →
     ∃ j, ∃ hj : j < S.val, j < cntOf p.request ∧ epOf rem = serverOf p.request j hj
 
@@ -358,7 +369,11 @@ theorem QueryOf.of_same {p p' : Pending S A} {h : U64} {route : Route} {q : Ques
     (hq : QueryOf p h route q) (hreq : p'.request = p.request) (hcur : p'.current = p.current) :
     QueryOf p' h route q where
   handle := by rw [hreq]; exact hq.handle
-  question := by rw [hq.question]; unfold questionOf; rw [hreq, hcur]
+  question := by
+    have h := hq.question
+    unfold questionOf at h ⊢
+    rw [hreq, hcur]
+    exact h
   server loc rem he := by
     obtain ⟨j, hj, hjc, hje⟩ := hq.server loc rem he
     exact ⟨j, hj, by rw [hreq]; exact hjc, by rw [hreq]; exact hje⟩

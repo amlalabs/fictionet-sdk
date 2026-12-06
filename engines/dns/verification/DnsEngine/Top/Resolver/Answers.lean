@@ -41,10 +41,11 @@ accepts an attempt iff the query ID matches, the reply endpoints match the
 query endpoints (`rSrc = qDst`, `rDst = qSrc`), and the reply size fits the
 offered payload size (`Dns.Opt.payloadSize` or 512). -/
 theorem answers_udp_rfc (qLocal qRemote rLocal rRemote : Endpoint)
-    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64) (size : Std.Usize) :
+    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64)
+    (caseBits : Array Std.U8 32#usize) (size : Std.Usize) :
     ∃ b, reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
       { route := .Udp rLocal rRemote, id := rid, size }
-      { route := .Udp qLocal qRemote, id := qid, opt, sent } = ok b ∧
+      { route := .Udp qLocal qRemote, id := qid, opt, sent, case := caseBits } = ok b ∧
       (b = true ↔ qid = rid ∧ epOf(qLocal) = epOf(rLocal) ∧ epOf(qRemote) = epOf(rRemote) ∧
         match opt with
         | some s => ∀ o : Dns.Opt, o.udpPayloadSize.val = s.val → size.val ≤ Dns.Opt.payloadSize o

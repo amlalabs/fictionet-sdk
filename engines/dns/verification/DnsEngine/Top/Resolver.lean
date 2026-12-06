@@ -104,7 +104,7 @@ theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
       intro i hi
       simp only [fields.lookups, fresh.rows, Array.repeat_val, List.getElem_replicate]
       exact empty_row cfg p empty
-    | draw => intro _ _ hd; rw [fields.draw] at hd; cases hd
+    | draw => intro _ hd; rw [fields.draw] at hd; cases hd
     | dims => exact ⟨checks.servers, checks.work_fit⟩
 
 /-! ## Runs and what they show -/
@@ -167,7 +167,7 @@ def eventOf : Output → DnsResolverRun.Event
 /-- What one call shows: the draw an entropy input hands over, or the output
 a call returned. -/
 def eventsOf : Call S B R → Returned → List DnsResolverRun.Event
-  | .step (.Entropy id port), _ => [.draw id port]
+  | .step (.Entropy id port _), _ => [.draw id port]
   | .step _, .stepped (some o) => [eventOf o]
   | _, _ => []
 
@@ -308,7 +308,7 @@ theorem prefix_ok (inst : message.Octets B)
         refine ⟨hinv', runOk_append hrun ?_⟩
         intro k e he
         cases input with
-        | Entropy id port =>
+        | Entropy id port _ =>
           simp only [eventsOf] at he
           have he' : e = .draw id port := by
             match k, he with

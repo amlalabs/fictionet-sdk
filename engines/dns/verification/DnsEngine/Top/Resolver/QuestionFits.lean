@@ -3,6 +3,7 @@ import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Message.Be16
 import DnsEngine.Effect.Message.QuestionCount
+import DnsEngine.Effect.Message.NameAs
 import DnsEngine.Effect.Message.NameIs
 import DnsEngine.Effect.Message.QuestionIs
 import DnsEngine.Effect.Reply.QuestionFits
@@ -148,8 +149,9 @@ theorem question_fits_one_rfc
         (by rw [hAtCast]; omega)
         (by simpa using hQName) hFuel
       have hname : message.Message.name_is octInst msg (UScalar.cast .Usize msg.question_at)
-          p.current = ok b :=
-        (DnsEffect.Message.name_is_effect octInst msg _ p.current b).mpr ⟨bytes, hoct, hb⟩
+          p.current = ok b := by
+        rw [DnsEffect.Message.name_is_eq]
+        exact (DnsEffect.Message.name_as_effect octInst msg _ p.current .Folded b).mpr (.run hoct hb)
       rw [ht] at hwt
       rw [hc] at hwc
       have his : message.Message.question_is octInst msg p.current p.request.question.qtype

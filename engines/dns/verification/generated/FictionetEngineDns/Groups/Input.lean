@@ -33,7 +33,7 @@ inductive Input (S : Std.Usize) where
 | ConnectFailed : Endpoint → Endpoint → Input S
 | AbortConnection : Std.U64 → Input S
 | ServerIdlePolicy : Std.U64 → Input S
-| Entropy : Std.U16 → Std.U16 → Input S
+| Entropy : Std.U16 → Std.U16 → Array Std.U8 32#usize → Input S
 | Drain : Input S
 | Tick : Std.U64 → Input S
 | ReduceUdp : Std.U64 → Std.U16 → Input S

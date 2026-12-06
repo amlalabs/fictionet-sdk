@@ -673,6 +673,6 @@ theorem call_K (inst : message.Octets B) {m : Nat}
         | exact cancel_K s _ h s' ‹_›
         | exact h.same rfl rfl rfl
         | (rename_i draw
-           cases (DnsEffect.Lib.dns_entropy_effect _ _ _ _).mp draw <;> exact h.same rfl rfl rfl)
+           cases (DnsEffect.Lib.dns_entropy_effect _ _ _).mp draw <;> exact h.same rfl rfl rfl)
 
 end DnsResolverLog

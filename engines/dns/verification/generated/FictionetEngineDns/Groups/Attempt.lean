@@ -29,6 +29,7 @@ structure Attempt where
   id : Std.U16
   opt : Option Std.U16
   sent : Std.U64
+  case : Array Std.U8 32#usize
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Attempt}::clone]:
     Source: 'engines/dns/src/lib.rs'
@@ -55,7 +56,14 @@ def Attempt.Insts.CoreMarkerCopy : core.marker.Copy Attempt := {
     Visibility: public -/
 @[global_simps, irreducible]
 def Attempt.ZERO : Attempt :=
-  { route := (Route.Tcp 0#u64), id := 0#u16, opt := none, sent := 0#u64 }
+  let a := Array.repeat 32#usize 0#u8
+  {
+    route := (Route.Tcp 0#u64),
+    id := 0#u16,
+    opt := none,
+    sent := 0#u64,
+    case := a
+  }
 
 /-- [fictionet_engine_dns::Pending]
     Source: 'engines/dns/src/lib.rs'

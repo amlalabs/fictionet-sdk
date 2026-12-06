@@ -96,7 +96,7 @@ theorem reply_lookup_udp_rfc
       (lt := haa.lt) (at_i := haa.at_i) (route := hroute) (answers_q := ?_))
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
-      a.id a.id a.opt a.sent (Slice.len bytes)
+      a.id a.id a.opt a.sent a.case (Slice.len bytes)
     rw [hLit, htest, ok.injEq] at hb1
     subst hb1
     obtain ⟨-, hl, hr, -⟩ := hb1_iff.mp rfl

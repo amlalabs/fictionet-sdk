@@ -42,9 +42,9 @@ inductive DnsStepRun (s : Dns L S A C Q P X) :
       DnsStepRun s (.AbortConnection key) none s'
   | serverIdlePolicy (ms : U64) :
       DnsStepRun s (.ServerIdlePolicy ms) none { s with server_idle := some ms }
-  | entropy {id port : U16} {s' : Dns L S A C Q P X}
-      (draw : Dns.entropy s id port = ok s') :
-      DnsStepRun s (.Entropy id port) none s'
+  | entropy {id port : U16} {caseBits : Array U8 32#usize} {s' : Dns L S A C Q P X}
+      (draw : Dns.entropy s { id := id, port := port, case := caseBits } = ok s') :
+      DnsStepRun s (.Entropy id port caseBits) none s'
   /-- A drain of an empty queue. -/
   | drainEmpty {q : fictionet_core.queue.Queue Queued Q}
       (pop : fictionet_core.queue.Queue.pop s.output = ok (none, q)) :
@@ -128,7 +128,7 @@ private theorem dns_step_run_of {s s' : Dns L S A C Q P X} {input : Input S}
   | ServerIdlePolicy ms =>
     obtain ⟨rfl, rfl⟩ := dns_step_pair h
     exact .serverIdlePolicy ms
-  | Entropy id port =>
+  | Entropy id port caseBits =>
     obtain ⟨s1, draw, h⟩ := bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := dns_step_pair h
     exact .entropy draw
