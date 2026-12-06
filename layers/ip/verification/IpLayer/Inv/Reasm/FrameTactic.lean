@@ -61,6 +61,6 @@ macro "reasm_rest" : tactic =>
       | (try dsimp (config := { proj := false, zeta := false }) only
           [SlotWfFrame.Fld.holds, SlotWfFrame.NtFld.holds, SlicesFrame.Fld.holds,
             SlicesFrame.Fld.holdsExc, WfFrame.Fld.holds, WfFrame.Fld.holdsExc,
-            InvFrame.Fld.holds, InvFrame.HeldFld.holds])))
+            InvFrame.Fld.holds])))
 
 end IpLayerReassemble

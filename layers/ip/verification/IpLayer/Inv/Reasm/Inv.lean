@@ -1,16 +1,15 @@
 import PartFrame
 import IpLayer.Inv.Reasm.Wf
 
-/-! # Frame lemma for `ReasmInv` and `ReasmHeldInv`
+/-! # Frame lemma for `ReasmInv`
 
-Both invariants read the reassembly table `r` and the RFC host's table of
+`ReasmInv` reads the reassembly table `r` and the RFC host's table of
 reassemblies `qr`. `InvRead` names what a field reads: a `Part` of `r`, or
 `qr` (`table`).
 
-`Fld` names the fields of `ReasmInv` and `HeldFld` those of `ReasmHeldInv`.
-Each has `holds` (the field's statement, word for word), `reads`, and `_iff`
-checked in both directions. `frame`: a step names what it changes and proves
-only the fields that read it. -/
+`Fld` names the fields of `ReasmInv`, with `holds` (the field's statement,
+word for word), `reads`, and `inv_iff` checked in both directions. `frame`:
+a step names what it changes and proves only the fields that read it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -40,7 +39,7 @@ namespace InvFrame
 /-- The RFC host's table of reassemblies. -/
 abbrev Table := List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)
 
-/-- What a `ReasmInv` or `ReasmHeldInv` field reads: a part of the table `r`, or the RFC
+/-- What a `ReasmInv` field reads: a part of the table `r`, or the RFC
 table `qr`. -/
 inductive InvRead where
   | part (p : Part)
@@ -57,7 +56,7 @@ def InvRead.Same : InvRead → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Ta
 def wfReads : List InvRead :=
   [.part .memory, .part .slots, .part .count, .part .dataMax, .part .holding]
 
-/-- What the slot-matching field of both invariants reads. -/
+/-- What the slot-matching field reads. -/
 def matchReads : List InvRead :=
   [.part .memory, .part .slots, .part .count, .part .dataMax, .part .earliest, .table]
 
@@ -91,44 +90,6 @@ def Fld.reads : Fld → List InvRead
 def Fld.Touched (f : Fld) (changed : List InvRead) : Bool := touches f.reads changed
 
 
-/-- One field of `ReasmHeldInv`. -/
-inductive HeldFld where
-  | wf | holdingEq | heldLt | notInQr | pairwise | matchSlices
-  deriving DecidableEq, Repr
-
-/-- Each field's exact statement in `ReasmHeldInv mem cfg r qr heldAt heldKey`. -/
-def HeldFld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key) :
-    HeldFld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Table → Prop
-  | .wf, r, _ => ReasmWf mem r
-  | .holdingEq, r, _ => r.holding = heldAt
-  | .heldLt, r, _ => heldAt.val < r.count.val
-  | .notInQr, _, qr => ∀ q, (heldKey, q) ∉ qr
-  | .pairwise, _, qr => qr.Pairwise (fun a b => a.1 ≠ b.1)
-  | .matchSlices, r, qr => ∀ (ss : Slice reasm.Slot) (bs : Slice U8),
-    mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-    mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
-    r.earliest.val = minWake (ss.val.take r.count.val) ∧
-    (∀ (hh : heldAt.val < ss.val.length), keyOf (ss.val[heldAt.val]'hh).key = heldKey) ∧
-    (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length),
-      (ss.val[i]'hilen).phase.isActive = true →
-        ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
-          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
-
-/-- What each `ReasmHeldInv` field reads. -/
-def HeldFld.reads : HeldFld → List InvRead
-  | .wf => wfReads
-  | .holdingEq => [.part .holding]
-  | .heldLt => [.part .count]
-  | .notInQr => [.table]
-  | .pairwise => [.table]
-  | .matchSlices => matchReads
-
-/-- Whether `f` reads something in `changed`. -/
-def HeldFld.Touched (f : HeldFld) (changed : List InvRead) : Bool := touches f.reads changed
-
-
 theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qr : Table) :
     ReasmInv mem cfg r qr ↔ ∀ f : Fld, f.holds mem cfg r qr := by
@@ -140,29 +101,6 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfi
     · exact h.matchSlices
   · intro h
     exact { wf := h .wf, pairwise := h .pairwise, matchSlices := h .matchSlices }
-
-theorem held_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qr : Table)
-    (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key) :
-    ReasmHeldInv mem cfg r qr heldAt heldKey ↔
-      ∀ f : HeldFld, f.holds mem cfg heldAt heldKey r qr := by
-  constructor
-  · intro h f
-    cases f
-    · exact h.wf
-    · exact h.holdingEq
-    · exact h.heldLt
-    · exact h.notInQr
-    · exact h.pairwise
-    · exact h.matchSlices
-  · intro h
-    exact
-      { wf := h .wf
-        holdingEq := h .holdingEq
-        heldLt := h .heldLt
-        notInQr := h .notInQr
-        pairwise := h .pairwise
-        matchSlices := h .matchSlices }
 
 section FieldFrame
 
@@ -199,39 +137,6 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r qr r' qr')
     · obtain ⟨i, hi⟩ := hqr k q hm
       exact ⟨i, hi.congr h2 h3⟩
 
-/-- A `ReasmHeldInv` field holds after a step that keeps everything it reads. -/
-theorem HeldFld.frame {heldAt : Usize} {heldKey : FictionetSpec.Ip.Host.Key} (f : HeldFld)
-    (ha : ∀ p ∈ f.reads, p.Same r qr r' qr')
-    (h : f.holds mem cfg heldAt heldKey r qr) : f.holds mem cfg heldAt heldKey r' qr' := by
-  cases f with
-  | wf => exact wf_frame ha h
-  | holdingEq =>
-    have hh : r'.holding = r.holding := ha (.part .holding) (by simp [HeldFld.reads])
-    show r'.holding = heldAt; rw [hh]; exact h
-  | heldLt =>
-    have hc : r'.count = r.count := ha (.part .count) (by simp [HeldFld.reads])
-    show heldAt.val < r'.count.val; rw [hc]; exact h
-  | notInQr =>
-    have ht : qr' = qr := ha .table (by simp [HeldFld.reads])
-    subst ht; exact h
-  | pairwise =>
-    have ht : qr' = qr := ha .table (by simp [HeldFld.reads])
-    subst ht; exact h
-  | matchSlices =>
-    have h0 : r'.memory = r.memory := ha (.part .memory) (by simp [HeldFld.reads, matchReads])
-    have h1 : r'.slots = r.slots := ha (.part .slots) (by simp [HeldFld.reads, matchReads])
-    have h2 : r'.count = r.count := ha (.part .count) (by simp [HeldFld.reads, matchReads])
-    have h3 : r'.data_max = r.data_max := ha (.part .dataMax) (by simp [HeldFld.reads, matchReads])
-    have h5 : r'.earliest = r.earliest := ha (.part .earliest) (by simp [HeldFld.reads, matchReads])
-    have ht : qr' = qr := ha .table (by simp [HeldFld.reads, matchReads])
-    subst ht
-    intro ss bs hss hbs
-    obtain ⟨he, hkey, hact, hqr⟩ := h ss bs (by rw [← h1]; exact hss) (by rw [← h0]; exact hbs)
-    refine ⟨by rw [h5, h2]; exact he, hkey, fun i hi hl hai => ?_, fun k q hm => ?_⟩
-    · rw [h3]; exact hact i (by rw [← h2]; exact hi) hl hai
-    · obtain ⟨i, hi⟩ := hqr k q hm
-      exact ⟨i, hi.congr h2 h3⟩
-
 end FieldFrame
 
 end InvFrame
@@ -251,21 +156,5 @@ theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : Ho
   | true => exact rest f ht
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((inv_iff mem cfg r qr).1 h f)
-
-/-- Frame theorem for `ReasmHeldInv`: a step that changes only what is in
-`changed` keeps every field that reads none of it. -/
-theorem ReasmHeldInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qr qr' : Table}
-    {heldAt : Usize} {heldKey : FictionetSpec.Ip.Host.Key}
-    (h : ReasmHeldInv mem cfg r qr heldAt heldKey) (changed : List InvRead)
-    (same : ∀ p, p ∉ changed → p.Same r qr r' qr')
-    (rest : ∀ f : HeldFld, f.Touched changed = true → f.holds mem cfg heldAt heldKey r' qr') :
-    ReasmHeldInv mem cfg r' qr' heldAt heldKey := by
-  refine (held_iff mem cfg r' qr' heldAt heldKey).2 fun f => ?_
-  cases ht : f.Touched changed with
-  | true => exact rest f ht
-  | false =>
-    exact f.frame (fun p hp => same p (untouched ht p hp))
-      ((held_iff mem cfg r qr heldAt heldKey).1 h f)
 
 end IpLayerReassemble
