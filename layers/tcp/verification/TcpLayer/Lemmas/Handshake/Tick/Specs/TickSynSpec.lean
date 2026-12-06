@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Specs.PostRestoreTwTimers
 import TcpLayer.Lemmas.Handshake.Tick.Specs.SynR1RowSound
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
