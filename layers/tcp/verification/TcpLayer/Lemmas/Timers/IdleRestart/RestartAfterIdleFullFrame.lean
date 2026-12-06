@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,16 +84,9 @@ theorem plan_text_zero_of_plan_ack {B E : Type}
     (hack : output.Conn.plan_ack bR bM eR eM row = ok o)
     (hseg : output.segment_or_nothing o = ok (.Segment plan)) :
     plan.text = 0#u64 := by
-  unfold output.Conn.plan_ack at hack
-  obtain ⟨b, _, hack⟩ := bind_ok_inv hack
-  split at hack
-  · obtain rfl := ok_inj hack
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
-    have heq := output.Planned.Segment.inj (ok_inj hseg)
-    rw [← heq]
-  · obtain rfl := ok_inj hack
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
-    cases ok_inj hseg
+  cases TcpEffect.segment_or_nothing_segment.mp hseg
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ hack
+  rfl
 
 theorem plan_text_zero_of_plan_syn {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -101,9 +95,9 @@ theorem plan_text_zero_of_plan_syn {B E : Type}
     (hsyn : output.Conn.plan_syn bR bM eR eM row flags = ok o)
     (hseg : output.segment_or_nothing o = ok (.Segment plan)) :
     plan.text = 0#u64 := by
-  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hsyn with
+  cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp hsyn with
   | syn _ =>
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hseg
+    rw [TcpEffect.segment_or_nothing_eq] at hseg
     have heq := output.Planned.Segment.inj (ok_inj hseg)
     rw [← heq]
   | ack _ hsyn =>

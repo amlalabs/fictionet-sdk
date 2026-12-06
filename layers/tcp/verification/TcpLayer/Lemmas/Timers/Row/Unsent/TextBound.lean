@@ -192,7 +192,7 @@ theorem plan_text_le_unsent {B E : Type}
     source.incarnation.send.una.val ≤ pl.seq.val ∧
       (pl.seq.val - source.incarnation.send.una.val) + pl.text.val ≤ source.send_buffer.len.val := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
+    fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have hack_text0 : ∀ (c : conn.Conn B E),
       output.Conn.plan_ack iR iM eR eM c = ok (some pl) → False := by
     intro c ho
@@ -201,7 +201,7 @@ theorem plan_text_le_unsent {B E : Type}
   have hsyn_text0 : ∀ (c : conn.Conn B E) (f : U8),
       output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → False := by
     intro c f hs
-    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hs with
+    cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp hs with
     | syn _ =>
       simp at hpos
     | ack _ hs =>
@@ -534,7 +534,7 @@ theorem plan_text_le_unsent {B E : Type}
         · have hfin := hfinish_cold_or_fast false (by
             simp only [Bool.false_eq_true, ↓reduceIte]; exact hnw)
           exact ⟨hfin.1, by omega⟩
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM source _).mp hopn with
+    cases (TcpEffect.plan_open_effect iR iM eR eM source _).mp hopn with
     | syn _ ho hopn => exact (hsyn_text0 source _ (son _ hopn ▸ ho)).elim
     | fresh _ _ hopn =>
       obtain ⟨hseq, htu⟩ := hnew_case hopn
@@ -570,11 +570,11 @@ theorem plan_text_le_unsent {B E : Type}
             exact plan_first_buf_bound iR iM eR eM source p hpos ho
           · simp only [hr2] at ho
             exact plan_lost_buf_bound iR iM eR eM source p hpos ho
-  cases (TcpLayerPlan.plan_effect iR iM eR eM source _).mp hp with
+  cases (TcpEffect.plan_effect iR iM eR eM source _).mp hp with
   | ack _ ho hp => exact (hack_text0 _ (son _ hp ▸ ho)).elim
   | syn _ ho hp => exact (hsyn_text0 _ _ (son _ hp ▸ ho)).elim
   | synReceived _ hp =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM source _).mp hp with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM source _).mp hp with
     | syn _ ho hp => exact (hsyn_text0 _ _ (son _ hp ▸ ho)).elim
     | fin _ _ _ => simp at hpos
     | ack _ _ ho hp => exact (hack_text0 _ (son _ hp ▸ ho)).elim

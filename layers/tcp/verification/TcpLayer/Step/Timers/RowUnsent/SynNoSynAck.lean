@@ -81,14 +81,14 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
       output.Conn.plan bR bM eR eM c = ok (.Segment pl) →
       (pl.flags &&& arrive.ACK) ≠ 0#u8 → (pl.flags &&& arrive.SYN) ≠ 0#u8 → False := by
     intro c pl hcst hpc hfa hfs
-    rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hcst] at hpc
+    rw [TcpEffect.plan_of_synSent _ _ _ _ hcst] at hpc
     obtain ⟨o, ho, hpc⟩ := bind_ok_inv hpc
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hpc
+    rw [TcpEffect.segment_or_nothing_eq] at hpc
     cases o with
     | none => cases ok_inj hpc
     | some pl0 =>
       obtain rfl := output.Planned.Segment.inj (ok_inj hpc)
-      cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+      cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp ho with
       | syn _ =>
         have hzero : (arrive.SYN &&& arrive.ACK) = 0#u8 := by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
         exact hfa hzero

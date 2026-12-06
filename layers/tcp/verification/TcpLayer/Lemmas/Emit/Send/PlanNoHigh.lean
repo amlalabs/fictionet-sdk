@@ -24,6 +24,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 /-! # Row emit: the planner sets no URG, ECE or CWR bit
 
@@ -74,18 +75,15 @@ theorem planAck_nh {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM c = ok (some p)) : NoHigh p := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact ack_lt
-  · cases ok_inj h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  exact ack_lt
 
 theorem planSyn_nh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (fl : U8) (p : output.Plan) (hlt : fl.val < 32)
     (h : output.Conn.plan_syn bR bM eR eM c fl = ok (some p)) : NoHigh p := by
-  cases (TcpLayerPlanSyn.plan_syn_effect bR bM eR eM c fl _).mp h with
+  cases (TcpEffect.plan_syn_effect bR bM eR eM c fl _).mp h with
   | syn _ => exact hlt
   | ack _ ack => exact planAck_nh bR bM eR eM c p ack
 
@@ -340,7 +338,7 @@ theorem nh_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
@@ -421,24 +419,24 @@ theorem plan_noHigh {B E : Type}
       output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) →
       NoHigh pl := by
     intro c1 o ho seg
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    cases TcpEffect.segment_or_nothing_segment.mp seg
     exact planAck_nh bR bM eR eM c1 _ ho
   have synSeg : ∀ (fl : U8) (o : Option output.Plan), fl.val < 32 →
       output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) →
       NoHigh pl := by
     intro fl o hlt ho seg
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    cases TcpEffect.segment_or_nothing_segment.mp seg
     exact planSyn_nh bR bM eR eM c fl pl hlt ho
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ack seg => exact ackSeg c _ ack seg
   | syn _ syn seg => exact synSeg _ _ syn_lt syn seg
   | synReceived _ run =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp run with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (lt32_or syn_lt ack_lt) syn seg
     | fin _ _ _ => nh_close
     | ack _ _ ack seg => exact ackSeg c _ ack seg
   | opened _ run =>
-    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp run with
+    cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (lt32_or syn_lt ack_lt) syn seg
     | fresh _ _ h => exact nh_new bR bM eR eM _ pl h
     | owed _ _ h =>

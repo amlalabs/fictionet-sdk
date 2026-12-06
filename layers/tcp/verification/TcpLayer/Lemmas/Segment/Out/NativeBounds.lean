@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,12 +241,8 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
 theorem plan_ack_fields (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
     pl.seq = c.incarnation.send.max ∧ pl.text.val = 0 := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h)
-    exact ⟨rfl, rfl⟩
-  · simp at h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  exact ⟨rfl, rfl⟩
 
 theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl :=

@@ -28,6 +28,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -189,7 +190,7 @@ theorem plan_new_counted_facts {B E : Type}
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       rw [ho_eq, hf_eq] at ho
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases (ok_inj h)
       | some p =>
@@ -231,13 +232,15 @@ private theorem plan_walk {B E : Type}
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanAtMax c pl := by
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun seg => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+    fun seg => TcpEffect.segment_or_nothing_segment.mp seg
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack state ho h =>
     cases segOf h
     rcases state with hst | hst | hst
-    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
-    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hst])).elim
+    · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hst])).elim
     · have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
       exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho
   | syn hst ho h =>
@@ -247,7 +250,7 @@ private theorem plan_walk {B E : Type}
       (by rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide) ho
   | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
       exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
@@ -272,7 +275,7 @@ private theorem plan_walk {B E : Type}
     have hns : c.incarnation.state ≠ .SynSent ∧ c.incarnation.state ≠ .SynReceived := by
       rcases state with hst | hst | hst | hst | hst | hst <;> rw [hst] <;> (exact ⟨(fun hc => by cases hc), (fun hc => by cases hc)⟩)
     have hiss_nx : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val := hiss_next hft
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
       exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
@@ -474,13 +477,15 @@ theorem plan_owed_origin {B E : Type}
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
       (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun seg => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+    fun seg => TcpEffect.segment_or_nothing_segment.mp seg
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack state ho h =>
     cases segOf h
     rcases state with hst | hst | hst
-    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
-    · unfold output.Conn.plan_ack at ho; simp [hst] at ho
+    · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hst])).elim
+    · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hst])).elim
     · have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
       exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho).2 occ).1
   | syn hst ho h =>
@@ -489,7 +494,7 @@ theorem plan_owed_origin {B E : Type}
     exact Or.inl ((plan_syn_facts iR iM eR eM c arrive.SYN pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.FIN_eq]; decide) ho).2 occ).1
   | synReceived hst h =>
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
       exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1
@@ -508,7 +513,7 @@ theorem plan_owed_origin {B E : Type}
     have hntw : c.incarnation.state ≠ .TimeWait := by
       rcases state with hst | hst | hst | hst | hst | hst <;> rw [hst] <;> (intro hc; cases hc)
     have hiss_nx : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val := hiss_next hft
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h =>
       cases segOf h
       exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1

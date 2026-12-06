@@ -23,6 +23,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,14 +207,13 @@ theorem plan_segment_four_tuple
     (row : conn.Conn B E) (plan : output.Plan)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
     HasFourTuple row.incarnation.state := by
-  cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp hp with
+  cases (TcpEffect.plan_effect bR bM eR eM row _).mp hp with
   | ack state ho hp =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp hp
+    cases TcpEffect.segment_or_nothing_segment.mp hp
     rcases state with hs | hs | hs
     all_goals first | (rw [hs]; trivial) | (
-      unfold output.Conn.plan_ack at ho
-      simp only [hs, bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at ho
-      cases ok_inj ho)
+      cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hs])).elim)
   | syn hs _ _ => rw [hs]; trivial
   | synReceived hs _ => rw [hs]; trivial
   | opened state _ => rcases state with hs | hs | hs | hs | hs | hs <;> rw [hs] <;> trivial
@@ -224,22 +224,21 @@ theorem plan_segment_synSent_syn
     (hs : row.incarnation.state = .SynSent)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
     (plan.flags &&& arrive.SYN) ≠ 0#u8 := by
-  rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hs] at hp
+  rw [TcpEffect.plan_of_synSent _ _ _ _ hs] at hp
   obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
   cases o with
-  | none => rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp; cases ok_inj hp
+  | none => rw [TcpEffect.segment_or_nothing_eq] at hp; cases ok_inj hp
   | some p =>
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp
+    rw [TcpEffect.segment_or_nothing_eq] at hp
     obtain rfl := output.Planned.Segment.inj (ok_inj hp)
-    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+    cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp ho with
     | syn _ =>
       dsimp only
       simp only [arrive.SYN_eq]
       decide
     | ack _ ho =>
-      unfold output.Conn.plan_ack at ho
-      simp only [hs, bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at ho
-      cases ok_inj ho
+      cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed _ state => exact (state (by simp [TcpEffect.BeforeSync, hs])).elim
 
 theorem ack_not_occupies :
     ((0#u64 > 0#u64) || ((arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false := by
@@ -324,14 +323,8 @@ theorem occ_of_hot {p : output.Plan} (h : 0 < p.text.val ∨ (p.flags &&& arrive
 
 theorem plan_ack_quietAt (row : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM row = ok (some plan)) : QuietAt row plan := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · rename_i hc
-    obtain rfl := Option.some.inj (ok_inj h)
-    simp only [Bool.and_eq_true] at hc
-    exact ⟨ack_not_occupies, Or.inl ⟨rfl, hc.1⟩, rfl⟩
-  · cases ok_inj h
+  cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
+  | owed owed _ => exact ⟨ack_not_occupies, Or.inl ⟨rfl, owed⟩, rfl⟩
 
 theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
     (hi : r.incarnation.send.next - 1#u64 = ok i)
@@ -363,7 +356,7 @@ theorem plan_syn_una_le_or_quiet (r : conn.Conn B E) (fl : U8) (plan : output.Pl
     (hUnaNext : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
     (h : output.Conn.plan_syn bR bM eR eM r fl = ok (some plan)) :
     UnaLeHot r plan ∨ QuietAt r plan := by
-  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
   | syn hni =>
     have : r.incarnation.send.next.val = r.incarnation.send.iss.val := congrArg UScalar.val hni
     left; exact ⟨by dsimp only; omega, Or.inl (by dsimp only; omega), Or.inr (occ_of_syn hfl)⟩
@@ -620,7 +613,7 @@ theorem plan_held_four_tuple (mem : memory.Memory M Bf Rn Rw Ow)
     row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
       row.state ≠ .TimeWait ∧ HasFourTuple row.state := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False :=
-    TcpLayerSegmentOrNothing.segment_or_nothing_not_held run
+    TcpEffect.segment_or_nothing_not_held run
   change output.Conn.plan _ _ _ _ row = ok .Held at held
   have hne : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
       row.state ≠ .TimeWait := by
@@ -628,7 +621,7 @@ theorem plan_held_four_tuple (mem : memory.Memory M Bf Rn Rw Ow)
     all_goals
       intro hs
       change row.incarnation.state = _ at hs
-      cases (TcpLayerPlan.plan_effect _ _ _ _ _ _).mp held with
+      cases (TcpEffect.plan_effect _ _ _ _ _ _).mp held with
       | ack _ _ run => exact neverHeld _ run
       | syn _ _ run => exact neverHeld _ run
       | synReceived state _ => rw [hs] at state; cases state
@@ -642,12 +635,12 @@ theorem plan_held_not_synReceived (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
     row.state ≠ .SynReceived := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False :=
-    TcpLayerSegmentOrNothing.segment_or_nothing_not_held run
+    TcpEffect.segment_or_nothing_not_held run
   intro hs
   change output.Conn.plan _ _ _ _ row = ok .Held at held
   change row.incarnation.state = _ at hs
-  rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hs] at held
-  cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp held with
+  rw [TcpEffect.plan_of_synReceived _ _ _ _ hs] at held
+  cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp held with
   | syn _ _ run => exact neverHeld _ run
   | ack _ _ _ run => exact neverHeld _ run
 

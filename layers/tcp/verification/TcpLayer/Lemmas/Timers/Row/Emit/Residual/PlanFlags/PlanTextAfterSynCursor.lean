@@ -25,6 +25,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,8 +67,8 @@ theorem plan_held_below {B E : Type}
         have h1 : c.incarnation.send.max.val = c.incarnation.send.iss.val := congrArg UScalar.val hmax
         have h2 : c.incarnation.send.una.val = c.incarnation.send.iss.val := congrArg UScalar.val huna
         omega
-      rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hsr,
-        TcpLayerPlanSynReceived.plan_syn_received_at_iss _ _ _ _ hni] at h
+      rw [TcpEffect.plan_of_synReceived _ _ _ _ hsr,
+        TcpEffect.plan_syn_received_at_iss _ _ _ _ hni] at h
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact or_bit_true_left syn_bit1_true,
     fun lw hiss hun hnm htext hsf =>
@@ -78,14 +79,14 @@ theorem plan_held_below {B E : Type}
   have openState : ∀ (st : conn.State), c.incarnation.state = st →
       (st = .SynSent ∨ st = .SynReceived) → False := fun st hst hs =>
     notIss (synUna (by rw [hst]; exact hs))
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ho h =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    cases TcpEffect.segment_or_nothing_segment.mp h
     exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
   | syn hst _ _ => exact (openState _ hst (Or.inl rfl)).elim
   | synReceived hst _ => exact (openState _ hst (Or.inr rfl)).elim
   | opened _ h =>
-    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp h with
     | syn hni _ _ =>
       have : c.incarnation.send.una = c.incarnation.send.iss := by
         apply UScalar.eq_of_val_eq
@@ -121,10 +122,10 @@ theorem plan_text_after_syn_cursor {B E : Type}
   intro same
   have facts := plan_flag_facts bR bM eR eM row plan run
   have impossibleOpen (openRun : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan)) : False := by
-    rw [TcpLayerPlanOpen.plan_open_at_iss _ _ _ _ same] at openRun
+    rw [TcpEffect.plan_open_at_iss _ _ _ _ same] at openRun
     obtain rfl := output.Planned.Segment.inj (ok_inj openRun)
     exact Nat.lt_irrefl 0 positive
-  cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp run with
+  cases (TcpEffect.plan_effect bR bM eR eM row _).mp run with
   | opened _ run => exact impossibleOpen run
   | syn state _ _ =>
     have zero := facts.synSent_only state
@@ -135,13 +136,9 @@ theorem plan_text_after_syn_cursor {B E : Type}
     rw [zero] at positive
     exact Nat.lt_irrefl 0 positive
   | ack _ chosenRun result =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp result
-    unfold output.Conn.plan_ack at chosenRun
-    obtain ⟨_, _, chosenRun⟩ := bind_ok_inv chosenRun
-    split at chosenRun
-    · obtain rfl := Option.some.inj (ok_inj chosenRun)
-      exact Nat.lt_irrefl 0 positive
-    · cases ok_inj chosenRun
+    cases TcpEffect.segment_or_nothing_segment.mp result
+    obtain rfl := TcpEffect.plan_ack_some _ _ _ _ chosenRun
+    exact Nat.lt_irrefl 0 positive
 
 /-- **Unconditional `no_rst_bit` for `output.Conn.plan`**. -/
 theorem plan_no_rst_bit {B E : Type}

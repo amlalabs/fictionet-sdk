@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -93,12 +94,9 @@ theorem plan_ecn_hold_flag_facts {B E : Type}
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
-          unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · obtain rfl := Option.some.inj (ok_inj ho)
-            exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-          · cases ok_inj ho
+          obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+          exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
   rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -139,20 +137,16 @@ theorem plan_syn_flag_facts {B E : Type}
     (p.flags.val.testBit 1 = false → p.flags.val.testBit 4 = true) ∧
     (c.incarnation.state = .SynSent → p.flags.val.testBit 1 = true) ∧
     (c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss) := by
-  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
   | syn hni =>
     exact ⟨hfl2, fun _ => ⟨rfl, rfl, hfl0⟩, rfl, hfl0, fun _ => rfl,
       (fun h1 => by rw [hfl1] at h1; cases h1), fun _ => hfl1, fun _ => hni⟩
   | ack _ h =>
     have hf := plan_ack_flag_facts bR bM eR eM c p h
-    unfold output.Conn.plan_ack at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain rfl := Option.some.inj (ok_inj h)
-      exact ⟨hf.no_rst, hf.syn_at_iss, rfl, ack_bit0_false,
-        (fun hs => by rw [ack_bit1_false] at hs; cases hs), (fun _ => ack_bit4_true),
-        (fun hss => (hf.synSent_only hss).2.2), hf.synSent_next_iss⟩
-    · cases ok_inj h
+    obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+    exact ⟨hf.no_rst, hf.syn_at_iss, rfl, ack_bit0_false,
+      (fun hs => by rw [ack_bit1_false] at hs; cases hs), (fun _ => ack_bit4_true),
+      (fun hss => (hf.synSent_only hss).2.2), hf.synSent_next_iss⟩
 
 private theorem room_ecn_hold {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -470,7 +464,7 @@ theorem held_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
@@ -699,7 +693,7 @@ theorem psh_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>

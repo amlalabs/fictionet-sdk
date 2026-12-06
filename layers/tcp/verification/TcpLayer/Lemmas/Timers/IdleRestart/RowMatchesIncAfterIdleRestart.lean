@@ -102,7 +102,7 @@ theorem established_of_open_state
     · have hempty : row.send_buffer.len = 0#usize := hm.syn_unacked_no_text four heq_u h3
       have hrun := hp
       have h3' : row.incarnation.state = .FinWait1 := h3
-      rw [TcpLayerPlan.plan_of_opened _ _ _ _ (Or.inr (Or.inl h3'))] at hrun
+      rw [TcpEffect.plan_of_opened _ _ _ _ (Or.inr (Or.inl h3'))] at hrun
       have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun
@@ -111,7 +111,7 @@ theorem established_of_open_state
     · have hempty : row.send_buffer.len = 0#usize := hcnt h4 heq_u
       have hrun := hp
       have h4' : row.incarnation.state = .Closing := h4
-      rw [TcpLayerPlan.plan_of_opened _ _ _ _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h4')))))] at hrun
+      rw [TcpEffect.plan_of_opened _ _ _ _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h4')))))] at hrun
       have htxt := plan_open_zero_of_empty mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hempty hrun

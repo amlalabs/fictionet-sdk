@@ -21,6 +21,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 /-! # The text a plan carries fits the effective send MSS (`plan_text_fits`)
 
@@ -134,12 +135,8 @@ theorem eq_zero_of_not_bne (x : U8) (h : ¬ ((x != 0#u8) = true)) : x = 0#u8 :=
 
 private theorem plan_ack_text (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : pl.text.val = 0 := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h)
-    rfl
-  · simp at h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  rfl
 
 theorem plan_ack_fits (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : TextFits iR iM eR eM c pl :=
@@ -464,10 +461,10 @@ theorem plan_new_text_fits (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
 theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : TextFits iR iM eR eM c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
+    fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have syn : ∀ f, output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → TextFits iR iM eR eM c pl := by
     intro f hs
-    cases (TcpLayerPlanSyn.plan_syn_effect iR iM eR eM c f _).mp hs with
+    cases (TcpEffect.plan_syn_effect iR iM eR eM c f _).mp hs with
     | syn _ => exact fits_of_zero iR iM eR eM c _ rfl
     | ack _ ack => exact plan_ack_fits iR iM eR eM c pl ack
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
@@ -595,7 +592,7 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
       exact mask_tail i i1 i2 hi hi1 hi2 hs
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → TextFits iR iM eR eM c pl := by
     intro hs
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -625,7 +622,7 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) →
       TextFits iR iM eR eM c pl := by
     intro hs
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -633,7 +630,7 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
     | ack _ _ ack seg =>
       have := son _ seg; subst this
       exact plan_ack_fits iR iM eR eM c pl ack
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack _ ack seg =>
     have := son _ seg; subst this
     exact plan_ack_fits iR iM eR eM c pl ack

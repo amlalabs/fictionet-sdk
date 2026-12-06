@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -295,11 +296,8 @@ theorem plan_ack_text_zero {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
     pl.text.val = 0 := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h); rfl
-  · cases ok_inj h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  rfl
 
 theorem plan_syn_text_zero {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -307,7 +305,7 @@ theorem plan_syn_text_zero {B E : Type}
     (c : conn.Conn B E) (fl : U8) (pl : output.Plan)
     (h : output.Conn.plan_syn iR iM eR eM c fl = ok (some pl)) :
     pl.text.val = 0 := by
-  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
   | syn _ =>
     rfl
   | ack _ h =>

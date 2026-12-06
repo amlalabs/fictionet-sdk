@@ -543,7 +543,7 @@ private theorem plan_new_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan
           send := { r.incarnation.send with fin := f } } }
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      exact Or.inr (plan_ack_quietAt bR bM eR eM r1 plan (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho))
+      exact Or.inr (plan_ack_quietAt bR bM eR eM r1 plan (TcpEffect.segment_or_nothing_segment.mp h ▸ ho))
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
@@ -567,9 +567,9 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (h : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan)) :
     UnaLeHot row plan ∨ QuietAt row plan := by
-  cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM row _).mp h with
+  cases (TcpEffect.plan_open_effect bR bM eR eM row _).mp h with
   | syn _ ho h =>
-    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h ▸ ho)
+    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (TcpEffect.segment_or_nothing_segment.mp h ▸ ho)
   | fresh _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
   | owed _ _ h =>
     unfold output.Conn.plan_owed at h

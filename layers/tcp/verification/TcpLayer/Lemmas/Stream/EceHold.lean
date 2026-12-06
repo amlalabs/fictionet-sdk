@@ -235,7 +235,7 @@ theorem new_within (c : conn.Conn B E) (pl : output.Plan)
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       rw [ho_eq, hf_eq] at ho
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases (ok_inj h)
       | some p =>
@@ -318,7 +318,7 @@ theorem plan_hold_within (c : conn.Conn B E) (pl : output.Plan)
       output.Conn.plan_ack iR iM eR eM c' = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → WithinMax c pl := by
     intro c' o ho h
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+    rw [TcpEffect.segment_or_nothing_eq] at h
     cases o with
     | none => cases (ok_inj h)
     | some p =>
@@ -328,25 +328,25 @@ theorem plan_hold_within (c : conn.Conn B E) (pl : output.Plan)
       output.Conn.plan_syn iR iM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → WithinMax c pl := by
     intro fl o ho h
-    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+    cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp ho with
     | syn _ =>
-      cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+      cases TcpEffect.segment_or_nothing_segment.mp h
       exact Or.inl rfl
     | ack _ ho =>
       exact ack_or_nothing c o ho h
   have syn_received : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) →
       WithinMax c pl := by
     intro h
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp h with
     | syn _ ho h => exact syn_ok _ _ ho h
     | fin _ _ _ => exact Or.inl rfl
     | ack _ _ ho h => exact ack_or_nothing _ _ ho h
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack _ ho h => exact ack_or_nothing c _ ho h
   | syn _ ho h => exact syn_ok _ _ ho h
   | synReceived _ h => exact syn_received h
   | opened _ h =>
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h => exact syn_ok _ _ ho h
     | fresh _ _ h => exact new_within iR iM eR eM c pl hold cold h
     | owed _ _ h => exact owed_within iR iM eR eM c pl hold cold hlost h

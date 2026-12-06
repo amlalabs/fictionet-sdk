@@ -38,6 +38,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,11 +88,8 @@ theorem plan_row_fin_span {B E : Type}
       output.Conn.plan_ack bR bM eR eM cur = ok (some ack) →
       ack.text = 0#u64 ∧ ack.flags = arrive.ACK := by
     intro cur ack hAck
-    unfold output.Conn.plan_ack at hAck
-    obtain ⟨_, _, hAck⟩ := bind_ok_inv hAck
-    split at hAck
-    · obtain rfl := Option.some.inj (ok_inj hAck); exact ⟨rfl, rfl⟩
-    · cases ok_inj hAck
+    obtain rfl := TcpEffect.plan_ack_some _ _ _ _ hAck
+    exact ⟨rfl, rfl⟩
   have finishBuild (cur : conn.Conn B E) (clk : U64) (chosen : output.Plan)
       (hfin : TcpLayerSegmentFin.FinOk cur chosen)
       (hspan : TcpLayerSegmentFin.PlanTextSpan cur chosen)
@@ -160,14 +158,14 @@ theorem plan_row_fin_span {B E : Type}
           (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) := by
         rintro ⟨hss, ha, hs⟩
         have hss' : selected.incarnation.state = .SynSent := hst.symm.trans hss
-        rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hss'] at hp
+        rw [TcpEffect.plan_of_synSent _ _ _ _ hss'] at hp
         obtain ⟨o_syn, hps, hson⟩ := bind_ok_inv hp
-        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hson
+        rw [TcpEffect.segment_or_nothing_eq] at hson
         cases o_syn with
         | none => cases ok_inj hson
         | some p0 =>
           obtain rfl := output.Planned.Segment.inj (ok_inj hson)
-          cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hps with
+          cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp hps with
           | syn _ =>
             have : ((arrive.SYN &&& arrive.ACK) != 0#u8) = false := by
               rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide

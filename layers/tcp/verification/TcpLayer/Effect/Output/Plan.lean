@@ -8,7 +8,7 @@ CLOSED, LISTEN and TIME-WAIT (`plan_ack`); the SYN in SYN-SENT
 (`plan_syn`); the SYN-RECEIVED planner (`plan_syn_received`); and in every
 other state the open planner (`plan_open`).
 
-`plan_effect` states a run as `Run`, one constructor per arm. It is the only
+`plan_effect` states a run as `PlanRun`, one constructor per arm. It is the only
 proof that unfolds `output.Conn.plan`. Build a run with
 `(plan_effect …).mpr (.opened state run)`; read one with
 `cases (plan_effect …).mp h with | ack … | syn … | synReceived … | opened …`.
@@ -22,7 +22,7 @@ open ReceiveBufferProofs (bind_ok_inv)
 
 set_option autoImplicit false
 
-namespace TcpLayerPlan
+namespace TcpEffect
 
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -36,24 +36,24 @@ def Opened (st : conn.State) : Prop :=
     st = .LastAck
 
 /-- What a run of `plan` answered. -/
-inductive Run (self : conn.Conn B E) : output.Planned → Prop
+inductive PlanRun (self : conn.Conn B E) : output.Planned → Prop
   | ack {o : Option output.Plan} {r : output.Planned} (state : AckOnly self.incarnation.state)
       (ack : output.Conn.plan_ack iR iM eR eM self = ok o)
       (seg : output.segment_or_nothing o = ok r) :
-      Run self r
+      PlanRun self r
   | syn {o : Option output.Plan} {r : output.Planned} (state : self.incarnation.state = .SynSent)
       (syn : output.Conn.plan_syn iR iM eR eM self arrive.SYN = ok o)
       (seg : output.segment_or_nothing o = ok r) :
-      Run self r
+      PlanRun self r
   | synReceived {r : output.Planned} (state : self.incarnation.state = .SynReceived)
       (run : output.Conn.plan_syn_received iR iM eR eM self = ok r) :
-      Run self r
+      PlanRun self r
   | opened {r : output.Planned} (state : Opened self.incarnation.state)
       (run : output.Conn.plan_open iR iM eR eM self = ok r) :
-      Run self r
+      PlanRun self r
 
-theorem to_run {self : conn.Conn B E} {r : output.Planned}
-    (h : output.Conn.plan iR iM eR eM self = ok r) : Run iR iM eR eM self r := by
+theorem plan_to_run {self : conn.Conn B E} {r : output.Planned}
+    (h : output.Conn.plan iR iM eR eM self = ok r) : PlanRun iR iM eR eM self r := by
   unfold output.Conn.plan at h
   cases hst : self.incarnation.state <;> rw [hst] at h <;> simp only at h
   case Closed =>
@@ -76,8 +76,8 @@ theorem to_run {self : conn.Conn B E} {r : output.Planned}
   case Closing => exact .opened (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hst))))) h
   case LastAck => exact .opened (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hst))))) h
 
-theorem of_run {self : conn.Conn B E} {r : output.Planned}
-    (run : Run iR iM eR eM self r) : output.Conn.plan iR iM eR eM self = ok r := by
+theorem plan_of_run {self : conn.Conn B E} {r : output.Planned}
+    (run : PlanRun iR iM eR eM self r) : output.Conn.plan iR iM eR eM self = ok r := by
   unfold output.Conn.plan
   cases run with
   | ack state ack seg =>
@@ -87,10 +87,10 @@ theorem of_run {self : conn.Conn B E} {r : output.Planned}
   | opened state run =>
     rcases state with st | st | st | st | st | st <;> simp only [st, run]
 
-/-- `plan`, stated once: a run answers `r` exactly when `Run` says so. -/
+/-- `plan`, stated once: a run answers `r` exactly when `PlanRun` says so. -/
 theorem plan_effect (self : conn.Conn B E) (r : output.Planned) :
-    output.Conn.plan iR iM eR eM self = ok r ↔ Run iR iM eR eM self r :=
-  ⟨to_run iR iM eR eM, of_run iR iM eR eM⟩
+    output.Conn.plan iR iM eR eM self = ok r ↔ PlanRun iR iM eR eM self r :=
+  ⟨plan_to_run iR iM eR eM, plan_of_run iR iM eR eM⟩
 
 /-! For a row whose state is known, `plan` is the call its arm makes,
 failures included. -/
@@ -117,4 +117,4 @@ theorem plan_of_opened {self : conn.Conn B E} (state : Opened self.incarnation.s
   unfold output.Conn.plan
   rcases state with st | st | st | st | st | st <;> simp only [st]
 
-end TcpLayerPlan
+end TcpEffect

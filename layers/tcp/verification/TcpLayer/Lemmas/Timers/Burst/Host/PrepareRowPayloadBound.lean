@@ -44,6 +44,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -574,24 +575,26 @@ private theorem plan_row_ready_or_retry {B E : Type}
       by_contra hn
       have hcl_or_li : row1.state = .Closed ∨ row1.state = .Listen := by
         cases hs : row1.state <;> simp [HasFourTuple, hs] at hn ⊢
-      have ackOnly : TcpLayerPlan.AckOnly row1.incarnation.state := by
+      have ackOnly : TcpEffect.AckOnly row1.incarnation.state := by
         rcases hcl_or_li with h1 | h1
         · exact Or.inl h1
         · exact Or.inr (Or.inl h1)
-      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ ackOnly] at hp
-      rcases hcl_or_li with h1 | h1 <;>
-        change row1.incarnation.state = _ at h1 <;>
-        obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp <;>
-        unfold output.Conn.plan_ack at ho0 <;> simp [h1] at ho0 <;> subst ho0 <;>
-        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hp <;> cases ok_inj hp
+      rw [TcpEffect.plan_of_ackOnly _ _ _ _ ackOnly] at hp
+      obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
+      cases TcpEffect.segment_or_nothing_segment.mp hp
+      cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho0 with
+      | owed _ state =>
+        apply state
+        rcases hcl_or_li with h1 | h1 <;> change row1.incarnation.state = _ at h1 <;>
+          simp [TcpEffect.BeforeSync, h1]
     obtain ⟨_, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
     have twAck (tw : row1.state = .TimeWait) :
         output.Conn.plan_ack iR iM eR eM row1 = ok (some pl) := by
       have ack := hp
       change row1.incarnation.state = .TimeWait at tw
-      rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr tw))] at ack
+      rw [TcpEffect.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr tw))] at ack
       obtain ⟨o0, observed, result⟩ := bind_ok_inv ack
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at result
+      rw [TcpEffect.segment_or_nothing_eq] at result
       cases o0 with
       | none => cases ok_inj result
       | some planned =>
@@ -792,14 +795,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
                 exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
                   (Or.inr (by
-                    unfold output.Conn.plan_ack at hAck
-                    obtain ⟨_, _, hAck⟩ := bind_ok_inv hAck
-                    split at hAck
-                    · rename_i guard
-                      have owed := ((Bool.and_eq_true _ _).mp guard).1
-                      obtain rfl := Option.some.inj (ok_inj hAck)
-                      exact ⟨rfl, rfl, rfl, owed⟩
-                    · cases ok_inj hAck))
+                    cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAck with
+                    | owed owed _ => exact ⟨rfl, rfl, rfl, owed⟩))
                   hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
                     exfalso
                     have hsend : row2.incarnation.send = planned.incarnation.send := by

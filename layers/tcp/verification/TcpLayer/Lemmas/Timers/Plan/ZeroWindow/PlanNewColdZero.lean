@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -156,20 +157,15 @@ theorem sendable_counted_zero {row : conn.Conn B E} {u mss v : U64}
 theorem plan_ack_text {row : conn.Conn B E} {o : Option output.Plan}
     (h : output.Conn.plan_ack iR iM eR eM row = ok o) :
     ∀ q, o = some q → q.text = 0#u64 := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
   intro q hq
-  split at h
-  · rw [← ok_inj h] at hq
-    cases hq
-    rfl
-  · rw [← ok_inj h] at hq
-    cases hq
+  subst hq
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  rfl
 
 theorem plan_syn_text {row : conn.Conn B E} {flags : U8} {o : Option output.Plan}
     (h : output.Conn.plan_syn iR iM eR eM row flags = ok o) :
     ∀ q, o = some q → q.text = 0#u64 := by
-  cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp h with
+  cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
   | syn _ =>
     intro q hq
     cases hq
@@ -184,11 +180,11 @@ theorem seg_or_nothing_zero {row : conn.Conn B E} {o : Option output.Plan}
   intro pl hpl hpos
   cases o with
   | none =>
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+    rw [TcpEffect.segment_or_nothing_eq] at h
     rw [← ok_inj h] at hpl
     cases hpl
   | some q =>
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+    rw [TcpEffect.segment_or_nothing_eq] at h
     rw [← ok_inj h] at hpl
     cases hpl
     exact (zero_text_absurd (ho _ rfl) hpos).elim
@@ -709,7 +705,7 @@ theorem plan_new_cold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
 theorem plan_syn_received_zero {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_syn_received iR iM eR eM row = ok p) : ZeroWinOk row p := by
   intro pl hpl hpos
-  cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mp h with
+  cases (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mp h with
   | syn _ ho h => exact seg_or_nothing_zero (row := row) h (plan_syn_text ho) pl hpl hpos
   | fin _ _ _ =>
     cases hpl

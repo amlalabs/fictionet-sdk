@@ -23,6 +23,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,17 +47,11 @@ theorem plan_ack_flag_facts {B E : Type}
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM c = ok (some p)) :
     PlanFlagFacts c p := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨bb, hbb, h⟩ := bind_ok_inv h
-  split at h
-  · rename_i hcond
-    obtain rfl := Option.some.inj (ok_inj h)
+  cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
+  | owed _ state =>
     exact ⟨ack_bit2_false, (fun h1 => by rw [ack_bit1_false] at h1; cases h1),
       (fun _ => ⟨rfl, ack_no_syn_fin⟩),
-      (fun hss => by
-        exfalso
-        simp only [hss] at hbb
-        simp_all),
+      (fun hss => (state (by simp [TcpEffect.BeforeSync, hss])).elim),
       (fun h0 _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun h0 _ _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun _ h1 => by rw [ack_bit1_false] at h1; cases h1),
@@ -64,12 +59,8 @@ theorem plan_ack_flag_facts {B E : Type}
       (fun _ => rfl), (fun h1 => by rw [ack_bit1_false] at h1; cases h1), (fun _ => ack_bit4_true),
       (fun _ h0 => by rw [ack_bit0_false] at h0; cases h0),
       (fun h0 _ _ => by rw [ack_bit0_false] at h0; cases h0),
-      (fun hss => by
-        exfalso
-        simp only [hss] at hbb
-        simp_all),
+      (fun hss => (state (by simp [TcpEffect.BeforeSync, hss])).elim),
       (fun hpos => by change 0 < (0#u64 : U64).val at hpos; exact absurd hpos (by decide))⟩
-  · cases ok_inj h
 
 private theorem plan_again_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -207,12 +198,9 @@ theorem plan_new_text_flag_facts {B E : Type}
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · obtain rfl := Option.some.inj (ok_inj ho)
-            exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-          · cases ok_inj ho
+          obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+          exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
 
 theorem plan_resend_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -442,35 +430,32 @@ theorem plan_next_iss {B E : Type}
   have ackLeaf : ∀ p, output.Conn.plan_ack bR bM eR eM c = ok (some p) →
       p.seq = c.incarnation.send.max := by
     intro p ho
-    unfold output.Conn.plan_ack at ho
-    obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-    split at ho
-    · obtain rfl := Option.some.inj (ok_inj ho); rfl
-    · cases ok_inj ho
+    obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+    rfl
   have ackSeg : ∀ o, output.Conn.plan_ack bR bM eR eM c = ok o →
       output.segment_or_nothing o = ok (.Segment pl) →
       pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
     intro o ho seg
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
+    cases TcpEffect.segment_or_nothing_segment.mp seg
     exact Or.inr (ackLeaf _ ho)
   have synSeg : ∀ (fl : U8) o, fl.val.testBit 1 = true → output.Conn.plan_syn bR bM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) →
       pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
     intro fl o h1 ho seg
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp seg
-    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at ho
+    cases TcpEffect.segment_or_nothing_segment.mp seg
+    rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hni] at ho
     obtain rfl := Option.some.inj (ok_inj ho)
     exact Or.inl h1
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ack seg => exact ackSeg _ ack seg
   | syn _ syn seg => exact synSeg _ _ syn_bit1_true syn seg
   | synReceived _ run =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp run with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (or_bit_true_left syn_bit1_true) syn seg
     | fin past _ _ => exact absurd hni past
     | ack past _ _ _ => exact absurd hni past
   | opened _ run =>
-    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp run with
+    cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (or_bit_true_left syn_bit1_true) syn seg
     | owed past _ _ => exact absurd hni past
     | fresh past _ _ => exact absurd hni past
@@ -527,31 +512,18 @@ theorem plan_ack_held_below {B E : Type}
     fun _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
     (fun _ _ hun hnm => by
       left
-      unfold output.Conn.plan_ack at ho
-      obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-      split at ho
-      · obtain rfl := Option.some.inj (ok_inj ho)
-        dsimp only; exact ⟨by omega, Or.inl hnm⟩
-      · cases ok_inj ho),
+      obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+      dsimp only [TcpEffect.ackPlan]; exact ⟨by omega, Or.inl hnm⟩),
     fun _ => roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1,
     fun _ _ _ _ _ hpos => absurd hpos (by
       rw [(TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1]; decide),
     fun _ => Or.inr (by
-      unfold output.Conn.plan_ack at ho
-      obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-      split at ho
-      · obtain rfl := Option.some.inj (ok_inj ho); rfl
-      · cases ok_inj ho),
+      obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+      rfl),
     fun hsr hmax huna hun hnm => False.elim (hnsr hsr hmax huna hun hnm),
     fun _ _ _ _ _ _ => Or.inl (by
-      unfold output.Conn.plan_ack at ho
-      obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-      split at ho
-      · rename_i hc
-        obtain rfl := Option.some.inj (ok_inj ho)
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨rfl, hc.1⟩
-      · cases ok_inj ho)⟩
+      cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
+      | owed owed _ => exact ⟨rfl, owed⟩)⟩
 
 /-- The Timestamps byte budget only grows as the row's clock steps forward. -/
 theorem roomOk_now_mono {B E : Type} {c : conn.Conn B E} {pl : output.Plan} (clk : U64)

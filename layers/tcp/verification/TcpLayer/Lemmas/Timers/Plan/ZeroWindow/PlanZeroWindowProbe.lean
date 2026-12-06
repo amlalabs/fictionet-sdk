@@ -122,7 +122,7 @@ theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM row _).mp h with
+  cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp h with
   | syn _ ho h => exact seg_or_nothing_zero h (plan_syn_text ho)
   | fresh _ _ h => exact plan_new_zero h hw hun
   | owed _ _ h => exact plan_owed_zero lwE h hlen hw hun
@@ -138,7 +138,7 @@ theorem plan_zero_window (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  cases (TcpLayerPlan.plan_effect iR iM eR eM row _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM row _).mp h with
   | ack _ ho h => exact seg_or_nothing_zero h (plan_ack_text ho)
   | syn _ ho h => exact seg_or_nothing_zero h (plan_syn_text ho)
   | synReceived _ h => exact plan_syn_received_zero h

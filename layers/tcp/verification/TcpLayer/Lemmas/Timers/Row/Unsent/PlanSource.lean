@@ -645,14 +645,14 @@ theorem prepare_row_buf_bound {mem : memory.Memory M Bf Rn Rw Ow}
               cases hcs : row.incarnation.state <;> simp [HasFourTuple, hcs] at hno ⊢
             have hs_cl : source.incarnation.state = .Closed ∨ source.incarnation.state = .Listen := by
               rw [hs_st]; exact hcl_or_li
-            have ackOnly : TcpLayerPlan.AckOnly source.incarnation.state := by
+            have ackOnly : TcpEffect.AckOnly source.incarnation.state := by
               rcases hs_cl with h1 | h1
               · exact Or.inl h1
               · exact Or.inr (Or.inl h1)
-            rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ ackOnly] at hplan
+            rw [TcpEffect.plan_of_ackOnly _ _ _ _ ackOnly] at hplan
             rcases hs_cl with h1 | h1 <;>
               obtain ⟨o0, ho0, hplan⟩ := bind_ok_inv hplan <;>
-              rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hplan <;>
+              rw [TcpEffect.segment_or_nothing_eq] at hplan <;>
               (cases o0 with
                | none => cases ok_inj hplan
                | some p0 =>

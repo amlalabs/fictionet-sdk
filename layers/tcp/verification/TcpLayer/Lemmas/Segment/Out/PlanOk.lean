@@ -301,10 +301,10 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val) :
     PlanOk c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
+    fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have syn : ∀ f, output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → PlanOk c pl := by
     intro f hs
-    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp hs with
+    cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp hs with
     | syn he =>
       exact Or.inl ⟨he.symm, Or.inl rfl⟩
     | ack _ hs =>
@@ -614,7 +614,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       · intro hs; exact handle_fast _ u rfl hs
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -652,7 +652,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
               exact Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩))
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -660,7 +660,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     | ack _ _ ack seg =>
       have := son _ seg; subst this
       exact plan_ack_ok iR iM eR eM c pl ack
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack _ ack seg =>
     have := son _ seg; subst this
     exact plan_ack_ok iR iM eR eM c pl ack

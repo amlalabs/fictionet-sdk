@@ -15,6 +15,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 /-! # `RowEmitResidual` Discharges (`TcpLayerTopTimersRowEmitResidual`)
 
@@ -245,11 +246,8 @@ theorem plan_ack_no_rst_bit {B E : Type}
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM c = ok (some p)) :
     p.flags.val.testBit 2 = false := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact ack_bit2_false
-  · cases ok_inj h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  exact ack_bit2_false
 
 end PlanNoRst
 

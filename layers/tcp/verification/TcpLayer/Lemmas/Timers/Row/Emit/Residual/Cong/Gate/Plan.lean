@@ -281,7 +281,7 @@ theorem new_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       rw [ho_eq, hf_eq] at ho
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases (ok_inj h)
       | some p =>
@@ -337,7 +337,7 @@ theorem plan_fast_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
       output.Conn.plan_ack iR iM eR eM c = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → FastPlanGate iR iM eR eM c pl := by
     intro o ho h
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+    rw [TcpEffect.segment_or_nothing_eq] at h
     cases o with
     | none => cases (ok_inj h)
     | some p =>
@@ -347,17 +347,17 @@ theorem plan_fast_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
       output.Conn.plan_syn iR iM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) → FastPlanGate iR iM eR eM c pl := by
     intro fl o ho h
-    cases (TcpLayerPlanSyn.plan_syn_effect _ _ _ _ _ _ _).mp ho with
+    cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp ho with
     | syn heq =>
       exact absurd heq hni
     | ack _ ho =>
       exact ack_or_nothing o ho h
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack _ ack seg => exact ack_or_nothing _ ack seg
   | syn _ planned seg => exact syn_ack _ _ planned seg
   | synReceived state _ => exact absurd state hsr
   | opened _ run =>
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp run with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp run with
     | syn atIss _ _ => exact absurd atIss hni
     | fresh _ _ h => exact new_gate iR iM eR eM c pl F h
     | owed _ resend h => exact owed_gate iR iM eR eM c pl F resend h

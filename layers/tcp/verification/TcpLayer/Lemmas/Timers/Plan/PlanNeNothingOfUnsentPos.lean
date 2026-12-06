@@ -723,14 +723,14 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       exact text_ne { c1 with incarnation.agreed := a } text h
-  have opened : TcpLayerPlan.Opened row.incarnation.state := by
-    rcases hst with h | h | h | h | h | h <;> simp [TcpLayerPlan.Opened, h]
-  rw [TcpLayerPlan.plan_of_opened _ _ _ _ opened] at hplan
-  cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM row _).mp hplan with
+  have opened : TcpEffect.Opened row.incarnation.state := by
+    rcases hst with h | h | h | h | h | h <;> simp [TcpEffect.Opened, h]
+  rw [TcpEffect.plan_of_opened _ _ _ _ opened] at hplan
+  cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp hplan with
   | syn hni ho hopen =>
-    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hni] at ho
+    rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hni] at ho
     obtain rfl := ok_inj ho
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at hopen; cases ok_inj hopen
+    rw [TcpEffect.segment_or_nothing_eq] at hopen; cases ok_inj hopen
   | fresh _ _ hopen => exact hnew_ne row hu hopen
   | owed _ _ hopen =>
     unfold output.Conn.plan_owed at hopen

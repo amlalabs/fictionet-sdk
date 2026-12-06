@@ -46,7 +46,7 @@ theorem plan_text_le_1460 {B E : Type}
     (hp : output.Conn.plan iR iM eR eM c = ok (output.Planned.Segment pl)) :
     pl.text.val ≤ 1460 := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (output.Planned.Segment pl) → o = some pl := by
-    intro o h; rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+    intro o h; rw [TcpEffect.segment_or_nothing_eq] at h
     cases o with
     | none => cases ok_inj h
     | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); rfl
@@ -316,7 +316,7 @@ theorem plan_text_le_1460 {B E : Type}
       pl.text.val ≤ 1460 := by
     intro hft hns hntw h
     have hm := hmss hft hns hntw
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ h ▸ ho)]; exact Nat.zero_le _
     | fresh _ _ h => exact hnew c hm h
     | owed _ _ h =>
@@ -393,11 +393,11 @@ theorem plan_text_le_1460 {B E : Type}
             have hi3_le := min64_val hi3
             have hi4_le := min64_val hi4
             rw [hte]; dsimp only at hm_le; omega
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp hp with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp hp with
   | ack _ ho hp => rw [plan_ack_text_zero iR iM eR eM c pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
   | syn _ ho hp => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
   | synReceived _ hp =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hp with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp hp with
     | syn _ ho hp => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _
     | fin _ _ _ => have : (0#u64).val = 0 := rfl; dsimp only; omega
     | ack _ _ ho hp => rw [plan_ack_text_zero iR iM eR eM _ pl (hseg _ hp ▸ ho)]; exact Nat.zero_le _

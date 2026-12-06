@@ -20,6 +20,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanAck
 
 /-! # Row emit: every planned segment lies in the send window
 
@@ -157,12 +158,8 @@ theorem piw_probe (c : conn.Conn B E) (pl : output.Plan) (hseq : pl.seq = c.inca
 
 theorem plan_ack_zero (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : pl.text.val = 0 := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h)
-    rfl
-  · simp at h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  rfl
 
 theorem plan_ack_text (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanInWindow c pl :=
@@ -245,10 +242,10 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
     (hnm : c.incarnation.send.next.val ≤ c.incarnation.send.max.val) :
     PlanInWindow c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
-    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
+    fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have syn : ∀ f, output.Conn.plan_syn iR iM eR eM c f = ok (some pl) → PlanInWindow c pl := by
     intro f hs
-    cases (TcpLayerPlanSyn.plan_syn_effect iR iM eR eM c f _).mp hs with
+    cases (TcpEffect.plan_syn_effect iR iM eR eM c f _).mp hs with
     | syn _ => exact Or.inl rfl
     | ack _ ack => exact plan_ack_text iR iM eR eM c pl ack
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
@@ -548,7 +545,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
       · intro hs; exact handle_fast _ u rfl hs
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanInWindow c pl := by
     intro hs
-    cases (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -581,7 +578,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
             · exact plan_first_window iR iM eR eM c _ hp
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → PlanInWindow c pl := by
     intro hs
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM c _).mp hs with
+    cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp hs with
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
@@ -589,7 +586,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
     | ack _ _ ack seg =>
       have := son _ seg; subst this
       exact plan_ack_text iR iM eR eM c pl ack
-  cases (TcpLayerPlan.plan_effect iR iM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
   | ack _ ack seg =>
     have := son _ seg; subst this
     exact plan_ack_text iR iM eR eM c pl ack

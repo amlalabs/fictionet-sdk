@@ -393,15 +393,15 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
     (initial : row.send.next = row.send.iss) : False := by
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
   rcases state with sent | received
-  · rw [TcpLayerPlan.plan_of_synSent _ _ _ _ sent, TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial,
-      bind_ok, TcpLayerSegmentOrNothing.segment_or_nothing_eq] at nothing
+  · rw [TcpEffect.plan_of_synSent _ _ _ _ sent, TcpEffect.plan_syn_at_iss _ _ _ _ _ initial,
+      bind_ok, TcpEffect.segment_or_nothing_eq] at nothing
     cases ok_inj nothing
-  · rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ received] at nothing
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp nothing with
+  · rw [TcpEffect.plan_of_synReceived _ _ _ _ received] at nothing
+    cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp nothing with
     | syn _ ho seg =>
-      rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial] at ho
+      rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ initial] at ho
       obtain rfl := ok_inj ho
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at seg
+      rw [TcpEffect.segment_or_nothing_eq] at seg
       cases ok_inj seg
     | ack past _ _ _ => exact past initial
 
@@ -542,11 +542,11 @@ theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ row.congestion.recovery = congestion.Recovery.Fast := by
-  cases (TcpLayerPlanOpen.plan_open_effect _ _ _ _ row _).mp run with
+  cases (TcpEffect.plan_open_effect _ _ _ _ row _).mp run with
   | syn initial ho run =>
-    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ initial] at ho
+    rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ initial] at ho
     obtain rfl := ok_inj ho
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at run
+    rw [TcpEffect.segment_or_nothing_eq] at run
     cases ok_inj run
   | fresh _ _ run => exact plan_new_empty_fin_nothing_cap mem row queued empty run
   | owed _ _ run => exact plan_owed_empty_fin_nothing_cap mem row queued empty run

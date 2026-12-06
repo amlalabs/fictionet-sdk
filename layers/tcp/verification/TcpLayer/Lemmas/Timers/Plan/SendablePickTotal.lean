@@ -20,6 +20,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,51 +112,36 @@ theorem plan_ack_total (row : conn.Conn B E) :
       (row.incarnation.ack_owed = true →
         row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen → row.incarnation.state ≠ .SynSent →
         ∃ p, o = some p) := by
-  unfold output.Conn.plan_ack
-  have hbody : ∀ b : Bool,
-      ∃ o : Option output.Plan, (if row.incarnation.ack_owed && !b then
-        ok (some { seq := row.incarnation.send.max, text := 0#u64, flags := arrive.ACK })
-      else ok none) = ok o ∧ (row.incarnation.ack_owed = true → b = false → ∃ p, o = some p) := by
-    intro b
-    cases ha : row.incarnation.ack_owed <;> cases b
-    · exact ⟨none, rfl, fun h _ => by cases h⟩
-    · exact ⟨none, rfl, fun h _ => by cases h⟩
-    · simp only [Bool.not_false, Bool.and_true, ↓reduceIte]
-      exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
-    · exact ⟨none, rfl, fun _ h => by cases h⟩
-  cases hst : row.incarnation.state <;> simp only [bind_ok]
-  all_goals
-    obtain ⟨o, ho, hsome⟩ := hbody _
-    exact ⟨o, ho, fun ha h1 h2 h3 => by
-      first
-      | exact hsome ha rfl
-      | exact absurd rfl h1
-      | exact absurd rfl h2
-      | exact absurd rfl h3⟩
+  by_cases go : row.incarnation.ack_owed = true ∧ ¬ TcpEffect.BeforeSync row.incarnation.state
+  · exact ⟨_, (TcpEffect.plan_ack_effect _ _ _ _ _ _).mpr (.owed go.1 go.2), fun _ _ _ _ => ⟨_, rfl⟩⟩
+  · refine ⟨none, (TcpEffect.plan_ack_effect _ _ _ _ _ _).mpr (.quiet fun owed => ?_),
+      fun owed closed listen synSent => ?_⟩
+    · exact Classical.byContradiction fun synced => go ⟨owed, synced⟩
+    · exact absurd ⟨owed, by simp [TcpEffect.BeforeSync, closed, listen, synSent]⟩ go
 
 theorem plan_syn_total (row : conn.Conn B E) (flags : U8) :
     ∃ o, output.Conn.plan_syn iR iM eR eM row flags = ok o := by
   by_cases h : row.incarnation.send.next = row.incarnation.send.iss
-  · exact ⟨_, TcpLayerPlanSyn.plan_syn_at_iss iR iM eR eM flags h⟩
+  · exact ⟨_, TcpEffect.plan_syn_at_iss iR iM eR eM flags h⟩
   · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-    exact ⟨o, (TcpLayerPlanSyn.plan_syn_effect iR iM eR eM row flags o).mpr (.ack h ho)⟩
+    exact ⟨o, (TcpEffect.plan_syn_effect iR iM eR eM row flags o).mpr (.ack h ho)⟩
 
 theorem seg_or_nothing_total (o : Option output.Plan) :
     ∃ p, output.segment_or_nothing o = ok p :=
-  ⟨_, TcpLayerSegmentOrNothing.segment_or_nothing_eq o⟩
+  ⟨_, TcpEffect.segment_or_nothing_eq o⟩
 
 theorem plan_syn_received_total (row : conn.Conn B E) :
     ∃ p, output.Conn.plan_syn_received iR iM eR eM row = ok p := by
   by_cases h : row.incarnation.send.next = row.incarnation.send.iss
   · obtain ⟨o, ho⟩ := plan_syn_total iR iM eR eM row (arrive.SYN ||| arrive.ACK)
-    exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
-      (.syn h ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
+    exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
+      (.syn h ho (TcpEffect.segment_or_nothing_eq o))⟩
   · by_cases fin : row.incarnation.send.fin = .Queued ∧ row.send_buffer.len = 0#usize
-    · exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
+    · exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
         (.fin h fin.1 fin.2)⟩
     · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-      exact ⟨_, (TcpLayerPlanSynReceived.plan_syn_received_effect iR iM eR eM row _).mpr
-        (.ack h (fun q e => fin ⟨q, e⟩) ho (TcpLayerSegmentOrNothing.segment_or_nothing_eq o))⟩
+      exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
+        (.ack h (fun q e => fin ⟨q, e⟩) ho (TcpEffect.segment_or_nothing_eq o))⟩
 
 theorem unsent_total (row : conn.Conn B E) :
     ∃ u, conn.Conn.unsent iR iM eR eM row = ok u ∧

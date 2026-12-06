@@ -363,7 +363,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
         by cases hp : c.incarnation.send_cold.ep_partial <;> simp_all⟩
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    refine (TcpLayerPlanOpen.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres ?_)
+    refine (TcpEffect.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres ?_)
     unfold output.Conn.plan_new
     rw [hu_any c rfl rfl]
     choose dmf hdmf using hdm_cold
@@ -418,8 +418,8 @@ theorem fin_queued_goes (c : conn.Conn B E)
       · unfold output.Conn.plan_new_text
         simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
-  · refine (TcpLayerPlan.plan_effect iR iM eR eM c _).mpr (.opened ?_ hopen)
-    unfold TcpLayerPlan.Opened
+  · refine (TcpEffect.plan_effect iR iM eR eM c _).mpr (.opened ?_ hopen)
+    unfold TcpEffect.Opened
     cases hs : c.incarnation.state <;> simp_all
   · simp [arrive.ACK_eq, arrive.FIN_eq]
 

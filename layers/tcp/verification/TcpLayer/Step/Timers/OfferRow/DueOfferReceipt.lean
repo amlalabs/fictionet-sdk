@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,12 +45,8 @@ variable {B E : Type}
 private theorem plan_ack_not_occupies (row : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM row = ok (some plan)) :
     ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := Option.some.inj (ok_inj h)
-    exact ack_not_occupies
-  · cases ok_inj h
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  exact ack_not_occupies
 
 end Helpers
 

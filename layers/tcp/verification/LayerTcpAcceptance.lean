@@ -66,6 +66,10 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.PlanSyn
+import TcpLayer.Effect.Output.SegmentOrNothing
 
 /-! # RFC acceptance: the TCP layer
 
@@ -609,8 +613,15 @@ def rowT : conn.Conn (Slice U8) (Slice assemble.Run) :=
 def ackPlan : output.Plan := { flags := 16#u8, seq := 4294967297#u64, text := 0#u64 }
 
 theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Segment ackPlan) := by
-  simp [output.Conn.plan, output.Conn.plan_ack, output.segment_or_nothing, rowT, rowA, ackPlan,
-    arrive.ACK_eq]
+  have same : TcpEffect.ackPlan rowT = ackPlan := by
+    unfold TcpEffect.ackPlan
+    simp [rowT, rowA, ackPlan, arrive.ACK_eq]
+  rw [← same]
+  exact (TcpEffect.plan_effect _ _ _ _ _ _).mpr
+    (.ack (by simp [TcpEffect.AckOnly, rowT])
+      ((TcpEffect.plan_ack_effect _ _ _ _ _ _).mpr
+        (.owed (by simp [rowT, rowA]) (by simp [TcpEffect.BeforeSync, rowT])))
+      (TcpEffect.segment_or_nothing_eq _))
 
 theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val := by
   obtain ⟨r, hr, hv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec a b)
@@ -3679,10 +3690,8 @@ theorem plan_row_reopen_wit :
       output.Conn.plan asRef asMut asRefRuns asMutRuns c =
         ok (output.Planned.Segment { seq := c.incarnation.send.iss, text := 0#u64, flags := arrive.SYN }) := by
     intro c hst_c hnx
-    rw [output.Conn.plan, hst_c]
-    change (do let o ← output.Conn.plan_syn asRef asMut asRefRuns asMutRuns c arrive.SYN; output.segment_or_nothing o) = _
-    rw [output.Conn.plan_syn, ite_eq_left hnx]
-    simp [output.segment_or_nothing]
+    exact (TcpEffect.plan_effect _ _ _ _ _ _).mpr
+      (.syn hst_c (TcpEffect.plan_syn_at_iss _ _ _ _ arrive.SYN hnx) (TcpEffect.segment_or_nothing_eq _))
   rw [hplan_syn _ rfl rfl, bind_ok]
   dsimp only
   rw [ite_eq_right (lt_irrefl (0#u64)), ite_eq_right (lt_irrefl _)]

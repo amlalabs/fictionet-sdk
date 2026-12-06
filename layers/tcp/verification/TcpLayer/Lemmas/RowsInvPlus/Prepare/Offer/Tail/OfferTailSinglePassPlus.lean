@@ -68,6 +68,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -241,17 +242,17 @@ theorem offer_tail_single_pass_plus
       rcases hSeats.2.1 with hs | hs
       · have hs' : row.incarnation.state = .SynSent := hs
         rw [hSeatEq]
-        refine (TcpLayerPlan.plan_effect _ _ _ _ _ _).mpr
-          (.syn (by simp [hs']) (TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)
-        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq]
-        simp [synPlan, synFlags, hs', TcpLayerSegmentOrNothing.planned]
+        refine (TcpEffect.plan_effect _ _ _ _ _ _).mpr
+          (.syn (by simp [hs']) (TcpEffect.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)
+        rw [TcpEffect.segment_or_nothing_eq]
+        simp [synPlan, synFlags, hs', TcpEffect.planned]
       · have hs' : row.incarnation.state = .SynReceived := hs
         rw [hSeatEq]
-        refine (TcpLayerPlan.plan_effect _ _ _ _ _ _).mpr (.synReceived (by simp [hs'])
-          ((TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mpr
-            (.syn (by simp) (TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)))
-        rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq]
-        simp [synPlan, synFlags, hs', TcpLayerSegmentOrNothing.planned]
+        refine (TcpEffect.plan_effect _ _ _ _ _ _).mpr (.synReceived (by simp [hs'])
+          ((TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mpr
+            (.syn (by simp) (TcpEffect.plan_syn_at_iss _ _ _ _ _ (by simp)) ?_)))
+        rw [TcpEffect.segment_or_nothing_eq]
+        simp [synPlan, synFlags, hs', TcpEffect.planned]
     have hSynBit : (synPlan.flags &&& arrive.SYN) ≠ 0#u8 := by
       dsimp only [synPlan, synFlags]
       cases row.incarnation.state <;> simp only [arrive.SYN_eq, arrive.ACK_eq] <;> decide
@@ -896,10 +897,8 @@ theorem offer_tail_single_pass_plus
                 let nextRow : conn.Conn Bf Rn := { current with now := effNow s now }
                 have hNotSyn : row.state ≠ .SynSent := by
                   intro hss
-                  unfold output.Conn.plan_ack at hAckRun
-                  simp only [current, row2, hss, bind_ok, not_true_eq_false, decide_false,
-                    Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hAckRun
-                  cases ok_inj hAckRun
+                  cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
+                  | owed _ state => exact state (by simp [TcpEffect.BeforeSync, current, row2, hss])
                 obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

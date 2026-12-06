@@ -21,6 +21,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,15 +42,10 @@ variable {B E : Type}
 private theorem plan_ack_shape {row : conn.Conn B E} {o : Option output.Plan}
     (h : output.Conn.plan_ack iR iM eR eM row = ok o) :
     ∀ q, o = some q → q.text = 0#u64 ∧ q.flags = arrive.ACK := by
-  unfold output.Conn.plan_ack at h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
   intro q hq
-  split at h
-  · rw [← TcpLayerScoreboard.ok_inj h] at hq
-    cases hq
-    exact ⟨rfl, rfl⟩
-  · rw [← TcpLayerScoreboard.ok_inj h] at hq
-    cases hq
+  subst hq
+  obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
+  exact ⟨rfl, rfl⟩
 
 private theorem ack_no_syn :
     (((arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
@@ -84,17 +80,17 @@ theorem plan_synRecv_shape {row : conn.Conn B E} {pl : output.Plan}
           pl.seq = row.incarnation.send.iss ∧ row.incarnation.send.next = row.incarnation.send.iss ∧
           (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false) := by
     intro r o ho hs
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp hs
+    cases TcpEffect.segment_or_nothing_segment.mp hs
     obtain ⟨text, flags⟩ := plan_ack_shape iR iM eR eM ho pl rfl
     refine ⟨text, fun hsyn => ?_⟩
     rw [flags, ack_no_syn] at hsyn
     cases hsyn
-  rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hst] at h
-  cases (TcpLayerPlanSynReceived.plan_syn_received_effect _ _ _ _ _ _).mp h with
+  rw [TcpEffect.plan_of_synReceived _ _ _ _ hst] at h
+  cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp h with
   | syn hnext ho h =>
-    rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ hnext] at ho
+    rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hnext] at ho
     obtain rfl := TcpLayerScoreboard.ok_inj ho
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    cases TcpEffect.segment_or_nothing_segment.mp h
     exact ⟨rfl, fun _ => ⟨rfl, hnext, synAck_no_fin⟩⟩
   | fin _ _ _ =>
     refine ⟨rfl, fun hsyn => ?_⟩

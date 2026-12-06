@@ -13,7 +13,7 @@ open fictionet_layer_tcp
 
 set_option autoImplicit false
 
-namespace TcpLayerSegmentOrNothing
+namespace TcpEffect
 
 /-- What a pull sends for a planner's optional segment. -/
 def planned : Option output.Plan → output.Planned
@@ -44,4 +44,4 @@ theorem segment_or_nothing_not_held {o : Option output.Plan} :
   rw [segment_or_nothing_eq]
   cases o <;> simp [planned]
 
-end TcpLayerSegmentOrNothing
+end TcpEffect

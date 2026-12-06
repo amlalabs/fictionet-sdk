@@ -55,7 +55,7 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro htw
     have htw' : row.incarnation.state = .TimeWait := htw
     have hrun := hp
-    rw [TcpLayerPlan.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr htw'))] at hrun
+    rw [TcpEffect.plan_of_ackOnly _ _ _ _ (Or.inr (Or.inr htw'))] at hrun
     obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
     have htxt := plan_text_zero_of_plan_ack bR bM eR eM row o plan ho hseg
     rw [htxt] at hpos
@@ -63,7 +63,7 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro hss
     have hss' : row.incarnation.state = .SynSent := hss
     have hrun := hp
-    rw [TcpLayerPlan.plan_of_synSent _ _ _ _ hss'] at hrun
+    rw [TcpEffect.plan_of_synSent _ _ _ _ hss'] at hrun
     obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
     have htxt := plan_text_zero_of_plan_syn bR bM eR eM row arrive.SYN o plan ho hseg
     rw [htxt] at hpos
@@ -71,9 +71,9 @@ theorem plan_text_pos_open_state {B E : Type}
   · intro hsr
     have hsr' : row.incarnation.state = .SynReceived := hsr
     have hrun := hp
-    rw [TcpLayerPlan.plan_of_synReceived _ _ _ _ hsr'] at hrun
+    rw [TcpEffect.plan_of_synReceived _ _ _ _ hsr'] at hrun
     have htxt : plan.text = 0#u64 := by
-      cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM row _).mp hrun with
+      cases (TcpEffect.plan_syn_received_effect bR bM eR eM row _).mp hrun with
       | syn _ ho hseg => exact plan_text_zero_of_plan_syn bR bM eR eM row _ _ plan ho hseg
       | fin _ _ _ => rfl
       | ack _ _ ho hseg => exact plan_text_zero_of_plan_ack bR bM eR eM _ _ plan ho hseg
@@ -286,7 +286,7 @@ theorem plan_open_zero_of_empty {B E : Type}
     plan.text = 0#u64 := by
   have hcast : UScalar.cast .U64 row.send_buffer.len = 0#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
-  cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM row _).mp hrun with
+  cases (TcpEffect.plan_open_effect bR bM eR eM row _).mp hrun with
   | syn _ ho hseg => exact plan_text_zero_of_plan_syn bR bM eR eM row _ _ plan ho hseg
   | fresh _ _ hrun => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
   | owed _ _ hrun =>

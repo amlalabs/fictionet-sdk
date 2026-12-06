@@ -279,7 +279,7 @@ theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
     UnaLeHot row plan ∨ QuietAt row plan := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (.Segment plan) → o = some plan :=
-    fun _ ho => TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp ho
+    fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have hplan_syn : ∀ (r : conn.Conn B E) fl, fl.val.testBit 1 = true →
       r.incarnation.send.iss.val ≤ r.incarnation.send.una.val →
       r.incarnation.send.una.val ≤ r.incarnation.send.next.val →
@@ -289,12 +289,12 @@ theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
   have hplan_open : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan) →
       UnaLeHot row plan ∨ QuietAt row plan :=
     plan_open_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext
-  cases (TcpLayerPlan.plan_effect bR bM eR eM row _).mp hp with
+  cases (TcpEffect.plan_effect bR bM eR eM row _).mp hp with
   | ack _ ho hp => exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg _ hp ▸ ho))
   | syn _ ho hp =>
     exact hplan_syn row _ (by simp only [arrive.SYN_eq]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
   | synReceived _ hp =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM row _).mp hp with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM row _).mp hp with
     | syn _ ho hp =>
       exact hplan_syn row _ (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (hseg _ hp ▸ ho)
     | fin _ _ _ =>

@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,12 +108,9 @@ private theorem plan_new_tx_flag_facts {B E : Type}
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at hp
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj hp)
-          unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · obtain rfl := Option.some.inj (ok_inj ho)
-            exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-              (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-          · cases ok_inj ho
+          obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+          exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
   unfold output.Conn.plan_new_tx at h
   split at h
   · exact plan_ecn_hold_flag_facts bR bM eR eM c u pl h
@@ -216,17 +214,14 @@ private theorem plan_new_flag_facts {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        unfold output.Conn.plan_ack at ho; obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-        split at ho
-        · obtain rfl := Option.some.inj (ok_inj ho)
-          exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
-            (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
-        · cases ok_inj ho
+        obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
+        exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+          (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
     · simp only [lift, bind_ok] at h
       have hf_eq : f = c.incarnation.send.fin := by
         cases h0 : c.incarnation.send.fin <;> simp_all
@@ -262,9 +257,9 @@ private theorem plan_open_flag_facts {B E : Type}
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       pl.seq.val + pl.text.val = at0.val ∨
         (pl.seq = c.incarnation.send.next ∧ c.incarnation.send.next ≠ c.incarnation.send.iss)) := by
-  cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp h with
   | syn heq_ni ho h =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    cases TcpEffect.segment_or_nothing_segment.mp h
     obtain ⟨h2, hs, _, hf0, synFlags, h4, -⟩ := plan_syn_flag_facts bR bM eR eM c _ pl
       (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
       (or_bit_true_left syn_bit1_true) ho
@@ -295,12 +290,8 @@ private theorem plan_open_flag_facts {B E : Type}
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           have hf := plan_ack_flag_facts bR bM eR eM _ a ho1
           have noSyn : a.flags.val.testBit 1 = false := by
-            unfold output.Conn.plan_ack at ho1
-            obtain ⟨_, _, ho1⟩ := bind_ok_inv ho1
-            split at ho1
-            · obtain rfl := Option.some.inj (ok_inj ho1)
-              exact ack_bit1_false
-            · cases ok_inj ho1
+            obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho1
+            exact ack_bit1_false
           exact ⟨hf.no_rst, hf.syn_at_iss, hf.fin_queued_at_next, hf.fin_sent_at_ge,
             (fun ht => by rw [noSyn] at ht; cases ht), (fun ht => by rw [noSyn] at ht; cases ht),
             hf.ack_unless_syn, hf.fin_sent_fresh⟩
@@ -353,7 +344,7 @@ private theorem room_new {B E : Type}
     obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at h
+      rw [TcpEffect.segment_or_nothing_eq] at h
       cases o with
       | none => cases ok_inj h
       | some p =>
@@ -380,7 +371,7 @@ theorem plan_room_ok {B E : Type}
   have ackTail : ∀ (c1 : conn.Conn B E) (o : Option output.Plan),
       output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) → RoomOk c pl := by
     intro c1 o ho ht
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at ht
+    rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with
     | none => cases ok_inj ht
     | some p =>
@@ -390,17 +381,17 @@ theorem plan_room_ok {B E : Type}
       fl.val.testBit 1 = true → ∀ (o : Option output.Plan),
       output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) → RoomOk c pl := by
     intro fl h2 h0 h1 o ho ht
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at ht
+    rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with
     | none => cases ok_inj ht
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj ht)
       exact roomOk_zero (plan_syn_flag_facts bR bM eR eM c fl p h2 h0 h1 ho).2.2.1
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ho h => exact ackTail c _ ho h
   | syn _ ho h => exact synTail _ syn_bit2_false syn_bit0_false syn_bit1_true _ ho h
   | synReceived _ h =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM c _).mp h with
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
@@ -408,7 +399,7 @@ theorem plan_room_ok {B E : Type}
       exact roomOk_zero rfl
     | ack _ _ ho h => exact ackTail _ _ ho h
   | opened _ h =>
-    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp h with
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
@@ -485,7 +476,7 @@ theorem plan_psh {B E : Type}
   have ackTail : ∀ (c1 : conn.Conn B E) (o : Option output.Plan),
       output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk pl := by
     intro c1 o ho ht
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at ht
+    rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with
     | none => cases ok_inj ht
     | some p =>
@@ -495,17 +486,17 @@ theorem plan_psh {B E : Type}
       fl.val.testBit 1 = true → ∀ (o : Option output.Plan),
       output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk pl := by
     intro fl h2 h0 h1 o ho ht
-    rw [TcpLayerSegmentOrNothing.segment_or_nothing_eq] at ht
+    rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with
     | none => cases ok_inj ht
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj ht)
       exact pshOk_zero (plan_syn_flag_facts bR bM eR eM c fl p h2 h0 h1 ho).2.2.1
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ho h => exact ackTail c _ ho h
   | syn _ ho h => exact synTail _ syn_bit2_false syn_bit0_false syn_bit1_true _ ho h
   | synReceived _ h =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM c _).mp h with
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
@@ -513,7 +504,7 @@ theorem plan_psh {B E : Type}
       exact pshOk_zero rfl
     | ack _ _ ho h => exact ackTail _ _ ho h
   | opened _ h =>
-    cases (TcpLayerPlanOpen.plan_open_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp h with
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
@@ -543,12 +534,12 @@ theorem plan_flag_facts {B E : Type}
     (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) :
     PlanFlagFacts c pl := by
   have hpsh := plan_psh bR bM eR eM c pl h
-  cases (TcpLayerPlan.plan_effect bR bM eR eM c _).mp h with
+  cases (TcpEffect.plan_effect bR bM eR eM c _).mp h with
   | ack _ ho h =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    cases TcpEffect.segment_or_nothing_segment.mp h
     exact plan_ack_flag_facts bR bM eR eM c pl ho
   | syn hst ho h =>
-    cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+    cases TcpEffect.segment_or_nothing_segment.mp h
     obtain ⟨h2, hs, ht0, hf0, synFlags, h4, hss1, hnx⟩ := plan_syn_flag_facts bR bM eR eM c arrive.SYN pl syn_bit2_false syn_bit0_false
       syn_bit1_true ho
     exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => ⟨ht0, hf0, hss1 hss⟩),
@@ -557,15 +548,15 @@ theorem plan_flag_facts {B E : Type}
       (fun hsr => by rw [hst] at hsr; cases hsr), (fun hs => by rw [hst]; exact synFlags hs), h4,
       (fun hsr => by rw [hst] at hsr; cases hsr), (fun h0 _ _ => by rw [hf0] at h0; cases h0), hnx, hpsh⟩
   | synReceived hst h =>
-    cases (TcpLayerPlanSynReceived.plan_syn_received_effect bR bM eR eM c _).mp h with
+    cases (TcpEffect.plan_syn_received_effect bR bM eR eM c _).mp h with
     | syn heq_ni ho h =>
-      cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+      cases TcpEffect.segment_or_nothing_segment.mp h
       obtain ⟨h2, hs, ht0, hf0, synFlags, h4, -⟩ := plan_syn_flag_facts bR bM eR eM c _ pl
         (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) ho
       have hsa : pl.flags.val.testBit 1 = true → (pl.flags &&& arrive.ACK) ≠ 0#u8 := by
         intro _
-        rw [TcpLayerPlanSyn.plan_syn_at_iss _ _ _ _ _ heq_ni] at ho
+        rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ heq_ni] at ho
         obtain rfl := Option.some.inj (ok_inj ho)
         exact syn_ack_has_ack
       exact ⟨h2, hs, (fun htw => by rw [hst] at htw; cases htw), (fun hss => by rw [hst] at hss; cases hss),
@@ -587,7 +578,7 @@ theorem plan_flag_facts {B E : Type}
         (fun _ => fin_ack_bit4_true), (fun _ _ => hlen0),
         (fun _ _ hs => by rw [hq] at hs; cases hs), (fun hss => by rw [hst] at hss; cases hss), hpsh⟩
     | ack hne_ni _ ho h =>
-      cases TcpLayerSegmentOrNothing.segment_or_nothing_segment.mp h
+      cases TcpEffect.segment_or_nothing_segment.mp h
       have hf := plan_ack_flag_facts bR bM eR eM _ pl ho
       exact ⟨hf.no_rst, hf.syn_at_iss, (fun htw => by rw [hst] at htw; cases htw),
         (fun hss => by rw [hst] at hss; cases hss),

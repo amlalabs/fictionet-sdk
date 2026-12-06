@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Output.PlanAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,13 +375,12 @@ theorem offer_denied_ack_records
   have call := (offer_of_not_due mem now mutable notDue).trans
     ((withAck ack selectedAck).2 built len builtAck length)
   have four : HasFourTuple row.state := by
-    unfold output.Conn.plan_ack at selectedAck
-    obtain ⟨inactive, classified, selectedAck⟩ := TcpLayerScoreboard.bind_ok_inv selectedAck
-    cases state : row.state <;> simp only [state] at classified
-    all_goals first
-      | trivial
-      | obtain rfl := TcpLayerScoreboard.ok_inj classified
-        simp at selectedAck
+    cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp selectedAck with
+    | owed _ synced =>
+      cases state : row.state
+      all_goals first
+        | trivial
+        | exact (synced (by simp [TcpEffect.BeforeSync, state])).elim
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows, nextNotBefore, nextDue, atClock, timely⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now relation reads rows notBefore due
   have nextSlot : SlotSome mem (stepped s now) i row := by
