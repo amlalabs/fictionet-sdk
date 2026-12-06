@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Step.Host.PadsNothing
+import TcpLayer.Effect.Alive.IdleOn
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -597,7 +598,7 @@ theorem earliest_near_max_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only
         obtain ⟨hst, -, -⟩ := hcl.2 at' row hat ho
         cases hfin : row.incarnation.send.fin <;> cases hidle : row.incarnation.idle <;>
-          simpa [hst, hfin, hidle, alive.Conn.idle_on, hat1] using
+          simpa [hst, hfin, hidle, TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn, hat1] using
             earliest_near_max_loop_closed hRows t n hcl k at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
 

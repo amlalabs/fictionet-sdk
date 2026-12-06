@@ -70,6 +70,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.SegmentOrNothing
+import TcpLayer.Effect.Alive.SettleIdle
 
 /-! # RFC acceptance: the TCP layer
 
@@ -3792,18 +3793,15 @@ theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
     ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
   unfold arrive.Conn.restore_time_wait ring.Ring.clear assemble.Runs.clear
-    alive.Conn.settle_idle
   cases c.reopen.saved with
   | none => exact ⟨c, rfl⟩
   | some saved =>
-    simp only [lift, bind_ok]
+    simp only [lift, bind_ok, TcpLayerSettleIdle.settle_idle_eq]
     split <;>
       (simp only [bind_ok]
-       split <;>
-         (simp only [bind_ok]
-          obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM eR eM _
-          rw [hm, bind_ok]
-          exact ⟨_, rfl⟩))
+       obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM eR eM _
+       rw [hm, bind_ok]
+       exact ⟨_, rfl⟩)
 
 theorem reset_tw_ok :
     ∃ c_rst c_res,
