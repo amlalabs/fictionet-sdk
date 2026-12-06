@@ -12,7 +12,6 @@ open Http1EngineLengthBody (ok_eq_ok)
 namespace Http1EngineRules
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 variable {P : Usize} (ch : Choices)
 
@@ -416,11 +415,10 @@ theorem upgrade_spec {r : connection.Rules P} {log : List ServerEvent}
   · intro hx
     exact hc (mem_snoc_ne hx (by simp))
 
-set_option linter.unusedVariables false in
 /-- A 2xx to the oldest request, a CONNECT, after `tunnel_allowed`, then `close`. -/
 theorem tunnel_spec {r : connection.Rules P} {log : List ServerEvent}
     (hI : RulesInv ch r log) (hallowed : connection.Rules.tunnel_allowed r = ok true)
-    (hconnect : ∀ info, rowAt r 0 = some info →
+    (_hconnect : ∀ info, rowAt r 0 = some info →
       info.asked = fictionet_proto_http1.http1.head.Asked.Connect)
     (s : U16) (h2xx : isSuccessful s.val = true)
     (r' : connection.Rules P) (h : connection.Rules.switched r = ok r') :

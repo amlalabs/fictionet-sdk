@@ -12,7 +12,6 @@ open Http1EngineLengthBody (ok_eq_ok)
 namespace Http1EngineRules
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 /-! ## The log -/
 
