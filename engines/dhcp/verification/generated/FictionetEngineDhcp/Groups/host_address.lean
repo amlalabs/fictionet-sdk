@@ -32,7 +32,8 @@ def host_address (a : Std.U32) : Result Bool := do
   ok (((first != 0#u32) && (first != 127#u32)) && (i < 14#u32))
 
 /-- [fictionet_engine_dhcp::sound]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
 def sound (config : ClientConfig) (out : Std.Usize) : Result Bool := do
   let (o, known) ←
     match config.known_server with

@@ -155,7 +155,7 @@ const MAX_DNS_QUERY_WIRE: usize = 512;
 /// The queues of the UDP socket a query goes out on: room for the one
 /// query sent from its port, and for two replies of the size the resolver
 /// offers.
-const QUERY_SOCKET: Queues = Queues {
+pub(crate) const QUERY_SOCKET: Queues = Queues {
     rx_entries: 2,
     rx_octets: 2 * UDP_RECEIVE_SIZE as usize,
     tx_entries: 1,
@@ -691,7 +691,7 @@ fn dispatch(
 
 /// The most UDP sockets the queries hold at once: each lookup the engine
 /// runs sends at most once to each of its servers, from a port of its own.
-const QUERY_SOCKETS_MAX: usize = MAX_LOOKUPS * MAX_ATTEMPTS;
+pub(crate) const QUERY_SOCKETS_MAX: usize = MAX_LOOKUPS * MAX_ATTEMPTS;
 
 /// The place of the UDP socket a query sends from `from` on: the one the
 /// query already holds there, else a new one bound to it, unless the
@@ -2055,10 +2055,16 @@ mod kani_proofs {
 mod tests {
     use alloc::vec::Vec;
 
-    use super::{QUERY_SOCKETS_MAX, free_draw, query_socket};
-    use crate::iface::{Context, IpAddrs, Routes, Service, ServiceSockets};
+    use super::{QUERY_SOCKET, QUERY_SOCKETS_MAX, free_draw, query_socket};
+    use crate::iface::{Context, IpAddrs, Routes, Service, ServiceSockets, reserve_kept};
     use crate::time::Instant;
     use crate::wire::{IpAddress, IpListenEndpoint};
+
+    fn reserved_kept() -> ServiceSockets<'static> {
+        let mut kept = Vec::new();
+        reserve_kept(&mut kept, QUERY_SOCKETS_MAX, QUERY_SOCKET);
+        kept
+    }
 
     /// A context whose DNS keystream is the seed's.
     fn context(seed: u64) -> Context {
@@ -2088,33 +2094,33 @@ mod tests {
     fn each_outstanding_query_port_has_one_bound_socket() {
         // Concurrent queries hold distinct bindings; a second send from a
         // port a query holds reuses its binding.
-        let mut kept: ServiceSockets<'_> = Vec::new();
+        let mut kept = reserved_kept();
         let a = query_socket(&mut kept, from(40_000)).unwrap();
         let b = query_socket(&mut kept, from(40_001)).unwrap();
         assert_ne!(a, b);
         assert_eq!(query_socket(&mut kept, from(40_000)), Some(a));
-        assert_eq!(kept.len(), 2);
+        assert_eq!(kept.iter().filter(|k| k.service == Service::Dns).count(), 2);
         assert_eq!(kept[a].socket.endpoint(), from(40_000));
         assert_eq!(kept[b].socket.endpoint(), from(40_001));
     }
 
     #[test]
     fn a_released_query_socket_is_reused() {
-        let mut kept: ServiceSockets<'_> = Vec::new();
+        let mut kept = reserved_kept();
         let a = query_socket(&mut kept, from(40_000)).unwrap();
         kept[a].socket.close();
         kept[a].service = Service::Free;
         let b = query_socket(&mut kept, from(41_000)).unwrap();
         assert_eq!(b, a);
-        assert_eq!(kept.len(), 1);
+        assert_eq!(kept.iter().filter(|k| k.service == Service::Dns).count(), 1);
         assert_eq!(kept[b].socket.endpoint(), from(41_000));
     }
 
     #[test]
     fn query_sockets_are_bounded_and_exhaustion_reserves_nothing() {
-        let mut kept: ServiceSockets<'_> = Vec::new();
+        let mut kept = reserved_kept();
         let mut port = 50_000;
-        while kept.len() < QUERY_SOCKETS_MAX {
+        for _ in 0..QUERY_SOCKETS_MAX {
             assert!(query_socket(&mut kept, from(port)).is_some());
             port += 1;
         }
@@ -2130,7 +2136,7 @@ mod tests {
         // The first draw of the keystream, then the same keystream with a
         // query socket already on that port: the draw skips it.
         let (id, port) = context(7).dns_draw().unwrap();
-        let mut kept: ServiceSockets<'_> = Vec::new();
+        let mut kept = reserved_kept();
         query_socket(&mut kept, from(port)).unwrap();
         let mut cx = context(7);
         let (id2, port2) = free_draw(&[], &kept, &mut cx).unwrap();

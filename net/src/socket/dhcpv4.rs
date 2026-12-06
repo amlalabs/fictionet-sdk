@@ -42,8 +42,8 @@ use core::task::Waker;
 use fictionet_core::{ChaCha20, Generator, Stream};
 use fictionet_engine_dhcp::{
     Arenas, Client, ClientConfig, ClientId, Command, Configuration, Duration as DhcpDuration,
-    Entropy, HostContext, Memory, Notice, Output, Parameter, Phase, ProbeResult, Received,
-    Send as DhcpSend, SendType, Span, XidPolicy, layout,
+    Entropy, HostContext, MAX_SEND, Memory, Notice, Output, Parameter, Phase, ProbeResult,
+    Received, Send as DhcpSend, SendType, Span, XidPolicy, layout, request_list_sound, sound,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -421,22 +421,25 @@ impl PendingSends {
     }
 }
 
-/// The engine's arenas, on the heap: the configuration's octets (the
-/// parameter request list), no explicit defaults or vendor classes, and
-/// the scratch arena `layout` asks for.
+/// Number of output queue slots given to `fictionet_engine_dhcp::Client`.
+const ENGINE_OUT: usize = 8;
+
+/// The engine's arenas: the parameter request list and the scratch buffer are
+/// pre-allocated when the socket is built; defaults and vendor classes are
+/// empty.
 struct DhcpMemory;
 
 impl Memory for DhcpMemory {
     type Values = Vec<u8>;
-    type Defaults = Vec<Parameter>;
-    type Vendors = Vec<Span>;
+    type Defaults = [Parameter; 0];
+    type Vendors = [Span; 0];
     type Scratch = Vec<u8>;
 }
 
 /// Out-of-line DHCP engine state and pending transmit ring, keeping
 /// `dhcpv4::Socket` compact inside `SocketSet`'s `SocketStorage` enum.
 struct DhcpClient {
-    engine: Client<PacketBuf, DhcpMemory, 2, 8>,
+    engine: Client<PacketBuf, DhcpMemory, 2, ENGINE_OUT>,
     /// The entropy of this boot.
     entropy: KeyEntropy,
     pending_sends: PendingSends,
@@ -448,13 +451,25 @@ struct DhcpClient {
     superseded: bool,
 }
 
+/// Pre-allocated storage for [`DhcpClient`]: starts `Idle` holding the arena
+/// buffers and transitions in place to `Booted` on first poll without
+/// allocating.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "always stored inside Box<DhcpState> so boot transitions in place without allocating"
+)]
+enum DhcpState {
+    Idle { values: Vec<u8>, scratch: Vec<u8> },
+    Booted(DhcpClient),
+}
+
 /// A `DHCPv4` client socket backed by Fictionet's formally verified
 /// `fictionet_engine_dhcp::Client`.
 ///
 /// Query configuration changes with [`Socket::poll`] after `Interface::poll`
 /// and apply [`Event::Configured`] / [`Event::Deconfigured`] to the interface.
 pub struct Socket<'a> {
-    client: Option<Box<DhcpClient>>,
+    state: Box<DhcpState>,
     /// Origin timestamp (in milliseconds) corresponding to `client.now() == 0`.
     base_ms: Option<i64>,
     /// Current bound configuration, if any.
@@ -512,11 +527,19 @@ impl Default for Socket<'_> {
 }
 
 impl<'a> Socket<'a> {
-    /// Creates a new `DHCPv4` client socket.
+    /// Creates a new `DHCPv4` client socket and pre-allocates its engine
+    /// arenas so polling never allocates.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        let retry_config = RetryConfig {
+            discover_timeout: Duration::from_secs(10),
+            initial_request_timeout: Duration::from_secs(5),
+            request_retries: 5,
+            min_renew_timeout: Duration::from_secs(60),
+            max_renew_timeout: Duration::MAX,
+        };
         Self {
-            client: None,
+            state: Box::new(idle_state(None, retry_config.request_retries)),
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -525,13 +548,7 @@ impl<'a> Socket<'a> {
             pending_probe: None,
             auto_probe: true,
             max_lease_duration: None,
-            retry_config: RetryConfig {
-                discover_timeout: Duration::from_secs(10),
-                initial_request_timeout: Duration::from_secs(5),
-                request_retries: 5,
-                min_renew_timeout: Duration::from_secs(60),
-                max_renew_timeout: Duration::MAX,
-            },
+            retry_config,
             ignore_naks: false,
             server_port: DHCP_SERVER_PORT,
             client_port: DHCP_CLIENT_PORT,
@@ -541,6 +558,20 @@ impl<'a> Socket<'a> {
             receive_packet_len: 0,
             #[cfg(feature = "async")]
             waker: WakerRegistration::new(),
+        }
+    }
+
+    const fn client(&self) -> Option<&DhcpClient> {
+        match &*self.state {
+            DhcpState::Idle { .. } => None,
+            DhcpState::Booted(client) => Some(client),
+        }
+    }
+
+    const fn client_mut(&mut self) -> Option<&mut DhcpClient> {
+        match &mut *self.state {
+            DhcpState::Idle { .. } => None,
+            DhcpState::Booted(client) => Some(client),
         }
     }
 
@@ -631,7 +662,7 @@ impl<'a> Socket<'a> {
         if self.pending_probe == Some(address) {
             self.pending_probe = None;
         }
-        if let Some(client) = self.client.as_mut() {
+        if let Some(client) = self.client_mut() {
             let _ = client
                 .engine
                 .probe(&client.entropy, address.to_bits(), result);
@@ -643,7 +674,7 @@ impl<'a> Socket<'a> {
     /// `None` before the first poll boots the client.
     #[must_use]
     pub fn phase(&self) -> Option<Phase> {
-        self.client.as_deref().map(|c| c.engine.phase())
+        self.client().map(|c| c.engine.phase())
     }
 
     /// Resets the `DHCPv4` client to initial discovery.
@@ -654,7 +685,9 @@ impl<'a> Socket<'a> {
         let was_configured = self.configured.take().is_some();
         self.receive_packet_len = 0;
         self.pending_probe = None;
-        self.client = None;
+        if matches!(&*self.state, DhcpState::Booted(_)) {
+            *self.state = idle_state(self.max_lease_duration, self.retry_config.request_retries);
+        }
         self.base_ms = None;
         if was_configured {
             self.mark_config_changed();
@@ -664,7 +697,7 @@ impl<'a> Socket<'a> {
     /// Sends a `DHCPRELEASE` for the active lease (RFC 2131 §4.4.6) and marks
     /// the socket deconfigured.
     pub fn release(&mut self) {
-        if let Some(client) = self.client.as_mut() {
+        if let Some(client) = self.client_mut() {
             let _ = client.engine.command(&client.entropy, Command::Release);
             self.drain_engine();
         }
@@ -710,7 +743,7 @@ impl<'a> Socket<'a> {
     /// Returns when this socket next needs a poll, or `None` if idle forever.
     #[must_use]
     pub fn poll_at(&self) -> Option<Instant> {
-        let Some(client) = self.client.as_deref() else {
+        let Some(client) = self.client() else {
             return Some(Instant::ZERO);
         };
         if !client.pending_sends.is_empty() && !client.pending_sends.waiting {
@@ -763,7 +796,7 @@ impl<'a> Socket<'a> {
             self.arriving_src = Some(src_ip);
         }
 
-        if let Some(client) = self.client.as_mut() {
+        if let Some(client) = self.client_mut() {
             let _ = client.engine.receive(&client.entropy, received);
         }
         self.drain_engine();
@@ -787,7 +820,8 @@ impl<'a> Socket<'a> {
         self.advance_clock(now);
         self.drain_engine();
 
-        let Some(client) = self.client.as_mut() else {
+        let outgoing_options = self.outgoing_options;
+        let Some(client) = self.client_mut() else {
             return false;
         };
         let Some(outgoing) = client.pending_sends.pop() else {
@@ -799,7 +833,7 @@ impl<'a> Socket<'a> {
             &outgoing,
             client.engine.config(),
             client.engine.values(),
-            self.outgoing_options,
+            outgoing_options,
             &mut wire,
         );
         let src_ip = Ipv4Address::from_bits(outgoing.source);
@@ -822,13 +856,14 @@ impl<'a> Socket<'a> {
         self.ensure_booted(now, hardware_addr, random);
         self.advance_clock(now);
         self.drain_engine();
-        let client = self.client.as_mut()?;
+        let outgoing_options = self.outgoing_options;
+        let client = self.client_mut()?;
         let outgoing = client.pending_sends.front()?;
         let length = encode_send(
             &outgoing,
             client.engine.config(),
             client.engine.values(),
-            self.outgoing_options,
+            outgoing_options,
             wire,
         );
         Some(Outgoing {
@@ -844,8 +879,8 @@ impl<'a> Socket<'a> {
     /// its next hop. Until the queue's first datagram changes,
     /// [`Self::poll_at`] asks for no poll for it: UDP's and the link's own
     /// retry wake brings the next one.
-    pub(crate) fn wait_for_link(&mut self) {
-        if let Some(client) = self.client.as_mut() {
+    pub(crate) const fn wait_for_link(&mut self) {
+        if let Some(client) = self.client_mut() {
             client.pending_sends.waiting = true;
         }
     }
@@ -853,7 +888,7 @@ impl<'a> Socket<'a> {
     /// Takes the datagram [`Self::next_outgoing`] showed off the queue: it
     /// is in the UDP socket.
     pub(crate) fn sent(&mut self) {
-        if let Some(client) = self.client.as_mut()
+        if let Some(client) = self.client_mut()
             && let Some(send) = client.pending_sends.pop()
         {
             client.in_socket = if is_exchange(&send) {
@@ -866,8 +901,8 @@ impl<'a> Socket<'a> {
     }
 
     /// The UDP socket has sent what it was given.
-    pub(crate) fn socket_drained(&mut self) {
-        if let Some(client) = self.client.as_mut() {
+    pub(crate) const fn socket_drained(&mut self) {
+        if let Some(client) = self.client_mut() {
             client.in_socket = None;
             client.superseded = false;
         }
@@ -875,8 +910,8 @@ impl<'a> Socket<'a> {
 
     /// Whether the exchange message in the UDP socket is superseded, so the
     /// socket's queue is to be emptied; asking clears it.
-    pub(crate) fn take_superseded(&mut self) -> bool {
-        let Some(client) = self.client.as_mut() else {
+    pub(crate) const fn take_superseded(&mut self) -> bool {
+        let Some(client) = self.client_mut() else {
             return false;
         };
         let superseded = client.superseded;
@@ -892,7 +927,7 @@ impl<'a> Socket<'a> {
     /// started): its binding may then send from 0.0.0.0 and take a unicast
     /// to the address offered to it.
     pub(crate) fn acquiring(&self) -> bool {
-        match self.client.as_deref() {
+        match self.client() {
             None => true,
             Some(c) => matches!(
                 c.engine.phase(),
@@ -916,35 +951,47 @@ impl<'a> Socket<'a> {
     }
 
     fn ensure_booted(&mut self, now: Instant, hardware_addr: HardwareAddress, random: &mut Stream) {
-        if self.client.is_some() {
+        let DhcpState::Idle { values, scratch } = &mut *self.state else {
             return;
-        }
-        let mac = match hardware_addr {
-            HardwareAddress::Ethernet(a) => a.0,
-            HardwareAddress::Ip => FALLBACK_MAC,
         };
-        let requested_lease = self.max_lease_duration.and_then(|d| {
-            let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
-            if secs == 0 || secs == u32::MAX {
-                None
-            } else {
-                Some(DhcpDuration::Seconds(secs))
-            }
-        });
-        let request_attempts = u64::from(self.retry_config.request_retries.max(1));
-        let candidate = self
+        let requested_lease = requested_lease_of(self.max_lease_duration);
+        let requested_prl = self
             .parameter_request_list
             .unwrap_or(DEFAULT_PARAMETER_REQUEST_LIST);
-        let Some(mut engine) = boot_client(mac, requested_lease, request_attempts, candidate)
-            .or_else(|| {
-                boot_client(
-                    mac,
+        let requested_cfg = build_client_config(
+            hardware_addr,
+            requested_prl.len(),
+            requested_lease,
+            self.retry_config.request_retries,
+        );
+        let (prl, config) = if requested_prl.len() <= values.capacity()
+            && sound(&requested_cfg, ENGINE_OUT)
+            && request_list_sound(requested_prl)
+        {
+            (requested_prl, requested_cfg)
+        } else {
+            (
+                DEFAULT_PARAMETER_REQUEST_LIST,
+                build_client_config(
+                    hardware_addr,
+                    DEFAULT_PARAMETER_REQUEST_LIST.len(),
                     requested_lease,
-                    request_attempts,
-                    DEFAULT_PARAMETER_REQUEST_LIST,
-                )
-            })
-        else {
+                    self.retry_config.request_retries,
+                ),
+            )
+        };
+        if prl.len() > values.capacity() || scratch.len() < layout(&config).scratch_bytes {
+            return;
+        }
+        values.clear();
+        values.extend_from_slice(prl);
+        let arenas = Arenas {
+            values: core::mem::take(values),
+            defaults: [],
+            vendors: [],
+            scratch: core::mem::take(scratch),
+        };
+        let Some(mut engine) = Client::new(config, arenas) else {
             return;
         };
         // RFC 2131 section 4.1: "a different, random initial 'xid' each
@@ -954,13 +1001,13 @@ impl<'a> Socket<'a> {
         let entropy = KeyEntropy(key);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.base_ms = Some(now.total_millis());
-        self.client = Some(Box::new(DhcpClient {
+        *self.state = DhcpState::Booted(DhcpClient {
             engine,
             entropy,
             pending_sends: PendingSends::new(),
             in_socket: None,
             superseded: false,
-        }));
+        });
         self.drain_engine();
     }
 
@@ -969,7 +1016,7 @@ impl<'a> Socket<'a> {
             return;
         };
         let target_ms = now.total_millis().saturating_sub(base_ms).max(0) as u64;
-        if let Some(client) = self.client.as_mut() {
+        if let Some(client) = self.client_mut() {
             let current = client.engine.now();
             if target_ms > current {
                 let _ = client
@@ -981,7 +1028,7 @@ impl<'a> Socket<'a> {
 
     fn drain_engine(&mut self) {
         loop {
-            let next = match self.client.as_mut() {
+            let next = match self.client_mut() {
                 Some(client) => client.engine.drain(&client.entropy),
                 None => None,
             };
@@ -990,7 +1037,7 @@ impl<'a> Socket<'a> {
             };
             match output {
                 Output::Send(send) => {
-                    if let Some(client) = self.client.as_mut() {
+                    if let Some(client) = self.client_mut() {
                         // A message of an exchange supersedes the one the
                         // UDP socket still holds, as it does the queued
                         // ones.
@@ -1006,7 +1053,7 @@ impl<'a> Socket<'a> {
                         self.last_server_src = Some(src);
                     }
                     if self.auto_probe {
-                        if let Some(client) = self.client.as_mut() {
+                        if let Some(client) = self.client_mut() {
                             let _ = client
                                 .engine
                                 .probe(&client.entropy, addr, ProbeResult::Clear);
@@ -1028,7 +1075,7 @@ impl<'a> Socket<'a> {
                         // client stops using go with it (RFC 2131 section
                         // 4.4.5: when the lease expires the client "MUST
                         // immediately stop any other network processing").
-                        if let Some(client) = self.client.as_mut() {
+                        if let Some(client) = self.client_mut() {
                             client
                                 .pending_sends
                                 .retire(|send| is_exchange(send) & (send.source == address));
@@ -1132,18 +1179,50 @@ impl<'a> Socket<'a> {
     }
 }
 
-/// Builds a `DHCPv4` engine for `mac` and `prl_slice`, returning `None` if
-/// the parameter request list fails engine validation.
-fn boot_client(
-    mac: [u8; 6],
+/// Converts an optional maximum lease duration into the engine's requested
+/// lease option value, ignoring zero and `u32::MAX` (infinity).
+fn requested_lease_of(max_lease_duration: Option<Duration>) -> Option<DhcpDuration> {
+    max_lease_duration.and_then(|d| {
+        let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
+        if secs == 0 || secs == u32::MAX {
+            None
+        } else {
+            Some(DhcpDuration::Seconds(secs))
+        }
+    })
+}
+
+/// Pre-allocates idle engine arenas sized from `fictionet_engine_dhcp`:
+/// `values` holds up to [`MAX_SEND`] octets (more than any parameter request
+/// list the engine accepts) and `scratch` matches [`layout`].
+fn idle_state(max_lease_duration: Option<Duration>, request_retries: u16) -> DhcpState {
+    let default_cfg = build_client_config(
+        HardwareAddress::Ip,
+        DEFAULT_PARAMETER_REQUEST_LIST.len(),
+        requested_lease_of(max_lease_duration),
+        request_retries,
+    );
+    DhcpState::Idle {
+        values: Vec::with_capacity(MAX_SEND),
+        scratch: alloc::vec![0u8; layout(&default_cfg).scratch_bytes],
+    }
+}
+
+/// Builds the engine [`ClientConfig`] for `hardware_addr`, a Parameter Request
+/// List of `prl_len` octets, `requested_lease`, and `request_retries`.
+fn build_client_config(
+    hardware_addr: HardwareAddress,
+    prl_len: usize,
     requested_lease: Option<DhcpDuration>,
-    request_attempts: u64,
-    prl_slice: &[u8],
-) -> Option<Client<PacketBuf, DhcpMemory, 2, 8>> {
+    request_retries: u16,
+) -> ClientConfig {
+    let mac = match hardware_addr {
+        HardwareAddress::Ethernet(a) => a.0,
+        HardwareAddress::Ip => FALLBACK_MAC,
+    };
     let mut chaddr = [0u8; 16];
     let _ = crate::storage::copy_prefix(&mut chaddr, &mac);
-    let prl = prl_slice.to_vec();
-    let config = ClientConfig {
+    ClientConfig {
         htype: 1,
         hlen: mac.len() as u8,
         chaddr,
@@ -1151,7 +1230,7 @@ fn boot_client(
         client_id: ClientId::Hardware,
         prl: Some(Span {
             start: 0,
-            length: prl.len(),
+            length: prl_len,
         }),
         vendor_class: None,
         requested_ip: None,
@@ -1167,18 +1246,11 @@ fn boot_client(
         },
         minimum_offer_lease: DhcpDuration::Seconds(1),
         collect_milliseconds: 0,
-        request_attempts,
+        request_attempts: u64::from(request_retries.max(1)),
         reboot_fallback: true,
         transaction_identifiers: XidPolicy::Random,
         retransmission_identifiers: XidPolicy::Reuse,
-    };
-    let arenas = Arenas {
-        values: prl,
-        defaults: Vec::new(),
-        vendors: Vec::new(),
-        scratch: alloc::vec![0; layout(&config).scratch_bytes],
-    };
-    Client::new(config, arenas)
+    }
 }
 
 /// Encodes an engine [`DhcpSend`] into `out` via `fictionet-engine-dhcp` and

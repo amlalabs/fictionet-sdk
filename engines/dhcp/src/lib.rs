@@ -1132,7 +1132,8 @@ fn spans_inside(
 /// 9.8: "Its minimum length is 1", "each octet is a valid DHCP option
 /// code"), and one that a DHCPINFORM sent before any DHCPDISCOVER keeps
 /// when it leaves out 51, 58 and 59 (RFC 2131 section 4.4.3).
-fn request_list_sound(codes: &[u8]) -> bool {
+#[must_use]
+pub fn request_list_sound(codes: &[u8]) -> bool {
     let mut framing = false;
     let mut kept = false;
     let mut i = 0;
@@ -1217,9 +1218,10 @@ fn sends_fit(config: &ClientConfig) -> bool {
 
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
 /// on its own and the fallback part; room for six outputs; a collection
-/// time within [`LIMIT`]; and every message the client sends fitting a
-/// datagram ([`sends_fit`]).
-fn sound(config: &ClientConfig, out: usize) -> bool {
+/// time within the collection limit; and every message the client sends
+/// fitting [`MAX_SEND`] octets.
+#[must_use]
+pub fn sound(config: &ClientConfig, out: usize) -> bool {
     // RFC 2131 section 4.4.4: a known server is "the address of a DHCP
     // server" the client may unicast to, a host address.
     let known = match config.known_server {

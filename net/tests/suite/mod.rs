@@ -22,6 +22,9 @@ mod entropy;
 mod http1_byte_stream;
 mod link_mss;
 mod malformed_packets;
+// The opt-in `trace` feature records TCP clause-checker traces on the heap.
+#[cfg(not(feature = "trace"))]
+mod no_poll_alloc;
 mod open_stack_init;
 mod pair;
 mod polling_and_wakers;

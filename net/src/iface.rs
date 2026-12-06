@@ -1316,27 +1316,28 @@ pub(crate) struct Queues {
     pub(crate) tx_octets: usize,
 }
 
-/// Binds a UDP socket the set keeps to `endpoint` for `service`: a free one
-/// whose queues are at least `queues`, or a new one. Answers its place, or
-/// `None` when the bind is refused (port zero).
+/// Whether `kept` has the exact queue sizes `queues`.
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-pub(crate) fn open_kept<'a>(
-    kept: &mut ServiceSockets<'a>,
-    service: Service,
-    endpoint: crate::wire::IpListenEndpoint,
-    queues: Queues,
-) -> Option<usize> {
+fn has_queues(kept: &ServiceSocket<'_>, queues: Queues) -> bool {
+    (kept.socket.packet_recv_capacity() == queues.rx_entries)
+        & (kept.socket.payload_recv_capacity() == queues.rx_octets)
+        & (kept.socket.packet_send_capacity() == queues.tx_entries)
+        & (kept.socket.payload_send_capacity() == queues.tx_octets)
+}
+
+/// Pre-allocates free UDP service sockets with `queues` until `kept` holds at
+/// least `count` sockets of those sizes. Called only when sockets are added
+/// to a [`SocketSet`], so polling never allocates.
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+pub(crate) fn reserve_kept(kept: &mut ServiceSockets<'_>, count: usize, queues: Queues) {
     use crate::socket::udp::{PacketBuffer, Socket as UdpSocket};
-    let fits = |k: &ServiceSocket<'a>| {
-        (k.service == Service::Free)
-            & (k.socket.packet_recv_capacity() >= queues.rx_entries)
-            & (k.socket.payload_recv_capacity() >= queues.rx_octets)
-            & (k.socket.packet_send_capacity() >= queues.tx_entries)
-            & (k.socket.payload_send_capacity() >= queues.tx_octets)
-    };
-    let at = if let Some(at) = kept.iter().position(fits) {
-        at
-    } else {
+    let have = kept.iter().filter(|k| has_queues(k, queues)).count();
+    let missing = count.saturating_sub(have);
+    if missing == 0 {
+        return;
+    }
+    kept.reserve(missing);
+    for _ in 0..missing {
         let socket = UdpSocket::new(
             PacketBuffer::new(
                 alloc::vec![Meta::EMPTY; queues.rx_entries],
@@ -1351,8 +1352,31 @@ pub(crate) fn open_kept<'a>(
             socket,
             service: Service::Free,
         });
-        kept.len().saturating_sub(1)
+    }
+}
+
+/// Binds a pre-allocated free UDP socket from `kept` to `endpoint` for
+/// `service`. Answers its place, or `None` when no free slot fits or the bind
+/// is refused (port zero). Never allocates.
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+pub(crate) fn open_kept<'a>(
+    kept: &mut ServiceSockets<'a>,
+    service: Service,
+    endpoint: crate::wire::IpListenEndpoint,
+    queues: Queues,
+) -> Option<usize> {
+    let exact = |k: &ServiceSocket<'a>| (k.service == Service::Free) & has_queues(k, queues);
+    let fits = |k: &ServiceSocket<'a>| {
+        (k.service == Service::Free)
+            & (k.socket.packet_recv_capacity() >= queues.rx_entries)
+            & (k.socket.payload_recv_capacity() >= queues.rx_octets)
+            & (k.socket.packet_send_capacity() >= queues.tx_entries)
+            & (k.socket.payload_send_capacity() >= queues.tx_octets)
     };
+    let at = kept
+        .iter()
+        .position(exact)
+        .or_else(|| kept.iter().position(fits))?;
     let slot = kept.get_mut(at)?;
     if slot.socket.bind(endpoint).is_err() {
         return None;
@@ -1937,6 +1961,7 @@ impl<'a> SocketSet<'a> {
             AddedKind::Dhcpv4 => {
                 self.dhcp_count = self.dhcp_count.saturating_add(1);
                 self.config_gen = aux_gen_set(self.config_gen, true);
+                reserve_kept(&mut self.kept, self.dhcp_count, DHCP_SOCKET);
             }
             #[cfg(feature = "socket-dns")]
             AddedKind::Dns => {
@@ -1945,6 +1970,11 @@ impl<'a> SocketSet<'a> {
                 if self.dns_runtime.is_none() {
                     self.dns_runtime = Some(alloc::boxed::Box::new(DnsRuntime::new()));
                 }
+                reserve_kept(
+                    &mut self.kept,
+                    crate::socket::dns::QUERY_SOCKETS_MAX,
+                    crate::socket::dns::QUERY_SOCKET,
+                );
             }
         }
     }
