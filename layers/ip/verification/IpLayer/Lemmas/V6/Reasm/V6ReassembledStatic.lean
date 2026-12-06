@@ -3,6 +3,7 @@ import IpLayer.Lemmas.V6.Reasm.V6RejoinStatic
 import IpLayer.Lemmas.V6.Reasm.V6HeldData
 import IpLayer.Lemmas.V6.Icmp.V6EchoWhole
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.V6.ProblemReport
 
 /-! # IPv6 reassembly (`v6.reassembled`)
 
@@ -652,68 +653,8 @@ theorem v6_reassembled_static_spec
             | some prob =>
               prob.code.val ≤ 3 ∧
               (Ipv6Walk.spec6 refusal).report = .parameterProblem prob.code.val prob.pointer.val ∧
-              (prob.group = true ↔ ∃ pos, Ipv6Walk.spec6 refusal = .optionUnrecognized pos 2) := by
-          have hcast32 : ∀ (u : Usize), ¬ (u > UScalar.cast .Usize core.num.U32.MAX) → (UScalar.cast .U32 u : U32).val = u.val := by
-            intro u hle
-            have hmax32 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
-              rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
-            have hu : u.val ≤ U32.max := by have : ¬ (UScalar.cast .Usize core.num.U32.MAX : Usize).val < u.val := fun h => hle h; omega
-            rw [UScalar.cast_val_eq]
-            have : U32.max < 2 ^ UScalarTy.U32.numBits := by simp [U32.max, U32.numBits]
-            exact Nat.mod_eq_of_lt (by omega)
-          cases refusal with
-          | Truncated | BadVersion | ExtOverrun _ | OptionOverrun _ | IpsecMalformed _ =>
-            exact ⟨none, by unfold v6.problem_of; rfl, trivial⟩
-          | OptionUnrecognized pos act =>
-            by_cases hlt2 : act < 2#u8
-            · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [v6_if_t hlt2], trivial⟩
-            · by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
-              · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [v6_if_f hlt2, show lift _ = ok _ from rfl, bind_ok, v6_if_t hgt], trivial⟩
-              · have hge2 : 2 ≤ act.val := by scalar_tac
-                refine ⟨some { code := 2#u8, pointer := UScalar.cast .U32 pos, group := decide (act = 2#u8) }, ?_, by dsimp only; decide,
-                  by simp [Ipv6Walk.spec6, Ipv6Error.report, hge2, hcast32 pos hgt], ?_⟩
-                · unfold v6.problem_of; dsimp only; rw [v6_if_f hlt2, show lift _ = ok _ from rfl, bind_ok, v6_if_f hgt]; simp [lift, bind_ok]
-                · simp only [Ipv6Walk.spec6, Ipv6Error.optionUnrecognized.injEq, decide_eq_true_eq]
-                  exact ⟨fun h2 => ⟨pos.val, rfl, by rw [h2]; rfl⟩, fun ⟨_, _, h2⟩ => UScalar.eq_of_val_eq h2⟩
-          | HopByHopMisplaced pos =>
-            by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
-            · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_t hgt], trivial⟩
-            · refine ⟨some { code := 1#u8, pointer := UScalar.cast .U32 pos, group := false }, ?_, by dsimp only; decide,
-                by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 pos hgt], by simp [Ipv6Walk.spec6]⟩
-              unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hgt]; simp [lift, bind_ok]
-          | RoutingUnrecognized pos =>
-            by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
-            · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_t hgt], trivial⟩
-            · refine ⟨some { code := 0#u8, pointer := UScalar.cast .U32 pos, group := false }, ?_, by dsimp only; decide,
-                by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 pos hgt], by simp [Ipv6Walk.spec6]⟩
-              unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hgt]; simp [lift, bind_ok]
-          | FragmentMisaligned =>
-            have hng : ¬ (4#usize > UScalar.cast .Usize core.num.U32.MAX) := by
-              have h1 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
-              intro h; have h2 : (UScalar.cast .Usize core.num.U32.MAX : Usize).val < (4#usize : Usize).val := h
-              have h3 : (4#usize : Usize).val = 4 := rfl
-              have h4 : (4 : Nat) ≤ U32.max := by simp [U32.max, U32.numBits]
-              omega
-            refine ⟨some { code := 0#u8, pointer := UScalar.cast .U32 4#usize, group := false }, ?_, by dsimp only; decide,
-              by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 4#usize hng], by simp [Ipv6Walk.spec6]⟩
-            unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hng]; simp [lift, bind_ok]
-          | FragmentTooLong pos =>
-            by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
-            · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_t hgt], trivial⟩
-            · refine ⟨some { code := 0#u8, pointer := UScalar.cast .U32 pos, group := false }, ?_, by dsimp only; decide,
-                by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 pos hgt], by simp [Ipv6Walk.spec6]⟩
-              unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hgt]; simp [lift, bind_ok]
-          | FirstFragmentIncomplete =>
-            have hng : ¬ (0#usize > UScalar.cast .Usize core.num.U32.MAX) := by intro h; have : (UScalar.cast .Usize core.num.U32.MAX : Usize).val < 0 := h; omega
-            refine ⟨some { code := 3#u8, pointer := UScalar.cast .U32 0#usize, group := false }, ?_, by dsimp only; decide,
-              by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 0#usize hng], by simp [Ipv6Walk.spec6]⟩
-            unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hng]; simp [lift, bind_ok]
-          | JumboMalformed pos =>
-            by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
-            · exact ⟨none, by unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_t hgt], trivial⟩
-            · refine ⟨some { code := 0#u8, pointer := UScalar.cast .U32 pos, group := false }, ?_, by dsimp only; decide,
-                by simp [Ipv6Walk.spec6, Ipv6Error.report, hcast32 pos hgt], by simp [Ipv6Walk.spec6]⟩
-              unfold v6.problem_of; dsimp only; rw [show lift _ = ok _ from rfl, bind_ok, v6_if_f hgt]; simp [lift, bind_ok]
+              (prob.group = true ↔ ∃ pos, Ipv6Walk.spec6 refusal = .optionUnrecognized pos 2) :=
+          ⟨_, IpEffect.problem_of_eq refusal, problemOf_report refusal⟩
         obtain ⟨op, hop_ok, hop_spec⟩ := hpo_spec
         cases op with
         | none =>
