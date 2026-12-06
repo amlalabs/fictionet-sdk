@@ -688,14 +688,11 @@ theorem reasm_abandon_spec
     symm
     exact minWake_set_same_wake _ idx.val abSl hlt_take hsame
   have hab_match : SlotMatches cfg r.data_max.val bs idx.val abSl k { q with abandoned := true } :=
-    { keyEq := hm_q.keyEq
-      keyCanon := hm_q.keyCanon
-      phaseMatch := Or.inr ⟨rfl, rfl⟩
-      deadlineEq := hm_q.deadlineEq
-      firstEq := hm_q.firstEq
-      timeoutEq := hm_q.timeoutEq
-      lastWitness := fun h => by cases h
-      gathering := fun h => by cases h }
+    hm_q.frame [.slot .phase, .entry .abandoned] (by reasm_same) (by
+      reasm_rest
+      case phaseMatch => exact Or.inr ⟨rfl, rfl⟩
+      case lastWitness => exact fun h => by cases h
+      case gathering => exact fun h => by cases h)
   have hpw' : qr'.Pairwise (fun a b => a.1 ≠ b.1) :=
     pairwise_append_fresh (pairwise_filter hinv.pairwise k) k { q with abandoned := true }
       (fun v' hm => by rw [List.mem_filter] at hm; simp at hm)

@@ -3,7 +3,9 @@ import RfcFormIpHost
 /-! # Parts of the RFC host state IP refines
 
 `SpecPart` names each field of `FictionetSpec.Ip.Host.Whole.State`.
-`SpecPart.Same p q q'` says `q'` keeps part `p` of `q`.
+`SpecPart.Same p q q'` says `q'` keeps part `p` of `q`. `EntryPart` names
+each field of one reassembly entry, `FictionetSpec.Ip.Host.Reassembly`, with
+`EntryPart.Same` the same way.
 
 Invariant frames name the `SpecPart`s a step changes next to the native
 `IpRecord.Part`s; every other part is carried from the old state. -/
@@ -39,5 +41,19 @@ def SpecPart.Same : SpecPart → Whole.State → Whole.State → Prop
 /-- Every part in `ps` is kept from `q` to `q'`. -/
 def SpecAgree (ps : List SpecPart) (q q' : Whole.State) : Prop :=
   ∀ p ∈ ps, p.Same q q'
+
+/-- One field of a reassembly entry `FictionetSpec.Ip.Host.Reassembly`. -/
+inductive EntryPart where
+  | first | fragments | last | zero | abandoned
+  deriving DecidableEq, Repr
+
+/-- `q'` keeps part `p` of the reassembly entry `q`. -/
+def EntryPart.Same : EntryPart → FictionetSpec.Ip.Host.Reassembly →
+    FictionetSpec.Ip.Host.Reassembly → Prop
+  | .first, q, q' => q'.first = q.first
+  | .fragments, q, q' => q'.fragments = q.fragments
+  | .last, q, q' => q'.last = q.last
+  | .zero, q, q' => q'.zero = q.zero
+  | .abandoned, q, q' => q'.abandoned = q.abandoned
 
 end IpRecord

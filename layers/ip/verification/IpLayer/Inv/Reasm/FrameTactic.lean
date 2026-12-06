@@ -1,6 +1,7 @@
 import PartFrame
 import IpLayer.Inv.Reasm.SlotWf
 import IpLayer.Inv.Reasm.Inv
+import IpLayer.Inv.Reasm.SlotMatches
 
 /-! # Tactics for the reassembly frames
 
@@ -25,10 +26,10 @@ rewritten with each that applies, in order (forwards, else backwards), and
 then closed. -/
 syntax (name := reasmSame) "reasm_same" (" [" term,* "]")? : tactic
 
-/-- Split a read into its parts: `cases p`, then the `Part` or `SlotPart` inside. -/
+/-- Split a read into its parts: `cases p`, then the `Part`, `SlotPart` or `EntryPart` inside. -/
 macro "reasm_cases_read" p:ident : tactic =>
   `(tactic| (cases $p:ident <;> (try cases ‹ReasmRecord.Part›) <;>
-      (try cases ‹ReasmRecord.SlotPart›)))
+      (try cases ‹ReasmRecord.SlotPart›) <;> (try cases ‹IpRecord.EntryPart›)))
 
 macro_rules
   | `(tactic| reasm_same) =>
@@ -45,8 +46,9 @@ macro_rules
         | rfl
         | (intro _ _; rfl)
         | $exacts:tactic
-        | (simp only [ReasmRecord.Part.Same, ReasmRecord.SlotPart.Same,
-            SlotWfFrame.SlotRead.Same, SlicesFrame.SlicesRead.Same, InvFrame.InvRead.Same];
+        | (simp only [ReasmRecord.Part.Same, ReasmRecord.SlotPart.Same, IpRecord.EntryPart.Same,
+            SlotWfFrame.SlotRead.Same, SlicesFrame.SlicesRead.Same, InvFrame.InvRead.Same,
+            SlotMatchesFrame.MatchRead.Same];
            first
             | done
             | rfl
@@ -61,6 +63,6 @@ macro "reasm_rest" : tactic =>
       | (try dsimp (config := { proj := false, zeta := false }) only
           [SlotWfFrame.Fld.holds, SlotWfFrame.NtFld.holds, SlicesFrame.Fld.holds,
             SlicesFrame.Fld.holdsExc, WfFrame.Fld.holds, WfFrame.Fld.holdsExc,
-            InvFrame.Fld.holds])))
+            InvFrame.Fld.holds, SlotMatchesFrame.Fld.holds])))
 
 end IpLayerReassemble
