@@ -389,12 +389,4 @@ private theorem want_wake_ip_wake :
     simp at hfit6)
   (pin := 7939235346160666740)
 
-#print axioms StackDifftest.drain_link_up_quiescent_rfc
-#print axioms StackDifftest.needs_link_drain_complete_rfc
-#print axioms StackDifftest.has_link_owed_iff_ready_rfc
-#print axioms StackDifftest.short_eth_accepts_complete_arp_rfc
-#print axioms StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
-#print axioms StackDifftest.needs_ip_drain_complete_rfc
-#print axioms StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-
 end StackDifftestAcceptance

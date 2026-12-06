@@ -13,7 +13,6 @@ open fictionet_core
 open Machines Machines.Calls
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace StackHeadlineJoin
 
@@ -543,10 +542,5 @@ theorem stack_reach_joined_open_api
     startIp startTcp startUdp run
 
 end OpenApi
-
-#print axioms StackHeadlineJoin.iface_reach_joined_real
-#print axioms StackHeadlineJoin.stack_reach_joined_real
-#print axioms StackHeadlineJoin.iface_reach_joined_open_api
-#print axioms StackHeadlineJoin.stack_reach_joined_open_api
 
 end StackHeadlineJoin

@@ -13,9 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
-set_option linter.unusedVariables false
 
 namespace StackClock
 
@@ -68,7 +65,7 @@ theorem advance_clock_spec (s : Stack) (raw : U64) :
       ok (maxU64 raw s.last_now, { s with last_now := maxU64 raw s.last_now }) := by
   unfold Stack.advance_clock
   rw [clamped_now_eq]
-  simp only [Std.bind_tc_ok, Std.bind_ok]
+  simp only [Std.bind_ok]
 
 /-- Calling `Stack.advance_clock` with a timestamp `raw ≤ s.last_now` leaves
     `s` unchanged and returns `s.last_now`. -/
@@ -99,13 +96,13 @@ theorem next_poll_ms_spec (s : Stack) (raw transport_wake lower : U64)
       ∀ deadline, res = some deadline →
         (maxU64 raw s.last_now).val ≤ deadline.val := by
   unfold Stack.next_poll_ms
-  simp only [clamped_now_eq, hlower, Std.bind_tc_ok, Std.bind_ok]
+  simp only [clamped_now_eq, hlower, Std.bind_ok]
   set now := maxU64 raw s.last_now
   set earliest := if lower < transport_wake then lower else transport_wake
   have hearliest :
       (if lower < transport_wake then ok lower else ok transport_wake) = ok earliest := by
     by_cases h : lower < transport_wake <;> simp [earliest, h]
-  simp only [hearliest, Std.bind_tc_ok, Std.bind_ok]
+  simp only [hearliest, Std.bind_ok]
   by_cases hmax : earliest = core.num.U64.MAX
   · refine ⟨none, by simp [hmax], ?_⟩
     intro deadline hnone
@@ -128,11 +125,11 @@ theorem poll_delay_ms_total (s : Stack) (raw transport_wake lower : U64)
     ∃ delay, Stack.poll_delay_ms s raw transport_wake = ok delay := by
   obtain ⟨res, hnext, _⟩ := next_poll_ms_spec s raw transport_wake lower hlower
   unfold Stack.poll_delay_ms
-  simp only [clamped_now_eq, hnext, Std.bind_tc_ok, Std.bind_ok]
+  simp only [clamped_now_eq, hnext, Std.bind_ok]
   cases res with
   | none => exact ⟨none, rfl⟩
   | some deadline =>
     exact ⟨some (core.num.U64.saturating_sub deadline (maxU64 raw s.last_now)), by
-      simp only [lift, Std.bind_tc_ok, Std.bind_ok]⟩
+      simp only [lift, Std.bind_ok]⟩
 
 end StackClock

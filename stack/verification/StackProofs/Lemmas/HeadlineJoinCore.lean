@@ -39,7 +39,6 @@ open fictionet_core
 open Machines Machines.Calls
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace StackHeadlineJoin
 
@@ -138,7 +137,7 @@ theorem link_arrive_ne_held {M A N O N6 R6 Ow : Type}
   apply bind_ne_ok_of; intro now1
   cases hm_med : t.medium with
   | Ethernet =>
-    simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [Std.bind_ok]
     apply bind_ne_ok_of; intro self1
     apply bind_ne_ok_of; intro r
     cases r with
@@ -146,20 +145,20 @@ theorem link_arrive_ne_held {M A N O N6 R6 Ow : Type}
     | Ok frame =>
       by_cases htag : core.option.Option.is_some frame.tag = true
       · simp only [htag, ↓reduceIte]; simp
-      · simp only [htag, ↓reduceIte]
+      · simp only [htag]
         apply bind_ne_ok_of; intro cast
         apply bind_ne_ok_of; intro b2
         apply bind_ne_ok_of; intro b3
         by_cases hdrop : (b2 && b3) = true
         · simp only [hdrop, ↓reduceIte]; simp
-        · simp only [hdrop, ↓reduceIte]
+        · simp only [hdrop]
           cases frame.payload with
           | Llc _ => simp
           | Typed kind span =>
             apply bind_ne_ok_of; intro s
             exact link_client_ne_held mem self1 frame.source kind cast s t'
   | Ip =>
-    simp only [Std.bind_tc_ok, Std.bind_ok, ↓reduceIte]
+    simp only [Std.bind_ok]
     exact bind_pair_fst_ne_ok (arrive_ip_ne_held b.bytes)
 
 /-- IP's `ipBackUp` coincides with `pairBack` of the shared transport refusal relation
@@ -1416,18 +1415,5 @@ theorem stack_reach_joined_of_link_open_api
     startUdp run
 
 end ConcreteTcpUdp
-
-#print axioms StackHeadlineJoin.ipUpRouted_total
-#print axioms StackHeadlineJoin.link_arrive_ne_held
-#print axioms StackHeadlineJoin.ipBackUp_eq_pairBack
-#print axioms StackHeadlineJoin.meetsRfc_strengthen_sizedDown_noUnit
-#print axioms StackHeadlineJoin.iface_bounds_le_usize_max
-#print axioms StackHeadlineJoin.stack_bounds_le_usize_max
-#print axioms StackHeadlineJoin.iface_reach_joined_of_link_and_tcp
-#print axioms StackHeadlineJoin.stack_reach_joined_of_link_and_tcp
-#print axioms StackHeadlineJoin.iface_reach_joined_of_link_real
-#print axioms StackHeadlineJoin.stack_reach_joined_of_link_real
-#print axioms StackHeadlineJoin.iface_reach_joined_of_link_open_api
-#print axioms StackHeadlineJoin.stack_reach_joined_of_link_open_api
 
 end StackHeadlineJoin

@@ -61,8 +61,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace StackDifftest
 
@@ -86,10 +84,10 @@ private theorem do_eq_ok_iff {α β : Type} (m : Result α) (f : α → Result �
   cases m with
   | ret a =>
     change (do let y ← Result.ok a; f y) = ok b ↔ ∃ a', Result.ok a = ok a' ∧ f a' = ok b
-    simp [Std.bind_tc_ok]
+    simp
   | vis e k =>
     change (do let y ← Result.vis e k; f y) = ok b ↔ ∃ a', Result.vis e k = ok a' ∧ f a' = ok b
-    simp [Std.bind_tc_vis]
+    simp
   | div =>
     change (do let y ← Result.div; f y) = ok b ↔ ∃ a', Result.div = ok a' ∧ f a' = ok b
     simp
@@ -203,7 +201,7 @@ private theorem deliver_link_up_notice_unreachable
       ip u.next_hop = ok ip := by
     unfold fictionet_layer_ip.Ip.unreachable fictionet_layer_ip.icmp.Icmp.drop_to
     rw [hloop]
-    simp only [Std.bind_tc_ok, Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair]
   simp [deliver_link_up_notice,
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
     hu]
@@ -242,8 +240,6 @@ theorem deliver_link_up_notice_unreachable_filter
     rw [hhead]
     simp [hkeep]
 
-#print axioms deliver_link_up_notice_unreachable_filter
-
 private theorem drain_link_up_loop_true
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) :
     Stack.drain_link_up_loop l ip failed now true = ok (l, ip, failed) := by
@@ -256,7 +252,7 @@ private theorem drain_link_up_loop_step_nothing
       LinkLayerState.Mem l now = ok (.Nothing, l1)) :
     Stack.drain_link_up_loop l ip failed now false = ok (l1, ip, failed) := by
   rw [Stack.drain_link_up_loop]
-  simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_tc_ok, Std.bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_ok]
   exact drain_link_up_loop_true l1 ip failed now
 
 private theorem drain_link_up_empty_before_due
@@ -330,8 +326,6 @@ theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now :
     · change _ = LinkLayerState.ringElems l.owed_up.val nextStart.val n 32
       rw [next]
 
-#print axioms pull_owed_up_before_due_with_order
-
 private def queuedUnreachable : fictionet_layer_link.OwedUp → Bool
   | .Unreachable _ | .Unreachable4 _ => true
   | .Address _ | .Parameters _ => false
@@ -382,8 +376,6 @@ theorem drain_link_up_unreachable_before_due
   exact ⟨l2, ip2, step, hlen2, hst, hup, hclock, hdue, harp, hnd, holen, ho, host,
     hipclock, hinv2, hsurvives⟩
 
-#print axioms drain_link_up_unreachable_before_due
-
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- A one-notice drain completes with the actual ordered next-hop filter. -/
 theorem drain_link_up_single_unreachable
@@ -412,8 +404,6 @@ theorem drain_link_up_single_unreachable
   refine ⟨l2, ip2, ?_, hzero, hst, hup, hclock, hdue, harp, hnd,
     holen, ho, host, hipclock, hinv2, hsurvives⟩
   rw [hstep, drain_link_up_empty_before_due l2 ip2 true now hzero (by rw [hdue]; exact hnow)]
-
-#print axioms drain_link_up_single_unreachable
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 private def queuedLinkMtu (mtu : Nat) (current : Option Nat) (item : fictionet_layer_link.OwedUp) : Option Nat :=
@@ -539,8 +529,6 @@ theorem drain_link_up_filter_before_due
       rw [he]
       simp only [List.filter_cons, hk, ↓reduceIte]
 
-#print axioms drain_link_up_filter_before_due
-
 private def pendingLinkDrain (s : LinkLayerState.ArrayLink) : Nat :=
   s.owed_up_len.val + LinkLayerState.pendingArpCount s
 
@@ -575,8 +563,8 @@ private theorem fail_due_arp_at_capacity (s : ArrayLink) (now : U64)
       simp only [array_as_ref_eq, read, Std.bind_ok]
       have nextVal : next.val = index.val + 1 := value
       have tail := ih next (by omega)
-      cases kept : row.kept with
-      | Empty | Resolved => simp [kept, add, tail, Bind.bind, Std.bind_ok]
+      cases row.kept with
+      | Empty | Resolved => simp [add, tail, Std.bind_ok]
       | Unresolved =>
         have elapsed : spaced row.asked now = ok (match row.asked with
             | .Never => true
@@ -587,8 +575,8 @@ private theorem fail_due_arp_at_capacity (s : ArrayLink) (now : U64)
         · cases due : (match row.asked with
             | .Never => true
             | .At since => decide (since.val + RETRY_MS.val ≤ now.val)) <;>
-            simp [kept, attempts, elapsed, due, up_capacity_spec, refuse, add, tail, Bind.bind, Std.bind_ok]
-        · simp [kept, attempts, add, tail, Bind.bind, Std.bind_ok]
+            simp [attempts, elapsed, due, up_capacity_spec, refuse, add, tail, Std.bind_ok]
+        · simp [attempts, add, tail, Std.bind_ok]
   exact scan 8 0#usize rfl
 
 open fictionet_layer_link LinkLayerState in
@@ -752,7 +740,7 @@ private theorem ready_owed_offset_zero
     let places ← ok l.owed.to_slice
     let size := Slice.len places
     fictionet_layer_link.discovery.Link.ready_owed_offset_loop l.owed_start l.owed_len places size 0#usize) = ok 0#usize
-  simp only [Std.bind_tc_ok, Std.bind_ok, hzero]
+  simp only [Std.bind_ok, hzero]
   rw [fictionet_layer_link.discovery.Link.ready_owed_offset_loop]
   simp
 
@@ -806,7 +794,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
   have hdrain : Stack.drain_link_up s = ok s' := by
     unfold Stack.drain_link_up
     rw [hl']
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    simp only [Std.bind_ok]
     exact hsync
   have hlw : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
@@ -815,8 +803,8 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
     have hup0' : s'.link.owed_up_len = 0#usize := hup0
     rw [ready_owed_offset_zero s'.link hlo0]
-    simp only [Std.bind_tc_ok, Std.bind_ok, hup0', hlo0,
-      show ¬ (0#usize < 0#usize) by decide, show ¬ (0#usize > 0#usize) by decide,
+    simp only [Std.bind_ok, hup0', hlo0,
+      show ¬ (0#usize < 0#usize) by decide,
       decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     by_cases hlt : s'.link.arp_due < s'.link.due <;> simp [hlt]
   have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
@@ -824,8 +812,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
       s'.ip = ok core.num.U64.MAX := by
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
-    have h0 : ¬ (0#usize > 0#usize) := by decide
-    simp [s', ipQuiet, reasm, want, hreasm, hwant, h0]
+    simp [s', ipQuiet, reasm, want, hreasm, hwant]
   let lw := if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due
   have hlw_gt : s'.last_now.val < lw.val := by
     dsimp [lw, s']
@@ -838,14 +825,14 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
       have hmax : lw = core.num.U64.MAX := UScalar.eq_of_val_eq (by
         have hnot : ¬ (lw.val < core.num.U64.MAX.val) := hlt
         omega)
-      simp [hlt, hmax]
+      simp [hmax]
   have hlower : Stack.lower_wake s' = ok lw := by
     unfold Stack.lower_wake
     rw [hlw]
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    simp only [Std.bind_ok]
     rw [hiw]
     have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
-    simp only [hmax_ne0, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok]
+    simp only [hmax_ne0, ↓reduceIte, Std.bind_ok]
     exact hlw_min_max
   have hparams :
       Link.Nd.Host.Variables.parameters
@@ -862,9 +849,9 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
   intro w hnext
   unfold Stack.next_poll_ms Stack.clamped_now at hnext
   have hnot_self : ¬ (s'.last_now < s'.last_now) := by scalar_tac
-  simp only [hnot_self, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hlower] at hnext
+  simp only [hnot_self, ↓reduceIte, Std.bind_ok, hlower] at hnext
   rw [hlw_min_max] at hnext
-  simp only [Std.bind_tc_ok, Std.bind_ok] at hnext
+  simp only [Std.bind_ok] at hnext
   by_cases hmax : lw = core.num.U64.MAX
   · simp [hmax] at hnext
   · have hnotlt : ¬ (lw < s'.last_now) := by scalar_tac
@@ -900,8 +887,7 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     by_cases hlt : off < s.link.owed_len
     · have hpos : s.link.owed_len > 0#usize := by scalar_tac
       simp [hpos]
-    · simp only [hlt, decide_false, Bool.false_or, show ¬ (0#usize > 0#usize) by decide,
-        ↓reduceIte] at hbranch
+    · simp only [hlt, decide_false, Bool.false_or, show ¬ (0#usize > 0#usize) by decide] at hbranch
       have hw_min : w.val = min s.link.due.val s.link.arp_due.val := by
         by_cases ha : s.link.arp_due < s.link.due
         · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hbranch
@@ -973,7 +959,7 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
         simp [hlt]
       · rintro ⟨off, hoff, hw⟩
         simp only [hup, hdue, harp, show ¬ (0#usize > 0#usize) by decide,
-          show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide, Bool.or_false] at hw
+          show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide] at hw
         by_cases hlt : off < s.link.owed_len
         · exact ⟨off, hoff, by simp [hlt]⟩
         · simp only [hlt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
@@ -982,7 +968,7 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     · have hzero : s.link.owed_len = 0#usize := by scalar_tac
       rw [ready_owed_offset_zero s.link hzero]
       have hne : core.num.U64.MAX ≠ 0#u64 := by decide
-      simp [hpos, hzero, hup, hdue, harp, hne]
+      simp [hzero, hup, hdue, harp, hne]
 
 private theorem ofWire_toNat (b : U8) : (Link.ofWire b).toNat = b.val := by
   unfold Link.ofWire
@@ -992,7 +978,7 @@ private theorem byteAt_map_ofWire (l : List U8) (i : Nat) (hi : i < l.length) :
     Link.byteAt (l.map Link.ofWire) i = (l[i]'hi).val := by
   unfold Link.byteAt
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hi])]
-  simp [ofWire_toNat]
+  simp
 
 private theorem slice_index_val (frame : Slice U8) (n : Nat) (i : Usize)
     (hn : i.val = n) (hi : n < frame.val.length) :
@@ -1129,7 +1115,7 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
     simp only [fictionet_layer_link.HEADER, fictionet_layer_link.MIN_FRAME,
       hbounds, Bool.false_eq_true, ↓reduceIte,
       slice_index_val frame 12 12#usize rfl h12, slice_index_val frame 13 13#usize rfl h13,
-      lift, Std.bind_tc_ok, Std.bind_ok, hsh, houter_eq,
+      lift, Std.bind_ok, hsh, houter_eq,
       show ¬ (2054#u16 = 33024#u16) by decide, h14_8]
     by_cases h22 : Slice.len frame < 22#usize
     · have hlen_lt : frame.val.length < 22 := by
@@ -1151,9 +1137,9 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       have h14_5 : (14#usize + 5#usize : Result Usize) = ok 19#usize :=
         usize_add_eq 14#usize 5#usize 19#usize rfl
       simp only [h22, ↓reduceIte, h14_4, h14_5,
-        Std.bind_tc_ok, Std.bind_ok,
+        Std.bind_ok,
         slice_index_val frame 18 18#usize rfl h18,
-        slice_index_val frame 19 19#usize rfl h19, lift]
+        slice_index_val frame 19 19#usize rfl h19]
       set hlen : Usize := UScalar.cast .Usize (frame.val[18]'h18)
       set plen : Usize := UScalar.cast .Usize (frame.val[19]'h19)
       have hh_val : hlen.val = (frame.val[18]'h18).val := by scalar_tac
@@ -1165,13 +1151,13 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       obtain ⟨t3, ht3, ht3v⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := plen) (by scalar_tac))
       obtain ⟨t4, ht4, ht4v⟩ := ok_of_spec (Usize.add_spec (x := t2) (y := t3) (by scalar_tac))
       rw [ht1]
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       rw [ht2]
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       rw [ht3]
-      simp only [Std.bind_tc_ok, Std.bind_ok]
+      simp only [Std.bind_ok]
       rw [ht4]
-      simp only [Std.bind_tc_ok, Std.bind_ok, ok.injEq, Bool.and_eq_true, decide_eq_true_eq]
+      simp only [Std.bind_ok, ok.injEq, Bool.and_eq_true, decide_eq_true_eq]
       have ht4_eq : t4.val = 22 + 2 * hlen.val + 2 * plen.val := by scalar_tac
       have hdrop_len : ((frame.val.drop 14).map Link.ofWire).length = frame.val.length - 14 := by simp
       have hbyte4 : Link.byteAt ((frame.val.drop 14).map Link.ofWire) 4 = hlen.val := by
@@ -1192,8 +1178,8 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
           omega
         simp only [hnot_trunc, ↓reduceIte]
         refine ⟨_, rfl, ?_, ?_⟩
-        · simp [Link.slice, hdrop_len]; scalar_tac
-        · simp [Link.slice, hdrop_len]; scalar_tac
+        · simp [Link.slice]; scalar_tac
+        · simp [Link.slice]; scalar_tac
       · rintro ⟨pkt, hdec, hsha, hspa⟩
         by_cases htrunc : ((frame.val.drop 14).map Link.ofWire).length < 8 + 2 * hlen.val + 2 * plen.val
         · simp only [htrunc, ↓reduceIte] at hdec
@@ -1246,7 +1232,7 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
     simp only [fictionet_layer_link.HEADER, fictionet_layer_link.MIN_FRAME,
       hbounds, Bool.false_eq_true, ↓reduceIte,
       slice_index_val frame 12 12#usize rfl h12, slice_index_val frame 13 13#usize rfl h13,
-      lift, Std.bind_tc_ok, Std.bind_ok, hsh, houter_eq,
+      lift, Std.bind_ok, hsh, houter_eq,
       show ¬ (34525#u16 = 33024#u16) by decide,
       show ¬ (34525#u16 = 2054#u16) by decide,
       show ¬ (34525#u16 = 2048#u16) by decide,
@@ -1301,10 +1287,10 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake at hwake
     unfold tx.Stack.needs_ip_drain fictionet_layer_ip.reasm.Reassembly.wake
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    simp only [Std.bind_ok]
     by_cases hicmp : s.ip.host.icmp.len > 0#usize
     · simp [hicmp]
-    · simp only [hicmp, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok] at hwake
+    · simp only [hicmp, ↓reduceIte, Std.bind_ok] at hwake
       by_cases hlt : s.ip.host.want_wake < s.ip.reasm.earliest
       · simp only [hlt, ↓reduceIte, Result.ok.injEq] at hwake
         subst hwake
@@ -1339,12 +1325,12 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
           omega
         by_cases hgt : IpLayerHost.callNow s.last_now > s.ip.host.now
         · have hle' : s.ip.host.want_wake <= IpLayerHost.callNow s.last_now := hle_c
-          simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
+          simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
         · have hnow_ge : (IpLayerHost.callNow s.last_now).val ≤ s.ip.host.now.val := by
             have : ¬ (s.ip.host.now.val < (IpLayerHost.callNow s.last_now).val) := hgt; omega
           have hle' : s.ip.host.want_wake <= s.ip.host.now := by
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
-          simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
+          simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
     let ip1 := { s.ip with host := { s.ip.host with want_wake := core.num.U64.MAX } }
     have hprep :
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -1356,19 +1342,19 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
       have hne0 : ((s.ip.host.routes4_len ||| s.ip.host.routes6_len) != 0#usize) = false := by
         rw [hr4, hr6, hor0]; decide
-      simp only [Std.bind_tc_ok, Std.bind_ok, lift, hne0, hreasm,
+      simp only [Std.bind_ok, lift, hne0, hreasm,
         show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
         Bool.false_eq_true, ↓reduceIte]
       unfold fictionet_layer_ip.icmp.Icmp.front
       simp only [hicmp, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,
-        ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, ip1]
+        ↓reduceIte, Std.bind_ok, ip1]
     have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
         ok (s.link, ip1, none) := by
       rw [tx.Stack.prepare_ip_loop]; simp
     have hloop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
         ok (s.link, ip1, none) := by
       conv_lhs => rw [tx.Stack.prepare_ip_loop]
-      simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_tc_ok, Std.bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_ok]
       exact hloop_done
     let ld := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due
     let s' : Stack := { s with link := s.link, ip := ip1, link_due := ld }
@@ -1381,8 +1367,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
     refine ⟨s', hstack_prep, rfl, hmtu, ?_⟩
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
-    simp [s', ip1, hicmp, hreasm, show ¬ (0#usize > 0#usize) by decide,
-      show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide]
+    simp [s', ip1, hicmp, hreasm]
 
 private theorem usize_sat_sub_val (a b : Usize) :
     (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
@@ -1455,7 +1440,7 @@ private theorem reasm_new_loop_ok :
       obtain ⟨octets', hrec⟩ := ih at1 (Std.Array.from_slice octets (iback s2)) (by scalar_tac)
       refine ⟨octets', ?_⟩
       conv_lhs => rw [fictionet_layer_ip.reasm.Reassembly.new_loop]
-      simp only [hlt, ↓reduceIte, slot_bytes_1504, Std.bind_tc_ok, Std.bind_ok, hi3,
+      simp only [hlt, ↓reduceIte, slot_bytes_1504, Std.bind_ok, hi3,
         fictionet_layer_ip.reasm.HEAD, hi4, hblk, div_ceil_1504_8, hed]
       change (do
         let (s, back) ← ok (octets.to_slice, fun s => Std.Array.from_slice octets s)
@@ -1509,19 +1494,19 @@ private theorem payload_limits_bounds (mtu : Usize)
     unfold fictionet_interface_datagrams.length
     have hnotgt : ¬ (four1 > UScalar.cast .Usize core.num.U32.MAX) := by
       show ¬ (four1.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val); omega
-    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte]
+    simp only [lift, Std.bind_ok, hnotgt, ↓reduceIte]
   have hlen6 : fictionet_interface_datagrams.length six = ok (UScalar.cast .U32 six) := by
     unfold fictionet_interface_datagrams.length
     have hnotgt : ¬ (six > UScalar.cast .Usize core.num.U32.MAX) := by
       show ¬ (six.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val)
       rw [hmax32, hsub6]; omega
-    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte]
+    simp only [lift, Std.bind_ok, hnotgt, ↓reduceIte]
   have hfour_if : (if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
       then ok (core.num.Usize.saturating_sub mtu 20#usize) else ok 65515#usize) = ok four1 := by
     dsimp only [four1]; split_ifs <;> rfl
   have h32 : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl
   refine ⟨UScalar.cast .U32 four1, UScalar.cast .U32 six, ?_, ?_, ?_⟩
-  · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hlim4, hfour_if, hlen4, hsix_lt, ↓reduceIte,
+  · simp only [lift, Std.bind_ok, hlim4, hfour_if, hlen4, hsix_lt, ↓reduceIte,
       hlen6]
   · rw [UScalar.cast_val_eq, hfour_val]
     exact Nat.mod_eq_of_lt (by omega)
@@ -1573,7 +1558,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1500#usize) (by scalar_tac))
       rw [hm]; congr 1; scalar_tac
     simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte,
-      hdiv, hmul8, slot_bytes_1504, h3, h4, Std.bind_tc_ok, Std.bind_ok, need]
+      hdiv, hmul8, slot_bytes_1504, h3, h4, Std.bind_ok, need]
   let arenas : fictionet_layer_ip.memory.Arenas IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
@@ -1594,7 +1579,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     have hlen : ∀ {α : Type} (n : Usize) (x : α),
         Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
       apply UScalar.eq_of_val_eq
-      simp [Slice.len, Std.Array.to_slice, (Std.Array.repeat n x).property]
+      simp [Slice.len, Std.Array.to_slice]
     change (do
       let s ← ok arenas.addresses4.to_slice
       if Slice.len s < 4#usize then ok false else
@@ -1612,7 +1597,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       if Slice.len s6 < 2#usize then ok false else
       let s7 ← ok arenas.message_bytes.to_slice
       ok (decide (Slice.len s7 >= 3000#usize))) = ok true
-    simp only [Std.bind_tc_ok, Std.bind_ok, arenas, hlen,
+    simp only [Std.bind_ok, arenas, hlen,
       show ¬ (4#usize < 4#usize) by decide,
       show ¬ (8#usize < 8#usize) by decide,
       show ¬ (7280#usize < 7280#usize) by decide,
@@ -1682,7 +1667,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed = ok h0 := by
     unfold fictionet_layer_ip.Host.new
-    simp only [hlim_new, Std.bind_tc_ok, Std.bind_ok, cfg, hp]
+    simp only [hlim_new, Std.bind_ok, cfg, hp]
     change (do
       let (s, b0) ← ok (arenas.addresses4.to_slice, fun s => Std.Array.from_slice arenas.addresses4 s)
       let s1 ← core.slice.Slice.fill fictionet_layer_ip.Cidr4.Insts.CoreCloneClone s fictionet_layer_ip.NO_CIDR4
@@ -1723,7 +1708,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     { host := h0, reasm := r0 }
   refine ⟨ip0, ?_, ?_, ?_, ?_⟩
   · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new fictionet_layer_ip.Ip.new
-    simp only [hlim, Std.bind_tc_ok, Std.bind_ok, hlay]
+    simp only [hlim, Std.bind_ok, hlay]
     change (do
       let b ← fictionet_layer_ip.memory.Arenas.fit
         IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
@@ -1740,7 +1725,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
           arenas.reassembly arenas.slots need
         ok (some { host := h, reasm := r })
       else ok none) = ok (some ip0)
-    simp only [hfit, Std.bind_tc_ok, Std.bind_ok, ↓reduceIte, howed_eq, hhost_eq, hreasm_eq, ip0]
+    simp only [hfit, Std.bind_ok, ↓reduceIte, howed_eq, hhost_eq, hreasm_eq, ip0]
   · change fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ p6.val
     rw [hp6]
     unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
@@ -1863,7 +1848,7 @@ private theorem configure6_loop_queue_clock
               rcases present with old | rfl
               · exact Or.inl old
               · exact Or.inr ⟨cidrMem, receipt⟩
-        · simp only [ha, ↓reduceIte] at hhost1
+        · simp only [ha] at hhost1
           obtain rfl := Result.ok_injective hhost1
           exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl, fun _ present => Or.inl present⟩
       obtain ⟨j2, hj2, tail⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1893,8 +1878,6 @@ private theorem configure6_loop_queue_clock
     · simp only [hj, ↓reduceIte] at run
       obtain rfl := Result.ok_injective run
       exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl, fun _ present => Or.inl present⟩
-
-#print axioms configure6_loop_queue_clock
 
 /-- Native IPv6 reconfiguration installs the actual address walk and gateway
 and runs the owed queue revalidation when the queue is nonempty. The clock,
@@ -1960,7 +1943,7 @@ theorem configure6_install_frame (s s' : Stack)
     · simp only [hg, ↓reduceIte] at hgateway ⊢
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hgateway)
       exact ⟨hl.symm, congrArg ok he⟩
-    · simp only [hg, ↓reduceIte] at hgateway ⊢
+    · simp only [hg] at hgateway ⊢
       obtain ⟨chosen, hchosen, hret⟩ := (do_eq_ok_iff _ _ _).mp hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hret)
       exact ⟨hl.symm, he ▸ hchosen⟩
@@ -1984,7 +1967,7 @@ theorem configure6_install_frame (s s' : Stack)
       obtain ⟨⟨metadata, bytes, count, size, start, len⟩, _, tail⟩ :=
         (do_eq_ok_iff _ _ _).mp queueRun
       rw [← Result.ok_injective tail]
-    · simp only [pending, ↓reduceIte] at queueRun
+    · simp only [pending] at queueRun
       obtain rfl := Result.ok_injective queueRun
       rfl
   obtain ⟨⟨v4, v6⟩, haddresses, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -2026,7 +2009,7 @@ theorem configure6_install_frame (s s' : Stack)
       else updated = ready ∧ updated.icmp = s.ip.host.icmp
     by_cases pending : (s.ip.host.icmp.len != 0#usize) = true
     · simpa only [pending, ↓reduceIte] using queueRun
-    · simp only [pending, ↓reduceIte] at queueRun ⊢
+    · simp only [pending] at queueRun ⊢
       obtain rfl := Result.ok_injective queueRun
       exact ⟨rfl, icmp⟩
 
@@ -2049,11 +2032,6 @@ theorem configure6_queue_clock (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
   (configure6_state_frame s s' hlaws run).1
-
-#print axioms configure6_install_frame
-#print axioms configure6_host_frame
-#print axioms configure6_state_frame
-#print axioms configure6_queue_clock
 
 /-- The actual configurator owes exactly the surviving queued frames under its
 new gateway and installed IPv6 addresses. -/
@@ -2100,7 +2078,7 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
     · exact count.trans (congrArg fictionet_layer_ip.icmp.Icmp.count queue)
     · exact size.trans (congrArg fictionet_layer_ip.icmp.Icmp.size queue)
     · exact start.trans (congrArg fictionet_layer_ip.icmp.Icmp.start queue)
-  · simp only [pending, ↓reduceIte] at queueRun
+  · simp only [pending] at queueRun
     have zero : s.ip.host.icmp.len.val = 0 := by simpa using pending
     have empty : frames = [] := List.eq_nil_of_length_eq_zero (owed.frames_len.trans zero)
     rw [empty, List.filterMap_nil, queueRun.2]
@@ -2116,9 +2094,6 @@ theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) :=
   (configure6_owed_geometry s s' frames laws owed countBound noStatic run).1
-
-#print axioms configure6_owed_geometry
-#print axioms configure6_owed_queue
 
 /-- Native sync retains the host clock. Equal generations preserve the
 entire stack; changed generations use the actual IPv6 configuration step. -/
@@ -2148,9 +2123,6 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
       (changed = true → Stack.configure6 s = ok s') :=
   (sync6_state_frame s s' changed hlaws run).1
 
-#print axioms sync6_state_frame
-#print axioms sync6_queue_clock
-
 /-- A changed native synchronization has the exact configuration host
 frame; unchanged synchronization keeps the entire original stack. -/
 theorem sync6_host_frame (s s' : Stack) (changed : Bool)
@@ -2159,8 +2131,6 @@ theorem sync6_host_frame (s s' : Stack) (changed : Bool)
     (changed = false → s' = s) ∧ (changed = true → Configure6HostFrame s s') := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed hlaws run
   exact ⟨unchanged, fun yes => (configure6_host_frame s s' hlaws (configured yes)).2.2.2⟩
-
-#print axioms sync6_host_frame
 
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
@@ -2193,9 +2163,6 @@ theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBou
       (if changed then frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val)) else frames) :=
   (sync6_owed_geometry s s' changed frames laws owed countBound noStatic run).1
-
-#print axioms sync6_owed_geometry
-#print axioms sync6_owed_queue
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host in
 /-- Native synchronization yields the exact modeled FIFO and valid
@@ -2236,8 +2203,6 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6
         (IpLayerHost.redirOf s.ip.host) q.paths inv.paths gateway packet f
         (inv.owedOk packet pending) survives
-
-#print axioms sync6_owed_refines
 
 section Sync6Reassembly
 
@@ -2316,10 +2281,6 @@ theorem sync6_installed_addresses_valid (s s' : Stack) (changed : Bool)
     apply UScalar.eq_of_val_eq
     exact one
 
-#print axioms link_assigned_query_valid
-#print axioms link_assigned_address_valid
-#print axioms sync6_installed_addresses_valid
-
 private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
     {dataMax i : Nat} {bs : Slice U8} {slot : fictionet_layer_ip.reasm.Slot}
     {key : Key} {entry : Reassembly}
@@ -2389,8 +2350,6 @@ theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
     · rw [config, inv.cfgEq]
       rfl
 
-#print axioms sync6_reasm_inv
-
 /-- The native writer supplies every unchanged configuration field.
 Address validity and IPv6 MTU support are separate missing validations. -/
 theorem sync6_config_ok (s s' : Stack) (changed : Bool)
@@ -2418,8 +2377,6 @@ theorem sync6_config_ok (s s' : Stack) (changed : Bool)
     split_ifs with empty
     · split_ifs at minimum <;> omega
     · exact ipv6Mtu rfl empty
-
-#print axioms sync6_config_ok
 
 private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
@@ -2484,8 +2441,6 @@ theorem sync6_v4_expirable (s s' : Stack) (changed : Bool)
           (IpLayerSend.OwedFrameOk s'.ip.host.config e4 addresses g4 g6 redir) entry :=
   reasm_v4_expirable valid (sync6_reasm_inv s s' changed inv stored run).1
 
-#print axioms sync6_v4_expirable
-
 /-- Actual synchronization supplies the current IP invariant once its new
 IPv6 address validity and MTU requirements have independently been established.
 No historical RFC run is changed or claimed here. -/
@@ -2536,11 +2491,10 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
                  mtu6_floor := ?_, mtu6_le := ?_ }
         · have prior := inv.pmax.payload4
           rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
           simpa only [sameMtu, inv.cfgEq] using prior
         · have prior := inv.pmax.payload6
           rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
           simpa only [sameMtu, inv.cfgEq] using prior
         · have prior := inv.pmax.mtu6_eq
           rw [shape]
@@ -2548,11 +2502,11 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
           simpa only [sameMtu, inv.cfgEq] using prior
         · have prior := inv.pmax.mtu6_floor
           rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
           simpa only [sameMtu, inv.cfgEq] using prior
         · have prior := inv.pmax.mtu6_le
           rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
           simpa only [sameMtu, inv.cfgEq] using prior
       addr4 := by rw [shape]; exact inv.addr4
       addr6 := ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
@@ -2587,8 +2541,6 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       holdNone := by rw [reasm]; exact inv.holdNone }, stored⟩
     rw [addressCount]
     simpa only [Slice.length, Std.Array.val_to_slice, s'.ip.host.v6.property, four] using capacity
-
-#print axioms sync6_post_inv
 
 end Sync6Reassembly
 
@@ -2650,8 +2602,6 @@ theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.Arra
     prepare_link_empty_up_result_frame s next link header plan prepared empty run
   exact ⟨ip, installed, clock⟩
 
-#print axioms prepare_link_empty_up_frame
-
 /-- A completed native Link callback leaves the entire IP state and its
 pending FIFO unchanged. Emission also retains the upward notice count;
 preparation and its possible notice drain are separate operations. -/
@@ -2703,8 +2653,6 @@ theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
   obtain ⟨ip, up, clock, _⟩ := emit_link_queue_frame_with_source s next plan out written run
   exact ⟨ip, up, clock⟩
 
-#print axioms emit_link_queue_frame
-
 /-- Preparing before both link deadlines leaves the notice queue unchanged, so it
 retains the whole IP FIFO and exposes an empty upward queue for the next
 native callback. The effective clock includes the old Link clock. -/
@@ -2742,9 +2690,6 @@ theorem prepare_emit_link_before_due_queue_frame {c : _root_.Link.Calls.Config}
     inv early empty selected
   obtain ⟨ip', up', clock'⟩ := emit_link_queue_frame prepared next plan out written emitted
   exact ⟨ip, ip'.trans ip, up, up'.trans up, clock'.trans clock⟩
-
-#print axioms prepare_link_before_due_queue_frame
-#print axioms prepare_emit_link_before_due_queue_frame
 
 /-- Re-entering native IP preparation uses its newly produced next hop and
 the current Link header decision. Successful resolution yields the actual
@@ -2799,8 +2744,6 @@ theorem prepare_ip_ready_from_current_header (s : Stack)
   rw [loop, Std.bind_ok]
   simp only [uncurry_apply_pair, sync, Std.bind_ok]
 
-#print axioms prepare_ip_ready_from_current_header
-
 /-- After the checked competing Link callback, IP preparation can re-enter
 at the same clock. Next-hop resolution is required on the actual returned
 Link state, not on the state from before the competing transmission. -/
@@ -2841,8 +2784,6 @@ theorem link_callback_then_prepare_ip_ready {c : _root_.Link.Calls.Config}
   obtain ⟨plan, final, run, request, linkLen, total, frame, ipEq, linkEq, clock⟩ :=
     prepare_ip_ready_from_current_header next ip ipHeader linkHeader reentered resolved sumFits
   exact ⟨plan, final, run, request, linkLen, total, frame, ipEq, linkEq, clock.trans sameClock⟩
-
-#print axioms link_callback_then_prepare_ip_ready
 
 /-- The terminal quiet native preparation identifies the raw Link result
 and retains the complete IP state and stack clock. -/
@@ -2915,8 +2856,6 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
     split <;> simp [readyNext, Std.bind_ok]
   · simp [tx.Stack.needs_ip_drain, fictionet_layer_ip.reasm.Reassembly.wake, positive]
 
-#print axioms quiet_link_ip_reentry_guards
-
 /-- Native IPv6 synchronization changes IP configuration but not Link. -/
 theorem sync6_link_frame (s final : Stack) (changed : Bool)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
@@ -2958,8 +2897,6 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
   · intro noChange
     rw [unchanged noChange]
     exact clock
-
-#print axioms quiet_link_sync6_ip_reentry_guards
 
 /-- Exact raw Link operations performed inside a native callback. Both the
 rank and relation continuations consume this shared source certificate. -/
@@ -3003,7 +2940,6 @@ theorem native_link_callback_source {c : _root_.Link.Calls.Config}
     have rawRoom : body.length = hd.len.val := by rw [bodyLen, planLen]
     exact ⟨hd, link, body, wire, rawPrepared, rawRoom, rawEmitted⟩
 
-
 /-- The existing Link burst measure also decreases across the actual
 before-deadline native prepare and correctly sized emission callback.
 This bounds successful callback prefixes, not native scheduling or token supply. -/
@@ -3026,8 +2962,6 @@ theorem native_link_callback_burst_lt (c : _root_.Link.Calls.Config) :
   obtain ⟨hd, link, body, wire, rawPrepared, rawRoom, rawEmitted⟩ :=
     native_link_callback_source s selected next q plan out written inv early empty prepared room emitted
   exact decrease s.last_now hd link body next.link wire keptRelated rawPrepared rawRoom rawEmitted
-
-#print axioms native_link_callback_burst_lt
 
 /-- An actual native callback extends the same Link history by the raw
 prepare and emit suffixes. The crossing records the actual raw emitted
@@ -3081,9 +3015,6 @@ theorem native_link_callback_rel {c : _root_.Link.Calls.Config}
     · exact atEmit e right
   · intro recoverable
     simpa only [List.append_assoc] using onEmit (onPrepare recoverable)
-
-#print axioms native_link_callback_source
-#print axioms native_link_callback_rel
 
 /-- A supplied finite prefix of actual native callbacks extends one initial
 Link history. The existing burst bounds its length; callbacks retain the
@@ -3163,8 +3094,6 @@ theorem native_link_callback_prefix (c : _root_.Link.Calls.Config) :
       · intro recoverable
         simpa only [List.append_assoc] using onNext (onOld recoverable)
   exact prefixFacts count (Nat.le_refl _)
-
-#print axioms native_link_callback_prefix
 
 /-- An actual quiet exit after the supplied callback prefix permits native
 IP planning after synchronization. The IP header and Link resolution come
@@ -3253,11 +3182,6 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
   · intro recoverable
     simpa only [List.append_assoc] using quietOn (onTime recoverable)
 
-#print axioms native_link_quiet_source
-#print axioms native_link_quiet_rel
-#print axioms sync6_link_frame
-#print axioms native_link_prefix_ip_reentry
-
 /-- A correctly sized native IP callback assembles the actual settled IP
 emit and current Link wrap certificates. The copied head is consumed once,
 the remainder stays owed, and the callback frame has the exact zero tail.
@@ -3343,7 +3267,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
   have framePacket : frame.val.drop plan.link_len.val = packet.val := preserved.trans prefixPacket
   let full := prefixBack frame
   have fullVal : full.val = afterIp.val.setSlice! 0 frame.val := by
-    simp only [full, prefixBackEq, Slice.setSlice!_val]
+    simp only [full, prefixBackEq]
   have fullLen : full.length = out.length := by
     change full.val.length = out.val.length
     rw [fullVal, List.length_setSlice!]
@@ -3434,8 +3358,6 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
   simp only [uncurry_apply_pair, wrapped, Std.bind_ok]
   rw [padded, Std.bind_ok, synced, Std.bind_ok]
 
-#print axioms emit_ip_ready_source_with_prefix
-
 theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
     (head : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
     (packetSpan : plan.total.val = plan.link_len.val + head.bytes.length)
@@ -3479,8 +3401,6 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
   exact ⟨next, written, body, packet, prefixBytes, frame, emitted, state, clock, owed,
     writtenLen, frameLen, writtenVal, packetLen, packetBytes, framePacket, writtenBytes,
     bodyRoom, ipEmit, linkWrap⟩
-
-#print axioms emit_ip_ready_source
 
 /-- A successful prepare identifies the actual settled queue head used by emit. -/
 theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -3536,8 +3456,6 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       exact ⟨ip, packet, emitted, packetLen, packetBytes, clock,
         by simpa only [remaining] using afterInv.owed, after, afterInv, remaining, step⟩
 
-#print axioms ip_prepared_emit_leaf_with_inv
-
 theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
@@ -3568,8 +3486,6 @@ theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   intro body room
   obtain ⟨ip, packet, emitted, packetLen, packetBytes, clock, remaining, _⟩ := leaf body room
   exact ⟨ip, packet, emitted, packetLen, packetBytes, clock, remaining⟩
-
-#print axioms ip_prepared_emit_leaf
 
 /-- The current Link header supplies its actual suffix-preserving wrap writer. -/
 theorem link_now_wrap_leaf_with_rel {c : _root_.Link.Calls.Config}
@@ -3607,8 +3523,6 @@ theorem link_now_wrap_leaf_with_rel {c : _root_.Link.Calls.Config}
     by simpa only [linkSpan] using suffix,
     by simpa only [linkSpan] using postRel, stamped, onTime⟩
 
-#print axioms link_now_wrap_leaf_with_rel
-
 theorem link_now_wrap_leaf {c : _root_.Link.Calls.Config}
     (s : Stack) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     {l h} (related : LinkLayerTop.TopRel c s.link l h)
@@ -3627,8 +3541,6 @@ theorem link_now_wrap_leaf {c : _root_.Link.Calls.Config}
   obtain ⟨link, frame, es, wrapped, frameLen, suffix, _⟩ :=
     link_now_wrap_leaf_with_rel s plan hd related header linkSpan packetSpan linkFits prefixBytes room
   exact ⟨link, frame, wrapped, frameLen, suffix⟩
-
-#print axioms link_now_wrap_leaf
 
 /-- A real fresh IP plan and current Link resolution supply the positive callback. -/
 theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
@@ -3741,8 +3653,6 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
     exact ⟨next, written, packet, qAfter, events, emitted, remaining, postClock, writtenLen,
       writtenBytes, afterInv, afterOwed, ipStep, packetLen, packetBytes, postRel, stamped, onTime⟩
 
-#print axioms prepare_ip_emit_owned_rel
-
 theorem prepare_ip_emit_owned_source {linkConfig : _root_.Link.Calls.Config}
     (s settled : Stack) (c : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
@@ -3779,8 +3689,6 @@ theorem prepare_ip_emit_owned_source {linkConfig : _root_.Link.Calls.Config}
   obtain ⟨next, written, packet, qAfter, events, emitted, remaining, clock, writtenLen, writtenBytes, _⟩ :=
     callback out room
   exact ⟨next, written, emitted, remaining, clock, writtenLen, writtenBytes⟩
-
-#print axioms prepare_ip_emit_owned_source
 
 /-- Without an actual IPv6 reconfiguration, the callback prefix retains
 its initial IP context through quiet reentry and the real settled IP emit.
@@ -3914,7 +3822,5 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
     · exact emittedAt e added
   · intro recoverable
     simpa only [List.append_assoc] using emittedOn (initialOn recoverable)
-
-#print axioms native_link_prefix_ip_emit_unchanged_sync
 
 end StackDifftest
