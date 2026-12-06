@@ -9,6 +9,8 @@ import UdpLayer.Record.Build.Memory
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Socket
 import UdpLayer.Record.Build.Udp
+import UdpLayer.Effect.SocketClose
+import UdpLayer.Effect.QueueClear
 
 /-! # RFC acceptance of the UDP layer: `net`'s default configuration
 
@@ -183,10 +185,11 @@ theorem udp_new_net_default :
     have hrm : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut (some sock0) 0#usize =
         ok (some sock0, fun o => o) := rfl
     have hcl : Socket.close (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 = ok sock0 := by
-      unfold Socket.close Queue.clear
-      simp only [bind_ok]
+      rw [UdpQueue.close_eq]
       rfl
-    have hclr : Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0.tx = ok sock0.tx := rfl
+    have hclr : Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0.tx = ok sock0.tx := by
+      rw [UdpQueue.clear_eq]
+      rfl
     rw [hrm, bind_ok]
     show (do
       let rows1 ← (do

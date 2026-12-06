@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Effect.MetaOptions
+import UdpLayer.Effect.First
 
 /-! # The UDP layer's send against `rfc/udp`
 
@@ -438,8 +439,12 @@ theorem send_rfc_core
             Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
               { self1 with chosen := core.num.Usize.MAX } at' = ok bb := by
           intro bb hbb
-          unfold Udp.first_boots Udp.first
-          simp [hs, hfront, hbb]
+          have hfirst : Udp.first ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
+              { self1 with chosen := core.num.Usize.MAX } at' = ok (some m) :=
+            (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
+          unfold Udp.first_boots
+          rw [hfirst, bind_ok]
+          exact hbb
         rcases hemitLocal with ⟨hbo, hres⟩ | ⟨hbo, hsrc⟩
         · simp [lift, hfb false hbo, hrm, hfront, hi, hlenout, hent, hres, hx, hbegin, hd, hs2,
             hcopy, hseal, hq', ht1']
