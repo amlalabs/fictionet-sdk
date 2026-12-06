@@ -17,7 +17,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Freeing the affected slot preserves the IP invariant for the remaining table. -/
-theorem v6GatherFreeDrop
+theorem v6_gather_free_drop
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
       (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
       (p : Slice U8) (at_f : Usize) (heff_lt : (if now > s_o.host.now then now else s_o.host.now).val < U64.max)
@@ -169,7 +169,7 @@ theorem v6GatherFreeDrop
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1 }⟩
 
 /-- Updating an active slot with the same deadline preserves the reassembly invariant. -/
-theorem v6GatherUpdatedReasmInv
+theorem v6_gather_reasm_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
       (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (p : Slice U8) (at_f : Usize) (key : reasm.Key)
       (hcanon : KeyCanonical key)

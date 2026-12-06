@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Relates the gathered fragment to the corresponding reassembly table entry. -/
-theorem v6GatherEntryUpdate
+theorem v6_gather_entry_update
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
       (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q_o : State) (live : Prop)
       (now : U64) (t : ℕ) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet)
@@ -107,7 +107,7 @@ theorem v6GatherEntryUpdate
       by simp only [r_next, hno_ov, ↓reduceIte, r_new, g, z0, List.nil_append]; rw [show eff.val = t from heff_val]⟩
 
 /-- The stored first fragment has the destination recorded in the IPv6 reassembly key. -/
-theorem v6GatherZeroDestination
+theorem v6_gather_zero_destination
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
@@ -150,7 +150,7 @@ theorem v6GatherZeroDestination
     (fun prior old => hqbase_key prior old source destination ident keyed) z storedUpdate
 
 /-- The placement result reports overlap exactly when a stored fragment overlaps the arrival. -/
-theorem v6GatherPlaceOverlap
+theorem v6_gather_place_overlap
     (dataMax start length : Nat) (dataMaxAligned : dataMax % 8 = 0)
     (fits : start + length ≤ dataMax) (nonempty : 0 < length)
     (q_base : Reassembly) (g : Fragment)

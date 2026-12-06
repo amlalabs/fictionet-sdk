@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
 /-- Abandoning an overlapping IPv6 fragment preserves the carried reassembly facts. -/
-theorem v6GatherAbandonedOverlap
+theorem v6_gather_abandoned_overlap
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
       (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q_o : State) (live : Prop)
       (now : U64) (t : ℕ) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet)
