@@ -210,7 +210,8 @@ input_file coreAcceptancePins where
 
 @[default_target] lean_lib pz where
   srcDir := "base/pz/verification"
-  roots := #[`PzAttr, `PzProofs, `PzBe, `PzBits, `PzVar]
+  roots := #[`PzAttr, `Pz, `PzProofs, `PzBe, `PzBits, `PzVar]
+  globs := #[`PzAttr, .submodules `Pz, `PzProofs, `PzBe, `PzBits, `PzVar]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetSimd where

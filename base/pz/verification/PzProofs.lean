@@ -2,6 +2,8 @@ module
 
 public import FictionetPz
 public import PzAttr
+public import Pz.Effect.U16FromWire
+public import Pz.Effect.Split
 public import Mathlib.Tactic.IntervalCases
 
 /-! # What every derived struct's Lean block uses
@@ -35,8 +37,6 @@ theorem arr_index {α : Type} [Inhabited α] {n : Usize} (a : Std.Array α n) (i
 
 /-! ## The integers -/
 
-@[pz_wire] theorem u16_from_wire (b : Std.Array U8 2#usize) :
-    fictionet_pz.byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire b = ok b := rfl
 @[pz_wire] theorem u32_from_wire (b : Std.Array U8 4#usize) :
     fictionet_pz.byteorder.U32.Insts.Fictionet_pzFromWire4.from_wire b = ok b := rfl
 @[pz_wire] theorem u64_from_wire (b : Std.Array U8 8#usize) :
@@ -75,19 +75,24 @@ def headOf (N : Usize) (s : Slice U8) (h : ¬ s.length < N.val) : Std.Array U8 N
 theorem split_eq (N : Usize) (s : Slice U8) :
     fictionet_pz.split N s =
       ok (if h : s.length < N.val then none else some (headOf N s h, s.drop N)) := by
-  unfold fictionet_pz.split headOf
   by_cases h : s.length < N.val
-  · have : Slice.len s < N := by simpa [Slice.len, UScalar.lt_equiv] using h
-    simp [this, h]
-  · have : ¬ Slice.len s < N := by simpa [Slice.len, UScalar.lt_equiv] using h
+  · have hlt : Slice.len s < N := by simpa [Slice.len, UScalar.lt_equiv] using h
+    simp only [h, ↓reduceDIte]
+    exact PzEffect.split_of_run (.short hlt)
+  · have hge : ¬ Slice.len s < N := by simpa [Slice.len, UScalar.lt_equiv] using h
     have hle : N.val ≤ s.length := by omega
-    simp only [this, h, ↓reduceIte, ↓reduceDIte, core.slice.Slice.split_at, hle, bind_ok,
-      core.array.TryFromSharedArraySlice.try_from]
-    have hl : (List.take N.val s.val).length = N.val := by
+    have hsplit : core.slice.Slice.split_at s N =
+        ok (Slice.from (s.val.take N.val) (by scalar_tac), s.drop N) := by
+      simp [core.slice.Slice.split_at, hle, List.splitAt_eq, Slice.drop]
+    have hl : (s.val.take N.val).length = N.val := by
       simp [Slice.length] at hle ⊢; omega
-    have hn : Slice.len (Slice.from (List.take N.val s.val) (by scalar_tac)) = N := by
+    have hn : Slice.len (Slice.from (s.val.take N.val) (by scalar_tac)) = N := by
       apply UScalar.eq_of_val_eq; simp [Slice.len, hl]
-    simp [List.splitAt_eq, hl, hn, Slice.drop, Std.Array.make]
+    have htry : core.array.TryFromSharedArraySlice.try_from N
+        (Slice.from (s.val.take N.val) (by scalar_tac)) = ok (.Ok (headOf N s h)) := by
+      simp [core.array.TryFromSharedArraySlice.try_from, hn, headOf, Std.Array.make]
+    simp only [h, ↓reduceDIte]
+    exact PzEffect.split_of_run (.ok hge hsplit htry)
 
 /-- What `read_from_prefix` gives on any slice: `Err` when it is short,
 else the struct its first `N` octets give and the rest. -/
