@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.ResCap.Nd
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Effect.Arp
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -257,51 +258,24 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
 private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp Mem s now p = ok s') :
     ResCapInv s' := by
-  unfold Link.arp at h
-  obtain ⟨r, -, h⟩ := result_bind_eq_ok h
-  cases r with
-  | Err _ => rw [ok.injEq] at h; subst h; exact hr
-  | Ok dec =>
-    dsimp only at h
-    obtain ⟨i0, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨i1, -, h⟩ := result_bind_eq_ok h
-    by_cases hbad : (((i0 != 1#u16 || i1 != IPV4) || dec.header.hardware_len != 6#u8) || dec.header.protocol_len != 4#u8) = true
-    · rw [ite_eq_left hbad, ok.injEq] at h; subst h; exact hr
-    · rw [ite_eq_right hbad] at h
-      split_ifs at h
-      · rw [ok.injEq] at h; subst h; exact hr
-      · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        split_ifs at h
-        · rw [ok.injEq] at h; subst h; exact hr
-        · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          split_ifs at h
-          · rw [ok.injEq] at h; subst h; exact hr
-          · obtain ⟨⟨merged, s1⟩, hl1, h⟩ := result_bind_eq_ok h
-            have hr1 := learn_preserves_resCapInv hr hl1
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨b_ours, -, h⟩ := result_bind_eq_ok h
-            cases b_ours with
-            | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr1
-            | true =>
-              simp only [↓reduceIte] at h
-              obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-              have hr2 : ResCapInv s2 := by
-                cases merged with
-                | true => simp only [↓reduceIte, ok.injEq] at hs2; subst hs2; exact hr1
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-                  obtain ⟨⟨_, s3⟩, hl3, hs2⟩ := result_bind_eq_ok hs2
-                  simp only [uncurry_apply_pair, ok.injEq] at hs2; subst hs2; exact learn_preserves_resCapInv hr1 hl3
-              obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-              split_ifs at h
-              · obtain ⟨⟨_, s3⟩, how, h⟩ := result_bind_eq_ok h
-                simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-                have ho := owe_fields how
-                exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2])
-              · rw [ok.injEq] at h; subst h; exact hr2
+  cases (LinkEffect.arp_effect Mem s now p s').mp h with
+  | undecoded _ => exact hr
+  | refused _ _ _ _ => exact hr
+  | unaddressed _ _ _ _ _ => exact hr
+  | groupSender _ _ _ _ => exact hr
+  | groupTarget _ _ _ _ _ => exact hr
+  | elsewhere _ _ _ _ _ merge _ => exact learn_preserves_resCapInv hr merge
+  | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ merge _ add answer =>
+    have hr1 := learn_preserves_resCapInv hr merge
+    have hr2 : ResCapInv s2 := by
+      cases add with
+      | merged => exact hr1
+      | added learn => exact learn_preserves_resCapInv hr1 learn
+    cases answer with
+    | request _ owe =>
+      have ho := owe_fields owe
+      exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2])
+    | other _ _ => exact hr2
 
 private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp_frame Mem s p = ok s') :

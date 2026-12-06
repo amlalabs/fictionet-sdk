@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Arp
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
@@ -344,44 +345,22 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
   have harp_rs : ∀ (st st' : ArrayLink) (t : U64) (p : Slice U8),
       Link.arp Mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha
-    unfold Link.arp at ha
-    obtain ⟨r, -, ha⟩ := bind_ok_elim ha
-    cases r with
-    | Err _ => rw [ok.injEq] at ha; rw [← ha]
-    | Ok _ =>
-      dsimp only at ha
-      obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-      obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-      split at ha
-      · rw [ok.injEq] at ha; rw [← ha]
-      · split at ha
-        · rw [ok.injEq] at ha; rw [← ha]
-        · obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          split at ha
-          · rw [ok.injEq] at ha; rw [← ha]
-          · obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-            split at ha
-            · rw [ok.injEq] at ha; rw [← ha]
-            · obtain ⟨_, s1, hl1, ha⟩ := bind_pair_ok_elim ha
-              have h1 := hlearn_rs st s1 _ _ _ _ _ hl1
-              obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-              split at ha
-              · obtain ⟨s3, hs3, ha⟩ := bind_ok_elim ha
-                have h3 : rsFields s3.nd = rsFields s1.nd := by
-                  split at hs3
-                  · rw [ok.injEq] at hs3; rw [← hs3]
-                  · obtain ⟨_, s4, hl4, hs3⟩ := bind_pair_ok_elim hs3
-                    rw [ok.injEq] at hs3; rw [← hs3]; exact hlearn_rs s1 s4 _ _ _ _ _ hl4
-                obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-                split at ha
-                · obtain ⟨_, s4, how, ha⟩ := bind_pair_ok_elim ha
-                  rw [ok.injEq] at ha; rw [← ha]
-                  exact (owe_now_rs how).2.trans (h3.trans h1)
-                · rw [ok.injEq] at ha; rw [← ha]; exact h3.trans h1
-              · rw [ok.injEq] at ha; rw [← ha]; exact h1
+    cases (LinkEffect.arp_effect Mem st t p st').mp ha with
+    | undecoded _ => rfl
+    | refused _ _ _ _ => rfl
+    | unaddressed _ _ _ _ _ => rfl
+    | groupSender _ _ _ _ => rfl
+    | groupTarget _ _ _ _ _ => rfl
+    | elsewhere _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ merge
+    | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ merge _ add answer =>
+      have h1 := hlearn_rs _ _ _ _ _ _ _ merge
+      have h3 : rsFields s2.nd = rsFields s1.nd := by
+        cases add with
+        | merged => rfl
+        | added learn => exact hlearn_rs _ _ _ _ _ _ _ learn
+      cases answer with
+      | request _ owe => exact (owe_now_rs owe).2.trans (h3.trans h1)
+      | other _ _ => exact h3.trans h1
   have hfd_rs : ∀ (st st' : ArrayLink) (at' : Usize),
       discovery.Link.found_duplicate Mem st at' = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' at' hfd
