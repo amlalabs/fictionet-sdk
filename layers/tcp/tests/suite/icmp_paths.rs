@@ -488,6 +488,37 @@ fn segment_refused_as_too_large_goes_at_the_path_size() {
     assert_eq!(a.rows[0].incarnation.send.una, max + 1460);
 }
 
+/// A Fragmentation Needed reporting an MTU below 552 takes the SMSS down
+/// to the reported path, as far as the IPv4 minimum of 68 (RFC 791
+/// section 3.2): TCP keeps no higher floor of its own (RFC 1191 section
+/// 6.1, RFC 9293 section 3.7.1).
+#[test]
+fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(68), false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 68 - 20 - 20);
+    let mut longest = 0;
+    for t in (3..5000).step_by(50) {
+        a.tick(t);
+        while let Some((n, _)) = a.pull(&mut out, t) {
+            longest = longest.max(n);
+        }
+    }
+    assert_eq!(
+        longest,
+        68 - 20,
+        "the longest segment sent again on a 68 path"
+    );
+}
+
 /// RFC 8200 section 8.1: the IPv6 pseudo-header is the source and
 /// destination addresses, the 32-bit upper-layer length and the next
 /// header, three zero octets before it. A segment the stack sends over
