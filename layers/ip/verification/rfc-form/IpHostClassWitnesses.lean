@@ -1,4 +1,5 @@
 import IpHostAuditR3Witnesses
+import IpLayer.Lemmas.SpecFields.StepReasm6
 import Ip.Facts.Paths
 
 /-!
@@ -402,16 +403,18 @@ holds no last fragment, its ECN codepoints agree, no fragment is the last one), 
 `dropReasm6` refuses it. -/
 theorem r4_12_negative_abandoned_slot_not_dropped :
     ¬ ∃ q', Step testCfg testCh qAband6 (.dropReasm6 kIcmp6Echo) q' := by
-  rintro ⟨q', r, hmem, _, hdrop, _⟩
-  have hr : r = rAband6 := by simpa [qAband6] using hmem
-  subst hr
-  rcases hdrop with hfinp | hnoecn | hmorep
-  · obtain ⟨n, z, hfin, _⟩ := hfinp
-    exact not_finished_of_last_none rAband6 rfl ⟨n, z, hfin⟩
-  · exact hnoecn ⟨0, rAband6_ecn⟩
-  · obtain ⟨f, hf, hmore, _⟩ := hmorep
-    have := rAband6_more f hf
-    rw [hmore] at this
+  rintro ⟨q', drop⟩
+  obtain ⟨facts⟩ := step_drop_reasm6_facts drop
+  have entry : facts.reassembly = rAband6 := by simpa [qAband6] using facts.mem
+  have reason := facts.reason
+  rw [entry] at reason
+  cases reason with
+  | finished outcome =>
+    exact not_finished_of_last_none rAband6 rfl ⟨outcome.length, outcome.zero, outcome.finished⟩
+  | conflictingEcn noCode => exact noCode ⟨0, rAband6_ecn⟩
+  | pastLastFragment last _ outcome =>
+    have := rAband6_more last outcome.final_mem
+    rw [outcome.final] at this
     cases this
 
 /-- R4-12, positive: at its deadline the abandoned slot expires and is removed,
@@ -745,8 +748,9 @@ theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
     obtain ⟨r, n, z, body, code, hmem, ⟨s, d, i, hk6⟩, _, _, _, _, _, _, _, _, _, hq⟩ := hs
     exact kept_filter hk (key4_ne_v6 hk6) (by rw [hq])
   | dropReasm6 k =>
-    obtain ⟨r, hmem, ⟨s, d, i, hk6⟩, _, hq⟩ := hs
-    exact kept_filter hk (key4_ne_v6 hk6) (by rw [hq])
+    obtain ⟨facts⟩ := step_drop_reasm6_facts hs
+    obtain ⟨s, d, i, hk6⟩ := facts.key_v6
+    exact kept_filter hk (key4_ne_v6 hk6) (by rw [facts.state_eq])
   | _ =>
     exfalso
     simp [whole, Machines.Rfc.ofSteps, Machines.Rfc.Own] at hown hu

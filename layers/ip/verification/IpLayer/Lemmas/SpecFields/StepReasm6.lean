@@ -1,4 +1,4 @@
-import RfcFormIpHost
+import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # Named views of `Whole.Step`: IPv6 reassembly events
 
@@ -269,36 +269,84 @@ theorem StepCompleteReasmReject6Facts.step {cfg : HostConfig} {ch : Choices} {q 
   exact ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v6, x_not_abandoned, x_not_too_long,
       x_finished, x_reassembles, x_ecn, x_full_eq, x_group_eq, x_rejected, x_state_eq⟩
 
+/-- The completed IPv6 datagram needed an ICMP reply while the queue was full. -/
+structure Reasm6IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (length : Nat) (zero : Zero) where
+  body : List UInt8
+  code : Nat
+  queue_full : q.ring ≤ q.owed.length
+  reassembles : Reassembles r.fragments length body
+  ecn : ReassemblyEcn r.fragments code
+  needs_reply : let full := rebuildEcn6 zero body code
+    (∃ pos, Accepted6 cfg full 58 pos) ∨ (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)
+
+/-- A completed IPv6 reassembly was too long or required an ICMP reply on a full queue. -/
+structure Reasm6FinishedDrop (cfg : HostConfig) (ch : Choices) (q : State) (r : Reassembly) where
+  length : Nat
+  zero : Zero
+  finished : Finished r length zero
+  reason : (ch.jumbograms6 = false ∧ zero.header.length - 40 + length > 65535) ∨
+    Nonempty (Reasm6IcmpQueueFull cfg q r length zero)
+
+/-- The reason an IPv6 reassembly was dropped. -/
+inductive Reasm6DropReason (cfg : HostConfig) (ch : Choices) (q : State) (r : Reassembly) where
+  | finished (facts : Reasm6FinishedDrop cfg ch q r)
+  | conflictingEcn (no_code : ¬ ∃ code, ReassemblyEcn r.fragments code)
+  | pastLastFragment (last extra : Fragment) (facts : FragmentPastFinal r last extra)
+
 /-- The facts of a `dropReasm6` step (RFC 8200 4.5, RFC 3168 5.3), by name. -/
-structure StepDropReasm6Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key) (q' : State)
-    (r : Reassembly) : Prop where
-  mem : (k, r) ∈ q.reasm
+structure StepDropReasm6Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key) (q' : State) where
+  reassembly : Reassembly
+  mem : (k, reassembly) ∈ q.reasm
   key_v6 : (∃ s d i, k = .v6 s d i)
-  reason : ((∃ n z, Finished r n z ∧
-               ((ch.jumbograms6 = false ∧ z.header.length - 40 + n > 65535) ∨
-                (q.ring ≤ q.owed.length ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-                   let full := rebuildEcn6 z body code
-                   (∃ pos, Accepted6 cfg full 58 pos) ∨
-                   (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)))) ∨
-            (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
-            (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish))
+  reason : Reasm6DropReason cfg ch q reassembly
   state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
 
 /-- `Step` on `.dropReasm6`, read by name. -/
 theorem step_drop_reasm6_facts {cfg : HostConfig} {ch : Choices} {q : State} {k : Key} {q' : State}
-    (hview : Step cfg ch q (.dropReasm6 k) q') :
-    ∃ (r : Reassembly), StepDropReasm6Facts cfg ch q k q' r := by
-  obtain ⟨x_r, x_mem, x_key_v6, x_reason, x_state_eq⟩ := hview
-  exact ⟨x_r, x_mem, x_key_v6, x_reason, x_state_eq⟩
+    (hview : Step cfg ch q (.dropReasm6 k) q') : Nonempty (StepDropReasm6Facts cfg ch q k q') := by
+  obtain ⟨r, mem, key_v6, reason, state_eq⟩ := hview
+  have reasons : Nonempty (Reasm6DropReason cfg ch q r) := by
+    rcases reason with finished | conflictingEcn | pastLastFragment
+    · obtain ⟨length, zero, complete, why⟩ := finished
+      refine ⟨.finished { length := length, zero := zero, finished := complete, reason := ?_ }⟩
+      rcases why with too_long | ⟨full, body, code, reassembles, ecn, needs_reply⟩
+      · exact Or.inl too_long
+      · exact Or.inr ⟨{
+          body := body, code := code, queue_full := full, reassembles := reassembles
+          ecn := ecn, needs_reply := needs_reply }⟩
+    · exact ⟨.conflictingEcn conflictingEcn⟩
+    · obtain ⟨last, extra, facts⟩ := fragment_past_final pastLastFragment
+      exact ⟨.pastLastFragment last extra facts⟩
+  obtain ⟨reason⟩ := reasons
+  exact ⟨{ reassembly := r, mem := mem, key_v6 := key_v6, reason := reason, state_eq := state_eq }⟩
 
 /-- `Step` on `.dropReasm6`, from its named facts. -/
 theorem StepDropReasm6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
-    {q' : State} {r : Reassembly}
-    (hview : StepDropReasm6Facts cfg ch q k q' r) :
+    {q' : State} (hview : StepDropReasm6Facts cfg ch q k q') :
     Step cfg ch q (.dropReasm6 k) q' := by
-  obtain ⟨x_mem, x_key_v6, x_reason, x_state_eq⟩ := hview
-  exact ⟨r, x_mem, x_key_v6, x_reason, x_state_eq⟩
+  refine ⟨hview.reassembly, hview.mem, hview.key_v6, ?_, hview.state_eq⟩
+  cases hview.reason with
+  | finished facts =>
+    refine Or.inl ⟨facts.length, facts.zero, facts.finished, ?_⟩
+    rcases facts.reason with too_long | queue_full
+    · exact Or.inl too_long
+    · obtain ⟨full⟩ := queue_full
+      exact Or.inr ⟨full.queue_full, full.body, full.code, full.reassembles, full.ecn, full.needs_reply⟩
+  | conflictingEcn no_code => exact Or.inr (Or.inl no_code)
+  | pastLastFragment last extra facts =>
+    exact Or.inr (Or.inr ⟨last, facts.final_mem, facts.final, extra, facts.mem, facts.past⟩)
+
+/-- `Step` on `.dropReasm6` from the entry, the named reason, and the next state. -/
+theorem StepDropReasm6Facts.step_of {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
+    {q' : State} {r : Reassembly} (mem : (k, r) ∈ q.reasm) (key_v6 : ∃ s d i, k = .v6 s d i)
+    (reason : Nonempty (Reasm6DropReason cfg ch q r))
+    (state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                              held := if q.held = some k then none else q.held }) :
+    Step cfg ch q (.dropReasm6 k) q' := by
+  obtain ⟨reason⟩ := reason
+  exact StepDropReasm6Facts.step
+    { reassembly := r, mem := mem, key_v6 := key_v6, reason := reason, state_eq := state_eq }
 
 /-- The facts of a `releaseHeld` step (RFC 8201 4), with its witnesses, by name. -/
 structure StepReleaseHeldFacts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (k : Key)

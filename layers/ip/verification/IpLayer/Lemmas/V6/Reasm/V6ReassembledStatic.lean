@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.Reasm.V6RejoinStatic
 import IpLayer.Lemmas.V6.Reasm.V6HeldData
 import IpLayer.Lemmas.V6.Icmp.V6EchoWhole
@@ -609,10 +610,20 @@ theorem v6_reassembled_static_spec
             · have hq_ne : q.ring ≤ q.owed.length := by
                 have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
                 have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
-              have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
-                ⟨r, hmem, hk_v6, Or.inl ⟨sl.total.val, z, hfin,
-                  Or.inr ⟨hq_ne, body, code.val, hreasm, hcode_rfc, Or.inl ⟨at1.val, by rw [← hfull_eq]; exact hacc1⟩⟩⟩,
-                  by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
+              have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
+                refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_
+                · exact ⟨.finished {
+                    length := sl.total.val
+                    zero := z
+                    finished := hfin
+                    reason := Or.inr ⟨{
+                      body := body
+                      code := code.val
+                      queue_full := hq_ne
+                      reassembles := hreasm
+                      ecn := hcode_rfc
+                      needs_reply := Or.inl ⟨at1.val, by rw [← hfull_eq]; exact hacc1⟩ }⟩ }⟩
+                · have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]
               exact ⟨.Done, { host := h', reasm := r2 },
                 { reassembled_ok := hrun_ew
                   core := hcore'
@@ -746,10 +757,20 @@ theorem v6_reassembled_static_spec
           · have hq_ne : q.ring ≤ q.owed.length := by
               have h1 := hinv.frozen.2.1; have h2 := hinv.owed.frames_len
               have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
-            have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
-              ⟨r, hmem, hk_v6, Or.inl ⟨sl.total.val, z, hfin,
-                Or.inr ⟨hq_ne, body, code.val, hreasm, hcode_rfc, Or.inr ⟨Ipv6Walk.spec6 refusal, by rw [← hfull_eq]; exact herr_host⟩⟩⟩,
-                by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
+            have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
+              refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_
+              · exact ⟨.finished {
+                  length := sl.total.val
+                  zero := z
+                  finished := hfin
+                  reason := Or.inr ⟨{
+                    body := body
+                    code := code.val
+                    queue_full := hq_ne
+                    reassembles := hreasm
+                    ecn := hcode_rfc
+                    needs_reply := Or.inr ⟨Ipv6Walk.spec6 refusal, by rw [← hfull_eq]; exact herr_host⟩ }⟩ }⟩
+              · have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]
             exact ⟨.Done, { host := s.host, reasm := r2 },
               { reassembled_ok := hrun_par
                 core := hcore'
@@ -775,9 +796,14 @@ theorem v6_reassembled_static_spec
     have hgt65 : z.header.length - 40 + sl.total.val > 65535 := by
       have : unit.length = sl.head.val + sl.total.val := hu_len
       have := hzok.head40; omega
-    have hstep_ov6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
-      ⟨r, hmem, hk_v6, Or.inl ⟨sl.total.val, z, hfin, Or.inl ⟨rfl, hgt65⟩⟩,
-        by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
+    have hstep_ov6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
+      refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_
+      · exact ⟨.finished {
+          length := sl.total.val
+          zero := z
+          finished := hfin
+          reason := Or.inl ⟨rfl, hgt65⟩ }⟩
+      · have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]
     exact ⟨.Done, { s with reasm := r1 },
       { reassembled_ok := hrun
         core := hostSameCore_refl s.host

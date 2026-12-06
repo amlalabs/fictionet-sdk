@@ -1,4 +1,4 @@
-import RfcFormIpHost
+import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # Named views of `Whole.Step`: IPv4 reassembly events
 
@@ -217,29 +217,12 @@ structure Reasm4FinishedDrop (cfg : HostConfig) (q : State) (r : Reassembly) whe
   finished : Finished r length zero
   reason : limit4 cfg < zero.header.length + length ∨ Nonempty (Reasm4IcmpQueueFull cfg q r length zero)
 
-/-- A fragment extends beyond the already recorded last octet. -/
-structure Reasm4BeyondLast (r : Reassembly) where
-  fragment : Fragment
-  last : Nat
-  fragment_mem : fragment ∈ r.fragments
-  recorded_last : r.last = some last
-  beyond_last : last < fragment.finish
-
-/-- A fragment extends beyond a fragment marked as the last one. -/
-structure Reasm4PastLastFragment (r : Reassembly) where
-  last : Fragment
-  extra : Fragment
-  last_mem : last ∈ r.fragments
-  last_flag : last.more = false
-  extra_mem : extra ∈ r.fragments
-  beyond_last : last.finish < extra.finish
-
 /-- The reason an IPv4 reassembly was dropped. -/
 inductive Reasm4DropReason (cfg : HostConfig) (q : State) (r : Reassembly) where
   | finished (facts : Reasm4FinishedDrop cfg q r)
   | conflictingEcn (no_code : ¬ ∃ code, ReassemblyEcn r.fragments code)
-  | beyondLast (facts : Reasm4BeyondLast r)
-  | pastLastFragment (facts : Reasm4PastLastFragment r)
+  | beyondLast (fragment : Fragment) (last : Nat) (facts : FragmentPastLast r fragment last)
+  | pastLastFragment (last extra : Fragment) (facts : FragmentPastFinal r last extra)
 
 /-- The facts of a `dropReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), by name. -/
 structure StepDropReasm4Facts (cfg : HostConfig) (q : State) (k : Key) (q' : State) where
@@ -265,14 +248,10 @@ theorem step_drop_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {k 
           body := body, code := code, queue_full := full, fits := fits
           reassembles := reassembles, ecn := ecn, icmp_protocol := protocol }⟩
     · exact ⟨.conflictingEcn conflictingEcn⟩
-    · obtain ⟨fragment, fragment_mem, last, recorded_last, exceeds⟩ := beyondLast
-      exact ⟨.beyondLast {
-        fragment := fragment, last := last, fragment_mem := fragment_mem
-        recorded_last := recorded_last, beyond_last := exceeds }⟩
-    · obtain ⟨last, last_mem, last_flag, extra, extra_mem, exceeds⟩ := pastLastFragment
-      exact ⟨.pastLastFragment {
-        last := last, extra := extra, last_mem := last_mem
-        last_flag := last_flag, extra_mem := extra_mem, beyond_last := exceeds }⟩
+    · obtain ⟨fragment, last, facts⟩ := fragment_past_last beyondLast
+      exact ⟨.beyondLast fragment last facts⟩
+    · obtain ⟨last, extra, facts⟩ := fragment_past_final pastLastFragment
+      exact ⟨.pastLastFragment last extra facts⟩
   obtain ⟨reason⟩ := reasons
   exact ⟨{ reassembly := r, mem := mem, key_v4 := key_v4, reason := reason, state_eq := state_eq }⟩
 
@@ -290,12 +269,10 @@ theorem StepDropReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {
       exact Or.inr ⟨full.queue_full, full.fits, full.body, full.code, full.reassembles,
         full.ecn, full.icmp_protocol⟩
   | conflictingEcn no_code => exact Or.inr (Or.inl no_code)
-  | beyondLast facts =>
-    exact Or.inr (Or.inr (Or.inl
-      ⟨facts.fragment, facts.fragment_mem, facts.last, facts.recorded_last, facts.beyond_last⟩))
-  | pastLastFragment facts =>
-    exact Or.inr (Or.inr (Or.inr
-      ⟨facts.last, facts.last_mem, facts.last_flag, facts.extra, facts.extra_mem, facts.beyond_last⟩))
+  | beyondLast fragment last facts =>
+    exact Or.inr (Or.inr (Or.inl ⟨fragment, facts.mem, last, facts.last_eq, facts.past⟩))
+  | pastLastFragment last extra facts =>
+    exact Or.inr (Or.inr (Or.inr ⟨last, facts.final_mem, facts.final, extra, facts.mem, facts.past⟩))
 
 /-- `Step` on `.dropReasm4` from the entry `r` under `k`, some reason to drop it, and the next
 state. -/

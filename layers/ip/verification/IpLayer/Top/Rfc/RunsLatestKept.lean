@@ -140,7 +140,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
       obtain ⟨hf⟩ := step_complete_reasm_reject6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
     | dropReasm6 _ =>
-      obtain ⟨_, hf⟩ := step_drop_reasm6_facts hstep
+      obtain ⟨hf⟩ := step_drop_reasm6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
     | releaseHeld _ _ _ =>
       obtain ⟨hf⟩ := step_release_held_facts hstep

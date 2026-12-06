@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V6.Arrive.V6GatherKeepZero
 import IpLayer.Lemmas.V6.EndSlot
@@ -370,10 +371,7 @@ theorem v6_gather_carried_spec
             Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm6 k) q' := by
         by_cases hfin : ∃ n z', Finished r_next n z'
         · refine ⟨{ q1 with held := some k }, hstep1_held hfin, fun q' hs => ?_⟩
-          have hq1_held : q1.held = none := hinv.heldNone
-          obtain ⟨r_d, hm_d, hk_d, hd_d, hq'_d⟩ := hs
-          refine ⟨r_d, hm_d, hk_d, hd_d, ?_⟩
-          rw [hq'_d]; simp [hq1_held]
+          exact IpLayerRuns.step_dropReasm6_held hinv.heldNone hs
         · exact ⟨q1, hstep1 hfin, fun _ hs => hs⟩
       have hqr1_pw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1) := pairwise_append_fresh hpw_rest k r_next hnot_in_rest
       have hqr1_filter : q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest := by
@@ -741,7 +739,9 @@ theorem v6_gather_carried_spec
         have hsound_next : IpLayerRuns.Sound r_next := by
           simp only [r_next, hov, ↓reduceIte]
           rcases hqr0_cases with ⟨rfl, _⟩ | ⟨hnot_in, hqr0_eq⟩
-          · exact hinv.sound k q_base (by rwa [hkey_eq] at hmem0)
+          · have original := hinv.sound k q_base (by rwa [hkey_eq] at hmem0)
+            exact { ecn := original.ecn, within_known_end := original.within_known_end
+                    within_final_fragment := original.within_final_fragment }
           · exfalso
             obtain ⟨h0, hh0, _⟩ := hov
             rw [hqr0_eq, List.mem_append, List.mem_singleton] at hmem0
@@ -963,8 +963,11 @@ theorem v6_gather_carried_spec
                   · exact ⟨g, List.mem_append_right _ List.mem_cons_self, by rw [hg_more]; exact hm,
                       f_old, List.mem_append_left _ hf_mem, by rw [hg_finish, hf_fin]; omega⟩
             have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-              refine ⟨r_next, List.mem_append_right _ List.mem_cons_self, hk_v6, ?_, by simp only [q1, hqr1_filter, hinv.heldNone]; simp⟩
-              rw [hrnext_eq]; exact Or.inr (Or.inr hincons)
+              refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
+                (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+              rw [hrnext_eq]
+              obtain ⟨last, extra, facts⟩ := fragment_past_final hincons
+              exact ⟨.pastLastFragment last extra facts⟩
             obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
             have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r3 }) := by
               rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl]
@@ -1044,7 +1047,8 @@ theorem v6_gather_carried_spec
                 (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hhold3.trans (hhold2.trans hhold1))
                 (fun bsx hbsx => hbsrel1 bsx (by rw [hmem3, hmem2] at hbsx; exact hbsx)) hss3_eq_all
               have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-                refine ⟨r_next, List.mem_append_right _ List.mem_cons_self, hk_v6, ?_, by simp only [q1, hqr1_filter, hinv.heldNone]; simp⟩
+                refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
+                  (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
                 rw [hrnext_eq]
                 have hmix : 0 ∈ r_new.fragments.map Fragment.ecn ∧ 3 ∈ r_new.fragments.map Fragment.ecn := by
                   have h9 : ecn'.val &&& 9 = 9 := by by_contra hne; exact absurd (hb2_iff.mpr hne) (by decide)
@@ -1053,7 +1057,7 @@ theorem v6_gather_carried_spec
                   rw [hecn'_fold, testBit_fold] at hb0 hb3
                   simp only [Nat.zero_testBit, Bool.false_or, decide_eq_true_eq] at hb0 hb3
                   exact ⟨hb0, hb3⟩
-                refine Or.inr (Or.inl ?_)
+                refine ⟨.conflictingEcn ?_⟩
                 rintro ⟨code, _, hce, _⟩; exact (hce hmix.2).1 hmix.1
               obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
               have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r4 }) := by
@@ -1360,8 +1364,11 @@ theorem v6_gather_carried_spec
             exact ⟨f_old, List.mem_append_left _ hf_mem, hf_m0, g, List.mem_append_right _ List.mem_cons_self,
               by rw [hf_fin, hg_finish]; exact htot_lt⟩
           have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
-            refine ⟨r_next, List.mem_append_right _ List.mem_cons_self, hk_v6, ?_, by simp only [q1, hqr1_filter, hinv.heldNone]; simp⟩
-            rw [hrnext_eq]; exact Or.inr (Or.inr hincons)
+            refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
+              (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
+            rw [hrnext_eq]
+            obtain ⟨last, extra, facts⟩ := fragment_past_final hincons
+            exact ⟨.pastLastFragment last extra facts⟩
           obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
           have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r3 }) := by
             rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl]

@@ -496,10 +496,10 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
       { mem := hm, unfinished := hun, past_deadline := hlate }
 
 /-- No untimed drop applies to a slot: the reasons `dropReasm4` and `dropReasm6` give besides a finished slot. -/
-def Sound (r : Reassembly) : Prop :=
-  (∃ code, ReassemblyEcn r.fragments code) ∧
-  (∀ g ∈ r.fragments, ∀ n, r.last = some n → g.finish ≤ n) ∧
-  (∀ f ∈ r.fragments, f.more = false → ∀ g ∈ r.fragments, g.finish ≤ f.finish)
+structure Sound (r : Reassembly) : Prop where
+  ecn : ∃ code, ReassemblyEcn r.fragments code
+  within_known_end : ∀ g ∈ r.fragments, ∀ n, r.last = some n → g.finish ≤ n
+  within_final_fragment : ∀ f ∈ r.fragments, f.more = false → ∀ g ∈ r.fragments, g.finish ≤ f.finish
 
 /-- A slot that is unfinished and sound, and overdue at `t`, stays through every step that is untimed or
 timed at `t` or later with no overdue slot before it. -/
@@ -545,28 +545,23 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
           subst this
           cases hd.reason with
           | finished facts => exact hun ⟨facts.length, facts.zero, facts.finished⟩
-          | conflictingEcn hne => exact hne hsound.1
-          | beyondLast facts =>
-            have := hsound.2.1 facts.fragment facts.fragment_mem facts.last facts.recorded_last
-            have := facts.beyond_last
-            omega
-          | pastLastFragment facts =>
-            have := hsound.2.2 facts.last facts.last_mem facts.last_flag facts.extra facts.extra_mem
-            have := facts.beyond_last
-            omega
+          | conflictingEcn hne => exact hne hsound.ecn
+          | beyondLast fragment last facts =>
+            exact (Nat.not_lt.mpr (hsound.within_known_end fragment facts.mem last facts.last_eq)) facts.past
+          | pastLastFragment last extra facts =>
+            exact (Nat.not_lt.mpr (hsound.within_final_fragment last facts.final_mem facts.final extra facts.mem)) facts.past
         | dropReasm6 k0' =>
           simp only [removes, Option.some.injEq] at hk0
           subst hk0
-          obtain ⟨r0, hd⟩ := Whole.step_drop_reasm6_facts hs
-          have := pairwise_unique_val hinv.1 hmem hd.mem
-          subst this
-          rcases hd.reason with ⟨n, z, hf, -⟩ | hne | hpast
-          · exact hun ⟨n, z, hf⟩
-          · exact hne hsound.1
-          · obtain ⟨f, g, hpast⟩ := Whole.fragment_past_final hpast
-            have := hsound.2.2 f hpast.final_mem hpast.final g hpast.mem
-            have := hpast.past
-            omega
+          obtain ⟨facts⟩ := Whole.step_drop_reasm6_facts hs
+          have same := pairwise_unique_val hinv.1 hmem facts.mem
+          rw [same] at hun hsound
+          cases facts.reason with
+          | finished outcome => exact hun ⟨outcome.length, outcome.zero, outcome.finished⟩
+          | conflictingEcn noCode => exact noCode hsound.ecn
+          | pastLastFragment last extra outcome =>
+            exact (Nat.not_lt.mpr (hsound.within_final_fragment last outcome.final_mem outcome.final
+              extra outcome.mem)) outcome.past
         | releaseHeld now0 k0' _ => simp [Whole.whole, Machines.Rfc.ofSteps] at htime
         | _ => simp [removes, Whole.whole, Machines.Rfc.ofSteps] at hk0 htime
       · rw [(step_remove hs hk0).1]

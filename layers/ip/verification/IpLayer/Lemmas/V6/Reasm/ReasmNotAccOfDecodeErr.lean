@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
@@ -233,8 +234,8 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
   | dropReasm6 _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Entries_filter hinv6 _
+    obtain ⟨facts⟩ := step_drop_reasm6_facts hstep
+    rw [facts.state_eq]; exact reasmV6Entries_filter hinv6 _
   | releaseHeld _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _

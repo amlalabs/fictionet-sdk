@@ -416,7 +416,10 @@ theorem v4_fragment_past_last_drops
         rcases htot0 with ⟨hu, _⟩ | ⟨_, hl⟩
         · exact absurd hu htne
         · exact hl
-      refine ⟨.beyondLast { fragment := g, last := (ss0.val[atIdx.val]'hvl0).total.val, fragment_mem := List.mem_append_right _ List.mem_cons_self, recorded_last := ?_, beyond_last := by rw [hg_finish]; exact hlt_end }⟩
+      refine ⟨.beyondLast g (ss0.val[atIdx.val]'hvl0).total.val {
+        mem := List.mem_append_right _ List.mem_cons_self
+        last_eq := ?_
+        past := by rw [hg_finish]; exact hlt_end }⟩
       simp only [r_new, hg_more, hm, ↓reduceIte, hlast_eq]
     | false =>
       have hcond := (hm0_iff hm).1
@@ -425,7 +428,11 @@ theorem v4_fragment_past_last_drops
       · rw [hreach0] at hreach_lt
         unfold Reassembly.reach at hreach_lt
         obtain ⟨f_old, hf_mem, hf_gt⟩ := reach_gt_exists q_base.fragments endU.val hreach_lt
-        exact ⟨.pastLastFragment { last := g, last_mem := List.mem_append_right _ List.mem_cons_self, last_flag := by rw [hg_more]; exact hm, extra := f_old, extra_mem := List.mem_append_left _ hf_mem, beyond_last := by rw [hg_finish]; exact hf_gt }⟩
+        exact ⟨.pastLastFragment g f_old {
+          final_mem := List.mem_append_right _ List.mem_cons_self
+          final := by rw [hg_more]; exact hm
+          mem := List.mem_append_left _ hf_mem
+          past := by rw [hg_finish]; exact hf_gt }⟩
       · have hnot_tot : ¬ ((ss0.val[atIdx.val]'hvl0).total = reasm.UNKNOWN ∨ (ss0.val[atIdx.val]'hvl0).total = endU) := by
           intro hc; exact hcond ⟨hc, by omega⟩
         push Not at hnot_tot
@@ -437,8 +444,16 @@ theorem v4_fragment_past_last_drops
         have hne_val : (ss0.val[atIdx.val]'hvl0).total.val ≠ endU.val :=
           fun e => hnot_tot.2 (UScalar.eq_of_val_eq e)
         by_cases hlt_t : (ss0.val[atIdx.val]'hvl0).total.val < endU.val
-        · exact ⟨.pastLastFragment { last := f_old, last_mem := List.mem_append_left _ hf_mem, last_flag := hf_m0, extra := g, extra_mem := List.mem_append_right _ List.mem_cons_self, beyond_last := by rw [hf_fin, hg_finish]; exact hlt_t }⟩
-        · exact ⟨.pastLastFragment { last := g, last_mem := List.mem_append_right _ List.mem_cons_self, last_flag := by rw [hg_more]; exact hm, extra := f_old, extra_mem := List.mem_append_left _ hf_mem, beyond_last := by rw [hg_finish, hf_fin]; omega }⟩
+        · exact ⟨.pastLastFragment f_old g {
+            final_mem := List.mem_append_left _ hf_mem
+            final := hf_m0
+            mem := List.mem_append_right _ List.mem_cons_self
+            past := by rw [hf_fin, hg_finish]; exact hlt_t }⟩
+        · exact ⟨.pastLastFragment g f_old {
+            final_mem := List.mem_append_right _ List.mem_cons_self
+            final := by rw [hg_more]; exact hm
+            mem := List.mem_append_left _ hf_mem
+            past := by rw [hg_finish, hf_fin]; omega }⟩
   have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r2 }) := by
     rw [hfrag_prefix]; refine step_bind hends ?_; change (if false = true then _ else _) = _
     simp only [Bool.false_eq_true, ↓reduceIte]
