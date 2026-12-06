@@ -1374,7 +1374,8 @@ libraries (`noAxiom`, `noCompilerTrust`; Batteries' `#lint`). -/
 @[default_target] lean_lib FragileLint where
   srcDir := "tools/lean/lint"
   globs := #[.andSubmodules `FragileLint]
-  leanOptions := #[⟨`autoImplicit, false⟩]
+  -- A tool, not proofs: the lint's own meta code reads and sets options.
+  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.meta, true⟩]
 
 lean_lib FictionetLintTest where
   srcDir := "tools/lean/lint/test/generated"
