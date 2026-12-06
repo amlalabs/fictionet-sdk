@@ -31,9 +31,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip CodecMeaning
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace Ipv6Write
 
@@ -82,7 +79,7 @@ theorem octet_spec (p : Slice U8) (i : Usize) :
   · exact idx_spec p i (by scalar_tac)
   · rename_i h
     rw [WP.spec_ok]
-    have : p.val.length ≤ i.val := by have := h; simp [Slice.len, Slice.length] at this; scalar_tac
+    have : p.val.length ≤ i.val := by have := h; simp [Slice.len] at this; scalar_tac
     simp [byteAt, List.getElem?_eq_none (by simpa using this)]
 
 theorem be32_spec (p : Slice U8) (i : Usize) (h : i.val + 3 < 2 ^ UScalarTy.Usize.numBits) :
@@ -242,7 +239,7 @@ theorem ipv6_fixed_read (cfg : Ipv6Config) (p : Slice U8) :
     by_cases v : s != 6#u8
     · simp only [v, ↓reduceIte, WP.spec_ok]
       have : s.val ≠ 6 := by
-        intro e; apply Bool.false_ne_true; rw [← v]; simp [bne_iff_ne, ne_eq, not_not]
+        intro e; apply Bool.false_ne_true; rw [← v]; simp
         exact UScalar.eq_of_val_eq (by rw [e]; rfl)
       refine Or.inr ⟨by omega, ?_⟩
       simp only [Ipv6HasError, v6Version]
@@ -269,7 +266,7 @@ theorem ipv6_ecn_read (p : Slice U8) (h : 2 ≤ p.length) :
   step as ⟨s, hs, _⟩
   have sv : s.val = byteAt (wire p.val) 1 / 16 := by
     rw [hs, Nat.shiftRight_eq_div_pow, hx]
-  simp only [WP.spec_ok, UScalar.val_and]
+  simp only [UScalar.val_and]
   have three : (3#u8 : U8).val = 2 ^ 2 - 1 := rfl
   rw [three, Nat.and_two_pow_sub_one_eq_mod, sv]
   have b0 := byteAt_lt (wire p.val) 0
@@ -336,7 +333,7 @@ theorem ipv6_fragment_read (p : Slice U8) (at' : Usize) :
       rw [one, Nat.and_two_pow_sub_one_eq_mod] at hm
       refine ⟨by omega, by rw [hnx, byteAt_drop, Nat.add_zero], ?_, ?_, ?_⟩
       · rw [hoff, Nat.shiftRight_eq_div_pow, hword, ha2, be16_drop]
-      · simp only [decide_eq_decide, u16_eq_one, hm, hword, ha2, be16_drop]
+      · simp only [u16_eq_one, hm, hword, ha2, be16_drop]
       · rw [hident, ha4, be32_drop]
 
 theorem byteAt8 (l : List U8) (h : l.length = 8) (k : Nat) (hk : k < 8) :
@@ -384,14 +381,14 @@ theorem ipv6_fragment_write (f : ipv6.Fragment) :
   have d1v : d1.val = f.identification.val / 2 ^ 16 := by rw [hd1, Nat.shiftRight_eq_div_pow]
   have d2v : d2.val = f.identification.val / 2 ^ 8 := by rw [hd2, Nat.shiftRight_eq_div_pow]
   have wl : (w0 ||| m).val < 65536 := by rw [wv]; split <;> omega
-  simp only [WP.spec_ok, Std.Array.make, Std.Array.from_val]
+  simp only [Std.Array.make, Std.Array.from_val]
   have c8 : ∀ (x : UScalar .U16), (UScalar.cast .U8 x).val = x.val % 256 := fun x => by
     rw [UScalar.cast_val_eq]; rfl
   have c8' : ∀ (x : UScalar .U32), (UScalar.cast .U8 x).val = x.val % 256 := fun x => by
     rw [UScalar.cast_val_eq]; rfl
   simp only [be16_eq, be32_eq, byteAt, List.map_cons, List.map_nil, List.getElem?_cons_succ,
     List.getElem?_cons_zero, Option.map_some, Option.getD_some, List.length_cons,
-    List.length_nil, Nat.reduceAdd, UInt8.toNat_ofBitVec, BitVec.toNat_ofNat]
+    List.length_nil, Nat.reduceAdd, UInt8.toNat_ofBitVec]
   have bvn : ∀ {t : UScalarTy} (x : UScalar t), x.bv.toNat = x.val := fun x => rfl
   simp only [bvn, c8, c8', hiv, d0v, d1v, d2v]
   refine ⟨trivial, trivial, rfl, ?_, ?_, ?_, ?_⟩
@@ -619,7 +616,6 @@ theorem put_fixed_spec (out : Slice U8) (h : ipv6.Outgoing) (payload : U16) (h40
   simp only [List.length_append, Wire.length_beBytes, List.length_cons, List.length_nil]
   simp [List.append_assoc]
 
-
 theorem ipv6_write_ok (out : Slice U8) (h : ipv6.Outgoing) (h40 : 40 ≤ out.length)
     (hmax : out.length - 40 ≤ 65535) (hfl : h.flow_label.val < 2 ^ 20) :
     ipv6.write out h ⦃ r =>
@@ -808,7 +804,7 @@ theorem ipv6_header_write (cfg : Ipv6Config) (out : Slice U8) (h : ipv6.Outgoing
         Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val).length = 40 := by
       simp [Wire.length_beBytes]
     have hdrop : (wire r.val).drop 40 = (wire out.val).drop 40 := by
-      rw [hr, List.map_append, List.map_drop, List.drop_left' (by simp [hprelen])]
+      rw [hr, List.map_append, List.map_drop, List.drop_left' (by simp)]
     have hr0 : r.val = Wire.beBytes 4 w ++
         (Wire.beBytes 2 (out.length - 40) ++ [h.next_header, h.hop_limit] ++
         Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val ++ out.val.drop 40) := by
@@ -1061,12 +1057,5 @@ theorem ipv6_rejoin (unit : Slice U8) (field : Usize) (next ecn : U8) :
           scalar_tac
         simp only [n2, c3, ↓reduceIte, WP.spec_ok]
         exact ⟨by simp; omega, by simp, by simp⟩
-
-#print axioms ipv6_header_write
-#print axioms ipv6_fixed_read
-#print axioms ipv6_ecn_read
-#print axioms ipv6_fragment_read
-#print axioms ipv6_fragment_write
-#print axioms ipv6_rejoin
 
 end Ipv6Write

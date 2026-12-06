@@ -17,9 +17,6 @@ open fictionet_proto_ip FictionetSpec.Ip
 open Ipv6Walk Ipv6DecodeStep
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace Ipv6DecodeField
 
@@ -408,7 +405,5 @@ theorem decode_field_spec (p : Slice U8) :
   subst hk
   obtain ⟨-, -, -, -, -, -, -, -, hf⟩ := hr
   exact hf a ht
-
-#print axioms decode_field_spec
 
 end Ipv6DecodeField

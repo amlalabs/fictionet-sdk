@@ -208,8 +208,6 @@ theorem esp_plaintext_valid_spec (p : Slice U8) (at' : Usize) (h : at'.val ≤ p
   rw [hwire, be32_append_left header8 sealed (by omega)] at hb
   exact ⟨fun ht => (hb.mp ht).2, fun hspi => hb.mpr ⟨h10, hspi⟩⟩
 
-#print axioms esp_plaintext_valid_spec
-
 /-! ## 2. Sealing an RFC 4884 extension structure (`IcmpExtensionEncodes`) -/
 
 /-- RFC 4884 section 7: `icmp::seal4` on the unchecksummed body (`ext.body`) of
@@ -247,8 +245,6 @@ theorem icmp_extension_seal (ext : IcmpExtension) (m : Slice U8)
     IcmpWrite.checksum_verifies_of_withChecksum (wire r.2.val) 2 rfl
       (by rw [hr_wire_len, hbody]; omega) hwc_self
   exact ⟨htrue, hrlen, ⟨hne, hobjs, Or.inl hwc_body⟩, hcv⟩
-
-#print axioms icmp_extension_seal
 
 /-! ## 3. Receiving RFC 4884 multi-part ICMPv4 errors (`Icmp4ExtendedEncodes`) -/
 
@@ -332,8 +328,6 @@ theorem icmp4_extended_decode (bytes : Slice U8) (x : Icmp4Message)
       have hcs : Icmp4HasError (wire bytes.val) .badChecksum := hr.2.2
       exact hcs.2 hcv
     | _ => exact hr.2.2
-
-#print axioms icmp4_extended_decode
 
 /-! ## 4. Receiving RFC 4884 multi-part ICMPv6 errors (`Icmp6ExtendedEncodes`) -/
 
@@ -426,7 +420,5 @@ theorem icmp6_extended_decode (source destination : U128) (bytes : Slice U8)
       have hcs : Icmp6HasError source.bv destination.bv (wire bytes.val) .badChecksum := hr.2.2
       exact hcs.2 hcv6
     | _ => exact hr.2.2
-
-#print axioms icmp6_extended_decode
 
 end IpExtCodec

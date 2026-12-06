@@ -81,8 +81,4 @@ theorem malformed_prefix_rejected (info : ndp.PrefixInformation)
     LinkNdOptions.headerKind, Link.Nd.Kind.uses, Link.Nd.optPrefixInfo,
     ndp.option.PREFIX_INFORMATION]
 
-#print axioms received_option_total
-#print axioms malformed_prefix_rejected
-#print axioms received_prefix_refines
-
 end LinkNdPrefix

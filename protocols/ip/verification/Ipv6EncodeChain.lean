@@ -173,8 +173,6 @@ theorem fragment_follows_spec (p : Slice U8) (next : U8) (at' e : Usize)
   unfold ipv6.fragment_follows
   exact fragment_loop_spec p e he (e.val - at'.val) next at' le_rfl hae
 
-#print axioms fragment_follows_spec
-
 theorem ah_valid_spec (p : Slice U8) (at' : Usize) (h : at'.val ≤ p.length) :
     ipv6.ah_valid p at' ⦃ b =>
       (b = true ↔ ∃ a, AhEncodes true a ((wire p.val).drop at'.val)) ⦄ := by
@@ -183,8 +181,6 @@ theorem ah_valid_spec (p : Slice U8) (at' : Usize) (h : at'.val ≤ p.length) :
   rw [ah_iff]
   exact hb
 
-#print axioms ah_valid_spec
-
 theorem esp_valid_spec (p : Slice U8) (at' : Usize) (h : at'.val ≤ p.length) :
     ipv6.esp_valid p at' ⦃ b =>
       (b = true ↔ ∃ s, EspEncodes s ((wire p.val).drop at'.val)) ⦄ := by
@@ -192,7 +188,5 @@ theorem esp_valid_spec (p : Slice U8) (at' : Usize) (h : at'.val ≤ p.length) :
   intro b hb
   rw [esp_iff]
   exact hb
-
-#print axioms esp_valid_spec
 
 end Ipv6EncodeChain

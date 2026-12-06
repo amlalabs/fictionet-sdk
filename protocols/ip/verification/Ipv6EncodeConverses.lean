@@ -95,8 +95,6 @@ theorem jumbo_mem_first (opts : List Ipv6Option) (l : BitVec 32)
       simp only [firstJumbo]
       exact ih hl' hc'
 
-#print axioms jumbo_mem_first
-
 /-! ## What the walk over Hop-by-Hop Options produces -/
 
 /-- Over Hop-by-Hop Options, every Jumbo Payload option the walk produces carries a length
@@ -194,15 +192,11 @@ theorem firstJumbo_walk (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes)
   have hmem := firstJumbo_mem _ L hL
   exact (walk_hbh_inv cfg hs base area pos _ hmem).1 L rfl
 
-#print axioms firstJumbo_walk
-
 /-- **The walk over Hop-by-Hop Options never reads an option of type 5 as `other`.** -/
 theorem walkOptions_hbh_alert_not_other (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes) :
     ∀ d, Ipv6Option.other 5 d ∉ (walkOptions cfg true hs base pos area).options := by
   intro d hm
   exact (walk_hbh_inv cfg hs base area pos _ hm).2 d rfl
-
-#print axioms walkOptions_hbh_alert_not_other
 
 /-! ## When an options area is sendable -/
 
@@ -319,8 +313,6 @@ theorem optsSendable_of (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Option)
     OptsSendable payload s opts :=
   optsSendable_of_all_seen payload opts s ha hj halert hjumbo hlen h5
 
-#print axioms optsSendable_of
-
 /-! ## What `seenAfter` sets -/
 
 /-- With no Router Alert in the options, `seenAfter` leaves Router Alert and Jumbo Payload
@@ -423,8 +415,6 @@ theorem seenAfter_rsvp_of (s : ipv6.Seen) (opts : List Ipv6Option)
     (seenAfter s opts).rsvp = true ∧ (seenAfter s opts).alert = true :=
   seenAfter_alert_one_sets_rsvp opts s ha hra
 
-#print axioms seenAfter_rsvp_of
-
 /-- `seenAfter` never clears a Jumbo Payload flag. -/
 theorem seenAfter_jumbo_mono : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     s.jumbo = true → (seenAfter s opts).jumbo = true := by
@@ -485,8 +475,6 @@ theorem seenAfter_jumbo_of (s : ipv6.Seen) (opts : List Ipv6Option) (l : BitVec 
     (hl : Ipv6Option.jumboPayload l ∈ opts) : (seenAfter s opts).jumbo = true :=
   seenAfter_jumbo_of_all_seen opts s l hl
 
-#print axioms seenAfter_jumbo_of
-
 /-- Options with no Router Alert and no Jumbo Payload leave `seenAfter` the same. -/
 theorem seenAfter_keeps_all_seen : ∀ (opts : List Ipv6Option) (s : ipv6.Seen),
     (∀ o ∈ opts, (∀ v, o ≠ .routerAlert v) ∧ (∀ l, o ≠ .jumboPayload l)) →
@@ -516,8 +504,6 @@ theorem seenAfter_keeps (s : ipv6.Seen) (opts : List Ipv6Option)
     (hno : ∀ o ∈ opts, (∀ v, o ≠ .routerAlert v) ∧ (∀ l, o ≠ .jumboPayload l)) :
     seenAfter s opts = s :=
   seenAfter_keeps_all_seen opts s hno
-
-#print axioms seenAfter_keeps
 
 /-! ## The extension-header chain -/
 
@@ -592,7 +578,5 @@ theorem chainHasFragment_of_frag (body : Bytes) :
       | Fragment _ _ _ _ =>
         simp [kindOf] at h44
       | Authentication _ _ _ _ => exact (show False from hsh).elim
-
-#print axioms chainHasFragment_of_frag
 
 end Ipv6EncodeConverses

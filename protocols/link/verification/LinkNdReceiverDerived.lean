@@ -13,7 +13,4 @@ theorem role_eq (a b : ndp.Role) :
   cases a <;> cases b <;>
     simp [Decides, ndp.Role.Insts.CoreCmpPartialEqRole.eq, ndp.Role.read_discriminant]
 
-#print axioms role_clone
-#print axioms role_eq
-
 end LinkNdDerived

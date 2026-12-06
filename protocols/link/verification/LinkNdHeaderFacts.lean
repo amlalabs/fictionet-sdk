@@ -42,6 +42,4 @@ theorem valid_allowed (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields)
         simpa [allowed, Link.Nd.bodyOf, role, Link.Nd.brokenIf] using last
     · cases decoded
 
-#print axioms valid_allowed
-
 end LinkNdHeaderFacts

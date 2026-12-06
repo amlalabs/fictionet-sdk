@@ -68,8 +68,6 @@ theorem maskPrefix_ip6 (n length : Nat) (valid : length ≤ 128) :
     simp [bound, below, selected]
   · rw [byte_high_bits _ k (by omega), byte_high_bits _ k (by omega)]
 
-#print axioms maskPrefix_ip6
-
 /-- A prefix keeps its value under RFC 4861 section 4.6.2's mask exactly
 when the bits after the Prefix Length are zero: the low `128 - length`
 bits of its number. -/
@@ -110,7 +108,5 @@ theorem maskPrefix_ip6_self (n length : Nat) (valid : length ≤ 128) (hn : n < 
           apply Nat.testBit_lt_two_pow
           exact lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (by omega))
         simp [hf]
-
-#print axioms maskPrefix_ip6_self
 
 end LinkNdPrefixFacts

@@ -25,8 +25,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip FictionetSpec.Ip.Witness
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv4Decode
 
@@ -93,7 +91,7 @@ theorem be16_spec (p : Slice U8) (i : Usize) (h : i.val + 1 < p.length) :
   step as ⟨j, hj⟩
   step as ⟨y, hy⟩
   step as ⟨d, hd⟩
-  simp only [WP.spec_ok, UScalar.val_or]
+  simp only [UScalar.val_or]
   have hx' : x.val = byteAt (wire p.val) i.val := by
     rw [byteAt_w _ _ (by scalar_tac), hx]; simp [getElem!_pos p.val i.val (by scalar_tac)]
   have hy' : y.val = byteAt (wire p.val) (i.val + 1) := by
@@ -124,7 +122,7 @@ theorem be32_spec (p : Slice U8) (i : Usize) (h : i.val + 3 < p.length) :
   step as ⟨j3, hj3⟩
   step as ⟨x3, h3⟩
   step as ⟨c3, hc3⟩
-  simp only [WP.spec_ok, UScalar.val_or]
+  simp only [UScalar.val_or]
   have e : ∀ (k : Nat) (x : U8), i.val + k < p.length → p.val[i.val + k]! = x →
       x.val = byteAt (wire p.val) (i.val + k) := by
     intro k x hk hx
@@ -166,8 +164,8 @@ def Fields (B : Bytes) (h : ipv4.Header) : Prop :=
   h.fragment_offset.val = v4FragmentOffset B ∧ h.ttl.val = v4Ttl B ∧ h.protocol.val = v4Protocol B ∧
   h.checksum.val = v4Checksum B ∧ h.source.val = v4Src B ∧ h.destination.val = v4Dst B
 
-theorem flag_bit (f : U16) (c : U16) (k : Nat) (hc : c.val = 2 ^ (8 + k)) (hk : k < 8)
-    (b6 b7 : Nat) (h6 : b6 < 256) (h7 : b7 < 256) (hf : f.val = b6 * 256 + b7) :
+theorem flag_bit (f : U16) (c : U16) (k : Nat) (hc : c.val = 2 ^ (8 + k)) (_hk : k < 8)
+    (b6 b7 : Nat) (_h6 : b6 < 256) (h7 : b7 < 256) (hf : f.val = b6 * 256 + b7) :
     ((f &&& c) != 0#u16) = decide (b6 / 2 ^ k % 2 = 1) := by
   rw [u16_bne, UScalar.val_and, hc]
   have : (0#u16 : U16).val = 0 := rfl
@@ -367,7 +365,7 @@ theorem decode4_options {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 
   refine ⟨fun e fe => ?_, fun e fe ie => ?_, fun os d fe ie md => ?_⟩
   all_goals
     unfold decode4
-    simp only [h1, h2, h3, h4, h5', h6, h7, ↓reduceIte, ne_eq, not_true_eq_false, not_false_eq_true]
+    simp only [h1, h2, h3, h4, h5', h6, h7, ↓reduceIte, ne_eq, not_true_eq_false]
   · simp [fe]
   · simp [fe, ie]
   · simp [fe, ie, md]
@@ -643,7 +641,7 @@ theorem decode_spec (p : Slice U8) :
   step as ⟨i18, hi18, _⟩
   step as ⟨i24, hi24, _⟩
   step as ⟨i26, hi26, _⟩
-  simp only [WP.spec_ok, Agrees]
+  simp only [Agrees]
   have fe : (frame4 (wire p.val)).error = none := by
     simp [frame4, hhlv, slice, frameIpv4Options]
   have ho : interpretAll (frame4 (wire p.val)).items = .ok [] := by
@@ -796,8 +794,6 @@ theorem ipv4_header_decode (p : Slice U8) :
       · exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inl real)))⟩
       · exact ⟨_, Or.inr (Or.inr (Or.inr (Or.inr real)))⟩
 
-#print axioms ipv4_header_decode
-
 /-- RFC 791 3.1 ("Total Length is the length of the datagram") and 3.2, a
 whole datagram: `ipv4::decode` refuses every datagram a receiver must reject
 (`Ipv4MustReject`) and accepts every one that breaks no rule
@@ -817,7 +813,5 @@ theorem ipv4_datagram_decode (p : Slice U8) :
     refine ⟨fun _ => ⟨e, rfl⟩, fun v => ?_⟩
     obtain ⟨⟨e', he', -⟩, -⟩ := hr
     exact absurd he' (v e')
-
-#print axioms ipv4_datagram_decode
 
 end Ipv4Decode

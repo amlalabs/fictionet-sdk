@@ -58,8 +58,6 @@ theorem checksum_spec (e : ndp.Envelope) :
     have k3 := holds_foldl protocol.val second (source.val ++ dest.val) k2
     simpa [pseudoStart, source, dest, protocol] using k3
 
-#print axioms checksum_spec
-
 def suffix (length : Usize) : Bytes :=
   (if length.val % 2 = 0 then [] else [0#u8]) ++
     (core.num.U32.to_be_bytes (UScalar.cast .U32 length)).val
@@ -115,9 +113,6 @@ theorem checksum_value_spec (sum : checksum.Internet) (length : Usize) :
     have hm := value_holds (word.val.foldl ibyte padded) _ hfinished
     simpa only [hv, WP.spec_ok, suffix, word, List.append_assoc] using hm
 
-#print axioms checksum_value_spec
-
-
 theorem checksum_value_refines (e : ndp.Envelope) (ip : Link.Nd.IpFields)
     (sum : checksum.Internet) (length : Usize) (data : Bytes)
     (hsource : beBytes 16 e.source.val = ip.src.toList.map Link.toWire)
@@ -160,9 +155,6 @@ theorem checksum_valid_refines (e : ndp.Envelope) (ip : Link.Nd.IpFields)
   simp only [Link.Nd.checksumValid, List.length_map, beq_iff_eq]
   omega
 
-#print axioms checksum_value_refines
-#print axioms checksum_valid_refines
-
 theorem checksum_for_refines (e : ndp.Envelope) (ip : Link.Nd.IpFields)
     (sum : checksum.Internet) (length : Usize) (data : Bytes)
     (hsource : beBytes 16 e.source.val = ip.src.toList.map Link.toWire)
@@ -177,7 +169,5 @@ theorem checksum_for_refines (e : ndp.Envelope) (ip : Link.Nd.IpFields)
   refine ⟨value, hcall, ?_⟩
   rw [LinkNdChecksumFacts.checksumFor_wire, ← hzero]
   exact hvalue
-
-#print axioms checksum_for_refines
 
 end LinkNdChecksum

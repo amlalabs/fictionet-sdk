@@ -17,8 +17,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv6Carries
 
@@ -206,8 +204,7 @@ theorem chainUpperAt_nil {nh pos x off : Nat} (h : chainUpperAt nh pos [] = some
 theorem wire_take_drop (l : List U8) (lim : Nat) :
     (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) (List.slice 0 lim l)).drop 40 =
       slice (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l) 40 (lim - 40) := by
-  simp only [List.slice, List.drop_zero, Nat.sub_zero, slice, List.map_take, List.drop_take,
-    List.map_drop]
+  simp only [List.slice, List.drop_zero, Nat.sub_zero, slice, List.map_take, List.drop_take]
 
 /-- RFC 4443 2.4 (e.1) and (e.2), "An ICMPv6 error message MUST NOT be
 originated as a result of receiving ... An ICMPv6 error message ... An

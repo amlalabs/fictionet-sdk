@@ -335,8 +335,4 @@ theorem fragment_packet_cfg (cfg : Ipv6Config) (b : Bytes) (q : Nat)
         · rw [hres'] at hes
           simp at hes
 
-#print axioms Ipv6FragmentCfg.walkOptions_cfg
-#print axioms Ipv6FragmentCfg.walkChain_cfg_frag
-#print axioms Ipv6FragmentCfg.fragment_packet_cfg
-
 end Ipv6FragmentCfg

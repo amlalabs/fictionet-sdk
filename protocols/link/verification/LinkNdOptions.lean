@@ -77,11 +77,4 @@ theorem ignore_field (label : fictionet_codec.view.Name) (span : fictionet_codec
 
 theorem ignore_close : ndp.Ignore.Insts.Fictionet_codecViewView.close () = ok () := rfl
 
-#print axioms uses_option_spec
-#print axioms option_type_spec
-#print axioms option_shape_spec
-#print axioms receive_option_spec
-#print axioms unused_option_retained
-#print axioms rejected_length_unusable
-
 end LinkNdOptions

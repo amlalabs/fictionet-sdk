@@ -200,10 +200,4 @@ theorem host_rs_rejected {R : Type} (inst : ndp.ReceiverView R)
   simp [headerResult, checkResult, LinkNdValidate.addressResult, receiver,
     LinkNdValidate.bodyView, LinkNdHeaderFacts.allowed, host]
 
-#print axioms check_header_spec
-#print axioms accept_header_spec
-#print axioms header_byte_step
-#print axioms header_byte_valid
-#print axioms host_rs_rejected
-
 end LinkNdHeader

@@ -93,10 +93,4 @@ theorem end_receive_refines {R : Type} (inst : ndp.ReceiverView R) (s : ndp.Mess
     simpa only [beq_iff_eq] using wire_valid
   simpa only [valid] using end_call
 
-#print axioms full_spec
-#print axioms next_spec
-#print axioms reset_spec
-#print axioms end_spec
-#print axioms end_receive_refines
-
 end LinkNdControl

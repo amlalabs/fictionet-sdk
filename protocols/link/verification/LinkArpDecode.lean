@@ -13,8 +13,6 @@ theorem header_spec (sl : Slice U8) :
   rw [LinkArpHeader.read_spec]
   by_cases h8 : sl.val.length < 8 <;> simp [h8]
 
-#print axioms header_spec
-
 def packetOf (bytes : Bytes) (p : arp.Decoded) : Link.Arp.Packet :=
   { hrd := (num16 p.header.hardware).val
     pro := (num16 p.header.protocol).val
@@ -72,8 +70,6 @@ theorem decode_after_header (sl : Slice U8) (h : arp.Header)
       simp only [hs, ht, hp, hf]
       congr <;> omega
 
-#print axioms decode_after_header
-
 theorem header_meaning (l : Bytes) :
     (num16 (LinkArpHeader.headerValue l).hardware).val = Link.be16At (l.map Link.ofWire) 0 ∧
     (num16 (LinkArpHeader.headerValue l).protocol).val = Link.be16At (l.map Link.ofWire) 2 ∧
@@ -103,7 +99,5 @@ theorem arpDecode (sl : Slice U8) :
     obtain ⟨hw, pr, op, hl, pl⟩ := header_meaning sl.val
     simp only [hw, pr, op, hl, pl, Link.Arp.decode, List.length_map, h8, ↓reduceIte]
     simp [Link.slice, List.map_drop, List.map_take]
-
-#print axioms arpDecode
 
 end LinkArpDecode

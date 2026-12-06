@@ -99,8 +99,6 @@ theorem whole_spec (bytes : Slice U8) :
   rintro r n rfl
   exact LinkNdFixed.whole_agrees bytes r n ho
 
-#print axioms whole_spec
-
 /-! ## One octet through the byte path -/
 
 section
@@ -306,8 +304,6 @@ theorem run_header_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Sli
           rw [htt]
   · exact ⟨none, s, by simp [ndp.Message.run_header, ho0], fun _ => rfl, by simp⟩
 
-#print axioms run_header_spec
-
 /-! ## Options -/
 
 theorem checked_add_eq (a b c : Usize) (h : a.val + b.val = c.val) :
@@ -355,8 +351,6 @@ theorem byte_kind (s : ndp.Message R) (k : U8) (started : ndp.NdOption)
   simp only [ndp.Message.option_started, hstart, bind_ok, Library.result_branch_ok]
   simp [afterKind, counted, checked_add_eq 0#usize 1#usize 1#usize rfl]
 
-#print axioms byte_kind
-
 /-- The state after an option's length octet. -/
 noncomputable def afterLength (u : ndp.Message R) (b : U8) (t : Usize) (sized : ndp.NdOption)
     (size : Usize) (f : ndp.option_fixed.Fields) : ndp.Message R :=
@@ -393,8 +387,6 @@ theorem byte_length (u : ndp.Message R) (b k : U8) (sized : ndp.NdOption) (size 
   simp [afterLength, counted, checked_add_eq 1#usize 1#usize 2#usize rfl, hne, hsized, hbody,
     lift, core.option.Option.ok_or]
 
-#print axioms byte_length
-
 /-- The state after a body octet, before the option ends. -/
 noncomputable def afterBody (v : ndp.Message R) (b : U8) (t c : Usize) (o : ndp.NdOption)
     (f : ndp.option_fixed.Fields) : ndp.Message R :=
@@ -415,8 +407,6 @@ theorem finish_spec (w : ndp.Message R) (o o2 : ndp.NdOption) (deliver : Bool)
         out := if deliver then some (.Ok (.More (.Option o2))) else w.out }) := by
   unfold ndp.Message.finish_option
   cases deliver <;> simp [ndp.Message.delivered, hd]
-
-#print axioms finish_spec
 
 /-- A body octet before the last: the fixed fields take it. -/
 theorem byte_body_mid (v : ndp.Message R) (b : U8)
@@ -442,8 +432,6 @@ theorem byte_body_mid (v : ndp.Message R) (b : U8)
   · omega
   unfold ndp.Message.option_body
   cases r <;> simp [hF, lift, hc, core.option.Option.ok_or, afterBody, counted, hne]
-
-#print axioms byte_body_mid
 
 /-- The last body octet: the fixed fields take it, and the option ends. -/
 theorem byte_body_last (v : ndp.Message R) (b : U8)
@@ -475,8 +463,6 @@ theorem byte_body_last (v : ndp.Message R) (b : U8)
   cases r <;> cases deliver <;>
     simp [hF, lift, hc, core.option.Option.ok_or, hs2, ndp.Message.finish_option,
       ndp.Message.delivered, hout] <;> simp_all
-
-#print axioms byte_body_last
 
 /-! ### The fixed fields of a body -/
 
@@ -531,8 +517,6 @@ theorem gather_byte (o : ndp.NdOption) (b : U8) (snd : Bool) (a fl : Usize)
     simp [Array.index_usize, show a.val < 30 by omega]
   simp [hidx]
 
-#print axioms gather_byte
-
 /-- The last octet of the fixed fields: `whole` reads them all. -/
 theorem gather_last (o : ndp.NdOption) (b : U8) (snd : Bool) (a fl : Usize)
     (arr : Array U8 30#usize) (hfl : ndp.option_fixed.fixed_len o = ok fl)
@@ -565,8 +549,6 @@ theorem gather_last (o : ndp.NdOption) (b : U8) (snd : Bool) (a fl : Usize)
     hidx, hslice]
   try (apply congrArg (Std.bind _); funext found; rcases found with _ | (_ | _) <;> rfl)
 
-#print axioms gather_last
-
 /-- Octets into the fixed fields that leave them open. -/
 theorem gather_run (o : ndp.NdOption) (snd : Bool) (fl : Usize)
     (hfl : ndp.option_fixed.fixed_len o = ok fl) (h30 : fl.val ≤ 30) :
@@ -588,8 +570,6 @@ theorem gather_run (o : ndp.NdOption) (snd : Bool) (fl : Usize)
       rw [take_set_succ _ _ _ hl]
       simp
     · simp [frun, hb, hrun]
-
-#print axioms gather_run
 
 theorem frun_append (snd : Bool) (f : ndp.option_fixed.Fields) (o : ndp.NdOption)
     (a c : List U8) :
@@ -686,8 +666,6 @@ theorem fields_whole (snd : Bool) (sized found : ndp.NdOption) (fl : Usize)
       simp only [frun, hlast, hwhole, bind_ok]
       simp [ignore_run]
 
-#print axioms fields_whole
-
 /-- Body octets before the last: counted, summed, and through the fixed
 fields as `frun` takes them. -/
 theorem feed_mid (l : List U8) : ∀ (v : ndp.Message R) (f1 : ndp.option_fixed.Fields)
@@ -730,8 +708,6 @@ theorem feed_mid (l : List U8) : ∀ (v : ndp.Message R) (f1 : ndp.option_fixed.
         rfl
     | vis e k => rw [hb] at hrun; simp at hrun
     | div => rw [hb] at hrun; simp at hrun
-
-#print axioms feed_mid
 
 theorem body_spec (o : ndp.NdOption) : ∃ f, ndp.option_fixed.Fields.body o = ok f := by
   obtain ⟨fl, hfl, -, -⟩ := fixed_len_spec o
@@ -802,8 +778,6 @@ theorem feed_option (s : ndp.Message R) (k u last : U8) (init : List U8)
     hl, bind_ok, feed_nil]
   simp [afterLength, afterKind, counted, List.foldl_append]
 
-#print axioms feed_option
-
 /-- What `deliver_option` needs from the receiver: its role and MTU
 answer. -/
 def Answers (receiver : Option R) : Prop :=
@@ -849,8 +823,6 @@ theorem delivered_total (receiver : Option R) (hans : Answers inst receiver)
       obtain ⟨b, hb⟩ := deliver_option_total header o1 role m
       exact ⟨.Ok (o1, b), by simp [hrole, hm, hb]⟩
 
-#print axioms delivered_total
-
 theorem option_started_total (src : U128) (h : ndp.Header) (k : U8) :
     ∃ r, ndp.option_started src h k = ok r := by
   unfold ndp.option_started
@@ -858,7 +830,6 @@ theorem option_started_total (src : U128) (h : ndp.Header) (k : U8) :
   · cases h <;> simp only [bind_ok] <;> split <;> exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
-set_option linter.unusedSimpArgs false in
 theorem option_sized_total (snd : Bool) (h : ndp.Header) (o : ndp.NdOption) (start : Usize)
     (k u : U8) : ∃ r, ndp.option_sized snd h o start k u = ok r := by
   unfold ndp.option_sized
@@ -871,10 +842,8 @@ theorem option_sized_total (snd : Bool) (h : ndp.Header) (o : ndp.NdOption) (sta
     cases ha8 : Usize.checked_add start 8#usize <;>
     cases ha2 : Usize.checked_add start 2#usize <;>
     cases snd <;> cases o <;>
-    simp [hm, ha, ha8, ha2, LinkNdOptions.option_shape_spec, LinkNdOptions.receive_option_spec,
+    simp [hm, ha, LinkNdOptions.option_shape_spec, LinkNdOptions.receive_option_spec,
       lift, core.option.Option.ok_or] <;> split_ifs <;> simp
-
-#print axioms option_sized_total
 
 /-! ### The fixed-field reads of the option bodies return -/
 
@@ -943,15 +912,12 @@ theorem option_whole_returns (o : ndp.NdOption) (body : Slice U8) (snd : Bool) :
     · simp
   | Unknown k sp => exact ⟨_, rfl⟩
 
-#print axioms option_whole_returns
-
 /-- What the run loop needs of the state a step leaves. -/
 def Continues (s u : ndp.Message R) : Prop :=
   u.done = false ∧ u.receiver = s.receiver ∧
     (u.out.isSome = true ∨
       (u.out = none ∧ u.header_done = true ∧ u.option_have = 0#usize))
 
-set_option linter.unusedSimpArgs false in
 /-- `run_option` takes nothing, or exactly the octets of one option that the
 byte path takes to read it and that the checks accept, and leaves the same
 state. -/
@@ -1012,7 +978,7 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
   · apply none_case
     have : ¬ (size ≤ bytes.length) := by scalar_tac
     simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
-      ndp.Message.option_sized, hsz, hsmall, lift, hadd, max_message, hr, hfits,
+      ndp.Message.option_sized, hsz, hsmall, lift, hadd, max_message, hr,
       core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, this]
   have hlen' : size.val ≤ bytes.val.length := by omega
   obtain ⟨whole, hwv⟩ : ∃ w : Slice U8, w.val = bytes.val.take size.val :=
@@ -1032,7 +998,7 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
     simp
   obtain ⟨body, hbv⟩ : ∃ b : Slice U8, b.val = rest.take (size.val - 2) :=
     ⟨Slice.from (rest.take (size.val - 2)) (by
-      have := bytes.property; simp [Slice.length, hb] at this ⊢; omega), Slice.from_val _ _⟩
+      have := bytes.property; simp [hb] at this ⊢; omega), Slice.from_val _ _⟩
   have hbl : body.val.length = size.val - 2 := by
     rw [hbv]
     have : rest.length + 2 = bytes.val.length := by simp [hb]
@@ -1057,7 +1023,7 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
       simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, this]
     have hbigv : ¬ (size.val < 8) := by omega
     simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
-      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hget, hget2,
       hfl, hnone]
   have hfit' : fl.val ≤ size.val - 2 := by omega
   obtain ⟨fields, hfv⟩ : ∃ f : Slice U8, f.val = body.val.take fl.val :=
@@ -1074,19 +1040,19 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
   rcases ow with _ | (found | e)
   · apply none_case
     simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
-      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hget, hget2,
       hfl, hget3, how]
   swap
   · apply none_case
     simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
-      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hget, hget2,
       hfl, hget3, how]
   obtain ⟨rd, hrd⟩ := delivered_total inst s.receiver hans s.header found
   rcases rd with ⟨o2, deliver⟩ | e
   swap
   · apply none_case
     simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
-      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hget, hget2,
       hfl, hget3, how, ndp.Message.delivered, hrd]
   obtain ⟨cnt, hrun⟩ := LinkNdChecksum.run_ok s.sum whole
   rw [hwv] at hrun
@@ -1129,15 +1095,12 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
     · exact Or.inr ⟨by simp [final, hout], by simp [final, hhd], rfl⟩
     · exact Or.inl (by simp [final])
 
-#print axioms run_option_spec
-
 /-! ## The run loop -/
 
 theorem take_add_drop (l : List U8) (a n : Nat) :
     l.take (a + n) = l.take a ++ (l.drop a).take n := by
   rw [List.take_add]
 
-set_option linter.unusedSimpArgs false in
 /-- The loop of `run`: from any state the byte path reaches on a prefix of
 `bytes`, it stops after a longer prefix, and leaves the state the byte
 path reaches on it. -/
@@ -1212,15 +1175,13 @@ theorem loop_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Slice U8)
       | none =>
         have hu' := hnone rfl
         subst hu'
-        exact ⟨taken, u', by simp [hrest, hhd', hfix, hro, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+        exact ⟨taken, u', by simp [hrest, hhd', hro, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
       | some size =>
         obtain ⟨hpos, hlen, hf, -, hr⟩ := hsome size rfl
         obtain ⟨t1, ht1, n, t, hrun, h1, h2, h3⟩ := next size u' hpos hlen hf (hr.trans hrec)
-        exact ⟨n, t, by simp [hrest, hhd', hfix, hro, ht1, hrun, ndp.fixed.Fixed.is_start], h1, h2, h3⟩
+        exact ⟨n, t, by simp [hrest, hhd', hro, ht1, hrun, ndp.fixed.Fixed.is_start], h1, h2, h3⟩
     | Body a arr =>
-      exact ⟨taken, u, by simp [hrest, hhd', hfix, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
-
-#print axioms loop_spec
+      exact ⟨taken, u, by simp [hrest, hhd', ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
 
 /-- `Message::run` is the byte path: it takes a prefix of `bytes`, and the
 state it leaves is the state `Bytewise::byte` leaves taking that prefix one
@@ -1234,8 +1195,6 @@ theorem run_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Slice U8)
   obtain ⟨n, t, h, -, h2, h3⟩ := loop_spec inst rx s bytes hrx hans _ s 0#usize rfl
     (by simp) (by simp [feed]) rfl
   exact ⟨n, t, h, h2, h3⟩
-
-#print axioms run_spec
 
 end
 

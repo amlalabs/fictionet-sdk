@@ -30,9 +30,6 @@ open IcmpWrite (fieldsOf write_ok_cases checksum_verifies_of_withChecksum be16_e
   sent_code_v4 sent_code_v6 byteAt_lt u8_val_lt u16_val_lt u32_val_lt wire_toWire)
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace IcmpEncoder
 
@@ -286,13 +283,13 @@ theorem slice_take60_le (q : FictionetSpec.Ip.Bytes) : (toWire (q.take 60)).leng
   scalar_tac
 
 theorem ofNat8_toNat (c : BitVec 8) : BitVec.ofNat 8 c.toNat = c := by
-  apply BitVec.eq_of_toNat_eq; simp [Nat.mod_eq_of_lt c.isLt]
+  apply BitVec.eq_of_toNat_eq; simp
 
 theorem ofNat16_toNat (c : BitVec 16) : BitVec.ofNat 16 c.toNat = c := by
-  apply BitVec.eq_of_toNat_eq; simp [Nat.mod_eq_of_lt c.isLt]
+  apply BitVec.eq_of_toNat_eq; simp
 
 theorem ofNat32_toNat (c : BitVec 32) : BitVec.ofNat 32 c.toNat = c := by
-  apply BitVec.eq_of_toNat_eq; simp [Nat.mod_eq_of_lt c.isLt]
+  apply BitVec.eq_of_toNat_eq; simp
 
 private theorem uscalar_mk_val {ty : UScalarTy} (v : BitVec ty.numBits) :
     (UScalar.mk (ty := ty) v).val = v.toNat := rfl
@@ -381,9 +378,9 @@ theorem write_zero_buffer_ok (m : icmp.Message) (fam : icmp.Family) (k c : U8) (
     rw [hsc, bind_ok]
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rw [hmtu, bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    simp only [bind_ok]
     rw [hsl, bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    simp only [bind_ok]
     exact ht
   cases r' with
   | Err _ => exact absurd htp.2.1 (by omega)
@@ -953,12 +950,11 @@ private theorem runEncode4_spec_echo (isReq : Bool) (c : BitVec 8) (id sq : BitV
         have h := be16_fields 0#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) (toWire data) sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hcv] at herr; omega
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hid, hsq, hdrop8,
-          ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hid, hsq, hdrop8]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -997,12 +993,11 @@ private theorem runEncode4_spec_echo (isReq : Bool) (c : BitVec 8) (id sq : BitV
         have h := be16_fields 8#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) (toWire data) sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hcv] at herr; omega
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hid, hsq, hdrop8,
-          ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hid, hsq, hdrop8]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1072,12 +1067,11 @@ private theorem runEncode4_spec_fixed (x : Icmp4Message)
           [] t.toNat t.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, toWire, List.map_nil, List.length_append,
           Wire.length_beBytes, Nat.reduceAdd, List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hlen20, hcv] at herr
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen20, hid, hsq, ho, hr, ht,
-          ofNat16_toNat, ofNat32_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen20, hid, hsq, ho, hr, ht]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1140,12 +1134,11 @@ private theorem runEncode4_spec_fixed (x : Icmp4Message)
           [] t.toNat t.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, toWire, List.map_nil, List.length_append,
           Wire.length_beBytes, Nat.reduceAdd, List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hlen20, hcv] at herr
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen20, hid, hsq, ho, hr, ht,
-          ofNat16_toNat, ofNat32_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen20, hid, hsq, ho, hr, ht]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1182,11 +1175,11 @@ private theorem runEncode4_spec_fixed (x : Icmp4Message)
         have h := be16_fields 15#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) [] sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, toWire, List.map_nil, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hlen8, hcv] at herr
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen8, hid, hsq, ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen8, hid, hsq]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1223,11 +1216,11 @@ private theorem runEncode4_spec_fixed (x : Icmp4Message)
         have h := be16_fields 16#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) [] sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, toWire, List.map_nil, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hlen8, hcv] at herr
       · unfold icmp4Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen8, hid, hsq, ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, hlen8, hid, hsq]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1354,7 +1347,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
             have hbe6 : be16 out 6 = v.toNat := by
               rw [be16_eq]; change byteAt out 6 * 256 + byteAt out 7 = v.toNat
               exact be16_of_be32_lt v.isLt hw4
-            simp [heq, hbe6, ofNat16_toNat]
+            simp [heq, hbe6]
         · intro k' hk'
           simp only [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets] at hk'
           rw [be32_eq] at hw4
@@ -1419,12 +1412,11 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
           simpa only [garr, fieldsOf, u16_zero_val, uscalar_mk_val, array_make_val, List.nil_append,
             List.length_nil, Nat.add_zero, List.append_assoc] using h
         have hq20 := hq.1; have hqhl := hq.2.2.2
-        refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets], hq, hc3⟩
+        refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], hq, hc3⟩
         · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
             icmp4CodeZeroTypes, hcv, hdrop8] at herr <;> omega
         · unfold icmp4Meaning
-          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8, hgw,
-            ofNat8_toNat, ofNat32_toNat]
+          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8, hgw]
   · unfold runEncode4; dsimp only
     obtain ⟨qv, hqv, hqvp⟩ := ok_of_spec (valid_v4_quote_spec (Slice.from (toWire (orig.take 60)) (slice_take60_le orig)))
     rw [hqv, bind_ok]
@@ -1477,7 +1469,7 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
         · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
             icmp4CodeZeroTypes, hcv, hdrop8] at herr <;> omega
         · unfold icmp4Meaning
-          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8, ofNat8_toNat]
+          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8]
         · intro k' hk'
           simp only [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets] at hk'
           rw [be32_eq] at hw4; simp only [Nat.reduceAdd] at hw4
@@ -1538,10 +1530,9 @@ private theorem runEncode4_spec_error (x : Icmp4Message)
             · split at herr <;> omega
             · simp [hc0, hp0, hbad.2.2.1] at herr; have := hbad.1; omega
         · unfold icmp4Meaning
-          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8, h4.1,
-            ofNat8_toNat]
+          simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hdrop8, h4.1]
         · intro k' hk'
-          simp [icmpType, icmpCode, hb0', hb1', icmp4UnusedOctets] at hk'
+          simp [icmpType, hb0', icmp4UnusedOctets] at hk'
           rcases hk' with rfl | rfl | rfl <;> simp [h4]
     obtain ⟨qv, hqv, hqvp⟩ := ok_of_spec (valid_v4_quote_spec qslice)
     rw [hqv, bind_ok]
@@ -1605,7 +1596,6 @@ private theorem runEncode4_spec (x : Icmp4Message) :
   | sourceQuench c orig =>
     unfold runEncode4; dsimp only
     simp only [bind_ok]
-    change finishEncode4 _ _ ⦃ _ ⦄
     obtain ⟨⟨r, o⟩, h1, h2⟩ := ok_of_spec (write_ok_cases
       { checksum := 0#u16, message := .V4SourceQuench }
       (Array.to_slice (Std.Array.repeat 20#usize 0#u8)))
@@ -1620,7 +1610,6 @@ private theorem runEncode4_spec (x : Icmp4Message) :
   | unknown t c body =>
     unfold runEncode4; dsimp only
     simp only [bind_ok]
-    change finishEncode4 _ _ ⦃ _ ⦄
     obtain ⟨⟨r, o⟩, h1, h2⟩ := ok_of_spec (write_ok_cases
       { checksum := 0#u16, message := .V4Unknown (UScalar.mk t) (UScalar.mk c) }
       (Array.to_slice (Std.Array.repeat 20#usize 0#u8)))
@@ -1707,7 +1696,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
         by simp [icmpType, icmpCode, hb0', hb1', hc6], by simp [icmpType, hb0'], by simp [icmpType, hb0']⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, ofNat8_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8]
   · unfold runEncode6; dsimp only
     obtain ⟨buf, cs, buf', hw, hcs, hput, hlen, hwc, hcv, hdrop, hb0, hb1, hbe⟩ :=
       write_stream6_ok (UScalar.mk s) (UScalar.mk d) (.V6PacketTooBig (UScalar.mk mtu)) inv
@@ -1729,7 +1718,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
       by simp [icmpType, hb0'], by simp [icmpType, hb0'], by simp [icmpType, hb0']⟩
     · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
     · unfold icmp6Meaning
-      simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hw4, ofNat32_toNat]
+      simp [icmpType, hb0', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hw4]
   · unfold runEncode6; dsimp only
     obtain ⟨⟨r, buf0⟩, hw0, hwp0⟩ := ok_of_spec (write_ok_cases
       { checksum := 0#u16, message := .V6TimeExceeded (UScalar.mk c) }
@@ -1773,7 +1762,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
         by simp [icmpType, hb0'], by simp [icmpType, icmpCode, hb0', hb1', hc1], by simp [icmpType, hb0']⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, ofNat8_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8]
   · unfold runEncode6; dsimp only
     obtain ⟨⟨r, buf0⟩, hw0, hwp0⟩ := ok_of_spec (write_ok_cases
       { checksum := 0#u16, message := .V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr) }
@@ -1817,8 +1806,7 @@ private theorem runEncode6_spec_known (s d : BitVec 128) (x : Icmp6Message)
         by simp [icmpType, hb0'], by simp [icmpType, hb0'], by simp [icmpType, icmpCode, hb0', hb1', hc3]⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hw4,
-          ofNat8_toNat, ofNat32_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hw4]
 
 private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
     (hr : (∃ c id sq data, x = .echoRequest c id sq data ∨ x = .echoReply c id sq data) ∨
@@ -1859,8 +1847,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
         by simp [icmpType, hb0'], by simp [icmpType, hb0'], by simp [icmpType, hb0']⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hid, hsq,
-          ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hid, hsq]
     · rw [ite_neg hc0, WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1902,8 +1889,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
         by simp [icmpType, hb0'], by simp [icmpType, hb0'], by simp [icmpType, hb0']⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
-        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hid, hsq,
-          ofNat16_toNat]
+        simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hid, hsq]
     · rw [ite_neg hc0, WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -1992,8 +1978,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
           by simp [icmpType, hb0', hne], by simp [icmpType, hb0', hne], by simp [icmpType, hb0', hne]⟩
         · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hne, hcv] at herr; omega
         · unfold icmp6Meaning
-          simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hne, show ¬ out.length < 4 by omega, htlt, hdrop4,
-            ofNat8_toNat]
+          simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hne, show ¬ out.length < 4 by omega, htlt, hdrop4]
     · rw [ite_neg htlt, WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -2091,7 +2076,7 @@ private theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
         · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hne, hcv] at herr; omega
         · unfold icmp6Meaning
           simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hne, show ¬ out.length < 4 by omega,
-            show ¬ t.toNat < 128 by omega, hdrop4, ofNat8_toNat]
+            show ¬ t.toNat < 128 by omega, hdrop4]
     · rw [ite_neg htge, WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
       rintro ⟨m, hnoerr, hmean, _⟩
@@ -2271,9 +2256,5 @@ theorem icmp6_encoder_contract :
     have hr : runEncode6 s d x = ok r := (Classical.choose_spec (hex s d x)).1
     change runEncode6 s d x ⦃ res => res = r ⦄
     rw [hr, WP.spec_ok]
-
-#print axioms icmp4_bad_ihl_reportable
-#print axioms icmp4_encoder_contract
-#print axioms icmp6_encoder_contract
 
 end IcmpEncoder

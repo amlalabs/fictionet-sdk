@@ -134,9 +134,6 @@ theorem payload_spec (b : Bytes) (lt : U16) (tagged : Bool) (n : Usize) (hn : n.
         simp only [resultPayload, payloadOf, span, hs, hl, ht, ↓reduceIte, hn]
         rw [← List.length_drop (i := first.val) (l := b), List.take_length]
 
-
-#print axioms payload_spec
-
 theorem tag_meaning (l : Bytes) :
     tci (num16 (LinkEthTag.tagValue (l.drop 14)).control) =
       Link.Eth.tciOf (Link.byteAt (l.map Link.ofWire) 14) (Link.byteAt (l.map Link.ofWire) 15) ∧
@@ -230,8 +227,5 @@ theorem ethDecode (sl : Slice U8) :
     ∃ out, ethernet.decode sl = ok out ∧ Link.Eth.Receives (sl.val.map Link.ofWire) (resultOf sl.val out) := by
   obtain ⟨out, he, hv⟩ := decode_refines sl
   exact ⟨out, he, .envelope, true, Or.inl hv.symm⟩
-
-#print axioms decode_refines
-#print axioms ethDecode
 
 end LinkEthDecode

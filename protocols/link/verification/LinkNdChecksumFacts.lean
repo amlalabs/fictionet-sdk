@@ -27,9 +27,6 @@ theorem checksum_accumulated (src dst : Link.Nd.Ip6) (data : Bytes) :
     exact List.map_id _
   rw [Link.Nd.onesSum, List.map_append, pseudoHeader_wire, mapped]
 
-#print axioms pseudoHeader_wire
-#print axioms checksum_accumulated
-
 def zeroChecksum (data : Bytes) : Bytes := data.take 2 ++ [0#u8, 0#u8] ++ data.drop 4
 
 theorem zeroChecksum_length (data : Bytes) (h : 4 ≤ data.length) :
@@ -46,8 +43,5 @@ theorem checksumFor_wire (ip : Link.Nd.IpFields) (data : Bytes) :
   simp only [Link.Nd.checksumFor, List.length_map, zeroChecksum,
     List.map_append, List.map_cons, List.map_nil, List.map_take, List.map_drop]
   rfl
-
-#print axioms zeroChecksum_length
-#print axioms checksumFor_wire
 
 end LinkNdChecksumFacts

@@ -72,8 +72,6 @@ theorem zeros_spec (p : Slice U8) (a t : Usize) (ht : t.val ≤ p.length) :
   unfold ipv6.zeros
   exact zeros_loop_spec p t ht (t.val - a.val) a le_rfl
 
-#print axioms zeros_spec
-
 theorem imo2 (x : Usize) :
     core.num.Usize.is_multiple_of x 2#usize ⦃ b => (b = true ↔ x.val % 2 = 0) ⦄ := by
   unfold core.num.Usize.is_multiple_of UScalar.is_multiple_of
@@ -566,7 +564,5 @@ theorem options_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Conf
     seen (by omega) (by omega)
   rw [hat] at key
   exact key
-
-#print axioms options_valid_spec
 
 end Ipv6EncodeOptions

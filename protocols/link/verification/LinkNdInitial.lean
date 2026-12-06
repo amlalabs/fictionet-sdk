@@ -50,8 +50,4 @@ theorem raw_spec (e : ndp.Envelope) :
     ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView e none
   exact ⟨result, by simpa only [ndp.MessageRawReceiver.raw] using call, valid⟩
 
-#print axioms with_receiver_spec
-#print axioms receiving_spec
-#print axioms raw_spec
-
 end LinkNdInitial

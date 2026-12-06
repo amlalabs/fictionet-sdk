@@ -19,9 +19,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace IcmpHeaderRfc
 
@@ -268,7 +265,7 @@ theorem nhm_eq (c : U8) (low : U16) :
   unfold icmp.next_hop_mtu
   by_cases h : c.val = 4
   · have : c = 4#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-    simp [this, h]
+    simp [this]
   · have : c ≠ 4#u8 := fun e => h (by rw [e]; rfl)
     simp [this, h]
 
@@ -301,7 +298,7 @@ theorem read4_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     simp only [← c1]
     unfold icmp4Meaning
     have hl : ¬ (wire b.val).length < 8 := by omega
-    simp only [icmpType, icmpCode, k, icmp4MinLength, hl]
+    simp only [icmpType, icmpCode, k, icmp4MinLength]
     have vw' : w.val = be16 (wire b.val) 6 := by simpa using vw
     by_cases h4 : byteAt (wire b.val) 1 = 4
     · simp [h4]
@@ -314,7 +311,6 @@ theorem read4_spec (b : Slice U8) (h2 : 2 ≤ b.length)
       rw [t0, e]; rfl
     rw [k] at hL hc; simp [hlen4, icmp4CodeZeroTypes] at hL hc
     simp only [WP.spec_ok, meaning4]
-    try simp only [← c1]
     unfold icmp4Meaning; simp [icmpType, icmpCode, k, hc, icmp4MinLength, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 5 := by
@@ -347,7 +343,7 @@ theorem read4_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     rw [k] at hL hc; simp [hlen4, icmp4CodeZeroTypes] at hL hc
     simp only [WP.spec_ok, meaning4]
     try simp only [← c1]
-    unfold icmp4Meaning; simp [icmpType, icmpCode, k, hc, icmp4MinLength, hb]; omega
+    unfold icmp4Meaning; simp [icmpType, icmpCode, k, icmp4MinLength, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 12 := by
       have e : b.val[0]! = 12#uscalar := by simpa using heq
@@ -441,7 +437,7 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     rw [k] at hL hc; simp [hlen6] at hL hc
     simp only [WP.spec_ok, meaning6]
     try simp only [← c1]
-    unfold icmp6Meaning; simp [icmpType, icmpCode, k, hc, icmp6IsKnown, hb]; omega
+    unfold icmp6Meaning; simp [icmpType, icmpCode, k, icmp6IsKnown, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 2 := by
       have e : b.val[0]! = 2#uscalar := by simpa using heq
@@ -450,8 +446,7 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     obtain ⟨w, hw, vw⟩ := be32_ok b 4#usize (by scalar_tac)
     have vw' : w.val = be32 (wire b.val) 4 := by simpa using vw
     rw [hw]; simp only [bind_ok, WP.spec_ok, meaning6]
-    try simp only [← c1]
-    unfold icmp6Meaning; rw [← vw']; simp [icmpType, icmpCode, k, hc, icmp6IsKnown, hb]; omega
+    unfold icmp6Meaning; rw [← vw']; simp [icmpType, k, icmp6IsKnown, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 3 := by
       have e : b.val[0]! = 3#uscalar := by simpa using heq
@@ -459,7 +454,7 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     rw [k] at hL hc; simp [hlen6] at hL hc
     simp only [WP.spec_ok, meaning6]
     try simp only [← c1]
-    unfold icmp6Meaning; simp [icmpType, icmpCode, k, hc, icmp6IsKnown, hb]; omega
+    unfold icmp6Meaning; simp [icmpType, icmpCode, k, icmp6IsKnown, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 4 := by
       have e : b.val[0]! = 4#uscalar := by simpa using heq
@@ -469,7 +464,7 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     have vw' : w.val = be32 (wire b.val) 4 := by simpa using vw
     rw [hw]; simp only [bind_ok, WP.spec_ok, meaning6]
     try simp only [← c1]
-    unfold icmp6Meaning; rw [← vw']; simp [icmpType, icmpCode, k, hc, icmp6IsKnown, hb]; omega
+    unfold icmp6Meaning; rw [← vw']; simp [icmpType, icmpCode, k, icmp6IsKnown, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 128 := by
       have e : b.val[0]! = 128#uscalar := by simpa using heq
@@ -571,12 +566,10 @@ theorem icmp4_header_decode (m : Slice U8) :
   step with code4_spec as ⟨r, hr⟩
   rw [hr]
   split_ifs with hz
-  · simp only [bind_ok]
-    rw [WP.spec_ok]
+  · rw [WP.spec_ok]
     refine Or.inr ⟨rfl, by omega, ?_, ?_⟩
     · show icmp4CodeZeroTypes (byteAt (wire m.val) 0) = true; rw [t0]; exact hz.1
     · show byteAt (wire m.val) 1 ≠ 0; rw [c1]; exact hz.2
-  simp only [bind_ok]
   step with hlen4_spec as ⟨L, hL⟩
   have ml : hlen4 (byteAt (wire m.val) 0) = icmp4MinLength (icmpType (wire m.val)) := by
     unfold hlen4 icmp4MinLength icmpType; split_ifs <;> omega
@@ -655,12 +648,10 @@ theorem icmp6_header_decode (m : Slice U8) :
   step with code6_spec as ⟨r, hr⟩
   rw [hr]
   split_ifs with hz
-  · simp only [bind_ok]
-    rw [WP.spec_ok]
+  · rw [WP.spec_ok]
     refine Or.inr ⟨rfl, fun _ _ => ⟨by omega, ?_, ?_⟩⟩
     · show byteAt (wire m.val) 0 = 128 ∨ byteAt (wire m.val) 0 = 129; rw [t0]; exact hz.1
     · show byteAt (wire m.val) 1 ≠ 0; rw [c1]; exact hz.2
-  simp only [bind_ok]
   step with hlen6_spec as ⟨L, hL⟩
   have ml : hlen6 (byteAt (wire m.val) 0) = (if icmp6IsKnown (icmpType (wire m.val)) then 8 else 4) := by
     unfold hlen6 icmpType icmp6IsKnown; simp
@@ -683,8 +674,5 @@ theorem icmp6_header_decode (m : Slice U8) :
   refine ⟨by simpa using vw, ?_⟩
   rw [hmsg]
   cases msg <;> rfl
-
-#print axioms icmp4_header_decode
-#print axioms icmp6_header_decode
 
 end IcmpHeaderRfc

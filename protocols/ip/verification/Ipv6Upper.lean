@@ -17,8 +17,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv6Upper
 
@@ -144,7 +142,7 @@ private theorem upper_loop_spec (q : Slice U8) :
                 by_cases h44 : next.val = 44
                 · simp [h44]
                 · by_cases h51 : next.val = 51
-                  · simp [h44, h51]; omega
+                  · simp [h51]; omega
                   · simp [h44, h51]; omega
               by_cases hmis_t : mis = true
               · simp only [hmis_t, ↓reduceIte, WP.spec_ok]
@@ -155,11 +153,11 @@ private theorem upper_loop_spec (q : Slice U8) :
                 unfold quotedUpper
                 rw [hwl]
                 simp [h51, hge2, hbad]
-              · simp only [hmis_t, ↓reduceIte]
+              · simp only [hmis_t]
                 have hmis_f : ¬ (next.val = 51 ∧ (sz.val < 12 ∨ sz.val % 8 ≠ 0)) := by
                   intro h; exact hmis_t (by rw [hmis]; exact decide_eq_true h)
                 by_cases hbig : sz > rest
-                · simp only [hbig, ↓reduceIte, WP.spec_ok]
+                · simp only [hbig, ↓reduceIte]
                   have hgt : ¬ at'.val + sz.val ≤ q.length := by scalar_tac
                   unfold quotedUpper
                   rw [hwl]
@@ -269,6 +267,3 @@ theorem ipv6_quoted_protocol (q : Slice U8) (h40 : 40 ≤ q.length)
   simp [hlen, h40, hv6]
 
 end Ipv6Upper
-
-#print axioms Ipv6Upper.ipv6_upper
-#print axioms Ipv6Upper.ipv6_quoted_protocol

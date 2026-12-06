@@ -21,8 +21,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip FictionetSpec.Ip.Witness Ipv4Decode
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv4Deliver
 
@@ -80,11 +78,11 @@ theorem decodeIpv4Option_incompleteRoute (pos : Nat) (r : RawOption)
     by_cases h130 : t = 130 ∧ len = 11
     · simp [h130, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
     · by_cases h136 : t = 136 ∧ len = 4
-      · simp [h130, h136, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+      · simp [h136, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
       · by_cases h148 : t = 148
-        · simp [h130, h136, h148, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+        · simp [h148, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
         · by_cases h68 : t = 68
-          · simp [h130, h136, h148, h68, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
+          · simp [h68, Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
           · by_cases h131 : t = 131
             · subst h131
               have hroute : len ≥ 3 ∧ (len - 3) % 4 = 0 := by
@@ -110,7 +108,7 @@ theorem decodeIpv4Option_incompleteRoute (pos : Nat) (r : RawOption)
                 simp only [h130, h136, h148, h68, h131, ↓reduceIte,
                   Ipv4Option.incompleteRoute, Ipv4Options.openRoute, or_true, true_and, hrl]
               · by_cases h7 : t = 7
-                · simp [h130, h136, h148, h68, h131, h137, h7,
+                · simp [h7,
                     Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
                 · simp [h130, h136, h148, h68, h131, h137, h7,
                     Ipv4Option.incompleteRoute, Ipv4Options.openRoute]
@@ -408,7 +406,7 @@ theorem decode_deliver_eq (p : Slice U8) :
         (if ((UScalar.cast .U8 i1 : U8) != 69#u8) = true
          then ipv4.decode_other p (UScalar.cast .U8 i1) .Deliver
          else ipv4.decode p .Receive) := by
-      simp only [h20', ↓reduceIte, hw0, hi1, lift, bind_ok, bind_tc_ok]
+      simp only [h20', ↓reduceIte, hw0, hi1, lift, bind_ok]
     exact hlhs.trans hrhs.symm
 
 /-- A datagram whose header is twenty octets carries no options, so no
@@ -517,7 +515,5 @@ theorem ipv4_deliver_decode (p : Slice U8) :
     | BadIhl => exact ⟨_, c.rejects_for_real_errors _ _ hr, rfl⟩
     | BadChecksum => exact ⟨_, c.rejects_for_real_errors _ _ hr, rfl⟩
     | BadTotalLength => exact ⟨_, c.rejects_for_real_errors _ _ hr, rfl⟩
-
-#print axioms ipv4_deliver_decode
 
 end Ipv4Deliver

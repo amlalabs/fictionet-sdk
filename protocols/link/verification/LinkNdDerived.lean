@@ -164,14 +164,4 @@ theorem redirect_eq (a b : ndp.fixed.Redirect) :
     refine ⟨_, rfl, ?_⟩ <;> simp only [ndp.fixed.Redirect.mk.injEq] <;>
     (try simp only [true_iff, false_iff, Bool.false_eq_true] at *) <;> tauto
 
-#print axioms error_eq
-#print axioms prefix_eq
-#print axioms header_eq
-#print axioms option_eq
-#print axioms event_eq
-#print axioms solicitation_eq
-#print axioms advertisement_eq
-#print axioms neighbor_eq
-#print axioms redirect_eq
-
 end LinkNdDerived

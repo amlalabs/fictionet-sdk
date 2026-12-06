@@ -19,8 +19,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip Ipv4Write
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv4WriteFrag
 
@@ -191,15 +189,15 @@ theorem write_fragment_spec (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
       lor_eq_add _ _ 32 (by omega) (by omega)
     rw [e1, e2]
   step with put64_spec out1 8#usize _ (by scalar_tac) as ⟨out2, v2, l2⟩
-  rw [v1, wr_wr' _ _ _ _ _ (by simp [be8_len]) (by simp [be8_len]; omega)] at v2
+  rw [v1, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at v2
   step with put32_spec out2 16#usize o.destination (by scalar_tac) as ⟨out3, v3, l3⟩
-  rw [v2, wr_wr' _ _ _ _ _ (by simp [be8_len]) (by simp [be8_len, be4_len]; omega)] at v3
+  rw [v2, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at v3
   have hbe0 : Wire.beBytes 8 (((i24 ||| i26) ||| i29) ||| core.convert.num.FromU64U16.from flags).val =
       [69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
         Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val := by
     let L1 : List U8 := [69#u8, o.tos] ++ Wire.beBytes 2 total.val ++
       Wire.beBytes 2 o.identification.val ++ Wire.beBytes 2 flags.val
-    have hL1_len : L1.length = 8 := by simp [L1, be2_len]
+    have hL1_len : L1.length = 8 := by simp [L1]
     have hL1_nat : Wire.beNat L1 =
         ver_tos.val * 2 ^ 48 + total.val * 2 ^ 32 + o.identification.val * 2 ^ 16 + flags.val := by
       simp only [L1, Wire.beNat_append, be2_len, beNat_be2 _ ht_lt, beNat_be2 _ hid_lt,
@@ -213,7 +211,7 @@ theorem write_fragment_spec (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
   have hbe1 : Wire.beBytes 8 ((i34 ||| i36) ||| core.convert.num.FromU64U32.from o.source).val =
       [o.ttl, o.protocol] ++ Wire.beBytes 2 sum.val ++ Wire.beBytes 4 o.source.val := by
     let L2 : List U8 := [o.ttl, o.protocol] ++ Wire.beBytes 2 sum.val ++ Wire.beBytes 4 o.source.val
-    have hL2_len : L2.length = 8 := by simp [L2, be2_len, be4_len]
+    have hL2_len : L2.length = 8 := by simp [L2]
     have hL2_nat : Wire.beNat L2 =
         ttl_proto.val * 2 ^ 48 + sum.val * 2 ^ 32 + o.source.val := by
       simp only [L2, Wire.beNat_append, be2_len, be4_len, beNat_be2 _ hsum_lt, beNat_be4 _ hsrc_lt]
@@ -251,7 +249,7 @@ theorem write_fragment_spec (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
       simp only [Ipv4Encode.hdrList, List.append_nil, List.cons_append, List.nil_append,
         Wire.words16, List.sum_cons]
       have hwa := Wire.words16_sum_append (Wire.beBytes 4 o.source.val)
-        (Wire.beBytes 4 o.destination.val) (by simp [be4_len])
+        (Wire.beBytes 4 o.destination.val) (by simp)
       rw [hwa, words16_be4_sum _ hsrc_lt, words16_be4_sum _ hdst_lt,
         be2_val _ ht_lt, be2_val _ hid_lt, be2_val _ hfl_lt, hver_tos_val, httl_proto_val]
       simp only [show (69#u8 : U8).val = 69 from rfl, show (0#u8 : U8).val = 0 from rfl]
@@ -390,7 +388,5 @@ theorem ipv4_fragment_write (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
     intro r hr
     subst hr
     exact ⟨rfl, hok⟩
-
-#print axioms ipv4_fragment_write
 
 end Ipv4WriteFrag

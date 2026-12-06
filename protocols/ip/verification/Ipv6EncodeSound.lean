@@ -590,6 +590,4 @@ theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
       show e.pos + 2 = 40 + (e.pos - 40 + 2) by omega, ← Ipv6Write.be16_drop]
     exact ⟨h1, h2⟩
 
-#print axioms encodes_of_sendable
-
 end Ipv6EncodeSound

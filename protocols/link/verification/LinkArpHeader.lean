@@ -52,7 +52,4 @@ theorem write_spec (v : arp.Header) :
     ∃ a, arp.Header.pz_write v = ok a ∧ a.val = headerBytes v :=
   ⟨_, arp.Header.pz_write_eq v, by rw [arp.Header.toBytes_val, bytes_eq]⟩
 
-#print axioms read_spec
-#print axioms write_spec
-
 end LinkArpHeader

@@ -28,8 +28,6 @@ theorem commonBroken_address_valid (kind : Link.Nd.Kind) (ip : Link.Nd.IpFields)
   all_goals simp_all only [Bool.eq_false_iff]
   all_goals tauto
 
-#print axioms commonBroken_address_valid
-
 theorem unspecified_value (address : Link.Nd.Ip6) :
     Link.Nd.isUnspecified address = true ↔ beNat (address.toList.map Link.toWire) = 0 := by
   rw [beNat_zero_iff]
@@ -84,8 +82,6 @@ theorem mask_linkLocal (address : Link.Nd.Ip6) (length : Nat) (h : 10 ≤ length
     rcases cases with rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp [Link.Nd.maskPrefix] <;> omega
 
-#print axioms mask_linkLocal
-
 def solicitedPrefix : List UInt8 := [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255]
 
 theorem solicited_prefix (address : Link.Nd.Ip6) :
@@ -133,14 +129,5 @@ theorem solicited (n : Nat) (h : n < 2 ^ 128) :
       exact List.map_id _
     have same := congrArg (List.map Link.ofWire) bytes
     simpa only [invert] using same
-
-#print axioms solicited_prefix
-#print axioms solicitedNode_iff_prefix
-#print axioms solicited
-
-#print axioms multicast
-#print axioms linkLocal
-#print axioms unspecified_value
-#print axioms unspecified
 
 end LinkNdAddressFacts

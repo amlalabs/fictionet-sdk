@@ -83,8 +83,6 @@ theorem sized_spec (data : fictionet_codec.parse.Span) (fixed backing : Usize) (
           have hmod : ¬ (fixed.val + (data.end.val - data.start.val)) % 8 = 0 := by omega
           simp [WP.spec_ok, hmod]
 
-#print axioms Ipv6EncodeWrite.sized_spec
-
 theorem hop_fits (nh : U8) (sp : fictionet_codec.parse.Span) (l : Bytes) :
     HeaderFits (.HopByHop nh sp) l ↔ (sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ l.length ∧
       (2 + (sp.end.val - sp.start.val)) % 8 = 0 ∧ 2 + (sp.end.val - sp.start.val) ≤ 2048) := by
@@ -195,8 +193,6 @@ theorem shape_spec (h : ip.Extension) (backing : Slice U8) :
   | Authentication nh a b s =>
     unfold ipv6.shape
     simp [WP.spec_ok, HeaderFits, Shaped]
-
-#print axioms Ipv6EncodeWrite.shape_spec
 
 /-! ## The chain's size: `ipv6::chain_size` -/
 
@@ -328,8 +324,6 @@ theorem chain_size_spec (headers : Slice ip.Extension) (backing : Slice U8) :
   intro o ho
   simpa [h0] using ho
 
-#print axioms Ipv6EncodeWrite.chain_size_spec
-
 /-! ## Next Header checks: `ipv6::kind`, `ipv6::names`, `ipv6::linked`, `ipv6::after_chain` -/
 
 theorem kind_spec (h : ip.Extension) : ipv6.kind h ⦃ k => k.val = kindOf h ⦄ := by
@@ -341,13 +335,9 @@ theorem kind_spec (h : ip.Extension) : ipv6.kind h ⦃ k => k.val = kindOf h ⦄
   unfold ipv6.kind
   cases h <;> simp [WP.spec_ok, kindOf, c0, c43, c44, c51, c60]
 
-#print axioms Ipv6EncodeWrite.kind_spec
-
 theorem names_spec (h : ip.Extension) : ipv6.names h ⦃ k => k.val = namesOf h ⦄ := by
   unfold ipv6.names
   cases h <;> simp [WP.spec_ok, namesOf]
-
-#print axioms Ipv6EncodeWrite.names_spec
 
 /-! ## `ipv6::linked` and `ipv6::after_chain`: loops over the headers -/
 
@@ -409,8 +399,6 @@ theorem linked_spec (next : U8) (headers : Slice ip.Extension) (backing : Bytes)
   intro b hb
   simpa [h0] using hb
 
-#print axioms Ipv6EncodeWrite.linked_spec
-
 theorem after_chain_loop_spec (headers : Slice ip.Extension) (backing : Bytes) :
     ∀ (n : Nat) (naming : U8) (i : Usize), headers.length - i.val ≤ n → i.val ≤ headers.length →
       ipv6.after_chain_loop headers naming i ⦃ k =>
@@ -457,8 +445,6 @@ theorem after_chain_spec (next : U8) (headers : Slice ip.Extension) (backing : B
   intro k hk
   simpa [h0] using hk
 
-#print axioms Ipv6EncodeWrite.after_chain_spec
-
 theorem put_fields_spec (out : Slice U8) (at' : Usize) (h : ip.Extension) (size : Usize) (d : Bytes)
     (hs : Shaped h d) (hsize : size.val = (headerOctets h d).length)
     (hfit : at'.val + fixedOf h ≤ out.length) :
@@ -479,8 +465,6 @@ theorem put_fields_spec (out : Slice U8) (at' : Usize) (h : ip.Extension) (size 
   · rw [hr, wire_wr, hW]
     unfold ovw
     rw [take_fixed_length h d hs]
-
-#print axioms Ipv6EncodeWrite.put_fields_spec
 
 /-! ## The octets `ipv6::put_chain` writes -/
 
@@ -635,7 +619,5 @@ theorem put_chain_spec (out : Slice U8) (headers : Slice ip.Extension) (backing 
   refine ⟨h1, ?_⟩
   rw [h2]
   simp [ovw, h0]
-
-#print axioms Ipv6EncodeWrite.put_chain_spec
 
 end Ipv6EncodeWrite

@@ -18,8 +18,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip FictionetSpec.Ip.Witness
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace Ipv4Rejoin
 
@@ -112,7 +110,7 @@ theorem ipv4_ecn (p : Slice U8) (h : 2 ≤ p.length) :
     ipv4.ecn p ⦃ c => c.val = v4Tos (wire p.val) % 4 ⦄ := by
   unfold ipv4.ecn
   step as ⟨b, hb⟩
-  simp only [WP.spec_ok, UScalar.val_and]
+  simp only [UScalar.val_and]
   rw [show (3#u8 : U8).val = 2 ^ 2 - 1 by rfl, Nat.and_two_pow_sub_one_eq_mod, v4Tos,
     Ipv4Decode.byteAt_w _ _ (by scalar_tac), hb]
   try simp [getElem!_pos p.val 1 (by scalar_tac)]
@@ -224,7 +222,7 @@ theorem rejoin_true (unit : Slice U8) (hl : Usize) (ecn : U8) (h20 : 20 ≤ hl.v
   simp [Ipv4Write.wr] at v3
   step with Ipv4Write.put16_spec u3 10#usize 0#u16 (by scalar_tac) as ⟨u4, v4, l4⟩
   rw [v3, Ipv4Write.be2_eq, Ipv4Write.byte_zero] at v4
-  simp [Ipv4Write.wr, Ipv4Write.byte_zero] at v4
+  simp [Ipv4Write.wr] at v4
   step as ⟨hdr, hhdr, hhdrlen⟩
   step with CodecMeaning.internet_spec as ⟨sum, hsum⟩
   step with Ipv4Write.put16_spec u4 10#usize sum (by scalar_tac) as ⟨u5, v5, l5⟩
@@ -260,7 +258,7 @@ theorem byteAt_past (P rest : List U8) (hP : P.length = 12) (i : Nat) (hi : 12 �
 
 /-- An octet inside the first `n`. -/
 theorem byteAt_take (b : Bytes) (n i : Nat) (h : i < n) : byteAt (b.take n) i = byteAt b i := by
-  simp [byteAt, List.getElem?_take, h]
+  simp [byteAt, h]
 
 /-- A slice inside the first `n`. -/
 theorem slice_take (b : Bytes) (n a k : Nat) (h : a + k ≤ n) : slice (b.take n) a k = slice b a k := by

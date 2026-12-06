@@ -2947,6 +2947,4 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
                   | _ => simp [LinkNdOptionRead.solicits] at hsol⟩
             rw [hsend_none] at hso; simp at hso
 
-#print axioms put_message_refines
-
 end LinkNdEncode

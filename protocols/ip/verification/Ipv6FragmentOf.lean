@@ -131,7 +131,6 @@ theorem walkChain_fragment_fields (cfg : Ipv6Config) (pl basePl : Nat) :
   rw [Ipv6Fragment.if_f c6] at he
   split at he <;> simp at he
 
-
 open Ipv6Fragment (if_t if_f dif_t dif_f) in
 /-- A walk that ends at a fragment's data recorded that Fragment header. -/
 theorem walkChain_frag_end (cfg : Ipv6Config) (pl basePl q : Nat) :
@@ -376,7 +375,5 @@ theorem ipv6_fragment_of (cfg : Ipv6Config) (p : Slice U8) :
       · rw [hnhf, hfield]
         simp only [hposa]
         rfl
-
-#print axioms ipv6_fragment_of
 
 end Ipv6FragmentOf

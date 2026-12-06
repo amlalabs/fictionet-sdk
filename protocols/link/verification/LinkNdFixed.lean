@@ -122,8 +122,6 @@ theorem whole_take (s t : Slice U8) (n : Nat) (ht : t.val = s.val.take n) (k : U
   all_goals try simp only [bind_ok]
   all_goals rfl
 
-#print axioms whole_take
-
 /-! ## What each header means (RFC 4861 sections 4.1 to 4.5) -/
 
 theorem finish_spec (code : U8) (header : ndp.Header) :
@@ -240,8 +238,6 @@ theorem whole_some (s : Slice U8) (r : core.result.Result (Option ndp.Header) nd
              by scalar_tac⟩)
       | simp at h
 
-#print axioms whole_some
-
 /-! ## The byte path -/
 
 /-- The fixed header, octet by octet through `Fixed::byte`, until a result
@@ -311,8 +307,6 @@ theorem start_byte (k : U8) (sz : Usize) (hs : ndp.fixed.size k = ok sz) :
     have hle : ¬ sz.val ≤ 1 := by omega
     simp [hz, hz', hup, hidx, hs, hle, one_add]
 
-#print axioms start_byte
-
 /-- One octet into the header before its last. -/
 theorem gather_byte (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
     (hk : arr.val[0]! = k) (hs : ndp.fixed.size k = ok sz) (ha : 1 ≤ a.val)
@@ -328,8 +322,6 @@ theorem gather_byte (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
   have hlt2 : c < sz := by scalar_tac
   unfold ndp.fixed.Fixed.byte
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, fixed_max, hna, hup, hc, hidx, hs, hlt2]
-
-#print axioms gather_byte
 
 /-- The header's last octet: `whole` reads the gathered octets. -/
 theorem gather_last (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
@@ -368,8 +360,6 @@ theorem gather_last (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
   funext found
   rcases found with _ | ⟨r, _⟩ <;> rfl
 
-#print axioms gather_last
-
 /-- Octets into the header that leave it open. -/
 theorem gather_run (k : U8) (sz : Usize) (hs : ndp.fixed.size k = ok sz) (h40 : sz.val ≤ 40) :
     ∀ (l : List U8) (a : Usize) (arr : Std.Array U8 40#usize), arr.val[0]! = k → 1 ≤ a.val →
@@ -395,8 +385,6 @@ theorem gather_run (k : U8) (sz : Usize) (hs : ndp.fixed.size k = ok sz) (h40 : 
       rw [take_set_succ _ _ _ hl]
       simp
     · simp [fixedRun, hb, hrun]
-
-#print axioms gather_run
 
 /-- What `whole` reads, the byte path reads: from `Start`, the octets
 before the last leave the header open, and the last gives the same result. -/
@@ -453,8 +441,6 @@ theorem whole_agrees (bytes : Slice U8) (r : core.result.Result (Option ndp.Head
   rw [hlast, hw, h]
   simp only [bind_ok]
 
-#print axioms whole_agrees
-
 /-- A run that leaves the header open, then one more octet: the run over
 both gives that octet's result. -/
 theorem fixed_run_snoc (s f0 : ndp.fixed.Fixed) (pre : Wire.Bytes) (b : U8)
@@ -495,8 +481,6 @@ theorem run_whole (bytes : Slice U8) (r : core.result.Result (Option ndp.Header)
     rw [← hs1, ← hl, List.take_length]
   rw [hfull]
   exact fixed_run_snoc .Start f0 _ _ r f hopen hlast
-
-#print axioms run_whole
 
 theorem ofWire_byte (l : List U8) (i : Nat) : (l[i]!).val = Link.byteAt (l.map Link.ofWire) i :=
   getElem!_val l i
@@ -558,7 +542,6 @@ theorem rdr_destination (a : Std.Array U8 40#usize) :
     (ndp.fixed.Redirect.ofBytes a).destination.val = a.val.drop 24 := by
   conv_rhs => rw [← ndp.fixed.Redirect.read_write a]
   simp [ndp.fixed.Redirect.bytes, List.drop_append]
-
 
 theorem flag8_128 (x : U8) :
     (x &&& 128#u8 != 0#u8) = (x.val / 128 % 2 == 1) := by
@@ -682,8 +665,6 @@ theorem solicitation_semantic (s : Slice U8) (rest : Wire.Bytes)
     rw [pad_get _ _ 1 (by simp) hl, ofWire_byte]
   exact ⟨f, by simp only [hf, hc], rfl⟩
 
-#print axioms solicitation_semantic
-
 /-- A Router Advertisement (RFC 4861 section 4.2): read when Code is 0; the
 header's fields are the body's. -/
 theorem advertisement_semantic (s : Slice U8) (rest : Wire.Bytes)
@@ -731,8 +712,6 @@ theorem advertisement_semantic (s : Slice U8) (rest : Wire.Bytes)
   rw [flags] at managed other
   simp only [Link.Nd.bodyOf, advertisementHeader, LinkNdValidate.bodyView]
   rw [← hop, ← life, ← reach, ← retr, ← managed, ← other]
-
-#print axioms advertisement_semantic
 
 theorem neighbor_kind (s : Slice U8) (k : U8) (rest : Wire.Bytes) (heq : s.val = k :: rest)
     (hl : (24#usize).val ≤ s.val.length) :
@@ -792,8 +771,6 @@ theorem neighbor_ns_semantic (s : Slice U8) (rest : Wire.Bytes)
     ← ip6OfU128_eq]
   rw [ip6_slice s.val 8 (by simp at hl; omega) _ ht]
 
-#print axioms neighbor_ns_semantic
-
 /-- A Neighbor Advertisement (RFC 4861 section 4.4): read when Code is 0;
 its flags and target are the body's. -/
 theorem neighbor_na_semantic (s : Slice U8) (rest : Wire.Bytes)
@@ -838,8 +815,6 @@ theorem neighbor_na_semantic (s : Slice U8) (rest : Wire.Bytes)
     ← ip6OfU128_eq]
   rw [router, solicited, overrides, ip6_slice s.val 8 (by simp at hl; omega) _ ht]
 
-#print axioms neighbor_na_semantic
-
 /-- A Redirect (RFC 4861 section 4.5): read when Code is 0; its target and
 destination are the body's. -/
 theorem redirect_semantic (s : Slice U8) (rest : Wire.Bytes)
@@ -874,8 +849,6 @@ theorem redirect_semantic (s : Slice U8) (rest : Wire.Bytes)
   refine ⟨f, by simp only [hf, hc], ?_⟩
   simp only [redirectHeader, Link.Nd.bodyOf, LinkNdValidate.bodyView, ← ip6OfU128_eq]
   rw [ip6_slice s.val 8 (by simp at hl; omega) _ ht, ip6_slice s.val 24 (by simp at hl; omega) _ hd]
-
-#print axioms redirect_semantic
 
 /-! ## What `emit` writes -/
 
@@ -1061,7 +1034,5 @@ theorem emit_spec (header : ndp.Header) (checksum : Std.U16) (room : Slice U8) :
       obtain ⟨rfl, hd⟩ := hp <;>
       simp [ndp.fixed.emit, Pz.u16_new, Pz.u32_new, lift, hw, ndp.fixed.written, fixed_max,
         wireLen, wireOf, hl, hd]
-
-#print axioms emit_spec
 
 end LinkNdFixed

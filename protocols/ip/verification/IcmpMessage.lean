@@ -18,8 +18,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IcmpMessage
 
@@ -51,8 +49,7 @@ theorem read4_ok_len (bytes : Slice U8) :
   step with IcmpHeaderRfc.code4_spec as ⟨r, hr⟩
   rw [hr]
   split_ifs with hz
-  · simp only [bind_ok, WP.spec_ok]
-  simp only [bind_ok]
+  · simp only [WP.spec_ok]
   step with IcmpHeaderRfc.hlen4_spec as ⟨L, hL⟩
   have ml : IcmpHeaderRfc.hlen4 (byteAt (wire bytes.val) 0) =
       icmp4MinLength (icmpType (wire bytes.val)) := by
@@ -90,8 +87,8 @@ theorem read6_ok_len (bytes : Slice U8) :
   step with IcmpHeaderRfc.code6_spec as ⟨r, hr⟩
   rw [hr]
   by_cases hz : ((bytes.val[0]!).val = 128 ∨ (bytes.val[0]!).val = 129) ∧ (bytes.val[1]!).val ≠ 0
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]; simp only [bind_ok, WP.spec_ok]
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]; simp only [bind_ok]
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]; simp only [WP.spec_ok]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
   step with IcmpHeaderRfc.hlen6_spec as ⟨L, hL⟩
   have ml : IcmpHeaderRfc.hlen6 (byteAt (wire bytes.val) 0) =
       (if icmp6IsKnown (icmpType (wire bytes.val)) then 8 else 4) := by
@@ -273,8 +270,5 @@ theorem icmp6_message_decode (source destination : U128) (bytes : Slice U8) :
         ⟨by omega, hnv⟩
       simp only [hz, ↓reduceIte, WP.spec_ok]
       exact ⟨fun _ _ _ => ⟨_, rfl⟩, fun hv => absurd hbad (hv _), hbad⟩
-
-#print axioms icmp4_message_decode
-#print axioms icmp6_message_decode
 
 end IcmpMessage

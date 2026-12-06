@@ -282,13 +282,4 @@ theorem headers_of_chain (hs : List (ip.Extension × Bytes)) (hshape : ∀ x ∈
   simp only [List.nil_append, List.append_nil] at h1 h2
   exact ⟨h1, h2, by simp only [List.length_map]; omega⟩
 
-#print axioms Ipv6EncodeSpans.chainOctets_erase
-#print axioms Ipv6EncodeSpans.linked_erase
-#print axioms Ipv6EncodeSpans.after_erase
-#print axioms Ipv6EncodeSpans.shaped_erase
-#print axioms Ipv6EncodeSpans.entries_erase
-#print axioms Ipv6EncodeSpans.hdrsSeen_erase
-#print axioms Ipv6EncodeSpans.sendable_erase
-#print axioms Ipv6EncodeSpans.headers_of_chain
-
 end Ipv6EncodeSpans

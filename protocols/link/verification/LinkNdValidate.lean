@@ -50,8 +50,6 @@ theorem validate_header_total (header : ndp.Header) (envelope : ndp.Envelope) :
   obtain ⟨r, hr, hv⟩ := Library.ok_of_spec h
   exact hv ▸ hr
 
-#print axioms validate_header_total
-
 theorem validate_header_accepts (header : ndp.Header) (envelope : ndp.Envelope) :
     ndp.validate_header header envelope = ok (.Ok ()) ↔
       LinkNdAddressFacts.AddressValid (bodyView header)
@@ -66,8 +64,6 @@ theorem validate_header_accepts (header : ndp.Header) (envelope : ndp.Envelope) 
     split_ifs <;> simp_all
   all_goals tauto
 
-#print axioms validate_header_accepts
-
 theorem validate_header_complete (header : ndp.Header) (envelope : ndp.Envelope)
     (kind : Link.Nd.Kind) (ip : Link.Nd.IpFields) (data : Link.Bytes)
     (hbody : bodyView header = Link.Nd.bodyOf kind data)
@@ -78,7 +74,5 @@ theorem validate_header_complete (header : ndp.Header) (envelope : ndp.Envelope)
   apply (validate_header_accepts header envelope).mpr
   rw [hbody, ← hsource, ← hdestination]
   exact LinkNdAddressFacts.commonBroken_address_valid kind ip data hfull hvalid
-
-#print axioms validate_header_complete
 
 end LinkNdValidate

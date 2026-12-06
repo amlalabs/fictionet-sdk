@@ -478,7 +478,4 @@ theorem fixed_of_bytes (b : Bytes) (h40 : 40 ≤ b.length) (hv : v6Version b = 6
     unfold fixedWire
     exact hO i hi
 
-#print axioms fixed_fields
-#print axioms fixed_of_bytes
-
 end Ipv6EncodeFixed

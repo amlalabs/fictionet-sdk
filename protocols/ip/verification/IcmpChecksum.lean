@@ -22,8 +22,6 @@ open fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 open Ipv4Write (wr wr_length wr_wr setSlice_wr u16_to_be_bytes)
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
 
 namespace IcmpChecksum
 
@@ -64,7 +62,7 @@ theorem wr_same (l : List U8) (a : Nat) (w1 w2 : List U8) (hl : w1.length = w2.l
 theorem wr_append (P l w : List U8) (a : Nat) : P ++ wr l a w = wr (P ++ l) (P.length + a) w := by
   unfold wr
   rw [show P.length + a + w.length = P.length + (a + w.length) by omega]
-  simp [List.take_append, List.drop_append, List.take_of_length_le, List.drop_eq_nil_of_le]
+  simp [List.take_append, List.drop_append, List.take_of_length_le]
 
 theorem wr_get (l w : List U8) (a i : Nat) (hw : a + w.length ≤ l.length) (hi : i < a ∨ a + w.length ≤ i) :
     (wr l a w)[i]? = l[i]? := by
@@ -97,7 +95,7 @@ theorem natBytes_wire (n x : Nat) : natBytes n x = wire (Wire.beBytes n x) := by
     simp only [Option.map_some, byte_wire]
     apply congrArg some
     apply UInt8.toNat.inj
-    simp [UInt8.toNat_ofNat]
+    simp
   · rw [List.getElem?_eq_none (by simp [natBytes]; omega), List.getElem?_eq_none (by simp; omega)]
 
 theorem overwrite_wire (l w : List U8) (a : Nat) : overwrite (wire l) a (wire w) = wire (wr l a w) := by
@@ -196,7 +194,7 @@ theorem quads_spec (a : U128) :
   step as ⟨i7, hi7, _⟩
   step as ⟨i10, hi10⟩
   step as ⟨v, hv⟩
-  simp only [U32.cast_U64_val_eq, UScalar.cast_val_eq, Nat.shiftRight_eq_div_pow] at hi hi3 hi7 hi6 hi10 hv
+  simp only [UScalar.cast_val_eq, Nat.shiftRight_eq_div_pow] at hi hi3 hi7 hi6 hi10 hv
   have p32 : (2 : Nat) ^ UScalarTy.U32.numBits = 4294967296 := by rfl
   have p64 : (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 := by rfl
   have m64 : ∀ x : Nat, x % 4294967296 % 18446744073709551616 = x % 4294967296 :=

@@ -19,9 +19,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace Ipv6Walk
 
@@ -40,7 +37,7 @@ def seg (b : Bytes) (a e : Nat) : Bytes := (b.take e).drop a
 theorem seg_length (b : Bytes) (a e : Nat) (h : e ≤ b.length) : (seg b a e).length = e - a := by
   simp [seg]; omega
 
-theorem byteAt_seg (b : Bytes) (a e k : Nat) (h : e ≤ b.length) :
+theorem byteAt_seg (b : Bytes) (a e k : Nat) (_h : e ≤ b.length) :
     byteAt (seg b a e) k = if a + k < e then byteAt b (a + k) else 0 := by
   unfold seg byteAt
   split
@@ -52,7 +49,7 @@ theorem byteAt_seg (b : Bytes) (a e k : Nat) (h : e ≤ b.length) :
     rfl
 
 theorem seg_drop (b : Bytes) (a e n : Nat) : (seg b a e).drop n = seg b (a + n) e := by
-  simp [seg, List.drop_drop, Nat.add_comm]
+  simp [seg, List.drop_drop]
 
 theorem seg_take (b : Bytes) (a e n : Nat) (h : a + n ≤ e) : (seg b a e).take n = seg b a (a + n) := by
   unfold seg
@@ -135,7 +132,7 @@ theorem octet_spec (p : Slice U8) (i : Usize) :
   · exact idx_spec p i (by scalar_tac)
   · rename_i h
     rw [WP.spec_ok]
-    have : p.val.length ≤ i.val := by have := h; simp [Slice.len, Slice.length] at this; scalar_tac
+    have : p.val.length ≤ i.val := by have := h; simp [Slice.len] at this; scalar_tac
     simp [byteAt, List.getElem?_eq_none (by simpa using this)]
 
 theorem be32_spec (p : Slice U8) (i : Usize) (h : i.val + 3 < 2 ^ UScalarTy.Usize.numBits) :
@@ -290,13 +287,13 @@ theorem walkOptions_tlv (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data :
   by_cases t1 : t.toNat = 1
   · simp [t1]
   by_cases t5 : t.toNat = 5 ∧ hbh = true
-  · simp only [t1, ↓reduceIte, t5, and_self]
+  · simp only [↓reduceIte, t5, and_self]
     obtain ⟨t5, hb⟩ := t5
     subst hb
-    by_cases l2 : len.toNat = 2 <;> simp [l2, t5]
+    by_cases l2 : len.toNat = 2 <;> simp [l2]
   simp only [t1, ↓reduceIte]
   have t5' : ¬ (t.toNat = 5 ∧ hbh = true) := t5
-  simp only [show ¬ (t.toNat = 5 ∧ decide (hbh = true) = true) by simpa using t5', ↓reduceIte, t5']
+  simp only [↓reduceIte, t5']
   by_cases t194 : t.toNat = 194
   · simp only [t194, ↓reduceIte]
     cases hbh <;> simp
@@ -379,7 +376,7 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
     cases hbh with
     | false => simp [spec6]
     | true =>
-      simp only [↓reduceIte, Bool.false_eq_true]
+      simp only [↓reduceIte]
       split
       · rename_i hne
         have : data.val ≠ 4 := fun e => (bne_iff_ne).mp hne (UScalar.eq_of_val_eq (by rw [e]; rfl))
@@ -396,7 +393,7 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
       rename_i hbeq
       have b0 : base.val = 0 := by
         have := (bne_eq_false_iff_eq).mp (Bool.eq_false_iff.mpr hbeq); rw [this]; rfl
-      simp only [b0, ne_eq, not_true_eq_false, ↓reduceIte]
+      simp only [b0, not_true_eq_false, ↓reduceIte]
       step as ⟨i, hi⟩
       step with be32_spec p i (by have := usize_max p; scalar_tac) as ⟨w, hw⟩
       step as ⟨wz, hwz⟩
@@ -552,7 +549,7 @@ theorem chained_eq (n : U8) :
     ipv6.chained n = ok (decide (n.val = 0 ∨ n.val = 43 ∨ n.val = 60 ∨ n.val = 44 ∨ n.val = 51)) := by
   unfold ipv6.chained
   rw [k_hbh, k_routing, k_dest, k_frag, k_ah]
-  simp only [u8_eq_iff, lit]
+  simp only [u8_eq_iff]
   simp [Bool.or_assoc]
 
 theorem extsize_spec (n l : U8) :
@@ -572,7 +569,7 @@ theorem extsize_spec (n l : U8) :
     step as ⟨c, hc⟩
     step as ⟨c2, hc2⟩
     step as ⟨c3, hc3⟩
-    simp only [extSize, nhFragment, nhAuth, n44, this, ↓reduceIte]
+    simp only [extSize, nhFragment, nhAuth, this, ↓reduceIte]
     rw [hc3, hc2, hc, U8.cast_Usize_val_eq]
     simp
   rename_i h51
@@ -588,9 +585,9 @@ theorem ahmis_eq (n : U8) (sz : Usize) :
   unfold ipv6.ah_misaligned
   step as ⟨m, hm⟩
   rw [k_ah]
-  simp only [u8_eq_iff, lit]
+  simp only [u8_eq_iff]
   have : (12#usize : Usize).val = 12 := rfl
-  by_cases h51 : n.val = 51 <;> simp [h51, hm, Nat.dvd_iff_mod_eq_zero]
+  by_cases h51 : n.val = 51 <;> simp [h51, hm]
 
 theorem bounded_spec (p : Slice U8) (at' off e : Usize) (hae : at'.val ≤ e.val) (he : e.val ≤ p.length) :
     ipv6.bounded p at' off e ⦃ x => x.val = byteAt (seg (wire p.val) at'.val e.val) off.val ⦄ := by
@@ -765,8 +762,6 @@ theorem upper_size_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     rw [hr, k1, hvv, uhs_other cfg _ _ n6 n17 n50 n58 n4 n41]
     simp only [Nat.min_def, Nat.max_def]
     split_ifs <;> omega
-
-#print axioms upper_size_spec
 
 /-! ## The header chain of the node `cfg` -/
 
@@ -962,9 +957,6 @@ theorem chain_complete_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Con
   have h := chain_loop_spec inst cfg hrep p e he (e.val - at'.val) next at' le_rfl hae hsmall
   unfold chainComplete
   exact h
-
-#print axioms chain_complete_spec
-
 
 /-! ## The payload length: a jumbogram's Jumbo Payload Length -/
 
@@ -1179,7 +1171,7 @@ theorem jumbo_field_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
     simp [hn]
   rename_i hs2
   have : (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by rw [hb, ← ev]; scalar_tac
-  simp only [this, and_self, ↓reduceIte]
+  simp only [this, ↓reduceIte]
   step as ⟨i8, hi8⟩
   unfold ipv6.find_jumbo
   have := find_jumbo_spec p e (by scalar_tac) (e.val - i8.val) i8 (le_refl _) (by scalar_tac)
@@ -1292,7 +1284,7 @@ theorem wo_ne (hbh : Bool) (hs base : Nat) : ∀ n (pos : Nat) (l : Bytes), l.le
             split_ifs at heq <;> simp at heq
         · exact ih _ _ (by simp at hl ⊢; omega)
 
-theorem slice_seg2 (b : Bytes) (a e size : Nat) (he : e ≤ b.length) (h : a + size ≤ e) (h2 : 2 ≤ size) :
+theorem slice_seg2 (b : Bytes) (a e size : Nat) (_he : e ≤ b.length) (h : a + size ≤ e) (h2 : 2 ≤ size) :
     slice (seg b a e) 2 (size - 2) = seg b (a + 2) (a + size) := by
   unfold slice
   rw [seg_drop, seg_take _ _ _ _ (by omega)]
@@ -1435,7 +1427,6 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
     exact refuses_one _ _ ⟨fun h => hn.1 (by rw [h]), fun h => hn.2 (by rw [h])⟩ rfl
   | Ok u =>
     simp only [OptRel] at hr
-    simp only [bind_ok]
     step with idx_spec p at' (by omega) as ⟨n0, hn0⟩
     simp only [StepRel]
     rw [← hcw, hr]
@@ -1467,8 +1458,8 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
   generalize hcw : WC cfg p bd nhFragment field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
-  simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
-    ↓reduceIte, false_and, or_self] at hcw
+  simp (config := { decide := true }) only [nhHopByHop,
+    ↓reduceIte, false_and] at hcw
   unfold ipv6.fragment
   rw [k_pmax]
   split
@@ -1524,7 +1515,7 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
   · obtain ⟨ho, hm⟩ := ha
     have hn : ¬ byteAt (wire p.val) at'.val = 0 := fun h => hh ⟨ho, h⟩
     simp only [ho, hn, hm, and_self, and_false, not_false_eq_true, ↓reduceIte] at hcw
-    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.not_false, Bool.and_self,
+    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
     step as ⟨i4, hi4⟩
     simp only [StepRel]
@@ -1604,8 +1595,8 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   generalize hcw : WC cfg p bd nhAuth nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
-  simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
-    nhAuth, ↓reduceIte, false_and, or_self] at hcw
+  simp (config := { decide := true }) only [
+    nhAuth, ↓reduceIte, false_and] at hcw
   unfold ipv6.ah
   step as ⟨i, hi⟩
   have iv : i.val = (seg (wire p.val) at'.val bd.end.val).length := by rw [hi, sl]
@@ -1641,7 +1632,7 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   rename_i hok
   rw [hm] at hok
   have hal : 12 ≤ sz.val ∧ sz.val % 8 = 0 := by
-    simp [k51] at hok; omega
+    simp at hok; omega
   split
   · rename_i hbig
     have : ¬ sz.val ≤ (seg (wire p.val) at'.val bd.end.val).length := by rw [← iv]; scalar_tac
@@ -1666,7 +1657,7 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   have hs : (ahMeaning true (seg (wire p.val) at'.val bd.end.val)).isSome = true := by
     simp only [ahMeaning, ← szv]
     simp [l12, hal.1, fit, this, hal.2]
-  simp [hs, tailSpec, nhAuth]
+  simp [hs, tailSpec]
 
 /-- An ESP header. -/
 theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
@@ -1678,8 +1669,8 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
   generalize hcw : WC cfg p bd 50 nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
-  simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
-    nhAuth, ↓reduceIte, false_and, or_self] at hcw
+  simp (config := { decide := true }) only [
+    ↓reduceIte, false_and] at hcw
   unfold ipv6.esp
   step as ⟨i, hi⟩
   have iv : i.val = (seg (wire p.val) at'.val bd.end.val).length := by rw [hi, sl]
@@ -1726,7 +1717,7 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   have n59' : next.val ≠ 59 := fun e => n59 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split
   · rename_i h
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨h0, hf⟩ := h
     have k : next.val = 0 := by rw [h0]; rfl
     simp only [WP.spec_ok, StepRel, WC]
@@ -1736,7 +1727,7 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   have hf : next.val = 0 → first = true := by
     intro k; by_contra hf
     apply hnot
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true']
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨UScalar.eq_of_val_eq (by rw [k]; rfl), by simpa using hf⟩
   split
   · rename_i hx

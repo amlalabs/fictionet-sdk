@@ -37,7 +37,4 @@ theorem header_eq (a b : ethernet.Header) :
   cases d <;> cases s <;> cases l
   all_goals exact ⟨_, rfl, by cases a; cases b; simp_all⟩
 
-#print axioms header_eq
-#print axioms tag_eq
-
 end LinkEthDerived

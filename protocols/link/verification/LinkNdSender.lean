@@ -283,13 +283,4 @@ theorem be128_from_to (x : Std.U128) :
   rw [hm, List.reverse_reverse]
   rw [BitVec.fromLEBytes_toLEBytes (by decide), BitVec.toNat_cast]
 
-#print axioms sent_prefix_accepts
-#print axioms sent_prefix_refuses
-#print axioms sent_header_accepts
-#print axioms sent_header_refuses
-#print axioms sent_header_others
-#print axioms sent_prefix_total
-#print axioms sent_prefix_ok_iff
-#print axioms be128_from_to
-
 end LinkNdSender

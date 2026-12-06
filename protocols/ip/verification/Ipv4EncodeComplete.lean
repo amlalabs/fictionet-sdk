@@ -80,8 +80,6 @@ theorem ipv4_header_encode_complete (h : ip.Ipv4) (backing : Slice U8) :
   intro r hr d b enc hs he ho hp hm hf
   exact hr.2 (accepts_of_encodes h backing enc hs he ho hp hm hf)
 
-#print axioms ipv4_header_encode_complete
-
 /-! ## An encoder of datagrams
 
 `Ipv4EncoderContract` is stated for an encoder of datagrams. `PutIpv4::new`
@@ -387,7 +385,5 @@ theorem ipv4_encoder_contract :
       subst hm
       rw [WP.spec_ok]
     exact key _ hr
-
-#print axioms ipv4_encoder_contract
 
 end Ipv4EncodeComplete

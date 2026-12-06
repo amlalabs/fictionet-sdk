@@ -167,8 +167,6 @@ theorem find_jumbo_walk (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes)
       (firstJumbo (walkOptions cfg true hs base pos area).options).map BitVec.toNat :=
   find_jumbo_walk_all_pos cfg hs base area pos h
 
-#print axioms find_jumbo_walk
-
 /-- **A destination options header never yields Router Alert or Jumbo Payload.**
 With `hopByHop = false` the walk reads type 5 as an ordinary option and stops at
 type 194, so no option it produces is a Router Alert or a Jumbo Payload. -/
@@ -219,8 +217,6 @@ theorem walkOptions_dest (cfg : Ipv6Config) (hs base pos : Nat) (area : Bytes) :
                 · exact hR o ho'
               · simp at ho
 
-#print axioms walkOptions_dest
-
 /-! ## The options `ipv6::option_valid` admits -/
 
 /-- **The Jumbo Payload an options area may carry is the packet's payload length.** -/
@@ -252,8 +248,6 @@ theorem optsSendable_jumbo (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Opti
       simp only [OptsSendable] at h
       simp [firstJumbo] at hl
       exact ih _ h.2 l hl
-
-#print axioms optsSendable_jumbo
 
 theorem optsSendable_counts_by_seen (payload : Nat) (opts : List Ipv6Option) :
     ∀ s : ipv6.Seen, OptsSendable payload s opts →
@@ -295,8 +289,6 @@ theorem optsSendable_counts (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Opt
   obtain ⟨h1, h2⟩ := optsSendable_counts_by_seen payload opts s h
   exact ⟨by simpa [ha] using h1, by simpa [hj] using h2⟩
 
-#print axioms optsSendable_counts
-
 /-- **An options area the encoder may send holds no option of type 5 outside Hop-by-Hop
 Options.** -/
 theorem optsSendable_no_type5 (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6Option)
@@ -332,8 +324,6 @@ theorem optsSendable_no_type5 (payload : Nat) (s : ipv6.Seen) (opts : List Ipv6O
       · cases e
         exact h.1 rfl
       · exact ih _ h.2 d e
-
-#print axioms optsSendable_no_type5
 
 /-- What `seenAfter` says about Router Alert: the flag comes from an earlier header or
 from a Router Alert in the options. -/
@@ -376,8 +366,6 @@ theorem seenAfter_rsvp (s : ipv6.Seen) (opts : List Ipv6Option) :
       · exact Or.inl h'
       · exact Or.inr (List.mem_cons_of_mem _ h')
 
-#print axioms seenAfter_rsvp
-
 /-- What `seenAfter` says about Jumbo Payload: the flag comes from an earlier header or
 from a Jumbo Payload option in the options. -/
 theorem seenAfter_jumbo (s : ipv6.Seen) (opts : List Ipv6Option) :
@@ -409,8 +397,6 @@ theorem seenAfter_jumbo (s : ipv6.Seen) (opts : List Ipv6Option) :
       rcases ih _ h with h' | ⟨l, hl⟩
       · exact Or.inl h'
       · exact Or.inr ⟨l, by simpa [firstJumbo] using hl⟩
-
-#print axioms seenAfter_jumbo
 
 /-! ## The extension-header chain -/
 
@@ -564,8 +550,5 @@ theorem entries_fragment_bytes (cfg : Ipv6Config) (base : Nat) (rest : Bytes) :
             (headerOctets h d).length + (e.pos - (pos + (headerOctets h d).length) + 2) by omega,
           be16_app_right]
         exact h3
-
-#print axioms chainHasFragment_chain
-#print axioms entries_fragment_bytes
 
 end Ipv6EncodeFacts

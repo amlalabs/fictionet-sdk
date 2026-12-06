@@ -369,6 +369,4 @@ theorem valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
         · rintro ⟨h1, -⟩
           exact absurd (hb.mpr (h1 hfd')) hbf
 
-#print axioms valid_spec
-
 end Ipv6EncodeValid

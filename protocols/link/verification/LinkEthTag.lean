@@ -36,7 +36,4 @@ def tagBytes (v : ethernet.Tag) : Bytes :=
 theorem bytes_eq (v : ethernet.Tag) : ethernet.Tag.bytes v = tagBytes v := by
   simp only [ethernet.Tag.bytes, tagBytes, ← bytes16]
 
-#print axioms read_spec
-#print axioms bytes_eq
-
 end LinkEthTag

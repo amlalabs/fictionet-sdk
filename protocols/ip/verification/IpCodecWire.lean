@@ -156,9 +156,4 @@ theorem echo_request_code (family : icmp.Family) (code : U8) :
     change (if code = (0#u8 : U8) then ok (core.result.Result.Ok ()) else ok (core.result.Result.Err icmp.Error.Code)) = _ <;>
     simp only [zero] <;> split <;> rfl
 
-#print axioms checksum_verifies
-#print axioms echo_request_code
-#print axioms ipv4_put_writes
-#print axioms extension_read_length
-
 end IpCodecWire

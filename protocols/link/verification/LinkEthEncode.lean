@@ -198,8 +198,6 @@ theorem prepare_refines (r : ethernet.Request) :
     have hv : ¬Valid r := fun h => hsource h.1
     simp only [hsne, ↓reduceIte, hv]
 
-#print axioms prepare_refines
-
 def encodingBytes (r : ethernet.Request) (m : ethernet.Encoding) : Bytes :=
   LinkEthRead.headerBytes m.header ++ ((m.tag.map LinkEthTag.tagBytes).getD [] ++
     (r.data.val ++ List.replicate m.padding.val 0#u8))
@@ -253,8 +251,6 @@ theorem encode_prepared (r : ethernet.Request) (m : ethernet.Encoding)
       emitter_spec _ _ ?_⟩
     have hw := seq_writes _ _ hwfirst (seq_writes _ _ hwsecond hwtail tagged htagged) all hall
     simpa [EmitterBytes, encodingBytes, ht, pad, taggedEmitter, dataEmitter] using hw
-
-#print axioms encode_prepared
 
 theorem mac_list (a : Array U8 6#usize) : (mac a).toList = a.val.map Link.ofWire := by
   apply List.ext_getElem (by simp [mac, a.property])
@@ -412,9 +408,6 @@ theorem ethEncodeSound (r : ethernet.Request) (e : ethernet.FrameEmitter)
   rw [← ho] at hv
   exact ⟨canonical r, canonical_encodes r hv.1, hv.2⟩
 
-#print axioms encode_refines
-#print axioms ethEncodeSound
-
 def controlFrom (t : Link.Eth.Tci) : U16 :=
   uintOf .U16 (t.pcp.val * 8192 + (if t.dei then 4096 else 0) + t.vid.val)
 
@@ -483,7 +476,5 @@ theorem ethEncodeComplete (p : Link.Eth.Request) (hp : ∃ b, Link.Eth.Encodes p
     refine ⟨r, e, canonical r, hr, ho, ?_, hw.2⟩
     rw [← hr]
     exact canonical_encodes r hv
-
-#print axioms ethEncodeComplete
 
 end LinkEthEncode

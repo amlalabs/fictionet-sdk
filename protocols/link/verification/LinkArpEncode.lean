@@ -89,8 +89,6 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
     rw [hbytes] at hwrites
     exact hwrites
 
-#print axioms encode_valid
-
 theorem encode_invalid (r : arp.Request) (hv : ¬ Link.Arp.WellFormed (requestOf r)) :
     arp.encode r = ok none := by
   unfold arp.encode
@@ -179,9 +177,5 @@ theorem arpEncodeComplete (p : Link.Arp.Packet) (hp : Link.Arp.WellFormed p) :
   have hr : requestOf r = p := requestOf_from p hp
   obtain ⟨e, he, hw⟩ := encode_valid r (by rw [hr]; exact hp)
   exact ⟨r, e, hr, he, by simpa only [hr] using hw⟩
-
-#print axioms encode_refines
-#print axioms arpEncodeSound
-#print axioms arpEncodeComplete
 
 end LinkArpEncode

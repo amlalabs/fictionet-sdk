@@ -16,9 +16,6 @@ open fictionet_proto_ip FictionetSpec.Ip
 open Ipv6Walk
 
 set_option autoImplicit false
-set_option linter.unusedVariables false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace Ipv6DecodeStep
 
@@ -142,7 +139,7 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
         rw [show at'.val + 2 + 1 = at'.val + 3 by omega, ← hl3]; simpa using hne
       simp only [this, ↓reduceIte, ne_eq, not_false_eq_true] at hcw
       step as ⟨i7, hi7⟩
-      simp only [WP.spec_ok, StepX]
+      simp only [StepX]
     rename_i heq
     have : byteAt (wire p.val) (at'.val + 2 + 1) = 0 := by
       rw [show at'.val + 2 + 1 = at'.val + 3 by omega, ← hl3]; simpa using heq
@@ -151,9 +148,9 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
     step as ⟨i8, hi8⟩
     have hA : at'.val < at'.val + size.val := by omega
     have hB : at'.val + size.val ≤ bd.end.val := by omega
-    simp only [WP.spec_ok, StepX]
+    simp only [StepX]
     rw [← hcw]
-    simp only [ConsAt, WC, hn0, hi8, seg_drop, hA, hB, true_and, and_true]
+    simp only [ConsAt, WC, hn0, hi8, seg_drop, hA, hB, and_true]
   rename_i hnr
   have n43 : ¬ next.val = nhRouting := by
     intro e; apply hnr; rw [k_routing]; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
@@ -197,13 +194,12 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
     simp only [WP.spec_ok, StepX]
   | Ok u =>
     simp only [OptRel] at hr
-    simp only [bind_ok]
     step with idx_spec p at' (by omega) as ⟨n0, hn0⟩
     have hA : at'.val < at'.val + size.val := by omega
     have hB : at'.val + size.val ≤ bd.end.val := by omega
-    simp only [WP.spec_ok, StepX]
+    simp only [StepX]
     rw [← hcw, hr]
-    simp only [ConsAt, WC, hn0, hi6, seg_drop, hA, hB, true_and, and_true]
+    simp only [ConsAt, WC, hn0, hi6, seg_drop, hA, hB, and_true]
 
 include hrep in
 /-- A Fragment header. -/
@@ -218,8 +214,8 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bo
   generalize hcw : WC cfg p bd nhFragment field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
-  simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
-    ↓reduceIte, false_and, or_self] at hcw
+  simp (config := { decide := true }) only [nhHopByHop,
+    ↓reduceIte, false_and] at hcw
   unfold ipv6.fragment
   rw [k_pmax]
   split
@@ -274,15 +270,15 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bo
   · obtain ⟨ho, hm⟩ := ha
     have hn : ¬ byteAt (wire p.val) at'.val = 0 := fun h => hh ⟨ho, h⟩
     simp only [ho, hn, hm, and_self, and_false, not_false_eq_true, ↓reduceIte] at hcw
-    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.not_false, Bool.and_self,
+    simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
     step as ⟨i4, hi4⟩
     have hA : at'.val < at'.val + 8 := by omega
     have hB : at'.val + 8 ≤ bd.end.val := by
       have := h8'; rw [sl] at this; omega
-    simp only [WP.spec_ok, StepX]
+    simp only [StepX]
     rw [← hcw]
-    simp only [ConsAt, WC, hnx, hi4, hA, hB, true_and, and_true]
+    simp only [ConsAt, WC, hnx, hi4, hA, hB, and_true]
   simp only [hh, ha, ↓reduceIte] at hcw
   simp only [Bool.and_eq_true, decide_eq_true_eq, hh, ha, ↓reduceIte]
   step as ⟨length, hlen⟩
@@ -395,7 +391,7 @@ theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize)
   have hf : next.val = 0 → first = true := by
     intro k; by_contra hf
     apply hnot
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true']
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨UScalar.eq_of_val_eq (by rw [k]; rfl), by simpa using hf⟩
   split
   · rename_i hx

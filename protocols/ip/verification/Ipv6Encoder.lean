@@ -298,6 +298,4 @@ theorem ipv6_encoder_contract {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6C
       exact hC p _ (Classical.choose_spec h) hsmall
     · cases hb
 
-#print axioms ipv6_encoder_contract
-
 end Ipv6Encoder

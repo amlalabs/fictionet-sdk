@@ -52,7 +52,4 @@ theorem tag_spec (sl : Slice U8) (hl : 4 ≤ sl.val.length) :
   rw [LinkEthTag.read_spec]
   simp [show ¬ sl.val.length < 4 by omega]
 
-#print axioms header_spec
-#print axioms tag_spec
-
 end LinkEthRead
