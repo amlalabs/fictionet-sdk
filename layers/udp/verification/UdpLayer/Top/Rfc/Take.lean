@@ -315,12 +315,12 @@ theorem take_rfc
       rcases fr with _ | j
       · have hun : ∀ p ∈ st.ports, ¬ p.Receives D := by
           intro p hpm hrc
-          obtain ⟨i, s, hin, hsi, hs0', hpp, hpr, hpa⟩ := (hports p).1 hpm
-          rw [localOf_eq] at hpa
-          rw [remoteOf_eq] at hpr
-          have := (receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp hpp hpr hpa
-            hs0').1 hrc
-          exact hfm i (by simp) hin s hsi this
+          obtain ⟨i, s, hrow⟩ := (portRow_iff _ (rem := fun r => remoteOfN r)
+            (loc := fun o => localOf o)).1 ((hports p).1 hpm)
+          have := (receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp hrow.port
+            (by rw [← remoteOf_eq]; exact hrow.remote) (by rw [← localOf_eq]; exact hrow.address)
+            hrow.port_ne).1 hrc
+          exact hfm i (by simp) hrow.below s hrow.row this
         obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a hipf.directed_broadcast hipf.link hipf.source_directed_broadcast hipf.source_anycast
         by_cases hut : u = true
         · subst hut
@@ -416,7 +416,13 @@ theorem take_rfc
         have hpa : p.address.map Udp.Host.Address.octets = localOcts s.address :=
           toAddress_octets s.address
         have hpmem : p ∈ st.ports :=
-          (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, by rw [remoteOf_eq], by rw [localOf_eq]; exact hpa⟩
+          (hports p).2 ((portRow_iff _ (rem := fun r => remoteOfN r) (loc := fun o => localOf o)).2
+            ⟨j, s, {
+              below := hjn, row := hsj, port_ne := hs0', port := rfl,
+              remote := (by show p.remote = remoteOfN s.remote; rw [remoteOf_eq]),
+              address := (by
+                show p.address.map Udp.Host.Address.octets = localOf s.address
+                rw [localOf_eq]; exact hpa) }⟩)
         have hrecv : p.Receives D :=
           (hRI s p rfl rfl hpa hs0').2 hT
         have htake : Udp.take mem self dg =

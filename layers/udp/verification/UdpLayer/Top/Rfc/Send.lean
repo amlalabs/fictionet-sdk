@@ -447,6 +447,107 @@ theorem send_rfc_core
             hseal, hq', ht1']
       exact ⟨_, bcs.out2, hemit, hout_lay, henc⟩
 
+/-- The values `send_rfc`'s datagram arm names: the row `row`, its socket
+`sock`, the entries `metas` and octets `octets` of its send queue, its front
+entry `entry`, and what that entry carries. -/
+structure SendWitness (M P : Type) where
+  /-- The row. -/
+  row : Usize
+  /-- Its socket. -/
+  sock : Socket M P
+  /-- The send queue's entries. -/
+  metas : Slice Meta
+  /-- The send queue's octets. -/
+  octets : Slice U8
+  /-- The front entry. -/
+  entry : Meta
+  /-- Its Source Port. -/
+  src_port : U16
+  /-- Its source check. -/
+  check : SourceCheck
+  /-- Its type of service. -/
+  tos : U8
+  /-- Its hop limit. -/
+  hop_limit : Option U8
+  /-- Whether IP may fragment it. -/
+  dont_fragment : Bool
+
+/-- `send_rfc_core`'s datagram arm, its values gathered in a `SendWitness`. -/
+theorem sendGiven_witness_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (now : U64)
+    (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
+    (∃ i s met pay m sp sc tos hl df, SendGiven mem b n self self1 now h i s met pay m sp sc tos hl df) ↔
+      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.dont_fragment := by
+  constructor
+  · rintro ⟨i, s, met, pay, m, sp, sc, tos, hl, df, hg⟩
+    exact ⟨{
+      row := i, sock := s, metas := met, octets := pay, entry := m, src_port := sp, check := sc,
+      tos := tos, hop_limit := hl, dont_fragment := df }, hg⟩
+  · rintro ⟨w, hg⟩
+    exact ⟨_, _, _, _, _, _, _, _, _, _, hg⟩
+
+/-- `send_rfc`'s datagram arm, as its statement spells it out, is `SendGiven`
+of a `SendWitness`. -/
+theorem send_arm_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (now : U64)
+    (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
+    (∃ i s met pay m sp sc tos hl df, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) ∧
+      s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
+      m.entry = .Outbound sp sc tos hl df ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
+      h.requested.dont_fragment = df ∧ h.requested.destination = m.remote ∧
+      ((resolved m.local self.source4 self.source6 = ok h.requested.source ∧
+        (match (generalizing := false) h.requested.source with
+          | .V4 u => (core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32) ∨
+              ∃ ad, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad ∧ core.num.U32.from_be_bytes u ≠ 0#u32 ∧
+                core.num.U32.from_be_bytes u ∈ ad.v4.val
+          | .V6 u => (core.num.U128.from_be_bytes u = self.source6 ∧ self.source6 ≠ 0#u128) ∨
+              ∃ ad, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad ∧ core.num.U128.from_be_bytes u ≠ 0#u128 ∧
+                core.num.U128.from_be_bytes u ∈ ad.v6.val) ∧
+        h.requested.initializing = false ∧
+        (∀ f : Udp.Host.SendFacts, (hostAddr h.requested.source) ∈ f.hostAddresses →
+          Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination))) ∨
+       (h.requested.source = m.local ∧ h.requested.initializing = true ∧
+        sc = .Unspecified ∧ b = .Acquiring ∧
+        (∃ j s, j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) ∧ s.port = sp ∧
+          sp ≠ 0#u16 ∧ s.bootstrap = .Acquiring) ∧
+        (∀ f : Udp.Host.SendFacts, f.bootstrap = true →
+          Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination)))) ∧
+      (∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
+        req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
+        req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
+        req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
+        f.mmsS = (match m.remote with
+          | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
+        Udp.Host.SendFits f req) ∧
+      h.len.val = (Udp.layout ⟨sp.val, m.port.val,
+        octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0).length ∧
+      ∃ A : Udp.IpAddrs, ipOf h.requested.source h.requested.destination A ∧
+      ∀ out : Slice U8, out.length = h.len.val →
+        ∃ self2 out',
+          Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit { mem with BOOTSTRAP := ok b } self1 now out = ok (self2, out') ∧
+          octs out'.val = Udp.layout ⟨sp.val, m.port.val,
+              octs ((pay.val.drop m.offset.val).take m.len.val)⟩
+            (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨sp.val,
+              m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0))) ∧
+          Udp.Encodes { addrs := A } ⟨sp.val, m.port.val,
+            octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val)) ↔
+      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.dont_fragment := by
+  constructor
+  · rintro ⟨i, s, met, pay, m, sp, sc, tos, hl, df, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
+      h12, h13, h14⟩
+    refine ⟨{
+      row := i, sock := s, metas := met, octets := pay, entry := m, src_port := sp, check := sc,
+      tos := tos, hop_limit := hl, dont_fragment := df },
+      ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, ?_, h12, h13, h14⟩⟩
+    rcases h11 with hres | ⟨hs1, hs2, hs3, hs4, hacq, hs6⟩
+    · exact Or.inl hres
+    · exact Or.inr ⟨hs1, hs2, hs3, hs4, (acqAt_iff _).1 hacq, hs6⟩
+  · rintro ⟨w, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩⟩
+    refine ⟨_, _, _, _, _, _, _, _, _, _, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, ?_, h12, h13,
+      h14⟩
+    rcases h11 with hres | ⟨hs1, hs2, hs3, hs4, hacq, hs6⟩
+    · exact Or.inl hres
+    · exact Or.inr ⟨hs1, hs2, hs3, hs4, (acqAt_iff _).2 hacq, hs6⟩
+
 /-- `send_rfc_core`, stated over the translation and `rfc/udp` alone: a datagram
 queued from 0.0.0.0 under the bootstrap permission named by its entry
 (`SourceCheck::Unspecified`) and the memory's bound (`Bootstrap::Acquiring`),
@@ -573,14 +674,9 @@ theorem send_rfc (b : Bootstrap)
         · rw [he]
           exact (acqAt_iff _).1 hrow
       · exact Or.inr (Or.inr hnf)
-  · obtain ⟨hp, i, s, met, pay, m, sp, sc, tos, hl, df, hg⟩ := h3
-    refine ⟨hp, i, s, met, pay, m, sp, sc, tos, hl, df, hg.below, hg.row, hg.nonempty, hg.metas,
-      hg.payload, hg.front, hg.entry, hg.tos, hg.hop_limit, hg.dont_fragment, hg.destination, ?_,
-      hg.fits, hg.length, hg.emits⟩
-    rcases hg.source with hres | ⟨hs1, hs2, hs3, hs4, ⟨j, s', hat⟩, hs6⟩
-    · exact Or.inl hres
-    · exact Or.inr ⟨hs1, hs2, hs3, hs4, (acqAt_iff _).2 ⟨j, s', hat⟩,
-        hs6⟩
+  · obtain ⟨hp, hgiven⟩ := h3
+    exact ⟨hp, (send_arm_iff mem b n self self1 now h).2
+      ((sendGiven_witness_iff mem b n self self1 now h).1 hgiven)⟩
 
 #print axioms send_rfc
 

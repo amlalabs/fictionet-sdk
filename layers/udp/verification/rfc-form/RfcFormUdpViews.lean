@@ -126,4 +126,36 @@ theorem acqAt_iff {t : R} {n : Usize} {port : U16} :
   · rintro ⟨j, s, ⟨h0, h1, h2, h3, h4⟩⟩
     exact ⟨j, s, h0, h1, h2, h3, h4⟩
 
+/-- Row `i` of `t`, among the first `n`, holds socket `s`, bound (port not
+zero) as the receive port `p` names it: its port, the remote it filters on
+(read by `rem`) and its local address (read by `loc`). -/
+structure PortRow (t : R) (n : Usize) (p : Udp.Host.ReceivePort)
+    (rem : Option (fictionet_core.addresses.Address × U16) → Option (Udp.Host.Address × Nat))
+    (loc : Option fictionet_core.addresses.Address → Option (List UInt8)) (i : Usize)
+    (s : Socket M P) : Prop where
+  /-- Among the first `n` rows. -/
+  below : i.val < n.val
+  /-- The row holds the socket. -/
+  row : rowsI.row t i = ok (some s)
+  /-- Bound to a port. -/
+  port_ne : s.port ≠ 0#u16
+  /-- `p`'s port is the socket's. -/
+  port : p.port = s.port.val
+  /-- `p`'s remote is the one the socket filters on. -/
+  remote : p.remote = rem s.remote
+  /-- `p`'s address is the socket's local address. -/
+  address : p.address.map Udp.Host.Address.octets = loc s.address
+
+theorem portRow_iff {t : R} {n : Usize} {p : Udp.Host.ReceivePort}
+    {rem : Option (fictionet_core.addresses.Address × U16) → Option (Udp.Host.Address × Nat)}
+    {loc : Option fictionet_core.addresses.Address → Option (List UInt8)} :
+    (∃ i s, i.val < n.val ∧ rowsI.row t i = ok (some s) ∧ s.port ≠ 0#u16 ∧ p.port = s.port.val ∧
+      p.remote = rem s.remote ∧ p.address.map Udp.Host.Address.octets = loc s.address) ↔
+      ∃ i s, PortRow rowsI t n p rem loc i s := by
+  constructor
+  · rintro ⟨i, s, h0, h1, h2, h3, h4, h5⟩
+    exact ⟨i, s, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+  · rintro ⟨i, s, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+    exact ⟨i, s, h0, h1, h2, h3, h4, h5⟩
+
 end UdpLayerRfc

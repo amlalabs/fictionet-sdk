@@ -141,6 +141,11 @@ theorem ex_wait : ∀ i s p, i.val < (1#usize).val → oneRow.row exLayer.rows i
   subst hs
   exact absurd rfl hne
 
+/-- Unfolds the example socket's receive queue and its slices to their lengths. -/
+local macro "ex_queue_simp" : tactic =>
+  `(tactic| simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate,
+    List.length_cons, List.length_nil, Udp.maxLength, Udp.headerLen])
+
 theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i = ok (some s) →
     ∀ met pay, (refS Meta).as_ref s.rx.meta = ok met → (refS U8).as_ref s.rx.payload = ok pay →
     0 < met.length ∧ (optionsOf exDg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
@@ -159,13 +164,13 @@ theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i
   apply rxRoom_iff.2
   have h0 : exArrival.options.length = 0 := rfl
   exact {
-    meta_pos := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; omega
-    room := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate, Udp.maxLength, Udp.headerLen] ; omega
-    pay_fit := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate] ; omega
-    meta_fit := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; omega
-    len_le := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_cons, List.length_nil] ; simp
-    tail_le := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate] ; simp
-    front := by simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate, List.length_cons, List.length_nil] ; exact fun h => absurd rfl h }
+    meta_pos := by ex_queue_simp ; omega
+    room := by ex_queue_simp ; omega
+    pay_fit := by ex_queue_simp ; omega
+    meta_fit := by ex_queue_simp ; omega
+    len_le := by ex_queue_simp ; simp
+    tail_le := by ex_queue_simp ; simp
+    front := by ex_queue_simp ; exact fun h => absurd rfl h }
 
 /-- A datagram the layer refuses to deliver to the socket bound to its port
 is one `rfc/udp` delivers: port 53 takes every acceptable datagram to port 53
