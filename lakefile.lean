@@ -1376,25 +1376,6 @@ libraries (`noAxiom`, `noCompilerTrust`; Batteries' `#lint`). -/
   globs := #[.andSubmodules `FragileLint]
   leanOptions := #[⟨`autoImplicit, false⟩]
 
-/-- The rewrite pass of `cargo xtask lint-fix` (`tools/lean/lint/FragileFix.lean`):
-a plugin of its own, loaded only by that command, so a change to it rebuilds
-no library. It shares the lint's modules that find what a site touches. -/
-@[default_target] lean_lib FragileFix where
-  srcDir := "tools/lean/lint"
-  roots := #[`FragileFix]
-  globs := #[.andSubmodules `FragileFix]
-  -- A tool, not proofs: it sets its own printing options.
-  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.meta, true⟩]
-  plugins := #[`@fictionet/FragileLint:shared]
-
-/-- `named_fields`, the tactic that proves the `of` and `to` lemmas of the
-named views `cargo xtask lint-fix` writes. -/
-@[default_target] lean_lib namedFields where
-  srcDir := "tools/lean/named-fields"
-  roots := #[`NamedFields]
-  leanOptions := #[⟨`autoImplicit, false⟩]
-  plugins := #[`@fictionet/FragileLint:shared]
-
 lean_lib FictionetLintTest where
   srcDir := "tools/lean/lint/test/generated"
   leanOptions := #[⟨`autoImplicit, false⟩]

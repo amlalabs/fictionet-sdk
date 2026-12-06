@@ -26,9 +26,9 @@ The plugin reads no option a file could use to turn the `limit` rule off,
 and a file that sets one of the lint's options (`fragile.*`) breaks that rule:
 the switches belong to the library's `leanOptions`. One of them,
 `fragile.meta`, is for the libraries that are checkers or tools written as
-meta code, not proofs (`toolsAcceptance`, `FragileFix`): there, naming a meta
+meta code, not proofs (`toolsAcceptance`): there, naming a meta
 function that changes the options or the scope (the `meta` sites of the
-`limit` rule) is allowed, since the tool sets its own printing options or
+`limit` rule) is allowed, since the tool sets its own
 heartbeat budget; `set_option`, `unlock_limits` and `run_cmd` stay refused.
 
 The site inventory (`cargo xtask lint sites`) runs the same walk with
