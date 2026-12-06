@@ -32,7 +32,7 @@ structure State.InitialFields (q : State) : Prop where
   slots_pos : 1 ≤ q.slots
   ring_pos : 1 ≤ q.ring
   not_acquiring : q.acquiring4 = false
-  pmtu4_empty : q.pmtu4 = (fun _ => none)
+  pmtu4_empty : q.pmtu4 = Pmtu4Cache.empty q.pmtu4.count
   link_mtu6_none : q.linkMtu6 = none
 
 /-- `State.Initial`, read by name. -/

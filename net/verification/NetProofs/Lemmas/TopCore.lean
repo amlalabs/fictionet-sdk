@@ -1,3 +1,4 @@
+import IpLayer.Effect.Configured
 import RfcFormTcpInPlace
 import FictionetStack
 import NetProofs.Lemmas.Facade
@@ -100,7 +101,7 @@ abbrev ArrayLinkArenas :=
     (Std.Array fictionet_layer_link.Owed 8#usize)
 
 abbrev IpMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
 abbrev ArrayIp :=
   fictionet_layer_ip.Ip IpArena
@@ -111,7 +112,7 @@ abbrev ArrayIp :=
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 7280#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize)
+    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 abbrev ArrayIpArenas :=
   fictionet_layer_ip.memory.Arenas IpArena
@@ -122,7 +123,7 @@ abbrev ArrayIpArenas :=
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 7280#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize)
+    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- Every fixed-size `Std.Array α n` satisfies `Machines.Storage.SliceLawful`. -/
 theorem array_sliceLawful (α : Type) (n : Usize) :
@@ -154,7 +155,9 @@ def stackIpArenas : ArrayIpArenas :=
     slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
     reassembly := Std.Array.repeat 7280#usize 0#u8
     messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-    message_bytes := Std.Array.repeat 3000#usize 0#u8 }
+    message_bytes := Std.Array.repeat 3000#usize 0#u8
+    path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+    path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
 
 /-- Fixed `Limits` constructed inside `fictionet_stack.ip_layer`. -/
 def stackIpLimits : fictionet_layer_ip.memory.Limits :=
@@ -165,7 +168,8 @@ def stackIpLimits : fictionet_layer_ip.memory.Limits :=
     slots := 4#usize
     data_max := 1504#usize
     messages := 2#usize
-    message_bytes := 1500#usize }
+    message_bytes := 1500#usize
+    path_mtu_entries := (fictionet_layer_ip.PMTU4_SLOTS, fictionet_layer_ip.PMTU6_SLOTS) }
 
 /-- Initial `fictionet_layer_ip.Config` built by `Config.new mtu`. -/
 def stackIpConfig (mtu : Usize) : fictionet_layer_ip.Config :=
@@ -503,12 +507,10 @@ private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
   cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
   | created _ _ icmpNew hostNew _ hostEq _ =>
-    obtain ⟨_, host⟩ := (IpEffect.host_new_effect IpMem _ _ _ _ _ _ _).mp hostNew
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect IpMem _ _ _ _ _ _ _ _).mp hostNew
     obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect IpMem _ _ _ _).mp icmpNew
-    rw [hostEq]
-    exact ⟨host.v4LenEq, host.v6LenEq, host.configEq, by rw [host.icmpEq]; exact owed.lenEq,
-      host.routes4LenEq, host.routes6LenEq, host.last4Eq, host.last4UntilEq, host.last6Eq,
-      host.last6UntilEq⟩
+    rw [hostEq, host.outEq]
+    simp [IpEffect.hostNewState, owed.lenEq]
 
 private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : ArrayIp)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
@@ -620,7 +622,7 @@ private abbrev ArrayIpHost :=
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 7280#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize)
+    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 private theorem config_gw6_zero_id (c : fictionet_layer_ip.Config) (h : c.gateway6 = 0#u128) :
     { c with gateway6 := 0#u128 } = c := by
@@ -859,13 +861,8 @@ theorem stack_new_parts
           ip_cfg.host.config = stackIpConfig mtu ∧
           ip_cfg.host.last6 = (0#u128, 0#u128, none) ∧
           ip_cfg.host.last6_until = core.num.U64.MAX := by
-        have hcopy := hip_configured
-        unfold fictionet_layer_ip.Ip.configured at hcopy
-        obtain ⟨⟨p1, _⟩, _, hcopy⟩ := bind_eq_ok_elim hcopy
-        obtain ⟨m6, _, hcopy⟩ := bind_eq_ok_elim hcopy
-        obtain ⟨⟨_, p2⟩, _, hcopy⟩ := bind_eq_ok_elim hcopy
-        have hcopy_eq := TcpLayerArrive.ok_inj hcopy
-        rw [← hcopy_eq]
+        obtain ⟨_, configured⟩ := IpEffect.configured_to_run _ _ _ hip_configured
+        rw [configured.outEq]
         exact ⟨hip_v6, hip_icmp, hip_cfg, rfl, rfl⟩
       obtain ⟨hcfg_v6, hcfg_icmp, hcfg_c, hcfg_l6, hcfg_l6u⟩ := hip_cfg_props
       obtain ⟨self1, hc6, hconf⟩ := bind_eq_ok_elim hconf
@@ -1417,6 +1414,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       (array_sliceLawful _ _) (array_sliceLawful _ _)
       (array_sliceLawful _ _) (array_sliceLawful _ _)
       (array_sliceLawful _ _) (array_sliceLawful _ _)
+      (array_sliceLawful _ _) (array_sliceLawful _ _)
       (stackIpConfig mtu) stackIpLimits stackIpArenas
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       st.ip hip_build
@@ -1573,6 +1571,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address source st.link hlink_new
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
+      (array_sliceLawful _ _) (array_sliceLawful _ _)
       (array_sliceLawful _ _) (array_sliceLawful _ _)
       (array_sliceLawful _ _) (array_sliceLawful _ _)
       (array_sliceLawful _ _) (array_sliceLawful _ _)

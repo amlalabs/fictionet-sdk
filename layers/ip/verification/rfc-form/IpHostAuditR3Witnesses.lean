@@ -2950,7 +2950,10 @@ theorem hole_positive_frag4_held_and_releaseHeld :
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,
     ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, initState.pmtu4, by simp [q4abInit], hfin,
       by simp [HeldReleased, Host.key4, q4abInit, initState],
-      by constructor <;> decide +kernel,
+      by
+        constructor
+        · decide +kernel
+        · rfl,
       by simp [q4abInit, initState]⟩, rfl⟩
 
 /-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld t k`

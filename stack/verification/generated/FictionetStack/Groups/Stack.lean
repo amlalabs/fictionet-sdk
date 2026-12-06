@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -60,7 +62,9 @@ structure Stack where
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+    61#usize)
   negative_advice_count : Std.U64
   link_failed : Bool
 

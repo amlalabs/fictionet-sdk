@@ -139,7 +139,7 @@ structure StepIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
             | .toUpperLayer _ _ => RecvIcmp6 cfg p out
             | _ => out = .none)
   accepted : Accepted6 cfg p 58 position
-  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths
+  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots)
   state_eq : q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
 
 /-- `Step` on `.icmp6`, read by name. -/

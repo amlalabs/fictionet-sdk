@@ -126,6 +126,23 @@ theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
     · intro mtu h
       exact other mtu (List.mem_append.mpr (Or.inl h))
 
+/-- A call never changes the configured length of the IPv6 cache. -/
+theorem step_pmtu6Slots_frame {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.Step cfg ch q e q') : q'.pmtu6Slots = q.pmtu6Slots := by
+  cases e
+  all_goals
+    simp only [Whole.Step, Whole.State.owe] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+theorem runs_pmtu6Slots_frame {start last : Whole.State} {events : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last) :
+    last.pmtu6Slots = start.pmtu6Slots := by
+  induction runs with
+  | nil initial => exact congrArg Whole.State.pmtu6Slots initial
+  | snoc _ step ih => exact (step_pmtu6Slots_frame step).trans ih
+
 /-- The key a removal event ends. -/
 def removes : Whole.Ev → Option Key
   | .completeReasm4 k _ _ _ => some k

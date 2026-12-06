@@ -15,7 +15,7 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -136,7 +136,7 @@ structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Na
   gathering : sl.phase = .Gathering → SlotGathering (destined4 cfg) dataMax bs i sl q
 
 /-- Slot `i` of `ss` is an active slot below `r.count` that matches the entry `(k, q)`. -/
-structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8) (k : FictionetSpec.Ip.Host.Key)
     (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat) : Prop where
   lt_count : i < r.count.val
@@ -147,8 +147,8 @@ structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 S
 /-- The slot slice `ss` and octet slice `bs` of a reassembly `r`, read through `mem`: the first `r.count`
 slots fit both, are well-formed, the held slot is the one at `r.holding`, and active slots have distinct keys. -/
 structure ReasmSlices
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -168,8 +168,8 @@ structure ReasmSlices
 
 /-- `ReasmSlices` except that slot `x` may have a `total` below its `reach` (`SlotWfExc`). -/
 structure ReasmSlicesExc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat)
     (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -190,8 +190,8 @@ structure ReasmSlicesExc
 /-- Structural invariant of `reasm.Reassembly`, preserved by every primitive method
 including intermediate steps of `v4::fragment`, `v6::gather`, and `unit_mut`. -/
 structure ReasmWf
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   laws : ReasmSliceLaws mem
   dataMaxBound : r.data_max.val ≤ 65472
   dataMaxAligned : r.data_max.val % 8 = 0
@@ -201,8 +201,8 @@ structure ReasmWf
 /-- `ReasmWf` except that slot `x` may have a `total` below its `reach` (`SlotWfExc`): the state of an IPv6
 reassembly between `place` and `ends`. -/
 structure ReasmWfExc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) : Prop where
   laws : ReasmSliceLaws mem
   dataMaxBound : r.data_max.val ≤ 65472
   dataMaxAligned : r.data_max.val % 8 = 0
@@ -210,22 +210,22 @@ structure ReasmWfExc
   memSlices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlicesExc mem r x ss bs
 
 theorem ReasmSlices.toExc
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {ss : Slice reasm.Slot} {bs : Slice U8}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ss : Slice reasm.Slot} {bs : Slice U8}
     (h : ReasmSlices mem r ss bs) (x : Nat) : ReasmSlicesExc mem r x ss bs :=
   { h with slot_wf := fun i hi => (h.slot_wf i hi).toExc x }
 
 theorem ReasmWf.toExc
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} (h : ReasmWf mem r) (x : Nat) :
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (h : ReasmWf mem r) (x : Nat) :
     ReasmWfExc mem r x := by
   obtain ⟨ss, bs, hsl⟩ := h.memSlices
   exact { h with memSlices := ⟨ss, bs, hsl.toExc x⟩ }
 
 /-- A well-formed `ReasmWfExc` whose slot `x` has an acceptable `total` is a `ReasmWf`. -/
 theorem ReasmWfExc.toWf
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat} (h : ReasmWfExc mem r x)
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {x : Nat} (h : ReasmWfExc mem r x)
     (hx : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (hl : x < ss.val.length), SlotTotalOk r.data_max.val (ss.val[x]'hl)) : ReasmWf mem r := by
   obtain ⟨ss, bs, hsl⟩ := h.memSlices
@@ -240,9 +240,9 @@ reassembly table `qr : List (Host.Key × Host.Reassembly)` (allowing an optional
 held slot `r.holding < r.count`, which is not active). Supports arbitrary
 `r.count.val ≥ 0`, `r.data_max.val ≤ 65472`, `r.data_max.val % 8 = 0`. -/
 structure ReasmInv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop where
   wf : ReasmWf mem r
   pairwise : qr.Pairwise (fun a b => a.1 ≠ b.1)
@@ -260,9 +260,9 @@ structure ReasmInv
 with `r.holding = heldAt` and key `heldKey`, while all active slots (`≠ heldAt`)
 match `qr` (with `heldKey` removed from `qr`). -/
 structure ReasmHeldInv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key) : Prop where
   wf : ReasmWf mem r
@@ -282,8 +282,8 @@ structure ReasmHeldInv
     (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 theorem ReasmHeldInv.toReasmInv
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {heldAt : Usize} {heldKey : FictionetSpec.Ip.Host.Key}
     (h : ReasmHeldInv mem cfg r qr heldAt heldKey) : ReasmInv mem cfg r qr :=

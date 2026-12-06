@@ -17,9 +17,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::PMTU4_SLOTS]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
 @[global_simps, irreducible] def PMTU4_SLOTS : Std.Usize := 61#usize
 
 end fictionet_layer_ip

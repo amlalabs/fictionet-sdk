@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerHost
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
 /-! ## Masks, broadcasts, solicited-node groups, and `hostOf` -/
@@ -234,8 +234,8 @@ theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val
 /-- A valid advertisement changes only the effective IPv6 MTU and its payload
 limit. The configured MTU caps both, keeping the size within the arena. -/
 theorem host_link_parameters_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (p : fictionet_interface_packets.LinkParameters)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p : fictionet_interface_packets.LinkParameters)
     (minimum : 576 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
     ∃ next, Host.link_parameters mem h p = ok next ∧
       if 1280 ≤ p.link_mtu.val then
@@ -308,8 +308,8 @@ theorem ipEff_val (now h : U64) :
     simp only [hc, ↓reduceIte]; omega
 
 theorem host_tick_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
     Host.tick mem h now = ok (if callNow now > h.now then callNow now else h.now,
       { h with now := if callNow now > h.now then callNow now else h.now }) := by
   unfold Host.tick
@@ -320,9 +320,9 @@ theorem host_tick_spec
 
 /-- What `Host.tick` answers: the clock `eff` after and the host `h'` after. -/
 structure HostTickPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (eff : U64)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (eff : U64)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : Host.tick mem h now = ok (eff, h')
   /-- The clock moves to the later of its time and `now`, short of the maximum. -/
   eff_val : eff.val = max h.now.val (min now.val (U64.max - 1))
@@ -330,8 +330,8 @@ structure HostTickPost
   host_eq : h' = { h with now := eff }
 
 theorem host_tick_val
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
     ∃ eff h', HostTickPost mem h now eff h' := by
   refine ⟨if callNow now > h.now then callNow now else h.now,
     { h with now := if callNow now > h.now then callNow now else h.now },
@@ -386,8 +386,8 @@ theorem holds4_loop_spec (len : Usize) (addr : U32) (s : Slice Cidr4) (hle : len
       rw [this]; rfl
 
 theorem holds4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (addr : U32) :
     Host.holds4 mem h addr ⦃ b =>
@@ -438,8 +438,8 @@ theorem holds6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : le
       rw [this]; rfl
 
 theorem holds6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (addr : U128) :
     Host.holds6 mem h addr ⦃ b =>
@@ -490,8 +490,8 @@ theorem own6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : len.
       rw [this]; rfl
 
 theorem own6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (addr : U128) :
     v6.Host.own6 mem h addr ⦃ b =>
@@ -550,8 +550,8 @@ theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group : U32)
         simp [hge, hff, hnil, WP.spec_ok]
 
 theorem host_has_group4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U32)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U32)
     (hle : h.groups4_len.val ≤ 8) :
     Host.has_group4 mem h group ⦃ b =>
       b = (h.groups4.val.take h.groups4_len.val).any (fun g => decide (g = group)) ⦄ := by
@@ -611,8 +611,8 @@ theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group : U128)
         simp [hge, hff, hnil, WP.spec_ok]
 
 theorem host_has_group6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U128)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U128)
     (hle : h.groups6_len.val ≤ 8) :
     Host.has_group6 mem h group ⦃ b =>
       b = (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = group)) ⦄ := by

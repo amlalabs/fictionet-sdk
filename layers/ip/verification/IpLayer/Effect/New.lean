@@ -19,13 +19,33 @@ set_option autoImplicit false
 
 namespace IpEffect
 
+theorem ip_new_eq
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Ip.new mem config limits arenas = (do
+      let need ← memory.layout limits
+      let fits ← memory.Arenas.fit mem arenas need
+      if fits then
+        let owed ← icmp.Icmp.new mem arenas.messages arenas.message_bytes need
+        let host ← Host.new mem config arenas.addresses4 arenas.addresses6
+          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
+        let reasm ← reasm.Reassembly.new mem arenas.reassembly arenas.slots need
+        ok (some {
+          host := { host with path_mtu_entries := need.path_mtu_entries }
+          reasm })
+      else ok none) := by
+  unfold Ip.new
+  rfl
+
 /-- Pure branching effect relation of `Ip::new`. -/
 inductive IpNewRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb) :
-    Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb) → Prop
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
   /-- The arenas are too small for the layout. -/
   | unfit {layout : memory.Layout}
       (layoutCall : memory.layout limits = ok layout)
@@ -33,26 +53,26 @@ inductive IpNewRun
       IpNewRun mem config limits arenas none
   /-- The arenas fit: the ring, the host and the reassembly table are made. -/
   | created {layout : memory.Layout}
-      {owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
-      {hostState : Host M A4 A6 R4 R6 Sl Re Ms Mb}
-      {reasmState : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
-      {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+      {owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      {hostState : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      {reasmState : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       (layoutCall : memory.layout limits = ok layout)
       (fit : memory.Arenas.fit mem arenas layout = ok true)
       (icmpNew : icmp.Icmp.new mem arenas.messages arenas.message_bytes layout = ok owed)
       (hostNew : Host.new mem config arenas.addresses4 arenas.addresses6
-        arenas.routes4 arenas.routes6 owed = ok hostState)
+        arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) = ok hostState)
       (reasmNew : reasm.Reassembly.new mem arenas.reassembly arenas.slots layout = ok reasmState)
-      (hostEq : ip.host = hostState)
+      (hostEq : ip.host = { hostState with path_mtu_entries := layout.path_mtu_entries })
       (reasmEq : ip.reasm = reasmState) :
       IpNewRun mem config limits arenas (some ip)
 
 theorem ip_new_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb))
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (h : Ip.new mem config limits arenas = ok res) :
     IpNewRun mem config limits arenas res := by
   unfold Ip.new at h
@@ -72,11 +92,11 @@ theorem ip_new_to_run
     exact .created hlay hfit howed hhost hreasm rfl rfl
 
 theorem ip_new_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb))
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (r : IpNewRun mem config limits arenas res) :
     Ip.new mem config limits arenas = ok res := by
   unfold Ip.new
@@ -93,11 +113,11 @@ theorem ip_new_of_run
 
 /-- Characterization of `Ip::new` in terms of `IpNewRun`. -/
 theorem ip_new_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb)) :
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) :
     Ip.new mem config limits arenas = ok res ↔
       IpNewRun mem config limits arenas res :=
   ⟨ip_new_to_run mem config limits arenas res,

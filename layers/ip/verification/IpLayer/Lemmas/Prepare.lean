@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What the wake update of `Ip.prepare` answers: the wake `ww1` after, from the wake `ww`, the
 call time `now` and the clock `hnow`. -/
@@ -120,10 +120,10 @@ theorem prepare_want_wake_spec (ww now hnow : U64) :
 /-- What the settle part of `Ip.prepare` leaves: the host `h1` and the records `q1`, after the
 held messages `ds` were dropped (`outTooBig`). -/
 structure PrepareSettlePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
-    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
+    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (ds : List StackBoundary.Frame) : Prop where
   run : (if h0.icmp.len != 0#usize then Host.settle_owed mem h0 now else ok h0) = ok h1
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h1 } q1
@@ -153,12 +153,12 @@ structure PrepareSettlePost
 outgrown prefix of the queue (`outTooBig` at `max now h0.now`), and the head
 left fits its path; with nothing owed, nothing changes. -/
 theorem prepare_settle_part
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
-    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
+    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q) :
-    ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (ds : List StackBoundary.Frame), PrepareSettlePost mem c e4 e6 g4 g6 s q now h0 h1 q1 ds := by
+    ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (ds : List StackBoundary.Frame), PrepareSettlePost mem c e4 e6 g4 g6 s q now h0 h1 q1 ds := by
   by_cases hz : (h0.icmp.len != 0#usize) = true
   · obtain ⟨settled⟩ :=
       IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 { s with host := h0 } q now
@@ -187,10 +187,10 @@ theorem prepare_settle_part
 /-- What the expiry part of `Ip.prepare` leaves: `s2` and the records `q2`, after the expiry events
 `es` at `max now s1.host.now`. -/
 structure PrepareExpirePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)
-    (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q2 : Whole.State) (es : List Whole.Ev) : Prop where
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (now : U64)
+    (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q2 : Whole.State) (es : List Whole.Ev) : Prop where
   run : (if s1.reasm.earliest != core.num.U64.MAX then do
       let eff ← if now > s1.host.now then ok now else ok s1.host.now
       let i2 ← reasm.Reassembly.wake mem s1.reasm
@@ -233,9 +233,9 @@ structure PrepareExpirePost
 queue has room and a reassembly deadline is due at `max now s1.host.now`,
 `Ip.expire` runs (`es`, at that time); otherwise nothing changes. -/
 theorem prepare_expire_part
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (now : U64)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)
     (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z)

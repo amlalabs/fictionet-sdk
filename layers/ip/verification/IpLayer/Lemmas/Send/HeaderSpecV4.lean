@@ -21,13 +21,13 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- A header `Host.header_any_ip4` gives for a probe of `probe` octets
 refuses a payload over the destination's path limit. -/
 theorem header_any_ip4_oversize
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (dst probe : U32)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : Host.header_any_ip4 mem h { rq with payload := probe } dst = ok (.Now hd))
@@ -47,8 +47,8 @@ theorem header_any_ip4_oversize
 /-- The IPv4 tail that gives a header for a probe of `probe` octets refuses a
 payload over the destination's path limit. -/
 private theorem route4_oversize
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (top src dst probe : U32)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : IpEffect.Route4 mem h { rq with payload := probe } top src dst (.Now hd))
@@ -73,8 +73,8 @@ private theorem v4_same {a : fictionet_core.addresses.Address} {x y : Std.Array 
 /-- Once the native IPv4 header accepts the source and route, a payload
 over the learned path limit is refused before packet construction. -/
 theorem header_ipv4_path_oversize
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
@@ -108,10 +108,10 @@ theorem header_ipv4_path_oversize
   | v6Refused destination _ => cases destination.symm.trans hdst
 
 theorem header_spec_v4
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 4#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V4 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -161,20 +161,18 @@ theorem header_spec_v4
       cases hhl : rq.hop_limit with
       | none => left; exact ⟨rfl, by simp [ttl, hhl]⟩
       | some h => right; simp [ttl, hhl]
-    obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host dst32
+    obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv.pmtu4
+    obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host entries pmtuView dst32
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hpmax.payload4]
       split
       · exact min_le_left _ _
       · exact Nat.le_refl _
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
-      rw [hinv.pmtu4Cache, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
+      rw [pmtuRead, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
       split
       · rename_i live
-        have member : IpLayerPmtu.pathSlot4 s.host dst32 ∈ s.host.pmtu4.val := by
-          unfold IpLayerPmtu.pathSlot4
-          exact List.getElem_mem _
-        have floor := hinv.pmtu4Floor _ member live.1
+        have floor := IpLayerPmtu.pathSlot4_floor entries _ _ pmtuFloor live.1
         omega
       · omega
     have currentLimit (pay : List UInt8) :
@@ -427,7 +425,7 @@ theorem header_spec_v4
                         src32 dst32 rq.tos hne_r nh hhop_was
                     exact ⟨paths_e, hcache_e, by rw [hred_now]; exact hpaths_e,
                       fun f hf => by rw [hqnil] at hf; cases hf⟩
-                let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := host_new }
+                let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := host_new }
                 let fr : StackBoundary.Frame :=
                   ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
                 have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
@@ -463,7 +461,8 @@ theorem header_spec_v4
                       (by ip_frame_same [hw4.config, hw4.v4, hw4.v4_len, hw4.v6, hw4.v6_len,
                             hw4.last6, hw4.limit, hw4.limit4, hw4.icmp, hw4.payload_max,
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
-                            hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.link_mtu6, hw4.acquiring4,
+                            hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.path_mtu_entries,
+                            hw4.has_pmtu4, hw4.has_pmtu6, hw4.link_mtu6, hw4.acquiring4,
                             hw4.pmtu4])
                       (by ip_frame_same)
                       (by
@@ -482,9 +481,10 @@ theorem header_spec_v4
                               rcases hp with hm | rfl
                               · exact hinv.sent4Atomic p hm
                               · exact hwb.atomic
-                        case pmtu6Paths =>
-                          simp only [s', q', hw4.pmtu6]
-                          exact hcache_fin.2.2.1.trans hinv.pmtu6Paths)
+                        case pmtu =>
+                          simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View, s', q', hw4.pmtu6,
+                            hw4.path_mtu_entries, hw4.has_pmtu6]
+                          exact hinv.pmtu.withPaths hcache_fin.2.2.1)
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by

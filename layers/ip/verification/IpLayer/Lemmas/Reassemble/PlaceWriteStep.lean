@@ -13,16 +13,16 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- What `reasm.Reassembly.ends` returns when it refuses the end: `r'` keeps every field of `r`, and its
 slots read as the same list. -/
 structure EndsBadPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
-    (idx endPos : Usize) (more : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (idx endPos : Usize) (more : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.ends mem r idx endPos more = ok (false, r')
   wf : ReasmWfExc mem r' idx.val
   count_eq : r'.count = r.count
@@ -36,14 +36,14 @@ structure EndsBadPost
 /-- `ends` refuses an end below the slot's known end whatever `more` says, and changes nothing. This holds
 in the state between `place` and `ends` (`ReasmWfExc`), where the slot's `reach` already lies past its `total`. -/
 theorem reasm_ends_bad_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx endPos : Usize) (more : Bool)
     (hwf : ReasmWfExc mem r idx.val) (hidx : idx.val < r.count.val)
     (hbad : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length),
         (ss.val[idx.val]'h).total ≠ reasm.UNKNOWN ∧ (ss.val[idx.val]'h).total.val < endPos.val) :
-    ∃ r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb, EndsBadPost mem r idx endPos more r' := by
+    ∃ r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, EndsBadPost mem r idx endPos more r' := by
   obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
@@ -133,9 +133,9 @@ theorem mark_ecn_bit_iff (n : Nat) :
 /-- What `reasm.Reassembly.mark_ecn` returns: `r'` keeps every field of `r` but the slots, where slot `idx`
 gains the ECN bit of `code`; `okFlag` says whether its ECN bits still avoid mixing Not-ECT with CE. -/
 structure MarkEcnPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (code : U8)
-    (okFlag : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (code : U8)
+    (okFlag : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.mark_ecn mem r idx code = ok (okFlag, r')
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count
@@ -153,10 +153,10 @@ structure MarkEcnPost
           (okFlag = true ↔ (ecn'.val &&& 9) ≠ 9)
 
 theorem reasm_mark_ecn_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (code : U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (code : U8)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
-    ∃ (okFlag : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb), MarkEcnPost mem r idx code okFlag r' := by
+    ∃ (okFlag : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), MarkEcnPost mem r idx code okFlag r' := by
   obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
@@ -200,7 +200,7 @@ theorem reasm_mark_ecn_spec
   have hss'_len : ss'.length = ss.length := by simp only [Slice.length, hss'_val, List.length_set]
   have hss'_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS ss') = ok ss' :=
     hrefS ss' hss'_len
-  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS ss' }
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { r with slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
     refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
     case slotsRef => exact hss'_ref
@@ -267,11 +267,11 @@ theorem reasm_mark_ecn_spec
 /-- What the write branch of `place` leaves: the fragment's bytes and blocks written into slot `idx`,
 its `reach` raised, and every other byte as it was. -/
 structure PlaceWritePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (idx start en blocks first last : Usize) (data : Slice U8)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss' : Slice reasm.Slot) (bs' : Slice U8) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss' : Slice reasm.Slot) (bs' : Slice U8) : Prop where
   ok_eq :
     (do
       let i5 ← reasm.Reassembly.base mem r idx
@@ -332,8 +332,8 @@ structure PlaceWritePost
       p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?
 
 theorem place_write_step
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (idx start en blocks first last : Usize) (data : Slice U8)
     (hwf : ReasmWf mem r)
@@ -495,7 +495,7 @@ theorem place_write_step
     hrefS ss' hss'_len
   have hph_sl : sl.phase = .Gathering := by rw [hslv]; exact hph_g hidx_vl
   have hne_free : (ss.val[idx.val]'hidx_vl).phase ≠ .Free := by rw [hph_g hidx_vl]; intro h; cases h
-  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { r with memory := backB2 bs', slots := backS ss' }
   have hdo_eq : (do
       let i5 ← reasm.Reassembly.base mem r idx
@@ -651,10 +651,10 @@ theorem place_write_step
 /-- What `place` of an empty fragment leaves: the octets as they were and slot `idx`'s `reach` raised to
 the fragment's start. -/
 structure PlaceEmptyPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (idx start : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss' : Slice reasm.Slot) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss' : Slice reasm.Slot) : Prop where
   ok_eq :
     (do
       let (s9, as_mut_back2) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
@@ -681,8 +681,8 @@ structure PlaceEmptyPost
 /-- `place` of an empty fragment (`end = start`): the octets and blocks stay as they were, the
 slot's `reach` rises to the fragment's end. -/
 theorem place_empty_step
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (idx start : Usize) (data : Slice U8)
     (hwf : ReasmWf mem r)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
@@ -723,7 +723,7 @@ theorem place_empty_step
     hrefS ss' hss'_len
   have hph_sl : sl.phase = .Gathering := by rw [hslv]; exact hph_g hidx_vl
   have hne_free : (ss.val[idx.val]'hidx_vl).phase ≠ .Free := by rw [hph_g hidx_vl]; intro h; cases h
-  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS ss' }
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { r with slots := backS ss' }
   have hdo_eq : (do
       let (s9, as_mut_back2) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
       let (slot, index_mut_back2) ← Slice.index_mut_usize s9 idx

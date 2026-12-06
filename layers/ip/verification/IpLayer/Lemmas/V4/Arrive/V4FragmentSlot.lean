@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -29,17 +29,17 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 /-- The state `s1`, `q0` the events `pre` (an expired reassembly of the fragment's key) leave
 before the IPv4 fragment `p` arrives, and what its arrival then does, ending in `a` and `s'`. -/
 structure V4FragmentAfterPre
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   arrival_pre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   sent4 : q0.sent4 = q.sent4
@@ -50,16 +50,16 @@ structure V4FragmentAfterPre
 /-- What `v4.fragment` does with the IPv4 fragment `p`: its run to the arrival `a` and state `s'`,
 and the events before it and what it refines. -/
 structure V4FragmentPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.fragment mem s now link p = ok (a, s')
   limit_last : s'.host.limit.last = s.host.limit.last
   after_pre : ∃ s1 q0 pre, V4FragmentAfterPre mem c e4 e6 g4 g6 s q t link p a s' s1 q0 pre
@@ -67,17 +67,17 @@ structure V4FragmentPost
 /-- A run of `v4.fragment` from `s_o` to the arrival `a` and state `s'`, keeping the limit's last
 time of `s`, and what it does from `s`, `q` (`FragBody`). -/
 structure FragmentRun4
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.fragment mem s_o now link p = ok (a, s')
   limit_last : s'.host.limit.last = s.host.limit.last
   body : FragBody mem c e4 e6 g4 g6 t link p s q a s'
@@ -86,13 +86,13 @@ structure FragmentRun4
 /-- Freeing slot `atIdx` of any `r_x` whose memory, and whose slots other than `atIdx`, are those
 of `r0` gives the IP invariant for `{ q with reasm := qrRest }`. -/
 theorem v4_fragment_free_drop
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
     (e6 : List Cidr6)
     (g4 : List U32)
     (g6 : List U128)
-    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (now : U64)
     (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) :
@@ -105,12 +105,12 @@ theorem v4_fragment_free_drop
           version := .V4, protocol := h.protocol };
     KeyCanonical key →
     keyOf key = Host.key4 (wire p.val) →
-    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ∀ (q : State),
     IpInv mem c e4 e6 g4 g6 s q →
     s.host.now.val ≤ eff.val →
     ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     r0.count = s.reasm.count →
     r0.data_max = s.reasm.data_max →
     r0.holding = s.reasm.holding →
@@ -140,8 +140,8 @@ theorem v4_fragment_free_drop
     (∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i) →
     (∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)) →
     r0.holding.val ≠ atIdx.val →
-    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff };
-    ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff };
+    ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
         r_x.memory = r0.memory →
         (∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
@@ -236,13 +236,13 @@ theorem v4_fragment_free_drop
 /-- `v4.fragment` when `ends` refuses the fragment (it reaches past the known last
 fragment): the slot is freed and the reassembly dropped. -/
 theorem v4_fragment_past_last_drops
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
     (e6 : List Cidr6)
     (g4 : List U32)
     (g6 : List U128)
-    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q_o : State)
     (now : U64)
     (t : ℕ)
@@ -259,13 +259,13 @@ theorem v4_fragment_past_last_drops
           destination := core.convert.num.FromU128U32.from h.destination,
           id := core.convert.num.FromU32U16.from h.identification,
           version := .V4, protocol := h.protocol };
-    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ∀ (q : State),
     IpInv mem c e4 e6 g4 g6 s q →
     ((∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
         ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s') →
     ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (bs0 : Slice U8),
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
@@ -290,8 +290,8 @@ theorem v4_fragment_past_last_drops
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
     q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest →
     (∃ sv dv pr i, k = .v4 sv dv pr i) →
-    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff };
-    (∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff };
+    (∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
         r_x.memory = r0.memory →
         (∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
@@ -344,7 +344,7 @@ theorem v4_fragment_past_last_drops
         else
           let r2 ← reasm.Reassembly.free mem r1 atIdx
           ok (.Done, { host := host_eff, reasm := r2 }))) →
-    ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ReasmWf mem r1 →
     r1.count = r0.count →
     r1.data_max = r0.data_max →
@@ -480,10 +480,10 @@ theorem v4_fragment_new_fragments
     (haligned : Aligned (piece4 (wire p.val)))
     (endU : UScalar UScalarTy.Usize)
     (hend_eq : endU.val = startU.val + data.length) :
-    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     startU.val + data.length ≤ s.reasm.data_max.val →
     ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     r0.data_max = s.reasm.data_max →
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
@@ -552,7 +552,7 @@ theorem v4_fragment_new_fragments
 holds `r_new` with the same phase, deadline and key, and whose memory is unchanged outside slot
 `atIdx`. -/
 theorem v4_fragment_reasm_inv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
     (e6 : List Cidr6)
@@ -570,7 +570,7 @@ theorem v4_fragment_reasm_inv
     keyOf key = Host.key4 (wire p.val) →
     ∀ (q : State),
     ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     atIdx.val < r0.count.val →
     ∀ (qr0 : List (Key × Reassembly)),
     ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0 →
@@ -607,7 +607,7 @@ theorem v4_fragment_reasm_inv
                   SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 i ss0.val[i] (keyOf ss0.val[i].key) q) →
     (∀ (k : Key) (q : Reassembly), (k, q) ∈ qr0 → ∃ i, ActiveSlotFor (hostOf c e4 e6 g4 g6) r0 ss0 bs0 k q i) →
     (∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest)) →
-    ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         (ssc : Slice reasm.Slot) (bsc : Slice U8),
         ReasmWf mem r_cur → r_cur.count = r0.count → r_cur.data_max = r0.data_max →
         r_cur.earliest = r0.earliest →
@@ -705,7 +705,7 @@ theorem v4_fragment_slot_matches
           version := .V4, protocol := h.protocol };
     ∀ (hkey_eq : keyOf key = Host.key4 (wire p.val)),
     ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ∀ (hat_lt0 : atIdx.val < r0.count.val),
     ∀ (ss0 : Slice reasm.Slot),
     ∀ (bs0 : Slice U8),

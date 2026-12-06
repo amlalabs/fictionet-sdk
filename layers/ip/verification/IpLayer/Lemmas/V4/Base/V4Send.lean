@@ -20,17 +20,17 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- What `v4.send` queued: the frame `f` carrying the datagram `out` for the next hop `nh`,
 and the invariant after it, by name. -/
 structure V4SendQueued
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (from_ to_ : U32) (data : Slice U8)
-    (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (nh : U32) (f : StackBoundary.Frame) (out : Ipv4Datagram) : Prop where
   fits : 28 + data.length ≤ c.mtu.val
   hop : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = some nh
@@ -60,11 +60,11 @@ structure V4SendQueued
 `to_` leaves in the host `h'`: every field but the ICMP ring as it was, and either nothing
 queued or the frame `f` carrying the datagram `out` queued for the next hop `nh`. -/
 structure V4SendPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
-    (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.send mem s.host (from_, to_) msg data = ok h'
   config : h'.config = s.host.config
   v4 : h'.v4 = s.host.v4
@@ -100,9 +100,9 @@ and queues it in `host.icmp`. Preserves `IpInv` on every branch and, whenever a
 frame is queued, yields the exact `Ipv4Datagram` + `OwedFrameOk` + `Carries4`
 (unconditionally via `firstHop4_of_hop4For`, with zero routing side-conditions). -/
 theorem v4_send_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message)
@@ -239,7 +239,7 @@ theorem v4_send_spec
       by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
       · obtain ⟨back, hslot, hback_eq⟩ :=
           slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
-        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := back none }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with icmp := back none }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
           IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen] []
               (by ip_frame_same)
@@ -567,7 +567,7 @@ theorem v4_send_spec
           have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ to_ 0#u8
           rw [hcase] at hfh
           exact hfh
-        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := icmp' }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
           IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
               (by ip_frame_same [hcnt_eq', hsz_eq'])

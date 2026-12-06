@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- An IPv4 next hop as an `Address`: none stays none, a hop is `Address.v4` of it. -/
 inductive Address4 : Option U32 → Option fictionet_core.addresses.Address → Prop
@@ -29,7 +29,7 @@ inductive Address4 : Option U32 → Option fictionet_core.addresses.Address → 
       (address : fictionet_core.addresses.Address.v4 nextHop = ok a) : Address4 (some nextHop) (some a)
 
 /-- What `Host.header_any_ip4 mem host send destination` answers. -/
-inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U32) :
     fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal → Prop
@@ -49,7 +49,7 @@ inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
       (header : header_to send v4.HEADER most address = ok r) :
       HeaderAnyIp4Run host send destination r
 
-theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
@@ -82,7 +82,7 @@ theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
       subst addressed
       exact .routed destinationTop notZero notLoopback route (.some made) limit run
 
-theorem header_any_ip4_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem header_any_ip4_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
@@ -106,7 +106,7 @@ theorem header_any_ip4_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
       simp only [destinationTop, bind_ok, cond, Bool.false_eq_true, ↓reduceIte, route, made, limit,
         header]
 
-theorem header_any_ip4_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_any_ip4_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U32)
     (r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal) :

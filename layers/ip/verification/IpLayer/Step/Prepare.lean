@@ -12,16 +12,16 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The facts `ip_prepare_out` gives about `Ip.prepare` from `s` and `q` at `now`, answering `o` and leaving
 `s'` and `q'`, with the events `ds` and `es`. -/
 structure PreparePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q' : Whole.State)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State)
     (ds : List StackBoundary.Frame) (es : List Whole.Ev) : Prop where
   prepare_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')
   inv : IpInv mem c e4 e6 g4 g6 s' q'
@@ -84,11 +84,11 @@ structure PreparePost
 
 /-- What `Ip.prepare` answers and leaves, with the facts `PreparePost` states about them. -/
 structure PrepareOut
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) : Type where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) : Type where
   o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-  s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb
+  s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   q' : Whole.State
   ds : List StackBoundary.Frame
   es : List Whole.Ev
@@ -104,9 +104,9 @@ answer `o` is the header of the message at the head of `q'.owed`, which fits
 its path; with no answer nothing that fits was owed (`q.owed` settles to
 nothing) and no reassembly deadline is due. -/
 theorem ip_prepare_out
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :
@@ -119,7 +119,7 @@ theorem ip_prepare_out
   have hww_step := hwakePost.run; have hww1_ne0 := hwakePost.ne_zero
   have hww1_arm := hwakePost.ne_max; have hww1_wt := hwakePost.weight_le
   have hww1_gt := hwakePost.after_now; have hww1_clr := hwakePost.passed
-  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
+  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
     IpInvFrame.inv_frame hinv [.wantWake] []
         (by ip_frame_same)
@@ -252,7 +252,8 @@ theorem ip_prepare_out
         intro parameters present
         have noInput := (hio2 (.linkMtu parameters) present).1
         simp [Whole.whole, Machines.Rfc.ofSteps] at noInput
-      simpa only [hpaths2, Whole.State.cfg6, HostConfig.withLinkMtu6, unchanged] using
+      have sameCapacity := IpLayerRuns.runs_pmtu6Slots_frame hruns2
+      simpa only [hpaths2, Whole.State.cfg6, HostConfig.withLinkMtu6, unchanged, sameCapacity] using
         hfits1 f r1 hq1o h6
   · intro kr hkr
     rw [← ht1]
@@ -260,14 +261,14 @@ theorem ip_prepare_out
 
 /-- `ip_prepare_out` read at a known answer `o` and state `s'` of `Ip.prepare`. -/
 theorem ip_prepare_spec_at
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     ∃ q' ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q' ds es := by
   obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
@@ -286,9 +287,9 @@ answer `o` is the header of the message at the head of `q'.owed`, which fits
 its path; with no answer nothing that fits was owed (`q.owed` settles to
 nothing) and no reassembly deadline is due. -/
 theorem ip_prepare_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :

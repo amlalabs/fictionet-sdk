@@ -28,7 +28,7 @@ namespace IpLayerReassemble
 
 namespace SlicesFrame
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What a `ReasmSlices` field reads: a part of the table, the slot slice, or the octet slice. -/
 inductive SlicesRead where
@@ -39,8 +39,8 @@ inductive SlicesRead where
 
 /-- `r'`, `ss'` and `bs'` keep what `p` reads of `r`, `ss` and `bs`. -/
 def SlicesRead.Same : SlicesRead →
-    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Slice reasm.Slot → Slice U8 →
-    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Slice reasm.Slot → Slice U8 → Prop
+    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Slice reasm.Slot → Slice U8 →
+    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Slice reasm.Slot → Slice U8 → Prop
   | .part p, r, _, _, r', _, _ => p.Same r r'
   | .slotList, _, ss, _, _, ss', _ => ss' = ss
   | .byteList, _, _, bs, _, _, bs' => bs' = bs
@@ -51,8 +51,8 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's statement in `ReasmSlices`, with the slot index bound as a hypothesis. -/
-def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) :
-    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Slice reasm.Slot → Slice U8 → Prop
+def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Slice reasm.Slot → Slice U8 → Prop
   | .slotsRef, r, ss, _ => mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   | .memoryRef, r, _, bs => mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   | .countLe, r, ss, _ => r.count.val ≤ ss.length
@@ -69,8 +69,8 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) :
       (ss.val[i]'hli).key ≠ (ss.val[j]'hlj).key
 
 /-- Each field's statement in `ReasmSlicesExc mem r x`: `slot_wf` reads `SlotWfExc x`. -/
-def Fld.holdsExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) :
-    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Slice reasm.Slot → Slice U8 → Prop
+def Fld.holdsExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) :
+    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Slice reasm.Slot → Slice U8 → Prop
   | .slotWf, r, ss, bs => ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss.val.length),
       SlotWfExc x r.data_max.val bs i (ss.val[i]'hl)
   | f, r, ss, bs => f.holds mem r ss bs
@@ -89,8 +89,8 @@ def Fld.reads : Fld → List SlicesRead
 def Fld.Touched (f : Fld) (changed : List SlicesRead) : Bool := touches f.reads changed
 
 
-theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot) (bs : Slice U8) :
+theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss : Slice reasm.Slot) (bs : Slice U8) :
     ReasmSlices mem r ss bs ↔ ∀ f : Fld, f.holds mem r ss bs := by
   constructor
   · intro h f
@@ -113,8 +113,8 @@ theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
         held_iff := fun i hi => h .heldIff i hi _
         keys_distinct := fun i j hi hj => h .keysDistinct i j hi hj _ _ }
 
-theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) (ss : Slice reasm.Slot)
+theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) (ss : Slice reasm.Slot)
     (bs : Slice U8) :
     ReasmSlicesExc mem r x ss bs ↔ ∀ f : Fld, f.holdsExc mem x r ss bs := by
   constructor
@@ -140,15 +140,15 @@ theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 
 section FieldFrame
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss ss' : Slice reasm.Slot} {bs bs' : Slice U8}
 
 /-- A field holds after a step that keeps everything it reads. Its statement in
 `ReasmSlices` and in `ReasmSlicesExc` differ only in `slot_wf`, so one proof
 carries both: `P` is either statement. -/
 private theorem frame_core (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r ss bs r' ss' bs')
-    (P : Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Slice reasm.Slot → Slice U8 → Prop)
+    (P : Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Slice reasm.Slot → Slice U8 → Prop)
     (hP : ∀ g, g ≠ .slotWf → P g = g.holds mem)
     (hslot : r'.count = r.count → r'.data_max = r.data_max → ss' = ss → bs' = bs →
       P .slotWf r ss bs → P .slotWf r' ss' bs')
@@ -212,12 +212,12 @@ end SlicesFrame
 
 open SlicesFrame
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Frame theorem for `ReasmSlices`: a step that changes only what is in
 `changed` keeps every field that reads none of it. -/
-theorem ReasmSlices.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ReasmSlices.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss ss' : Slice reasm.Slot} {bs bs' : Slice U8}
     (h : ReasmSlices mem r ss bs) (changed : List SlicesRead)
     (same : ∀ p, p ∉ changed → p.Same r ss bs r' ss' bs')
@@ -230,8 +230,8 @@ theorem ReasmSlices.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((slices_iff mem r ss bs).1 h f)
 
 /-- Frame theorem for `ReasmSlicesExc`. -/
-theorem ReasmSlicesExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat}
+theorem ReasmSlicesExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {x : Nat}
     {ss ss' : Slice reasm.Slot} {bs bs' : Slice U8}
     (h : ReasmSlicesExc mem r x ss bs) (changed : List SlicesRead)
     (same : ∀ p, p ∉ changed → p.Same r ss bs r' ss' bs')

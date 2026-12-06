@@ -16,10 +16,10 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The slot `idx` of `ss` gathers the reassembly `q` of `key`, kept in `qr'`. -/
-structure SlotFor4Gathering (cfg : HostConfig) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure SlotFor4Gathering (cfg : HostConfig) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr' : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8)
     (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
@@ -31,11 +31,11 @@ structure SlotFor4Gathering (cfg : HostConfig) (r' : reasm.Reassembly M A4 A6 R4
 /-- What `v4.slot_for` finds for `key` at `now`: the slot `idx` (`r.count` when there is none)
 and the reassembly `r'` after it. -/
 structure SlotFor4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.slot_for mem r key now timeout_ms = ok (idx, r')
   idx_le : idx.val ≤ r.count.val
   count : r'.count = r.count
@@ -60,15 +60,15 @@ structure SlotFor4Post
 
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
 theorem v4_slot_for_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
     (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
     (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
     (hto : timeout cfg (keyOf key) = timeout_ms.val) :
-    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       SlotFor4Post mem cfg r qr key now timeout_ms idx r' := by
   obtain ⟨ss, bs, found, hfind_post⟩ :=
     reasm_find_spec mem cfg r qr key hinv hcanon

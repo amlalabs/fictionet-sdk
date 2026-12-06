@@ -21,7 +21,7 @@ open fictionet_layer_ip
 set_option autoImplicit false
 
 namespace IpLayerPads
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
@@ -34,7 +34,7 @@ private theorem header_to_least {send : fictionet_interface_datagrams.IpSend U32
   | now _ _ _ => rfl
 
 /-- Every header IP answers has least length zero. -/
-theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by

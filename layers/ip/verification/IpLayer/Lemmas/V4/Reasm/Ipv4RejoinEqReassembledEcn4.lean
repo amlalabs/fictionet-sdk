@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -226,9 +226,9 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` (`drop`, `held`,
 `release none`, `release (some k)`) in a few lines. -/
 structure V4HeldData
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
   r : FictionetSpec.Ip.Host.Reassembly
@@ -291,9 +291,9 @@ theorem destination_bytes (packet : List UInt8) (destination : U32)
 
 /-- The state after a held IPv4 datagram leaves its reassembly slot. -/
 def V4HeldData.releasedState
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) : Whole.State :=
   { q with
     reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none

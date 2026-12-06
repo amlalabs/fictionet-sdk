@@ -13,17 +13,17 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- What `reasm.Reassembly.place` returns before `ends`: `r'` well-formed except for slot `idx`'s end, of
 the same size, holding, and `earliest` as `r`. -/
 structure PlaceExcPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
-    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r')
   wf : ReasmWfExc mem r' idx.val
   count_eq : r'.count = r.count
@@ -74,15 +74,15 @@ structure PlaceExcPost
 /-- Specification of `reasm.Reassembly.place` without the bound of the slot's end: the result is `ReasmWfExc`,
 well-formed except that the slot's `total` may lie below its new `reach`. -/
 theorem reasm_place_exc_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hfit : start.val + data.length ≤ r.data_max.val)
     (hgath : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Gathering)
     :
-    ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       PlaceExcPost mem r idx start data overlaps placed r' := by
   obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
   have hss := hsl.slots_ref
@@ -258,10 +258,10 @@ theorem reasm_place_exc_spec
 /-- What `reasm.Reassembly.place` returns: a well-formed `r'` of the same size, holding, and `earliest` as
 `r`. -/
 structure PlacePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
-    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r')
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count
@@ -311,8 +311,8 @@ structure PlacePost
 
 /-- Full specification of `reasm.Reassembly.place`. -/
 theorem reasm_place_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hfit : start.val + data.length ≤ r.data_max.val)
@@ -321,7 +321,7 @@ theorem reasm_place_spec
     (htot_fit : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length),
         (ss.val[idx.val]'h).total = reasm.UNKNOWN ∨ start.val + data.length ≤ (ss.val[idx.val]'h).total.val) :
-    ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       PlacePost mem r idx start data overlaps placed r' := by
   obtain ⟨placed, r', hplace_post⟩ :=
     reasm_place_exc_spec mem r idx start data overlaps hwf hidx hfit hgath
@@ -446,9 +446,9 @@ structure KeptHeaders (dataMax : Nat) (idx : Usize) (headers : Slice U8) (ss : S
 /-- What `reasm.Reassembly.keep_headers` returns: `r'` of the same size, holding, and `earliest`, whose
 slot `idx` keeps `headers` in its header area and every other byte as it was. -/
 structure KeepHeadersPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (headers : Slice U8)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (headers : Slice U8)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.keep_headers mem r idx headers = ok r'
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count
@@ -463,8 +463,8 @@ structure KeepHeadersPost
       KeptHeaders r.data_max.val idx headers ss bs ss' bs'
 
 theorem reasm_keep_headers_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx : Usize) (headers : Slice U8)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hhdr_le : headers.length ≤ 128)
@@ -558,7 +558,7 @@ theorem reasm_keep_headers_spec
     hrefS ss' hss'_len
   have hph_sl : sl.phase = .Gathering := by rw [hslv]; exact hgath ss hss hidx_vl
   have hne_free : (ss.val[idx.val]'hidx_vl).phase ≠ .Free := by rw [hgath ss hss hidx_vl]; intro h; cases h
-  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { r with memory := backB bs', slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
     refine hwf.with_memory_slots hsl ss' bs'
@@ -639,8 +639,8 @@ theorem reasm_keep_headers_spec
 /-! ### `complete` -/
 
 theorem reasm_complete_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hnotfree : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase ≠ .Free) :
@@ -854,8 +854,8 @@ theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Sli
 /-- What `reasm.Reassembly.unit` returns for slot `idx` (read as `sl`, its data `len` bytes long): the slot's
 kept headers followed by its data. -/
 structure UnitPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (bs : Slice U8)
     (u : Slice U8) (sl : reasm.Slot) (len : Nat) : Prop where
   ok_eq : reasm.Reassembly.unit mem r idx = ok u
   val_eq : u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val len
@@ -864,8 +864,8 @@ structure UnitPost
   len_eq : u.length = sl.head.val + len
 
 theorem reasm_unit_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hnotfree : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase ≠ .Free) :

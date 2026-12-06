@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.SpecFields.StepReasm6
-import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
+import IpLayer.Lemmas.V6.TooBig
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
 
@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Pure IPv6 offset-zero reassembly invariant (`V6ZeroOk`, `ReasmV6Inv`) -/
@@ -352,21 +352,24 @@ within their bounds; a Packet Too Big changes the PMTU records as
 leaves them. -/
 def V6Released (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (unit : Slice U8) (x : Icmp6Message) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State), IpInv0 mem c e4 e6 g4 g6 s q →
-    ∃ t, v6.released mem s.host unit = ok { s.host with pmtu6 := t } ∧
-      IpLayerPmtu.TableOk c.mtu.val t.val ∧
+  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State), IpInv0 mem c e4 e6 g4 g6 s q →
+    ∃ t : Pmtu6Snapshot P6,
+      v6.released mem s.host unit = ok { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } ∧
+      Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
+        q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val) ∧
       (match x with
        | .packetTooBig mtu' q0 => ∀ sent,
-           TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths s.host.now.val (Whole.key6 q0) mtu'.toNat sent
+           cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths s.host.now.val (Whole.key6 q0) mtu'.toNat sent
              { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }
-       | _ => t = s.host.pmtu6)
+       | _ => t.arena = s.host.pmtu6 ∧ t.learned = s.host.has_pmtu6 ∧
+           IpLayerPmtu.pmtuPaths t.val = q.paths.paths)
 
 /-- `v6.released` leaves every host as it is for `unit` (a datagram for a
 transport). -/
 def V6ReleasedKeeps (unit : Slice U8) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb), v6.released mem host unit = ok host
+  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), v6.released mem host unit = ok host
 
 /-- The `ICMPv6` message at `pos` of the packet `p` has no error and reads as
 `x` (RFC 4443 2.3, 2.4). -/
@@ -378,7 +381,7 @@ def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
 Packet Too Big goes to `v6.too_big` with the host's clock, anything else
 leaves the host as it is. -/
 theorem v6_released_icmp_dispatch
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (unit : Slice U8)
     (om : Option fictionet_proto_ip.icmp.Message)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
@@ -403,7 +406,7 @@ theorem v6_released_icmp_dispatch
 /-- `v6.released` leaves the host as it is for a unit whose upper layer is
 not `ICMPv6`. -/
 theorem v6_released_transport
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize) (unit : Slice U8)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
     (htail : h.tail = .Upper pr at_) (hpr : pr ≠ v6.ICMP6) :

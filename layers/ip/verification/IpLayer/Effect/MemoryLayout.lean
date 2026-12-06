@@ -58,6 +58,7 @@ structure LayoutRun (limits : memory.Limits) (out : memory.Layout) (w : LayoutWi
   slotsEq : out.slots = limits.slots
   messagesEq : out.messages = limits.messages
   messageBytesEq : out.message_bytes = limits.message_bytes
+  pathMtuEntriesEq : out.path_mtu_entries = limits.path_mtu_entries
 
 private theorem capped_ok (limits : memory.Limits) :
     (if limits.data_max > reasm.DATA_MAX then ok reasm.DATA_MAX else ok limits.data_max) =
@@ -87,7 +88,8 @@ theorem layout_to_run (limits : memory.Limits) (out : memory.Layout)
       routes6Eq := rfl
       slotsEq := rfl
       messagesEq := rfl
-      messageBytesEq := rfl }⟩
+      messageBytesEq := rfl
+      pathMtuEntriesEq := rfl }⟩
 
 theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : LayoutWitness}
     (r : LayoutRun limits out w) : memory.layout limits = ok out := by
@@ -99,8 +101,9 @@ theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : Layout
   have h1 := r.addresses4Eq; have h2 := r.addresses6Eq; have h3 := r.routes4Eq
   have h4 := r.routes6Eq; have h5 := r.slotsEq; have h6 := r.messagesEq
   have h7 := r.messageBytesEq
-  dsimp only at h1 h2 h3 h4 h5 h6 h7
-  subst h1 h2 h3 h4 h5 h6 h7
+  have pathMtuEntries := r.pathMtuEntriesEq
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 pathMtuEntries
+  subst h1 h2 h3 h4 h5 h6 h7 pathMtuEntries
   rfl
 
 /-- Characterization of `memory::layout` in terms of `LayoutRun`. -/

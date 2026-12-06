@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -23,9 +23,9 @@ kept is dropped before anything else happens. Otherwise `Ip::expire_key` first e
 fragment's key when its deadline has come (`ArrivalPre`: that is one silent `expireReasm4`), and the rest is
 `FragBody` from the state that remains. -/
 theorem v4_fragment_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
@@ -393,8 +393,8 @@ theorem v4_fragment_spec
       have hh := (hheld0 atIdx.val hat_lt0).mpr heq.symm
       rw [hgath0] at hh; cases hh
     -- Helper: freeing `atIdx` from any `r_x` (with unchanged `slots` at `i ≠ atIdx`, unchanged `memory` at `i ≠ atIdx`) produces `IpInv` for `{ q with reasm := qrRest }`!
-    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
-    have hinv_free_drop : ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
+    have hinv_free_drop : ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
         r_x.memory = r0.memory →
         (∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
@@ -749,7 +749,7 @@ theorem v4_fragment_spec
             exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
         -- Helper: build `ReasmInv` when `r_cur` has slots `ss_c = ss0.set atIdx sl_c` (same phase/deadline as `ss0[atIdx]`)
         -- and memory `bs_c` unchanged on all `j ≠ atIdx`!
-        have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+        have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
             (ssc : Slice reasm.Slot) (bsc : Slice U8),
             ReasmWf mem r_cur → r_cur.count = r0.count → r_cur.data_max = r0.data_max →
             r_cur.earliest = r0.earliest →
@@ -838,7 +838,7 @@ theorem v4_fragment_spec
             exact hstep_z a' s' (fun r_fin => do
               let b3 ← reasm.Reassembly.complete mem r_fin atIdx
               if b3 then v4.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
-              else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hfin_op
+              else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hfin_op
           refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
           · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩

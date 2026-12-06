@@ -25,10 +25,10 @@ structure IcmpNewWitness (Ms : Type) where
 
 /-- Pure effect relation of `icmp::Icmp::new`. -/
 structure IcmpNewRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (w : IcmpNewWitness Ms) : Prop where
+    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w : IcmpNewWitness Ms) : Prop where
   queueMut : mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue =
     ok (w.queueSlice, w.queueBack)
   queueFill : core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone w.queueSlice icmp.NO_MESSAGE =
@@ -41,10 +41,10 @@ structure IcmpNewRun
   lenEq : out.len = 0#usize
 
 theorem icmp_new_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : icmp.Icmp.new mem queue bytes layout = ok out) :
     ∃ w, IcmpNewRun mem queue bytes layout out w := by
   unfold icmp.Icmp.new at h
@@ -67,10 +67,10 @@ theorem icmp_new_to_run
   }⟩
 
 theorem icmp_new_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) {w : IcmpNewWitness Ms}
+    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {w : IcmpNewWitness Ms}
     (r : IcmpNewRun mem queue bytes layout out w) :
     icmp.Icmp.new mem queue bytes layout = ok out := by
   unfold icmp.Icmp.new
@@ -84,10 +84,10 @@ theorem icmp_new_of_run
 
 /-- Characterization of `icmp::Icmp::new` in terms of `IcmpNewRun`. -/
 theorem icmp_new_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) :
+    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     icmp.Icmp.new mem queue bytes layout = ok out ↔
       ∃ w, IcmpNewRun mem queue bytes layout out w :=
   ⟨icmp_new_to_run mem queue bytes layout out,

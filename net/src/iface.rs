@@ -1145,12 +1145,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn udp_max_sizes(
-        &self,
-        local: IpAddress,
-        remote: IpAddress,
-        tos: u8,
-    ) -> (usize, usize) {
+    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
         self.stack
             .udp_max_sizes(core_address_of(local), core_address_of(remote), tos)
     }

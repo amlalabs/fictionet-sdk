@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerHost
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
 theorem hostOf_mask4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -67,8 +67,8 @@ theorem isDirect4Loop_eq (src dst : U32) :
           simpa using ih false
 
 theorem is_direct4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (src dst : U32) :
@@ -209,7 +209,7 @@ theorem is_direct4_spec
 
 /-- The 1-entry IPv4 Redirect cache extracted from `Host`. -/
 def redirOf
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Option (U32 × U32 × U8 × U32) :=
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Option (U32 × U32 × U8 × U32) :=
   if h.redirect4_set then some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
   else none
 
@@ -314,8 +314,8 @@ theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   simp only [hostOf_local4, hostOf_broadcast4, hostOf_mask4]
 
 theorem next_hop4_for_at_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
     (src dst : U32) (tos : U8) (now : U64) :
@@ -341,8 +341,8 @@ theorem next_hop4_for_at_spec
       · by_cases hg : h.config.gateway4 = 0#u32 <;> simp [hmatch, hg, WP.spec_ok]
 
 theorem next_hop4_for_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
     (src dst : U32) (tos : U8) :
@@ -534,7 +534,7 @@ def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
   else if gw = 0#u128 then none else some gw
 
 theorem next_hop6_at_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (len : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
@@ -601,8 +601,8 @@ theorem next_hop6_at_loop_spec
       · simp only [hg, ↓reduceIte, (addrOf_v6 c.gateway6).1, bind_ok, WP.spec_ok, Option.map_some]
 
 theorem next_hop6_at_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) (now : U64) :
     Host.next_hop6_at mem h dst now ⦃ r =>
@@ -630,8 +630,8 @@ theorem next_hop6_at_spec
       simpa using this
 
 theorem next_hop6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) :
     Host.next_hop6 mem h dst ⦃ r =>
@@ -640,8 +640,8 @@ theorem next_hop6_spec
   next_hop6_at_spec mem h s6 href hle hr6 dst h.now
 
 theorem next_hop6_v6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (src dst : U128) :
     Host.next_hop6_v6 mem h src dst ⦃ r =>

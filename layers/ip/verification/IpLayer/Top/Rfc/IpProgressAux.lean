@@ -18,19 +18,19 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Universal `IpRelCore` refinement proof -/
 
 theorem ip_progress_aux
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
     let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
     let Rel := IpRelCore mem c e4 e6 g4 g6
-    ∃ (rank burst : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Nat),
+    ∃ (rank burst : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧

@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What `icmp.Limit.take` answers: whether the error is `allowed`, and the limit `lim'` after. -/
 structure LimitTakePost (lim : icmp.Limit) (past : List Nat) (now : U64)
@@ -225,9 +225,9 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
 /-- What `icmp.Icmp.new` builds: a ring `q` that owes nothing, with the layout's `count` and
 `size`. -/
 structure IcmpNewPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.new mem queue bytes layout = ok q
   owes : Owes mem q []
   count_eq : q.count = layout.messages
@@ -236,7 +236,7 @@ structure IcmpNewPost
 /-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
 validated `memory.Layout` bounds. -/
 theorem icmp_new_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (hcnt_pos : 0 < layout.messages.val)

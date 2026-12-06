@@ -14,17 +14,17 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Relates the gathered fragment to the corresponding reassembly table entry. -/
 theorem v6_gather_entry_update
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q_o : State) (live : Prop)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_o : State) (live : Prop)
       (now : U64) (t : ℕ) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet)
       (at_f : Usize) (heff_val : ↑(if now > s_o.host.now then now else s_o.host.now) = t) (key : reasm.Key)
       (hkey_eq : keyOf key = Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
-      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : State) (pre : List Ev)
+      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : State) (pre : List Ev)
       (hexp :
         IpLayerV6.ExpireKey6CarriedPost mem c e4 e6 g4 g6 s_o q_o live key
           (if now > s_o.host.now then now else s_o.host.now) s q pre)

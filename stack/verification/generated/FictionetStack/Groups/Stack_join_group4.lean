@@ -29,13 +29,13 @@ def Stack.join_group4
   (self : Stack) (group : Std.U32) : Result (Bool × Stack) := do
   let (b, h) ←
     fictionet_layer_ip.Host.join_group4
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       self.ip.host group
   if b
   then
     let (_, h1) ←
       fictionet_layer_ip.Host.emit_igmp_report
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         h group
     ok (true, { self with ip := { self.ip with host := h1 } })
   else ok (false, { self with ip := { self.ip with host := h } })

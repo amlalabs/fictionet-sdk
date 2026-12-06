@@ -12,12 +12,12 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem addressed4_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4 : List U32)
     (hany : host.config.any_ip = false)
     (hg4le : host.groups4_len.val ≤ 8)
     (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
@@ -29,7 +29,7 @@ private theorem addressed4_loop_spec
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link cast a at' ⦃ r =>
+        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
           else final4F g4 d (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -107,7 +107,7 @@ private theorem addressed4_loop_spec
       host.limit host.limit4 host.icmp host.payload_max host.routes4_len
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
-      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 = host := by
+      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 = host := by
     cases host; rfl
   intro n
   induction n with
@@ -224,10 +224,10 @@ private theorem foldl_classify4_not (l : List Cidr4) (d : U32)
 
 /-- Functional specification of `v4.Host.addressed4` under universal-MTU `ConfigOk`. -/
 theorem addressed4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
@@ -279,7 +279,7 @@ theorem addressed4_spec
             host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-            host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link c0 addresses 0#usize) ⦃ r =>
+            host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by

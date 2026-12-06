@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace IpLayerReroute
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- An owed frame is an IPv4 datagram on the path `k`. -/
@@ -73,8 +73,8 @@ private theorem four_bytes (oct : List U8) (o : Nat) (ho : o + 4 ≤ oct.length)
 
 /-- `Icmp::on_path4` reads the octets of the message in place `at` and tests its path. -/
 theorem on_path4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs)
     (hcs : q.count.val * q.size.val ≤ Usize.max) (hbsl : q.count.val * q.size.val ≤ bs.length)
@@ -211,8 +211,8 @@ theorem ring_index_inj (start count i j : Nat) (hi : i < count) (hj : j < count)
 
 /-- `Icmp::place` of the `i`-th owed message. -/
 theorem place_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (i : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Usize)
     (hs : q.start.val < q.count.val) (hi : i.val < q.count.val)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
     ∃ at', icmp.Icmp.place mem q i = ok at' ∧ at'.val = (q.start.val + i.val) % q.count.val := by
@@ -251,9 +251,9 @@ theorem list_after_step (fs : List StackBoundary.Frame) (r : StackBoundary.Frame
 /-- What `Icmp.reroute4_loop` from message `j` on leaves: the ring `q'`, its metadata only changed,
 owing the frames from `j` on rerouted. -/
 structure Reroute4LoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (src dst : U32) (tos : U8) (gw : U32)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) (j : Usize)
-    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : U32) (tos : U8) (gw : U32)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize)
+    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.reroute4_loop mem q src dst tos gw j =
     ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len)
   bytes_eq : q'.bytes = q.bytes
@@ -266,15 +266,15 @@ structure Reroute4LoopPost
 
 /-- The loop of `Icmp::reroute4`: from message `j` on. -/
 theorem reroute4_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
     (src dst : U32) (tos : U8) (gw : U32) :
-    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) (j : Usize),
+    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize),
       q.len.val - j.val ≤ n → j.val ≤ q.len.val → Owes mem q fs →
       q.count.val + q.count.val ≤ Usize.max →
-      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb, Reroute4LoopPost mem src dst tos gw q fs j q' := by
-  have hdone : ∀ (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) (j : Usize),
+      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4LoopPost mem src dst tos gw q fs j q' := by
+  have hdone : ∀ (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize),
       j.val ≤ q.len.val → ¬ j < q.len → Owes mem q fs →
-      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb, Reroute4LoopPost mem src dst tos gw q fs j q' := by
+      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4LoopPost mem src dst tos gw q fs j q' := by
     intro q fs j hj hjlt hO
     have hjl : j.val = q.len.val := by
       have : ¬ j.val < q.len.val := fun h => hjlt ((UScalar.lt_equiv _ _).mpr h)
@@ -350,7 +350,7 @@ theorem reroute4_loop_spec
           simp only [Slice.length]; rw [hms'v, List.length_set]
         have hms'_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (backM ms') = ok ms' :=
           hrefM ms' hms'_len
-        let q1 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb := { q with queue := backM ms' }
+        let q1 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { q with queue := backM ms' }
         let fs1 := fs.set j.val (rr fs[j.val])
         have hfs1len : fs1.length = fs.length := by simp [fs1]
         have hO1 : Owes mem q1 fs1 := by
@@ -410,9 +410,9 @@ theorem reroute4_loop_spec
 
 /-- What `Icmp.reroute4` leaves: the ring `q'`, owing every frame on the path rerouted. -/
 structure Reroute4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (src dst : U32) (tos : U8) (gw : U32) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
+    (src dst : U32) (tos : U8) (gw : U32) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.reroute4 mem q src dst tos gw = ok q'
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
@@ -422,11 +422,11 @@ structure Reroute4Post
 /-- `Icmp::reroute4`: the ring owes the same frames in the same order, those on the path with the
 gateway as next hop. -/
 theorem reroute4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (src dst : U32) (tos : U8) (gw : U32) (hO : Owes mem q fs)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb, Reroute4Post mem q fs src dst tos gw q' := by
+    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4Post mem q fs src dst tos gw q' := by
   obtain ⟨q', hloopPost⟩ :=
     reroute4_loop_spec mem ml src dst tos gw q.len.val q fs 0#usize (by omega) (by simp) hO hadd
   have hq' := hloopPost.run; have hc := hloopPost.count_eq; have hsz := hloopPost.size_eq

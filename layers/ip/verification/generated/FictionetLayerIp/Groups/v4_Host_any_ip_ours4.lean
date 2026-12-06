@@ -6,7 +6,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4
@@ -34,19 +34,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::any_ip_ours4]:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::any_ip_ours4]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.Host.any_ip_ours4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (destination : Std.U32) :
   Result Bool
   := do
   if self.config.any_ip
@@ -64,19 +70,21 @@ def v4.Host.any_ip_ours4
     else ok false
   else ok false
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header_for]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::header_for]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.header_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)

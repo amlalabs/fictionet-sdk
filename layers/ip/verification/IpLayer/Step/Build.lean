@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace IpLayerBuild
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
@@ -37,11 +37,11 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
 initial formal state, with nothing reassembled, owed, held or waiting, a clock at 0, and a reassembly
 timeout at most half of `u64::MAX`. -/
 structure IpBuilt
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (g4' : List U32) (g6' : List U128) : Prop where
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4' : List U32) (g6' : List U128) : Prop where
   host_eq : hostOf config addrs4.val addrs6.val g4' g6' =
     RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
       config.reassembly_timeout_ms
@@ -49,7 +49,8 @@ structure IpBuilt
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
-    (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val)
+    (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
+      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val)
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -60,13 +61,13 @@ structure IpBuilt
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ (g4' : List U32) (g6' : List U128),
       IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
@@ -145,7 +146,7 @@ theorem ip_build_spec
   obtain ⟨hv4_ok, hv6_ok⟩ := hb1_spec hb1_ok.symm
   -- `Ip.new` made the ring, the host and the reassembly table
   have newRun := (IpEffect.ip_new_effect mem config limits arenas (some ip0)).mp new
-  generalize hmade : (some ip0 : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb)) = made at newRun
+  generalize hmade : (some ip0 : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = made at newRun
   cases newRun with
   | unfit _ _ => cases hmade
   | @created need owed hostState reasmState ip layoutCall fit icmpNew hostNew reasmNew hostEq
@@ -154,11 +155,11 @@ theorem ip_build_spec
   rw [← hip] at hostEq reasmEq
   have hneed : need = layout := by
     rw [checks.layoutCall, Result.ok.injEq] at layoutCall; exact layoutCall.symm
-  rw [hneed] at fit icmpNew reasmNew
-  subst hostEq reasmEq
+  rw [hneed] at fit icmpNew reasmNew hostEq
+  subst reasmEq
   cases (IpEffect.arenas_fit_effect mem arenas layout true).mp fit with
-  | @fits s4 s6 _ _ sl re ms mb ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
-      roomMb =>
+  | @fits s4 s6 _ _ sl re ms mb cache4 cache6 ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
+      roomMb refCache4 roomCache4 refCache6 roomCache6 =>
   have hssl_len : layout.slots.val ≤ sl.length := by have := roomSl; scalar_tac
   have hsre_len : layout.reassembly_bytes.val ≤ re.length := by have := roomRe; scalar_tac
   have hsms_len : layout.messages.val ≤ ms.length := by have := roomMs; scalar_tac
@@ -194,7 +195,7 @@ theorem ip_build_spec
           slots := fun _ hi => by simp at hi }⟩ }
   -- The host starts with no address, route or group
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect mem config arenas.addresses4 arenas.addresses6
-    arenas.routes4 arenas.routes6 owed ip0.host).mp hostNew
+    arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
   obtain ⟨hlim_new, hlimInv0⟩ := limitInv_new
   have hlimit : wH.limit = { tokens := 10#u64, last := 0#u64 } := by
     have := rH.limitCall.symm.trans hlim_new
@@ -215,21 +216,69 @@ theorem ip_build_spec
     slice_fill_len Cidr6.Insts.CoreCloneClone (fun _ => rfl) s6 NO_CIDR6
   have hv6fill := rH.v6Fill
   rw [hv6s, hfill6, Result.ok.injEq] at hv6fill
+  have v4Eq : ip0.host.v4 = wH.v4Back wH.v4Filled := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have v6Eq : ip0.host.v6 = wH.v6Back wH.v6Filled := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have v4LenEq : ip0.host.v4_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have v6LenEq : ip0.host.v6_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have groups4LenEq : ip0.host.groups4_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have groups6LenEq : ip0.host.groups6_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have configEq : ip0.host.config = config := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have linkMtu6Eq : ip0.host.link_mtu6 = 0#u32 := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have icmpEq : ip0.host.icmp = owed := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have limitEq : ip0.host.limit = wH.limit := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have limit4Eq : ip0.host.limit4 = wH.limit := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have nowEq : ip0.host.now = 0#u64 := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have wantWakeEq : ip0.host.want_wake = core.num.U64.MAX := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have routes4LenEq : ip0.host.routes4_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have routes6LenEq : ip0.host.routes6_len = 0#usize := by
+    rw [hostEq, rH.outEq]
+    rfl
+  have acquiring4Eq : ip0.host.acquiring4 = Acquiring.No := by
+    rw [hostEq, rH.outEq]
+    rfl
   -- The four install loops
   have post0 := build_add4_post mem hlaws add4 []
-    ⟨sa4', by rw [rH.v4Eq, hv4b, ← hv4fill]; exact hback4 sa4' hsa4'_len,
-      by rw [rH.v4LenEq]; simp, by rw [rH.v4LenEq]; simp⟩
+    ⟨sa4', by rw [v4Eq, hv4b, ← hv4fill]; exact hback4 sa4' hsa4'_len,
+      by rw [v4LenEq]; simp, by rw [v4LenEq]; simp⟩
   have post1 := build_add6_post mem hlaws add6 []
-    ⟨sa6', by rw [post0.v6_eq, rH.v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
-      by rw [post0.v6_len_eq, rH.v6LenEq]; simp, by rw [post0.v6_len_eq, rH.v6LenEq]; simp⟩
+    ⟨sa6', by rw [post0.v6_eq, v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
+      by rw [post0.v6_len_eq, v6LenEq]; simp, by rw [post0.v6_len_eq, v6LenEq]; simp⟩
   have post2 := build_group4_post mem group4 []
-    (by rw [post1.groups4_len_eq, post0.groups4_len_eq, rH.groups4LenEq]; simp)
-    (by intro x; rw [post1.groups4_len_eq, post0.groups4_len_eq, rH.groups4LenEq]; simp)
+    (by rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
+    (by intro x; rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
   have post3 := build_group6_post mem group6 []
-    (by rw [post2.groups6_len_eq, post1.groups6_len_eq, post0.groups6_len_eq, rH.groups6LenEq]; simp)
+    (by rw [post2.groups6_len_eq, post1.groups6_len_eq, post0.groups6_len_eq, groups6LenEq]; simp)
     (by
       intro x
-      rw [post2.groups6_len_eq, post1.groups6_len_eq, post0.groups6_len_eq, rH.groups6LenEq]; simp)
+      rw [post2.groups6_len_eq, post1.groups6_len_eq, post0.groups6_len_eq, groups6LenEq]; simp)
   obtain ⟨hok3, hgrp6_ok, hgrp6_any⟩ := post3.joined rfl
   obtain ⟨hok2, hgrp4_ok, hgrp4_any⟩ := post2.joined hok3
   obtain ⟨hok1, haddr6_fin⟩ := post1.added hok2
@@ -239,40 +288,83 @@ theorem ip_build_spec
   -- What the loops keep
   have hcfg4 : ip4.host.config = config :=
     post3.config_mtu.1.trans (post2.config_mtu.1.trans (post1.config_mtu.1.trans
-      (post0.config_mtu.1.trans rH.configEq)))
+      (post0.config_mtu.1.trans configEq)))
   have hlink4 : ip4.host.link_mtu6 = 0#u32 :=
     post3.config_mtu.2.trans (post2.config_mtu.2.trans (post1.config_mtu.2.trans
-      (post0.config_mtu.2.trans rH.linkMtu6Eq)))
+      (post0.config_mtu.2.trans linkMtu6Eq)))
   have hicmp_eq : ip4.host.icmp = owed :=
-    post3.icmp_eq.trans (post2.icmp_eq.trans (post1.icmp_eq.trans (post0.icmp_eq.trans rH.icmpEq)))
+    post3.icmp_eq.trans (post2.icmp_eq.trans (post1.icmp_eq.trans (post0.icmp_eq.trans icmpEq)))
   have hlim_eq : ip4.host.limit = { tokens := 10#u64, last := 0#u64 } :=
     post3.limit_eq.trans (post2.limit_eq.trans (post1.limit_eq.trans
-      (post0.limit_eq.trans (rH.limitEq.trans hlimit))))
+      (post0.limit_eq.trans (limitEq.trans hlimit))))
   have hlim4_eq : ip4.host.limit4 = { tokens := 10#u64, last := 0#u64 } :=
     post3.limit4_eq.trans (post2.limit4_eq.trans (post1.limit4_eq.trans
-      (post0.limit4_eq.trans (rH.limit4Eq.trans hlimit))))
+      (post0.limit4_eq.trans (limit4Eq.trans hlimit))))
   have hnow_eq : ip4.host.now = 0#u64 :=
-    post3.now_eq.trans (post2.now_eq.trans (post1.now_eq.trans (post0.now_eq.trans rH.nowEq)))
+    post3.now_eq.trans (post2.now_eq.trans (post1.now_eq.trans (post0.now_eq.trans nowEq)))
   have hww_eq : ip4.host.want_wake = core.num.U64.MAX :=
     post3.want_wake_eq.trans (post2.want_wake_eq.trans (post1.want_wake_eq.trans
-      (post0.want_wake_eq.trans rH.wantWakeEq)))
+      (post0.want_wake_eq.trans wantWakeEq)))
   have hr4l_eq : ip4.host.routes4_len = 0#usize :=
     post3.routes4_len_eq.trans (post2.routes4_len_eq.trans (post1.routes4_len_eq.trans
-      (post0.routes4_len_eq.trans rH.routes4LenEq)))
+      (post0.routes4_len_eq.trans routes4LenEq)))
   have hr6l_eq : ip4.host.routes6_len = 0#usize :=
     post3.routes6_len_eq.trans (post2.routes6_len_eq.trans (post1.routes6_len_eq.trans
-      (post0.routes6_len_eq.trans rH.routes6LenEq)))
-  have hpm_eq : ip4.host.pmtu6 = Array.repeat 61#usize NO_PMTU6 :=
-    post3.pmtu6_eq.trans (post2.pmtu6_eq.trans (post1.pmtu6_eq.trans
-      (post0.pmtu6_eq.trans rH.pmtu6Eq)))
+      (post0.routes6_len_eq.trans routes6LenEq)))
+  have stable := post3.path_mtu_eq.trans (post2.path_mtu_eq.trans
+    (post1.path_mtu_eq.trans post0.path_mtu_eq))
+  have keptCounts : ip4.host.path_mtu_entries = layout.path_mtu_entries :=
+    (congrArg (fun (_, _, counts, _, _) => counts) stable).trans (by rw [hostEq]; rfl)
+  have keptArena4 : ip4.host.pmtu4 = wH.pmtu4Back wH.pmtu4Filled :=
+    (congrArg (fun (arena, _, _, _, _) => arena) stable).trans (by rw [hostEq, rH.outEq]; rfl)
+  have keptArena6 : ip4.host.pmtu6 = wH.pmtu6Back wH.pmtu6Filled :=
+    (congrArg (fun (_, arena, _, _, _) => arena) stable).trans (by rw [hostEq, rH.outEq]; rfl)
+  have keptFlag6 : ip4.host.has_pmtu6 = false :=
+    (congrArg (fun (_, _, _, _, learned) => learned) stable).trans (by rw [hostEq, rH.outEq]; rfl)
+  obtain ⟨read4, back4, law4⟩ := hlaws.lawP4.fields_at arenas.path_mtu4
+  obtain ⟨read6, back6, law6⟩ := hlaws.lawP6.fields_at arenas.path_mtu6
+  have hcache4 := law4.ref_eq.symm.trans refCache4
+  have hcache6 := law6.ref_eq.symm.trans refCache6
+  simp only [Result.ok.injEq] at hcache4 hcache6
+  subst read4 read6
+  have hmutCache4 := rH.pmtu4Mut.symm.trans law4.mut_eq
+  have hmutCache6 := rH.pmtu6Mut.symm.trans law6.mut_eq
+  simp only [Result.ok.injEq, Prod.mk.injEq] at hmutCache4 hmutCache6
+  obtain ⟨slice4, write4⟩ := hmutCache4
+  obtain ⟨slice6, write6⟩ := hmutCache6
+  obtain ⟨cache4Init, fill4, size4⟩ := slice_fill_len PathMtu4.Insts.CoreCloneClone
+    (fun _ => rfl) cache4 NO_PMTU4
+  obtain ⟨cache6Init, fill6, size6, empty6⟩ := ok_of_spec
+    (core.slice.Slice.fill.spec Pmtu6.Insts.CoreCloneClone cache6 NO_PMTU6
+      (by change (ok NO_PMTU6 : Result Pmtu6) ⦃ e => e = NO_PMTU6 ⦄; simp))
+  have cache4Eq := rH.pmtu4Fill
+  have cache6Eq := rH.pmtu6Fill
+  rw [slice4, fill4, Result.ok.injEq] at cache4Eq
+  rw [slice6, fill6, Result.ok.injEq] at cache6Eq
+  rw [write4, ← cache4Eq] at keptArena4
+  rw [write6, ← cache6Eq] at keptArena6
   have hacquiring_eq : ip4.host.acquiring4 = Acquiring.No :=
     post3.acquiring4_eq.trans (post2.acquiring4_eq.trans (post1.acquiring4_eq.trans
-      (post0.acquiring4_eq.trans rH.acquiring4Eq)))
+      (post0.acquiring4_eq.trans acquiring4Eq)))
   have hreasm_eq : ip4.reasm = ip0.reasm :=
     post3.reasm_eq.trans (post2.reasm_eq.trans (post1.reasm_eq.trans post0.reasm_eq))
   -- `Ip.configured` sets the payload limits
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect mem ip4 _).mp configured
-  obtain ⟨m6, hm6, hm6v⟩ := IpLayerPmtu.host_mtu6_spec mem (IpEffect.clearedHost ip4.host)
+  obtain ⟨prior4, configuredBack4, configured4⟩ := hlaws.lawP4.fields_at ip4.host.pmtu4
+  have configuredArena := rC.cacheMut.symm.trans configured4.mut_eq
+  simp only [Result.ok.injEq, Prod.mk.injEq] at configuredArena
+  obtain ⟨configuredRead, configuredWrite⟩ := configuredArena
+  have priorSize : prior4.length = cache4.length := by
+    have same := configured4.ref_eq
+    rw [keptArena4, law4.back_ref cache4Init size4, Result.ok.injEq] at same
+    rw [← same, size4]
+  obtain ⟨cleared4, clear4, clearedSize, empty4⟩ := ok_of_spec
+    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone prior4 NO_PMTU4
+      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
+  have clearedEq := rC.cacheFill
+  rw [configuredRead, clear4, Result.ok.injEq] at clearedEq
+  obtain ⟨m6, hm6, hm6v⟩ :=
+    IpLayerPmtu.host_mtu6_spec mem (IpEffect.clearedHost ip4.host (wC.back wC.cleared))
   have hmtu6 : wC.mtu6.val = config.mtu.val := by
     have hcall := rC.mtu6Call.symm.trans hm6
     rw [Result.ok.injEq] at hcall
@@ -395,25 +487,38 @@ theorem ip_build_spec
         omega
       sound := fun _ _ h => nomatch h
       v4Live := fun _ _ _ _ _ h => nomatch h
-      pmtu6Paths := by
-        show (initialWholeState ip4.reasm.count.val ip4.host.icmp.count.val).paths.paths =
-          IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val
-        rw [hpm_eq, Array.repeat_val]
-        exact (pmtuPathsFrom_none _ 0).symm
-      pmtu6Table := by
-        show IpLayerPmtu.TableOk config.mtu.val ip4.host.pmtu6.val
-        rw [hpm_eq, Array.repeat_val]
-        exact tableOk_none _ _
-      pmtu4Cache := by
-        change (fun _ => none) = IpLayerPmtu.ipv4CacheOf (Array.repeat 61#usize NO_PMTU4)
-        funext j
-        simp only [IpLayerPmtu.ipv4CacheOf, Array.repeat_val, List.getElem_replicate, NO_PMTU4,
-          ↓reduceIte]
-      pmtu4Floor := by
-        change ∀ row ∈ (Array.repeat 61#usize NO_PMTU4).val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
-        intro row hrow
-        rw [Array.repeat_val, List.mem_replicate] at hrow
-        simp [hrow.2, NO_PMTU4]
+      pmtu := by
+        simp only [initialWholeState]
+        refine ⟨cache6Init, ?_, rfl, ?_, ?_⟩
+        · refine ⟨by rw [keptArena6]; exact law6.back_ref _ size6, ?_, ?_⟩
+          · rw [keptCounts, size6]; have := roomCache6; scalar_tac
+          · intro flag row present
+            rw [keptFlag6] at flag
+            have inArena := List.mem_of_mem_take present
+            rw [empty6, List.mem_replicate] at inArena
+            simp [inArena.2, NO_PMTU6]
+        · rw [empty6, List.take_replicate]
+          exact (pmtuPathsFrom_none _ 0).symm
+        · rw [empty6, List.take_replicate]
+          exact tableOk_none _ _
+      pmtu4 := by
+        simp only [initialWholeState]
+        refine ⟨cleared4, ?_, ?_, ?_⟩
+        · refine ⟨?_, ?_, by simp, ?_⟩
+          · rw [configuredWrite, ← clearedEq]; exact configured4.back_ref _ clearedSize
+          · rw [keptCounts, clearedSize, priorSize]; have := roomCache4; scalar_tac
+          · intro _ row present
+            have inArena := List.mem_of_mem_take present
+            rw [empty4, List.mem_replicate] at inArena
+            simp [inArena.2, NO_PMTU4]
+        · apply congrArg (Pmtu4Cache.mk ip4.host.path_mtu_entries.1.val)
+          funext index
+          simp only [empty4, List.take_replicate,
+            List.getElem?_replicate, NO_PMTU4, Nat.lt_min]
+          split <;> simp
+        · intro row present
+          rw [empty4, List.mem_replicate] at present
+          simp [present.2, NO_PMTU4]
       acquiring4 := by
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)
         simp only [hacquiring_eq, initialWholeState] }

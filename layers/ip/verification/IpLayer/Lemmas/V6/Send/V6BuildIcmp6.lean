@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem le_usize_max_1280 : (1280 : Nat) ≤ Usize.max := by

@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -29,9 +29,9 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 /-! ## `v4.source_for_error4`, `v4.timed_out`, `v4.slot_for` -/
 
 private theorem v4_source_for_error4_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -43,7 +43,7 @@ private theorem v4_source_for_error4_loop_spec
           host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
           host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
           host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
+          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
           host.link_mtu6 host.acquiring4 host.pmtu4 dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧
         (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
@@ -82,42 +82,14 @@ private theorem v4_source_for_error4_loop_spec
         rw [hhop, Option.map_some] at hnh_eq
         refine ⟨c1.address, ?_, ⟨c1, hc1_mem, rfl⟩, fun hnone => by rw [hhop] at hnone; cases hnone⟩
         simp only [hlt, ↓reduceIte, hc1, bind_ok]
-        have hnh' : Host.next_hop4_for mem
-            { config := host.config, v4 := host.v4, v4_len := host.v4_len, v6 := host.v6,
-              v6_len := host.v6_len, last4 := host.last4, last6 := host.last6,
-              limit := host.limit, limit4 := host.limit4,
-              icmp := host.icmp, payload_max := host.payload_max, routes4_len := host.routes4_len,
-              routes6_len := host.routes6_len, now := host.now, last4_until := host.last4_until,
-              last6_until := host.last6_until, routes4 := host.routes4, routes6 := host.routes6,
-              want_wake := host.want_wake, redirect4_src := host.redirect4_src,
-              redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
-              redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
-              groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-              groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6,
-              link_mtu6 := host.link_mtu6, acquiring4 := host.acquiring4, pmtu4 := host.pmtu4 }
-            c1.address src 0#u8 = ok nh := hnh
-        rw [hnh', bind_ok, hnh_eq]; rfl
+        rw [hnh, bind_ok, hnh_eq]; rfl
       | none =>
         rw [hhop, Option.map_none] at hnh_eq
         obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
         obtain ⟨from_, hrec, hloc_f, hall_rest⟩ := ih k1 (by rw [hk1v]; scalar_tac)
         refine ⟨from_, ?_, hloc_f, ?_⟩
         · simp only [hlt, ↓reduceIte, hc1, bind_ok]
-          have hnh' : Host.next_hop4_for mem
-              { config := host.config, v4 := host.v4, v4_len := host.v4_len, v6 := host.v6,
-                v6_len := host.v6_len, last4 := host.last4, last6 := host.last6,
-                limit := host.limit, limit4 := host.limit4,
-                icmp := host.icmp, payload_max := host.payload_max, routes4_len := host.routes4_len,
-                routes6_len := host.routes6_len, now := host.now, last4_until := host.last4_until,
-                last6_until := host.last6_until, routes4 := host.routes4, routes6 := host.routes6,
-                want_wake := host.want_wake, redirect4_src := host.redirect4_src,
-                redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
-                redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
-                groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-                groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6,
-                link_mtu6 := host.link_mtu6, acquiring4 := host.acquiring4, pmtu4 := host.pmtu4 }
-              c1.address src 0#u8 = ok nh := hnh
-          rw [hnh', bind_ok, hnh_eq]
+          rw [hnh, bind_ok, hnh_eq]
           simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hrec]
         · intro hnone e he
           rw [hdrop, List.mem_cons] at he
@@ -130,9 +102,9 @@ private theorem v4_source_for_error4_loop_spec
       refine ⟨dst, by simp only [hlt, ↓reduceIte], hloc_d, fun _ e he => by rw [hnil] at he; cases he⟩
 
 theorem v4_source_for_error4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -162,11 +134,11 @@ theorem v4_source_for_error4_spec
 /-- What `v4.timed_out` does with the IPv4 reassembly `k` in slot `atIdx` past its deadline:
 the host `h'` after it, refining `expireReasm4` at `t` owing the frames `owe`. -/
 structure TimedOut4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (atIdx : Usize) (now : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame) : Prop where
   run : v4.timed_out mem s.host s.reasm atIdx now = ok h'
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
         { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
@@ -182,11 +154,11 @@ structure TimedOut4Post
 /-- What a run `r` that sends the Time Exceeded error gives: the host `h'` after it and
 the frames `owe`, as in `TimedOut4Post`. -/
 private structure TimedOut4Sent
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (r : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
+    (r : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame) : Prop where
   run : r = ok h'
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
         { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
@@ -202,9 +174,9 @@ private structure TimedOut4Sent
 `Whole.Step.expireReasm4` whenever `s.host.icmp.len < s.host.icmp.count` and
 the expired slot is a `Gathering` IPv4 slot with `head > 0`. -/
 theorem v4_timed_out_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (now : U64) (t : Nat)
     (hat : atIdx.val < s.reasm.count.val)

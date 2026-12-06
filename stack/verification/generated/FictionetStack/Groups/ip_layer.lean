@@ -6,6 +6,10 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.NO_PMTU4
+public import FictionetLayerIp.Groups.NO_PMTU6
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_MESSAGE_MAX
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.memory_Limits
@@ -45,7 +49,9 @@ def ip_layer
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)))
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+    61#usize)))
   := do
   let limits ←
     fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.icmp.MESSAGE_MAX
@@ -58,9 +64,11 @@ def ip_layer
   let a5 := Array.repeat 7280#usize 0#u8
   let a6 := Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
   let a7 := Array.repeat 3000#usize 0#u8
+  let a8 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+  let a9 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
   let c ← fictionet_layer_ip.Config.new mtu
   fictionet_layer_ip.Ip.new
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
     c limits
     {
       addresses4 := a,
@@ -70,7 +78,9 @@ def ip_layer
       slots := a4,
       reassembly := a5,
       messages := a6,
-      message_bytes := a7
+      message_bytes := a7,
+      path_mtu4 := a8,
+      path_mtu6 := a9
     }
 
 end fictionet_stack

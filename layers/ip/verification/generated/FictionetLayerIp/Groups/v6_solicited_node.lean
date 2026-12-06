@@ -12,10 +12,8 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
@@ -46,6 +44,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::solicited_node]:
     Source: 'layers/ip/src/v6.rs'
@@ -54,7 +55,7 @@ def v6.solicited_node (address : Std.U128) : Result Std.U128 := do
   let i ← lift (address &&& 16777215#u128)
   ok (338963523518870617245727861372719464448#u128 ||| i)
 
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::for_us6]: loop 0:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::for_us6]: loop 0:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 @[rust_loop]
@@ -62,24 +63,26 @@ def v6.Host.for_us6_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
   (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
   (l1 : icmp.Limit)
   (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize)
-  (i4 : Std.Usize) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
-  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Acquiring)
-  (a4 : Array PathMtu4 61#usize) (destination : Std.U128)
-  (addresses : Slice Cidr6) («at» : Std.Usize) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
+  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
@@ -91,13 +94,13 @@ def v6.Host.for_us6_loop
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4
-        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 a4
+        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6
         destination addresses at1
   else
     let i16 ← destination >>> 120#i32
     if i16 = 255#u128
     then
-      let b1 ←
+      let b3 ←
         Host.has_group6 memoryMemoryInst
           {
             config := c,
@@ -128,12 +131,15 @@ def v6.Host.for_us6_loop
             groups6_len := i14,
             groups4 := a,
             groups6 := a1,
-            pmtu6 := a2,
+            pmtu6 := t5,
+            path_mtu_entries := p2,
+            has_pmtu4 := b1,
+            has_pmtu6 := b2,
             link_mtu6 := i15,
-            acquiring4 := a3,
-            pmtu4 := a4
+            acquiring4 := a2,
+            pmtu4 := t6
           } destination
-      if b1
+      if b3
       then ok true
       else
         if c.any_ip
@@ -168,10 +174,13 @@ def v6.Host.for_us6_loop
               groups6_len := i14,
               groups4 := a,
               groups6 := a1,
-              pmtu6 := a2,
+              pmtu6 := t5,
+              path_mtu_entries := p2,
+              has_pmtu4 := b1,
+              has_pmtu6 := b2,
               link_mtu6 := i15,
-              acquiring4 := a3,
-              pmtu4 := a4
+              acquiring4 := a2,
+              pmtu4 := t6
             } destination
         else ok false
     else
@@ -207,27 +216,33 @@ def v6.Host.for_us6_loop
             groups6_len := i14,
             groups4 := a,
             groups6 := a1,
-            pmtu6 := a2,
+            pmtu6 := t5,
+            path_mtu_entries := p2,
+            has_pmtu4 := b1,
+            has_pmtu6 := b2,
             link_mtu6 := i15,
-            acquiring4 := a3,
-            pmtu4 := a4
+            acquiring4 := a2,
+            pmtu4 := t6
           } destination
       else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::for_us6]:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::for_us6]:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.Host.for_us6
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U128) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (destination : Std.U128) :
   Result Bool
   := do
   if (destination = v6.ALL_NODES_1) || (destination = v6.ALL_NODES_2)
@@ -242,8 +257,9 @@ def v6.Host.for_us6
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.acquiring4
-      self.pmtu4 destination addresses 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
+      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4 destination
+      addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'
@@ -252,19 +268,22 @@ def v6.arrive
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6))
   := do
   let decoded ←
     fictionet_proto_ip.ipv6.decode

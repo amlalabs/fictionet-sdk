@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_QUEUE
 public import FictionetLayerIp.Groups.ADDRESSES
+public import FictionetLayerIp.Groups.PMTU4_SLOTS
+public import FictionetLayerIp.Groups.PMTU6_SLOTS
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.routes_ROUTES
 @[expose] public section
@@ -21,6 +23,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::SLOTS]
     Source: 'layers/ip/src/reasm.rs'
@@ -38,6 +43,7 @@ def memory.Limits.new
       addresses6 := ADDRESSES,
       routes4 := routes.ROUTES,
       routes6 := routes.ROUTES,
+      path_mtu_entries := (PMTU4_SLOTS, PMTU6_SLOTS),
       slots := reasm.SLOTS,
       data_max,
       messages := icmp.QUEUE,

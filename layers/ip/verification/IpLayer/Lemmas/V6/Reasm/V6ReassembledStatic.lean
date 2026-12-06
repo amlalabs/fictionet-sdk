@@ -16,15 +16,15 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- What `v6.reassembled` on a finished IPv6 slot gives: the action `a`, the state
 `s'`, and either the datagram held for delivery or the step the completion takes. -/
 structure V6ReassembledStaticPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (storedProtocol : FictionetSpec.Ip.Ipv6Config) (now : U64) (atIdx : Usize)
     (k : FictionetSpec.Ip.Host.Key)
     (a : fictionet_core.layer.Arrival
@@ -32,9 +32,9 @@ structure V6ReassembledStaticPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
-  core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 }
+  core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   outcome : ((a = .Held ∧ Nonempty (V6HeldStoredData mem c e4 e6 g4 g6 s' { q with held := some k } storedProtocol)) ∨
        (a = .Done ∧ ∃ ev q', SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Stored storedProtocol)
          { q with held := some k } ev q'))
@@ -42,9 +42,9 @@ structure V6ReassembledStaticPost
 /-- Current packet admission governs completion; retained entries need
 only their stored packet facts and original slot semantics. -/
 theorem v6_reassembled_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedProtocol : FictionetSpec.Ip.Ipv6Config) (hinv6 : ReasmV6Stored storedProtocol q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
@@ -197,7 +197,7 @@ theorem v6_reassembled_static_spec
     have hd1 := hfree_post.data_max_eq
     have hh1 := hfree_post.holding_eq
     exact ⟨r1, hfree, hrinv1, hc1.trans hcnt', hd1.trans hdm', hh1.trans hhold'⟩
-  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
@@ -210,7 +210,7 @@ theorem v6_reassembled_static_spec
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
           case sound => exact fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
-  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest ∧ r1.count = s.reasm.count ∧
         r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding →
       IpInv mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 =>
@@ -404,11 +404,11 @@ theorem v6_reassembled_static_spec
             ReadUp6 u (.upward out) ∧
             (∀ (q : Whole.State) now st st' sent6 sent6Frag,
               (match x with
-               | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
+               | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                    mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
                | _ => st' = st) →
               Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
-                (.toUpperLayer pr x) [] sent6Frag st' true) ∧
+                (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
             V6Released c e4 e6 g4 g6 unit1 x ∧ Icmp6Reads (wire unit1.val) pos x) := by
         rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u, hkeep_r⟩ | hright
         · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_, hkeep_r⟩

@@ -20,8 +20,9 @@ use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
     Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
-    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES,
-    Refusal as IpRefusal, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
+    PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
+    SLOTS, Slot, reassembly_bytes,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -123,6 +124,8 @@ impl IpMemory for IpArena {
     type Reassembly = [u8; REASSEMBLY_BYTES];
     type Messages = [Message; QUEUE];
     type MessageBytes = [u8; MESSAGE_BYTES];
+    type PathMtu4 = [PathMtu4; PMTU4_SLOTS];
+    type PathMtu6 = [Pmtu6; PMTU6_SLOTS];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -238,6 +241,8 @@ fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
         reassembly: [0; REASSEMBLY_BYTES],
         messages: [NO_MESSAGE; QUEUE],
         message_bytes: [0; MESSAGE_BYTES],
+        path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
+        path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
     };
     Ip::new(IpConfig::new(mtu), &limits, arenas)
 }
@@ -461,7 +466,7 @@ impl Stack {
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub const fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
+    pub fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
         match destination {
             fictionet_core::Address::V4(d) => {
                 self.ip.host.payload_max4(u32::from_be_bytes(*d))
@@ -820,7 +825,7 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn udp_max_sizes(
+    pub fn udp_max_sizes(
         &self,
         local: fictionet_core::Address,
         remote: fictionet_core::Address,

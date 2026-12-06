@@ -12,15 +12,15 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- What `v6.gather` gives for an IPv6 fragment: the arrival `a`, the state `s'`,
 and the expiry logged ahead of it with the state it leaves. -/
 structure V6GatherPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
     (a : fictionet_core.layer.Arrival
@@ -28,16 +28,16 @@ structure V6GatherPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
         (V6ZeroOk (hostOf c e4 e6 g4 g6)) (ReasmV6Inv (hostOf c e4 e6 g4 g6))
         (fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) s1 q0 pre
 
 theorem v6_gather_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -73,9 +73,9 @@ theorem v6_gather_spec
 /-- What `v6.deliver` gives for a datagram that needs no reassembly: the arrival
 `a`, the host `h'`, and either a quiet discard or the steps it takes. -/
 structure V6DeliverPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet)
     (a : fictionet_core.layer.Arrival
@@ -83,7 +83,7 @@ structure V6DeliverPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   deliver_ok : v6.deliver mem s.host now h link false p = ok (a, h')
   /-- Nothing is held or refused. The matches on `a` here and in `outcome` do not
   generalize over the fields before them. -/
@@ -96,7 +96,7 @@ structure V6DeliverPost
            (ds.map (Whole.Ev.outTooBig t)) q0 ∧
          q0 = { q with owed := q0.owed } ∧
          (ds ≠ [] → h'.now.val = t) ∧
-         (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb,
+         (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
            IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0 ∧ h1.limit.last = s.host.limit.last ∧
            (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = t)) ∧
          ∃ ev q',
@@ -123,9 +123,9 @@ structure V6DeliverPost
 - Only accepted ICMPv6 packets (`protocol = 58`) may bail out when `0 < host.icmp.len` (`controlOnly`).
 - Packets with `h.end > U32.MAX` refine `Whole.Step.recv6 ... .none` via `jumbograms6 = false`. -/
 theorem v6_deliver_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max (min now.val (U64.max - 1)) s.host.now.val)
@@ -220,7 +220,7 @@ theorem v6_deliver_spec
       · have hpr58 : pr = 58#u8 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6 at h58; exact h58
         subst hpr58
         -- From a host with room in its queue (`s.host` itself, or the settled one).
-        have hicmp_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+        have hicmp_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
             IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
             hx.icmp.len.val < hx.icmp.count.val →
             s.host.now.val ≤ hx.now.val → hx.now.val ≤ t → hx.limit = s.host.limit →
@@ -552,18 +552,18 @@ theorem walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
 /-- The exact arrival result, sharing its source events and clock facts
 between stored and live retained-fragment certificates. -/
 abbrev ArriveBody6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))) fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop :=
       ReasmV6Inv (hostOf c e4 e6 g4 g6))
-    (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Whole.State → Prop :=
+    (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop :=
       fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log))
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧

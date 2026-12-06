@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -51,8 +53,9 @@ def Stack.deliver_held
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (upper : U) (now : Std.U64) :
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+  61#usize)) (upper : U) (now : Std.U64) :
   Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
     Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
     fictionet_layer_link.nd.Own 4#usize) (Array
@@ -63,7 +66,9 @@ def Stack.deliver_held
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+    61#usize)) × U)
   := do
   let (refused, ip1, upper1) ← take_link_held UpperInst link ip upper now
   let link1 ←

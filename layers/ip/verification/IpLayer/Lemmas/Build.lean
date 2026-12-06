@@ -16,11 +16,11 @@ set_option autoImplicit false
 
 namespace IpLayerBuild
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
 slot count and reply ring of the host. -/
-def initialWholeState (slots ring : Nat) : Whole.State where
+def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
   errors6 := []
@@ -30,9 +30,11 @@ def initialWholeState (slots ring : Nat) : Whole.State where
   reasm := []
   slots := slots
   ring := ring
+  pmtu4 := Pmtu4Cache.empty pmtu4
+  pmtu6Slots := pmtu6
 
-theorem initialWholeState_initial {slots ring : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
-    (initialWholeState slots ring).Initial :=
+theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
+    (initialWholeState slots ring pmtu4 pmtu6).Initial :=
   Whole.State.InitialFields.spec
     { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
       sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,
@@ -125,9 +127,9 @@ theorem tableOk_none (mtu n : Nat) : IpLayerPmtu.TableOk mtu (List.replicate n N
 /-- What a run of the IPv4 address loop of `Ip.build` (`IpEffect.BuildAdd4Run`) from address `a4` on
 gives: the IP `ip'` after and whether every address was added (`ok'`). -/
 structure BuildAdd4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (addrs4 : Slice Cidr4)
-    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a4 : Usize) (acc4 : List Cidr4)
-    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok' : Bool) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addrs4 : Slice Cidr4)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 : Bool) (a4 : Usize) (acc4 : List Cidr4)
+    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok' : Bool) : Prop where
   reasm_eq : ip'.reasm = ip.reasm
   /-- The configuration and the link MTU are kept. -/
   config_mtu : ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6
@@ -140,7 +142,7 @@ structure BuildAdd4Post
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
-  pmtu6_eq : ip'.host.pmtu6 = ip.host.pmtu6
+  path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
   groups4_len_eq : ip'.host.groups4_len = ip.host.groups4_len
   groups6_len_eq : ip'.host.groups6_len = ip.host.groups6_len
   groups4_eq : ip'.host.groups4 = ip.host.groups4
@@ -154,8 +156,8 @@ structure BuildAdd4Post
       s4'.val.take ip'.host.v4_len.val = acc4 ++ addrs4.val.drop a4.val
 
 theorem build_add4_post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (hlaws : MemLaws mem) {addrs4 : Slice Cidr4}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 ok' : Bool} {a4 : Usize}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws : MemLaws mem) {addrs4 : Slice Cidr4}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 ok' : Bool} {a4 : Usize}
     (run : IpEffect.BuildAdd4Run mem addrs4 ip ok1 a4 ip' ok') :
     ∀ (acc4 : List Cidr4),
       (∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 = ok s4 ∧
@@ -166,7 +168,7 @@ theorem build_add4_post
     intro acc4 haddr4
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
-             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, pmtu6_eq := rfl,
+             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
              acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs4) := fun hlt => by simp [hlt, hok] at past
@@ -194,7 +196,7 @@ theorem build_add4_post
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
                 routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
-                pmtu6_eq := hostPost.pmtu6_eq, groups4_len_eq := hostPost.groups4_len_eq,
+                path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
                 groups6_eq := hostPost.groups6_eq, acquiring4_eq := hostPost.acquiring4_eq,
                 added := fun hok => Bool.noConfusion hok }
@@ -212,7 +214,7 @@ theorem build_add4_post
                routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
-               pmtu6_eq := post.pmtu6_eq.trans hostPost.pmtu6_eq,
+               path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
                groups4_len_eq := post.groups4_len_eq.trans hostPost.groups4_len_eq,
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
@@ -232,9 +234,9 @@ theorem build_add4_post
 /-- What a run of the IPv6 address loop of `Ip.build` (`IpEffect.BuildAdd6Run`) from address `a6` on
 gives: the IP `ip'` after and whether every address was added (`ok'`). -/
 structure BuildAdd6Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (addrs6 : Slice Cidr6)
-    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a6 : Usize) (acc6 : List Cidr6)
-    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok' : Bool) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addrs6 : Slice Cidr6)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 : Bool) (a6 : Usize) (acc6 : List Cidr6)
+    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok' : Bool) : Prop where
   reasm_eq : ip'.reasm = ip.reasm
   /-- The configuration and the link MTU are kept. -/
   config_mtu : ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6
@@ -247,7 +249,7 @@ structure BuildAdd6Post
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
-  pmtu6_eq : ip'.host.pmtu6 = ip.host.pmtu6
+  path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
   groups4_len_eq : ip'.host.groups4_len = ip.host.groups4_len
   groups6_len_eq : ip'.host.groups6_len = ip.host.groups6_len
   groups4_eq : ip'.host.groups4 = ip.host.groups4
@@ -261,8 +263,8 @@ structure BuildAdd6Post
       s6'.val.take ip'.host.v6_len.val = acc6 ++ addrs6.val.drop a6.val
 
 theorem build_add6_post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (hlaws : MemLaws mem) {addrs6 : Slice Cidr6}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 ok' : Bool} {a6 : Usize}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws : MemLaws mem) {addrs6 : Slice Cidr6}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 ok' : Bool} {a6 : Usize}
     (run : IpEffect.BuildAdd6Run mem addrs6 ip ok1 a6 ip' ok') :
     ∀ (acc6 : List Cidr6),
       (∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip.host.v6 = ok s6 ∧
@@ -273,7 +275,7 @@ theorem build_add6_post
     intro acc6 haddr6
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
-             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, pmtu6_eq := rfl,
+             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
              acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs6) := fun hlt => by simp [hlt, hok] at past
@@ -301,7 +303,7 @@ theorem build_add6_post
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
                 routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
-                pmtu6_eq := hostPost.pmtu6_eq, groups4_len_eq := hostPost.groups4_len_eq,
+                path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
                 groups6_eq := hostPost.groups6_eq, acquiring4_eq := hostPost.acquiring4_eq,
                 added := fun hok => Bool.noConfusion hok }
@@ -319,7 +321,7 @@ theorem build_add6_post
                routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
-               pmtu6_eq := post.pmtu6_eq.trans hostPost.pmtu6_eq,
+               path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
                groups4_len_eq := post.groups4_len_eq.trans hostPost.groups4_len_eq,
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
@@ -339,9 +341,9 @@ theorem build_add6_post
 /-- What a run of the IPv4 group loop of `Ip.build` (`IpEffect.BuildGroup4Run`) from group `g4i` on
 gives: the IP `ip'` after and whether every group was joined (`ok'`). -/
 structure BuildGroup4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups4 : Slice U32)
-    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g4i : Usize) (acc4 : List U32)
-    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok' : Bool) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (groups4 : Slice U32)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 : Bool) (g4i : Usize) (acc4 : List U32)
+    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok' : Bool) : Prop where
   reasm_eq : ip'.reasm = ip.reasm
   /-- The configuration and the link MTU are kept. -/
   config_mtu : ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6
@@ -356,7 +358,7 @@ structure BuildGroup4Post
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
-  pmtu6_eq : ip'.host.pmtu6 = ip.host.pmtu6
+  path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
   groups6_len_eq : ip'.host.groups6_len = ip.host.groups6_len
   groups6_eq : ip'.host.groups6 = ip.host.groups6
   /-- At most 8 IPv4 groups are joined. -/
@@ -370,8 +372,8 @@ structure BuildGroup4Post
       (acc4 ++ groups4.val.drop g4i.val).any (fun g => decide (g = x))
 
 theorem build_group4_post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) {groups4 : Slice U32}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 ok' : Bool} {g4i : Usize}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {groups4 : Slice U32}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 ok' : Bool} {g4i : Usize}
     (run : IpEffect.BuildGroup4Run mem groups4 ip ok1 g4i ip' ok') :
     ∀ (acc4 : List U32),
       ip.host.groups4_len.val ≤ 8 →
@@ -384,7 +386,7 @@ theorem build_group4_post
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
              routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
-             pmtu6_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hg4le,
+             path_mtu_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hg4le,
              acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
       have hnot : ¬ (i < Slice.len groups4) := fun hlt => by simp [hlt, hok] at past
@@ -415,7 +417,7 @@ theorem build_group4_post
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
                 routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
-                pmtu6_eq := hostPost.pmtu6_eq, groups6_len_eq := hostPost.groups6_len_eq,
+                path_mtu_eq := hostPost.path_mtu_eq, groups6_len_eq := hostPost.groups6_len_eq,
                 groups6_eq := hostPost.groups6_eq, groups4_len_le := hostPost.groups4_len_le,
                 acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
@@ -434,7 +436,7 @@ theorem build_group4_post
                routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
-               pmtu6_eq := post.pmtu6_eq.trans hostPost.pmtu6_eq,
+               path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups6_eq := post.groups6_eq.trans hostPost.groups6_eq,
                groups4_len_le := post.groups4_len_le,
@@ -455,9 +457,9 @@ theorem build_group4_post
 /-- What a run of the IPv6 group loop of `Ip.build` (`IpEffect.BuildGroup6Run`) from group `g6i` on
 gives: the IP `ip'` after and whether every group was joined (`ok'`). -/
 structure BuildGroup6Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups6 : Slice U128)
-    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g6i : Usize) (acc6 : List U128)
-    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok' : Bool) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (groups6 : Slice U128)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 : Bool) (g6i : Usize) (acc6 : List U128)
+    (ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok' : Bool) : Prop where
   reasm_eq : ip'.reasm = ip.reasm
   /-- The configuration and the link MTU are kept. -/
   config_mtu : ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6
@@ -472,7 +474,7 @@ structure BuildGroup6Post
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
-  pmtu6_eq : ip'.host.pmtu6 = ip.host.pmtu6
+  path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
   groups4_len_eq : ip'.host.groups4_len = ip.host.groups4_len
   groups4_eq : ip'.host.groups4 = ip.host.groups4
   /-- At most 8 IPv6 groups are joined. -/
@@ -486,8 +488,8 @@ structure BuildGroup6Post
       (acc6 ++ groups6.val.drop g6i.val).any (fun g => decide (g = x))
 
 theorem build_group6_post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) {groups6 : Slice U128}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 ok' : Bool} {g6i : Usize}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {groups6 : Slice U128}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 ok' : Bool} {g6i : Usize}
     (run : IpEffect.BuildGroup6Run mem groups6 ip ok1 g6i ip' ok') :
     ∀ (acc6 : List U128),
       ip.host.groups6_len.val ≤ 8 →
@@ -500,7 +502,7 @@ theorem build_group6_post
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
              routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
-             pmtu6_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hg6le,
+             path_mtu_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hg6le,
              acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
       have hnot : ¬ (i < Slice.len groups6) := fun hlt => by simp [hlt, hok] at past
@@ -531,7 +533,7 @@ theorem build_group6_post
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
                 routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
-                pmtu6_eq := hostPost.pmtu6_eq, groups4_len_eq := hostPost.groups4_len_eq,
+                path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups4_eq := hostPost.groups4_eq, groups6_len_le := hostPost.groups6_len_le,
                 acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
@@ -550,7 +552,7 @@ theorem build_group6_post
                routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
-               pmtu6_eq := post.pmtu6_eq.trans hostPost.pmtu6_eq,
+               path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
                groups4_len_eq := post.groups4_len_eq.trans hostPost.groups4_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
                groups6_len_le := post.groups6_len_le,

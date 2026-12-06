@@ -17,12 +17,12 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- IPv6 ICMP leaves the shared host configuration and path state unchanged. -/
 structure HostSameCore
-    (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   config : h2.config = h1.config
   v4 : h2.v4 = h1.v4
   v4_len : h2.v4_len = h1.v4_len
@@ -40,6 +40,9 @@ structure HostSameCore
   redirect4_tos : h2.redirect4_tos = h1.redirect4_tos
   redirect4_gw : h2.redirect4_gw = h1.redirect4_gw
   pmtu4 : h2.pmtu4 = h1.pmtu4
+  path_mtu_entries : h2.path_mtu_entries = h1.path_mtu_entries
+  has_pmtu4 : h2.has_pmtu4 = h1.has_pmtu4
+  has_pmtu6 : h2.has_pmtu6 = h1.has_pmtu6
   routes4_len : h2.routes4_len = h1.routes4_len
   routes6_len : h2.routes6_len = h1.routes6_len
   payload_max : h2.payload_max = h1.payload_max
@@ -51,12 +54,12 @@ structure HostSameCore
   icmp_count : h2.icmp.count = h1.icmp.count
 
 theorem HostSameCore.now_eq
-    {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+    {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (preserved : HostSameCore before after) : after.now = before.now :=
   preserved.now
 
 theorem hostSameCore_refl
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : HostSameCore h h :=
   { config := rfl
     v4 := rfl
     v4_len := rfl
@@ -74,6 +77,9 @@ theorem hostSameCore_refl
     redirect4_tos := rfl
     redirect4_gw := rfl
     pmtu4 := rfl
+    path_mtu_entries := rfl
+    has_pmtu4 := rfl
+    has_pmtu6 := rfl
     routes4_len := rfl
     routes6_len := rfl
     payload_max := rfl
@@ -85,28 +91,28 @@ theorem hostSameCore_refl
     icmp_count := rfl }
 
 theorem hostSameCore_with_icmp
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcnt : icmp'.count = h.icmp.count) :
     HostSameCore h { h with icmp := icmp' } :=
   { hostSameCore_refl h with icmp_count := hcnt }
 
 theorem hostSameCore_with_limit
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (lim : icmp.Limit) :
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (lim : icmp.Limit) :
     HostSameCore h { h with limit := lim } :=
   { hostSameCore_refl h with }
 
 theorem hostSameCore_redirOf
-    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
+    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (hs : HostSameCore h1 h2) :
     redirOf h2 = redirOf h1 := by
   unfold redirOf
   rw [hs.redirect4_set, hs.redirect4_src, hs.redirect4_dst, hs.redirect4_tos, hs.redirect4_gw]
 
 theorem ipInv_of_hostSameCore
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcore : HostSameCore s.host h')
     (hq_reasm : q'.reasm = q.reasm) (hq_paths : q'.paths = q.paths)
     (hq_sent4 : q'.sent4 = q.sent4)
@@ -119,7 +125,8 @@ theorem ipInv_of_hostSameCore
     (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl)
     (hq_pmtu4 : q'.pmtu4 = q.pmtu4 := by rfl)
     (hq_acquiring4 : q'.acquiring4 = q.acquiring4 := by rfl)
-    (hq_linkMtu6 : q'.linkMtu6 = q.linkMtu6 := by rfl) :
+    (hq_linkMtu6 : q'.linkMtu6 = q.linkMtu6 := by rfl)
+    (hq_pmtu6Slots : q'.pmtu6Slots = q.pmtu6Slots := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   have hnow := hcore.now_eq
@@ -132,9 +139,9 @@ theorem ipInv_of_hostSameCore
               hcore.routes4_len, hcore.routes6_len, hcore.now, hcore.want_wake, hcore.redirect4_src,
               hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw,
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
-              hlinkMtu, hacquiring4, hcore.pmtu4])
+              hlinkMtu, hacquiring4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
-              hq_pmtu4, hq_linkMtu6])
+              hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots])
         (by
           ip_frame_rest
           case owed => exact howes

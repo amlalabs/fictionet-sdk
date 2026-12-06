@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-! ## Request reading -/
 
@@ -54,16 +54,36 @@ theorem sendLimit6_bounds {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   rw [sendLimit_hostOf, ite_eq_left_of_eq_true _ _ (eq_true hk)]
   exact IpLayerPmtu.estimate_bounds _ c.mtu.val rfl hp.2.1 hk
 
-/-- The estimate of IPv6 path `k` from the entries `s.host.pmtu6` (`IpInv.pmtu`). -/
+theorem cfg6_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (q : Whole.State) :
+    (q.cfg6 (hostOf c e4 e6 g4 g6)).pmtuPath6 = Whole.pmtuPath6For q.pmtu6Slots := by
+  change (if q.pmtu6Slots = 61 then RfcFormIpReading.ipPmtuPath6 else _) = _
+  by_cases default : q.pmtu6Slots = 61
+  · rw [ite_eq_left default, default]
+    funext key
+    have small : beNat key.destination 0 16 % 61 < 256 :=
+      (Nat.mod_lt _ (by decide : 0 < 61)).trans (by decide)
+    simp [RfcFormIpReading.ipPmtuPath6, Whole.pmtuPath6For, Whole.pmtuSlotKey6, small]
+  · rw [ite_eq_right default]
+
+/-- A path's send limit comes from its configured bucket or the link ceiling. -/
 theorem sendLimit6_entry {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (q : Whole.State) {t : List Pmtu6} (ht : t.length = 61)
+    {g4 : List U32} {g6 : List U128} (q : Whole.State) {t : List Pmtu6}
+    (ht : t.length = q.pmtu6Slots) (width : q.pmtu6Slots ≤ 256 ^ 16)
     (hst : q.paths.paths = IpLayerPmtu.pmtuPaths t) {k : PathKey} (hk : k.ipv6 = true) :
+    let e := IpLayerPmtu.slot t (IpLayerPmtu.slotOf q.pmtu6Slots k.destination)
     q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) k =
-      (if (IpLayerPmtu.slot t (IpLayerPmtu.slotOf k.destination)).mtu.val = 0 then
-        (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-       else (IpLayerPmtu.slot t (IpLayerPmtu.slotOf k.destination)).mtu.val) := by
-  obtain ⟨he, hs⟩ := IpLayerPmtu.estimate_entry (q.cfg6 (hostOf c e4 e6 g4 g6)) rfl rfl ht hst hk
-  rw [hs, he]
+      (if e.mtu.val = 0 then (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 else e.mtu.val) := by
+  dsimp only
+  have discovery : (q.cfg6 (hostOf c e4 e6 g4 g6)).discover6 = true := rfl
+  by_cases empty : q.pmtu6Slots = 0
+  · have noBuckets : t = [] := List.length_eq_zero_iff.mp (ht.trans empty)
+    have noPaths : q.paths.paths = [] := by rw [hst, noBuckets]; rfl
+    simp [HostPaths.sendLimit, discovers, hk, discovery, noBuckets, HostPaths.estimate,
+      HostPaths.pmtuOf, HostPaths.pathOf, noPaths, firstHopMtu, IpLayerPmtu.slot, IpLayerPmtu.none6]
+  · obtain ⟨estimate, limit⟩ := IpLayerPmtu.estimate_entry (q.cfg6 (hostOf c e4 e6 g4 g6))
+      (cfg6_pmtuPath6 c e4 e6 g4 g6 q) discovery ht (Nat.pos_of_ne_zero empty) width hst hk
+    exact limit.trans estimate
 
 theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)}
@@ -74,8 +94,9 @@ theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     n ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
       (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) k) := by
   let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
+  have discover : cfg.discover6 = true := rfl
   have limit : q.paths.sendLimit cfg k = q.paths.estimate cfg k := by
-    simp [HostPaths.sendLimit, discovers, hk, cfg, Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf, RfcFormIpReading.ipHostOf]
+    simp [HostPaths.sendLimit, discovers, hk, discover]
   refine Nat.le_min.mpr ⟨small.trans floor, ?_⟩
   rw [limit]
   exact small.trans (IpLayerPmtu.estimate_bounds_effective cfg floor bounded paths.2.1 hk).1
@@ -87,28 +108,50 @@ theorem payloadWithinLinkCap {p cap link path : Nat}
 /-- `Host.payload_max6` under `IpInv`: the least of the link MTU and the
 estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
 theorem payload_max6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 mem s.host d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) := by
   obtain ⟨hlo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.path_payload6_spec s.host.pmtu6 s.host.payload_max.2 d
-  refine ⟨r, by unfold Host.payload_max6; exact hr, ?_⟩
-  have ht : s.host.pmtu6.val.length = 61 := by simp
-  rw [sendLimit6_entry q ht hinv.pmtu6Paths rfl]
-  have hslot : IpLayerPmtu.slotOf (natBytes 16 d.val) = d.val % 61 :=
-    IpLayerPmtu.slotOf_natBytes d.val (by have := d.hmax; simpa using this)
-  simp only [hslot]
+  obtain ⟨entries, view, sameCount, records, bounds⟩ := hinv.pmtu
+  let t := entries.val.take s.host.path_mtu_entries.2.val
+  have size : t.length = q.pmtu6Slots := by
+    simp [t, List.length_take, sameCount, Nat.min_eq_left view.fits]
+  have width : q.pmtu6Slots ≤ 256 ^ 16 := by
+    have hv := s.host.path_mtu_entries.2.hBounds
+    rw [sameCount]
+    cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
+  have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t := by simpa [t, sameCount] using records
+  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view d
+  refine ⟨r, hr, ?_⟩
+  rw [sendLimit6_entry q size width records' rfl]
+  dsimp only at hrv ⊢
+  have hslot := IpLayerPmtu.slotOf_natBytes q.pmtu6Slots d.val (by have := d.hmax; simpa using this)
+  rw [hslot, sameCount]
   have hm2 := hinv.pmax.payload6
   have floor := hinv.pmax.mtu6_floor
-  by_cases h0 : (IpLayerPmtu.slot s.host.pmtu6.val (d.val % 61)).mtu.val = 0
-  · simp only [h0, ↓reduceIte] at hrv ⊢
+  change r.val = (if (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0 then
+    s.host.payload_max.2.val else _) at hrv
+  by_cases empty : (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0
+  · rw [ite_eq_left empty] at hrv ⊢
     omega
-  · simp only [h0, ↓reduceIte] at hrv ⊢
-    obtain ⟨lo, hi⟩ := hinv.pmtu6Table _ (IpLayerPmtu.slot_mem (by rw [ht]; exact Nat.mod_lt _ (by decide))) h0
+  · have nonempty : 0 < s.host.path_mtu_entries.2.val := by
+      by_contra! zero
+      have noBuckets : s.host.path_mtu_entries.2.val = 0 := by omega
+      simp [t, noBuckets, IpLayerPmtu.slot, IpLayerPmtu.none6] at empty
+    have inside : d.val % s.host.path_mtu_entries.2.val < t.length := by
+      rw [size, sameCount]
+      exact Nat.mod_lt _ nonempty
+    have cell : IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val) ∈ entries.val.take q.pmtu6Slots := by
+      rw [sameCount]
+      exact IpLayerPmtu.slot_mem inside
+    obtain ⟨lo, _⟩ := bounds _ cell empty
+    dsimp only [t] at lo hrv ⊢
+    change min c.mtu.val 1280 ≤ _ at lo
+    rw [ite_eq_right empty] at hrv ⊢
     omega
 
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -318,9 +361,9 @@ abbrev LogOnTime (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32
 
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
 theorem IpInv0.unfinished
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) :
     ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := by
@@ -330,9 +373,9 @@ theorem IpInv0.unfinished
   simp at this
 
 theorem IpInv.unfinished
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z :=
@@ -342,10 +385,10 @@ theorem IpInv.unfinished
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
 then send what is owed. -/
 theorem recoverable_of_not_overdue
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime c e4 e6 g4 g6 l) (t : Nat)
     (hno : ¬ q.Overdue (hostOf c e4 e6 g4 g6) t) :
@@ -442,10 +485,10 @@ theorem not_overdue_of_recoverable_sound (c : Config) (e4 : List Cidr4) (e6 : Li
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the state `(l, q0)`, whose
 unfinished reassemblies are sound, to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs_sound
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l es : List Whole.Ev) (q0 q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)

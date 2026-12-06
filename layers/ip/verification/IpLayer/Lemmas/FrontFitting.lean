@@ -55,12 +55,12 @@ end IpLayerV6
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 theorem ipInv_with_now
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
     (hlt : now'.val < U64.max) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
@@ -76,7 +76,7 @@ end IpLayerV4
 
 namespace IpLayerFrontFitting
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- A step from `q0` to `q1` followed by a run from `q1` is a run from `q0`. -/
 theorem runs_cons {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : α} {e : β} {es : List β}
@@ -133,9 +133,9 @@ theorem outTooBig_io (hc : HostConfig) (ch : Choices) (t : Nat) (f : StackBounda
 events, the related state `(s1, q0)`; with nothing dropped the host is as it was, and the clock
 moves to `t` when anything was. -/
 structure SettleDrops
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
     (ds : List StackBoundary.Frame) : Prop where
   pre_eq : pre = ds.map (Whole.Ev.outTooBig t)
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
@@ -150,9 +150,9 @@ structure SettleDrops
 the `outTooBig` events for the outgrown head messages `ds`, all at `t`, leaving the related state `(s1, q0)`;
 with nothing dropped the host is as it was, and the clock moves to `t` when anything was. -/
 def SettlePre
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
   ∃ ds : List StackBoundary.Frame, SettleDrops mem c e4 e6 g4 g6 t s s1 q q0 pre ds
 
 /-- What `Icmp.front_fitting_loop` leaves from `s` and the records `q` at time
@@ -160,10 +160,10 @@ def SettlePre
 queue, are dropped, each an `outTooBig` event, leaving the records `q'` (only
 `owed` changes) and the ring `i'`, whose head frame (if any) fits its path. -/
 structure Fitted
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat)
-    (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (q' : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat)
+    (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State)
     (drops : List StackBoundary.Frame) : Prop where
   owedEq : q.owed = drops ++ q'.owed
   rest : q'.owed = q.owed.dropWhile (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths)
@@ -183,9 +183,9 @@ structure Fitted
 /-- Nothing dropped, when the head of the ring (if any) is not outgrown;
 `Icmp.front` answers about the ring as it is. -/
 private theorem fitted_front
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hfit : ∀ f rest, q.owed = f :: rest → outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false) :
     ∃ o, icmp.Icmp.front mem s.host.icmp = ok o ∧ Fitted mem c e4 e6 g4 g6 s q t s.host.icmp q [] := by
@@ -201,29 +201,31 @@ private theorem fitted_front
 /-- What `Icmp.front_fitting_loop` answers: the head `o` and the ring `i'` left after the
 drops `drops`, with `Fitted`. -/
 structure FrontFittingLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (active : Slice Pmtu6) where
   head : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-  ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb
+  ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   state : Whole.State
   drops : List StackBoundary.Frame
-  run : icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
+  run : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 =
     ok (head, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
   fitted : Fitted mem c e4 e6 g4 g6 s q t ring state drops
 
 /-- `Icmp.front_fitting_loop` from `s` and the records `q`: the outgrown head
 frames are dropped (`outTooBig` at `t`), leaving a head that fits. -/
 theorem front_fitting_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat) :
-    ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State),
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (active : Slice Pmtu6) :
+    ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State),
       q.owed = fs → IpInv mem c e4 e6 g4 g6 s q →
-      Nonempty (FrontFittingLoopPost mem c e4 e6 g4 g6 t s q) := by
+      (∀ dst, path_payload6 active s.host.payload_max.2 dst = Host.payload_max6 mem s.host dst) →
+      Nonempty (FrontFittingLoopPost mem c e4 e6 g4 g6 t s q active) := by
   intro fs
   induction fs with
   | nil =>
-    intro s q hq hinv
+    intro s q hq hinv _
     have hlen0 : s.host.icmp.len.val = 0 := by
       have := hinv.owed.frames_len; rw [hq] at this; simpa using this.symm
     have hng : ¬ (s.host.icmp.len > 0#usize) := by scalar_tac
@@ -233,7 +235,7 @@ theorem front_fitting_loop_spec
       run := by rw [icmp.Icmp.front_fitting_loop]; simp only [hng, ↓reduceIte]
       fitted := hfit }⟩
   | cons f rest ih =>
-    intro s q hq hinv
+    intro s q hq hinv payload
     have howes : Owes mem s.host.icmp (f :: rest) := hq ▸ hinv.owed
     have hpos : s.host.icmp.len > 0#usize := by
       have := howes.frames_len; simp only [List.length_cons] at this
@@ -265,8 +267,8 @@ theorem front_fitting_loop_spec
       -- The path's limit, from the entry of the destination's slot.
       obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv f6.destination
         (source6 f.bytes) (trafficClass6 f.bytes)
-      have hr' : path_payload6 s.host.pmtu6 s.host.payload_max.2 f6.destination = ok r := by
-        unfold Host.payload_max6 at hr; exact hr
+      have hr' : path_payload6 active s.host.payload_max.2 f6.destination = ok r :=
+        (payload f6.destination).trans hr
       have hkey : (⟨true, source6 f.bytes, natBytes 16 f6.destination.val, trafficClass6 f.bytes⟩ : PathKey) =
           Whole.key6 f.bytes := by
         show _ = (⟨true, source6 f.bytes, destination6 f.bytes, trafficClass6 f.bytes⟩ : PathKey)
@@ -285,14 +287,14 @@ theorem front_fitting_loop_spec
           change 65575 ≤ Usize.max at bounded
           omega))
       have hi3_val : i3.val = r.val + 40 := by rw [hi3v, hcast]; rfl
-      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
+      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 =
           (if Slice.len first <= i3 then do
              let o1 ← icmp.Icmp.front mem s.host.icmp
              ok (o1, s.host.icmp.queue, s.host.icmp.bytes, s.host.icmp.count, s.host.icmp.size,
                s.host.icmp.start, s.host.icmp.len)
            else do
              let self1 ← icmp.Icmp.pop mem s.host.icmp
-             icmp.Icmp.front_fitting_loop mem self1 s.host.pmtu6 s.host.payload_max.2) := by
+             icmp.Icmp.front_fitting_loop mem self1 active s.host.payload_max.2) := by
         rw [icmp.Icmp.front_fitting_loop]
         simp only [hpos, ↓reduceIte, hfirst, bind_ok, hfix_ok, hr', lift, hi3, decide_eq_true_eq]
       have hfits_iff : Slice.len first <= i3 ↔ f.bytes.length ≤ limit := by
@@ -315,7 +317,7 @@ theorem front_fitting_loop_spec
         obtain ⟨q_icmp, hpopPost⟩ := pop_spec mem s.host.icmp f rest howes
         have hpop := hpopPost.run; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
         have hsz := hpopPost.size_eq
-        let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
+        let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := { s.host with icmp := q_icmp } }
         let q1 : Whole.State := { q with owed := rest }
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
           StepOutTooBigFacts.step (rest := rest)
@@ -328,7 +330,12 @@ theorem front_fitting_loop_spec
                 ip_frame_rest
                 case owed => exact howes'
                 case owedOk => exact fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx))
-        obtain ⟨hloopPost⟩ := ih s1 q1 rfl hinv1
+        obtain ⟨hloopPost⟩ := ih s1 q1 rfl hinv1 (by
+          intro dst
+          change path_payload6 active s.host.payload_max.2 dst = _
+          rcases pack : s.host.payload_max with ⟨v4, v6⟩
+          cases learned : s.host.has_pmtu6 <;>
+            simpa [s1, Host.payload_max6, Host.pmtu6_entries, pack, learned] using payload dst)
         have hloop := hloopPost.run
         have hft := hloopPost.fitted
         refine ⟨{
@@ -364,10 +371,10 @@ theorem front_fitting_loop_spec
 for the drops `drops` at `t`, the clock ticked exactly when something was dropped, and the
 invariant kept. -/
 structure SettleOwedPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat) where
-  ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat) where
+  ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   clock : U64
   state : Whole.State
   drops : List StackBoundary.Frame
@@ -382,19 +389,21 @@ drops at `t`, the host left with the ring `i'` and its clock ticked to
 `max (callNow now) s.host.now` exactly when something was dropped, and the invariant
 kept. -/
 theorem settle_owed_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     Nonempty (SettleOwedPost mem c e4 e6 g4 g6 s q now t) := by
-  obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t q.owed s q rfl hinv
+  obtain ⟨entries, view, _, _, _⟩ := hinv.pmtu
+  obtain ⟨active, read, payload⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
+  obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t active q.owed s q rfl hinv payload
   let o := hloopPost.head
   let i' := hloopPost.ring
   let q' := hloopPost.state
   let drops := hloopPost.drops
   have hloop := hloopPost.run
   have hft := hloopPost.fitted
-  have hff : icmp.Icmp.front_fitting mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 = ok (o, i') := by
+  have hff : icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2 = ok (o, i') := by
     unfold icmp.Icmp.front_fitting
     rw [hloop, bind_ok]; rfl
   have hbody : Host.settle_owed mem s.host now =
@@ -402,14 +411,13 @@ theorem settle_owed_spec
          let (_, self1) ← Host.tick mem { s.host with icmp := i' } now
          ok self1
        else ok { s.host with icmp := i' }) := by
-    have h1 : Host.settle_owed mem s.host now = (do
-        let (_, i1) ← icmp.Icmp.front_fitting mem s.host.icmp s.host.pmtu6 s.host.payload_max.2
-        if i1.len != s.host.icmp.len then do
-          let (_, self1) ← Host.tick mem { s.host with icmp := i1 } now
-          ok self1
-        else ok { s.host with icmp := i1 }) := rfl
-    rw [h1, hff, bind_ok]
-    rfl
+    rcases cap : s.host.path_mtu_entries with ⟨count4, count6⟩
+    rcases sizes : s.host.payload_max with ⟨v4, v6⟩
+    simp only [sizes] at hff
+    cases learned : s.host.has_pmtu6 <;>
+      simp only [learned, Bool.false_eq_true, ↓reduceIte, cap,
+        Slice.index_SliceIndexRangeToUsizeSliceInst] at read <;>
+      simp [Host.settle_owed, cap, sizes, learned, view.read, read, hff]
   by_cases hd : drops = []
   · have hsame : i'.len = s.host.icmp.len := congrArg icmp.Icmp.len (hft.same hd)
     refine ⟨{

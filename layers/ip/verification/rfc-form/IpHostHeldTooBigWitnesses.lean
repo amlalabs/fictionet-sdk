@@ -202,6 +202,8 @@ theorem held_too_big_release_lowers :
   simp only [HeldReleased, kPtb]
   rw [show qPtbHeld.cfg6 ptbCfg = ptbCfg from rfl]
   refine ⟨ptb1280Msg, 0, hreasm, hecn, Or.inl ⟨1280#32, quotedTcp6, htoobig, ?_⟩⟩
+  change TooBigReceived6 ptbCfg qPtbHeld.paths 7 (Whole.key6 quotedTcp6) (1280#32 : BitVec 32).toNat
+    (decide ((source6 quotedTcp6, destination6 quotedTcp6) ∈ qPtbHeld.sent6)) ptbLowered
   unfold TooBigReceived6
   rw [hquoted_sent]
   have hcond : (Whole.key6 quotedTcp6).ipv6 = true ∧ ptbCfg.discover6 = true ∧

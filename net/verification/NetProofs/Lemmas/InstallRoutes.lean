@@ -22,7 +22,7 @@ theorem install_routes_none_id
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
       (Std.Array U8 7280#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-      (Std.Array U8 3000#usize))
+      (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
     (hl4 : h.last4 = (0#u32, none)) (hl4u : h.last4_until = core.num.U64.MAX)
     (hl6 : h.last6 = (0#u128, 0#u128, none)) (hl6u : h.last6_until = core.num.U64.MAX) :

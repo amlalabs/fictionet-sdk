@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- What `Host.hop6_for mem host send destination` answers. -/
-inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) :
     core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
@@ -45,7 +45,7 @@ inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
       (limit : Host.payload_max6 mem host destination = ok most) (within : ¬ send.payload > most) :
       Hop6ForRun host send destination (.Ok (some nextHop))
 
-theorem hop6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem hop6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128}
     {r : core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
@@ -76,7 +76,7 @@ theorem hop6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
         subst run
         exact .fits route limit over
 
-theorem hop6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem hop6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128}
     {r : core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
@@ -95,7 +95,7 @@ theorem hop6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
     simp only [route, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, limit,
       within]
 
-theorem hop6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem hop6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128)
     (r : core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)

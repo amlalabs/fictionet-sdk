@@ -19,7 +19,7 @@ namespace IpRecord
 /-- One field of `Whole.State`. -/
 inductive SpecPart where
   | paths | owed | errors6 | sent4 | sent6 | sent6Frag | reasm | slots | ring | held
-  | acquiring4 | pmtu4 | linkMtu6
+  | acquiring4 | pmtu4 | pmtu6Slots | linkMtu6
   deriving DecidableEq, Repr
 
 /-- `q'` keeps part `p` of `q`. -/
@@ -36,6 +36,7 @@ def SpecPart.Same : SpecPart → Whole.State → Whole.State → Prop
   | .held, q, q' => q'.held = q.held
   | .acquiring4, q, q' => q'.acquiring4 = q.acquiring4
   | .pmtu4, q, q' => q'.pmtu4 = q.pmtu4
+  | .pmtu6Slots, q, q' => q'.pmtu6Slots = q.pmtu6Slots
   | .linkMtu6, q, q' => q'.linkMtu6 = q.linkMtu6
 
 /-- Every part in `ps` is kept from `q` to `q'`. -/

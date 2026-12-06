@@ -12,15 +12,15 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The host `h1` the owed frames `ds` settle to (leaving the state `q0`), by name. -/
 structure V4DeliverSettledHost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (now : U64) (ds : List StackBoundary.Frame) (q0 : Whole.State)
-    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0
   limit_last : h1.limit.last = s.host.limit.last
   none_dropped : (ds = [] → h1 = s.host)
@@ -28,16 +28,16 @@ structure V4DeliverSettledHost
 
 /-- The step `e` from the settled state `q0` to `q'` that delivers the datagram `p`, by name. -/
 structure V4DeliverStepped
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
     Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q'
   below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))]
@@ -59,15 +59,15 @@ structure V4DeliverStepped
 /-- The bail-out of `v4.deliver`: an ICMPv4 message left while a message that fits is still
 owed, by name. -/
 structure V4DeliverBailed
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (p : Slice U8)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (ds : List StackBoundary.Frame) (q0 : Whole.State) :
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ds : List StackBoundary.Frame) (q0 : Whole.State) :
     Prop where
   arrival_done : a = .Done
   limit_last : h'.limit.last = s.host.limit.last
@@ -90,31 +90,31 @@ structure V4MulticastArrival (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
 /-- The owed frames `v4.deliver` settles first (`ds`, each an `outTooBig` at `t`, leaving the
 state `q0`), the host `h1` after it, and what the delivery of the datagram `p` then does. -/
 structure V4DeliverSettled
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ds : List StackBoundary.Frame) (q0 : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (ds.map (Whole.Ev.outTooBig t)) q0
   q0_eq : q0 = { q with owed := q0.owed }
   now_ticked : ds ≠ [] → h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
-  host : ∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb, V4DeliverSettledHost mem c e4 e6 g4 g6 s now ds q0 h1
+  host : ∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, V4DeliverSettledHost mem c e4 e6 g4 g6 s now ds q0 h1
   outcome : (∃ e q', V4DeliverStepped mem c e4 e6 g4 g6 s q now t link p a h' q0 e q') ∨
    V4DeliverBailed mem c e4 e6 g4 g6 s q p a h' ds q0
 
 /-- What `v4.deliver` does with a whole IPv4 datagram `p`: its run to the arrival `a` and host
 `h'`, never a refusal or a hold, and the settled frames and outcome. -/
 structure V4DeliverPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (a : fictionet_core.layer.Arrival
@@ -122,7 +122,7 @@ structure V4DeliverPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (a, h')
   not_refused : match (generalizing := false) a with | .Refused _ | .Held => False | _ => True
   settle : ∃ (ds : List StackBoundary.Frame) (q0 : Whole.State),

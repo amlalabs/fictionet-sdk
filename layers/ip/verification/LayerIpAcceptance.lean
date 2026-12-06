@@ -4,7 +4,9 @@ import IpLayer.Top.Routes.SelectSource4Loop
 import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
+import IpLayer.Effect.New
 
 /-! # RFC acceptance: the IP layer
 
@@ -53,7 +55,7 @@ private def idAsMut (α : Type) : core.convert.AsMut (Slice α) (Slice α) :=
 
 private def testMem :
     memory.Memory Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) :=
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { coreconvertAsRefSelf_Addresses4SliceCidr4Inst := idAsRef _
     coreconvertAsMutSelf_Addresses4SliceCidr4Inst := idAsMut _
     coreconvertAsRefSelf_Addresses6SliceCidr6Inst := idAsRef _
@@ -69,7 +71,11 @@ private def testMem :
     coreconvertAsRefSelf_MessagesSliceMessageInst := idAsRef _
     coreconvertAsMutSelf_MessagesSliceMessageInst := idAsMut _
     coreconvertAsRefSelf_MessageBytesSliceU8Inst := idAsRef _
-    coreconvertAsMutSelf_MessageBytesSliceU8Inst := idAsMut _ }
+    coreconvertAsMutSelf_MessageBytesSliceU8Inst := idAsMut _
+    coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst := idAsRef _
+    coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst := idAsMut _
+    coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst := idAsRef _
+    coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst := idAsMut _ }
 
 private theorem testMem_slice_lawful {α : Type} :
     Machines.Storage.SliceLawful (idAsRef α) (idAsMut α) :=
@@ -98,11 +104,12 @@ def hostLimits : memory.Limits :=
     slots := 1#usize
     data_max := 1264#usize
     messages := 2#usize
-    message_bytes := 1280#usize }
+    message_bytes := 1280#usize
+    path_mtu_entries := (61#usize, 61#usize) }
 
 def hostArenas :
     memory.Arenas Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) :=
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { addresses4 := slOf (List.replicate 4 NO_CIDR4) (by simp)
     addresses6 := slOf (List.replicate 4 NO_CIDR6) (by simp)
     routes4 := slOf (List.replicate 4 routes.NO_ROUTE4) (by simp)
@@ -110,7 +117,9 @@ def hostArenas :
     slots := slOf [reasm.FREE] (by simp)
     reassembly := slOf (List.replicate 1550 0#u8) (by simp only [List.length_replicate]; decide)
     messages := slOf (List.replicate 2 icmp.NO_MESSAGE) (by simp)
-    message_bytes := slOf (List.replicate 2560 0#u8) (by simp only [List.length_replicate]; decide) }
+    message_bytes := slOf (List.replicate 2560 0#u8) (by simp only [List.length_replicate]; decide)
+    path_mtu4 := slOf (List.replicate 61 NO_PMTU4) (by simp)
+    path_mtu6 := slOf (List.replicate 61 NO_PMTU6) (by simp) }
 
 def hostAddrs4 : Slice Cidr4 := slOf [hostV4] (by simp)
 def hostAddrs6 : Slice Cidr6 := slOf [hostV6] (by simp)
@@ -211,7 +220,8 @@ private theorem hostCfg_payload_limits : ∃ pm, payload_limits hostCfg.mtu = ok
 
 private theorem testMem_laws : IpLayerWire.MemLaws testMem :=
   ⟨testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-   testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful⟩
+   testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
+   testMem_slice_lawful, testMem_slice_lawful⟩
 
 /-- Check B2 witness: `Ip.build` accepts our closed dual-stack configuration
 (`192.0.2.1/24`, `2001:db8::1/64`, MTU 1280, hop limit 64, 60 s reassembly
@@ -259,7 +269,8 @@ theorem ip_starts_net_default :
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
       slots := 1#usize, data_max := 1264#usize, reassembly_bytes := 1550#usize,
-      messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize }
+      messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize,
+      path_mtu_entries := (61#usize, 61#usize) }
   have hlay : memory.layout hostLimits = ok need := by
     have hcap : ¬ (1264#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
     have hdiv8 : (1264#usize : Usize) / 8#usize = ok 158#usize := by
@@ -296,7 +307,8 @@ theorem ip_starts_net_default :
         routes6Eq := rfl
         slotsEq := rfl
         messagesEq := rfl
-        messageBytesEq := rfl }⟩
+        messageBytesEq := rfl
+        pathMtuEntriesEq := rfl }⟩
   have hgt576 : hostCfg.mtu > 576#usize := by unfold hostCfg; decide
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hadd1284 : (1264#usize : Usize) + 20#usize = ok 1284#usize := by
@@ -316,7 +328,8 @@ theorem ip_starts_net_default :
       refine .fits (s4 := hostArenas.addresses4) (s6 := hostArenas.addresses6)
         (r4 := hostArenas.routes4) (r6 := hostArenas.routes6) (sl := hostArenas.slots)
         (re := hostArenas.reassembly) (ms := hostArenas.messages) (mb := hostArenas.message_bytes)
-        rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
+        (p4 := hostArenas.path_mtu4) (p6 := hostArenas.path_mtu6)
+        rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
       all_goals (simp only [hostArenas, need, slOf, Slice.len, Slice.from_val,
         List.length_replicate]; decide)
     have hicmp : ∃ owed, icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need = ok owed := by
@@ -333,7 +346,7 @@ theorem ip_starts_net_default :
       exact ⟨owed, howed⟩
     obtain ⟨owed, howed⟩ := hicmp
     have hhost : ∃ h0, Host.new testMem hostCfg hostArenas.addresses4 hostArenas.addresses6
-        hostArenas.routes4 hostArenas.routes6 owed = ok h0 ∧
+        hostArenas.routes4 hostArenas.routes6 owed (hostArenas.path_mtu4, hostArenas.path_mtu6) = ok h0 ∧
         h0.config = hostCfg ∧ h0.v4.length = 4 ∧ h0.v4_len = 0#usize ∧
         h0.v6.length = 4 ∧ h0.v6_len = 0#usize ∧ h0.link_mtu6 = 0#u32 := by
       obtain ⟨s1, hs1, hs1l⟩ := fill_exists Cidr4.Insts.CoreCloneClone hostArenas.addresses4 NO_CIDR4 (fun _ => rfl)
@@ -342,38 +355,13 @@ theorem ip_starts_net_default :
       obtain ⟨s7, hs7, _⟩ := fill_exists routes.Route6.Insts.CoreCloneClone hostArenas.routes6 routes.NO_ROUTE6 (fun _ => rfl)
       obtain ⟨pm, hpm⟩ := hostCfg_payload_limits
       have hspec : Host.new testMem hostCfg hostArenas.addresses4 hostArenas.addresses6
-          hostArenas.routes4 hostArenas.routes6 owed
+          hostArenas.routes4 hostArenas.routes6 owed (hostArenas.path_mtu4, hostArenas.path_mtu6)
           ⦃ h0 => h0.config = hostCfg ∧ h0.v4 = s1 ∧ h0.v4_len = 0#usize ∧ h0.v6 = s3 ∧ h0.v6_len = 0#usize ∧ h0.link_mtu6 = 0#u32 ⦄ := by
-        unfold Host.new
-        have hl : icmp.Limit.new ⦃ l => l = { tokens := icmp.BURST, last := 0#u64 } ⦄ := by
-          unfold icmp.Limit.new; simp
-        have hpm' : payload_limits hostCfg.mtu ⦃ p => p = pm ⦄ := by rw [hpm]; simp
-        have hm1 : testMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut hostArenas.addresses4
-            ⦃ p => p = (hostArenas.addresses4, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hf1 : core.slice.Slice.fill Cidr4.Insts.CoreCloneClone hostArenas.addresses4 NO_CIDR4
-            ⦃ s => s = s1 ⦄ := by rw [hs1]; simp
-        have hm3 : testMem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut hostArenas.addresses6
-            ⦃ p => p = (hostArenas.addresses6, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hf3 : core.slice.Slice.fill Cidr6.Insts.CoreCloneClone hostArenas.addresses6 NO_CIDR6
-            ⦃ s => s = s3 ⦄ := by rw [hs3]; simp
-        have hm5 : testMem.coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut hostArenas.routes4
-            ⦃ p => p = (hostArenas.routes4, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hf5 : core.slice.Slice.fill routes.Route4.Insts.CoreCloneClone hostArenas.routes4 routes.NO_ROUTE4
-            ⦃ s => s = s5 ⦄ := by rw [hs5]; simp
-        have hm7 : testMem.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut hostArenas.routes6
-            ⦃ p => p = (hostArenas.routes6, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hf7 : core.slice.Slice.fill routes.Route6.Insts.CoreCloneClone hostArenas.routes6 routes.NO_ROUTE6
-            ⦃ s => s = s7 ⦄ := by rw [hs7]; simp
-        step with hl as ⟨_, e⟩; subst e
-        step with hpm' as ⟨_, e⟩; subst e
-        step with hm1 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        step with hf1 as ⟨_, e⟩; subst e
-        step with hm3 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        step with hf3 as ⟨_, e⟩; subst e
-        step with hm5 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        step with hf5 as ⟨_, e⟩; subst e
-        step with hm7 as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        step with hf7 as ⟨_, _⟩
+        rw [IpEffect.host_new_eq]
+        have hl : icmp.Limit.new = ok { tokens := icmp.BURST, last := 0#u64 } := rfl
+        obtain ⟨p4, hp4, _⟩ := fill_exists PathMtu4.Insts.CoreCloneClone hostArenas.path_mtu4 NO_PMTU4 (fun _ => rfl)
+        obtain ⟨p6, hp6, _⟩ := fill_exists Pmtu6.Insts.CoreCloneClone hostArenas.path_mtu6 NO_PMTU6 (fun _ => rfl)
+        simp [testMem, idAsRef, idAsMut, hl, hpm, hs1, hs3, hs5, hs7, hp4, hp6, IpEffect.hostNewState]
       obtain ⟨h0, hh0, hcfg, hv4, hv4len, hv6, hv6len, hlink⟩ := IpLayerWire.ok_of_spec hspec
       refine ⟨h0, hh0, hcfg, ?_, hv4len, ?_, hv6len, hlink⟩
       · rw [hv4, hs1l]; simp only [hostArenas, slOf, Slice.length, Slice.from_val, List.length_replicate]
@@ -389,11 +377,12 @@ theorem ip_starts_net_default :
           simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] [] [] [])
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
-    unfold Ip.new
+    rw [IpEffect.ip_new_eq]
     rw [hlay, bind_ok, hfit, bind_ok]
     simp only [↓reduceIte]
     rw [howed, bind_ok, hh0, bind_ok, hr0, bind_ok]
-    exact ⟨{ host := h0, reasm := r0 }, rfl, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩
+    let host := { h0 with path_mtu_entries := need.path_mtu_entries }
+    exact ⟨{ host, reasm := r0 }, rfl, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩
   obtain ⟨ip0, hip0, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩ := hnew
   rw [hip0, bind_ok]
   -- Loop 0: add `hostV4`
@@ -505,10 +494,12 @@ theorem ip_starts_net_default :
   obtain ⟨pm, hpm⟩ := hostCfg_payload_limits
   have hconf : ∃ ip5, Ip.configured testMem ip2 = ok ip5 := by
     unfold Ip.configured
+    obtain ⟨cache, fill, _⟩ := fill_exists PathMtu4.Insts.CoreCloneClone ip2.host.pmtu4 NO_PMTU4 (fun _ => rfl)
+    simp only [testMem, idAsMut, bind_ok, uncurry_apply_pair, fill]
     rw [hcfg2, hpm, bind_ok]
     unfold Host.mtu6
     rcases pm with ⟨p4, p6⟩
-    simp only [hlink2, ↓reduceIte, bind_ok, hcfg2, hpm]
+    simp only [hlink2, ↓reduceIte, bind_ok, hpm]
     exact ⟨_, rfl⟩
   obtain ⟨ip5, hip5⟩ := hconf
   have hrest : (do
@@ -557,7 +548,7 @@ private def zeroBuf : Slice U8 :=
 
 private theorem testRq_header
     (s₀ : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8))
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6))
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s₀)) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem s₀ testRq =
@@ -615,7 +606,8 @@ private theorem testRq_header
       step as ⟨x, hx, _⟩; exact UScalar.eq_of_val_eq (by rw [hx, Nat.shiftRight_eq_div_pow]; rfl)
     obtain ⟨x, hx, rfl⟩ := IpLayerWire.ok_of_spec h; exact hx
   have hv4h : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  obtain ⟨pmax4, cap, capValue⟩ := IpLayerPmtu.payload_max4_native testMem s₀.host 3221225986#u32
+  obtain ⟨entries, pmtuView, _, pmtuFloor⟩ := hinv0.pmtu4
+  obtain ⟨pmax4, cap, capValue⟩ := IpLayerPmtu.payload_max4_native testMem s₀.host entries pmtuView 3221225986#u32
   have hpay_ok : ¬ (8#u32 > pmax4) := by
     have hp1 := hinv0.pmax.1
     change s₀.host.payload_max.1.val = 1280 - 20 at hp1
@@ -623,10 +615,7 @@ private theorem testRq_header
     rw [capValue, hp1]
     split
     · rename_i live
-      have member : IpLayerPmtu.pathSlot4 s₀.host 3221225986#u32 ∈ s₀.host.pmtu4.val := by
-        unfold IpLayerPmtu.pathSlot4
-        exact List.getElem_mem _
-      have floor := hinv0.pmtu4Floor _ member live.1
+      have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 pmtuFloor live.1
       omega
     · omega
   have hlast4_nh : ∀ nh, s₀.host.last4 = (3221225986#u32, some nh) → nh = 3221225986#u32 := by
@@ -704,14 +693,14 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     let s₀ := Classical.choose ip_starts_net_default
     let hs₀ := Classical.choose_spec ip_starts_net_default
     ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-     Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+     Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
      testMem, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
      testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-     testMem_slice_lawful, testMem_slice_lawful,
+     testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
      hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
      s₀, hs₀, trivial⟩)
   (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused :=
-    fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem =>
+    fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} mem =>
       { Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem with
         LayerInst :=
           { Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem with
@@ -721,7 +710,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     obtain ⟨Rel, hrel0, hmeets⟩ :=
       claim testMem testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
-        testMem_slice_lawful testMem_slice_lawful
+        testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hs₀
     obtain ⟨o, ho, hnow, _, _⟩ := hmeets.header testRq hrel0
     dsimp only at ho
@@ -807,7 +796,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 12783943016232598870)
+  (pin := 12559877174412434485)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -844,7 +833,7 @@ private def c6Ex : Slice Cidr6 :=
 
 private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     Host Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) :=
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { config := { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := 1280#usize,
                 reassembly_timeout_ms := 60000#u64, any_ip := anyIp }
     v4 := c4Ex, v4_len := 2#usize
@@ -864,10 +853,13 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     groups4_len := 0#usize, groups6_len := 0#usize
     groups4 := Std.Array.repeat 8#usize 0#u32
     groups6 := Std.Array.repeat 8#usize 0#u128
-    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6
+    pmtu6 := hostArenas.path_mtu6
+    path_mtu_entries := (61#usize, 61#usize)
+    has_pmtu4 := false
+    has_pmtu6 := false
     link_mtu6 := 0#u32
     acquiring4 := .No
-    pmtu4 := Std.Array.repeat 61#usize NO_PMTU4 }
+    pmtu4 := hostArenas.path_mtu4 }
 
 -- Behavioral mutant 1: returns the FIRST active matching IPv4 route instead of
 -- the longest-prefix match.
@@ -954,9 +946,9 @@ private def anyIp4IgnoreFlagBool (now : U64) (s4 : List Cidr4) (sr4 : List route
     | some (_, gw) => s4.any (fun c => c.address == gw)
   else false
 
-private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) : Result Bool := do
+private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32) : Result Bool := do
   let sr4 ← mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4
   let s4 ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4
   ok (anyIp4IgnoreFlagBool h.now (s4.val.take h.v4_len.val) (sr4.val.take h.routes4_len.val) dst)
@@ -966,11 +958,11 @@ private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 -- destination whose route points to an own address.
 #rfc_acceptance IpLayerRoutes.any_ip_ours4_rfc
   (witness := ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-    Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+    Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
     testMem, mkTestHost true r6Ex, c4Ex, r4Ex, rfl, rfl,
     by simp [mkTestHost, c4Ex, slOf, Slice.length, Slice.from_val],
     167772162#u32, trivial⟩)
-  (mutant v4.Host.any_ip_ours4 := fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem h dst =>
+  (mutant v4.Host.any_ip_ours4 := fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} mem h dst =>
     anyIp4IgnoreFlag mem h dst)
   (refutes := fun claim => by
     let hOff := mkTestHost false r6Ex
@@ -989,7 +981,7 @@ private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [hres, Result.ok.injEq] at hb; subst hb
     have ha := (hacc.1 rfl).1
     exact Bool.noConfusion ha)
-  (pin := 16556124617049415195)
+  (pin := 7866904458796058454)
 
 -- Behavioral mutant 4: checks `any_ip`, IPv6 unicast validity, and active route
 -- match, but skips verifying that the route gateway is one of this node's own
@@ -1002,9 +994,9 @@ private def anyIp6SkipHoldsBool (anyIp : Bool) (now : U64) (sr6 : List routes.Ro
           (dst.bv &&& FictionetSpec.Ip.cidrMask6 r.prefix_len.val)))
   else false
 
-private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U128) : Result Bool := do
+private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U128) : Result Bool := do
   let sr6 ← mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6
   ok (anyIp6SkipHoldsBool h.config.any_ip h.now (sr6.val.take h.routes6_len.val) dst)
 
@@ -1013,11 +1005,11 @@ private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 -- gateway (`2001:db8::99`).
 #rfc_acceptance IpLayerRoutes.any_ip_ours6_rfc
   (witness := ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-    Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+    Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
     testMem, mkTestHost true r6Ex, c6Ex, r6Ex, rfl, rfl,
     by simp [mkTestHost, c6Ex, slOf, Slice.length, Slice.from_val],
     42540766411282592856903984951653826562#u128, trivial⟩)
-  (mutant v6.Host.any_ip_ours6 := fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem h dst =>
+  (mutant v6.Host.any_ip_ours6 := fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} mem h dst =>
     anyIp6SkipHolds mem h dst)
   (refutes := fun claim => by
     let hFor := mkTestHost true r6ForeignEx
@@ -1040,7 +1032,7 @@ private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     subst hr_mem
     rw [← hgw_eq] at hgw_own
     simp [c6Ex, hFor, mkTestHost, slOf, Slice.from_val] at hgw_own)
-  (pin := 18432182487533336849)
+  (pin := 17491537731142423986)
 
 -- Behavioral mutant 5: validates IPv6 candidates and checks RFC 6724 Rule 1
 -- (same address), but skips Rule 2 (scope matching) and picks the first valid
@@ -1132,7 +1124,7 @@ private def fixtureHeader : fictionet_core.layer.Header (fictionet_interface_pac
 
 private theorem fixturePath
     (s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8))
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6))
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s)) :
     ∃ sizes, (576 ≤ s.host.config.mtu.val) ∧ (s.host.config.mtu.val ≤ 65535) ∧
@@ -1147,9 +1139,10 @@ private theorem fixturePath
   have maxLink : s.host.config.mtu.val ≤ 65535 := by rw [inv.cfgEq]; decide
   have payload : s.host.payload_max.1.val = s.host.config.mtu.val - 20 := by
     rw [inv.cfgEq]; exact inv.pmax.1
+  obtain ⟨entries, pmtuView, _, _⟩ := inv.pmtu4
   obtain ⟨sizes, run, _, _⟩ := IpLayerPmtu.max_sizes4_native testMem s 0#u64
     (core.num.U32.from_be_bytes fixtureSource, core.num.U32.from_be_bytes fixtureDestination,
-      testRq.tos) minLink maxLink payload
+      testRq.tos) minLink maxLink payload entries pmtuView
   exact ⟨sizes, minLink, maxLink, payload, run⟩
 
 #rfc_acceptance IpLayerSend.ipv4_send_current_path_rfc
@@ -1157,7 +1150,7 @@ private theorem fixturePath
     obtain ⟨s, start⟩ := ip_starts_net_default
     obtain ⟨sizes, minLink, maxLink, payload, query⟩ := fixturePath s start
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
       testMem, s, testRq, 0#u64, fixtureSource, fixtureDestination, sizes,
       rfl, rfl, minLink, maxLink, payload, query, 8#u32, fixtureHeader,
       testRq_header s start, trivial⟩)
@@ -1177,7 +1170,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 2507462220508847643)
+  (pin := 7876931883514013618)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 
@@ -1334,16 +1327,16 @@ private theorem reasmV4Mem_data :
 
 private def reasmV4Obj :
     reasm.Reassembly Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) :=
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { memory := reasmV4Mem, slots := reasmV4Slots, count := 1#usize,
     data_max := 16#usize, holding := 1#usize, earliest := 60000#u64 }
 
 private theorem reasmV4_witness :
     ∃ (s₀ : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8)),
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6)),
       Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 = ok (some s₀) ∧
       let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV4Obj }
+          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV4Obj }
       s.reasm.data_max.val ≤ U16.max - 63 ∧
       s.reasm.data_max.val % 8 = 0 ∧
       s.reasm.holding = s.reasm.count ∧
@@ -1482,10 +1475,11 @@ private theorem reasmV4_witness :
       _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
       testMem,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
+      testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
       { host := s₀.host, reasm := reasmV4Obj }, rfl, 0#u64, 0#usize, reasmV4Slots, reasmV4Mem,
       [reasmV4Frag1Dg, reasmV4Frag2Dg], reasmV4Frag1Dg, reasmV4Frag2Dg,
@@ -1499,11 +1493,12 @@ private theorem reasmV4_witness :
       _, hv4, htot, htle, h20, h60, hmtu, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV4Obj }
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV4Obj }
     obtain ⟨s', _, _, _, hrun, _, _, _⟩ :=
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
+        testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hstart
         s rfl 0#u64 0#usize reasmV4Slots reasmV4Mem
         [reasmV4Frag1Dg, reasmV4Frag2Dg] reasmV4Frag1Dg reasmV4Frag2Dg (RfcFormIpReading.ipWire reasmV4Frag1HdrU8)
@@ -1511,7 +1506,7 @@ private theorem reasmV4_witness :
         hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 5831512100443264216)
+  (pin := 2664180924787563901)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1589,16 +1584,16 @@ private theorem reasmV6Mem_data :
 
 private def reasmV6Obj :
     reasm.Reassembly Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) :=
+      (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { memory := reasmV6Mem, slots := reasmV6Slots, count := 1#usize,
     data_max := 16#usize, holding := 1#usize, earliest := 60000#u64 }
 
 private theorem reasmV6_witness :
     ∃ (s₀ : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8)),
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6)),
       Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 = ok (some s₀) ∧
       let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV6Obj }
+          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV6Obj }
       s.reasm.data_max.val ≤ U16.max - 63 ∧
       s.reasm.data_max.val % 8 = 0 ∧
       s.reasm.holding = s.reasm.count ∧
@@ -1718,10 +1713,11 @@ private theorem reasmV6_witness :
       _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
       hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov, hwin, hbm, hdel⟩ := reasmV6_witness
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
-      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8,
+      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
       testMem,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
+      testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
       { host := s₀.host, reasm := reasmV6Obj }, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
       [reasmV6Frag1, reasmV6Frag2], reasmV6Frag1, reasmV6Frag2,
@@ -1734,18 +1730,19 @@ private theorem reasmV6_witness :
       _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
       hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov, hwin, hbm, hdel⟩ := reasmV6_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) := { host := s₀.host, reasm := reasmV6Obj }
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV6Obj }
     obtain ⟨s', _, _, hrun, _, _⟩ :=
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
+        testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hstart
         s 0#u64 0#usize reasmV6Slots reasmV6Mem
         [reasmV6Frag1, reasmV6Frag2] reasmV6Frag1 reasmV6Frag2
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 15740450079660804351)
+  (pin := 1066872339269903976)
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
@@ -1899,6 +1896,8 @@ storage: hSl, Machines.Storage.SliceLawful
 storage: hRe, Machines.Storage.SliceLawful
 storage: hMs, Machines.Storage.SliceLawful
 storage: hMb, Machines.Storage.SliceLawful
+storage: hP4, Machines.Storage.SliceLawful
+storage: hP6, Machines.Storage.SliceLawful
 starts: IpLayerAcceptance.ip_starts_net_default
 -/
 #guard_msgs in

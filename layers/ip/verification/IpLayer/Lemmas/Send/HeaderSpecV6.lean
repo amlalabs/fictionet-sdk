@@ -16,13 +16,13 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 private theorem header_spec_v6_now
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (sa da : Std.Array U8 16#usize) (nh : U128) (paths' : HostPaths)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -88,7 +88,7 @@ private theorem header_spec_v6_now
         h40 (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
     obtain ⟨eff, last6_new, hw6⟩ :=
       wrap6_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv hsrc_eq hdst_eq hwb.write_eq
-    let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb :=
+    let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
       { s with host := { s.host with now := eff, last6 := last6_new } }
     let fr : StackBoundary.Frame :=
       ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -132,7 +132,7 @@ private theorem header_spec_v6_now
             case nowBelowMax =>
               show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
             case paths => exact hpaths'
-            case pmtu6Paths => exact hcache'.2.2.1.trans hinv.pmtu6Paths)
+            case pmtu => exact hinv.pmtu.withPaths hcache'.2.2.1)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -172,10 +172,10 @@ private theorem header_spec_v6_now
       rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem header_spec_v6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 16#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V6 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -623,10 +623,10 @@ private theorem header_spec_v6
 `127/8` refusal, protocol 46 RSVP refusal, `> 65535` `TooLarge`, and `Sending.Later`
 waking via `want_wake`). -/
 theorem header_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -643,8 +643,8 @@ structure WrappedIpv4Atomic (sent : Slice U8) (pathMtu : Nat) (d : Ipv4Datagram)
 
 /-- An IPv4 packet wrapped into a buffer admitted by the path MTU is atomic. -/
 theorem wrap_ipv4_atomic
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
     (src dst : Std.Array U8 4#usize) (out sent : Slice U8)
     (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
@@ -664,7 +664,7 @@ theorem wrap_ipv4_atomic
     | false => exact absurd ⟨room, packetSize⟩ rules.2
     | true => rfl
   subst wrote
-  have finish (chooseHost : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
+  have finish (chooseHost : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
       (success : (do
         let host ← chooseHost
         let (_, bytes) ← fictionet_proto_ip.ipv4.write out header

@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- The IPv6 packet `pk` the frame `f` that `v6.send` owes encodes, by name. -/
@@ -32,7 +32,7 @@ structure V6SentPacket (c : Config) (to_ from_ : U128) (x : Icmp6Message) (f : S
 /-- The frame `f` that `v6.send` owes for an ICMPv6 message `x` in the pieces `d0`, `d1`, `d2`,
 by name. -/
 structure V6SentFrame (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (to_ from_ : U128) (x : Icmp6Message)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (to_ from_ : U128) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize) (f : StackBoundary.Frame) : Prop where
   length_eq : f.bytes.length = 48 + d0.length + d1.length + d2.length
   length_le : f.bytes.length ≤ room.val + 48
@@ -46,12 +46,12 @@ structure V6SentFrame (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Lis
 /-- What `v6.send` gives for an ICMPv6 message `msg` in three pieces: the host
 `h'` and the frame owed, if any. -/
 structure V6SendPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (to_ from_ : U128) (msg : fictionet_proto_ip.icmp.Message) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : Option StackBoundary.Frame) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop where
   send_ok : v6.send mem host (to_, from_) msg (Array.make 3#usize [d0, d1, d2]) room = ok h'
   core : HostSameCore host h'
   limit : h'.limit = host.limit
@@ -69,9 +69,9 @@ structure V6SendPost
 
 /-- Full 3-piece specification of `v6.send` with universal MTU (`ConfigOk` + `e6 ≠ []`). -/
 theorem v6_send_spec_3
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -462,7 +462,7 @@ theorem v6_send_spec_3
 
 /-- The frame `f` that `v6.send` owes for an ICMPv6 message `x` in one piece `d0`, by name. -/
 structure V6SentFrameOne (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (to_ from_ : U128) (x : Icmp6Message)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (to_ from_ : U128) (x : Icmp6Message)
     (d0 : Slice U8) (room : Usize) (f : StackBoundary.Frame) : Prop where
   length_eq : f.bytes.length = 48 + d0.length
   length_le : f.bytes.length ≤ room.val + 48
@@ -476,12 +476,12 @@ structure V6SentFrameOne (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
 /-- What `v6.send` gives for an ICMPv6 message `msg` in one piece `d0` (the
 other two pieces `emp` are empty). -/
 structure V6SendOnePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (to_ from_ : U128) (msg : fictionet_proto_ip.icmp.Message) (x : Icmp6Message)
     (d0 emp : Slice U8) (room : Usize)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : Option StackBoundary.Frame) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop where
   send_ok : v6.send mem host (to_, from_) msg (Array.make 3#usize [d0, emp, emp]) room = ok h'
   core : HostSameCore host h'
   limit : h'.limit = host.limit
@@ -499,9 +499,9 @@ structure V6SendOnePost
 
 /-- Single-slice corollary of `v6_send_spec_3`. -/
 theorem v6_send_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧

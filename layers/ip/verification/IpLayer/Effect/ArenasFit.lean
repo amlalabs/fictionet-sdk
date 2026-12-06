@@ -21,9 +21,9 @@ namespace IpEffect
 
 /-- Pure branching effect relation of `memory::Arenas::fit`. -/
 inductive ArenasFitRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb) (layout : memory.Layout) :
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (layout : memory.Layout) :
     Bool → Prop
   /-- The IPv4 address arena is too small. -/
   | shortAddresses4 {s4 : Slice Cidr4}
@@ -119,10 +119,10 @@ inductive ArenasFitRun
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (belowMessageBytes : ¬ (Slice.len mb >= layout.messages_bytes)) :
+      (belowMessageBytes : Slice.len mb < layout.messages_bytes) :
       ArenasFitRun mem arenas layout false
-  /-- Every arena is large enough. -/
-  | fits {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8}
+  /-- The IPv4 path MTU cache arena is too small. -/
+  | shortPathMtu4 {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8} {p4 : Slice PathMtu4}
       (addresses4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref arenas.addresses4 = ok s4)
       (roomAddresses4 : ¬ Slice.len s4 < layout.addresses4)
       (addresses6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref arenas.addresses6 = ok s6)
@@ -138,13 +138,61 @@ inductive ArenasFitRun
       (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
       (roomMessages : ¬ Slice.len ms < layout.messages)
       (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
-      (roomMessageBytes : Slice.len mb >= layout.messages_bytes) :
+      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
+      (belowPathMtu4 : Slice.len p4 < layout.path_mtu_entries.1) :
+      ArenasFitRun mem arenas layout false
+  /-- The IPv6 path MTU cache arena is too small. -/
+  | shortPathMtu6 {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8} {p4 : Slice PathMtu4} {p6 : Slice Pmtu6}
+      (addresses4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref arenas.addresses4 = ok s4)
+      (roomAddresses4 : ¬ Slice.len s4 < layout.addresses4)
+      (addresses6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref arenas.addresses6 = ok s6)
+      (roomAddresses6 : ¬ Slice.len s6 < layout.addresses6)
+      (routes4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref arenas.routes4 = ok r4)
+      (roomRoutes4 : ¬ Slice.len r4 < layout.routes4)
+      (routes6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref arenas.routes6 = ok r6)
+      (roomRoutes6 : ¬ Slice.len r6 < layout.routes6)
+      (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
+      (roomSlots : ¬ Slice.len sl < layout.slots)
+      (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
+      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
+      (roomMessages : ¬ Slice.len ms < layout.messages)
+      (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
+      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
+      (roomPathMtu4 : ¬ Slice.len p4 < layout.path_mtu_entries.1)
+      (pathMtu6 : mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6 = ok p6)
+      (belowPathMtu6 : ¬ (Slice.len p6 >= layout.path_mtu_entries.2)) :
+      ArenasFitRun mem arenas layout false
+  /-- Every arena is large enough. -/
+  | fits {s4 : Slice Cidr4} {s6 : Slice Cidr6} {r4 : Slice routes.Route4} {r6 : Slice routes.Route6} {sl : Slice reasm.Slot} {re : Slice U8} {ms : Slice icmp.Message} {mb : Slice U8} {p4 : Slice PathMtu4} {p6 : Slice Pmtu6}
+      (addresses4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref arenas.addresses4 = ok s4)
+      (roomAddresses4 : ¬ Slice.len s4 < layout.addresses4)
+      (addresses6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref arenas.addresses6 = ok s6)
+      (roomAddresses6 : ¬ Slice.len s6 < layout.addresses6)
+      (routes4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref arenas.routes4 = ok r4)
+      (roomRoutes4 : ¬ Slice.len r4 < layout.routes4)
+      (routes6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref arenas.routes6 = ok r6)
+      (roomRoutes6 : ¬ Slice.len r6 < layout.routes6)
+      (slots : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref arenas.slots = ok sl)
+      (roomSlots : ¬ Slice.len sl < layout.slots)
+      (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
+      (roomReassembly : ¬ Slice.len re < layout.reassembly_bytes)
+      (messages : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref arenas.messages = ok ms)
+      (roomMessages : ¬ Slice.len ms < layout.messages)
+      (messageBytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb)
+      (roomMessageBytes : ¬ Slice.len mb < layout.messages_bytes)
+      (pathMtu4 : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arenas.path_mtu4 = ok p4)
+      (roomPathMtu4 : ¬ Slice.len p4 < layout.path_mtu_entries.1)
+      (pathMtu6 : mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6 = ok p6)
+      (roomPathMtu6 : Slice.len p6 >= layout.path_mtu_entries.2) :
       ArenasFitRun mem arenas layout true
 
 theorem arenas_fit_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb) (layout : memory.Layout)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (layout : memory.Layout)
     (b : Bool) (h : memory.Arenas.fit mem arenas layout = ok b) :
     ArenasFitRun mem arenas layout b := by
   unfold memory.Arenas.fit at h
@@ -177,14 +225,35 @@ theorem arenas_fit_to_run
   · simp only [cms, ↓reduceIte, ok.injEq] at h; subst h; exact .shortMessages hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms
   simp only [cms, ↓reduceIte] at h
   obtain ⟨mb, hmb, h⟩ := CodecMeaning.bind_eq_ok h
-  by_cases cmb : Slice.len mb >= layout.messages_bytes
-  · simp only [cmb, decide_true, ok.injEq] at h; subst h; exact .fits hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb
-  · simp only [cmb, decide_false, ok.injEq] at h; subst h; exact .shortMessageBytes hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb
+  by_cases cmb : Slice.len mb < layout.messages_bytes
+  · simp only [cmb, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact .shortMessageBytes hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb
+  simp only [cmb, ↓reduceIte] at h
+  obtain ⟨p4, hp4, h⟩ := CodecMeaning.bind_eq_ok h
+  rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
+  simp only [sizes] at h
+  change (if Slice.len p4 < n4 then ok false else do
+    let p6 ← mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6
+    ok (decide (Slice.len p6 >= n6))) = ok b at h
+  by_cases cp4 : Slice.len p4 < n4
+  · simp only [cp4, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact .shortPathMtu4 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 (by simpa [sizes] using cp4)
+  simp only [cp4, ↓reduceIte] at h
+  obtain ⟨p6, hp6, h⟩ := CodecMeaning.bind_eq_ok h
+  by_cases cp6 : Slice.len p6 >= n6
+  · simp only [cp6, decide_true, ok.injEq] at h
+    subst h
+    exact .fits hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 (by simpa [sizes] using cp4) hp6 (by simpa [sizes] using cp6)
+  · simp only [cp6, decide_false, ok.injEq] at h
+    subst h
+    exact .shortPathMtu6 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 (by simpa [sizes] using cp4) hp6 (by simpa [sizes] using cp6)
 
 theorem arenas_fit_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb) (layout : memory.Layout)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (layout : memory.Layout)
     (b : Bool) (r : ArenasFitRun mem arenas layout b) :
     memory.Arenas.fit mem arenas layout = ok b := by
   cases r with
@@ -211,16 +280,36 @@ theorem arenas_fit_of_run
     simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, Std.bind_ok, ↓reduceIte]
   | shortMessageBytes hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb =>
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, Std.bind_ok, ↓reduceIte, decide_false]
-  | fits hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb =>
+    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, Std.bind_ok, ↓reduceIte]
+  | @shortPathMtu4 _ _ _ _ _ _ _ _ p4 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 cp4 =>
+    rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
+    rw [sizes] at cp4
     unfold memory.Arenas.fit
-    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, Std.bind_ok, ↓reduceIte, decide_true]
+    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, Std.bind_ok, ↓reduceIte]
+    change (if Slice.len p4 < n4 then ok false else do
+      let p6 ← mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref arenas.path_mtu6
+      ok (decide (Slice.len p6 >= n6))) = ok false
+    simp only [cp4, ↓reduceIte]
+  | @shortPathMtu6 _ _ _ _ _ _ _ _ p4 p6 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 cp4 hp6 cp6 =>
+    rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
+    rw [sizes] at cp4 cp6
+    unfold memory.Arenas.fit
+    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
+    change (if Slice.len p4 < n4 then ok false else ok (decide (Slice.len p6 >= n6))) = ok false
+    simp only [cp4, cp6, ↓reduceIte, decide_false]
+  | @fits _ _ _ _ _ _ _ _ p4 p6 hs4 cs4 hs6 cs6 hr4 cr4 hr6 cr6 hsl csl hre cre hms cms hmb cmb hp4 cp4 hp6 cp6 =>
+    rcases sizes : layout.path_mtu_entries with ⟨n4, n6⟩
+    rw [sizes] at cp4 cp6
+    unfold memory.Arenas.fit
+    simp only [hs4, cs4, hs6, cs6, hr4, cr4, hr6, cr6, hsl, csl, hre, cre, hms, cms, hmb, cmb, hp4, sizes, hp6, Std.bind_ok, ↓reduceIte]
+    change (if Slice.len p4 < n4 then ok false else ok (decide (Slice.len p6 >= n6))) = ok true
+    simp only [cp4, cp6, ↓reduceIte, decide_true]
 
 /-- Characterization of `memory::Arenas::fit` in terms of `ArenasFitRun`. -/
 theorem arenas_fit_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb) (layout : memory.Layout)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (layout : memory.Layout)
     (b : Bool) :
     memory.Arenas.fit mem arenas layout = ok b ↔ ArenasFitRun mem arenas layout b :=
   ⟨arenas_fit_to_run mem arenas layout b, arenas_fit_of_run mem arenas layout b⟩

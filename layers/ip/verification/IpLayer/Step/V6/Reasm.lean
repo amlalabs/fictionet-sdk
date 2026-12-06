@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 theorem reasmV6Inv_nil (cfg : HostConfig) : ReasmV6Inv cfg [] := reasmV6Entries_nil _
@@ -43,9 +43,9 @@ theorem reasmV6Stored_append_v4 {protocol : FictionetSpec.Ip.Ipv6Config}
     ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v4 h hv4
 
 theorem v6_timed_out_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (atIdx : Usize) (now : U64)
@@ -102,9 +102,9 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
 /-- Internal RFC 8200 / RFC 3168 IPv6 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm6_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
 theorem reasm6_delivers_internal
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (atIdx : Usize)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
     (hok : ConfigOk c e4 e6 g4 g6)
@@ -397,9 +397,9 @@ theorem reasm6_delivers_internal
 
 
 theorem v6_reassembled_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)

@@ -14,11 +14,11 @@ set_option autoImplicit false
 
 namespace IpLayerReassemble
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `ExpiredPost` with the slot index in range, as `reasm_expired_spec` gives it, by name. -/
-structure ExpiredAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure ExpiredAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool) : Prop where
   idx_lt : idx.val < ss.val.length
@@ -26,9 +26,9 @@ structure ExpiredAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostC
 
 /-- `reasm_expired_spec`, read by name. -/
 theorem reasm_expired_at
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64)
     (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val) :

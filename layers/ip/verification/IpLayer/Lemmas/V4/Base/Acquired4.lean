@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## `v4.datagram`, `v4.quoted`, `v4.reply_target_forbidden`, `v4.on_arrival_net`, `v4.handle_redirect` -/
@@ -117,8 +117,8 @@ private theorem acquisition_scan_iff (e4 : List Cidr4) (s d : U32) (cfg : HostCo
 /-- The native acquisition gate reads the configured mode, unicast link,
 whole UDP header and source and destination broadcast checks. -/
 theorem acquired4_gate
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length) :
@@ -181,7 +181,7 @@ theorem acquired4_gate
     tauto
 
 /-- The checks the native acquisition gate passed, by name. -/
-structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header) (link : fictionet_interface_packets.LinkCast)
     (addresses : Slice Cidr4) : Prop where
   enabled : (match host.acquiring4 with | .No => false | .OnLink => true) = true
@@ -199,8 +199,8 @@ structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
 
 /-- When the native acquisition gate passes, its checks, read by name. -/
 theorem acquired4_gate_open
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length)
@@ -218,8 +218,8 @@ theorem acquired4_gate_open
 /-- On the fallback after ordinary address classification, the native
 acquisition decision is exactly the IPv4 acquisition rule. -/
 theorem acquired4_accepted
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv4.Header)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
@@ -319,8 +319,8 @@ theorem acquired4_accepted
 /-- Acquisition preserves the wire destination without supplying a local
 specific address or permitting a reply. -/
 theorem datagram_acquiring_native
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) :
     v4.datagram mem host h .Acquiring link pkt = ok
@@ -389,8 +389,8 @@ theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
 /-- An acquisition datagram is read with its original address in the IPv4
 header and with no host-specific address. -/
 theorem datagram_acquiring_readback
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (h : fictionet_proto_ip.ipv4.Header) (link : fictionet_interface_packets.LinkCast)
     (pkt : Slice U8) (w : List UInt8) (interfaces : List (List UInt8))
     (hw : WellFormed4 w) (hpkt : wire pkt.val = datagram4 w)

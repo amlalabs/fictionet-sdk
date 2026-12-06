@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -25,10 +25,10 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 /-- What `reasm.Reassembly.hold` does to slot `idx` holding the reassembled `unit`: the
 reassembly `r'` after it, with slots `ss'`, keeps the slot's key, cast, and unit. -/
 structure HoldUnitPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (unit : Slice U8)
     (ss : Slice reasm.Slot) (hvl : idx.val < ss.val.length)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss' : Slice reasm.Slot)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss' : Slice reasm.Slot)
     (hvl' : idx.val < ss'.val.length) : Prop where
   run : reasm.Reassembly.hold mem r idx = ok r'
   count : r'.count = r.count
@@ -42,8 +42,8 @@ structure HoldUnitPost
 slot `idx` as `.Held` without altering its key, cast, header/total lengths, or data bytes,
 so `reasm.Reassembly.unit` returns the exact same slice. -/
 theorem reasm_hold_unit
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (unit : Slice U8)
     (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
     (hhold : r.holding = r.count)
@@ -103,9 +103,9 @@ theorem reasm_hold_unit
 /-- What a write-back `r'` of slot `idx`'s unit `u'` keeps: the slots, count, size and held
 slot, and `unit` then reads `u'`. -/
 structure UnitWriteBack
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (u' : Slice U8) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (u' : Slice U8) : Prop where
   slots_eq : r'.slots = r.slots
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
@@ -115,10 +115,10 @@ structure UnitWriteBack
 /-- What `reasm_unit_mut_local` gives for slot `idx`: the slot, the unit `u` and its
 write-back `back`, by name. -/
 structure UnitMutLocalPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8) (hvl : idx.val < ss.val.length)
-    (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   slot : let sl := ss.val[idx.val]'hvl
          reasm.Reassembly.slot mem r idx = ok sl
   unit_mut : reasm.Reassembly.unit_mut mem r idx = ok (u, back)
@@ -133,8 +133,8 @@ structure UnitMutLocalPost
 /-- Local `slot` / `unit_mut` / write-back `unit` spec for a single slot `idx` with known `total`,
 requiring only `SliceLawful` on `memory` and local arena bounds (no full `ReasmWf`). -/
 theorem reasm_unit_mut_local
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
@@ -148,7 +148,7 @@ theorem reasm_unit_mut_local
     (hhd_le : (ss.val[idx.val]'hvl).head.val ≤ 128)
     (htot_ne : (ss.val[idx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[idx.val]'hvl).total.val ≤ r.data_max.val) :
-    ∃ (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       UnitMutLocalPost mem r idx ss bs hvl u back := by
   let sl := ss.val[idx.val]'hvl
   have hhd_sl : sl.head.val ≤ 128 := hhd_le
@@ -187,7 +187,7 @@ theorem reasm_unit_mut_local
   have hi2v' : i2.val = slotBase r.data_max.val idx.val + 128 + sl.total.val := by
     rw [hi2v, hiv, hbiv, head_v]
   have hul' : u.length = sl.head.val + sl.total.val := by rw [hul, hi2v', hi1v']; omega
-  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     fun s3 => { r with memory := backB (idxBackB s3) }
   refine ⟨u, back, {
     slot := hslot_ok

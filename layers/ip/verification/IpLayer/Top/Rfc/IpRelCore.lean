@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Internal invariant relation `IpRelCore` -/
@@ -21,10 +21,10 @@ open scoped Classical
 IPv6 reassemblies satisfy `zeroOk`, the calls `h` are what `l` takes and gives, and the host clock is
 `l`'s latest time. -/
 structure IpRelAt
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q
   inv : IpInv mem c e4 e6 g4 g6 s q
   v6_entries : ReasmV6Entries zeroOk q.reasm
@@ -39,14 +39,14 @@ delivers via `.completeReasm*` or releases via `.releaseHeld k` upon an
 explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
 def IpRelEntries
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) : Prop :=
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) : Prop :=
   ∃ q : Whole.State, IpRelAt mem c e4 e6 g4 g6 zeroOk s l h q
 
 abbrev IpRelCore
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) :=
   IpRelEntries mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6))
 

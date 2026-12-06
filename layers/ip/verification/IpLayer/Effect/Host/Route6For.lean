@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 local notation "Answer6" => core.result.Result (Option fictionet_core.addresses.Address)
   (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
@@ -53,7 +53,7 @@ def cachedHop6 (last : U128 × U128 × Option U128) (source destination : U128) 
   | none => none
 
 /-- The route table's next hop for a source the host holds or accepts. -/
-inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (source destination : U128) :
+inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destination : U128) :
     Answer6 → Prop
   /-- A source the host holds. -/
   | held {hop : Option fictionet_core.addresses.Address}
@@ -70,7 +70,7 @@ inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (source destination : 
       Lookup6 host source destination (.Err .Later)
 
 /-- The next hop for a source and destination `route6_for` admits. -/
-inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U128) :
     Answer6 → Prop
   /-- An unspecified source of an initialization message: the route table's next hop. -/
@@ -93,7 +93,7 @@ inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
       (lookup : Lookup6 mem host source destination r) : Pick6 host send source destination r
 
 /-- What `Host.route6_for mem host send destination` answers. -/
-inductive Route6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive Route6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) : Answer6 → Prop
   /-- An IPv4 source: refused. -/
   | v4Source {s : Std.Array U8 4#usize} (source : send.source = .V4 s) :
@@ -177,7 +177,7 @@ local macro "lookup6_of_run" : tactic => `(tactic| (
     simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, route, bind_ok]
   | later holds ours => simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, bind_ok]))
 
-theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128} {r : Answer6}
     (run : Host.route6_for mem host send destination = ok r) :
     Route6ForRun mem host send destination r := by
@@ -291,7 +291,7 @@ theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
                 refine .lookup assigned cache ?_
                 lookup6_to_run
 
-theorem route6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem route6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128} {r : Answer6}
     (run : Route6ForRun mem host send destination r) :
     Host.route6_for mem host send destination = ok r := by
@@ -386,7 +386,7 @@ theorem route6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
               simp only [uncurry_apply_pair, cond, Bool.false_eq_true, ↓reduceIte]
               lookup6_of_run
 
-theorem route6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem route6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) (r : Answer6) :
     Host.route6_for mem host send destination = ok r ↔ Route6ForRun mem host send destination r :=
   ⟨route6_for_to_run mem, route6_for_of_run mem⟩

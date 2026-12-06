@@ -16,19 +16,19 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Abandoning an overlapping IPv6 fragment preserves the carried reassembly facts. -/
 theorem v6_gather_abandoned_overlap
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q_o : State) (live : Prop)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_o : State) (live : Prop)
       (now : U64) (t : ℕ) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet)
       (at_f : Usize) (eff : U64) (key : reasm.Key) (k : Key)
       (key_kind : k = Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val))
       (heff_val : eff.val = t) (heff_lt : eff.val < U64.max)
       (hcanon : KeyCanonical key) (hkey_eq : keyOf key = k)
-      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : State) (qrRest : List (Key × Reassembly))
+      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : State) (qrRest : List (Key × Reassembly))
       (hrest : qrRest = q.reasm.filter (fun e => decide (e.1 ≠ k)))
       (hinv : IpInv mem c e4 e6 g4 g6 s q)
       (heff_ge : s.host.now.val ≤ eff.val)
@@ -40,7 +40,7 @@ theorem v6_gather_abandoned_overlap
                 (↑h.field) s q a s' (IpLayerV6.ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
                 (IpLayerV6.V6HeldCarried mem c e4 e6 g4 g6 live)) →
           ∃ a s', IpLayerV6.V6GatherCarriedPost mem c e4 e6 g4 g6 s_o q_o live now t cast p h at_f a s')
-      (atIdx : Usize) (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (hcnt0 : r0.count = s.reasm.count)
+      (atIdx : Usize) (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hcnt0 : r0.count = s.reasm.count)
       (hdm0 : r0.data_max = s.reasm.data_max) (hhold0 : r0.holding = s.reasm.holding) (hat_lt0 : atIdx.val < r0.count.val)
       (qr0 : List (Key × Reassembly)) (hrinv0 : ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0)
       (hqr0_cases :
@@ -74,7 +74,7 @@ theorem v6_gather_abandoned_overlap
             ∀ (source destination : List UInt8) (ident : ℕ),
               k = Key.v6 source destination ident → destination6 z.header = destination)
       (hmk_rinv :
-        ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ssc : Slice reasm.Slot) (bsc : Slice U8),
+        ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ssc : Slice reasm.Slot) (bsc : Slice U8),
           ReasmWf mem r_cur →
             r_cur.count = r0.count →
               r_cur.data_max = r0.data_max →

@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerDropTo
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- A frame the drop keeps: its next hop is not `hop`. -/
 def Keep (hop : fictionet_core.addresses.Address) (f : StackBoundary.Frame) : Bool :=
@@ -85,7 +85,7 @@ def Copied (bs s : Slice U8) (source target j : Nat) : Prop :=
 /-- What the byte loop of `Icmp::move_message` leaves: the byte arena `t'` reads back as `s'`,
 the target run copied in full. -/
 structure MoveMessageLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (m : icmp.Message) (source target : Usize) (bs : Slice U8) (t : Mb) (j : Usize)
     (t' : Mb) (s' : Slice U8) : Prop where
   run : icmp.Icmp.move_message_loop mem t m source target j = ok t'
@@ -94,7 +94,7 @@ structure MoveMessageLoopPost
 
 /-- The byte loop of `Icmp::move_message`, from octet `j` on. -/
 theorem move_message_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
     (m : icmp.Message) (source target : Usize) (bs : Slice U8)
     (hsrc : source.val + m.len.val ≤ bs.length) (htgt : target.val + m.len.val ≤ bs.length)
     (hdisj : source.val + m.len.val ≤ target.val ∨ target.val + m.len.val ≤ source.val) :
@@ -192,8 +192,8 @@ theorem place_fits (a size count len : Nat) (ha : a < count) (hl : count * size 
 /-- The arenas behind the loop's state: `ms` and `bs` hold the ring's places; the first
 `pre.length` places from `start` hold `pre`, the places from `i` on hold `post`. -/
 structure PartArenas
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (i : Nat) (pre post : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List StackBoundary.Frame)
     (ms : Slice icmp.Message) (bs : Slice U8) : Prop where
   messages_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
   bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
@@ -210,8 +210,8 @@ structure PartArenas
 /-- The loop's state: the first `pre.length` places from `start` hold `pre`, the places from `i`
 on hold `post`. -/
 structure Part
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (i : Nat) (pre post : List StackBoundary.Frame) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List StackBoundary.Frame) : Prop where
   count_pos : 0 < q.count.val
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
@@ -224,8 +224,8 @@ structure Part
 /-- The compacted prefix already contains the chosen packet at its end.
 Changing that packet's hop retains all packet octets and other ring places. -/
 theorem part_write_last_hop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (cursor : Nat)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cursor : Nat)
     (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame)
     (post : List StackBoundary.Frame) (part : Part mem q cursor (pre ++ [packet]) post)
     (place : Usize) (physical : place.val = (q.start.val + pre.length) % q.count.val)
@@ -303,8 +303,8 @@ theorem part_write_last_hop_spec
 /-- The arenas after `Icmp::move_message from to` (`ms'`, `bs'`): place `to` holds the message
 `m` of place `from`, its octets with it; every other place is as it was. -/
 structure MovedArenas
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ms : Slice icmp.Message) (bs : Slice U8)
     (fr tgt : Usize) (m : icmp.Message) (Q : Ms) (B : Mb)
     (ms' : Slice icmp.Message) (bs' : Slice U8) : Prop where
   messages_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref Q = ok ms'
@@ -318,8 +318,8 @@ structure MovedArenas
 
 /-- What `Icmp::move_message from to` leaves: the ring with metadata `Q` and octets `B`. -/
 structure MoveMessagePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ms : Slice icmp.Message) (bs : Slice U8)
     (fr tgt : Usize) (m : icmp.Message) (Q : Ms) (B : Mb) : Prop where
   run : icmp.Icmp.move_message mem q fr tgt = ok { q with queue := Q, bytes := B }
   arenas : ∃ (ms' : Slice icmp.Message) (bs' : Slice U8), MovedArenas mem q ms bs fr tgt m Q B ms' bs'
@@ -327,8 +327,8 @@ structure MoveMessagePost
 /-- `Icmp::move_message from to`: place `to` holds the message of place `from`, its octets with it;
 every other place is as it was. -/
 theorem move_message_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs)
     (hmsl : q.count.val ≤ ms.length) (hbsl : q.count.val * q.size.val ≤ bs.length)
@@ -394,7 +394,7 @@ theorem move_message_spec
 /-- What placing the next unread packet at the target slot leaves, by name: the
 ring's new metadata and octets and what they read back. -/
 private structure CompactMoved
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (kept index sourceSlot targetSlot : Usize) (ms : Slice icmp.Message) (bs : Slice U8)
     (message : icmp.Message) (packet : StackBoundary.Frame) : Type where
   metadata : Ms
@@ -416,8 +416,8 @@ private structure CompactMoved
 /-- Keep the next unread packet by placing it immediately after the kept
 prefix, with the remaining unread suffix still in place. -/
 theorem compact_front_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame) (post : List StackBoundary.Frame)
     (kept index sourceSlot targetSlot : Usize) (keptLength : kept.val = pre.length)
     (part : Part mem q index.val pre (packet :: post))
@@ -519,17 +519,17 @@ theorem compact_front_spec
 /-- What the loop of `Icmp::drop_to` leaves: the ring with metadata `qm`, octets `qb` and
 length `k` owes the kept prefix followed by the frames not to `hop`. -/
 structure DropToLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (hop : fictionet_core.addresses.Address)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (pre post : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hop : fictionet_core.addresses.Address)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre post : List StackBoundary.Frame)
     (kept i : Usize) (qm : Ms) (qb : Mb) (k : Usize) : Prop where
   run : icmp.Icmp.drop_to_loop mem q hop kept i = ok (qm, qb, q.count, q.size, q.start, k)
   owes : Owes mem { q with queue := qm, bytes := qb, len := k } (pre ++ post.filter (Keep hop))
 
 /-- The loop of `Icmp::drop_to`, from message `i` on, the `kept` messages before it kept. -/
 theorem drop_to_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
     (hop : fictionet_core.addresses.Address) :
-    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (pre post : List StackBoundary.Frame)
+    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre post : List StackBoundary.Frame)
       (kept i : Usize), q.len.val - i.val ≤ n → kept.val = pre.length →
       Part mem q i.val pre post → q.count.val + q.count.val ≤ Usize.max →
       ∃ (qm : Ms) (qb : Mb) (k : Usize), DropToLoopPost mem hop q pre post kept i qm qb k := by
@@ -736,9 +736,9 @@ theorem drop_to_loop_spec
 /-- What `Icmp::drop_to hop` leaves: the ring `q'` with the same `count` and `size` owes the
 frames whose next hop is not `hop`. -/
 structure DropToPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
+    (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.drop_to mem q hop = ok q'
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
@@ -747,11 +747,11 @@ structure DropToPost
 /-- `Icmp::drop_to hop`: the ring owes the frames whose next hop is not `hop`, in the same order,
 in the same places' arenas. -/
 theorem drop_to_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (hop : fictionet_core.addresses.Address) (hO : Owes mem q fs)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb, DropToPost mem q fs hop q' := by
+    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, DropToPost mem q fs hop q' := by
   have hlen := hO.frames_len
   obtain ⟨ms, bs, arenas⟩ := hO.slices
   have hP : Part mem q (0#usize).val [] fs :=

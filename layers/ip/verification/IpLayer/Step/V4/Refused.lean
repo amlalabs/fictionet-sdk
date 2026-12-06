@@ -15,18 +15,18 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- What `v4.refused` does with the datagram `p` a transport handed back: the host `h'` after
 it, refining `handBack4` at `t` owing the frames `owe`. -/
 structure V4RefusedPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame) : Prop where
   run : v4.refused mem s.host now cast p why = ok h'
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.handBack4 t (wire p.val) (castOf cast)
@@ -40,9 +40,9 @@ structure V4RefusedPost
 `Whole.Step.handBack4` (`HandBack4` with `Icmp4ErrorResponse`), preserving
 `IpInv` and leaving `host.limit` / `q.errors6` completely untouched. -/
 theorem v4_refused_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused) :
@@ -51,7 +51,7 @@ theorem v4_refused_spec
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   let hb : Whole.HandBack := match why with | .Protocol => .noTransport | .Port => .noPort
-  have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       v4.refused mem s.host now cast p why = ok h' →
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q →
       h'.limit.last = s.host.limit.last → h'.now = s.host.now →
@@ -113,7 +113,7 @@ theorem v4_refused_spec
     have hfo_w : v4FragmentOffset (wire p.val) = 0 := by rw [← hfo, hfo0]; rfl
     -- Run `icmp.Limit.take s.host.limit4 now` (leaves `s.host.limit` and `q.errors6` untouched!):
     obtain ⟨allowed, lim4', hlim4_ok, htok4'⟩ := limit_take_ok s.host.limit4 now hinv.limit4
-    let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit4 := lim4' }
+    let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with limit4 := lim4' }
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q :=
       IpInvFrame.inv_frame hinv [.limit4] []
           (by ip_frame_same)

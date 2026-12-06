@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Unconditional IPv4 whole-datagram delivery (`v4.deliver`): non-ICMP transport
@@ -24,9 +24,9 @@ messages are dropped, `ds`, each an `outTooBig` at `t`); only they can then
 hit the bail-out disjunct, when a message that fits is still owed (both have
 `v4Protocol = 1`, matching Form 2 `controlOnly`). -/
 theorem v4_deliver_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
@@ -93,11 +93,11 @@ theorem v4_deliver_spec
           Result (fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8)))
-            fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb)) := by
+            fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) := by
       rw [htick, bind_ok]
       change (if host1.routes4_len != 0#usize then _ else _) = _
       rw [hr4z]; rfl
-    have htick_bind : ∀ {β : Type} (f : Host M A4 A6 R4 R6 Sl Re Ms Mb → Result β),
+    have htick_bind : ∀ {β : Type} (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β),
         (do
           let (now1, host1') ← Host.tick mem s.host now
           let host2 ← if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1'
@@ -107,8 +107,8 @@ theorem v4_deliver_spec
       change ((if host1.routes4_len != 0#usize then Host.set_now mem host1 eff else ok host1) >>= f) = f host1
       rw [hr4z]; simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
     -- The same tick from any host with no IPv4 routes (a settled one).
-    have htick_bindx : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (effx : U64) {β : Type}
-        (f : Host M A4 A6 R4 R6 Sl Re Ms Mb → Result β),
+    have htick_bindx : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (effx : U64) {β : Type}
+        (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β),
         Host.tick mem hx now = ok (effx, { hx with now := effx }) → hx.routes4_len = 0#usize →
         (do
           let (now1, host1') ← Host.tick mem hx now
@@ -124,11 +124,11 @@ theorem v4_deliver_spec
       fun _ _ _ h => by rw [funext h]; rfl
     -- What an Echo Request and a Redirect do once nothing (or nothing that
     -- fits) is owed: tick, then answer or update the cache.
-    let echoK : Host M A4 A6 R4 R6 Sl Re Ms Mb →
+    let echoK : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 →
         Result (fictionet_core.layer.Arrival
           (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
             (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb) := fun hx => do
+          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := fun hx => do
       let (now1, host2) ← Host.tick mem hx now
       let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
       let i2 ← Slice.index_usize msg 4#usize
@@ -139,11 +139,11 @@ theorem v4_deliver_spec
       let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
       let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
       ok (fictionet_core.layer.Arrival.Done, host4)
-    let redirK : Host M A4 A6 R4 R6 Sl Re Ms Mb →
+    let redirK : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 →
         Result (fictionet_core.layer.Arrival
           (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
             (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb) := fun hx => do
+          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := fun hx => do
       let (now1, host2) ← Host.tick mem hx now
       let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
       let host4 ← v4.handle_redirect mem host3 h.source msg
@@ -334,7 +334,7 @@ theorem v4_deliver_spec
             rw [ht8, hc0, ← hid_eq, ← hsq_eq]
             simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
           -- From a host owing nothing (`s.host` itself, or the settled one).
-          have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+          have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val = 0 →
               hx.icmp.count = s.host.icmp.count →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
@@ -527,7 +527,7 @@ theorem v4_deliver_spec
             have heq4 := hq.error_quote
             rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
           -- From a host owing nothing (`s.host` itself, or the settled one).
-          have hredir_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+          have hredir_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h', Nonempty (RedirectAnswered mem c e4 e6 g4 g6 s now t link p qx hx h'
@@ -701,7 +701,9 @@ theorem v4_deliver_spec
               change 68 ≤ c.mtu.val
               have bound := hinv.cfgOk.mtu_ge
               split at bound <;> omega
-            obtain ⟨slots, selected, learned, floor⟩ : ∃ slots : Std.Array PathMtu4 61#usize,
+            obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv1.pmtu4
+            obtain ⟨slots, flag, after, selected, view, learned, floor⟩ :
+              ∃ (slots : P4) (flag : Bool) (after : Slice PathMtu4),
                 (if kind = 3#u8 then
                    if code = 4#u8 then do
                      let (c4, local4) ← match cast with
@@ -714,27 +716,28 @@ theorem v4_deliver_spec
                      ok (h2, ({ cast := c4, link := link } : v4.Arrived))
                    else ok (host1, ({ cast := cast, link := link } : v4.Arrived))
                  else ok (host1, ({ cast := cast, link := link } : v4.Arrived))) =
-                    ok ({ host1 with pmtu4 := slots }, ({ cast := cast, link := link } : v4.Arrived)) ∧
-                IpLayerPmtu.ipv4CacheOf slots = received ∧
-                ∀ row ∈ slots.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
+                    ok ({ host1 with pmtu4 := slots, has_pmtu4 := flag }, ({ cast := cast, link := link } : v4.Arrived)) ∧
+                IpLayerPmtu.Pmtu4View mem { host1 with pmtu4 := slots, has_pmtu4 := flag } after ∧
+                IpLayerPmtu.ipv4CacheOf after host1.path_mtu_entries.1.val = received ∧
+                ∀ row ∈ after.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
               by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ cast = .Ours
-              · obtain ⟨slots, native, cache, floor⟩ :=
-                  fragmentation_needed_observed mem host1 h.destination msg h8m cfg.mtu4 mtuFloor
-                    hinv.cfgOk.mtu_le hinv1.pmax.payload4 hinv1.pmtu4Floor
-                refine ⟨slots, ?_, ?_, floor⟩
+              · obtain ⟨slots, flag, after, native, view, cache, floor⟩ :=
+                  fragmentation_needed_observed mem hinv1.memLaws host1 h.destination msg h8m cfg.mtu4 mtuFloor
+                    hinv.cfgOk.mtu_le hinv1.pmax.payload4 entries pmtuView pmtuFloor
+                refine ⟨slots, flag, after, ?_, view, ?_, floor⟩
                 · simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native]
                   change (do
-                    let h2 ← if true = true then ok { host1 with pmtu4 := slots } else ok host1
+                    let h2 ← if true = true then ok { host1 with pmtu4 := slots, has_pmtu4 := flag } else ok host1
                     ok (h2, ({ cast := .Ours, link := link } : v4.Arrived))) = _
                   simp
                 have lc := localEq.mpr (hours.mp enable.2.2).2.1
                 have lk := linkEq.mpr (hours.mp enable.2.2).2.2
                 have good : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := hcv
                 have msgRead : wire msg.val = payload4 packet := hmsg_w
-                rw [cache, msgRead, ← hinv1.pmtu4Cache, ← dstBytes]
+                rw [cache, msgRead, ← pmtuRead, ← dstBytes]
                 simp [received, Pmtu4Cache.observeIcmp, lc, lk, good, typeEq.mpr enable.1,
                   codeEq.mpr enable.2.1]
-              · refine ⟨host1.pmtu4, ?_, ?_, hinv1.pmtu4Floor⟩
+              · refine ⟨host1.pmtu4, host1.has_pmtu4, entries, ?_, pmtuView, ?_, pmtuFloor⟩
                 · by_cases k : kind = 3#u8
                   · by_cases cc : code = 4#u8
                     · have nc : cast ≠ .Ours := fun eq => enable ⟨k, cc, eq⟩
@@ -749,17 +752,16 @@ theorem v4_deliver_spec
                     exact False.elim (enable ⟨typeEq.mp hlearn.icmp_type,
                       codeEq.mp hlearn.icmp_code,
                       hours.mpr ⟨haddr, localEq.mp hlearn.local_recipient, linkEq.mp hlearn.not_broadcast⟩⟩)
-                  · exact hinv1.pmtu4Cache.symm
-            let host2 := { host1 with pmtu4 := slots }
+                  · exact pmtuRead.symm
+            let host2 := { host1 with pmtu4 := slots, has_pmtu4 := flag }
             let q2 := { q with pmtu4 := received }
             have hinv2 : IpInv mem c e4 e6 g4 g6 { s with host := host2 } q2 :=
-              IpInvFrame.inv_frame hinv1 [.pmtu4] [.pmtu4]
+              IpInvFrame.inv_frame hinv1 [.pmtu4, .hasPmtu4] [.pmtu4]
                   (by ip_frame_same)
                   (by ip_frame_same)
                   (by
                     ip_frame_rest
-                    case pmtu4Cache => exact learned.symm
-                    case pmtu4Floor => exact floor)
+                    case pmtu4 => exact ⟨after, view, learned.symm, floor⟩)
             obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
               (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host2 s4
                 (by change mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host1.v4 = _; rw [hhost1_eq]; exact hs4)

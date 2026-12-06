@@ -12,15 +12,15 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- What `reasm.Reassembly.free` of slot `idx` returns: a well-formed `r'` of the same size and holding,
 whose slot `idx` is `Free`, `earliest` recounted, and every other slot's bytes untouched. -/
 structure FreeWfPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.free mem r idx = ok r'
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count
@@ -42,10 +42,10 @@ structure FreeWfPost
 /-- What `reasm.Reassembly.free` of slot `idx` returns when the other active slots match `qrRest`: `r'`
 of the same size and holding, matching `qrRest`. -/
 structure FreeOtherPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (idx : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.free mem r idx = ok r'
   inv : ReasmInv mem cfg r' qrRest
   count_eq : r'.count = r.count
@@ -55,9 +55,9 @@ structure FreeOtherPost
 /-- What `reasm.Reassembly.abandon` of slot `idx` returns: `r'` keeps every field of `r` but the slots,
 where slot `idx` is `Abandoned`. -/
 structure AbandonPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.abandon mem r idx = ok r'
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count
@@ -74,10 +74,10 @@ structure AbandonPost
 /-- What `reasm.Reassembly.ends` returns: `r'` keeps every field of `r` but the slots; `okFlag` says whether
 the fragment's end fits slot `idx`, and a last fragment that fits sets the slot's `total`. -/
 structure EndsPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx endPos : Usize) (more : Bool) (okFlag : Bool)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.ends mem r idx endPos more = ok (okFlag, r')
   wf : ReasmWf mem r'
   count_eq : r'.count = r.count

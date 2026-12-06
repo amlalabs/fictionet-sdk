@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerDropTo
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The queue keeps unchanged IPv4 frames, and rechecks each retained IPv6
 packet's saved source and current route. -/
@@ -32,8 +32,8 @@ def revalidate_frame6 (gateway : U128) (addresses : List Cidr6)
 /-- The native hop decision agrees with the queue frame read at its physical
 position and with the existing IPv6 decoder and route choice. -/
 theorem revalidated_frame6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
     (ms : Slice icmp.Message) (bs : Slice U8)
@@ -105,21 +105,21 @@ theorem revalidated_frame6_spec
 
 
 abbrev revalidateLoop
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (kept index : Usize) :=
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (kept index : Usize) :=
   Host.revalidate_owed6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
     host.last4 host.last6 host.limit host.limit4 host.icmp
     host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
     host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
     host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
+    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
     host.link_mtu6 host.acquiring4 host.pmtu4 now kept index
 
 /-- What the revalidation loop leaves: the ring with metadata `metadata`, octets `bytes` and
 length `len` owes the compacted prefix followed by the remaining packets that still route. -/
 structure RevalidateLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6) (now : U64)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (pre unread : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre unread : List StackBoundary.Frame)
     (kept index : Usize) (metadata : Ms) (bytes : Mb) (len : Usize) : Prop where
   run : revalidateLoop mem host now kept index =
           ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, len)
@@ -130,9 +130,9 @@ structure RevalidateLoopPost
 /-- The actual revalidation loop keeps the compacted prefix followed by the
 remaining packets whose current route and saved source can be used. -/
 theorem revalidate_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (addresses : Slice Cidr6) (now : U64) :
-    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (pre unread : List StackBoundary.Frame) (kept index : Usize),
       host.icmp.len.val - index.val ≤ remaining →
       kept.val = pre.length → Part mem host.icmp index.val pre unread →
@@ -218,7 +218,7 @@ theorem revalidate_loop_spec
           obtain ⟨moved, payload, moveRun, movedPart⟩ :=
             compact_front_spec mem laws host.icmp pre packet post kept index sourceSlot
               targetSlot keptLength before source target
-          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
             { host.icmp with queue := moved, bytes := payload }
           have targetPrefix : targetSlot.val =
               (afterMove.start.val + pre.length) % afterMove.count.val := by
@@ -226,7 +226,7 @@ theorem revalidate_loop_spec
           obtain ⟨updated, writeRun, partAfter⟩ :=
             part_write_last_hop_spec mem laws afterMove (index.val + 1)
               pre packet post movedPart targetSlot targetPrefix nextHop
-          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
             { host with icmp := { afterMove with queue := updated } }
           obtain ⟨keptNext, keptRun, keptValue⟩ := ok_of_spec
             (UScalar.add_spec (x := kept) (y := 1#usize) (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))

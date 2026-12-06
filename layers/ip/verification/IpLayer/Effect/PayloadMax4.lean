@@ -1,0 +1,146 @@
+import FictionetLayerIp.Groups.Host_payload_max4
+import IpLayer.Lemmas.Wire
+import CodecMeaning.Emit
+import Library
+
+/-! `payload_max4_native` reads the selected bucket of the configured IPv4 cache.
+A bucket holds an estimate only for the destination it names. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire
+
+set_option autoImplicit false
+
+namespace IpLayerPmtu
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+/-- An IPv4 bucket that has no estimate. -/
+def empty4 : PathMtu4 := ⟨0#u32, 0#u16⟩
+
+/-- The selected bucket of the configured prefix of the arena. -/
+def pathSlot4 (entries : Slice PathMtu4) (count : Nat) (destination : U32) : PathMtu4 :=
+  (entries.val.take count).getD (destination.val % count) empty4
+
+/-- The IPv4 cache's configured prefix, including what the empty fast path promises. -/
+structure Pmtu4Storage (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (arena : P4) (count : Usize) (learned : Bool) (entries : Slice PathMtu4) : Prop where
+  read : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref arena = ok entries
+  fits : count.val ≤ entries.length
+  enabled : learned = true → 0 < count.val
+  empty : learned = false →
+    ∀ e ∈ entries.val.take count.val, e.mtu = 0#u16
+
+/-- Read the cache fields that this IPv4 host gives to the arena. -/
+abbrev Pmtu4View (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (entries : Slice PathMtu4) : Prop :=
+  Pmtu4Storage mem host.pmtu4 host.path_mtu_entries.1 host.has_pmtu4 entries
+
+/-- The translated IPv4 hash uses the configured capacity. -/
+theorem bucket4_spec (destination : U32) (count : Usize) (positive : 0 < count.val) :
+    ∃ i : Usize, UScalar.cast .Usize destination % count = ok i ∧
+      i.val = destination.val % count.val := by
+  have dstVal : (UScalar.cast .Usize destination).val = destination.val :=
+    UScalar.cast_val_mod_pow_greater_numBits_eq .Usize destination (by
+      cases System.Platform.numBits_eq <;> simp_all)
+  obtain ⟨i, run, value⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize destination)
+    (y := count) (Nat.ne_of_gt positive))
+  exact ⟨i, run, by rw [value, dstVal]⟩
+
+private theorem unlearned_slot (entries : Slice PathMtu4) (count : Nat) (destination : U32)
+    (empty : ∀ e ∈ entries.val.take count, e.mtu = 0#u16) :
+    (pathSlot4 entries count destination).mtu = 0#u16 := by
+  unfold pathSlot4
+  rw [List.getD_eq_getElem?_getD]
+  cases h : (entries.val.take count)[destination.val % count]? with
+  | none => rfl
+  | some e => exact empty e (List.mem_of_getElem? h)
+
+/-- Use the matching learned MTU to reduce the link ceiling. -/
+theorem payload_max4_native
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (entries : Slice PathMtu4)
+    (cache : Pmtu4View mem h entries) (dst : U32) :
+    let e := pathSlot4 entries h.path_mtu_entries.1.val dst
+    ∃ r, Host.payload_max4 mem h dst = ok r ∧
+      r.val = if e.mtu ≠ 0#u16 ∧ e.destination = dst
+        then min h.payload_max.1.val (e.mtu.val - 20) else h.payload_max.1.val := by
+  dsimp only
+  cases learned : h.has_pmtu4 with
+  | false =>
+    have noEstimate := unlearned_slot _ _ dst (cache.empty learned)
+    refine ⟨h.payload_max.1, ?_, by simp [noEstimate]⟩
+    rcases payload : h.payload_max with ⟨link, other⟩
+    simp [Host.payload_max4, learned, payload]
+  | true =>
+    have positive := cache.enabled learned
+    obtain ⟨i, hash, index⟩ := bucket4_spec dst h.path_mtu_entries.1 positive
+    have bound : i.val < h.path_mtu_entries.1.val := by rw [index]; exact Nat.mod_lt _ positive
+    have inArena : i.val < entries.length := Nat.lt_of_lt_of_le bound cache.fits
+    obtain ⟨e, eRead, eVal⟩ := ok_of_spec (Slice.index_usize_spec entries i inArena)
+    have eSelected : e = pathSlot4 entries h.path_mtu_entries.1.val dst := by
+      rw [eVal, pathSlot4, ← index, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt bound,
+        List.getElem?_eq_getElem inArena]
+      rfl
+    unfold Host.payload_max4
+    rcases payload : h.payload_max with ⟨link, other⟩
+    rcases capacities : h.path_mtu_entries with ⟨count, otherCount⟩
+    simp only [capacities] at hash eSelected
+    simp only [learned, ↓reduceIte, cache.read, bind_ok, lift]
+    change ∃ r, (do
+      let pos ← UScalar.cast .Usize dst % count
+      let entry ← Slice.index_usize entries pos
+      if entry.mtu != 0#u16 then
+        if entry.destination = dst then
+          let n := core.num.U32.saturating_sub (UScalar.cast .U32 entry.mtu) (UScalar.cast .U32 v4.HEADER)
+          if n < link then ok n else ok link
+        else ok link
+      else ok link) = ok r ∧ _
+    rw [hash, bind_ok, eRead, bind_ok, ← eSelected]
+    by_cases samePath : e.mtu ≠ 0#u16 ∧ e.destination = dst
+    · obtain ⟨present, tag⟩ := samePath
+      simp [present, tag]
+      let limit := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
+      have value : limit.val = e.mtu.val - 20 := by
+        unfold limit
+        rw [CodecMeaning.u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
+        have mtuFits : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by scalar_tac
+        have headerSize : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+        rw [Nat.mod_eq_of_lt mtuFits, headerSize]
+        rfl
+      change ∃ r, (if limit < link then ok limit else ok link) = ok r ∧
+        r.val = min link.val (e.mtu.val - 20)
+      by_cases lower : limit < link
+      · exact ⟨limit, by simp [lower], by rw [← value, min_eq_right (Nat.le_of_lt lower)]⟩
+      · exact ⟨link, by simp [lower], by rw [← value, min_eq_left (Nat.le_of_not_gt lower)]⟩
+    · by_cases unlearned : e.mtu = 0#u16
+      · simp [unlearned]
+      · have otherDestination : e.destination ≠ dst := fun eq => samePath ⟨unlearned, eq⟩
+        simp [unlearned, otherDestination]
+
+/-- Any successful cache lookup is bounded by the link payload ceiling. -/
+theorem payload_max4_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {dst r : U32}
+    (run : Host.payload_max4 mem host dst = ok r) : r.val ≤ host.payload_max.1.val := by
+  rcases payload : host.payload_max with ⟨link, v6⟩
+  rcases capacity : host.path_mtu_entries with ⟨count, count6⟩
+  cases learned : host.has_pmtu4
+  · simp [Host.payload_max4, payload, learned] at run
+    subst r
+    exact le_rfl
+  · simp only [Host.payload_max4, payload, capacity, learned, ↓reduceIte, lift, bind_ok] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨entry, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · split at run
+      · split at run
+        · rename_i smaller
+          have eq := Result.ok_injective run
+          rw [← eq]
+          exact Nat.le_of_lt smaller
+        · rw [← Result.ok_injective run]
+      · rw [← Result.ok_injective run]
+    · rw [← Result.ok_injective run]
+
+end IpLayerPmtu

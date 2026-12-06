@@ -20,7 +20,7 @@ namespace IpLayerReassemble
 
 namespace WfFrame
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- One field of `ReasmWf` (and of `ReasmWfExc`). -/
 inductive Fld where
@@ -28,8 +28,8 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `ReasmWf`. -/
-def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) :
-    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Prop
+def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop
   | .laws, _ => ReasmSliceLaws mem
   | .dataMaxBound, r => r.data_max.val ≤ 65472
   | .dataMaxAligned, r => r.data_max.val % 8 = 0
@@ -37,8 +37,8 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) :
   | .memSlices, r => ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlices mem r ss bs
 
 /-- Each field's exact statement in `ReasmWfExc mem r x`. -/
-def Fld.holdsExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) :
-    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Prop
+def Fld.holdsExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) :
+    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop
   | .memSlices, r => ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlicesExc mem r x ss bs
   | f, r => f.holds mem r
 
@@ -54,8 +54,8 @@ def Fld.reads : Fld → List Part
 def Fld.Touched (f : Fld) (changed : List Part) : Bool := touches f.reads changed
 
 
-theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) :
+theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     ReasmWf mem r ↔ ∀ f : Fld, f.holds mem r := by
   constructor
   · intro h f
@@ -73,8 +73,8 @@ theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
         holdingBound := h .holdingBound
         memSlices := h .memSlices }
 
-theorem wfExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (x : Nat) :
+theorem wfExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) :
     ReasmWfExc mem r x ↔ ∀ f : Fld, f.holdsExc mem x r := by
   constructor
   · intro h f
@@ -94,8 +94,8 @@ theorem wfExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 
 /-- `ReasmSlices` reads the table's memory, slots, count, data size and holding
 index, not its `earliest`. -/
-theorem slices_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {ss : Slice reasm.Slot} {bs : Slice U8}
+theorem slices_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ss : Slice reasm.Slot} {bs : Slice U8}
     (h0 : r'.memory = r.memory) (h1 : r'.slots = r.slots) (h2 : r'.count = r.count)
     (h3 : r'.data_max = r.data_max) (h4 : r'.holding = r.holding)
     (h : ReasmSlices mem r ss bs) : ReasmSlices mem r' ss bs :=
@@ -108,8 +108,8 @@ theorem slices_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
 
 /-- `ReasmSlicesExc` reads the table's memory, slots, count, data size and holding
 index, not its `earliest`. -/
-theorem slicesExc_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat} {ss : Slice reasm.Slot}
+theorem slicesExc_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {x : Nat} {ss : Slice reasm.Slot}
     {bs : Slice U8}
     (h0 : r'.memory = r.memory) (h1 : r'.slots = r.slots) (h2 : r'.count = r.count)
     (h3 : r'.data_max = r.data_max) (h4 : r'.holding = r.holding)
@@ -123,8 +123,8 @@ theorem slicesExc_congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
 
 section FieldFrame
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- A `ReasmWf` field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r r') (h : f.holds mem r) :
@@ -167,12 +167,12 @@ end WfFrame
 
 open WfFrame
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Frame theorem for `ReasmWf`: a step that changes only the parts `changed`
 keeps every field that reads none of them. -/
-theorem ReasmWf.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ReasmWf.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h : ReasmWf mem r) (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same r r')
     (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem r') :
@@ -183,8 +183,8 @@ theorem ReasmWf.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   | false => exact f.frame (fun p hp => same p (untouched ht p hp)) ((wf_iff mem r).1 h f)
 
 /-- Frame theorem for `ReasmWfExc`. -/
-theorem ReasmWfExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {x : Nat}
+theorem ReasmWfExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {x : Nat}
     (h : ReasmWfExc mem r x) (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same r r')
     (rest : ∀ f : Fld, f.Touched changed = true → f.holdsExc mem x r') :
@@ -195,8 +195,8 @@ theorem ReasmWfExc.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   | false => exact f.frameExc x (fun p hp => same p (untouched ht p hp)) ((wfExc_iff mem r x).1 h f)
 
 /-- `ReasmWf` does not read the table's `earliest`. -/
-theorem ReasmWf.congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ReasmWf.congr {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h0 : r'.memory = r.memory) (h1 : r'.slots = r.slots) (h2 : r'.count = r.count)
     (h3 : r'.data_max = r.data_max) (h4 : r'.holding = r.holding)
     (h : ReasmWf mem r) : ReasmWf mem r' :=

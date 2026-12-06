@@ -25,14 +25,14 @@ namespace IpEffect
 
 /-- Inductive effect relation of `Ip.build_loop0` (installing IPv4 addresses). -/
 inductive BuildAdd4Run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) :
-    Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Prop
-  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 : Bool} {i : Usize}
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Prop
+  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 : Bool} {i : Usize}
       (past : ((i < Slice.len addrs4) && ok1) = false) :
       BuildAdd4Run mem addrs4 ip ok1 i ip ok1
-  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 okFinal added : Bool} {i iNext : Usize} {c : Cidr4}
       (below : i < Slice.len addrs4)
       (entered : ok1 = true)
@@ -44,14 +44,14 @@ inductive BuildAdd4Run
 
 /-- Inductive effect relation of `Ip.build_loop1` (installing IPv6 addresses). -/
 inductive BuildAdd6Run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs6 : Slice Cidr6) :
-    Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Prop
-  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 : Bool} {i : Usize}
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Prop
+  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 : Bool} {i : Usize}
       (past : ((i < Slice.len addrs6) && ok1) = false) :
       BuildAdd6Run mem addrs6 ip ok1 i ip ok1
-  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 okFinal added : Bool} {i iNext : Usize} {c : Cidr6}
       (below : i < Slice.len addrs6)
       (entered : ok1 = true)
@@ -63,14 +63,14 @@ inductive BuildAdd6Run
 
 /-- Inductive effect relation of `Ip.build_loop2` (joining IPv4 multicast groups). -/
 inductive BuildGroup4Run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (groups4 : Slice U32) :
-    Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Prop
-  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 : Bool} {i : Usize}
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Prop
+  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 : Bool} {i : Usize}
       (past : ((i < Slice.len groups4) && ok1) = false) :
       BuildGroup4Run mem groups4 ip ok1 i ip ok1
-  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 okFinal joined : Bool} {i iNext : Usize} {g : U32}
       (below : i < Slice.len groups4)
       (entered : ok1 = true)
@@ -82,14 +82,14 @@ inductive BuildGroup4Run
 
 /-- Inductive effect relation of `Ip.build_loop3` (joining IPv6 multicast groups). -/
 inductive BuildGroup6Run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (groups6 : Slice U128) :
-    Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb → Bool → Prop
-  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {ok1 : Bool} {i : Usize}
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Usize → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Bool → Prop
+  | done {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 : Bool} {i : Usize}
       (past : ((i < Slice.len groups6) && ok1) = false) :
       BuildGroup6Run mem groups6 ip ok1 i ip ok1
-  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+  | step {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 okFinal joined : Bool} {i iNext : Usize} {g : U128}
       (below : i < Slice.len groups6)
       (entered : ok1 = true)
@@ -173,13 +173,13 @@ structure BuildChecksOk (config : Config) (limits : memory.Limits)
 
 /-- Pure branching effect relation of `Ip::build`. -/
 inductive IpBuildRun
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128) :
-    Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb) → Prop
+    Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
   /-- A zero hop limit or reassembly timeout, or a timeout past half of `u64::MAX`. -/
   | badTimeout {halfU64 : U64}
       (halfU64Call : core.num.U64.MAX / 2#u64 = ok halfU64)
@@ -267,7 +267,7 @@ inductive IpBuildRun
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- An address or a group was refused. -/
   | installFailed {layout : memory.Layout} {w : BuildChecksWitness}
-      {ip0 ip1 ip2 ip3 ip4 : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+      {ip0 ip1 ip2 ip3 ip4 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 ok2 ok3 : Bool}
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
@@ -279,7 +279,7 @@ inductive IpBuildRun
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- Every check passed and every address and group was taken. -/
   | built {layout : memory.Layout} {w : BuildChecksWitness}
-      {ip0 ip1 ip2 ip3 ip4 ip5 : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+      {ip0 ip1 ip2 ip3 ip4 ip5 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ok1 ok2 ok3 : Bool}
       (checks : BuildChecksOk config limits addrs6 layout w)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
@@ -292,9 +292,9 @@ inductive IpBuildRun
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 (some ip5)
 
 private theorem loop0_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    {addrs4 : Slice Cidr4} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {addrs4 : Slice Cidr4} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ok1 okFinal : Bool} {i : Usize}
     (r : BuildAdd4Run mem addrs4 ip ok1 i ipFinal okFinal) :
     Ip.build_loop0 mem addrs4 ip ok1 i = ok (ipFinal, okFinal) := by
@@ -310,9 +310,9 @@ private theorem loop0_of_run
     cases added <;> simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hinc] <;> exact ih
 
 private theorem loop1_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    {addrs6 : Slice Cidr6} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {addrs6 : Slice Cidr6} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ok1 okFinal : Bool} {i : Usize}
     (r : BuildAdd6Run mem addrs6 ip ok1 i ipFinal okFinal) :
     Ip.build_loop1 mem addrs6 ip ok1 i = ok (ipFinal, okFinal) := by
@@ -328,9 +328,9 @@ private theorem loop1_of_run
     cases added <;> simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hinc] <;> exact ih
 
 private theorem loop2_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    {groups4 : Slice U32} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {groups4 : Slice U32} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ok1 okFinal : Bool} {i : Usize}
     (r : BuildGroup4Run mem groups4 ip ok1 i ipFinal okFinal) :
     Ip.build_loop2 mem groups4 ip ok1 i = ok (ipFinal, okFinal) := by
@@ -346,9 +346,9 @@ private theorem loop2_of_run
     cases joined <;> simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hinc] <;> exact ih
 
 private theorem loop3_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    {groups6 : Slice U128} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {groups6 : Slice U128} {ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ok1 okFinal : Bool} {i : Usize}
     (r : BuildGroup6Run mem groups6 ip ok1 i ipFinal okFinal) :
     Ip.build_loop3 mem groups6 ip ok1 i = ok (ipFinal, okFinal) := by
@@ -364,9 +364,9 @@ private theorem loop3_of_run
     cases joined <;> simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hinc] <;> exact ih
 
 private theorem loop0_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (addrs4 : Slice Cidr4) :
-    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 okFinal : Bool) (i : Usize),
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addrs4 : Slice Cidr4) :
+    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 okFinal : Bool) (i : Usize),
       (Slice.len addrs4).val - i.val ≤ rem →
       Ip.build_loop0 mem addrs4 ip ok1 i = ok (ipFinal, okFinal) →
       BuildAdd4Run mem addrs4 ip ok1 i ipFinal okFinal := by
@@ -410,9 +410,9 @@ private theorem loop0_to_run
       exact .step hlt rfl hidx hadd hv (ih { ip with host := host1 } ipFinal added okFinal v (by omega) h)
 
 private theorem loop1_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (addrs6 : Slice Cidr6) :
-    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 okFinal : Bool) (i : Usize),
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addrs6 : Slice Cidr6) :
+    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 okFinal : Bool) (i : Usize),
       (Slice.len addrs6).val - i.val ≤ rem →
       Ip.build_loop1 mem addrs6 ip ok1 i = ok (ipFinal, okFinal) →
       BuildAdd6Run mem addrs6 ip ok1 i ipFinal okFinal := by
@@ -456,9 +456,9 @@ private theorem loop1_to_run
       exact .step hlt rfl hidx hadd hv (ih { ip with host := host1 } ipFinal added okFinal v (by omega) h)
 
 private theorem loop2_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups4 : Slice U32) :
-    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 okFinal : Bool) (i : Usize),
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (groups4 : Slice U32) :
+    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 okFinal : Bool) (i : Usize),
       (Slice.len groups4).val - i.val ≤ rem →
       Ip.build_loop2 mem groups4 ip ok1 i = ok (ipFinal, okFinal) →
       BuildGroup4Run mem groups4 ip ok1 i ipFinal okFinal := by
@@ -502,9 +502,9 @@ private theorem loop2_to_run
       exact .step hlt rfl hidx hjoin hv (ih { ip with host := host1 } ipFinal joined okFinal v (by omega) h)
 
 private theorem loop3_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups6 : Slice U128) :
-    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 okFinal : Bool) (i : Usize),
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (groups6 : Slice U128) :
+    ∀ (rem : Nat) (ip ipFinal : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ok1 okFinal : Bool) (i : Usize),
       (Slice.len groups6).val - i.val ≤ rem →
       Ip.build_loop3 mem groups6 ip ok1 i = ok (ipFinal, okFinal) →
       BuildGroup6Run mem groups6 ip ok1 i ipFinal okFinal := by
@@ -566,13 +566,13 @@ private theorem emtu_r_eq (mtu : Usize) :
   by_cases h : mtu > 576#usize <;> simp [h]
 
 theorem ip_build_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb))
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (h : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok res) :
     IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 res := by
   unfold Ip.build at h
@@ -708,10 +708,10 @@ theorem ip_build_to_run
                     exact .built hchecks hvalid hnew hr0 hr1 hr2 hr3 hcfg
 
 private theorem build_after_checks
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
     {layout : memory.Layout} {w : BuildChecksWitness}
@@ -763,13 +763,13 @@ private theorem build_after_checks
   rfl
 
 theorem ip_build_of_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb))
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
     (r : IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 res) :
     Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok res := by
   have hifMin : (if decide (Slice.len addrs6 = 0#usize) = true then ok 576#usize else ok v6.MTU_MIN) =
@@ -887,13 +887,13 @@ theorem ip_build_of_run
 
 /-- Characterization of `Ip::build` in terms of `IpBuildRun`. -/
 theorem ip_build_effect
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb)) :
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) :
     Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok res ↔
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 res :=
   ⟨ip_build_to_run mem config limits arenas addrs4 addrs6 groups4 groups6 res,
@@ -903,14 +903,14 @@ theorem ip_build_effect
     `Ip.build` returns `some ipCfg` directly from `Ip.new = ok (some ip0)` and
     `Ip.configured mem ip0 = ok ipCfg`. -/
 theorem ip_build_empty_of_new_and_configured
-    {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
     {layout : memory.Layout} {w : BuildChecksWitness}
-    {ip0 ipCfg : Ip M A4 A6 R4 R6 Sl Re Ms Mb}
+    {ip0 ipCfg : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h4 : Slice.len addrs4 = 0#usize)
     (h6 : Slice.len addrs6 = 0#usize)
     (hg4 : Slice.len groups4 = 0#usize)

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Host_payload_max4
-public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetStack.Groups.IpArena
@@ -37,7 +37,7 @@ def Stack.path_mtu
     let i ← lift (core.num.U32.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER)
     i1 + i2
@@ -45,7 +45,7 @@ def Stack.path_mtu
     let i ← lift (core.num.U128.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v6.HEADER)
     i1 + i2

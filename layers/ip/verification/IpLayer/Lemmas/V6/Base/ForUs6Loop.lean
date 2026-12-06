@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Small bind / branch / induction helpers -/
@@ -326,8 +326,8 @@ theorem source_ok_spec (s : U128) :
     exact ⟨fun e => h1 (by rw [← hshv, e]; rfl), fun e => h2 (by rw [e]; rfl)⟩
 
 private theorem for_us6_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (hany : host.config.any_ip = false)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hany : host.config.any_ip = false)
     (hg6_le : host.groups6_len.val ≤ 8)
     (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
@@ -336,7 +336,7 @@ private theorem for_us6_loop_spec
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 d s k ⦃ b =>
+        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 d s k ⦃ b =>
         b = (((s.val.take host.v6_len.val).drop k.val).any
               (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
                 (natBytes 16 d.val == solicitedOf c.address)) ||
@@ -424,9 +424,9 @@ private theorem for_us6_loop_spec
         simp only [hne255, decide_false, Bool.false_and]
 
 theorem for_us6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (d : U128) :
     v6.Host.for_us6 mem s.host d ⦃ b =>
       b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by

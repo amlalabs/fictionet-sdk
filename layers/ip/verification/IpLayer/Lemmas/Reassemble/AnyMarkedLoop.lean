@@ -79,7 +79,7 @@ theorem ecn_rfc (codes : List Nat) (seen first : U8)
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -87,7 +87,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- `SliceLawful` for the two reassembly arenas (`Slots` and `Reassembly`). -/
 def ReasmSliceLaws
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_SlotsSliceSlotInst
     mem.coreconvertAsMutSelf_SlotsSliceSlotInst ∧
@@ -278,8 +278,8 @@ theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65472) :
     rw [hsbv, hiv, hi1v, head_val]
 
 theorem base_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (hdm : r.data_max.val ≤ 65472)
     (hmul : idx.val * slotBytesNat r.data_max.val ≤ Usize.max) :
     ∃ b, reasm.Reassembly.base mem r idx = ok b ∧ b.val = slotBase r.data_max.val idx.val := by

@@ -53,6 +53,8 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -67,6 +69,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
     }
 }
 
@@ -760,6 +764,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         data_max: 1001,
         messages: 2,
         message_bytes: 1280,
+        ..Limits::new(1280, 1001)
     };
     let need = layout(&limits);
     assert_eq!(need.data_max, 1000);
@@ -794,6 +799,12 @@ fn arenas_smaller_than_the_layout_are_refused() {
         },
         |a: &mut Arenas<Heap>| {
             a.message_bytes.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.path_mtu4.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.path_mtu6.pop();
         },
     ];
     for (i, cut) in short.iter().enumerate() {

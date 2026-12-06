@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace IpLayerSend
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
 link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
@@ -47,7 +47,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most
 65,535; that MTU is the host's, between `min mtu 1280` and the link MTU. -/
 structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop where
   payload4 : s.host.payload_max.1.val = c.mtu.val - 20
   payload6 : s.host.payload_max.2.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535
   mtu6_eq : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 s.host
@@ -57,7 +57,7 @@ structure PayloadMax (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 /-- `PayloadMax` reads the host only through its payload limits and its IPv6 link MTU, and the
 records only through their IPv6 MTU: a step that keeps those keeps it. -/
 theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
-    {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : PayloadMax c e4 e6 g4 g6 s q)
     (payload : s'.host.payload_max = s.host.payload_max)
     (hostMtu6 : IpLayerPmtu.hostMtu6 s'.host = IpLayerPmtu.hostMtu6 s.host)
@@ -69,13 +69,35 @@ theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
     mtu6_floor := by rw [mtu6]; exact h.mtu6_floor
     mtu6_le := by rw [mtu6]; exact h.mtu6_le }
 
+/-- The native IPv4 cache represents the abstract buckets and respects the IPv4 floor. -/
+abbrev Pmtu4Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cache : Whole.Pmtu4Cache) : Prop :=
+  ∃ entries, IpLayerPmtu.Pmtu4View mem h entries ∧
+    cache = IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val ∧
+    ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+
+/-- The native IPv6 buckets represent the learned RFC path estimates. -/
+abbrev Pmtu6Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (count link : Nat)
+    (paths : List PathEntry) : Prop :=
+  ∃ entries, IpLayerPmtu.Pmtu6View mem h entries ∧ count = h.path_mtu_entries.2.val ∧
+    paths = IpLayerPmtu.pmtuPaths (entries.val.take count) ∧
+    IpLayerPmtu.TableOk link (entries.val.take count)
+
+theorem Pmtu6Related.withPaths
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {count link : Nat}
+    {before after : List PathEntry} (cache : Pmtu6Related mem h count link before)
+    (same : after = before) : Pmtu6Related mem h count link after :=
+  same.symm ▸ cache
+
 /-- Core invariant linking an `Ip` state `s` to `RfcFormIpHost.Whole.State` `q`
 on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
 structure IpInv0
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop where
   memLaws : MemLaws mem
   cfgEq : s.host.config = c
   cfgOk : ConfigOk c e4 e6 g4 g6
@@ -138,24 +160,20 @@ structure IpInv0
   /-- Only IPv6 reassemblies are abandoned: `Reasm::abandon` is called only by `v6::gather`, so an IPv4 slot
   found by key is always gathering. -/
   v4Live : ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
-  /-- The IPv6 Path MTU entries are the PMTU records of `q.paths` (RFC 8201 5.2). -/
-  pmtu6Paths : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val
-  /-- Each IPv6 Path MTU entry is within its bounds. -/
-  pmtu6Table : IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
-  /-- The IPv4 transport query sees the current tagged cache. -/
-  pmtu4Cache : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4
-  /-- A cached IPv4 MTU is at least 68. -/
-  pmtu4Floor : ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+  /-- The configured IPv6 cache represents the abstract path estimates. -/
+  pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.paths.paths
+  /-- The configured IPv4 cache represents the tagged estimates. -/
+  pmtu4 : Pmtu4Related mem s.host q.pmtu4
   /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
 structure IpInv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop
     extends IpInv0 mem c e4 e6 g4 g6 s q where
   holdNone : s.reasm.holding = s.reasm.count
 

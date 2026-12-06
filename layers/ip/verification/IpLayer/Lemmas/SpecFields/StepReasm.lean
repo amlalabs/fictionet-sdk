@@ -89,7 +89,7 @@ structure HeldReleased6Fields (cfg : HostConfig) (q : State) (now : Nat) (r : Re
   reassembles : Reassembles r.fragments n body
   ecn : ReassemblyEcn r.fragments code
   paths_after : ((∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0 ∧
-                   TooBigReceived6 cfg q.paths now (key6 q0) mtu.toNat
+                   cachedTooBig6 q.pmtu6Slots cfg q.paths now (key6 q0) mtu.toNat
                      (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths) ∨
                  ((¬ ∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0) ∧ paths = q.paths))
 

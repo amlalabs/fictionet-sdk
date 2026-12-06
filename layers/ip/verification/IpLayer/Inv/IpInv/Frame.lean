@@ -16,12 +16,12 @@ open IpRecord IpInvFrame PartFrame
 
 set_option autoImplicit false
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 namespace IpInvFrame
 
-theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) :
     IpInv0 mem c e4 e6 g4 g6 s q ↔ ∀ f : Fld, f.holds mem c e4 e6 g4 g6 s q := by
   constructor
@@ -63,14 +63,12 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e
         dataRoom := h .dataRoom,
         sound := h .sound,
         v4Live := h .v4Live,
-        pmtu6Paths := h .pmtu6Paths,
-        pmtu6Table := h .pmtu6Table,
-        pmtu4Cache := h .pmtu4Cache,
-        pmtu4Floor := h .pmtu4Floor,
+        pmtu := h .pmtu,
+        pmtu4 := h .pmtu4,
         acquiring4 := h .acquiring4 }
 
-theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) :
     IpInv mem c e4 e6 g4 g6 s q ↔ ∀ f : InvFld, f.holds mem c e4 e6 g4 g6 s q := by
   constructor
@@ -112,10 +110,8 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4
         dataRoom := h (.base .dataRoom),
         sound := h (.base .sound),
         v4Live := h (.base .v4Live),
-        pmtu6Paths := h (.base .pmtu6Paths),
-        pmtu6Table := h (.base .pmtu6Table),
-        pmtu4Cache := h (.base .pmtu4Cache),
-        pmtu4Floor := h (.base .pmtu4Floor),
+        pmtu := h (.base .pmtu),
+        pmtu4 := h (.base .pmtu4),
         acquiring4 := h (.base .acquiring4),
         holdNone := h .holdNone }
 
@@ -124,9 +120,9 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
 theorem inv0_frame
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')
@@ -143,9 +139,9 @@ theorem inv0_frame
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
 theorem inv_frame
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : IpInv mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
     (specSame : ∀ p, p ∉ specChanged → p.Same q q')

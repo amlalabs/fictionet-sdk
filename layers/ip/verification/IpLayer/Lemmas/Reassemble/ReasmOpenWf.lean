@@ -14,16 +14,16 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- `reasm.Reassembly.wake` returns `r.earliest`, with `qr = [] ↔ r.earliest.val = U64.max`
 and every expired slot bounding `r.earliest.val ≤ now.val`. -/
 theorem reasm_wake_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (hinv : ReasmInv mem cfg r qr) :
     reasm.Reassembly.wake mem r = ok r.earliest ∧
@@ -165,8 +165,8 @@ private theorem find_loop_spec (count : Usize) (key : reasm.Key) (slots : Slice 
 /-- What `reasm.Reassembly.find` returns over slots `ss`: the index of the active slot with `key`, or
 `r.count` when there is none. -/
 structure FindWfPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
     (ss : Slice reasm.Slot) (idx : Usize) : Prop where
   ok_eq : reasm.Reassembly.find mem r key = ok idx
   le_count : idx.val ≤ r.count.val
@@ -179,8 +179,8 @@ structure FindWfPost
         (ss.val[j]'hj).phase.isActive = true → (ss.val[j]'hj).key ≠ key
 
 theorem reasm_find_wf_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key)
     (hwf : ReasmWf mem r) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ idx, FindWfPost mem r key ss idx := by
@@ -202,7 +202,7 @@ theorem reasm_find_wf_spec
     exact hprev j (Nat.zero_le _) (by rw [heq]; exact hj) hjl hact
 
 /-- Slot `idx` (in bounds by `h`) of `ss` is active, holds `key`, and matches the entry `(keyOf key, q)`. -/
-structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
     (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (h : idx.val < ss.val.length)
     (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
@@ -214,8 +214,8 @@ structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re
 /-- What `reasm.Reassembly.find` returns under `ReasmInv`: the index of the active slot with `key` and its
 matching entry, or `r.count` when `qr` has no entry for `key`. -/
 structure FindPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
     (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
@@ -227,9 +227,9 @@ structure FindPost
   missing : idx = r.count → ∀ q, (keyOf key, q) ∉ qr
 
 theorem reasm_find_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key)
     (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key) :
@@ -327,8 +327,8 @@ private theorem first_free_loop_spec (count : Usize) (slots : Slice reasm.Slot)
 /-- What `reasm.Reassembly.first_free` returns over slots `ss`: the index of a `Free` slot, or `r.count`
 when every slot is in use. -/
 structure FirstFreePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot) (idx : Usize) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss : Slice reasm.Slot) (idx : Usize) : Prop where
   ok_eq : reasm.Reassembly.first_free mem r = ok idx
   le_count : idx.val ≤ r.count.val
   found : idx.val < r.count.val →
@@ -338,8 +338,8 @@ structure FirstFreePost
         (ss.val[j]'hj).phase ≠ .Free
 
 theorem reasm_first_free_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hwf : ReasmWf mem r) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ idx, FirstFreePost mem r ss idx := by
@@ -366,9 +366,9 @@ theorem reasm_first_free_spec
 area), and otherwise the first `Free` slot `idx` set to a fresh `Gathering` slot for `key`, with
 `earliest` lowered to its wake. -/
 structure OpenWfPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key) (now timeout_ms deadline : U64)
-    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key) (now timeout_ms deadline : U64)
+    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.open mem r key now timeout_ms = ok (idx, r')
   le_count : idx.val ≤ r.count.val
   count_eq : r'.count = r.count
@@ -395,14 +395,14 @@ structure OpenWfPost
             zero_quote := Array.repeat 8#usize 0#u8 }
 
 theorem reasm_open_wf_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (key : reasm.Key) (now timeout_ms deadline : U64)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (key : reasm.Key) (now timeout_ms deadline : U64)
     (hdlEq : core.num.U64.saturating_add now timeout_ms = deadline)
     (hwf : ReasmWf mem r) (hcanon : KeyCanonical key)
     (hfresh : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ j < r.count.val, ∀ (hj : j < ss.val.length),
         (ss.val[j]'hj).phase.isActive = true → (ss.val[j]'hj).key ≠ key) :
-    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       OpenWfPost mem r key now timeout_ms deadline idx r' := by
   by_cases hdm0 : r.data_max = 0#usize
   · exact ⟨r.count, r,
@@ -495,7 +495,7 @@ theorem reasm_open_wf_spec
           rw [hwv] at this ⊢; omega
         · have : r.earliest.val ≤ w.val := by scalar_tac
           rw [hwv] at this; omega
-      let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+      let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
         { r with slots := backS ss', earliest := earliest' }
       have hopen_eq : (do
           let (s, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r.slots
@@ -599,8 +599,8 @@ theorem reasm_open_wf_spec
 /-- When every slot of the table is in use and none is held, the entries of the RFC table are at least as many
 as the slots: the active slots have distinct keys, each the key of an entry. -/
 theorem reasm_all_used_le
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (hinv : ReasmInv mem cfg r qr) (hhold : r.holding = r.count)
     (hused : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
@@ -658,11 +658,11 @@ theorem reasm_all_used_le
 /-- What `reasm.Reassembly.open` returns under `ReasmInv`: `r` itself when every slot is in use, and
 otherwise `r'` matching `qr` with a fresh empty entry for `key` opened at `now`. -/
 structure OpenPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now timeout_ms : U64)
-    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.open mem r key now timeout_ms = ok (idx, r')
   le_count : idx.val ≤ r.count.val
   count_eq : r'.count = r.count
@@ -681,15 +681,15 @@ structure OpenPost
 /-- `reasm.Reassembly.open` under `ReasmInv`: when a slot is allocated (`idx < r.count`),
 establishes `ReasmInv` with a fresh empty gathering entry for `(keyOf key, now)`. -/
 theorem reasm_open_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now timeout_ms : U64)
     (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
     (hfresh : ∀ q, (keyOf key, q) ∉ qr)
     (hto : timeout_ms.val = timeout cfg (keyOf key)) :
-    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb), OpenPost mem cfg r qr key now timeout_ms idx r' := by
+    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), OpenPost mem cfg r qr key now timeout_ms idx r' := by
   obtain ⟨deadline, hdlEq⟩ : ∃ d, core.num.U64.saturating_add now timeout_ms = d := ⟨_, rfl⟩
   have hfresh_wf : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ j < r.count.val, ∀ (hj : j < ss.val.length),
@@ -898,8 +898,8 @@ private theorem recount_loop_spec (count : Usize) (slots : Slice reasm.Slot)
       refine ⟨acc, by simp only [hlt, ↓reduceIte], by rw [hnil]; rfl⟩
 
 theorem reasm_recount_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)
     (hcnt : r.count.val ≤ ss.length) :

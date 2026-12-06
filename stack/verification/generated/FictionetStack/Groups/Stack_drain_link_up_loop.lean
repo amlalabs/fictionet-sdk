@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -55,8 +57,9 @@ def Stack.drain_link_up_loop
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (b : Bool) (now : Std.U64) (done1 : Bool) :
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+  61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool) :
   Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
     Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
     fictionet_layer_link.nd.Own 4#usize) (Array
@@ -67,8 +70,9 @@ def Stack.drain_link_up_loop
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) ×
-    Bool)
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+    61#usize)) × Bool)
   := do
   if done1
   then ok (l, i, b)

@@ -40,6 +40,8 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -54,13 +56,18 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
     }
 }
 
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    layer_with(Limits::new(1500, 1504))
+}
+
+fn layer_with(limits: Limits) -> Ip<Heap> {
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
@@ -307,7 +314,7 @@ fn a_reassembled_echo_is_answered() {
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
 }
 
-fn fragmentation_needed_notice(protocol: u8) -> Vec<u8> {
+fn fragmentation_needed_notice(protocol: u8, destination: u32) -> Vec<u8> {
     let mut original = [0u8; 1200];
     assert!(ipv4::write(
         &mut original,
@@ -318,7 +325,7 @@ fn fragmentation_needed_notice(protocol: u8) -> Vec<u8> {
             ttl: 64,
             protocol,
             source: ME,
-            destination: YOU,
+            destination,
         },
     ));
     let mut notice = vec![3, 4, 0, 0, 0, 0, 2, 88];
@@ -329,13 +336,38 @@ fn fragmentation_needed_notice(protocol: u8) -> Vec<u8> {
 }
 
 #[test]
+fn ipv4_path_mtu_cache_replaces_a_colliding_destination() {
+    let mut limits = Limits::new(1500, 1504);
+    limits.path_mtu_entries.0 = 1;
+    let other = YOU + 1;
+    let mut l = layer_with(limits);
+    for (index, destination) in [YOU, other].into_iter().enumerate() {
+        let notice = fragmentation_needed_notice(1, destination);
+        assert!(done(l.arrive(
+            index as u64,
+            v4in(&frag4(1, 27, 0, false, 0, &notice))
+        )));
+        assert_eq!(l.max_sizes4(index as u64, (ME, destination, 0)).1, 580);
+    }
+    assert_eq!(l.max_sizes4(1, (ME, YOU, 0)).1, 1480);
+
+    limits.path_mtu_entries.0 = 0;
+    let mut without_cache = layer_with(limits);
+    let notice = fragmentation_needed_notice(1, YOU);
+    assert!(done(
+        without_cache.arrive(0, v4in(&frag4(1, 27, 0, false, 0, &notice)))
+    ));
+    assert_eq!(without_cache.max_sizes4(0, (ME, YOU, 0)).1, 1480);
+}
+
+#[test]
 fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
     let mut l = ip();
     let query = (ME, YOU, 0);
     let before = l.max_sizes4(0, query);
     assert_eq!(before.1, 1480);
 
-    let notice = fragmentation_needed_notice(1);
+    let notice = fragmentation_needed_notice(1, YOU);
 
     assert!(done(
         l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
@@ -350,7 +382,7 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
 #[test]
 fn released_fragmentation_needed_updates_the_ipv4_path() {
     let query = (ME, YOU, 0);
-    let notice = fragmentation_needed_notice(17);
+    let notice = fragmentation_needed_notice(17, YOU);
     for read in [false, true] {
         let mut l = ip();
         let before = l.max_sizes4(0, query);

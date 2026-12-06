@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## `Ip.refused` helpers (for IPv4 and IPv6 upward records) -/
@@ -45,9 +45,9 @@ private theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
   rw [hba0]
 
 private theorem ip_refused_step
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now eff : U64)
-    (h_tick h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now eff : U64)
+    (h_tick h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -89,16 +89,16 @@ private theorem ip_refused_step
 /-- `Ip.refused` takes the upper layer's refusal `why` of a record handed up, giving `s''`, related after
 the events `es'` at the call's time, on time. -/
 structure RefusedPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (now : U64)
     (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (es' : List Whole.Ev) : Prop where
+    (s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (es' : List Whole.Ev) : Prop where
   refused_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
     mem s now why = ok s''
   rel : IpRelCore mem c e4 e6 g4 g6 s'' (l ++ es') (h ++ [.above (.refusal why)])
@@ -109,9 +109,9 @@ structure RefusedPost
     ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now)
 
 theorem ip_refused_v4
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {h : List IpEv}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (u : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -250,9 +250,9 @@ theorem ip_refused_v4
       change eff.val = max s.host.now.val (max (min now.val (U64.max - 1)) s.host.now.val); omega
 
 theorem ip_refused_v6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {h : List IpEv}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (u : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))

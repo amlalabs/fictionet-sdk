@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -26,11 +26,11 @@ private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c �
 /-- `v4.send_echo_with_route` up to the reply slot: with the slot taken and the ring full, it
 gives the slot back and returns the host with the ring as `back none` leaves it. -/
 private theorem send_echo_with_route_full_run
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
     {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU : Usize}
     {hop : fictionet_core.addresses.Address} {pay : Slice U8}
-    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
+    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (hi_c4 : route.count * 4#usize = ok i_c4) (hopt_len : 4#usize + i_c4 = ok opt_len)
     (hhl_u : v4.HEADER + opt_len = ok hl_u)
     (hohop : Host.next_hop4_for mem h from_ route.dst 0#u8 = ok (some hop))
@@ -70,13 +70,13 @@ private theorem send_echo_with_route_full_run
 /-- `v4.send_echo_with_route` with a reply slot: it writes the reply into the slot and pushes it
 onto the ring, given each step's result. -/
 private theorem send_echo_with_route_push_run
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
     {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU nw : Usize}
     {hop : fictionet_core.addresses.Address}
     {pay place out0 s_pay s_pay1 s2 s3 s5 s6 out18 : Slice U8} {ok_s : Bool}
-    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
-    {back0 back1 back2 back3 : Slice U8 → Slice U8} {icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
+    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {back0 back1 back2 back3 : Slice U8 → Slice U8} {icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (hi_c4 : route.count * 4#usize = ok i_c4) (hopt_len : 4#usize + i_c4 = ok opt_len)
     (hhl_u : v4.HEADER + opt_len = ok hl_u)
     (hohop : Host.next_hop4_for mem h from_ route.dst 0#u8 = ok (some hop))
@@ -149,11 +149,11 @@ private theorem send_echo_with_route_push_run
 /-- What `v4.send_echo_with_route` queued: the frame `f` carrying the Echo Reply `out` with
 data `pay_w` for the next hop `nh`, and the invariant after it, with its witnesses, by name. -/
 structure RouteEchoQueued
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
-    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Type where
+    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Type where
   nh : U32
   f : StackBoundary.Frame
   out : Ipv4Datagram
@@ -182,11 +182,11 @@ structure RouteEchoQueued
 /-- What `v4.send_echo_with_route` does: an ICMPv4 Echo Reply to `route.dst` through the reversed
 source route, with an IP header of `hdr_len` octets and at most `room` octets of data. -/
 structure RouteEchoPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
-    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.send_echo_with_route mem s.host from_ route request data = ok h'
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
@@ -195,9 +195,9 @@ structure RouteEchoPost
    Nonempty (RouteEchoQueued mem c e4 e6 g4 g6 s q from_ route request data hdr_len room h')
 
 theorem send_echo_with_route_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (from_ : U32) (route : v4.ReturnRoute)
     (hk_sr : route.opt_kind = 131#u8 ∨ route.opt_kind = 137#u8)

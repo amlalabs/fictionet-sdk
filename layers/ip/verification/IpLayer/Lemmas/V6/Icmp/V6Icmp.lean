@@ -11,14 +11,14 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## `v6.icmp` (100% unconditional when `s.host.icmp.len < s.host.icmp.count`) -/
 
 private theorem v6_icmp_dispatch
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (fragments : Bool) (p : Slice U8)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (fragments : Bool) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (om : Option fictionet_proto_ip.icmp.Message)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
@@ -71,16 +71,16 @@ private theorem v6_icmp_dispatch
 the `icmp6` event's output `out`, action `act` and errors owed `owe`, and the
 state `q'` it steps to. -/
 structure V6IcmpOut
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) : Type where
   a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken
-  h' : Host M A4 A6 R4 R6 Sl Re Ms Mb
+  h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   out : Upward
   act : Icmp6Action
   owe : List StackBoundary.Frame
@@ -95,13 +95,13 @@ structure V6IcmpOut
        | .Up u => ReadUp6 u (.upward out)
        | .Held | .Refused _ => False)
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q'
-  core : HostSameCore s.host { h' with pmtu6 := s.host.pmtu6 }
+  core : HostSameCore s.host { h' with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   limit : h'.limit = s.host.limit
 
 theorem v6_icmp_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -135,7 +135,7 @@ theorem v6_icmp_spec
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
     have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-        (wire p.val) at_.val .discard [] q.sent6Frag q.paths :=
+        (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) :=
       ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
@@ -156,7 +156,7 @@ theorem v6_icmp_spec
         limit := rfl }⟩
   | some msg =>
     obtain ⟨hno_err, hck, hmean⟩ := hom_spec
-    have hquoted_branch : ∀ (x : Icmp6Message) (post : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb)),
+    have hquoted_branch : ∀ (x : Icmp6Message) (post : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
         icmp6Meaning m = some x →
         errorQuote6 x = some (m.drop 8) →
         (∀ act, (match deliveredQuotedProtocol6 (m.drop 8) with
@@ -164,13 +164,13 @@ theorem v6_icmp_spec
             | none => act = .discard) →
           Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
             (nodeAddresses (hostOf c e4 e6 g4 g6)) src6 dst6 m x act false (hasFragmentHeader6 (wire p.val))) →
-        (∃ h1 paths1, post = ok h1 ∧ HostSameCore s.host { h1 with pmtu6 := s.host.pmtu6 } ∧
+        (∃ h1 paths1, post = ok h1 ∧ HostSameCore s.host { h1 with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
             h1.limit = s.host.limit ∧
             (match x with
              | .packetTooBig mtu' q0 =>
                  (invokingProtocol q0 = none → paths1 = q.paths) ∧
                  ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-                   TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
+                   cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
              | _ => paths1 = q.paths) ∧
             IpInv mem c e4 e6 g4 g6 { s with host := h1 } { q with paths := paths1 }) →
         v6.icmp mem s.host now false p =
@@ -186,7 +186,7 @@ theorem v6_icmp_spec
       have hans_tb : ∀ pr, invokingProtocol (m.drop 8) = some pr →
           (match x with
            | .packetTooBig mtu' q0 =>
-               TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat
+               cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat
                  (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths1
            | _ => paths1 = q.paths) := by
         intro pr hpr
@@ -202,7 +202,7 @@ theorem v6_icmp_spec
         cases selected : deliveredQuotedProtocol6 (m.drop 8) with
         | none =>
           have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-              (wire p.val) at_.val .discard [] q.sent6Frag paths1 :=
+              (wire p.val) at_.val .discard [] q.sent6Frag paths1 (cacheSlots := q.pmtu6Slots) :=
             ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [selected]), rfl, rfl,
               discardPaths6_of_quote (message := x) (next := paths1) (st := q.paths)
                 (by cases x <;> exact htb1)⟩,
@@ -252,7 +252,7 @@ theorem v6_icmp_spec
             rcases unsupported with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at registered
           have htb := hans_tb pr raw
           have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-              (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 := by
+              (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 (cacheSlots := q.pmtu6Slots) := by
             refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]), ?_⟩,
               fun ⟨e, he⟩ => absurd he (hno_err e)⟩
             cases x <;> exact ⟨rfl, rfl, htb⟩
@@ -323,7 +323,7 @@ theorem v6_icmp_spec
             qualified, some (destination6 (wire p.val)), rfl, rfl⟩
         have htb := hans_tb pr hinv_s
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 := by
+            (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 (cacheSlots := q.pmtu6Slots) := by
           refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]), ?_⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           cases x with
@@ -403,7 +403,7 @@ theorem v6_icmp_spec
         have hlt_bv : (BitVec.ofNat 32 mtu.val).toNat < ipv6MinMtu := by
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]; exact hlt_v
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
+            (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
           refine ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, ?_, rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           unfold Icmp6AllowedAction; simp [hmean]
@@ -450,8 +450,8 @@ theorem v6_icmp_spec
           obtain ⟨t, htbp⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv.toIpInv0 now mtu p at_ h.end
             hle hend_le (m.drop 8) hq0 hq0len
           refine ⟨_, { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }, htbp.too_big_ok, hostSameCore_refl s.host, rfl,
-            ⟨fun hn => ?_, fun pr hpr sent => ?_⟩, ipInv_with_pmtu hinv t htbp.table_ok⟩
-          · rw [htbp.unchanged (Or.inr hn), ← hinv.pmtu6Paths]
+            ⟨fun hn => ?_, fun pr hpr sent => ?_⟩, ipInv_with_pmtu hinv t htbp.cache⟩
+          · rw [(htbp.unchanged (Or.inr hn)).2.2]
           · rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]
             exact htbp.received hge_v pr hpr sent
         · rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_f hlt1280])
@@ -481,7 +481,7 @@ theorem v6_icmp_spec
         rw [ht129]; decide
       have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire p.val) at_.val (.toIcmpUser (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8)))
-          [] q.sent6Frag q.paths := by
+          [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
           fun ⟨er, her⟩ => absurd her (hno_err er)⟩
         unfold Icmp6AllowedAction Icmp6MessageAction
@@ -525,7 +525,7 @@ theorem v6_icmp_spec
       · have hkv : ¬ k.val < 128 := by scalar_tac
         rw [v6_if_f hkv] at hmean
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
+            (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
           unfold Icmp6AllowedAction Icmp6MessageAction
@@ -578,7 +578,7 @@ theorem v6_icmp_spec
             · rw [v6_if_f hlt] at hm'; cases hm'
           rw [ht128]; decide
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
+            (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
           unfold Icmp6AllowedAction Icmp6MessageAction

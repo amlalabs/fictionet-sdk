@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## `V6HeldData` and `v6_reassembled_spec` -/
@@ -20,9 +20,9 @@ open scoped Classical
 /-- All invariants and RFC proof data carried when `v6.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` in a few lines. -/
 structure V6HeldStoredData
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (protocol : FictionetSpec.Ip.Ipv6Config := protocolConfig6 (hostOf c e4 e6 g4 g6)) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
@@ -68,11 +68,11 @@ structure V6HeldStoredData
       ReadUp6 u (.upward out) ∧
       (∀ (q : Whole.State) now st st' sent6 sent6Frag,
         (match x with
-         | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
+         | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
              mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
          | _ => st' = st) →
         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-          (.toUpperLayer pr x) [] sent6Frag st' true) ∧
+          (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Stored : ReasmV6Stored protocol (q.reasm.filter (fun e => decide (e.1 ≠ k)))
@@ -80,9 +80,9 @@ structure V6HeldStoredData
 /-- The existing live-profile result extends the same held data and stored
 remainder, adding only its stronger live-admission certificate. -/
 structure V6HeldData
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (storedCfg : HostConfig := hostOf c e4 e6 g4 g6)
     extends V6HeldStoredData mem c e4 e6 g4 g6 s q (protocolConfig6 storedCfg) where
   reasm6Inv : ReasmV6Inv storedCfg
@@ -91,16 +91,16 @@ structure V6HeldData
 /-- The actual held datagram carries stored remainder facts unconditionally
 and the old live remainder only under its original incoming guard. -/
 def V6HeldCarried
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop :=
+    (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop :=
   ∃ data : V6HeldStoredData mem c e4 e6 g4 g6 s q,
     live → ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ data.k)))
 
 theorem v6HeldCarried_live
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (input : live) (held : V6HeldCarried mem c e4 e6 g4 g6 live s q) :
     Nonempty (V6HeldData mem c e4 e6 g4 g6 s q) := by
   obtain ⟨data, admitted⟩ := held
@@ -110,9 +110,9 @@ theorem v6HeldCarried_live
 completion or a drop): nothing in or out, at no time or at `t`, keeping `IpInv` with `s'`, the
 table facts `tableOk`, and the records of sent IPv4 datagrams of `q`. -/
 structure SilentStep6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2

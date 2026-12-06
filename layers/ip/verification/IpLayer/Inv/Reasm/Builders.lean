@@ -18,9 +18,9 @@ set_option autoImplicit false
 
 namespace IpLayerReassemble
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {ss : Slice reasm.Slot} {bs : Slice U8}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ss : Slice reasm.Slot} {bs : Slice U8}
 
 /-- Writing the slot slice keeps `ReasmWf` once the slot fields hold for the new slots `ss'`. -/
 theorem ReasmWf.with_slots {slots' : Sl}

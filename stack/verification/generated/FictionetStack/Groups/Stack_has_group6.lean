@@ -26,7 +26,7 @@ namespace fictionet_stack
     Visibility: public -/
 def Stack.has_group6 (self : Stack) (group : Std.U128) : Result Bool := do
   fictionet_layer_ip.Host.has_group6
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
     self.ip.host group
 
 end fictionet_stack

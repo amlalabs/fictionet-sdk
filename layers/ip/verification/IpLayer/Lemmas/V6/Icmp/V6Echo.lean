@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## `v6.echo` and `v6.echo_whole` (100% unconditional) -/
@@ -21,24 +21,24 @@ open scoped Classical
 /-- The answer `act` to an Echo Request and the frames `owe` it leaves owed, with the state it
 leaves, by name. -/
 structure V6EchoAnswered
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
-    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (act : Icmp6Action)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
+    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp6Action)
     (owe : List StackBoundary.Frame) : Prop where
   answer : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag
+            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag q.pmtu6Slots
   owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
 
 /-- What `v6.echo` gives for an Echo Request: the host `h'`, and either the
 reply owed with the state it leaves, or nothing sent because the queue is full. -/
 structure V6EchoPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   echo_ok : v6.echo mem s.host h at_ req p = ok h'
   core : HostSameCore s.host h'
   limit : h'.limit = s.host.limit
@@ -46,9 +46,9 @@ structure V6EchoPost
        (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
 
 theorem v6_echo_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
@@ -114,7 +114,7 @@ theorem v6_echo_spec
       · exact Or.inl (by rw [h0]; rfl)
       · exact Or.inr (by rw [h1]; rfl)
     have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-        (wire p.val) at_.val .discard [] q.sent6Frag q.paths hadFrag := by
+        (wire p.val) at_.val .discard [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
       refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
         fun ⟨er, her⟩ => absurd her (hno_err er)⟩
       unfold Icmp6AllowedAction Icmp6MessageAction
@@ -302,7 +302,7 @@ theorem v6_echo_spec
         have hi_w := hbuilt.icmp_encodes
         have hrf := hmk_reply_for out_w pk_w off_w hsrc_w hdst_w (henc_w _) hps_w hpd_w hpt_w hi_w
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag := by
+            (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
             ⟨Or.inr ⟨rfl, rfl, Or.inr ⟨rfl, ?_⟩⟩, rfl⟩⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -338,7 +338,7 @@ theorem v6_echo_spec
           have hfh := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths (natBytes 16 h.destination.val) h.source 0
           rw [hnh_n] at hfh; exact hfh
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag := by
+            (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
             ⟨Or.inr ⟨rfl, rfl, Or.inl (by simpa only [Whole.firstHop_cfg6] using hnfh)⟩, rfl⟩⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -377,7 +377,7 @@ theorem v6_echo_spec
         refine ⟨rfl, f, rfl, rfl, ?_, by rw [hftos, hftc_f]⟩
         rw [hreply_lim f.bytes (by omega) hfsrc_f hfdst_f hftc_f]; omega
       have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-          (wire p.val) at_.val (.reply f.bytes) [f] q.sent6Frag q.paths hadFrag := by
+          (wire p.val) at_.val (.reply f.bytes) [f] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
           ⟨Or.inl ⟨none, hcar, by simp, (fun h => by cases h)⟩, rfl⟩⟩,
           fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -423,15 +423,15 @@ theorem icmp6Meaning_ne_none_of_no_error (src dst : BitVec 128) (m : Bytes)
   · rw [v6_if_t hlt] at hn; cases hn
   · rw [v6_if_f hlt] at hn; cases hn
 
-theorem discardPaths6_of_quote {cfg : HostConfig} {st next : HostPaths}
+theorem discardPaths6_of_quote {cacheSlots : Nat} {cfg : HostConfig} {st next : HostPaths}
     {now : Nat} {sent : List (List UInt8 × List UInt8)} {message : Icmp6Message}
     (observation : match message with
       | .packetTooBig mtu q =>
           (invokingProtocol q = none → next = st) ∧
           ∀ pr, invokingProtocol q = some pr → ∀ seen,
-            TooBigReceived6 cfg st now (Whole.key6 q) mtu.toNat seen next
+            cachedTooBig6 cacheSlots cfg st now (Whole.key6 q) mtu.toNat seen next
       | _ => next = st) :
-    discardPaths6 cfg st now sent false message next := by
+    discardPaths6 cfg st now sent false message next cacheSlots := by
   cases message
   case packetTooBig mtu q =>
     cases raw : invokingProtocol q with

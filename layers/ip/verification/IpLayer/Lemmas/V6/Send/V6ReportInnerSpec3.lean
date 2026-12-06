@@ -13,15 +13,15 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Shared inner body of `v6.report` after the source and group checks have passed,
 for a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
 theorem v6_report_inner_spec_3
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
@@ -404,9 +404,9 @@ theorem v6_report_inner_spec_3
 
 /-- Full specification of `v6.report` over all `LinkCast` values and a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
 theorem v6_report_spec_3
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -666,9 +666,9 @@ theorem v6_report_spec_3
 
 /-- Single-slice corollary of `v6_report_spec_3`. -/
 theorem v6_report_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧

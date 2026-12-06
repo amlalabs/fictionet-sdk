@@ -11,14 +11,14 @@ open fictionet_layer_ip
 set_option autoImplicit false
 
 namespace IpLayerAnyIpOff
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
-theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (a : U32)
+theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U32)
     (off : h.config.any_ip = false) : v4.Host.any_ip_ours4 mem h a = ok false := by
   unfold v4.Host.any_ip_ours4
   simp [off]
 
-theorem any_ip_ours6_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (a : U128)
+theorem any_ip_ours6_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U128)
     (off : h.config.any_ip = false) : v6.Host.any_ip_ours6 mem h a = ok false := by
   unfold v6.Host.any_ip_ours6
   simp [off]

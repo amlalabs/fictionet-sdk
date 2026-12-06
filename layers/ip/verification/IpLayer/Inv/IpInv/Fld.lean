@@ -21,7 +21,7 @@ open PartFrame
 
 namespace IpInvFrame
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- One field of `IpInv0`. -/
 inductive Fld where
@@ -29,7 +29,7 @@ inductive Fld where
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | slotsFrozen | ringFrozen
-  | dataRoom | sound | v4Live | pmtu6Paths | pmtu6Table | pmtu4Cache | pmtu4Floor | acquiring4
+  | dataRoom | sound | v4Live | pmtu | pmtu4 | acquiring4
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -69,10 +69,8 @@ def Fld.reads : Fld → List Part
   | .dataRoom => [.reasmDataMax]
   | .sound => []
   | .v4Live => []
-  | .pmtu6Paths => [.pmtu6]
-  | .pmtu6Table => [.pmtu6]
-  | .pmtu4Cache => [.pmtu4]
-  | .pmtu4Floor => [.pmtu4]
+  | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6]
+  | .pmtu4 => [.pmtu4, .pathMtuEntries, .hasPmtu4]
   | .acquiring4 => [.acquiring4]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
@@ -112,10 +110,8 @@ def Fld.specReads : Fld → List SpecPart
   | .dataRoom => []
   | .sound => [.reasm]
   | .v4Live => [.reasm]
-  | .pmtu6Paths => [.paths]
-  | .pmtu6Table => []
-  | .pmtu4Cache => [.pmtu4]
-  | .pmtu4Floor => []
+  | .pmtu => [.paths, .pmtu6Slots]
+  | .pmtu4 => [.pmtu4]
   | .acquiring4 => [.acquiring4]
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
@@ -125,8 +121,8 @@ def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : 
 
 /-- Each field's exact statement in `IpInv0`. -/
 def Fld.holds (f : Fld)
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) : Prop :=
   match f with
   | .memLaws => MemLaws mem
@@ -172,17 +168,15 @@ def Fld.holds (f : Fld)
   | .dataRoom => FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
   | .sound => ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   | .v4Live => ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
-  | .pmtu6Paths => q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val
-  | .pmtu6Table => IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
-  | .pmtu4Cache => q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4
-  | .pmtu4Floor => ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+  | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.paths.paths
+  | .pmtu4 => Pmtu4Related mem s.host q.pmtu4
   | .acquiring4 => q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
 
 /-- Every field holds of a state satisfying `IpInv0`. -/
 theorem Fld.ofInv
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} (h : IpInv0 mem c e4 e6 g4 g6 s q) :
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (h : IpInv0 mem c e4 e6 g4 g6 s q) :
     ∀ f : Fld, f.holds mem c e4 e6 g4 g6 s q := by
   intro f
   cases f with
@@ -221,17 +215,15 @@ theorem Fld.ofInv
   | dataRoom => exact h.dataRoom
   | sound => exact h.sound
   | v4Live => exact h.v4Live
-  | pmtu6Paths => exact h.pmtu6Paths
-  | pmtu6Table => exact h.pmtu6Table
-  | pmtu4Cache => exact h.pmtu4Cache
-  | pmtu4Floor => exact h.pmtu4Floor
+  | pmtu => exact h.pmtu
+  | pmtu4 => exact h.pmtu4
   | acquiring4 => exact h.acquiring4
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld)
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (ha : IpAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds mem c e4 e6 g4 g6 s q) : f.holds mem c e4 e6 g4 g6 s' q' := by
   cases f with
@@ -440,28 +432,21 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [g0]
     exact h
-  | pmtu6Paths =>
-    have e0 : s'.host.pmtu6 = s.host.pmtu6 := ha .pmtu6 (by decide)
-    have g0 : q'.paths = q.paths := hq .paths (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0, g0]
-    exact h
-  | pmtu6Table =>
-    have e0 : s'.host.pmtu6 = s.host.pmtu6 := ha .pmtu6 (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0]
-    exact h
-  | pmtu4Cache =>
-    have e0 : s'.host.pmtu4 = s.host.pmtu4 := ha .pmtu4 (by decide)
-    have g0 : q'.pmtu4 = q.pmtu4 := hq .pmtu4 (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0, g0]
-    exact h
-  | pmtu4Floor =>
-    have e0 : s'.host.pmtu4 = s.host.pmtu4 := ha .pmtu4 (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0]
-    exact h
+  | pmtu =>
+    have cache : s'.host.pmtu6 = s.host.pmtu6 := ha .pmtu6 (by decide)
+    have counts : s'.host.path_mtu_entries = s.host.path_mtu_entries := ha .pathMtuEntries (by decide)
+    have active : s'.host.has_pmtu6 = s.host.has_pmtu6 := ha .hasPmtu6 (by decide)
+    have slots : q'.pmtu6Slots = q.pmtu6Slots := hq .pmtu6Slots (by decide)
+    have paths : q'.paths = q.paths := hq .paths (by decide)
+    simp only [Fld.holds, Pmtu6Related, IpLayerPmtu.Pmtu6View] at h ⊢
+    simpa only [ cache, counts, active, slots, paths] using h
+  | pmtu4 =>
+    have cache : s'.host.pmtu4 = s.host.pmtu4 := ha .pmtu4 (by decide)
+    have counts : s'.host.path_mtu_entries = s.host.path_mtu_entries := ha .pathMtuEntries (by decide)
+    have active : s'.host.has_pmtu4 = s.host.has_pmtu4 := ha .hasPmtu4 (by decide)
+    have model : q'.pmtu4 = q.pmtu4 := hq .pmtu4 (by decide)
+    simp only [Fld.holds, Pmtu4Related, IpLayerPmtu.Pmtu4View] at h ⊢
+    simpa only [ cache, counts, active, model] using h
   | acquiring4 =>
     have e0 : s'.host.acquiring4 = s.host.acquiring4 := ha .acquiring4 (by decide)
     have g0 : q'.acquiring4 = q.acquiring4 := hq .acquiring4 (by decide)
@@ -492,8 +477,8 @@ def InvFld.Touched (f : InvFld) (changed : List Part) (specChanged : List SpecPa
 
 /-- Each field's exact statement in `IpInv`. -/
 def InvFld.holds (f : InvFld)
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) : Prop :=
   match f with
   | .base f => f.holds mem c e4 e6 g4 g6 s q
@@ -501,9 +486,9 @@ def InvFld.holds (f : InvFld)
 
 /-- Every field holds of a state satisfying `IpInv`. -/
 theorem InvFld.ofInv
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} (h : IpInv mem c e4 e6 g4 g6 s q) :
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (h : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ f : InvFld, f.holds mem c e4 e6 g4 g6 s q := by
   intro f
   cases f with
@@ -512,9 +497,9 @@ theorem InvFld.ofInv
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem InvFld.frame (f : InvFld)
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c : Config} {e4 : List Cidr4}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (ha : IpAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds mem c e4 e6 g4 g6 s q) : f.holds mem c e4 e6 g4 g6 s' q' := by
   cases f with

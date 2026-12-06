@@ -13,14 +13,14 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The whole host steps silently from `q0` by `ev` to `q'`, at time `t` if at all; `s'` keeps
 `IpInv` with `q'`, and `q'` keeps `q`'s send and error logs. -/
 structure QuietStep
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q0 : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q'
   below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []

@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
@@ -22,9 +22,9 @@ open scoped Classical
 - Fragments refine `Whole.Step.recv6` (early drops) or `Whole.Step.frag6` (+ optional `abandon`/`dropReasm6`/`completeReasm*`/`Held` with `V6HeldCarried`).
 - Preserves `IpInv` and stored facts; the incoming live guard also preserves live admission. -/
 theorem v6_arrive_carried_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (live : Prop) (hinv6 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -192,18 +192,18 @@ theorem v6_arrive_carried_spec
           | some prob =>
             obtain ⟨hcle, hrep_eq, hgrp_iff⟩ := hop_spec
             -- From a host with room in its queue (`s.host` itself, or the settled one).
-            have hpar_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+            have hpar_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
                 IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
                 hx.icmp.len.val < hx.icmp.count.val →
                 s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
                 ∃ h' ev q', (do
                     let (now1, h1) ← Host.tick mem hx now
                     let h2 ← v6.parameter mem h1 now1 link p prob
-                    ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) =
+                    ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) =
                     (ok (fictionet_core.layer.Arrival.Done, { s with host := h' }) : Result (fictionet_core.layer.Arrival
                       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
                         (fictionet_interface_datagrams.Errored (Slice U8)))
-                      fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb)) ∧
+                      fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) ∧
                   Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev q' ∧
                   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
                   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
@@ -239,7 +239,7 @@ theorem v6_arrive_carried_spec
             have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
                   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
                     (fictionet_interface_datagrams.Errored (Slice U8)))
-                  fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb)),
+                  fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
                 (if s.host.icmp.len >= s.host.icmp.count then do
                    let h ← Host.settle_owed mem s.host now
                    if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := s.reasm })
@@ -250,7 +250,7 @@ theorem v6_arrive_carried_spec
                  else do
                    let (now1, h1) ← Host.tick mem s.host now
                    let h2 ← v6.parameter mem h1 now1 link p prob
-                   ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) = k →
+                   ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = k →
                 v6.arrive mem s now link p = k := by
               intro k hk
               rw [← hk]

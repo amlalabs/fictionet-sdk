@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-! ## The ICMP output ring -/
 
@@ -46,8 +46,8 @@ theorem length_u32_ok (n : Usize) (h : n.val ≤ U32.max) :
 /-- `Icmp.front` answers `none` when nothing is owed, else `some hd` matching
 the head frame's length, next hop, `bytes`, TOS 0, and `least = 0`. -/
 theorem front_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) :
     ∃ o, icmp.Icmp.front mem q = ok o ∧
       (fs = [] → o = none) ∧
@@ -106,9 +106,9 @@ theorem front_spec
 
 /-- What `Icmp.pop` leaves: the ring `q'` owes `rest`, with the same `count` and `size`. -/
 structure PopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (rest : List StackBoundary.Frame)
-    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rest : List StackBoundary.Frame)
+    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.pop mem q = ok q'
   owes : Owes mem q' rest
   count_eq : q'.count = q.count
@@ -116,17 +116,17 @@ structure PopPost
 
 /-- What `Icmp.pop` keeps: the ring `q'` owes `rest`, with the same `count` and `size`. -/
 private structure PopKept
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (rest : List StackBoundary.Frame)
-    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rest : List StackBoundary.Frame)
+    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   owes : Owes mem q' rest
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
 
 /-- `Icmp.pop` drops the head frame from `Owes`. -/
 theorem pop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
     ∃ q', PopPost mem q rest q' := by
   have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
@@ -175,9 +175,9 @@ theorem pop_spec
 /-- What `Icmp.pop_into` leaves: `out'` holds the head frame's octets and the ring `q'` owes
 `rest`, with the same `count` and `size`. -/
 structure PopIntoPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
-    (out : Slice U8) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (out' : Slice U8) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (out : Slice U8) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out' : Slice U8) : Prop where
   run : icmp.Icmp.pop_into mem q out = ok (q', out')
   out_length : out'.length = f.bytes.length
   out_wire : wire out'.val = f.bytes
@@ -186,8 +186,8 @@ structure PopIntoPost
   size_eq : q'.size = q.size
 
 /-- What `Icmp.pop_into` answers: the popped ring `q'` and the head frame's octets. -/
-private structure PopIntoKept (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame)
-    (res : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb × Slice U8) : Prop where
+private structure PopIntoKept (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame)
+    (res : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × Slice U8) : Prop where
   ring_eq : res.1 = q'
   out_length : res.2.length = f.bytes.length
   out_wire : wire res.2.val = f.bytes
@@ -195,8 +195,8 @@ private structure PopIntoKept (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : St
 /-- `Icmp.pop_into` copies the head frame's octets into `out` (when `out.length = f.bytes.length`)
 and pops the ring. -/
 theorem pop_into_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (out : Slice U8) (h : Owes mem q (f :: rest)) (hout : out.length = f.bytes.length) :
     ∃ q' out', PopIntoPost mem q f rest out q' out' := by
   obtain ⟨q', hpopPost⟩ := pop_spec mem q f rest h
@@ -260,8 +260,8 @@ theorem pop_into_spec
 
 /-- Read the octets of an occupied physical ring place. -/
 theorem message_bytes_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs)
@@ -303,8 +303,8 @@ theorem message_bytes_spec
 
 /-- `Icmp.first_bytes` reads the head frame's octets in place. -/
 theorem first_bytes_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
     ∃ sl, icmp.Icmp.first_bytes mem q = ok sl ∧ wire sl.val = f.bytes := by
   have start := h.start_lt; have bound := h.arena_bound
@@ -321,8 +321,8 @@ open IpLayerHost in
 /-- IPv6 queue revalidation reads the saved datagram and selects its current
 next hop. An IPv4 entry keeps its stored hop. -/
 theorem revalidated_owed_hop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
     (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
@@ -377,7 +377,7 @@ theorem revalidated_owed_hop_spec
 /-- What writing the next hop `hop` into place `place` leaves: the metadata arena reads back
 as `arena'`, the arena with that place's message given hop `hop`. -/
 structure WriteMessageHopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (queue : Ms) (arena : Slice icmp.Message) (place : Usize) (message : icmp.Message)
     (hop : fictionet_core.addresses.Address) (queue' : Ms) (arena' : Slice icmp.Message) : Prop where
   run : (do
@@ -390,7 +390,7 @@ structure WriteMessageHopPost
 
 /-- Change only the next hop in the metadata of an occupied physical place. -/
 theorem write_message_hop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (queue : Ms) (arena : Slice icmp.Message)
     (arenaRead : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok arena)
     (place : Usize) (inBounds : place.val < arena.length)
@@ -417,8 +417,8 @@ theorem write_message_hop_spec
 
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (_hc : 0 < q.count.val) (hs : q.start.val < q.count.val) (hl : q.len.val ≤ q.count.val)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
     ∃ r, icmp.Icmp.next mem q = ok r ∧
@@ -452,8 +452,8 @@ theorem next_spec
 
 /-- When the ring is full, `Icmp.slot` returns `none` and changes nothing. -/
 theorem slot_full
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) (hadd : q.count.val + q.count.val ≤ Usize.max)
     (hfull : q.len.val = q.count.val) :
     ∃ back, icmp.Icmp.slot mem q = ok (none, back) ∧ ∀ o, back o = q := by
@@ -467,10 +467,10 @@ theorem slot_full
 /-- What `Icmp.push` gives after the slot `s'` is written back: the ring `q'` owes `fs` and the
 new frame, with the same `count` and `size`. -/
 structure SlotPushed
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (s' : Slice U8)
-    (n : Usize) (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
+    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s' : Slice U8)
+    (n : Usize) (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.push mem (back (some s')) n hop = ok q'
   owes : Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩])
   count_eq : q'.count = q.count
@@ -479,9 +479,9 @@ structure SlotPushed
 /-- Writing the slot `s'` back into the ring: it still owes `fs`, and `Icmp.push` appends the
 new frame. -/
 structure SlotWrittenBack
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (s' : Slice U8) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
+    (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s' : Slice U8) : Prop where
   owes : Owes mem (back (some s')) fs
   count_eq : (back (some s')).count = q.count
   size_eq : (back (some s')).size = q.size
@@ -494,9 +494,9 @@ structure SlotWrittenBack
 write-back `back`; writing back keeps what the ring owes, and `Icmp.push` then appends the
 new frame. -/
 structure SlotPushPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
-    (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
+    (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.slot mem q = ok (some sl, back)
   slot_length : sl.length = q.size.val
   write_back : ∀ (s' : Slice U8), s'.length = q.size.val → SlotWrittenBack mem q fs back s'
@@ -505,11 +505,11 @@ structure SlotPushPost
 `q.size`-octet slice, writing back into the ring and calling `Icmp.push` appends
 the new frame to `Owes`. -/
 theorem slot_push
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (h : Owes mem q fs) (hadd : q.count.val + q.count.val ≤ Usize.max)
     (hroom : q.len.val < q.count.val) :
-    ∃ (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       SlotPushPost mem q fs sl back := by
   have hc := h.count_pos; have hs := h.start_lt; have hl := h.len_le
   have hcs := h.arena_bound; have hsz32 := h.size_le; have hlen := h.frames_len
@@ -537,7 +537,7 @@ theorem slot_push
   have hidxBack := hidx.back_eq
   simp only [] at hsll
   have hsl_len : sl.length = q.size.val := by omega
-  let slotBack : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb := fun o =>
+  let slotBack : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := fun o =>
     let s2 := match o with | some s3 => s3 | none => sl
     { q with bytes := backB (idxBack s2) }
   have hslot_ok : icmp.Icmp.slot mem q = ok (some sl, slotBack) := by
@@ -665,7 +665,7 @@ theorem slot_push
   have hl1v' : l1.val = q.len.val + 1 := hl1v
   have hms'_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (backM ms') = ok ms' :=
     hrefM ms' hms'_len
-  let q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { slotBack (some s') with queue := backM ms', len := l1 }
   have hpush : icmp.Icmp.push mem (slotBack (some s')) n hop = ok q' := by
     unfold icmp.Icmp.push

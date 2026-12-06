@@ -29,11 +29,11 @@ inductive SlotPart where
 
 section Same
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `r'` keeps part `p` of `r`. -/
-def Part.Same : Part → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb →
-    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Prop
+def Part.Same : Part → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 →
+    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop
   | .memory, r, r' => r'.memory = r.memory
   | .slots, r, r' => r'.slots = r.slots
   | .count, r, r' => r'.count = r.count
@@ -58,11 +58,11 @@ def SlotPart.Same : SlotPart → reasm.Slot → reasm.Slot → Prop
   | .field, s, s' => s'.field = s.field
   | .zeroQuote, s, s' => s'.zero_quote = s.zero_quote
 
-theorem Part.Same.refl (p : Part) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) :
+theorem Part.Same.refl (p : Part) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     p.Same r r := by
   cases p <;> rfl
 
-theorem Part.Same.trans {p : Part} {r r₁ r₂ : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem Part.Same.trans {p : Part} {r r₁ r₂ : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h1 : p.Same r r₁) (h2 : p.Same r₁ r₂) : p.Same r r₂ := by
   cases p <;> exact Eq.trans h2 h1
 

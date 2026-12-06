@@ -12,11 +12,11 @@ set_option autoImplicit false
 
 namespace IpLayerReassemble
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The active slot `idx` that `find` returns for `key`, and the entry `q` it matches
 (`FindPost.found`), by name. -/
-structure FoundAt (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure FoundAt (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (key : reasm.Key)
     (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
   idx_lt : idx.val < ss.val.length
@@ -26,8 +26,8 @@ structure FoundAt (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re M
   slot_matches : SlotMatches cfg r.data_max.val bs idx.val (ss.val[idx.val]'idx_lt) (keyOf key) q
 
 /-- `FindPost.found`, read by name. -/
-theorem FindPost.found_at {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem FindPost.found_at {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)} {key : reasm.Key}
     {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize}
     (h : FindPost mem cfg r qr key ss bs idx) (hlt : idx.val < r.count.val) :

@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Top theorem (`ip_meets_rfc`) and initial recoverability -/
@@ -29,7 +29,7 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
 configuration accepted by `Ip.build`, the translated IP layer (`fictionet_layer_ip.Ip`)
 meets `rfc/ip` (`Whole.whole`) in the Form 2 call form (`Machines.Calls.MeetsRfc`). -/
 theorem ip_meets_rfc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -46,11 +46,15 @@ theorem ip_meets_rfc
       mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
     (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
       mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
+      mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
@@ -61,7 +65,7 @@ theorem ip_meets_rfc
              let x ← Ip.max_sizes4 mem s now qy
              ok (x, s)
            admits := fun _ _ => True } :
-          Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+          Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
             (U32 × U32 × U8) (U32 × U32))
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
@@ -79,7 +83,7 @@ theorem ip_meets_rfc
         (fun rd n => n = rd.bytes.val) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
-      lawB := hMb }
+      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq
@@ -90,9 +94,9 @@ theorem ip_meets_rfc
   have hslots_pos := hb.slots_pos
   have hto_half := hb.timeout_half
   refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val, { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_ }⟩
+  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val, { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_ }⟩
     · exact
-        { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val,
+        { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val,
             .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
           below := rfl
           above := rfl
@@ -117,7 +121,7 @@ deliverable transport datagram, `v4.reassembled` MUST hold (never silently
 drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
 `FictionetSpec.Ip.Ipv4Reassembly`. -/
 theorem reasm4_delivers_rfc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -134,13 +138,17 @@ theorem reasm4_delivers_rfc
       mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
     (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
       mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
+      mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (hhost : s.host = s₀.host)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hhost : s.host = s₀.host)
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)
@@ -198,7 +206,7 @@ theorem reasm4_delivers_rfc
       Ipv4Reassembly fs d := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
-      lawB := hMb }
+      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq
@@ -240,7 +248,7 @@ deliverable transport datagram, `v6.reassembled` MUST hold (never silently
 drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
 `FictionetSpec.Ip.Ipv6Reassembly`. -/
 theorem reasm6_delivers_rfc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -257,13 +265,17 @@ theorem reasm6_delivers_rfc
       mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
     (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
       mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
+      mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
@@ -331,7 +343,7 @@ theorem reasm6_delivers_rfc
       Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
-      lawB := hMb }
+      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq

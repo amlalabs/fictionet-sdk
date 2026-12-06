@@ -15,14 +15,14 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- The octets `bs'` of `r'` after a unit is written back into slot `idx` of `r` (octets `bs`): the same
 length, the slot's block marks and every other slot's octets unchanged. -/
-structure UnitMemoryKept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs bs' : Slice U8) : Prop where
+structure UnitMemoryKept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (bs bs' : Slice U8) : Prop where
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs'
   len_eq : bs'.length = bs.length
   marks_same : ∀ b < r.data_max.val / 8,
@@ -33,9 +33,9 @@ structure UnitMemoryKept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 
 /-- Writing the unit `u'` back into slot `idx` of `r` (octets `bs`) gives `r'`: well-formed, with the same
 slots, count, `data_max`, holding and deadline, the unit read back, and the other octets kept. -/
-structure UnitWrittenBack (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs : Slice U8) (u' : Slice U8)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+structure UnitWrittenBack (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (bs : Slice U8) (u' : Slice U8)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   wf : ReasmWf mem r'
   slots_eq : r'.slots = r.slots
   count_eq : r'.count = r.count
@@ -48,9 +48,9 @@ structure UnitWrittenBack (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 /-- What `reasm.Reassembly.unit_mut` returns for slot `idx` (read as `sl`, its data `len` bytes long): the
 slot's unit `u`, and the `back` that writes a unit of the same length over it and leaves the rest. -/
 structure UnitMutPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs : Slice U8)
-    (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (bs : Slice U8)
+    (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (sl : reasm.Slot) (len : Nat) : Prop where
   ok_eq : reasm.Reassembly.unit_mut mem r idx = ok (u, back)
   val_eq : u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val len
@@ -61,8 +61,8 @@ structure UnitMutPost
       UnitWrittenBack mem r idx bs u' r'
 
 theorem reasm_unit_mut_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
     (hnotfree : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase ≠ .Free) :
@@ -70,7 +70,7 @@ theorem reasm_unit_mut_spec
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
       ∃ (h : idx.val < ss.val.length) (u : Slice U8)
-        (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+        (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         let sl := ss.val[idx.val]'h
         let len := if sl.total = reasm.UNKNOWN then sl.reach.val else sl.total.val
         UnitMutPost mem r idx bs u back sl len := by
@@ -131,7 +131,7 @@ theorem reasm_unit_mut_spec
     rw [hul, hi2v', hi1v']
     have : (ss.val[idx.val]'hidx_vl).head.val ≤ 128 := by rw [← hslv]; exact hhd_le
     omega
-  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     fun s3 => { r with memory := backB (idxBackB s3) }
   refine ⟨hidx_vl, u, back, { ok_eq := ?_, val_eq := ?_, len_eq := ?_, write_back := ?_ }⟩
   · unfold reasm.Reassembly.unit_mut
@@ -230,11 +230,11 @@ theorem reasm_unit_mut_spec
 /-- What `reasm.Reassembly.hold` of slot `idx` returns: `r'` holding slot `idx` (key `heldKey`) with the
 other active slots matching `qrRest`, whose held unit is slot `idx`'s unit in `r`, with its key and cast. -/
 structure HoldPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.hold mem r idx = ok r'
   held_inv : ReasmHeldInv mem cfg r' qrRest idx heldKey
   count_eq : r'.count = r.count
@@ -252,9 +252,9 @@ structure HoldPost
 /-- Holding slot `idx` when `r.holding = r.count` and every active slot `i ≠ idx`
 matches `qrRest`. -/
 private theorem reasm_hold_unheld_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hwf : ReasmWf mem r) (hnotHold : r.holding = r.count) (hidx : idx.val < r.count.val)
@@ -296,10 +296,10 @@ private theorem reasm_hold_unheld_spec
   have hss'_len : ss'.length = ss.length := by simp only [Slice.length, hss'_val, List.length_set]
   have hss'_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS ss') = ok ss' :=
     hrefS ss' hss'_len
-  let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { r with slots := backS ss', holding := idx }
   obtain ⟨e', hrec, he'v⟩ := reasm_recount_spec mem r0 ss' hss'_ref (by rw [hss'_len]; exact hcnt)
-  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { r0 with earliest := e' }
   have hhold_ok : reasm.Reassembly.hold mem r idx = ok r' := by
     unfold reasm.Reassembly.hold
@@ -415,9 +415,9 @@ private theorem reasm_hold_unheld_spec
 /-- Holding slot `idx ≠ r.holding` when every active slot `i ≠ idx` matches `qrRest`
 (works whether or not another slot was previously held, and right after `unit_mut`). -/
 theorem reasm_hold_other_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
@@ -447,7 +447,7 @@ theorem reasm_hold_other_spec
     have hheld_iff := hsl.held_iff
     have huniq := hsl.keys_distinct
     obtain ⟨hidx_info, hact_qr, hqr_act⟩ := hother ss bs hss hbs
-    let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with holding := r.count }
+    let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { r with holding := r.count }
     have hwf_slices := FreeSlices.slices (mem := mem) (r := r0) (idx := r.holding)
       { slots_ref := hss, memory_ref := hbs, count_le := hcnt, memory_fit := hblen, slot_wf := hswfs,
         held_iff_other := fun i hi hne =>
@@ -605,11 +605,11 @@ theorem reasm_hold_other_spec
 /-- What `reasm.Reassembly.hold` of active slot `idx` (key `k`) returns under `ReasmInv`: `r'` holding the
 slot, with `k`'s entry removed from `qr`, whose held unit is slot `idx`'s unit in `r`. -/
 structure HoldEntryPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (k : FictionetSpec.Ip.Host.Key)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.hold mem r idx = ok r'
   held_inv : ReasmHeldInv mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k))) idx k
   count_eq : r'.count = r.count
@@ -619,16 +619,16 @@ structure HoldEntryPost
 
 /-- `reasm.Reassembly.hold` directly under `ReasmInv`. -/
 theorem reasm_hold_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
     (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
     (hact : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-      ∃ (h : idx.val < ss.val.length) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+      ∃ (h : idx.val < ss.val.length) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         let k := keyOf (ss.val[idx.val]'h).key
         HoldEntryPost mem cfg r qr idx k r' := by
   intro ss hss
@@ -679,9 +679,9 @@ theorem reasm_hold_spec
   exact ⟨hidx_vl, r', { hhold_post with }⟩
 
 theorem reasm_held_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hheld : ReasmHeldInv mem cfg r qr heldAt heldKey) :
@@ -694,8 +694,8 @@ theorem reasm_held_spec
   simp only [hnotge, ↓reduceIte]
 
 theorem reasm_held_empty_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hnotHold : r.holding = r.count) :
     reasm.Reassembly.held mem r = ok (Array.to_slice (Std.Array.empty U8)) := by
   unfold reasm.Reassembly.held
@@ -705,10 +705,10 @@ theorem reasm_held_empty_spec
 
 /-- What `reasm.Reassembly.release` returns: `r'` of the same size, holding no slot, matching `qr`. -/
 structure ReleasePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.release mem r = ok r'
   inv : ReasmInv mem cfg r' qr
   count_eq : r'.count = r.count
@@ -719,9 +719,9 @@ structure ReleasePost
 /-- `reasm.Reassembly.release` under `ReasmHeldInv`: frees the held slot,
 recounts `earliest`, and restores `ReasmInv mem cfg r' qr` with `r'.holding = r'.count`. -/
 theorem reasm_release_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hheld : ReasmHeldInv mem cfg r qr heldAt heldKey) :
@@ -735,7 +735,7 @@ theorem reasm_release_spec
   have hheld_iff := hsl.held_iff
   have huniq := hsl.keys_distinct
   obtain ⟨_, _, hact_qr, hqr_act⟩ := hheld.matchSlices ss bs hss hbs
-  let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with holding := r.count }
+  let r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { r with holding := r.count }
   have hfree := reasm_free_other_spec mem cfg r0 qr heldAt hheld.wf.laws hheld.wf.dataMaxBound
     hheld.wf.dataMaxAligned (le_refl _) hheld.heldLt (by dsimp only [r0]; have := hheld.heldLt; omega) hheld.pairwise
     (FreeOtherSlices.slices
@@ -775,8 +775,8 @@ theorem reasm_release_spec
 
 /-- `reasm.Reassembly.release` is a no-op when nothing is held (`r.holding = r.count`). -/
 theorem reasm_release_noop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hnotHold : r.holding = r.count) :
     reasm.Reassembly.release mem r = ok r := by
   unfold reasm.Reassembly.release

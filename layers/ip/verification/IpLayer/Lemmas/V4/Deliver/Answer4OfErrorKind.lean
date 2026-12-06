@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Helper for `Answer4` on an accepted ICMPv4 message with `kind ∈ {3, 11, 12}`

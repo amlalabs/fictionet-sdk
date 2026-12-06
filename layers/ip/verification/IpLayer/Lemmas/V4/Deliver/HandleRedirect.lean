@@ -17,16 +17,16 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- The answer of the whole host to a received ICMPv4 Redirect `w`: the action `act`, the
 paths `st'` and owed frames `owed'` after it, and the host `h'` that implements it. -/
 structure RedirectReply
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat) (w : List UInt8)
-    (link : StackBoundary.LinkCast) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (act : Icmp4Action)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat) (w : List UInt8)
+    (link : StackBoundary.LinkCast) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp4Action)
     (st' : HostPaths) (owed' : List StackBoundary.Frame) : Prop where
   answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act [] st'
   rerouted : Rerouted (hostOf c e4 e6 g4 g6) st' q.owed owed'
@@ -36,18 +36,18 @@ structure RedirectReply
 
 /-- What `v4.handle_redirect` does with a received ICMPv4 Redirect `w`. -/
 structure HandleRedirectPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat) (w : List UInt8)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.handle_redirect mem s.host sender msg = ok h'
   reply : ∃ act st' owed', RedirectReply mem c e4 e6 g4 g6 s q t w link h' act st' owed'
 
 theorem handle_redirect_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
     (link : StackBoundary.LinkCast)
@@ -431,7 +431,7 @@ theorem handle_redirect_spec
           have hrun1 := hredirPost.stage1_run; have hrun2 := hredirPost.reroute_run
           have hc22 := hredirPost.count_eq; have hsz22 := hredirPost.size_eq
           have howes22 := hredirPost.owes; have hok22 := hredirPost.owed_ok
-          let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
             { s.host with
               last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
               redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
@@ -481,7 +481,7 @@ theorem handle_redirect_spec
                         rw [hredir_h']
                         exact hok22 f hf
                   case paths => exact hp'
-                  case pmtu6Paths => exact hinv.pmtu6Paths)
+                  case pmtu => exact hinv.pmtu)
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             RedirectedFields.spec {
               route_set := by simp [HostPaths.route, st'],
@@ -618,23 +618,25 @@ theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
 /-- Learning from an ICMPv4 report changes exactly the tagged path cache.
 The packet surrounding this message establishes whether the report is used. -/
 theorem fragmentation_needed_observed
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (localAddr : U32)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (localAddr : U32)
     (msg : Slice U8) (hlen : 8 ≤ msg.length) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
     (hpayload : h.payload_max.1.val = link - 20)
-    (floor : ∀ row ∈ h.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
-    ∃ p : Std.Array PathMtu4 61#usize,
-      v4.fragmentation_needed mem h localAddr msg = ok { h with pmtu4 := p } ∧
-      IpLayerPmtu.ipv4CacheOf p =
+    (entries : Slice PathMtu4) (view : IpLayerPmtu.Pmtu4View mem h entries)
+    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+    ∃ (p : P4) (learned : Bool) (updated : Slice PathMtu4),
+      v4.fragmentation_needed mem h localAddr msg = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
+      IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
+      IpLayerPmtu.ipv4CacheOf updated h.path_mtu_entries.1.val =
         (let q := (wire msg.val).drop 8
          let dst := addr4 (destination4 q)
          if (quotedProtocol4 q).isSome = true ∧ source4 q = natBytes 4 localAddr.val ∧
              dst.toNat / 2 ^ 24 ≠ 0 ∧ dst.toNat / 2 ^ 24 ≠ 127 ∧ dst.toNat / 2 ^ 28 < 14
-         then (IpLayerPmtu.ipv4CacheOf h.pmtu4).learn link dst
+         then (IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val).learn link dst
            (be16 (wire msg.val) 6) (v4TotalLength q) (v4HeaderLen q)
-         else IpLayerPmtu.ipv4CacheOf h.pmtu4) ∧
-      ∀ row ∈ p.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
+         else IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val) ∧
+      ∀ row ∈ updated.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val := by
   unfold v4.fragmentation_needed
   obtain ⟨q, hq, eq, qlen⟩ := ok_of_spec (show
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
@@ -663,7 +665,7 @@ theorem fragmentation_needed_observed
       · rw [quotedProtocol, ite_eq_left ⟨long, version, ihl⟩] at hn
         cases hn
       · exact (Nat.not_lt_of_ge (by rw [← w_len]; exact fits)) short
-    exact ⟨h.pmtu4, rfl, by simp [absent], floor⟩
+    exact ⟨h.pmtu4, h.has_pmtu4, entries, rfl, view, by simp [absent], floor⟩
   | some original =>
     change quotedProtocol w = some original.protocol.val ∧
       original.header_len.val = v4HeaderLen w ∧ v4HeaderLen w ≤ q.length at read
@@ -741,15 +743,15 @@ theorem fragmentation_needed_observed
         by_cases small : total.val ≤ 68 ∨ total.val ≤ original.header_len.val
         · rcases small with base | head
           · have stop : total ≤ 68#u16 := base
-            exact ⟨h.pmtu4, by rw [ite_eq_left stop], by simp [base], floor⟩
+            exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_left stop], view, by simp [base], floor⟩
           · by_cases base : total.val ≤ 68
             · have stop : total ≤ 68#u16 := base
-              exact ⟨h.pmtu4, by rw [ite_eq_left stop], by simp [base], floor⟩
+              exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_left stop], view, by simp [base], floor⟩
             · have nbase : ¬ total ≤ 68#u16 := base
               have stop : core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
                 change (core.convert.num.FromUsizeU16.from total).val ≤ _
                 rw [fits]; exact head
-              exact ⟨h.pmtu4, by simp [nbase, stop], by simp [head], floor⟩
+              exact ⟨h.pmtu4, h.has_pmtu4, entries, by simp [nbase, stop], view, by simp [head], floor⟩
         · have nbase : ¬ total ≤ 68#u16 := fun v => small (Or.inl v)
           have nhead : ¬ core.convert.num.FromUsizeU16.from total ≤ original.header_len := by
             change ¬ (core.convert.num.FromUsizeU16.from total).val ≤ _
@@ -765,14 +767,12 @@ theorem fragmentation_needed_observed
               ((byteAt_wire msg.val 7 (by simpa [Slice.length] using (by omega : 7 < msg.length))).trans
                 (congrArg UScalar.val av1.symm))
           simp only [ha0, ha1, bind_ok, ← announceVal, ← show announced = core.num.U16.from_be_bytes (Array.make 2#usize [a0, a1]) from rfl]
-          have floorSlot : (IpLayerPmtu.pathSlot4 h dst).mtu ≠ 0#u16 →
-              68 ≤ (IpLayerPmtu.pathSlot4 h dst).mtu.val :=
-            floor _ (List.getElem_mem (by simp [Nat.mod_lt _ (by decide : 0 < 61)]))
+          have floorSlot := IpLayerPmtu.pathSlot4_floor entries h.path_mtu_entries.1.val dst floor
           by_cases legacy : announced = 0#u16
           · have zero : announced.val = 0 := congrArg UScalar.val legacy
             rw [ite_eq_left legacy, ite_eq_left zero]
-            obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h dst
-            let cache := IpLayerPmtu.ipv4CacheOf h.pmtu4
+            obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h entries view dst
+            let cache := IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val
             have linkLimit : payload.val + 20 = cache.limit link dst.bv := by
               unfold cache
               rw [IpLayerPmtu.ipv4CacheOf_limit, payloadVal, hpayload]
@@ -829,9 +829,13 @@ theorem fragmentation_needed_observed
             obtain ⟨mtu, plateauRun, mtuVal, mtuFloor⟩ :=
               IpLayerPmtu.fragmentation_needed_plateau mem h dst corrected
             rw [plateauRun]
-            obtain ⟨p, run, lower, preserve⟩ :=
-              IpLayerPmtu.lower_pmtu4_observed mem h dst mtu link hlink hwidth hpayload mtuFloor floorSlot
-            exact ⟨p, run, by rw [lower, mtuVal, correction], preserve floor⟩
+            obtain ⟨out, updated, post⟩ :=
+              IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor entries view floor
+            have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
+              congrArg (fun a => a.path_mtu_entries.1) post.frame
+            refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+            · exact post.frame ▸ post.view
+            · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
           · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
             rw [ite_eq_right legacy, ite_eq_right nzero]
             by_cases lower : announced < total
@@ -846,17 +850,21 @@ theorem fragmentation_needed_observed
                 · rw [ite_eq_right (show ¬ (68#u16 < announced) from large),
                     max_eq_left (Nat.le_of_not_gt large)]
                   rfl
-              obtain ⟨p, run, cache, preserve⟩ := IpLayerPmtu.lower_pmtu4_observed mem h dst mtu link
-                hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) floorSlot
-              exact ⟨p, run, by rw [cache, mtuVal], preserve floor⟩
-            · exact ⟨h.pmtu4, by rw [ite_eq_right lower],
+              obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
+                hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) entries view floor
+              have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
+                congrArg (fun a => a.path_mtu_entries.1) post.frame
+              refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, post.floor⟩
+              · exact post.frame ▸ post.view
+              · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
+            · exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_right lower], view,
                 by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], floor⟩
       · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
           fun h => unicast (of_decide_eq_true h)
-        exact ⟨h.pmtu4, by rw [ite_eq_right no], by rw [ite_eq_right (fun v => unicast (qualifies.mp v))], floor⟩
+        exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [ite_eq_right no], view, by rw [ite_eq_right (fun v => unicast (qualifies.mp v))], floor⟩
     · have bad : (source != localAddr) = true := bne_iff_ne.mpr hs
       have wrong : source4 w ≠ natBytes 4 localAddr.val := by intro eq; exact hs (srcEq.mp (srcBytes.symm.trans eq))
-      exact ⟨h.pmtu4, by rw [bad]; rfl, by simp only [wrong, false_and, and_false, ↓reduceIte], floor⟩
+      exact ⟨h.pmtu4, h.has_pmtu4, entries, by rw [bad]; rfl, view, by simp only [wrong, false_and, and_false, ↓reduceIte], floor⟩
 
 theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig)
     (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :

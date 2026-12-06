@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The frame stored in slot `k` of the ring, given message metadata `m` and
 the flat byte arena `bs` with stride `size`. -/
@@ -23,8 +23,8 @@ def frameAt (m : icmp.Message) (bs : Slice U8) (size k : Nat) : StackBoundary.Fr
 /-- The arenas `ms`, `bs` of the ring `q` and the frames `fs` its active slots hold (the last
 part of `Owes`), by name. -/
 structure OwesSlices
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
     (ms : Slice icmp.Message) (bs : Slice U8) : Prop where
   queue_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
   bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
@@ -42,8 +42,8 @@ structure OwesSlices
 * each of the `len` active slots holds a message of length `≤ size` whose
   frame is `fs[i]`. -/
 structure Owes
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame) : Prop where
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) : Prop where
   count_pos : 0 < q.count.val
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val

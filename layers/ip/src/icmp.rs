@@ -10,7 +10,7 @@ use fictionet_interface_packets::Frame;
 use fictionet_proto_ip::ipv6;
 
 use crate::memory::{Layout, Memory};
-use crate::{PMTU6_SLOTS, Pmtu6, path_payload6};
+use crate::{Pmtu6, path_payload6};
 
 /// The longest message kept by default (`Limits::message_bytes`): one
 /// full datagram of a 1500-octet link.
@@ -148,11 +148,7 @@ impl<M: Memory> Icmp<M> {
     /// packets it is sending along the path").
     #[cold]
     #[inline(never)]
-    pub fn front_fitting(
-        &mut self,
-        pmtu6: &[Pmtu6; PMTU6_SLOTS],
-        link: u32,
-    ) -> Option<Header<Frame<u32>>> {
+    pub fn front_fitting(&mut self, pmtu6: &[Pmtu6], link: u32) -> Option<Header<Frame<u32>>> {
         while self.len > 0 {
             let first = self.first_bytes();
             let fits = match ipv6::fixed(first) {

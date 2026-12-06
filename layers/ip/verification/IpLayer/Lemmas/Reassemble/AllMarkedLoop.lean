@@ -13,7 +13,7 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -299,7 +299,7 @@ theorem setSlice_preserves_other_slot {bs : Slice U8} {dataMax idx j off : Nat} 
 /-- What `reasm.Reassembly.new_loop` leaves: octets `octets'` read as `bs'`, as long as `bs`, with every
 slot's block map clear. -/
 structure NewLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (count data_max k : Usize) (octets : Re) (bs : Slice U8) (octets' : Re) (bs' : Slice U8) : Prop where
   ok_eq : reasm.Reassembly.new_loop mem count data_max octets k = ok octets'
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref octets' = ok bs'
@@ -308,7 +308,7 @@ structure NewLoopPost
       bs'.val[slotBlocksOff data_max.val j + b]? = some 0#u8
 
 private theorem new_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaw : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
@@ -419,9 +419,9 @@ private theorem new_loop_spec
 
 /-- What `reasm.Reassembly.new` returns: an empty reassembly `r` of `layout`'s size, holding no slot. -/
 structure NewPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (octets : Re) (slots : Sl) (layout : memory.Layout)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.new mem octets slots layout = ok r
   inv : ReasmInv mem cfg r []
   count_eq : r.count = layout.slots
@@ -431,7 +431,7 @@ structure NewPost
 /-- `reasm.Reassembly.new` establishes `ReasmInv mem cfg r []` for any `cfg : HostConfig`
 and any valid layout (`data_max ≤ 65472`, `data_max % 8 = 0`, slices large enough). -/
 theorem reasm_new_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : ReasmSliceLaws mem)
     (octets : Re) (slots : Sl) (layout : memory.Layout)
     (hdm : layout.data_max.val ≤ 65472) (halign : layout.data_max.val % 8 = 0)
@@ -450,7 +450,7 @@ theorem reasm_new_spec
   obtain ⟨octets', bs', hloop⟩ :=
     new_loop_spec mem hlaws.2 layout.slots layout.data_max hdm halign layout.slots.val
       0#usize octets bs0 (Nat.sub_le _ _) hbs0 hbs0_len (fun _ hj => by simp at hj)
-  let r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { memory := octets'
       slots := backS s1
       count := layout.slots
@@ -533,8 +533,8 @@ theorem reasm_new_spec
 /-! ### `slot`, `expired`, and `wake` -/
 
 theorem reasm_slot_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ (h : idx.val < ss.val.length),
@@ -551,8 +551,8 @@ theorem reasm_slot_spec
   rw [hss, bind_ok, hsl, hslv]
 
 theorem reasm_expired_wf_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (now : U64)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize) (now : U64)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ (h : idx.val < ss.val.length) (b : Bool),
@@ -593,7 +593,7 @@ theorem reasm_expired_wf_spec
 
 /-- The entry `q` of an expired slot `sl` (slot `idx` of `bs`): it matches the slot and is past its timeout
 at `now`, as is the reassembly's earliest deadline. -/
-structure ExpiredEntry (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure ExpiredEntry (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64) (bs : Slice U8) (sl : reasm.Slot)
     (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
@@ -605,8 +605,8 @@ structure ExpiredEntry (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl
 /-- What `reasm.Reassembly.expired` finds of slot `idx` (read as `sl`) at `now`: `b` says whether the
 slot is active and past its timeout, and an expired slot matches its entry, which is past its timeout too. -/
 structure ExpiredPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool) (sl : reasm.Slot) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
@@ -617,17 +617,17 @@ structure ExpiredPost
 
 /-- Slot `idx` of the slot slice `ss` (octets `bs`) and what `reasm.Reassembly.expired` finds of it. -/
 structure ExpiredSlot
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   idx_lt : idx.val < ss.val.length
   found : ∃ (b : Bool), ExpiredPost mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
 
 theorem reasm_expired_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64)
     (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val) :

@@ -3,7 +3,9 @@ import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
 import IpLayer.Effect.ArenasFit
+import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
+import IpLayer.Effect.New
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Step.DropTo
@@ -75,7 +77,7 @@ private theorem callTime_max_lt {now clock bound : Nat} (h : max now clock < bou
 private abbrev StackIp := fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
   (Std.Array fictionet_layer_ip.Cidr6 4#usize) (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
   (Std.Array fictionet_layer_ip.routes.Route6 8#usize) (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-  (Std.Array U8 7280#usize) (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
+  (Std.Array U8 7280#usize) (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -115,7 +117,7 @@ private theorem deliver_link_up_notice_address
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (r : fictionet_interface_packets.AddressReport) :
     deliver_link_up_notice ip now (.Address r) = ok (true, ip) := by
   simp [deliver_link_up_notice,
@@ -150,7 +152,7 @@ private theorem deliver_link_up_notice_parameters
     ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
       ip'.host.want_wake = ip.host.want_wake := by
-  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
       host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake := by
     unfold fictionet_layer_ip.Host.link_parameters
@@ -186,20 +188,20 @@ private theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip) := by
   -- With no ICMP message owed, dropping those owed to the unresolved hop changes nothing.
   have hloop : fictionet_layer_ip.icmp.Icmp.drop_to_loop
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       ip.host.icmp u.next_hop 0#usize 0#usize =
       ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
         ip.host.icmp.start, ip.host.icmp.len) := by
     rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop]
     simp [hicmp]
   have hu : fictionet_layer_ip.Ip.unreachable
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       ip u.next_hop = ok ip := by
     unfold fictionet_layer_ip.Ip.unreachable fictionet_layer_ip.icmp.Icmp.drop_to
     rw [hloop]
@@ -217,18 +219,18 @@ theorem deliver_link_up_notice_unreachable_filter
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (hinv : IpLayerSend.IpInv
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       c e4 e6 g4 g6 ip q) :
     let keep := IpLayerDropTo.Keep u.next_hop
     ∃ ip', deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧
       IpLayerSend.IpInv
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         c e4 e6 g4 g6 ip' { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
@@ -349,7 +351,7 @@ theorem drain_link_up_unreachable_before_due
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) (n : Nat) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q)
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
@@ -360,7 +362,7 @@ theorem drain_link_up_unreachable_before_due
       l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
@@ -384,7 +386,7 @@ theorem drain_link_up_single_unreachable
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q)
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
@@ -395,7 +397,7 @@ theorem drain_link_up_single_unreachable
       l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
@@ -418,10 +420,10 @@ private theorem deliver_queued_link_notice_filter
     (ip : StackIp) (now : U64) (item : fictionet_layer_link.OwedUp)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q) :
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q) :
     ∃ ip', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip'
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
         { q with
           owed := q.owed.filter (keepQueuedNotice item)
           linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 item } := by
@@ -454,7 +456,7 @@ theorem drain_link_up_filter_before_due
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp) (q : Whole.State) (failed : Bool) (now : U64),
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q →
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
       let notices := LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32
@@ -464,7 +466,7 @@ theorem drain_link_up_filter_before_due
         l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
         l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
         ip'.host.now = ip.host.now ∧
-        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip'
+        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
           { q with
             owed := q.owed.filter keep
             linkMtu6 := notices.foldl (queuedLinkMtu c.mtu.val) q.linkMtu6 } ∧
@@ -810,7 +812,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
       decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     by_cases hlt : s'.link.arp_due < s'.link.due <;> simp [hlt]
   have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s'.ip = ok core.num.U64.MAX := by
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
@@ -1267,7 +1269,7 @@ theorem short_eth_accepts_complete_arp_rfc (frame : Slice U8)
 theorem needs_ip_drain_complete_rfc (s : Stack) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_ip_drain s = ok true) ∧
@@ -1282,7 +1284,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         s'.ip.host.want_wake = core.num.U64.MAX ∧
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s'.ip = ok core.num.U64.MAX) := by
   constructor
   · intro w hwake hdue
@@ -1336,7 +1338,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
     let ip1 := { s.ip with host := { s.ip.host with want_wake := core.num.U64.MAX } }
     have hprep :
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.ip s.last_now = ok (none, ip1) := by
       unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       rw [IpLayerHost.call_time_eq, Std.bind_ok, hwant_step]
@@ -1410,7 +1412,7 @@ private theorem reasm_new_loop_ok :
       4 - at_.val ≤ k →
       ∃ octets',
         fictionet_layer_ip.reasm.Reassembly.new_loop
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           4#usize 1504#usize octets at_ = ok octets' := by
   intro k
   induction k with
@@ -1451,7 +1453,7 @@ private theorem reasm_new_loop_ok :
         let s2 ← core.slice.Slice.fill core.clone.CloneU8 s1 0#u8
         let at1 ← at_ + 1#usize
         fictionet_layer_ip.reasm.Reassembly.new_loop
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           4#usize 1504#usize (back (iback s2)) at1) = ok octets'
       rw [bind_pair_ok rfl, bind_pair_ok hidx, hfill, Std.bind_ok, hat1, Std.bind_ok]
       exact hrec
@@ -1533,18 +1535,19 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   obtain ⟨p4, p6, hp, hp4, hp6⟩ := payload_limits_bounds mtu hmin hmax
   have hlim : fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA =
       ok { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-           slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize } := by
+           slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) } := by
     unfold fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.ADDRESSES
       fictionet_layer_ip.routes.ROUTES fictionet_layer_ip.reasm.SLOTS fictionet_layer_ip.icmp.QUEUE
       fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA
+      fictionet_layer_ip.PMTU4_SLOTS fictionet_layer_ip.PMTU6_SLOTS
     rfl
   let need : fictionet_layer_ip.memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
       slots := 4#usize, data_max := 1504#usize, reassembly_bytes := 7280#usize,
-      messages := 2#usize, message_bytes := 1500#usize, messages_bytes := 3000#usize }
+      messages := 2#usize, message_bytes := 1500#usize, messages_bytes := 3000#usize, path_mtu_entries := (61#usize, 61#usize) }
   have hlay : fictionet_layer_ip.memory.layout
       { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-        slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize } =
+        slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) } =
       ok need := by
     have hdiv : (1504#usize / 8#usize : Result Usize) = ok 188#usize := by
       obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 1504#usize) (y := 8#usize) (by scalar_tac))
@@ -1561,7 +1564,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     have hcapped : (IpEffect.cappedDataMax
         { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
           slots := 4#usize, data_max := 1504#usize, messages := 2#usize,
-          message_bytes := 1500#usize }) = 1504#usize := by
+          message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) }) = 1504#usize := by
       unfold IpEffect.cappedDataMax
       rw [IpEffect.reasm_DATA_MAX_eq]
       simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte]
@@ -1578,12 +1581,13 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
         routes6Eq := rfl
         slotsEq := rfl
         messagesEq := rfl
-        messageBytesEq := rfl }⟩
+        messageBytesEq := rfl
+        pathMtuEntriesEq := rfl }⟩
   let arenas : fictionet_layer_ip.memory.Arenas IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
       addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
       routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
@@ -1591,9 +1595,11 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
       reassembly := Std.Array.repeat 7280#usize 0#u8
       messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-      message_bytes := Std.Array.repeat 3000#usize 0#u8 }
+      message_bytes := Std.Array.repeat 3000#usize 0#u8
+      path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+      path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
   have hfit : fictionet_layer_ip.memory.Arenas.fit
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas need = ok true := by
     have hlen : ∀ {α : Type} (n : Usize) (x : α),
         Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
@@ -1604,7 +1610,8 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (r4 := arenas.routes4.to_slice) (r6 := arenas.routes6.to_slice)
       (sl := arenas.slots.to_slice) (re := arenas.reassembly.to_slice)
       (ms := arenas.messages.to_slice) (mb := arenas.message_bytes.to_slice)
-      rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
+      (p4 := arenas.path_mtu4.to_slice) (p6 := arenas.path_mtu6.to_slice)
+      rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
     all_goals (simp only [arenas, need, hlen]; decide)
   obtain ⟨ms1, hfill_ms, _⟩ := slice_fill_ok fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone
     (fun _ => rfl) arenas.messages.to_slice fictionet_layer_ip.icmp.NO_MESSAGE
@@ -1616,6 +1623,10 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     (fun _ => rfl) arenas.routes4.to_slice fictionet_layer_ip.routes.NO_ROUTE4
   obtain ⟨r6_1, hfill_r6, _⟩ := slice_fill_ok fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone
     (fun _ => rfl) arenas.routes6.to_slice fictionet_layer_ip.routes.NO_ROUTE6
+  obtain ⟨pm4_1, hfill_pm4, _⟩ := slice_fill_ok fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.path_mtu4.to_slice fictionet_layer_ip.NO_PMTU4
+  obtain ⟨pm6_1, hfill_pm6, _⟩ := slice_fill_ok fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.path_mtu6.to_slice fictionet_layer_ip.NO_PMTU6
   obtain ⟨sl1, hfill_sl, _⟩ := slice_fill_ok fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone
     (fun _ => rfl) arenas.slots.to_slice fictionet_layer_ip.reasm.FREE
   obtain ⟨oct1, hloop_re⟩ := reasm_new_loop_ok 4 0#usize arenas.reassembly (by decide)
@@ -1625,11 +1636,11 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { queue := Std.Array.from_slice arenas.messages ms1, bytes := arenas.message_bytes,
       count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
   have howed_eq : fictionet_layer_ip.icmp.Icmp.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas.messages arenas.message_bytes need = ok owed := by
     unfold fictionet_layer_ip.icmp.Icmp.new
     change (do
@@ -1645,7 +1656,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { config := cfg
       v4 := Std.Array.from_slice arenas.addresses4 a4_1, v4_len := 0#usize
       v6 := Std.Array.from_slice arenas.addresses6 a6_1, v6_len := 0#usize
@@ -1662,15 +1673,21 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       groups4_len := 0#usize, groups6_len := 0#usize
       groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
       groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
-      pmtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
+      pmtu6 := Std.Array.from_slice arenas.path_mtu6 pm6_1
+      path_mtu_entries := (arenas.path_mtu4.to_slice.len, arenas.path_mtu6.to_slice.len)
+      has_pmtu4 := false
+      has_pmtu6 := false
       link_mtu6 := 0#u32, acquiring4 := .No
-      pmtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4 }
+      pmtu4 := Std.Array.from_slice arenas.path_mtu4 pm4_1 }
   have hhost_eq : fictionet_layer_ip.Host.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed = ok h0 := by
-    unfold fictionet_layer_ip.Host.new
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
+        (arenas.path_mtu4, arenas.path_mtu6) = ok h0 := by
+    rw [IpEffect.host_new_eq]
     simp only [hlim_new, Std.bind_ok, cfg, hp]
     change (do
+      let pmtu4Read ← ok arenas.path_mtu4.to_slice
+      let pmtu6Read ← ok arenas.path_mtu6.to_slice
       let (s, b0) ← ok (arenas.addresses4.to_slice, fun s => Std.Array.from_slice arenas.addresses4 s)
       let s1 ← core.slice.Slice.fill fictionet_layer_ip.Cidr4.Insts.CoreCloneClone s fictionet_layer_ip.NO_CIDR4
       let (s2, b1) ← ok (arenas.addresses6.to_slice, fun s => Std.Array.from_slice arenas.addresses6 s)
@@ -1679,25 +1696,37 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       let s5 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone s4 fictionet_layer_ip.routes.NO_ROUTE4
       let (s6, b3) ← ok (arenas.routes6.to_slice, fun s => Std.Array.from_slice arenas.routes6 s)
       let s7 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone s6 fictionet_layer_ip.routes.NO_ROUTE6
-      ok { h0 with v4 := b0 s1, v6 := b1 s3, routes4 := b2 s5, routes6 := b3 s7 }) = ok h0
-    rw [bind_pair_ok rfl, hfill_a4, Std.bind_ok, bind_pair_ok rfl, hfill_a6, Std.bind_ok,
-      bind_pair_ok rfl, hfill_r4, Std.bind_ok, bind_pair_ok rfl, hfill_r6, Std.bind_ok]
+      let (p4, b4) ← ok (arenas.path_mtu4.to_slice, fun s => Std.Array.from_slice arenas.path_mtu4 s)
+      let filled4 ← core.slice.Slice.fill fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone p4 fictionet_layer_ip.NO_PMTU4
+      let (p6, b5) ← ok (arenas.path_mtu6.to_slice, fun s => Std.Array.from_slice arenas.path_mtu6 s)
+      let filled6 ← core.slice.Slice.fill fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone p6 fictionet_layer_ip.NO_PMTU6
+      ok { h0 with
+        v4 := b0 s1
+        v6 := b1 s3
+        routes4 := b2 s5
+        routes6 := b3 s7
+        path_mtu_entries := (pmtu4Read.len, pmtu6Read.len)
+        pmtu4 := b4 filled4
+        pmtu6 := b5 filled6 }) = ok h0
+    rw [Std.bind_ok, Std.bind_ok, bind_pair_ok rfl, hfill_a4, Std.bind_ok, bind_pair_ok rfl, hfill_a6, Std.bind_ok,
+      bind_pair_ok rfl, hfill_r4, Std.bind_ok, bind_pair_ok rfl, hfill_r6, Std.bind_ok,
+      bind_pair_ok rfl, hfill_pm4, Std.bind_ok, bind_pair_ok rfl, hfill_pm6, Std.bind_ok]
   let r0 : fictionet_layer_ip.reasm.Reassembly IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { memory := oct1, slots := Std.Array.from_slice arenas.slots sl1, count := 4#usize,
       data_max := 1504#usize, holding := 4#usize, earliest := core.num.U64.MAX }
   have hreasm_eq : fictionet_layer_ip.reasm.Reassembly.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas.reassembly arenas.slots need = ok r0 := by
     unfold fictionet_layer_ip.reasm.Reassembly.new
     change (do
       let (s, b0) ← ok (arenas.slots.to_slice, fun s => Std.Array.from_slice arenas.slots s)
       let s1 ← core.slice.Slice.fill fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone s fictionet_layer_ip.reasm.FREE
       let t ← fictionet_layer_ip.reasm.Reassembly.new_loop
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         4#usize 1504#usize arenas.reassembly 0#usize
       ok { memory := t, slots := b0 s1, count := 4#usize, data_max := 1504#usize,
            holding := 4#usize, earliest := core.num.U64.MAX }) = ok r0
@@ -1706,28 +1735,16 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
-    { host := h0, reasm := r0 }
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
+    { host := { h0 with path_mtu_entries := need.path_mtu_entries }
+      reasm := r0 }
   refine ⟨ip0, ?_, ?_, ?_, ?_⟩
-  · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new fictionet_layer_ip.Ip.new
-    simp only [hlim, Std.bind_ok, hlay]
-    change (do
-      let b ← fictionet_layer_ip.memory.Arenas.fit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-        arenas need
-      if b then do
-        let o ← fictionet_layer_ip.icmp.Icmp.new
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-          arenas.messages arenas.message_bytes need
-        let h ← fictionet_layer_ip.Host.new
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-          cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 o
-        let r ← fictionet_layer_ip.reasm.Reassembly.new
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-          arenas.reassembly arenas.slots need
-        ok (some { host := h, reasm := r })
-      else ok none) = ok (some ip0)
-    simp only [hfit, Std.bind_ok, ↓reduceIte, howed_eq, hhost_eq, hreasm_eq, ip0]
+  · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new
+    simp only [hlim, Std.bind_ok]
+    change fictionet_layer_ip.Ip.new _ cfg _ arenas = ok (some ip0)
+    rw [IpEffect.ip_new_eq, hlay, Std.bind_ok, hfit, Std.bind_ok]
+    simp only [↓reduceIte]
+    rw [howed_eq, Std.bind_ok, hhost_eq, Std.bind_ok, hreasm_eq, Std.bind_ok]
   · change fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ p6.val
     rw [hp6]
     unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
@@ -1747,7 +1764,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
 /-- The native IPv6 address walk keeps the pending ICMP FIFO and host
 clock and IPv4 routing state, including when the address table is full. -/
 private theorem configure6_loop_queue_clock
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (a : Std.Array fictionet_layer_ip.Cidr6 5#usize) (limit : Usize)
     (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
       (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
@@ -1760,7 +1777,7 @@ private theorem configure6_loop_queue_clock
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)) (j : Usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (j : Usize)
     (hbound : host.v6_len.val ≤ 4)
     (run : Stack.configure6_loop a limit link host j = ok host') :
     host'.icmp = host.icmp ∧ host'.now = host.now ∧
@@ -1813,14 +1830,14 @@ private theorem configure6_loop_queue_clock
               cases result <;> simp at hassigned
               exact ⟨_, hreport⟩
           have haddr : ∃ s6,
-              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
+              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
               host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val =
                 host.v6.val.take host.v6_len.val :=
             ⟨host.v6.to_slice, rfl, by
               have hf : (4#usize).val = 4 := by scalar_tac
               simpa only [Slice.length, Std.Array.val_to_slice, host.v6.property, hf] using hbound, by rw [Std.Array.val_to_slice]⟩
           obtain ⟨b, h1, hadd, fields, shape, readback⟩ :=
-            IpLayerHost.host_add6_readback_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
+            IpLayerHost.host_add6_readback_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 hlaws host _ cidr haddr
           obtain ⟨⟨hcfg, -⟩, hv4, hv4len, last4, -, -, -, hicmp, -, -, routes6, hnow,
             -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ := fields
           rw [hadd, Std.bind_ok] at hhost1
@@ -1891,7 +1908,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)) (gateway : U128),
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (gateway : U128),
       Stack.configure6_loop s.addrs6 s.addrs6_len s.link { s.ip.host with v6_len := 0#usize } 0#usize = ok host ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
         fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 s.link.nd) = ok gateway ∧
@@ -1902,14 +1919,14 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       IpLayerHost.redirOf s'.ip.host = IpLayerHost.redirOf s.ip.host ∧
       host.icmp = s.ip.host.icmp ∧ host.v6_len.val ≤ 4 ∧
       host.routes6_len = s.ip.host.routes6_len ∧
-      (let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+      (let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ :=
          { host with
            config := { host.config with gateway6 := gateway }
            last6 := (0#u128, 0#u128, none)
            last6_until := core.num.U64.MAX }
        if s.ip.host.icmp.len != 0#usize then
          fictionet_layer_ip.Host.revalidate_owed6
-           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
            ready s.last_now = ok s'.ip.host
        else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp)
 
@@ -1927,7 +1944,7 @@ abbrev Configure6HostFrame (s s' : Stack) : Prop :=
 /-- The same native configuration walk preserves every host field outside
 the actual address, gateway, IPv6 cache and owed queue updates. -/
 theorem configure6_install_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
       Configure6HostFrame s s' ∧
@@ -1953,7 +1970,7 @@ theorem configure6_install_frame (s s' : Stack)
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
   obtain ⟨updated, queueRun, run⟩ := (do_eq_ok_iff _ _ _).mp run
-  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ :=
     { host with
       config := { host.config with gateway6 := gateway }
       last6 := (0#u128, 0#u128, none)
@@ -2016,7 +2033,7 @@ theorem configure6_install_frame (s s' : Stack)
       exact ⟨rfl, icmp⟩
 
 theorem configure6_host_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
       Configure6HostFrame s s' := by
@@ -2024,38 +2041,38 @@ theorem configure6_host_frame (s s' : Stack)
   exact ⟨queue, reasm, clock, host⟩
 
 theorem configure6_state_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
   obtain ⟨queue, reasm, clock, _⟩ := configure6_host_frame s s' hlaws run
   exact ⟨queue, reasm, clock⟩
 
 theorem configure6_queue_clock (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
   (configure6_state_frame s s' hlaws run).1
 
 /-- The actual configurator owes exactly the surviving queued frames under its
 new gateway and installed IPv6 addresses. -/
 theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.configure6 s = ok s') :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) ∧
       s'.ip.host.icmp.count = s.ip.host.icmp.count ∧ s'.ip.host.icmp.size = s.ip.host.icmp.size ∧
       s'.ip.host.icmp.start = s.ip.host.icmp.start := by
   obtain ⟨_, _, host, gateway, _, _, addresses, addressCount, config, _, _, _, _, _,
     queue, capacity, routes, queueRun⟩ := configure6_queue_clock s s' laws run
-  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ :=
     { host with
       config := { host.config with gateway6 := gateway }
       last6 := (0#u128, 0#u128, none)
       last6_until := core.num.U64.MAX }
-  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
   have input : IpLayerQueue.Owes mem ready.icmp frames := by
     change IpLayerQueue.Owes mem host.icmp frames
     rw [queue]
@@ -2087,12 +2104,12 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
     exact ⟨by simpa only [empty] using owed, rfl, rfl, rfl⟩
 
 theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.configure6 s = ok s') :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) :=
   (configure6_owed_geometry s s' frames laws owed countBound noStatic run).1
@@ -2100,7 +2117,7 @@ theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
 /-- Native sync retains the host clock. Equal generations preserve the
 entire stack; changed generations use the actual IPv6 configuration step. -/
 theorem sync6_state_frame (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.sync6 s = ok (changed, s')) :
     (s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
@@ -2118,7 +2135,7 @@ theorem sync6_state_frame (s s' : Stack) (changed : Bool)
     exact ⟨⟨frame.1.1, fun h => Bool.noConfusion h, fun _ => hconfigured⟩, frame.2⟩
 
 theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.sync6 s = ok (changed, s')) :
     s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
@@ -2128,7 +2145,7 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
 /-- A changed native synchronization has the exact configuration host
 frame; unchanged synchronization keeps the entire original stack. -/
 theorem sync6_host_frame (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.sync6 s = ok (changed, s')) :
     (changed = false → s' = s) ∧ (changed = true → Configure6HostFrame s s') := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed hlaws run
@@ -2137,12 +2154,12 @@ theorem sync6_host_frame (s s' : Stack) (changed : Bool)
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
 theorem sync6_owed_geometry (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.sync6 s = ok (changed, s')) :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (if changed then
         frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
           (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))
@@ -2156,12 +2173,12 @@ theorem sync6_owed_geometry (s s' : Stack) (changed : Bool) (frames : List Stack
   | true => exact configure6_owed_geometry s s' frames laws owed countBound noStatic (configured rfl)
 
 theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.sync6 s = ok (changed, s')) :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (if changed then frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val)) else frames) :=
   (sync6_owed_geometry s s' changed frames laws owed countBound noStatic run).1
@@ -2174,13 +2191,13 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (run : Stack.sync6 s = ok (changed, s')) :
     let addresses := s'.ip.host.v6.val.take s'.ip.host.v6_len.val
     let frames := if changed then
       q.owed.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses)
       else q.owed
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp frames ∧
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp frames ∧
       IpLayerHost.PathsInv s'.ip.host.config (IpLayerHost.redirOf s'.ip.host)
         (if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths) ∧
       ∀ f ∈ frames, IpLayerSend.OwedFrameOk s'.ip.host.config e4
@@ -2262,7 +2279,7 @@ theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
 the input prefix bound and the Link own-address validity certificate. -/
 theorem sync6_installed_addresses_valid (s s' : Stack) (changed : Bool)
     {cfg : _root_.Link.Calls.Config} {linkState : _root_.Link.Calls.State}
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (linkInv : LinkLayerState.StateInv cfg s.link linkState)
     (prefixes : ∀ e ∈ s.addrs6.val.take s.addrs6_len.val, e.«prefix».val ≤ 128)
     (run : Stack.sync6 s = ok (changed, s')) :
@@ -2301,10 +2318,10 @@ private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
     intro active
     simpa only [sameIpv4] using matched.gathering active
 
-private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {cfg cfg' : HostConfig}
-    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {table : List (Key × Reassembly)}
     (sameTimeout : timeout cfg' = timeout cfg)
     (sameIpv4 : destined4 cfg' = destined4 cfg)
@@ -2327,11 +2344,11 @@ facts. This does not assert that the newly installed configuration is valid. -/
 theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s')) :
     let addresses := if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6
-    ReasmInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    ReasmInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       (hostOf s'.ip.host.config e4 addresses g4 g6) s'.ip.reasm q.reasm ∧
       ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) q.reasm ∧
       s'.ip.host.now = s.ip.host.now ∧ s'.last_now = s.last_now := by
@@ -2357,7 +2374,7 @@ Address validity and IPv6 MTU support are separate missing validations. -/
 theorem sync6_config_ok (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (run : Stack.sync6 s = ok (changed, s'))
     (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
@@ -2380,11 +2397,11 @@ theorem sync6_config_ok (s s' : Stack) (changed : Bool)
     · split_ifs at minimum <;> omega
     · exact ipv6Mtu rfl empty
 
-private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
-    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {table : List (Key × Reassembly)}
     (valid : ConfigOk c e4 e6 g4 g6)
     (matched : ReasmInv mem (hostOf c e4 e6 g4 g6) reasm table) :
@@ -2430,7 +2447,7 @@ certificate under the separately validated current configuration. -/
 theorem sync6_v4_expirable (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s'))
     (valid : ConfigOk s'.ip.host.config e4
@@ -2449,7 +2466,7 @@ No historical RFC run is changed or claimed here. -/
 theorem sync6_post_inv (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s'))
     (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
@@ -2460,7 +2477,7 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       owed := if changed then q.owed.filterMap
         (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses) else q.owed
       paths := if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths }
-    IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s'.ip.host.config e4 addresses g4 g6 s'.ip post ∧
       ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) post.reasm := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
@@ -2545,10 +2562,8 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       dataRoom := by rw [reasm, sameLimit4]; exact inv.dataRoom
       sound := inv.sound
       v4Live := inv.v4Live
-      pmtu6Paths := by rw [shape]; exact inv.pmtu6Paths
-      pmtu6Table := by rw [shape, sameMtu]; exact inv.pmtu6Table
-      pmtu4Cache := by rw [shape]; exact inv.pmtu4Cache
-      pmtu4Floor := by rw [shape]; exact inv.pmtu4Floor
+      pmtu := by rw [shape, sameMtu]; exact inv.pmtu
+      pmtu4 := by rw [shape]; exact inv.pmtu4
       acquiring4 := by rw [shape]; exact inv.acquiring4
       holdNone := by rw [reasm]; exact inv.holdNone }, stored⟩
     rw [addressCount]
@@ -2712,11 +2727,11 @@ theorem prepare_ip_ready_from_current_header (s : Stack)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s.ip s.last_now = ok (some ipHeader, ip))
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
@@ -2767,7 +2782,7 @@ theorem link_callback_then_prepare_ip_ready {c : _root_.Link.Calls.Config}
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (inv : LinkLayerState.StateInv c s.link q)
@@ -2776,7 +2791,7 @@ theorem link_callback_then_prepare_ip_ready {c : _root_.Link.Calls.Config}
     (selection : tx.Stack.prepare_link s = ok (some linkPlan, selected))
     (emitted : tx.Stack.emit_link selected linkPlan out = ok (next, written))
     (ipPrepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s.ip s.last_now = ok (some ipHeader, ip))
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem next.link ipHeader.requested = ok (.Now linkHeader))
@@ -2789,7 +2804,7 @@ theorem link_callback_then_prepare_ip_ready {c : _root_.Link.Calls.Config}
   obtain ⟨_, sameIp, _, _, sameClock⟩ := prepare_emit_link_before_due_queue_frame
     s selected next q linkPlan out written inv early empty selection emitted
   have reentered : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       next.ip next.last_now = ok (some ipHeader, ip) := by
     rw [sameIp, sameClock]
     exact ipPrepared
@@ -2870,7 +2885,7 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
 
 /-- Native IPv6 synchronization changes IP configuration but not Link. -/
 theorem sync6_link_frame (s final : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (synced : Stack.sync6 s = ok (changed, final)) : final.link = s.link := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s final changed hlaws synced
   cases changed with
@@ -2881,7 +2896,7 @@ theorem sync6_link_frame (s final : Stack) (changed : Bool)
 quiet. An owed frame after synchronization enables the IP drain. -/
 theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (s quietState final : Stack) (q : _root_.Link.Calls.State) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (inv : LinkLayerState.StateInv c s.link q)
     (early : max s.last_now.val s.link.now.val < min s.link.due.val s.link.arp_due.val)
     (empty : s.link.owed_up_len = 0#usize) (owed : 0 < s.ip.host.icmp.len.val)
@@ -3119,12 +3134,12 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
           (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
           (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
           (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-          (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+          (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
         (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
         (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device) {l h},
         LinkLayerTop.TopRel c (states 0).link l h →
         (states 0).link.owed_up_len = 0#usize → 0 < (states 0).ip.host.icmp.len.val →
-        IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 →
+        IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 →
         (∀ k, k < count →
           max (states k).last_now.val (states k).link.now.val <
             min (states k).link.due.val (states k).link.arp_due.val ∧
@@ -3138,7 +3153,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
         Stack.sync6 quietState = ok (changed, synchronized) →
         (changed = true → 0 < synchronized.ip.host.icmp.len.val) →
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           synchronized.ip synchronized.last_now = ok (some ipHeader, ip) →
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
           LinkLayerState.Mem synchronized.link ipHeader.requested = ok (.Now linkHeader) →
@@ -3205,11 +3220,11 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
     (ipReady : ∀ body : Slice U8, body.length = head.bytes.length →
       ∃ ip packet,
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
         ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
       ∃ link frame,
@@ -3221,7 +3236,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
       next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
       written.val = frame.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ∧
@@ -3230,7 +3245,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
       IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
       body.length = head.bytes.length ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (next.ip, packet) ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         LinkLayerState.Mem s.link s.last_now plan.request prefixBytes = ok (next.link, frame) ∧
@@ -3377,11 +3392,11 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
     (ipReady : ∀ body : Slice U8, body.length = head.bytes.length →
       ∃ ip packet,
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
         ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
       ∃ link frame,
@@ -3393,7 +3408,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
       next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
       written.val = frame.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ∧
@@ -3402,7 +3417,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
       IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
       body.length = head.bytes.length ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (next.ip, packet) ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         LinkLayerState.Mem s.link s.last_now plan.request prefixBytes = ok (next.link, frame) := by
@@ -3415,11 +3430,11 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
     bodyRoom, ipEmit, linkWrap⟩
 
 /-- A successful prepare identifies the actual settled queue head used by emit. -/
-theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
-    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : FictionetSpec.Ip.Host.Whole.State) (now emitNow : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (inv : IpLayerSend.IpInv mem c e4 e6 g4 g6 before q)
@@ -3468,11 +3483,11 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       exact ⟨ip, packet, emitted, packetLen, packetBytes, clock,
         by simpa only [remaining] using afterInv.owed, after, afterInv, remaining, step⟩
 
-theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
-    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : FictionetSpec.Ip.Host.Whole.State) (now emitNow : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (inv : IpLayerSend.IpInv mem c e4 e6 g4 g6 before q)
@@ -3562,31 +3577,31 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
     {l h} (related : LinkLayerTop.TopRel linkConfig s.link l h)
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (inv6 : IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z)
     (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip s.last_now = ok (some ipHeader, settled.ip))
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip s.last_now = ok (some ipHeader, settled.ip))
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
     (sumFits : linkHeader.len.val + ipHeader.len.val ≤ Usize.max) :
     ∃ (plan : tx.IpOnlyPlan) (ready : Stack) (head : StackBoundary.Frame)
       (rest : List StackBoundary.Frame) (qReady : FictionetSpec.Ip.Host.Whole.State),
       tx.Stack.prepare_ip s = ok (some (.Emit plan), ready) ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ready.ip qReady ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ready.ip qReady ∧
       qReady.owed = head :: rest ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip.host.icmp (head :: rest) ∧
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 ready.ip.host.icmp (head :: rest) ∧
       plan.request = ipHeader.requested ∧
       IpLayerWire.addrOf plan.request.next_hop = head.nextHop ∧
       ∀ out : Slice U8, out.length = plan.frame_len.val →
         ∃ (next : Stack) (written packet : Slice U8)
           (qAfter : FictionetSpec.Ip.Host.Whole.State) (events : List _root_.Link.Calls.Ev),
           tx.Stack.emit_ip ready plan out = ok (next, written) ∧
-          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 next.ip.host.icmp rest ∧
+          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 next.ip.host.icmp rest ∧
           next.ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
           written.length = plan.frame_len.val ∧
           IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
-          IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
+          IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
           FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
             qReady (.out (max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val) head) qAfter ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
@@ -3597,7 +3612,7 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
             ((_root_.Link.Calls.rfc linkConfig).clock l ready.last_now)
             ((_root_.Link.Calls.rfc linkConfig).clock l ready.last_now) := by
   obtain ⟨head, rest, qReady, readyInv, readyOwed, owed, ipSpan, hop, requestBytes, _, ipLeaf⟩ :=
-    ip_prepared_emit_leaf_with_inv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip settled.ip q s.last_now s.last_now
+    ip_prepared_emit_leaf_with_inv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip settled.ip q s.last_now s.last_now
       ipHeader inv inv6 unfinished prepared
   obtain ⟨plan, ready, planned, request, linkSpan, totalSpan, frameSpan, ipState, linkState, clock⟩ :=
     prepare_ip_ready_from_current_header s settled.ip ipHeader linkHeader prepared resolved sumFits
@@ -3633,10 +3648,10 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
     have emittedLeaf : ∀ body : Slice U8, body.length = head.bytes.length →
         ∃ ip packet,
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip ready.last_now body = ok (ip, packet) ∧
+            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 ready.ip ready.last_now body = ok (ip, packet) ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
           ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
-          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ip.host.icmp rest := by
+          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 ip.host.icmp rest := by
       intro body bodyRoom
       obtain ⟨ip, packet, called, packetLen, packetBytes, postClock, remaining, _⟩ := ipLeaf body bodyRoom
       exact ⟨ip, packet, called, packetLen, packetBytes, postClock, remaining⟩
@@ -3672,24 +3687,24 @@ theorem prepare_ip_emit_owned_source {linkConfig : _root_.Link.Calls.Config}
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
     {l h} (related : LinkLayerTop.TopRel linkConfig s.link l h)
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
     (inv6 : IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z)
     (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip s.last_now = ok (some ipHeader, settled.ip))
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip s.last_now = ok (some ipHeader, settled.ip))
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
     (sumFits : linkHeader.len.val + ipHeader.len.val ≤ Usize.max) :
     ∃ (plan : tx.IpOnlyPlan) (ready : Stack) (head : StackBoundary.Frame)
       (rest : List StackBoundary.Frame),
       tx.Stack.prepare_ip s = ok (some (.Emit plan), ready) ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip.host.icmp (head :: rest) ∧
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 ready.ip.host.icmp (head :: rest) ∧
       plan.request = ipHeader.requested ∧
       IpLayerWire.addrOf plan.request.next_hop = head.nextHop ∧
       ∀ out : Slice U8, out.length = plan.frame_len.val →
         ∃ (next : Stack) (written : Slice U8),
           tx.Stack.emit_ip ready plan out = ok (next, written) ∧
-          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 next.ip.host.icmp rest ∧
+          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 next.ip.host.icmp rest ∧
           next.ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
           written.length = plan.frame_len.val ∧
           IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes := by
@@ -3715,7 +3730,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
         (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device) {l h},
         LinkLayerTop.TopRel linkConfig (states 0).link l h →
         (states 0).link.owed_up_len = 0#usize → 0 < (states 0).ip.host.icmp.len.val →
-        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 (states 0).ip q →
+        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 (states 0).ip q →
         IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm →
         (∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z) →
         (∀ k, k < count →
@@ -3730,7 +3745,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
         tx.Stack.prepare_link (states count) = ok (none, quietState) →
         Stack.sync6 quietState = ok (false, synchronized) →
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 synchronized.ip synchronized.last_now = ok (some ipHeader, settled.ip) →
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 synchronized.ip synchronized.last_now = ok (some ipHeader, settled.ip) →
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
           LinkLayerState.Mem synchronized.link ipHeader.requested = ok (.Now linkHeader) →
         linkHeader.len.val + ipHeader.len.val ≤ Usize.max →
@@ -3746,7 +3761,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
             ∃ (next : Stack) (written packet : Slice U8)
               (qAfter : FictionetSpec.Ip.Host.Whole.State) (emitEvents : List _root_.Link.Calls.Ev),
               tx.Stack.emit_ip ready plan out = ok (next, written) ∧
-              IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
+              IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
               FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
                 qReady (.out (max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val) head) qAfter ∧
               packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
@@ -3779,7 +3794,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   have synchronizedIp : synchronized.ip = (states 0).ip := by rw [syncState, quietIp, sameIp]
   have synchronizedClock : synchronized.last_now = (states 0).last_now := by
     rw [syncState, quietClock, sameClock]
-  have synchronizedInv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 synchronized.ip q := by
+  have synchronizedInv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 synchronized.ip q := by
     rw [synchronizedIp]
     exact inv
   have synchronizedRel : LinkLayerTop.TopRel linkConfig synchronized.link

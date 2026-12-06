@@ -16,16 +16,16 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- **Specification of `v6.gather`** on a decoded IPv6 fragment (`h.tail = .Fragment at_f`): the fragment is
 dropped, or `Ip::expire_key` first ends the reassembly of its key when its deadline has come, and then
 `FragBody6`. -/
 theorem v6_gather_carried_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (live : Prop) (hinv6 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -354,7 +354,7 @@ theorem v6_gather_carried_spec
         rcases hf with hf | rfl
         · exact hqbase_pos f hf
         · rw [hg_start, hg_finish, hend_eq]; omega
-      let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
+      let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
       have hinv_free_drop := v6_gather_free_drop mem c e4 e6 g4 g6 s_o now p at_f heff_lt key hcanon hkey_eq s q hinv heff_ge atIdx r0 hcnt0 hdm0 hhold0 hat_lt0 qr0 hrinv0 ss0 bs0 hsl0
         hblen0 hvl0 hgath0 hkey0 hpw_rest hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0
       -- Helper: build `ReasmInv` for `q1.reasm` when `r_cur` updates slot `atIdx` (keeping phase active + same deadline)
@@ -448,7 +448,7 @@ theorem v6_gather_carried_spec
       | Overlap =>
         have hov := hpl_iff_ov.mp hpl
         have hr1_eq := hov_eq hpl
-        have overlap_run (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+        have overlap_run (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
             (abandoned : reasm.Reassembly.abandon mem r0 atIdx = ok r) :
             v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r }) := by
           rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl, hr1_eq]
@@ -844,7 +844,7 @@ theorem v6_gather_carried_spec
                   exact hstep_z a' s' (fun r_fin => do
                     let b4 ← reasm.Reassembly.complete mem r_fin atIdx
                     if b4 then v6.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
-                    else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hgf.run_ok
+                    else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hgf.run_ok
                 have hnow' : s'.host.now.val = t := by rw [hgf.core.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
                 · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hsilent⟩

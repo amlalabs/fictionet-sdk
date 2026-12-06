@@ -13,7 +13,7 @@
 use crate::icmp::Message;
 use crate::reasm::{DATA_MAX, Slot, slot_bytes};
 use crate::routes::{ROUTES, Route4, Route6};
-use crate::{Cidr4, Cidr6};
+use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -37,6 +37,10 @@ pub trait Memory: Sized {
     /// The octets of the ICMP messages owed, one run per place of
     /// `Messages`: a byte arena.
     type MessageBytes: AsRef<[u8]> + AsMut<[u8]>;
+    /// Storage for learned IPv4 path MTU estimates.
+    type PathMtu4: AsRef<[PathMtu4]> + AsMut<[PathMtu4]>;
+    /// Storage for learned IPv6 path MTU estimates.
+    type PathMtu6: AsRef<[Pmtu6]> + AsMut<[Pmtu6]>;
 }
 
 /// The limits the user sets.
@@ -50,6 +54,8 @@ pub struct Limits {
     pub routes4: usize,
     /// How many static IPv6 routes the interface holds.
     pub routes6: usize,
+    /// Places for learned IPv4 and IPv6 path MTUs, in that order.
+    pub path_mtu_entries: (usize, usize),
     /// How many datagrams are reassembled at once.
     pub slots: usize,
     /// The most data octets of a datagram reassembled: at least 576 less
@@ -76,6 +82,7 @@ impl Limits {
             addresses6: crate::ADDRESSES,
             routes4: ROUTES,
             routes6: ROUTES,
+            path_mtu_entries: (crate::PMTU4_SLOTS, crate::PMTU6_SLOTS),
             slots: crate::reasm::SLOTS,
             data_max,
             messages: crate::icmp::QUEUE,
@@ -110,6 +117,8 @@ pub struct Layout {
     pub message_bytes: usize,
     /// Octets of the ICMP messages' arena: `message_bytes` for each place.
     pub messages_bytes: usize,
+    /// Places for learned IPv4 and IPv6 path MTUs, in that order.
+    pub path_mtu_entries: (usize, usize),
 }
 
 /// What `limits` need. The data of a slot is a whole number of eight-octet
@@ -133,6 +142,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         messages: limits.messages,
         message_bytes: limits.message_bytes,
         messages_bytes: limits.messages * limits.message_bytes,
+        path_mtu_entries: limits.path_mtu_entries,
     }
 }
 
@@ -155,6 +165,10 @@ pub struct Arenas<M: Memory> {
     pub messages: M::Messages,
     /// Their octets.
     pub message_bytes: M::MessageBytes,
+    /// The IPv4 path MTU cache.
+    pub path_mtu4: M::PathMtu4,
+    /// The IPv6 path MTU cache.
+    pub path_mtu6: M::PathMtu6,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -183,6 +197,12 @@ impl<M: Memory> Arenas<M> {
         if self.messages.as_ref().len() < layout.messages {
             return false;
         }
-        self.message_bytes.as_ref().len() >= layout.messages_bytes
+        if self.message_bytes.as_ref().len() < layout.messages_bytes {
+            return false;
+        }
+        if self.path_mtu4.as_ref().len() < layout.path_mtu_entries.0 {
+            return false;
+        }
+        self.path_mtu6.as_ref().len() >= layout.path_mtu_entries.1
     }
 }

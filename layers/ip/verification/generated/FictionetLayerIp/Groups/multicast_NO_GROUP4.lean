@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.NO_PMTU4
+public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
@@ -34,57 +36,77 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::NO_GROUP4]
     Source: 'layers/ip/src/multicast.rs'
     Visibility: public -/
 @[global_simps, irreducible] def multicast.NO_GROUP4 : Std.U32 := 0#u32
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.new
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (config : Config) (v4 : Clause0_Addresses4) (v6 : Clause0_Addresses6)
-  (rt4 : Clause0_Routes4) (rt6 : Clause0_Routes6)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (config : Config) (v4 : Clause0_Addresses4)
+  (v6 : Clause0_Addresses6) (rt4 : Clause0_Routes4) (rt6 : Clause0_Routes6)
   (owed : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (path_mtus : (Clause0_PathMtu4 × Clause0_PathMtu6)) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
+  let (pmtu4, pmtu6) := path_mtus
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
+      pmtu4
+  let i := Slice.len s
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref pmtu6
+  let i1 := Slice.len s1
   let l ← icmp.Limit.new
   let p ← payload_limits config.mtu
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
-  let a2 := Array.repeat 61#usize NO_PMTU6
-  let a3 := Array.repeat 61#usize NO_PMTU4
-  let (s, as_mut_back) ←
+  let (s2, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
-  let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
-  let (s2, as_mut_back1) ←
+  let s3 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s2 NO_CIDR4
+  let (s4, as_mut_back1) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut v6
-  let s3 ← core.slice.Slice.fill Cidr6.Insts.CoreCloneClone s2 NO_CIDR6
-  let (s4, as_mut_back2) ←
+  let s5 ← core.slice.Slice.fill Cidr6.Insts.CoreCloneClone s4 NO_CIDR6
+  let (s6, as_mut_back2) ←
     memoryMemoryInst.coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut rt4
-  let s5 ←
-    core.slice.Slice.fill routes.Route4.Insts.CoreCloneClone s4
-      routes.NO_ROUTE4
-  let (s6, as_mut_back3) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut rt6
   let s7 ←
-    core.slice.Slice.fill routes.Route6.Insts.CoreCloneClone s6
+    core.slice.Slice.fill routes.Route4.Insts.CoreCloneClone s6
+      routes.NO_ROUTE4
+  let (s8, as_mut_back3) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut rt6
+  let s9 ←
+    core.slice.Slice.fill routes.Route6.Insts.CoreCloneClone s8
       routes.NO_ROUTE6
-  let v41 := as_mut_back s1
-  let v61 := as_mut_back1 s3
-  let rt41 := as_mut_back2 s5
-  let rt61 := as_mut_back3 s7
+  let (s10, as_mut_back4) ←
+    memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+      pmtu4
+  let s11 ← core.slice.Slice.fill PathMtu4.Insts.CoreCloneClone s10 NO_PMTU4
+  let (s12, as_mut_back5) ←
+    memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut pmtu6
+  let s13 ← core.slice.Slice.fill Pmtu6.Insts.CoreCloneClone s12 NO_PMTU6
+  let v41 := as_mut_back s3
+  let v61 := as_mut_back1 s5
+  let rt41 := as_mut_back2 s7
+  let rt61 := as_mut_back3 s9
+  let pmtu61 := as_mut_back5 s13
+  let pmtu41 := as_mut_back4 s11
   ok
     {
       config,
@@ -115,10 +137,13 @@ def Host.new
       groups6_len := 0#usize,
       groups4 := a,
       groups6 := a1,
-      pmtu6 := a2,
+      pmtu6 := pmtu61,
+      path_mtu_entries := (i, i1),
+      has_pmtu4 := false,
+      has_pmtu6 := false,
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
-      pmtu4 := a3
+      pmtu4 := pmtu41
     }
 
 end fictionet_layer_ip

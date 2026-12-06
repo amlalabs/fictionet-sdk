@@ -20,13 +20,13 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `HostSameCore` holds with the Path MTU entries put back. -/
 theorem hostSameCore_pmtu
-    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
-    HostSameCore h1 { h2 with pmtu6 := h1.pmtu6 } :=
-  { hs with pmtu6 := rfl }
+    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (hs : HostSameCore h1 h2) :
+    HostSameCore h1 { h2 with pmtu6 := h1.pmtu6, has_pmtu6 := h1.has_pmtu6 } :=
+  { hs with pmtu6 := rfl, has_pmtu6 := rfl }
 
 /-- `PathsInv` holds of the records the entries stand for, whatever they are,
 while they are within their bounds. -/
@@ -35,49 +35,62 @@ theorem pathsInv_with_pmtu {c : Config} {redir : Option (U32 × U32 × U8 × U32
     PathsInv c redir { st with paths := IpLayerPmtu.pmtuPaths t } :=
   ⟨hp.1, IpLayerPmtu.shape_of_table ok, hp.2.2.1, hp.2.2.2⟩
 
+structure Pmtu6Snapshot (P : Type) where
+  arena : P
+  learned : Bool
+  val : List Pmtu6
+
 /-- `IpInv0` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
 theorem ipInv0_with_pmtu
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
-    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Std.Array Pmtu6 61#usize)
-    (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
-    IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
-      { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
-  IpInvFrame.inv0_frame hinv [.pmtu6] [.paths]
-      (by ip_frame_same)
-      (by ip_frame_same)
-      (by
-        ip_frame_rest
-        case paths => exact pathsInv_with_pmtu hinv.paths ok
-        case pmtu6Table => exact ok)
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Pmtu6Snapshot P6)
+    (cache : Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
+      q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val)) :
+    IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } }
+      { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } := by
+  have cacheRead := cache
+  obtain ⟨_, _, _, table, bounds⟩ := cacheRead
+  have shape := table.symm ▸ IpLayerPmtu.shape_of_table bounds
+  obtain ⟨routes, _, bounded⟩ := hinv.paths
+  exact IpInvFrame.inv0_frame hinv [.pmtu6, .hasPmtu6] [.paths]
+    (by ip_frame_same)
+    (by ip_frame_same)
+    (by
+      ip_frame_rest
+      case paths => exact ⟨routes, shape, bounded⟩
+      case pmtu => exact cache)
 
 /-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
 theorem ipInv_with_pmtu
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Std.Array Pmtu6 61#usize)
-    (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
-    IpInv mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Pmtu6Snapshot P6)
+    (cache : Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
+      q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val)) :
+    IpInv mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
-  { ipInv0_with_pmtu hinv.toIpInv0 t ok with holdNone := hinv.holdNone }
+  { ipInv0_with_pmtu hinv.toIpInv0 t cache with holdNone := hinv.holdNone }
 
 /-- What `v6.too_big` does with a Packet Too Big: the Path MTU entries become `t`. -/
 structure TooBigPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (mtu : U32)
-    (d : Slice U8) (at_ end_ : Usize) (q0 : Bytes) (t : Std.Array Pmtu6 61#usize) : Prop where
-  too_big_ok : v6.too_big mem s.host now mtu d at_ end_ = ok { s.host with pmtu6 := t }
-  table_ok : IpLayerPmtu.TableOk c.mtu.val t.val
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (mtu : U32)
+    (d : Slice U8) (at_ end_ : Usize) (q0 : Bytes) (t : Pmtu6Snapshot P6) : Prop where
+  too_big_ok : v6.too_big mem s.host now mtu d at_ end_ = ok { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
+  cache : Pmtu6Related mem { s.host with pmtu6 := t.arena, has_pmtu6 := t.learned }
+    q.pmtu6Slots c.mtu.val (IpLayerPmtu.pmtuPaths t.val)
   /-- A report below 1280 octets, or a quote with no upper layer, changes nothing. -/
-  unchanged : ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6)
+  unchanged : ((mtu.val < 1280 ∨ invokingProtocol q0 = none) →
+    t.arena = s.host.pmtu6 ∧ t.learned = s.host.has_pmtu6 ∧ IpLayerPmtu.pmtuPaths t.val = q.paths.paths)
   /-- Otherwise the PMTU records change as `TooBigReceived6` allows. -/
   received : (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-        TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
+        cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
           { q.paths with paths := IpLayerPmtu.pmtuPaths t.val })
 
 /-- `v6.too_big` for a Packet Too Big reporting `mtu` whose message lies in `d`
@@ -87,30 +100,41 @@ entries become `t`, within their bounds; nothing changes for a report below
 otherwise the PMTU records change as `TooBigReceived6` allows for `q0`'s path
 (RFC 8201 4, 5.2). -/
 theorem too_big_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
     (now : U64) (mtu : U32)
     (d : Slice U8) (at_ end_ : Usize) (hat : at_.val ≤ end_.val) (hend : end_.val ≤ d.length)
     (q0 : Bytes) (hq0 : at_.val + 8 ≤ end_.val → wire (d.val.slice (at_.val + 8) end_.val) = q0)
     (hq0len : q0.length = end_.val - at_.val - 8) :
-    ∃ t : Std.Array Pmtu6 61#usize,
+    ∃ t : Pmtu6Snapshot P6,
       TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 t := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  -- No change: the entries stay.
+  obtain ⟨entries, view, countEq, pathsEq, tableOk⟩ := hinv.pmtu
+  let count := q.pmtu6Slots
+  let current := entries.val.take count
+  let existing : Pmtu6Snapshot P6 := ⟨s.host.pmtu6, s.host.has_pmtu6, current⟩
+  have noChange : ∀ (run : v6.too_big mem s.host now mtu d at_ end_ = ok s.host),
+      (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
+        cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0)
+          mtu.val sent q.paths) → TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 existing := by
+    intro run receive
+    refine ⟨run, ⟨entries, view, countEq, rfl, tableOk⟩, fun _ => ⟨rfl, rfl, pathsEq.symm⟩, ?_⟩
+    intro positive pr quote sent
+    have same : ({ q.paths with paths := IpLayerPmtu.pmtuPaths current } : HostPaths) = q.paths := by
+      rw [← pathsEq]
+    rw [same]
+    exact receive positive pr quote sent
   have hkeep : v6.too_big mem s.host now mtu d at_ end_ = ok s.host →
       (mtu.val < 1280 ∨ invokingProtocol q0 = none) →
-      ∃ t : Std.Array Pmtu6 61#usize,
-        TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 t := by
-    intro htb hwhy
-    refine ⟨s.host.pmtu6,
-      { too_big_ok := htb
-        table_ok := hinv.pmtu6Table
-        unchanged := fun _ => rfl
-        received := fun h1280 pr hpr => ?_ }⟩
-    rcases hwhy with hlt | hnone
+      ∃ t : Pmtu6Snapshot P6, TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 t := by
+    intro run why
+    refine ⟨existing, noChange run ?_⟩
+    intro positive pr quote _
+    rcases why with below | none
     · omega
-    · rw [hnone] at hpr; cases hpr
+    · rw [none] at quote
+      cases quote
   have hmtu_u : (UScalar.cast .Usize mtu : Usize).val = mtu.val := U32.cast_Usize_val_eq mtu
   have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
   by_cases hlt1280 : UScalar.cast .Usize mtu < v6.MTU_MIN
@@ -197,34 +221,62 @@ theorem too_big_spec
           rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
             rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok rfl)))))) (Or.inr hnone)
     | some pr_up =>
-      have hcfg := hinv.cfgEq
-      obtain ⟨t, a, htooBigPost⟩ := IpLayerPmtu.too_big6_spec mem s.host now orig.destination mtu
-        (by rw [hcfg]; omega)
-      have htb := htooBigPost.run; have htv := htooBigPost.table_eq
-      have hav := htooBigPost.estimate
-      have ht : s.host.pmtu6.val.length = 61 := by simp
-      have hslot : IpLayerPmtu.slotOf (Whole.key6 q0).destination = orig.destination.val % 61 := by
-        show IpLayerPmtu.slotOf (destination6 q0) = _
+      have finish {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+          (run : Host.too_big6 mem s.host now orig.destination mtu = ok host) :
+          v6.too_big mem s.host now mtu d at_ end_ = ok host := by
+        unfold v6.too_big
+        exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by
+          rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
+            rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok run)))))
+      by_cases disabled : q.pmtu6Slots = 0
+      · refine ⟨existing, noChange (finish (IpLayerPmtu.too_big6_disabled mem s.host now orig.destination mtu
+            (countEq.symm.trans disabled))) ?_⟩
+        intro _ _ _ _
+        simp [cachedTooBig6, disabled]
+      have active : 0 < s.host.path_mtu_entries.2.val := countEq ▸ Nat.pos_of_ne_zero disabled
+      obtain ⟨storage, updated, a, observed⟩ :=
+        IpLayerPmtu.too_big6_spec mem hinv.memLaws s.host now orig.destination mtu
+          (by rw [hinv.cfgEq]; omega) active entries view
+      have size : current.length = count := by
+        apply List.length_take_of_le
+        change q.pmtu6Slots ≤ entries.length
+        rw [countEq]
+        exact view.fits
+      have width : count ≤ 256 ^ 16 := by
+        change q.pmtu6Slots ≤ _
+        rw [countEq]
+        have hv := s.host.path_mtu_entries.2.hBounds
+        cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
+      have hslot : IpLayerPmtu.slotOf count (Whole.key6 q0).destination = orig.destination.val % count := by
+        show IpLayerPmtu.slotOf count (destination6 q0) = _
         rw [destination6_eq q0 hq40, ← hqdst]
-        exact IpLayerPmtu.slotOf_natBytes _ (by have := orig.destination.hmax; simpa using this)
+        exact IpLayerPmtu.slotOf_natBytes _ _ (by have := orig.destination.hmax; simpa using this)
       let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
-      have hpmax := hinv.pmax.frame rfl rfl rfl
-      have native := hpmax.mtu6_eq; have floor := hpmax.mtu6_floor; have bounded := hpmax.mtu6_le
+      have native := hinv.pmax.mtu6_eq
+      have floor := hinv.pmax.mtu6_floor
+      have bounded := hinv.pmax.mtu6_le
       have positive : 0 < cfg.mtu6 := by
         change min c.mtu.val 1280 ≤ cfg.mtu6 at floor
         omega
-      have hrec := fun sent => IpLayerPmtu.too_big6_received_effective cfg rfl rfl
-        floor bounded positive ht hinv.pmtu6Paths hinv.pmtu6Table (k := Whole.key6 q0) rfl now mtu
-        hge_v a (by simp only [hslot, hav, cfg, native, IpLayerPmtu.hostMtu6]) sent
+      have estimate := observed.estimate
+      dsimp only at estimate
+      have hrec := fun sent => IpLayerPmtu.too_big6_received_effective cfg
+        (cfg6_pmtuPath6 c e4 e6 g4 g6 q) rfl
+        floor bounded positive size (Nat.pos_of_ne_zero disabled) width pathsEq tableOk
+        (k := Whole.key6 q0) rfl now mtu hge_v a (by
+          have hslot' : IpLayerPmtu.slotOf q.pmtu6Slots (Whole.key6 q0).destination =
+              orig.destination.val % q.pmtu6Slots := hslot
+          rw [hslot']
+          simpa only [count, current, countEq, cfg, native] using estimate) sent
+      let t : Pmtu6Snapshot P6 := ⟨storage, true, updated.val.take count⟩
+      have table : t.val = current.set (IpLayerPmtu.slotOf count (Whole.key6 q0).destination) ⟨a, now⟩ := by
+        rw [hslot]
+        simp only [t, current, count, countEq, observed.table_eq]
       refine ⟨t,
-        { too_big_ok := (by
-            unfold v6.too_big
-            exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by
-              rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
-                rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok htb))))))
-          table_ok := by rw [htv, ← hslot]; exact (hrec true).2
+        { too_big_ok := finish observed.run
+          cache := ⟨updated, observed.view, countEq, rfl, by change IpLayerPmtu.TableOk _ t.val; rw [table]; exact (hrec true).2⟩
           unchanged := ?_
-          received := fun _ _ _ sent => by rw [htv, ← hslot]; exact (hrec sent).1 }⟩
+          received := fun _ _ _ sent => by rw [cachedTooBig6, ite_eq_right disabled, table]; exact (hrec sent).1 }⟩
       rintro (hlt | hnone)
       · omega
       · exfalso

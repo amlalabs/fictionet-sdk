@@ -26,6 +26,8 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 }
 
 fn heap(limits: &Limits) -> Arenas<Heap> {
@@ -39,6 +41,8 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
     }
 }
 
@@ -47,7 +51,10 @@ const PEER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0003;
 const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 
 fn build() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    build_with(Limits::new(1500, 1504))
+}
+
+fn build_with(limits: Limits) -> Ip<Heap> {
     Ip::build(
         Config::new(1500),
         &limits,
@@ -185,7 +192,7 @@ fn packet_too_big_never_raises_and_below_1280_is_discarded() {
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(arrive(&mut ip, 40, &too_big(PEER6, 1280)));
     assert_eq!(ip.host.payload_max6(PEER6), 1240);
-    assert_eq!(ip.host.pmtu6[pmtu6_slot(PEER6)].too_big_at, 40);
+    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 40);
 }
 
 fn echo_request(size: usize) -> Vec<u8> {
@@ -302,7 +309,7 @@ fn a_held_packet_too_big_that_is_dropped_lowers_its_path() {
     ip.release(20, None);
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(!fits(&ip, PEER6, 1361));
-    assert_eq!(ip.host.pmtu6[pmtu6_slot(PEER6)].too_big_at, 20);
+    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 20);
 }
 
 #[test]
@@ -343,4 +350,20 @@ fn the_link_mtu_handed_up_is_the_one_used() {
     // The link's MTU rises again: so does the path's.
     parameters(&mut ip, 30, 1500, 0);
     assert!(fits(&ip, PEER6, 1460));
+}
+
+#[test]
+fn path_mtu_buckets_use_the_selected_capacity() {
+    let mut limits = Limits::new(1500, 1504);
+    limits.path_mtu_entries = (2, 2);
+    let mut ip = build_with(limits);
+    assert!(arrive(&mut ip, 10, &too_big(PEER6, 1400)));
+    assert!(fits(&ip, PEER6 + 1, 1460));
+    assert!(fits(&ip, PEER6 + 2, 1360));
+    assert!(!fits(&ip, PEER6 + 2, 1361));
+
+    limits.path_mtu_entries = (0, 0);
+    let mut without_cache = build_with(limits);
+    assert!(arrive(&mut without_cache, 10, &too_big(PEER6, 1400)));
+    assert!(fits(&without_cache, PEER6, 1460));
 }

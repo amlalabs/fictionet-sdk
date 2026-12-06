@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {y : β}
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
@@ -25,9 +25,9 @@ private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
 
 /-- The silent event `ev0` an arrival logs ahead of its own (`ArrivalPre`), by name. -/
 structure ArrivalExpired
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
     (ev0 : Whole.Ev) : Prop where
   pre_eq : pre = [ev0]
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
@@ -45,20 +45,20 @@ structure ArrivalExpired
 /-- What an arrival logs ahead of its own event: nothing, or the silent `expire*` event that ended the
 reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
 def ArrivalPre
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
   (∃ ev0, ArrivalExpired mem c e4 e6 g4 g6 t s s1 q q0 pre ev0)
 
 /-- What `Ip.end_slot` does to the IPv4 reassembly in slot `atIdx` past its deadline: the host
 `h1` and reassembly `r1` after it, refining `expireReasm4` owing the frames `owe`. -/
 structure EndSlot4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (atIdx : Usize) (eff : U64) (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
-    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : List StackBoundary.Frame) : Prop where
   run : Ip.end_slot mem s atIdx eff = ok { host := h1, reasm := r1 }
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -85,9 +85,9 @@ structure EndSlot4Post
 /-- `Ip::end_slot` on an active slot with an IPv4 key whose reassembly `r_ent` is unfinished and past its
 deadline `eff`: one `expireReasm4` step, the slot freed, `IpInv` kept. -/
 theorem end_slot4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -160,7 +160,7 @@ theorem end_slot4_spec
   have hb1_ok : (match sl.phase with
       | .Free => ok false | .Gathering => ok true | .Abandoned => ok false | .Held => ok false) = ok b1 := by
     dsimp only [b1]; cases sl.phase <;> rfl
-  have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q_mid : Whole.State),
+  have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_mid : Whole.State),
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q_mid →
       q_mid.reasm = q.reasm →
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
@@ -241,7 +241,7 @@ theorem end_slot4_spec
           simp only [hb1_t, Bool.true_and, decide_eq_false_iff_not] at hcond_f
           scalar_tac
         exact Or.inl ((hmatch.gathering hp).head_zero_iff.mp hhd0)
-    let h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
+    let h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     have hinv1 := hmk_inv h1 q hinv_eff rfl
     have hk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by
       dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
@@ -280,10 +280,10 @@ theorem end_slot4_spec
 /-- What `Ip.expire_key` does to the IPv4 reassembly of `key` at the time `eff`: the state `s1`
 after it, and the events `pre` it refines from `q` to `q0`. -/
 structure ExpireKey4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (key : reasm.Key) (eff : U64)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (key : reasm.Key) (eff : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   run : Ip.expire_key mem s key eff = ok s1
   arrival_pre : ArrivalPre mem c e4 e6 g4 g6 eff.val s s1 q q0 pre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
@@ -301,9 +301,9 @@ structure ExpireKey4Post
 /-- `Ip::expire_key` for a key of an IPv4 datagram: the slot of `key`, when its deadline has come, is ended by
 one `expireReasm4`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
 theorem expire_key4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)

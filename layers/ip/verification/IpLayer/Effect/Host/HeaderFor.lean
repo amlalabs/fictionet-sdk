@@ -29,13 +29,13 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 local notation "Answer" => fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
   fictionet_interface_datagrams.SendRefusal
 
 /-- The TTL an IPv4 send gets: its own hop limit, or the host's default. -/
-def ttl4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+def ttl4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
     U8 :=
   send.hop_limit.getD host.config.hop_limit
 
@@ -47,7 +47,7 @@ def cachedHop4 (last : U32 × Option U32) (destination : U32) : Option U32 :=
 
 /-- The IPv4 next hop of a send whose source's first octet is `top`: the cache's when the
 source is not in `0/8` and the cache names the destination, else the route table's. -/
-inductive Hop4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (top source destination : U32) (tos : U8) :
+inductive Hop4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (top source destination : U32) (tos : U8) :
     Option U32 → Prop
   /-- The route table's next hop. -/
   | lookup {hop : Option U32} (fresh : top = 0#u32 ∨ cachedHop4 host.last4 destination = none)
@@ -58,7 +58,7 @@ inductive Hop4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (top source destination :
       Hop4 host top source destination tos (some hop)
 
 /-- The IPv4 tail of `header_for` for an allowed source. -/
-inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (top source destination : U32) :
     Answer → Prop
   /-- A destination in `0/8` or `127/8`: refused. -/
@@ -77,7 +77,7 @@ inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
       Route4 host send top source destination r
 
 /-- What `Host.header_for mem host send` answers. -/
-inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) : Answer → Prop
   /-- An IPv4 destination and an IPv6 source: refused. -/
   | mixed {d : Std.Array U8 4#usize} {s : Std.Array U8 16#usize}
@@ -207,7 +207,7 @@ local macro "route4_to_run" : tactic => `(tactic| (
            exact .routed destinationTop notZero notLoopback
              (.lookup (.inr (by simp only [cachedHop4, last, miss, ↓reduceIte])) picked) made limit header)))
 
-theorem header_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem header_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {r : Answer}
     (run : Host.header_for mem host send = ok r) : HeaderForRun mem host send r := by
   unfold Host.header_for at run
@@ -371,7 +371,7 @@ local macro "v4_of_run" : tactic => `(tactic| (
     simp only [bind_ok, uncurry_apply_pair, ttl, ↓reduceIte, send_eta send source destination hopLimit,
       lift, sourceTop]))
 
-theorem header_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem header_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {r : Answer}
     (run : HeaderForRun mem host send r) : Host.header_for mem host send = ok r := by
   unfold Host.header_for
@@ -409,7 +409,7 @@ theorem header_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb}
   | v6Refused destination found =>
     simp only [destination, lift, bind_ok, send_eta send rfl destination rfl, found]
 
-theorem header_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (r : Answer) :
     Host.header_for mem host send = ok r ↔ HeaderForRun mem host send r :=
   ⟨header_for_to_run mem, header_for_of_run mem⟩

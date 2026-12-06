@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {y : β}
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
@@ -24,9 +24,9 @@ private theorem end_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
 /-- The silent `expireReasm6` event `ev0` an IPv6 arrival logs ahead of its own event, when the
 reassembly of the arriving fragment's key has passed its deadline (`Ip::expire_key`). -/
 structure ArrivalExpired6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop) (ev0 : Whole.Ev) : Prop where
   pre_eq : pre = [ev0]
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
@@ -44,9 +44,9 @@ structure ArrivalExpired6
 /-- What an IPv6 arrival logs ahead of its own event: nothing, or the silent `expireReasm6` that ended the
 reassembly of the arriving fragment's key because its deadline had come (`Ip::expire_key`). -/
 def ArrivalPre6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
   (∃ ev0, ArrivalExpired6 mem c e4 e6 g4 g6 eff s s1 q q0 pre zeroOk ev0)
@@ -54,11 +54,11 @@ def ArrivalPre6
 /-- What `Ip::end_slot` on an expired IPv6 slot `atIdx` gives: the host `h1`, the
 reassembly `r1` and the Time Exceeded frame owed, if any. -/
 structure EndSlot6Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (atIdx : Usize) (eff : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (atIdx : Usize) (eff : U64)
     (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
-    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : Option StackBoundary.Frame) : Prop where
   end_slot_ok : Ip.end_slot mem s atIdx eff = ok { host := h1, reasm := r1 }
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -84,9 +84,9 @@ structure EndSlot6Post
 /-- `Ip::end_slot` on an active slot with an IPv6 key whose reassembly `r_ent` is unfinished and past its
 deadline `eff`: one `expireReasm6` step, the slot freed, `IpInv` kept. -/
 theorem end_slot6_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -160,7 +160,7 @@ theorem end_slot6_static_spec
   have hb1_ok : (match sl.phase with
       | .Free => ok false | .Gathering => ok true | .Abandoned => ok false | .Held => ok false) = ok b1 := by
     dsimp only [b1]; cases sl.phase <;> rfl
-  have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q_mid : Whole.State),
+  have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_mid : Whole.State),
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q_mid →
       q_mid.reasm = q.reasm →
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
@@ -231,7 +231,7 @@ theorem end_slot6_static_spec
           simp only [hb1_t, Bool.true_and, decide_eq_false_iff_not] at hcond_f
           scalar_tac
         exact Or.inl ((hmatch.gathering hp).head_zero_iff.mp hhd0)
-    let h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
+    let h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     have hinv1 := hmk_inv h1 q hinv_eff rfl
     have hq1_eq : ({ q.owe q.paths none with reasm := qr', errors6 := q.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => eff.val)).toList } : Whole.State) =
         { q with reasm := qr' } := by
@@ -261,9 +261,9 @@ theorem end_slot6_static_spec
 
 
 theorem end_slot6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -286,10 +286,10 @@ theorem end_slot6_spec
 
 /-- What `Ip::expire_key` on an IPv6 key gives, with the reassemblies' zero headers stored. -/
 structure ExpireKey6StaticPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (key : reasm.Key) (eff : U64)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (key : reasm.Key) (eff : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   expire_key_ok : Ip.expire_key mem s key eff = ok s1
   arrival_pre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre
         (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
@@ -309,10 +309,10 @@ structure ExpireKey6StaticPost
 
 /-- What `Ip::expire_key` on an IPv6 key gives, with the carried reassembly invariant. -/
 structure ExpireKey6CarriedPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (live : Prop) (key : reasm.Key) (eff : U64)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (live : Prop) (key : reasm.Key) (eff : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   expire_key_ok : Ip.expire_key mem s key eff = ok s1
   arrival_pre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre
         (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
@@ -333,9 +333,9 @@ structure ExpireKey6CarriedPost
 /-- `Ip::expire_key` for a key of an IPv6 datagram: the slot of `key`, when its deadline has come, is ended by
 one `expireReasm6`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
 theorem expire_key6_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -462,9 +462,9 @@ theorem expire_key6_static_spec
 
 
 theorem expire_key6_carried_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (live : Prop) (hinv6 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)

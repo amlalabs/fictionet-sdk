@@ -21,18 +21,18 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- What answering an Echo Request from a host `hx` owing nothing gives, by name: the rest of
 `v4.deliver` runs (`ran`), the answer `act` with the frames `owe` it owes, and the host `h'`
 after it. -/
 structure EchoAnswered
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (qx : Whole.State)
-    (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (act : Icmp4Action) (owe : List StackBoundary.Frame)
+    (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp4Action) (owe : List StackBoundary.Frame)
     (ran : Prop) : Prop where
   run : ran
   answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act owe qx.paths
@@ -44,11 +44,11 @@ structure EchoAnswered
 name: the rest of `v4.deliver` runs (`ran`), the answer `act`, the paths and owed frames after
 it, and the host `h'`. -/
 structure RedirectAnswered
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (qx : Whole.State)
-    (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (ran : Prop) : Type where
+    (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ran : Prop) : Type where
   act : Icmp4Action
   paths : HostPaths
   owed : List StackBoundary.Frame

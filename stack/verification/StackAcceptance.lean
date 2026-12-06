@@ -33,7 +33,7 @@ abbrev ArrayIp :=
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
-    (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
 the examples below never read. -/
@@ -128,6 +128,9 @@ def baseIp : ArrayIp :=
         groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
         groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
         pmtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
+        path_mtu_entries := (61#usize, 61#usize)
+        has_pmtu4 := false
+        has_pmtu6 := false
         link_mtu6 := 0#u32
         acquiring4 := .No
         pmtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4 }
@@ -276,7 +279,7 @@ private theorem unresolved_ready_offset :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 10443108048046771532)
+  (pin := 1465848184521254398)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -347,7 +350,7 @@ def stackWithWantWake : Stack :=
 
 private theorem want_wake_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       stackWithWantWake.ip = ok 1000#u64 := by
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
     fictionet_layer_ip.reasm.Reassembly.wake
@@ -361,7 +364,7 @@ private theorem want_wake_ip_wake :
   (mutant tx.Stack.needs_ip_drain := fun s => do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip.reasm
     ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
   (refutes := fun claim => by
@@ -372,7 +375,7 @@ private theorem want_wake_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 15283005329058618240)
+  (pin := 17514567179976183716)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
@@ -386,6 +389,6 @@ private theorem want_wake_ip_wake :
     subst hip
     unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
-  (pin := 7939235346160666740)
+  (pin := 9902475778963652418)
 
 end StackDifftestAcceptance

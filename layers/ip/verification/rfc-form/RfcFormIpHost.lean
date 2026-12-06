@@ -67,25 +67,39 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
   icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
-/-- The destination and MTU kept in each slot of the IPv4 transport size cache. -/
-abbrev Pmtu4Cache := Fin 61 → Option (BitVec 32 × Nat)
+/-- The IPv4 path cache's configured buckets and their destination tags. -/
+structure Pmtu4Cache where
+  count : Nat
+  entry : Nat → Option (BitVec 32 × Nat)
 
-/-- The slot selected by the IPv4 destination. -/
-def Pmtu4Cache.slot (destination : BitVec 32) : Fin 61 :=
-  ⟨destination.toNat % 61, Nat.mod_lt _ (by decide)⟩
+/-- A cache that has no learned path MTUs yet. -/
+def Pmtu4Cache.empty (count : Nat) : Pmtu4Cache := ⟨count, fun _ => none⟩
 
-/-- Use a cached MTU only for the destination that occupies the slot. -/
+/-- The bucket selected by an IPv4 destination. -/
+def Pmtu4Cache.slot (cache : Pmtu4Cache) (destination : BitVec 32) : Nat :=
+  destination.toNat % cache.count
+
+/-- Use a cached MTU only for the destination that occupies the bucket. -/
 def Pmtu4Cache.limit (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32) : Nat :=
-  match cache (slot destination) with
-  | some (tag, mtu) => if tag = destination then min link mtu else link
-  | none => link
+  if cache.count = 0 then link else
+    match cache.entry (cache.slot destination) with
+    | some (tag, mtu) => if tag = destination then min link mtu else link
+    | none => link
 
-/-- A lower estimate replaces the old entry in its slot. -/
+/-- A lower estimate replaces the old entry in its configured bucket. -/
 def Pmtu4Cache.lower (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     (mtu : Nat) : Pmtu4Cache :=
-  if mtu < cache.limit link destination then
-    fun i => if i = slot destination then some (destination, mtu) else cache i
+  if cache.count ≠ 0 ∧ mtu < cache.limit link destination then
+    { cache with entry := fun i => if i = cache.slot destination then some (destination, mtu) else cache.entry i }
   else cache
+
+/-- The abstract key for an IPv6 PMTU bucket. -/
+def pmtuSlotKey6 (slot : Nat) : PathKey :=
+  ⟨true, [], if slot < 256 then [UInt8.ofNat slot] else natBytes 16 slot, 0⟩
+
+/-- The IPv6 path key selected by the cache's configured bucket count. -/
+def pmtuPath6For (count : Nat) (k : PathKey) : PathKey :=
+  pmtuSlotKey6 (beNat k.destination 0 16 % count)
 
 /-- Learn from the parsed fields of a validated Fragmentation Needed quote
 (RFC 1191 sections 3 and 5). A zero report uses the first plateau below the
@@ -165,12 +179,16 @@ structure State where
   /-- Whether an application is acquiring this interface’s IPv4 address. -/
   acquiring4 : Bool := false
   /-- IPv4 path MTUs learned for transport size queries in this configuration. -/
-  pmtu4 : Pmtu4Cache := fun _ => none
+  pmtu4 : Pmtu4Cache := Pmtu4Cache.empty 61
+  /-- Places available for learned IPv6 path MTUs. -/
+  pmtu6Slots : Nat := 61
   /-- The current IPv6 link MTU before applying any path limit. -/
   linkMtu6 : Option Nat := none
 
-/-- IPv6 uses the effective MTU learned from the link. -/
-def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig := cfg.withLinkMtu6 q.linkMtu6
+/-- IPv6 uses the effective link MTU and the configured cache buckets. -/
+def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
+  { cfg.withLinkMtu6 q.linkMtu6 with
+    pmtuPath6 := if q.pmtu6Slots = 61 then cfg.pmtuPath6 else pmtuPath6For q.pmtu6Slots }
 
 theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)
     (k : PathKey) (hop : List UInt8) :
@@ -195,7 +213,7 @@ Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
     q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false ∧
-    q.pmtu4 = (fun _ => none) ∧
+    q.pmtu4 = Pmtu4Cache.empty q.pmtu4.count ∧
     q.linkMtu6 = none
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
@@ -433,14 +451,19 @@ RFC 6980 5:
 
   o  Certification Path Solicitation
 -/
+/-- A host with no configured IPv6 buckets keeps no learned path estimate. -/
+def cachedTooBig6 (cacheSlots : Nat) (cfg : HostConfig) (st : HostPaths) (now : Nat)
+    (k : PathKey) (reported : Nat) (sent : Bool) (next : HostPaths) : Prop :=
+  if cacheSlots = 0 then next = st else TooBigReceived6 cfg st now k reported sent next
+
 /-- An ineligible transport quote can still contain an IPv6 header and path. -/
 def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
     (sent : List (List UInt8 × List UInt8)) (refused : Bool) (message : Icmp6Message)
-    (next : HostPaths) : Prop :=
+    (next : HostPaths) (cacheSlots : Nat := 61) : Prop :=
   match message with
   | .packetTooBig mtu q =>
       if refused = false ∧ invokingProtocol q ≠ none then
-        TooBigReceived6 cfg st now (key6 q) mtu.toNat
+        cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat
           (decide ((source6 q, destination6 q) ∈ sent)) next
       else next = st
   | _ => next = st
@@ -462,7 +485,8 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
     (p : List UInt8) (position : Nat)
     (act : Icmp6Action) (owe : List StackBoundary.Frame)
     (sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
-    (st' : HostPaths) (hadFragmentHeader : Bool := hasFragmentHeader6 p) : Prop :=
+    (st' : HostPaths) (hadFragmentHeader : Bool := hasFragmentHeader6 p)
+    (cacheSlots : Nat := 61) : Prop :=
   let m := slice p position (limit6 p - position)
   ((∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     ∃ x refused, FictionetSpec.Ip.icmp6Meaning m = some x ∧
@@ -484,10 +508,10 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
             st' = st
       | .toUpperLayer _ (.packetTooBig mtu q) =>
           owe = [] ∧ sent6Frag' = sent6Frag ∧
-          TooBigReceived6 cfg st now (key6 q) mtu.toNat
+          cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat
             (decide ((source6 q, destination6 q) ∈ sent6)) st'
       | .discard =>
-          owe = [] ∧ sent6Frag' = sent6Frag ∧ discardPaths6 cfg st now sent6 refused x st'
+          owe = [] ∧ sent6Frag' = sent6Frag ∧ discardPaths6 cfg st now sent6 refused x st' cacheSlots
       | _ => owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st) ∧
   ((∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     act = .discard ∧ owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st)
@@ -588,7 +612,7 @@ def HeldReleased (cfg : HostConfig) (q : State) (now : Nat) (k : Key) (r : Reass
   | .v6 .. =>
       ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
         ((∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0 ∧
-            TooBigReceived6 cfg q.paths now (key6 q0) mtu.toNat
+            cachedTooBig6 q.pmtu6Slots cfg q.paths now (key6 q0) mtu.toNat
               (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths) ∨
          ((¬ ∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0) ∧ paths = q.paths))
   | .v4 .. => paths = q.paths
@@ -824,7 +848,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
        | _ => out = .none) ∧
       ∃ position paths sent6Frag', Accepted6 cfg p 58 position ∧
-        Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths ∧
+        Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots) ∧
         q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
   | .handBack4 _ p link why owe, q' =>
       HandBack4 cfg q.paths p link why owe ∧ q' = { q with owed := q.owed ++ owe }
@@ -1027,7 +1051,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          | .toUpperLayer _ _ => RecvIcmp6 cfg full out true
          | _ => out = .none) ∧
         ∃ position paths sent6Frag', Accepted6 cfg full 58 position ∧
-          Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true ∧
+          Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true q.pmtu6Slots ∧
           q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }

@@ -14,19 +14,19 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Freeing the affected slot preserves the IP invariant for the remaining table. -/
 theorem v6_gather_free_drop
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
-      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
+      (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
       (p : Slice U8) (at_f : Usize) (heff_lt : (if now > s_o.host.now then now else s_o.host.now).val < U64.max)
       (key : reasm.Key) (hcanon : KeyCanonical key)
       (hkey_eq : keyOf key = Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
-      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+      (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
       (heff_ge : s.host.now.val ≤ (if now > s_o.host.now then now else s_o.host.now).val) (atIdx : Usize)
-      (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (hcnt0 : r0.count = s.reasm.count)
+      (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hcnt0 : r0.count = s.reasm.count)
       (hdm0 : r0.data_max = s.reasm.data_max) (hhold0 : r0.holding = s.reasm.holding) (hat_lt0 : atIdx.val < r0.count.val)
       (qr0 : List (Key × Reassembly)) (hrinv0 : ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0) (ss0 : Slice reasm.Slot)
       (bs0 : Slice U8) (hsl0 : ReasmSlices mem r0 ss0 bs0) (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
@@ -57,7 +57,7 @@ theorem v6_gather_free_drop
       let k := Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f);
       let qrRest := List.filter (fun e => decide (e.1 ≠ k)) q.reasm;
       let host_eff := { s.host with now := eff };
-      ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+      ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         ReasmWfExc mem r_x atIdx.val →
           r_x.count = r0.count →
             r_x.data_max = r0.data_max →
@@ -169,11 +169,11 @@ theorem v6_gather_free_drop
 
 /-- Updating an active slot with the same deadline preserves the reassembly invariant. -/
 theorem v6_gather_reasm_inv
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config) (e4 : List Cidr4)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
       (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (p : Slice U8) (at_f : Usize) (key : reasm.Key)
       (hcanon : KeyCanonical key)
       (hkey_eq : keyOf key = Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
-      (q : State) (atIdx : Usize) (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+      (q : State) (atIdx : Usize) (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (hat_lt0 : atIdx.val < r0.count.val) (qr0 : List (Key × Reassembly)) (hrinv0 : ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0)
       (ss0 : Slice reasm.Slot) (bs0 : Slice U8) (hsl0 : ReasmSlices mem r0 ss0 bs0) (hcnt0_le : r0.count.val ≤ ss0.length)
       (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
@@ -206,7 +206,7 @@ theorem v6_gather_reasm_inv
       let qrRest := List.filter (fun e => decide (e.1 ≠ k)) q.reasm;
       let q1 :=
         { q with reasm := qrRest ++ [(k, r_next)] };
-      ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ssc : Slice reasm.Slot) (bsc : Slice U8),
+      ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ssc : Slice reasm.Slot) (bsc : Slice U8),
         ReasmWf mem r_cur →
           r_cur.count = r0.count →
             r_cur.data_max = r0.data_max →

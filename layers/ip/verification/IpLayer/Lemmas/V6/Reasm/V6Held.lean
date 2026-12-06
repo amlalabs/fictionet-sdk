@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -46,11 +46,11 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
           ReadUp6 u (.upward out) ∧
           (∀ (q : Whole.State) now st st' sent6 sent6Frag,
             (match x with
-             | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
+             | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                  mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
              | _ => st' = st) →
             Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-              (.toUpperLayer pr x) [] sent6Frag st' true) ∧
+              (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
           V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
   cases dec with
@@ -244,11 +244,11 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
                       (∀ (q : Whole.State) now st st' sent6 sent6Frag,
                         (match x with
-                         | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
+                         | .packetTooBig mtu' q0 => cachedTooBig6 q.pmtu6Slots (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                              mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
                          | _ => st' = st) →
                         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
-                          (.toUpperLayer pr x) [] sent6Frag st' true) ∧
+                          (.toUpperLayer pr x) [] sent6Frag st' true q.pmtu6Slots) ∧
                       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hrel hheq
               obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim
@@ -333,11 +333,13 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
               simp [show ¬ (133 ≤ k) by omega, show k ≠ 148 by omega]
             have hrel_keep : ∀ x : Icmp6Message, icmp6Meaning mm = some x → (∀ mtu' q0, x ≠ .packetTooBig mtu' q0) →
                 V6ReleasedKeeps unit → V6Released c e4 e6 g4 g6 unit x := by
-              intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb mem s q hinv
-              refine ⟨s.host.pmtu6, by rw [hkeep], hinv.pmtu6Table, ?_⟩
+              intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 mem s q hinv
+              obtain ⟨entries, view, count, table, bounds⟩ := hinv.pmtu
+              refine ⟨⟨s.host.pmtu6, s.host.has_pmtu6, entries.val.take q.pmtu6Slots⟩,
+                by rw [hkeep], ⟨entries, view, count, rfl, bounds⟩, ?_⟩
               cases x with
               | packetTooBig mtu' q0 => exact absurd rfl (hx mtu' q0)
-              | _ => rfl
+              | _ => exact ⟨rfl, rfl, table.symm⟩
             cases msg with
             | V6DestinationUnreachable code =>
               dsimp only at hmean_i hdisp
@@ -419,7 +421,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                     have hq0len : (mm.drop 8).length = h.end.val - at_.val - 8 := by rw [List.length_drop, hm_len]
                     obtain ⟨t, htbp⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv s.host.now mtu unit
                       at_ h.end hle_end hend_le (mm.drop 8) hq0 hq0len
-                    refine ⟨t, (v6_released_icmp_dispatch mem s.host h at_ unit _ hdec_ok htl hgt32 hom_ok).trans htbp.too_big_ok, htbp.table_ok, fun sent => ?_⟩
+                    refine ⟨t, (v6_released_icmp_dispatch mem s.host h at_ unit _ hdec_ok htl hgt32 hom_ok).trans htbp.too_big_ok, htbp.cache, fun sent => ?_⟩
                     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]
                     exact htbp.received hge_v pr_q hpr_q sent)
                   (by rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_f hlt1280]))
@@ -482,10 +484,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 /-- What `v6.timed_out` on an expired IPv6 slot gives: the host `h'` and the
 Time Exceeded frame owed, if any. -/
 structure V6TimedOutPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (atIdx : Usize) (now : U64)
-    (k : FictionetSpec.Ip.Host.Key) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (atIdx : Usize) (now : U64)
+    (k : FictionetSpec.Ip.Host.Key) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : Option StackBoundary.Frame) : Prop where
   timed_out_ok : v6.timed_out mem s.host s.reasm atIdx now = ok h'
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 now.val k owe)
@@ -503,9 +505,9 @@ structure V6TimedOutPost
 address is no longer assigned. The current host still governs reply source,
 route, rate limit and output; the original slot and deadline are unchanged. -/
 theorem v6_timed_out_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (now : U64)
     (hnow_eq : now.val = s.host.now.val)
@@ -838,9 +840,9 @@ theorem v6_timed_out_static_spec
 
 
 theorem v6_timed_out_stored_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedCfg : HostConfig)
     (sameProtocol : protocolConfig6 storedCfg = protocolConfig6 (hostOf c e4 e6 g4 g6))

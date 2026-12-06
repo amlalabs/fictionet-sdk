@@ -13,20 +13,20 @@ set_option autoImplicit false
 
 namespace IpLayerExpire
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Number of active (`Gathering` or `Abandoned`) reassembly slots in `s`. -/
 noncomputable def activeSlots
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
   open Classical in
   if h : ∃ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss then
     ((Classical.choose h).val.take s.reasm.count.val).countP (fun sl => sl.phase.isActive)
   else 0
 
 private theorem activeSlots_eq
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss) :
     activeSlots mem s = (ss.val.take s.reasm.count.val).countP (fun sl => sl.phase.isActive) := by
   have hex : ∃ ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss' := ⟨ss, hss⟩
@@ -128,9 +128,9 @@ theorem grows_trans {q0 q1 q2 : Whole.State} (h1 : Grows q0 q1) (h2 : Grows q1 q
 
 /-- Every reassembly of the table is due no earlier than `reasm.earliest`, which is below `U64.max`. -/
 theorem earliest_le_first_timeout
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ kr ∈ q.reasm, s.reasm.earliest.val ≤ kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
       s.reasm.earliest.val < U64.max := by
@@ -170,10 +170,10 @@ theorem earliest_le_first_timeout
 /-- What one step of `Ip.expire_loop` at slot `atIdx` leaves: `s1` and the records `q1`, after
 the events `es` (an expiry when the slot was due, else nothing). -/
 private structure IpExpireStepPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64) (atIdx : Usize)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (eff : U64) (atIdx : Usize)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
   run : (do
     let b ← reasm.Reassembly.expired mem s.reasm atIdx eff
     if b then Ip.end_slot mem s atIdx eff else ok s) = ok s1
@@ -208,9 +208,9 @@ private structure IpExpireStepPost
 
 /-- One step of `Ip::expire`'s loop: `Ip::end_slot` when the slot at `atIdx` is past its deadline. -/
 private theorem ip_expire_step
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64) (atIdx : Usize)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (eff : U64) (atIdx : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -252,14 +252,14 @@ private theorem ip_expire_step
     obtain ⟨r_ent, hentry⟩ := hexp_post.on_expired rfl
     have hmem := hentry.mem; have hmatch := hentry.slot_matches; have hexp_rfc := hentry.past_timeout
     have hunf : ¬ ∃ n z, Finished r_ent n z := hunfq _ hmem
-    have hbind : ∀ s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb, Ip.end_slot mem s atIdx eff = ok s1 →
+    have hbind : ∀ s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Ip.end_slot mem s atIdx eff = ok s1 →
         (do
           let b ← reasm.Reassembly.expired mem s.reasm atIdx eff
           if b then Ip.end_slot mem s atIdx eff else ok s) = ok s1 := by
       intro s1 h1
       rw [hexp_ok, bind_ok]; simp only [↓reduceIte]; exact h1
     -- the slots after the freed slot `atIdx` is `Free`
-    have hscan_after : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
+    have hscan_after : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
           ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) →
         ∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
@@ -280,7 +280,7 @@ private theorem ip_expire_step
           simp only [hv, List.getElem_set_ne (Ne.symm hjeq)]
         rw [hsame] at hact ⊢
         exact hscan ss hss j hjlt hjlen0 hact
-    have hact_dec : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb), s1.reasm.count = s.reasm.count →
+    have hact_dec : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), s1.reasm.count = s.reasm.count →
         ReasmWf mem s1.reasm →
         (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
           ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) →
@@ -355,7 +355,7 @@ theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : �
     exact .snoc ih hstep
 
 /-- Exact 40-tuple representation returned by `Ip.expire_loop`. -/
-private def ipTuple (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) :=
+private def ipTuple (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest)
 
 private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1 : α} {es : List β}
@@ -368,10 +368,10 @@ private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1
 /-- What `Ip.expire_loop` from slot `atIdx` leaves: `s1` and the records `q1`, after the expiry
 events `es`. -/
 private structure IpExpireLoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (eff : U64) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (atIdx : Usize)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
+    (eff : U64) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (atIdx : Usize)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
   run : Ip.expire_loop mem s eff atIdx = ok (ipTuple s1)
   inv : IpInv mem c e4 e6 g4 g6 s1 q1
   /-- The IPv6 reassembly records stay well formed. -/
@@ -400,10 +400,10 @@ private structure IpExpireLoopPost
   grows : Grows q q1
 
 private theorem ip_expire_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (eff : U64) :
-    ∀ (fuel : Nat) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (atIdx : Usize),
+    ∀ (fuel : Nat) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (atIdx : Usize),
       s.reasm.count.val - atIdx.val ≤ fuel →
       atIdx.val ≤ s.reasm.count.val →
       IpInv mem c e4 e6 g4 g6 s q →
@@ -499,10 +499,10 @@ private theorem ip_expire_loop_spec
 
 /-- What `Ip.expire` at `eff` leaves: `s1` and the records `q1`, after the expiry events `es`. -/
 structure IpExpirePost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (eff : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (es : List Whole.Ev) : Prop where
   run : Ip.expire mem s eff = ok s1
   inv : IpInv mem c e4 e6 g4 g6 s1 q1
   /-- The IPv6 reassembly records stay well formed. -/
@@ -536,9 +536,9 @@ structure IpExpirePost
 /-- Full specification of `Ip.expire`: the reassemblies past their deadline end, whatever the ICMP queue
 holds, and every one that remains is not yet due. -/
 theorem ip_expire_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (eff : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)

@@ -21,11 +21,11 @@ open PartFrame
 
 namespace IpLayerReassemble
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `ActiveSlotFor` reads only the table's count and data size. -/
 theorem ActiveSlotFor.congr {cfg : HostConfig}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {ss : Slice reasm.Slot} {bs : Slice U8}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ss : Slice reasm.Slot} {bs : Slice U8}
     {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly} {i : Nat}
     (hc : r'.count = r.count) (hd : r'.data_max = r.data_max)
     (h : ActiveSlotFor cfg r ss bs k q i) : ActiveSlotFor cfg r' ss bs k q i :=
@@ -47,8 +47,8 @@ inductive InvRead where
   deriving DecidableEq, Repr
 
 /-- `r'` and `qr'` keep what `p` reads of `r` and `qr`. -/
-def InvRead.Same : InvRead → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Table →
-    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Table → Prop
+def InvRead.Same : InvRead → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Table →
+    reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Table → Prop
   | .part p, r, _, r', _ => p.Same r r'
   | .table, _, qr, _, qr' => qr' = qr
 
@@ -66,8 +66,8 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `ReasmInv`. -/
-def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig) :
-    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb → Table → Prop
+def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) :
+    Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Table → Prop
   | .wf, r, _ => ReasmWf mem r
   | .pairwise, _, qr => qr.Pairwise (fun a b => a.1 ≠ b.1)
   | .matchSlices, r, qr => ∀ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -90,8 +90,8 @@ def Fld.reads : Fld → List InvRead
 def Fld.Touched (f : Fld) (changed : List InvRead) : Bool := touches f.reads changed
 
 
-theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qr : Table) :
+theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qr : Table) :
     ReasmInv mem cfg r qr ↔ ∀ f : Fld, f.holds mem cfg r qr := by
   constructor
   · intro h f
@@ -104,8 +104,8 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfi
 
 section FieldFrame
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qr qr' : Table}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr qr' : Table}
 
 /-- `ReasmWf` holds after a step that keeps every part it reads. -/
 private theorem wf_frame (ha : ∀ p ∈ wfReads, p.Same r qr r' qr')
@@ -145,8 +145,8 @@ open InvFrame
 
 /-- Frame theorem for `ReasmInv`: a step that changes only what is in `changed`
 keeps every field that reads none of it. -/
-theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qr qr' : Table}
+theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr qr' : Table}
     (h : ReasmInv mem cfg r qr) (changed : List InvRead)
     (same : ∀ p, p ∉ changed → p.Same r qr r' qr')
     (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem cfg r' qr') :

@@ -30,7 +30,7 @@ set_option autoImplicit false
 
 namespace IpLayerIcmpExt
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The IPv4 datagram carrying `timeExceeded4`: from the router 203.0.113.1
 to the original sender 192.0.2.1, Total Length 168, protocol 1, with its
@@ -54,9 +54,9 @@ theorem quote4 : (payload4 errorDatagram4).drop 8 =
 `te`, read as the record `r` (`error4`, its destination read as `spec`), whose original header is the
 quoted IPv4 header and whose quoted octets start with the UDP header. -/
 structure V4TimeExceededExt
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8) : Type where
   pr8 : U8
   te : fictionet_interface_datagrams.Errored (Slice U8)
@@ -77,10 +77,10 @@ datagram (the hypotheses are those of `quoted_spec`), `v4.quoted` on
 `error4`, whose original header is the quoted 20-octet IPv4 header and whose
 quoted upper-layer octets start with the UDP header of ports 1234 and 53. -/
 theorem v4_quoted_time_exceeded_ext
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8)

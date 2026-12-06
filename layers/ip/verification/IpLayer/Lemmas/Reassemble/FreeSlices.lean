@@ -17,14 +17,14 @@ namespace IpLayerReassemble
 
 section Engine
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- Slot `i` of `ss`, other than slot `idx`, is an active slot below `r.count` that matches the entry
 `(k, q)`. -/
-structure OtherSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure OtherSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (k : FictionetSpec.Ip.Host.Key)
     (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat) : Prop where
   lt_count : i < r.count.val
@@ -34,7 +34,7 @@ structure OtherSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl
   slot_matches : SlotMatches cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
 
 /-- An active slot other than `idx` for the entry `(k, q)`, read by name. -/
-theorem other_slot_for {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem other_slot_for {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize} {k : FictionetSpec.Ip.Host.Key}
     {q : FictionetSpec.Ip.Host.Reassembly}
     (hview : ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
@@ -45,7 +45,7 @@ theorem other_slot_for {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl
   exact ⟨i, x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩
 
 /-- An active slot other than `idx` for the entry `(k, q)`, from its named facts. -/
-theorem OtherSlotFor.slot {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem OtherSlotFor.slot {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize} {k : FictionetSpec.Ip.Host.Key}
     {q : FictionetSpec.Ip.Host.Reassembly} {i : Nat} (hview : OtherSlotFor cfg r ss bs idx k q i) :
     ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
@@ -55,8 +55,8 @@ theorem OtherSlotFor.slot {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6
   exact ⟨i, x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩
 
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, with slot `idx` allowed `SlotWfExc`. -/
-structure FreeSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure FreeSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -74,8 +74,8 @@ structure FreeSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
         (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).key
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem FreeSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
@@ -97,8 +97,8 @@ theorem FreeSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem FreeSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {idx : Usize}
     {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeSlicesExc mem r idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -120,8 +120,8 @@ theorem FreeSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct⟩
 
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, every slot `SlotWf`. -/
-structure FreeSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+structure FreeSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -139,8 +139,8 @@ structure FreeSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
         (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).key
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem FreeSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
@@ -162,8 +162,8 @@ theorem FreeSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem FreeSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {idx : Usize}
     {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeSlices mem r idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -185,8 +185,8 @@ theorem FreeSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct⟩
 
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, with slot `idx` allowed `SlotWfExc`, and the active slots other than `idx` matching `qrRest`. -/
-structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -212,8 +212,8 @@ structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cf
         SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
@@ -243,8 +243,8 @@ theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {c
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlicesExc mem cfg r qrRest idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -274,8 +274,8 @@ theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, every slot `SlotWf`, and the active slots other than `idx` matching `qrRest`. -/
-structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
@@ -301,8 +301,8 @@ structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg :
         SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
@@ -332,8 +332,8 @@ theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg 
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} {cfg : HostConfig}
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlices mem cfg r qrRest idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
