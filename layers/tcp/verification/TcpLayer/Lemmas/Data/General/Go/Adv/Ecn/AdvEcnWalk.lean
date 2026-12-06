@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -714,16 +715,9 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
         ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64) →
       SackEntryMark c c2 ack) := by
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack := by
+    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
+    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have window :
       ∃ pos wnd, seq.lift_seq c.recv.next seg.seq = ok pos ∧
         (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd := by
@@ -737,7 +731,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   · obtain ⟨pos, wnd, position, scaled⟩ := window
     obtain ⟨mw, cm, _, _, _, mask, wrapper⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec
-        iR iM eR eM c seg sack sack_len ack low wnd pos hlift lowRun inside synReceived hadv
+        iR iM eR eM c seg sack sack_len ack wnd pos hlift inside synReceived hadv
         position scaled
     let prepared : conn.Conn B E := { c with
       incarnation.state := match c.send.fin with | .None => .Established | _ => .FinWait1,
@@ -749,7 +743,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc
       hvalid hbound hflight live issUna hgo hadv hle
   · obtain ⟨ordinary, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-      iR iM eR eM c seg sack sack_len ack low hlift lowRun inside synReceived
+      iR iM eR eM c seg sack sack_len ack hlift inside synReceived
     by_cases same : c.send.una = c.send.iss
     · obtain ⟨pos, wnd, position, scaled⟩ := window
       obtain ⟨cm, _, _, mask, wrapper⟩ := initial ⟨same, hadv⟩ wnd pos position scaled

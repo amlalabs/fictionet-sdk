@@ -195,11 +195,9 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hcfg2 := inRangeFacts.rtt_config_kept
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
@@ -394,11 +392,9 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout2 (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout2 (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hdef2 := inRangeFacts.deferred_mask
   have hfa := inRangeFacts.fin_transition
   -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and `owes`.

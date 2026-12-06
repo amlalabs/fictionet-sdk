@@ -310,7 +310,7 @@ theorem peerFin_est_in_order_state_sync
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
-  have hst2 := (open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo).state_after
+  have hst2 := (open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift hgo).state_after
   have hest2 : c2.state = .Established := by rw [hest] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, -, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes', hfin_io,
     hyn, -, hrcv_at, hneed⟩ :=
@@ -384,7 +384,7 @@ theorem peerFin_finWait2_in_order_state_sync
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hopen).2.2.2.2
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
-  have hst2 := (open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo).state_after
+  have hst2 := (open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift hgo).state_after
   have hfw2_2 : c2.state = .FinWait2 := by rw [hfw2] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, hnow5, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes',
       hfin_io, hyn, -, hrcv_at, hneed⟩ :=
@@ -563,7 +563,7 @@ theorem peerFin_finWait1_in_order_state_sync
     peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp hready
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hst2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift ⟨hlo, hhi⟩ hgo).state_after
+      hlift hgo).state_after
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
@@ -577,7 +577,9 @@ theorem peerFin_finWait1_in_order_state_sync
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := ⟨hlo, hhi⟩
-  have inRangeFacts := hin2' hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout' (by intro h; cases h)
+  have inRangeFacts := hin2' hrangeInside
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
   have hmax2 := inRangeFacts.max_kept

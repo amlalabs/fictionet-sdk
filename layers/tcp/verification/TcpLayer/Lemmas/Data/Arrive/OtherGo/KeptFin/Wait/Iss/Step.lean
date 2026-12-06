@@ -264,7 +264,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
     TcpLayerTopSndShift.snd_shift_sync hR hlast0 hmatch0 hft hnss env.phase hrec.2.1.shift_off
   obtain ⟨-, una2, -⟩ := ack_go_fin_una (laws := laws) env ht hgo hlift
   have k_una : c'.send.una = ack := by rw [htk.send, una2]; simp [hadv]
-  obtain ⟨a0, st0, r0, hs0, hl0, _, hi0, -⟩ :=
+  obtain ⟨a0, st0, r0, hs0, hl0, hout, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -275,10 +275,12 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [hlift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
+  have ackInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have k_iss : c'.send.iss = c.send.iss := by
-    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).iss_kept
+    rw [htk.send]; exact (hi0 ackInside).iss_kept
   have k_max : c'.send.max = c.send.max := by
-    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).max_kept
+    rw [htk.send]; exact (hi0 ackInside).max_kept
   have hsnd1 := TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn (bufLaw laws) (runsLaw laws)
     (l' := l) (nm' := slotRecordId at_ c) (x := x) (m := m) (es := []) env hmatch0 hft hui
     hiss_max hshift hseg hsyn hack rfl rfl hgo htk.send (fun _ h0 => nomatch h0)

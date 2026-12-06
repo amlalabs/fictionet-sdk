@@ -257,7 +257,7 @@ theorem kept_join_ack_tail
     TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hslice.2.2.1
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have ackStage := open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+    (hRows.cold_mask_sound _ _ hslot) hliftL hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   refine ⟨htk, peerFin_tail_ecn env hseg hrst hsyn hack hslice.2.2.1 hm hpass hgo hrun

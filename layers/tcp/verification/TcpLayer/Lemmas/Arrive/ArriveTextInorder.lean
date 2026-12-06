@@ -8,6 +8,7 @@ import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
@@ -53,46 +54,25 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
       (x1.incarnation.state = .Established ∨ x1.incarnation.state = .FinWait1 ∨ x1.incarnation.state = .FinWait2) := by
-  unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with at h
+  unfold arrive.Conn.arrive_ack at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
-  rw [hp, bind_ok] at h
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
-  rw [hlo, bind_ok] at h
-  have hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
+  have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by have := TcpEffect.ackLow_le_una x; omega, a2⟩
     · exact hsy hs
-  have hc2 : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-  simp only [hc2, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨⟨s, sr⟩, hssr, h⟩ := bind_ok_inv h
-  have hsv : s = x.incarnation.state ∧ (x.incarnation.state = .SynReceived → sr = true) ∧
-      (x.incarnation.state ≠ .SynReceived → sr = false) := by
-    cases hx : x.incarnation.state <;> rw [hx] at hssr <;>
-      refine ⟨(Prod.mk.inj (ok_inj hssr)).1.symm, fun e => ?_, fun e => ?_⟩ <;>
-      first
-      | exact (Prod.mk.inj (ok_inj hssr)).2.symm
-      | cases e
-      | exact absurd rfl e
-  obtain ⟨rfl, hsrt, hsrf⟩ := hsv
-  try simp only [uncurry_apply_pair] at h
-  have hnreset : ¬ ((sr && decide (p ≤ x.incarnation.send.una)) = true) := by
-    intro hc
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, -⟩ := hsr hs
-      rw [← hpv] at a1
-      have : x.incarnation.send.una.val < p.val := a1
-      have : p.val ≤ x.incarnation.send.una.val := hc.2
-      omega
-    · rw [hsrf hs] at hc; exact Bool.false_ne_true hc.1
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hnreset)] at h
+  have fresh : ¬ (x.incarnation.state = .SynReceived ∧ p.val ≤ x.incarnation.send.una.val) := by
+    rintro ⟨hs, hle⟩
+    obtain ⟨a1, -⟩ := hsr hs
+    rw [← hpv] at a1; omega
+  have hsrt : x.incarnation.state = .SynReceived → TcpEffect.isSynReceived x = true :=
+    (TcpEffect.isSynReceived_iff x).mpr
+  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh] at h
   obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
   have f1 : y1.incarnation.recv = x.incarnation.recv ∧
       (y1.incarnation.state = .Established ∨ y1.incarnation.state = .FinWait1 ∨ y1.incarnation.state = .FinWait2) := by
@@ -156,45 +136,24 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     ackReceiveStorage true x1 = ackReceiveStorage true x := by
-  unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with at h
+  unfold arrive.Conn.arrive_ack at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
-  rw [hp, bind_ok] at h
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
-  rw [hlo, bind_ok] at h
-  have hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
+  have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by have := TcpEffect.ackLow_le_una x; omega, a2⟩
     · exact hsy hs
-  have hc2 : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-  simp only [hc2, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨⟨s, sr⟩, hssr, h⟩ := bind_ok_inv h
-  have hsv : s = x.incarnation.state ∧ (x.incarnation.state = .SynReceived → sr = true) ∧
-      (x.incarnation.state ≠ .SynReceived → sr = false) := by
-    cases hx : x.incarnation.state <;> rw [hx] at hssr <;>
-      refine ⟨(Prod.mk.inj (ok_inj hssr)).1.symm, fun e => ?_, fun e => ?_⟩ <;>
-      first
-      | exact (Prod.mk.inj (ok_inj hssr)).2.symm
-      | cases e
-      | exact absurd rfl e
-  obtain ⟨rfl, hsrt, hsrf⟩ := hsv
-  try simp only [uncurry_apply_pair] at h
-  have hnreset : ¬ ((sr && decide (p ≤ x.incarnation.send.una)) = true) := by
-    intro hc
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, -⟩ := hsr hs
-      rw [← hpv] at a1
-      have : x.incarnation.send.una.val < p.val := a1
-      have : p.val ≤ x.incarnation.send.una.val := hc.2
-      omega
-    · rw [hsrf hs] at hc; exact Bool.false_ne_true hc.1
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hnreset)] at h
+  have fresh : ¬ (x.incarnation.state = .SynReceived ∧ p.val ≤ x.incarnation.send.una.val) := by
+    rintro ⟨hs, hle⟩
+    obtain ⟨a1, -⟩ := hsr hs
+    rw [← hpv] at a1; omega
+  have hsrt : x.incarnation.state = .SynReceived → TcpEffect.isSynReceived x = true :=
+    (TcpEffect.isSynReceived_iff x).mpr
+  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh] at h
   obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
   have f1 : y1.incarnation.recv = x.incarnation.recv ∧
       (y1.incarnation.state = .Established ∨ y1.incarnation.state = .FinWait1 ∨ y1.incarnation.state = .FinWait2) := by
@@ -267,7 +226,7 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
@@ -285,7 +244,7 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=

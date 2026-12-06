@@ -247,7 +247,11 @@ theorem lastAck_finAckedLog
       in_window := TcpLayerTopDataGeneralEnvTrace.in_window_of_slot hst6 hrmi
       eff_wnd := TcpLayerTopDataGeneralEnvTrace.eff_wnd_of_slot hst6 hrmi
       rcv_shift := hsettled_ag.1.trans hag_rcv
-      iss_lt_max := hiss_lt_max }
+      iss_lt_max := hiss_lt_max
+      acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) hev_inc hrmi h4t
+        (hwf0.connected h4t).iss_le_una
+        (by have := (hwf0.connected h4t).una_le_next; have := (hwf0.connected h4t).next_le_max; omega)
+        (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have env0 : OpenEnv (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
@@ -266,7 +270,7 @@ theorem lastAck_finAckedLog
   obtain ⟨_, -, -, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
     laws config row0 s.key decoded0 sg0 bytes0 net0 decoded0.fields.source_port
     decoded0.fields.destination_port (dgCeBit dg0) ends hwf_now env0 state hreset hwake0 hends
-    hrst hmissing hchecks hsyn hack_flag hlift hin hfin reply final hrun
+    hrst hmissing hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply final hrun
   let bts : Bytes := tcpOcts bytes0.val
   let arv : Arrival := dgArrival dg0 net0 segSpec
   have hfl_s : segSpec.header.flags = TcpProtoSpec.Flags.ofNat sg0.flags.val := hseg_rel.flags
@@ -324,7 +328,8 @@ theorem lastAck_finAckedLog
   have hx_ack : x.seg.header.ack = UInt32.ofNat sg0.ack.val := hseg_rel.ack
   have hcmp := TcpLayerTopDataGeneralGoAckSeq.lifted_ack_cmp row.send.una.val row.send.max.val
     row.send.max_window.val sg0.ack.val (by omega) (by omega) (by omega) hmaxw sg0.ack.hBounds
-    (by rw [← hlift_v]; exact hin.1) (by rw [← hlift_v]; exact hin.2)
+    (by rw [← hlift_v]; exact le_trans (TcpEffect.window_low_le_ackLow row) hin.1)
+    (by rw [← hlift_v]; exact hin.2)
   have hnew : acksNew inc.agreed inc.proto x = true := by
     rw [TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack inc.agreed inc.proto x rfl hack_a
       hiss_some, hst_una, hst_nxt, hx_ack, hcmp.2.1, hcmp.2.2.2.1, ← hlift_v]
@@ -485,8 +490,17 @@ theorem lastAck_fin_acked_closed
     simpa using spec
   obtain ⟨hiss1, hend1, hnrst1, hpab1, hla1, hfa1, htw1⟩ :=
     TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hrmi state hev_inc hiss_una (by omega) (span_of_room hflight)
-      hfin_wf hmax_buf huna_iss x sg.ack.val ack.val row.send.max_window.val hact_proc hack_x
-      (by rw [hxs, hack_s]) sg.ack.hBounds (by omega) hlift_v hin hmaxw hfin
+      hfin_wf hmax_buf huna_iss x sg.ack.val ack.val (row.send.una.val - TcpEffect.ackLow row) hact_proc
+      hack_x (by rw [hxs, hack_s]) sg.ack.hBounds (by omega) hlift_v
+      (by
+        have h1 : TcpEffect.ackLow row ≤ row.send.una.val := TcpEffect.ackLow_le_una row
+        have h2 : TcpEffect.ackLow row ≤ ack.val := hin.low
+        have h3 : ack.val ≤ row.send.max.val := hin.high
+        omega)
+      (by
+        have h1 : row.send.una.val - row.send.max_window.val ≤ TcpEffect.ackLow row :=
+          TcpEffect.window_low_le_ackLow row
+        omega) hfin
   have hws1 := TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet inc.proto [.received x]
     (by
       intro e he

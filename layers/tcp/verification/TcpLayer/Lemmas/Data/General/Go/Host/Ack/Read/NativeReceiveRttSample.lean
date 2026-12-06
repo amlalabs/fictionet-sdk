@@ -100,11 +100,11 @@ theorem advancing_ack_send_readback {B E : Type}
   rw [run] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
-  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
-  have inRangeFacts := inside inRange
+  have inRangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    inRangeInside.window_range
+  have inRangeFacts := inside inRangeInside
   have iss := inRangeFacts.iss_kept
   have una := inRangeFacts.una_after
   have maxSeq := inRangeFacts.max_kept
@@ -122,7 +122,7 @@ theorem advancing_ack_send_readback {B E : Type}
       ∀ k, k < after.send_buffer.len.val →
         ringByteAt lwB after.send_buffer k =
           ringByteAt lwB c.send_buffer ((min ack.val (finAt c) - textStart c) + k) := by
-    have actualBuffer := (window inRange).2.2.1 advancing
+    have actualBuffer := (window inRangeInside).2.2.1 advancing
     cases h : c.send.fin <;> simpa only [finAt, textStart, h] using actualBuffer
   have sendBuffer : row.send_buffer = after.send_buffer := congrArg (fun fields => fields.1.2) frame
   rw [send, sendBuffer]

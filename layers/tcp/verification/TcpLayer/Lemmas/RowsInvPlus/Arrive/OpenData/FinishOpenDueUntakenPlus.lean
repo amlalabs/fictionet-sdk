@@ -209,7 +209,7 @@ inductive OutcomePlus (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
       (hstep : ∃ ack step c2,
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2) ∧
         seq.lift_seq c.send.una sg.ack = ok ack ∧
-        c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
+        TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
         (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
       (hchecks : missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg)

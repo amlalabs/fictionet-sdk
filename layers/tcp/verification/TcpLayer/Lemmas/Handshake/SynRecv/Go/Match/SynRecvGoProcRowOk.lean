@@ -205,19 +205,17 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := ackInside.high
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val :=
+    ackInside.window_low
   have advancing : c.incarnation.send.una.val < ack.val := by
     by_contra h
-    have := hle hin1 hin2 (by omega)
+    have := hle ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, hw, hmw, hwl1, -, mask, hacc⟩ := hadv hin1 hin2 advancing
@@ -1431,19 +1429,17 @@ theorem synRecv_go_ack_timer {M Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := ackInside.high
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val :=
+    ackInside.window_low
   have advancing : c.incarnation.send.una.val < ack.val := by
     by_contra h
-    have := hle hin1 hin2 (by omega)
+    have := hle ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv hin1 hin2 advancing
@@ -1913,19 +1909,17 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
   obtain rfl : ack = ack0 := TcpLayerArrive.ok_inj (hlift.symm.trans hlift0)
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := ackInside.high
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val :=
+    ackInside.window_low
   have advancing : c.incarnation.send.una.val < ack.val := by
     by_contra h
-    have := hle hin1 hin2 (by omega)
+    have := hle ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv hin1 hin2 advancing
@@ -2337,19 +2331,17 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack0.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack0 := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack0.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack0.val ≤ c.incarnation.send.max.val := ackInside.high
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack0.val :=
+    ackInside.window_low
   have advancing : c.incarnation.send.una.val < ack0.val := by
     by_contra h
-    have := hle0 hin1 hin2 (by omega)
+    have := hle0 ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, hw, hmw, -, def0, mask, hacc⟩ := hadv0 hin1 hin2 advancing

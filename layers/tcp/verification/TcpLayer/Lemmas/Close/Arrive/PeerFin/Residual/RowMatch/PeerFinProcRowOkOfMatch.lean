@@ -224,7 +224,7 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       rw [UScalarTy.Usize_numBits_eq]
       have := env.flight_le
       rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-    obtain ⟨a0, st0, r0, hs0, hl0, _, hi0, -⟩ :=
+    obtain ⟨a0, st0, r0, hs0, hl0, hout, hi0, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
         (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
         env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -235,8 +235,10 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
     rw [lifted] at hl0
     obtain rfl := TcpLayerArrive.ok_inj hl0
+    have ackInside : TcpEffect.AckInside c ack :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
     have una2 : c2.send.una = ack := by
-      rw [(hi0 ⟨low, within⟩).una_after]; simp [advances]
+      rw [(hi0 ackInside).una_after]; simp [advances]
     have unaC : c'.send.una = ack := by
       rw [show c'.send = c2.send from htk.send]; exact una2
     have sum (fast : c.congestion.recovery = .Fast) :
@@ -353,11 +355,13 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
     rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-    have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout (by omega)).1
-    have hnow2 := (hin2 hrange).clock_kept
+    have hrangeInside : TcpEffect.AckInside c ack :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
+    have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+      hrangeInside.window_range
+    have hnow2 := (hin2 hrangeInside).clock_kept
     have hst2 := (open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo).state_after
+      (hRows.cold_mask_sound _ _ hslot) hlift' hgo).state_after
     have hc2_ne : c2.state ≠ .Closed ∧ c2.state ≠ .TimeWait := by
       rcases TcpLayerTopDataArriveDueKeep.open_cases hst with h0 | h0 | h0 | h0 <;> rw [h0] at hst2
       · simp [hst2]
@@ -371,7 +375,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       · simp [hst2]
     obtain ⟨step2, c2'', hstep2, hold2⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrange env.state env.cold env.send_buf
+        (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrangeInside env.state env.cold env.send_buf
         env.sacked env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
@@ -543,9 +547,9 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hfl'
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hcfg2 := inRangeFacts.rtt_config_kept
   have hreset2 := inRangeFacts.reset_kept
   have hr2s2 := inRangeFacts.r2_syn_ms_kept

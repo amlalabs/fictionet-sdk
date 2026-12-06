@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 /-! # TcpLayerTopDataGeneralGoReactCong: same_ack_congestion: the congestion state after the ACK check on the same-ACK slice -/
 
 open Aeneas Aeneas.Std Result
@@ -136,22 +137,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
   -- SEG.ACK does not pass SND.UNA
   have hna : ¬ (c.incarnation.send.una < a) := fun h =>
     absurd (show c.send.una.val < a.val from h) (Nat.not_lt.mpr hle)
-  unfold arrive.Conn.arrive_ack_with at hgo
-  rw [hlift, bind_ok] at hgo
-  obtain ⟨low, -, hgo⟩ := bind_ok_inv hgo
-  split at hgo
-  · cases (Prod.mk.inj (ok_inj hgo)).1
-  -- the state match: not SYN-RECEIVED, so the row keeps its own state
-  obtain ⟨⟨state, synReceived⟩, stateRead, hgo⟩ := bind_ok_inv hgo
-  have sameState : (state, synReceived) = (c.incarnation.state, false) := by
-    rcases openState with read | read | read | read | read | read <;>
-      rw [read] at stateRead ⊢ <;> exact (ok_inj stateRead).symm
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj sameState
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    Bool.false_or, hna, decide_false, Bool.and_false] at hgo
-  -- `accept_ack` on the row with its own state
-  have hc : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  rw [hc] at hgo
+  have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => hna due.2)).1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo

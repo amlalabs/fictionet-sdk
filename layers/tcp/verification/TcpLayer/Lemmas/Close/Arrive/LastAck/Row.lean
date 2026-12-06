@@ -78,7 +78,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hin : TcpEffect.AckInside c ack)
     (hfinish : step ≠ .Go ∨ ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)) :
     step = .Drop ∧
@@ -211,7 +211,7 @@ theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hin : TcpEffect.AckInside c ack)
     (hgo : step ≠ .Go) :
     step = .Drop ∧
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
@@ -235,7 +235,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hin : TcpEffect.AckInside c ack)
     (hfin : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)) :
     step = .Drop ∧

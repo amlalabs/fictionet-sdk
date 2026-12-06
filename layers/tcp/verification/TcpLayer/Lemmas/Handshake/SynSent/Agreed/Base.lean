@@ -62,6 +62,34 @@ theorem sndState_agreed_noProc (a a' : Agreed) :
     | pathProbeRequested _ _ _ => simp only [sndStep]
     | closeRequested _ => simp only [sndStep]
 
+/-- With no segment processed, our SYN is not acknowledged. -/
+theorem synAcked_noProc (a : Agreed) :
+    ∀ (p : List Event), NoProc p → (sndState a p).synAcked = false := by
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro _; rfl
+  | append_singleton p e ih =>
+    intro hnp
+    have ih' := ih (noProc_append_left hnp)
+    unfold sndState at ih' ⊢
+    rw [Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases e
+    case received x =>
+      have hb : (x.d.action == .process) = false := beq_false_of_ne (noProc_snoc_received hnp)
+      simp [sndStep, hb, ih']
+    case sent t =>
+      simp only [sndStep]
+      repeat' split
+      all_goals simp [ih']
+    all_goals (simp only [sndStep]; exact ih')
+
+/-- The ACK check's reach reads the send state only while no segment is processed. -/
+theorem ackReach_agreed_noProc (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) : ackReach cfg a p = ackReach cfg a' p := by
+  unfold ackReach
+  simp only [sndState_agreed_noProc a a' p h, synAcked_noProc a' p h, Bool.and_false,
+    Bool.false_eq_true, ↓reduceIte]
+
 /-- The zero-window regime reads the send state only. -/
 theorem zeroWindowRegime_agreed_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     zeroWindowRegime a p = zeroWindowRegime a' p := by

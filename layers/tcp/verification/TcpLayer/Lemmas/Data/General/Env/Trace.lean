@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Env
+import TcpLayer.Lemmas.Data.General.Env.Acked
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
@@ -293,7 +294,8 @@ theorem envTrace_of_slot_of_crossingOffers
     in_window := in_window_of_slot hst hm
     eff_wnd := eff_wnd_of_slot hst hm
     rcv_shift := hts.2
-    iss_lt_max := iss_lt_max_of_slot hRows hR hslot hst hlast hm }
+    iss_lt_max := iss_lt_max_of_slot hRows hR hslot hst hlast hm
+    acked := acked_of_slot hRows hR hslot hst hlast hm }
 
 #print axioms iss_lt_max_of_slot
 #print axioms lr_le_of_slot

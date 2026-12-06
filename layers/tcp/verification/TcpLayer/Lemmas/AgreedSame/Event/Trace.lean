@@ -12,6 +12,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.AgreedSame.Base
 import TcpLayer.Lemmas.AgreedSame.Event.Common
+import TcpLayer.Lemmas.AgreedSame.User.Common
 
 /-! # `EventOk` and `ValidTraceUntimed` under two `Agreed` values that read the log the same
 
@@ -65,12 +66,20 @@ theorem rttmOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
   simp only [tsOkNow_agreed a a' hx, sndState_agreed_same a a' p h,
     sndState_agreed_same a a' _ hx]
 
+/-- The ACK check's reach reads the send state and the octets acknowledged, which `a` and
+`a'` read alike. -/
+theorem ackReach_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) : ackReach cfg a p = ackReach cfg a' p := by
+  unfold ackReach
+  simp only [sndState_agreed_same a a' p h,
+    TcpLayerTopAgreedSameUserCommon.ackedStreamOffset_same a a' h]
+
 theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) (act : RxAction) :
     SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
   unfold SyncedActionOk
   simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
-    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h]
+    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h, ackReach_agreed cfg a a' h]
 
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : rstEchoAccepted cfg a p x = rstEchoAccepted cfg a' p x := by

@@ -443,7 +443,7 @@ theorem peerFin_closeWait_dup_outside_ecn
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
   have ackStage :=
-    open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+    open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
@@ -598,13 +598,9 @@ theorem peerFin_nonAdv_ack_row
   rw [hgo] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  obtain ⟨ack0, hlift0, hlo0, -⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  rw [hlift] at hlift0
-  have hlo : c.send.una.val - c.send.max_window.val ≤ a.val := by
-    rw [TcpLayerArrive.ok_inj hlift0]; exact hlo0
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have inRangeFacts := inside ⟨hlo, Nat.le_trans hle env.una_le_max⟩
+  have inRangeFacts := inside (TcpEffect.AckInside.of_out outside (by intro h; cases h))
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

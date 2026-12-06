@@ -29,6 +29,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -290,19 +291,8 @@ theorem cc_step_mss {od nw : congestion.Congestion} {bytes una next : U64}
 
 theorem adv_ack_in_range {c : conn.Conn B E} {ack : U64}
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
-    ∃ low, seq.sub0 c.send.una c.send.max_window = ok low ∧
-      ((ack < low) || (ack > c.send.max)) = false := by
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
-  exact ⟨low, lowRun, inside⟩
+    TcpEffect.AckInside c ack :=
+  TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hle
 
 open TcpLayerTopCloseArriveAckSpec (EceAckFrame)
 

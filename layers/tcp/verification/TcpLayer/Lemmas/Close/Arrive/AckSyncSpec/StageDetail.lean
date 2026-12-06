@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: stage detail, non-advancing Karn and SACK stage specs of arrive_ack_with -/
 
@@ -185,7 +186,7 @@ theorem arrive_ack_with_stage_detail_spec
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -287,19 +288,13 @@ theorem arrive_ack_with_stage_detail_spec
            tm.wake = tm.time_wait)) := by
 
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
@@ -337,7 +332,7 @@ theorem arrive_ack_with_nonadvancing_karn_spec
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -357,19 +352,13 @@ theorem arrive_ack_with_nonadvancing_karn_spec
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       c'.karn.seq = c.karn.seq ∧ c'.karn.sent_at = c.karn.sent_at ∧
       (c'.karn.active = true → c.karn.active = true) := by
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   have synAck : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun h => notAdvancing h.2
   obtain ⟨step, c', r, ⟨hacc, -, -, -, -, -, -, -, -, -, -, -, duplicate, -⟩, after, -⟩ :=
@@ -410,7 +399,7 @@ theorem arrive_ack_with_nonadvancing_resend_spec
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -432,19 +421,13 @@ theorem arrive_ack_with_nonadvancing_resend_spec
         c'.incarnation.resend = c.incarnation.resend ∧
           c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
           c'.congestion.recovery = c.congestion.recovery) := by
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   have synAck : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun h => notAdvancing h.2
   obtain ⟨step, c', r, ⟨hacc, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, frame⟩ :=
@@ -472,7 +455,7 @@ theorem arrive_ack_with_nonadvancing_karn_cleared
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -493,19 +476,13 @@ theorem arrive_ack_with_nonadvancing_karn_cleared
       (c'.karn.active = false → c.karn.active = true →
         c'.congestion.recovery = .Fast ∧ c.congestion.recovery ≠ .Fast ∧
         c.send.iss.val < c.send.una.val) := by
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   have synAck : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun h => notAdvancing h.2
   obtain ⟨step, c', r, ⟨hacc, -, -, -, -, -, -, -, -, -, -, -, duplicate, -⟩, after, -⟩ :=
@@ -548,7 +525,7 @@ theorem arrive_ack_with_sack_stage_spec
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -579,19 +556,13 @@ theorem arrive_ack_with_sack_stage_spec
     rw [window, time, count, r1]
     exact stall
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=

@@ -146,8 +146,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
-    ⟨by omega, hack_le⟩
+  have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le hadv.le hack_le
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, -, -, r_obs, -, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold
@@ -178,7 +177,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   have hk_conn : TcpEffect.rtoMs c2 = TcpEffect.rtoMs r := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hk_rtt ⊢; rw [hk_rtt]
   obtain ⟨⟨_, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
-  obtain ⟨ack', step', c2', hstep', hlift', -, hin2'⟩ :=
+  obtain ⟨ack', step', c2', hstep', hlift', hout, hin2'⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -187,7 +186,9 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
       env.cong env.rtt_valid env.rtt_bounded hfl
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have inRangeFacts := hin2' hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2' hrangeInside
   have huna2 := inRangeFacts.una_after
   have hurg2 := inRangeFacts.urgent_send_kept
   refine ⟨by rw [huna2]; simp [hadv], hurg2, ?_, ?_, by rw [hk_cold]; exact r_uact,
@@ -245,8 +246,8 @@ theorem peerFin_adv_entry_epoch {cs : Nat → List (Inc Msg)} {l : List (CallsEv
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (outside (by omega)).1
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    (TcpEffect.AckInside.of_out outside (by intro h; cases h)).window_range
   have hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821 :=
     TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL
   exact TcpLayerTopDataGeneralGoAdvCongCc.adv_entry_epoch_off

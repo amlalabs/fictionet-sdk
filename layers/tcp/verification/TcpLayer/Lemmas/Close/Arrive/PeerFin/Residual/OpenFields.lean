@@ -218,13 +218,15 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
-  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
+  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrangeInside
   have hiss' : c'.send.iss = c.send.iss := by rw [htk.send]; exact h2iss
   have hmax' : c'.send.max = c.send.max := by rw [htk.send]; exact h2max
   have huna' : c'.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by

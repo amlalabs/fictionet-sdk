@@ -2691,6 +2691,11 @@ structure LocalConfig where
   /-- MAX.SND.WND hard-coded "to a maximum permissible window value" in place
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
+  /-- Once our SYN is acknowledged, the RFC 5961 ACK check reaches back at
+  most to the first octet after the SYN: MAX.SND.WND is capped at the octets
+  acknowledged after it (`ackedStreamOffset`), as Linux `tcp_ack`
+  (`min(max_window, bytes_acked)`). -/
+  boundAckByAcknowledged : Bool := false
   /-- It implements the RFC 5961 §7 ACK throttling mechanism (SHOULD), so a
   challenge ACK of the second or fourth check may be withheld
   (`ChallengeOk`). -/
@@ -3341,6 +3346,18 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
 /-- The send variables after the log. -/
 def sndState (a : Agreed) (tr : List Event) : SndState :=
   (withPrefix tr).foldl (sndStep a) SndState.init
+
+/-- Unbounded count of sent stream data octets cumulatively acknowledged by
+the peer (excluding the SYN sequence space octet), safe across 4 GiB wraps. -/
+def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
+  (withPrefix p).foldl (fun acc pe =>
+    let before := sndState a pe.1
+    let after := sndStep a before pe
+    if before.iss.isSome && lt32 before.una after.una then
+      let delta := (after.una - before.una).toNat
+      let synBytes := if !before.synAcked && after.synAcked then 1 else 0
+      acc + (delta - synBytes)
+    else acc) 0
 
 /- RFC 7323 §4.1, verbatim:
 
@@ -5232,6 +5249,16 @@ def effectiveRcvWnd (a : Agreed) (p : List Event) (x : Rx) : Nat :=
     | some r => if r.1 == x.d.rcvNxt then max w r.2 else w
     | none => w) x.d.rcvWnd
 
+/-- How far below SND.UNA the RFC 5961 ACK check reaches (§3.10.7.4 fifth
+check): MAX.SND.WND, or the configured cap in its place; with
+`boundAckByAcknowledged` and our SYN acknowledged, at most the octets
+acknowledged after the SYN, so the check never accepts an ACK of an octet
+before the first one sent. -/
+def ackReach (cfg : LocalConfig) (a : Agreed) (p : List Event) : Nat :=
+  let st := sndState a p
+  let maxWnd := cfg.maxSndWndCap.getD st.maxWnd
+  if cfg.boundAckByAcknowledged && st.synAcked then min maxWnd (ackedStreamOffset a p) else maxWnd
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through: one that begins at RCV.NXT, `ActionOk`),
@@ -5265,7 +5292,9 @@ from the second check on.
   segment <SEQ=SEG.ACK><CTL=RST> and send it". Synchronized: "If the ACK acks
   something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the
   segment, and return"; otherwise the segment goes on (a duplicate ACK "can
-  be ignored"). -/
+  be ignored"). With `boundAckByAcknowledged`, once our SYN is acknowledged the
+  backward reach SND.UNA - MAX.SND.WND stops at the first octet after the SYN:
+  MAX.SND.WND is taken as at most the octets acknowledged after it. -/
 def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (act : RxAction) : Prop :=
   let s := x.seg
@@ -5282,8 +5311,8 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else
-    act = ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt
-      (cfg.maxSndWndCap.getD st.maxWnd) s.header.ack
+    act = ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt (ackReach cfg a p)
+      s.header.ack
 
 /- RFC 7323 §5.2, verbatim:
 

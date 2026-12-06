@@ -592,7 +592,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     have hlo : c.send.una.val - c.send.max_window.val ≤ ack.val := by omega
     have ackStage :=
       open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-        (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hack_le⟩ hgo
+        (hRows.cold_mask_sound _ _ hslot) hlift hgo
     have hst2 := ackStage.state_after
     have hrecv2 := ackStage.recv_kept
     have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
@@ -709,7 +709,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       (fun _ => by
         obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
         have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-            (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo).recv_kept
+            (hRows.cold_mask_sound _ _ hslot) hlift0 hgo).recv_kept
         have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
           (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
         rw [htail]
@@ -720,7 +720,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       (fun _ => by
         obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
         have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-            (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo).recv_kept
+            (hRows.cold_mask_sound _ _ hslot) hlift0 hgo).recv_kept
         have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
           (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
         rw [htail]

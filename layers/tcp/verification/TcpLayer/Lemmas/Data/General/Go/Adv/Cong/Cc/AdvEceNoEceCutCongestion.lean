@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,14 +92,14 @@ theorem initial_adv_ack_accept
       let seed := { c with incarnation.cold_mask := mask, incarnation.send := send }
       ColdMaskSound seed ∧
         arrive.Conn.accept_ack iR iM eR eM seed seg sack sackLen ack = ok (step, c2) := by
-  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) advances within
+  have inside := adv_ack_in_range (c := c) advances within
   have limitValue : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨pos, liftPos, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rwa [limitValue] at recvLimit))
   obtain ⟨wnd, windowRun, _⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift shift
   obtain ⟨_, seedRun⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sackLen ack low liftAck lowRun inside notSynReceived
+    iR iM eR eM c seg sack sackLen ack liftAck inside notSynReceived
   obtain ⟨mask, _, _, sound, accept⟩ := seedRun ⟨initial, advances⟩ wnd pos liftPos windowRun
   exact ⟨wnd, pos, mask, sound, accept.symm.trans run⟩
 
@@ -525,16 +526,13 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
           wl2 := ack
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece hnc quiet
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by change ¬ ack.val < low.val; omega
-    have above : ¬ ack > c.send.max := by change ¬ c.send.max.val < ack.val; omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack := by
+    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
+    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   exact accept_ack_ece_no_eceCut_congestion lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf
     hon hece hnc quiet

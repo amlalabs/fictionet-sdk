@@ -175,11 +175,11 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (outside (by omega)).1
-    cases h1
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    rangeInside.window_range
+  have inRangeFacts := inside rangeInside
   have iss2 := inRangeFacts.iss_kept
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
@@ -411,10 +411,8 @@ theorem peerFin_entry_marker_max
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (outside (by omega)).1
-    cases h1
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    (TcpEffect.AckInside.of_out outside (by intro h; cases h)).window_range
   have hsum : c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
       ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hF _ => by
     have := env.max_lim; have := range.2; have := hsaved hF

@@ -320,7 +320,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   obtain ⟨hmss, hdup, hnf2, hprev, hepoch, hcwnd⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       hfw1 hui board sendRing congestion issCycle maxLimit shift rttConfig rtt flight
-      hcong.not_fast hcong.prev_loss_zero hmax2 hlift hpos hlo hhi hadv
+      hcong.not_fast hcong.prev_loss_zero hmax2 hlift hpos hhi hadv
   -- `recover` moves only on a SACK entry, which leaves fast recovery on
   have flight' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -328,7 +328,8 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift ⟨hlo, hhi⟩ env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift
+      (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

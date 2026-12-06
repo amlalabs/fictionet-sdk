@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerArrive (bind_ok_inv ok_inj)
@@ -283,38 +284,21 @@ theorem arrive_ack_with_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (st, d)) :
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       (st = .Go → d.incarnation.state ≠ .SynReceived) := by
-  unfold arrive.Conn.arrive_ack_with at h
-  obtain ⟨ack, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
-  · obtain ⟨⟨s, sr⟩, hssr, h⟩ := bind_ok_inv h
-    have hs : s = x.incarnation.state ∧ (sr = true ↔ x.incarnation.state = .SynReceived) := by
-      cases hx : x.incarnation.state <;> simp only [hx] at hssr <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hssr) <;> simp
-    obtain ⟨rfl, hsr⟩ := hs
-    try simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
-    · rename_i hn
-      obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-      have k1 : self1.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
-          self1.incarnation.state ≠ .SynReceived := by
-        split at h1
-        · obtain ⟨c1, c2, _⟩ := ack_of_syn_moves iR iM eR eM _ _ _ _ _ h1
-          exact ⟨c1, c2⟩
-        · rename_i hn2
-          rw [← ok_inj h1]
-          refine ⟨rfl, fun hsrx => ?_⟩
-          have hsrt : sr = true := hsr.mpr hsrx
-          simp only [hsrt, Bool.true_and, Bool.true_or, decide_eq_true_eq] at hn hn2
-          rw [TcpLayerArrive.uscalar_le_iff] at hn
-          rw [TcpLayerArrive.uscalar_lt_iff] at hn2
-          omega
-      have k2 := accept_ack_keeps iR iM eR eM _ _ _ _ _ _ _ h
-      exact ⟨k2.1.trans k1.1, fun _ => k2.2 k1.2⟩
+  cases TcpEffect.arrive_ack_with_to_run iR iM eR eM h with
+  | drop _ _ => exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
+  | reset _ _ _ _ => exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
+  | @accept ack opened _ _ _ fresh opening accept =>
+    have k1 : opened.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
+        opened.incarnation.state ≠ .SynReceived := by
+      cases opening with
+      | ackOfSyn _ run =>
+        obtain ⟨c1, c2, _⟩ := ack_of_syn_moves iR iM eR eM _ _ _ _ _ run
+        exact ⟨c1, c2⟩
+      | kept notDue =>
+        refine ⟨rfl, fun hsrx => notDue ⟨Or.inl hsrx, ?_⟩⟩
+        exact Nat.lt_of_not_le (fun hle => fresh ⟨hsrx, hle⟩)
+    have k2 := accept_ack_keeps iR iM eR eM _ _ _ _ _ _ _ accept
+    exact ⟨k2.1.trans k1.1, fun _ => k2.2 k1.2⟩
 
 end ack
 

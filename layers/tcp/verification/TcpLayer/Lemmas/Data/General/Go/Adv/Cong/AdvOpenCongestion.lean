@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,23 +121,16 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
         (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack := by
+    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
+    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h; cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at hiu
     exact Nat.lt_irrefl _ hiu
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo

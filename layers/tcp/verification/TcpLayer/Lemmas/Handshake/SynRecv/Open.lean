@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Arrive.ArriveRfc
@@ -401,7 +402,6 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
     (hst : c.incarnation.state = .SynReceived)
     (hR2 : c.incarnation.recv.next.val < 2 ^ 62) (hsh : c.incarnation.agreed.send_shift.val ≤ 14)
     (ack : U64) (hack : seq.lift_seq c.incarnation.send.una sg.ack = ok ack)
-    (hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val)
     (hin2 : ack.val ≤ c.incarnation.send.max.val)
     (hlt : c.incarnation.send.una.val < ack.val) :
     ∃ (w mw wl1 : U64) (cm : U8),
@@ -413,22 +413,13 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
       TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
       arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
         arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack := by
-  obtain ⟨low, hlow, hlowv⟩ := ok_of_spec (sub0_spec c.incarnation.send.una c.incarnation.send.max_window)
   obtain ⟨w, hw, hw_eq⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.incarnation.agreed.send_shift hsh
   obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hR2)
-  have hrange : ((ack < low) || (ack > c.incarnation.send.max)) = false := by
-    have lower : ¬ ack < low := by
-      intro h
-      have : ack.val < low.val := h
-      omega
-    have upper : ¬ ack > c.incarnation.send.max := by
-      intro h
-      exact Nat.not_lt_of_ge hin2 h
-    simp [lower, upper]
+  have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le hlt.le hin2
   obtain ⟨mw, cm, maxEq, hcm, hdef, hsound, heq⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec iR iM eR eM c sg
-      sack sack_len ack low w wl1 hack hlow hrange hst hlt hwl1 hw
+      sack sack_len ack w wl1 hack hrange hst hlt hwl1 hw
   have rowEq : synAckedRow c w mw wl1 ack cm =
       { c with
         incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1
@@ -452,11 +443,10 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
     (hst : c.incarnation.state = .SynReceived) (hU2 : c.incarnation.send.una.val < 2 ^ 62)
     (hR2 : c.incarnation.recv.next.val < 2 ^ 62) (hsh : c.incarnation.agreed.send_shift.val ≤ 14) :
     ∃ ack : U64, seq.lift_seq c.incarnation.send.una sg.ack = ok ack ∧
-      ((ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ c.incarnation.send.max.val < ack.val) →
+      (¬ TcpEffect.AckInside c ack →
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
           ok (.Drop, { c with incarnation.ack_owed := true })) ∧
-      (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val → ack.val ≤ c.incarnation.send.max.val →
-        ack.val ≤ c.incarnation.send.una.val →
+      (TcpEffect.AckInside c ack → ack.val ≤ c.incarnation.send.una.val →
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
           ok (.Reset (.Reset sg.ack), c)) ∧
       (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val → ack.val ≤ c.incarnation.send.max.val →
@@ -470,28 +460,12 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
           arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
             arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack) := by
   obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una sg.ack hU2)
-  obtain ⟨low, hlow, hlowv⟩ := ok_of_spec (sub0_spec c.incarnation.send.una c.incarnation.send.max_window)
-  refine ⟨ack, hack, fun hout => ?_, fun hin1 hin2 hle => ?_, fun hin1 hin2 hlt => ?_⟩
-  · have hc : ((decide (ack < low)) || (decide (ack > c.incarnation.send.max))) = true := by
-      rcases hout with h | h
-      · have h' : ack < low := by show ack.val < low.val; omega
-        simp [h']
-      · have h' : ack > c.incarnation.send.max := by show c.incarnation.send.max.val < ack.val; exact h
-        simp [h']
-    unfold arrive.Conn.arrive_ack_with
-    rw [hack, bind_ok, hlow, bind_ok]
-    simp only [hc, ↓reduceIte]
-  · have hc : ((decide (ack < low)) || (decide (ack > c.incarnation.send.max))) = false := by
-      have h1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
-      have h2 : ¬ (ack > c.incarnation.send.max) := fun h => by have : c.incarnation.send.max.val < ack.val := h; omega
-      simp [h1, h2]
-    unfold arrive.Conn.arrive_ack_with
-    rw [hack, bind_ok, hlow, bind_ok]
-    have hle' : ack ≤ c.incarnation.send.una := hle
-    simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hle',
-      decide_true, Bool.and_self, rebind_state c hst]
+  refine ⟨ack, hack, fun hout => ?_, fun hin hle => ?_, fun _ hin2 hlt => ?_⟩
+  · exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c sg sack sack_len _).mpr (.drop hack hout)
+  · exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c sg sack sack_len _).mpr
+      (.reset hack hin hst hle)
   · obtain ⟨w, mw, wl1, cm, a1, a2, a3, a4, -, a5, a6⟩ :=
-      arrive_ack_syn_received_accept iR iM eR eM c sg sack sack_len hst hR2 hsh ack hack hin1 hin2 hlt
+      arrive_ack_syn_received_accept iR iM eR eM c sg sack sack_len hst hR2 hsh ack hack hin2 hlt
     exact ⟨w, mw, wl1, cm, a1, a2, a3, a4, a5, a6⟩
 
 #print axioms arrive_ack_syn_received_stage
@@ -542,11 +516,10 @@ theorem arrive_open_syn_received_returns_of_accept_ack
       (arrive_open_syn_received_total iR iM eR eM c seg state (by rwa [← limit]))
     obtain ⟨ack, _, drop, reject, advance⟩ :=
       arrive_ack_syn_received_stage iR iM eR eM c seg sack len state una rcv shift
-    by_cases range : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val ∧
-        ack.val ≤ c.incarnation.send.max.val
+    by_cases range : TcpEffect.AckInside c ack
     · by_cases advancing : c.incarnation.send.una.val < ack.val
       · obtain ⟨w, mw, wl1, cm, window, maxWindow, _, _, mask, stage⟩ :=
-          advance range.1 range.2 advancing
+          advance range.window_low range.2 advancing
         obtain ⟨step, next, run, go⟩ :=
           accept sack len w mw wl1 ack cm window maxWindow advancing range.2 mask
         have taken := stage.trans run
@@ -564,8 +537,8 @@ theorem arrive_open_syn_received_returns_of_accept_ack
         exact TcpLayerTopDataArriveText.arrive_text_returns_with_held_fin lwB lwE row seg bytes
           (by rw [stateFrame]; exact nextState) (by rw [recv]; exact edge) (by rw [buffer]; exact ring)
           (by rw [recv, buffer, held]; exact early) (by rw [recv]; exact ordered) fit (by omega)
-      · exact ⟨.Reset (.Reset seg.ack), c, reject range.1 range.2 (by omega), fun h => by cases h⟩
-    · exact ⟨.Drop, { c with incarnation.ack_owed := true }, drop (by omega), fun h => by cases h⟩
+      · exact ⟨.Reset (.Reset seg.ack), c, reject range (by omega), fun h => by cases h⟩
+    · exact ⟨.Drop, { c with incarnation.ack_owed := true }, drop range, fun h => by cases h⟩
   obtain ⟨reply, row, run⟩ := receives
   rw [select, run, bind_ok, uncurry_apply_pair]
   cases crossing : c.incarnation.send_cold.crossing

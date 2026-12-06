@@ -254,7 +254,8 @@ theorem peerFin_other_rtoEst {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
         rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
       obtain ⟨_step2, c2', hrun2, syn⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-          (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift ⟨hlo, hhi⟩ env.state env.cold
+          (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift
+          (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
           env.send_buf env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

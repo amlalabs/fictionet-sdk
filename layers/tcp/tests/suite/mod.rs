@@ -59,6 +59,7 @@ mod recovery_round;
 mod recovery_round_fin_credit;
 mod recovery_round_srtt_shrink;
 mod recovery_round_zero_window_fin;
+mod resource_bounds;
 mod retransmission_deadline;
 mod row_rst_tsval;
 mod row_segment_pulls;

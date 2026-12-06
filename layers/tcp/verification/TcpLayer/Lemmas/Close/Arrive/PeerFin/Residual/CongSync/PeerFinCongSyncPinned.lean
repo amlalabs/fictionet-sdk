@@ -205,9 +205,11 @@ theorem peerFin_est_bare_adv_cong_sync_any
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (outside (by omega)).1
-  have inRangeFacts := inside hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := inside hrangeInside
   have iss2 := inRangeFacts.iss_kept
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept

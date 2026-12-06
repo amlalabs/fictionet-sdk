@@ -270,12 +270,12 @@ theorem same_ack_retrans_fields {B E : Type}
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have a_idle : c2.idle = c.idle :=
-    (hin2 hrange).idle_kept
+    (hin2 hrangeInside).idle_kept
   have a_iss : c2.send.iss = c.send.iss :=
-    (hin2 hrange).iss_kept
+    (hin2 hrangeInside).iss_kept
   rw [t_retrans, t_os]
   have t_st' : c'.state = c.state := t_st.trans
     ((TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo hlift).trans
@@ -455,10 +455,10 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have a_idle : c2.idle = c.idle :=
-    (hin2 hrange).idle_kept
+    (hin2 hrangeInside).idle_kept
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [harr_x]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by

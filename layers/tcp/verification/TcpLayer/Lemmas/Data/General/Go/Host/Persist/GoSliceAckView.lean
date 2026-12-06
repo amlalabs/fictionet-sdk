@@ -93,11 +93,9 @@ theorem go_ack_persist_wake {B E : Type}
   rw [hgo] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have impossible := (outside (by omega)).1
-    cases impossible
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have inRangeFacts := inside rangeInside
   have configAck := inRangeFacts.rtt_config_kept
   have una := inRangeFacts.una_after
   have next := inRangeFacts.next_after
@@ -297,12 +295,11 @@ theorem go_slice_hold_source {B E : Type}
   rw [hgo] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
-  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra h
-    cases (outRange (by omega)).1
+  have hirInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outRange (by intro h; cases h)
   obtain ⟨step', result', selected', hold⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source
-      iR iM eR eM lwB lwE c sg sack sack_len ack lifted hir env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len ack lifted hirInside env.state env.cold env.send_buf env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight

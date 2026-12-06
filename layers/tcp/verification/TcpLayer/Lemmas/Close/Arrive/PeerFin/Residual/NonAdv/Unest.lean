@@ -149,9 +149,9 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       env.cong env.rtt_valid env.rtt_bounded hfl
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
   have hmax2 := inRangeFacts.max_kept

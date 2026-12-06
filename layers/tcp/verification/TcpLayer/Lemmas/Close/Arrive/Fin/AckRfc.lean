@@ -91,10 +91,9 @@ private theorem pos_toNat (s : UInt32) (k : Nat) :
 
 private theorem toNat_eq_of_eq {u v : UInt32} (h : u = v) : u.toNat = v.toNat := by rw [h]
 
-/-- **Our FIN, sent and not yet acknowledged, on a CLOSING, LAST-ACK or FIN-WAIT-1 row**
-(RFC 9293 §3.10.7.4): SND.UNA is at or below it, and SND.MAX is right after
-it (the FIN is the last octet sent). -/
-theorem fin_unacked_position {Bf Rn : Type}
+/-- **Our FIN, sent and not yet acknowledged in the log** (RFC 9293 §3.10.7.4): SND.UNA is
+at or below it, and SND.MAX is right after it (the FIN is the last octet sent). -/
+theorem fin_unacked_position_of_log {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -102,7 +101,7 @@ theorem fin_unacked_position {Bf Rn : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1)
+    (h4t : HasFourTuple c.state) (hofa : ourFinAcked inc.agreed inc.proto = false)
     (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
@@ -114,10 +113,6 @@ theorem fin_unacked_position {Bf Rn : Type}
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
       ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
-  have h4t : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  have hofa : ourFinAcked inc.agreed inc.proto = false := by
-    have hss := (hm.state_sync h4t).2.2.2
-    rcases hst with h | h | h <;> rw [h] at hss <;> exact hss
   have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff h4t).1 at' hsent
   -- the log's send positions from its ISS
   have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
@@ -208,6 +203,35 @@ theorem fin_unacked_position {Bf Rn : Type}
       omega
     · unfold textStart at hmax_start
       omega
+
+/-- **Our FIN, sent and not yet acknowledged, on a CLOSING, LAST-ACK or FIN-WAIT-1 row**
+(RFC 9293 §3.10.7.4): SND.UNA is at or below it, and SND.MAX is right after
+it (the FIN is the last octet sent). -/
+theorem fin_unacked_position {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1)
+    (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
+    c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
+      ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
+  have h4t : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  have hofa : ourFinAcked inc.agreed inc.proto = false := by
+    have hss := (hm.state_sync h4t).2.2.2
+    rcases hst with h | h | h <;> rw [h] at hss <;> exact hss
+  exact fin_unacked_position_of_log hm h4t hofa at' hsent htr hiss_le_una huna_le_max hfin_wf hmax_buf
 
 /-- **Our FIN on a LAST-ACK row** (RFC 9293 §3.10.7.4): it went out at `at'`,
 SND.UNA is at or below it, and SND.MAX is right after it. -/

@@ -242,7 +242,11 @@ theorem lastAck_finAckedLog_of_run
       in_window := TcpLayerTopDataGeneralEnvTrace.in_window_of_slot hst6 hrmi
       eff_wnd := TcpLayerTopDataGeneralEnvTrace.eff_wnd_of_slot hst6 hrmi
       rcv_shift := hsettled_ag.1.trans hag_rcv
-      iss_lt_max := hiss_lt_max }
+      iss_lt_max := hiss_lt_max
+      acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) hev_inc hrmi h4t
+        (hwf0.connected h4t).iss_le_una
+        (by have := (hwf0.connected h4t).una_le_next; have := (hwf0.connected h4t).next_le_max; omega)
+        (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have env0 : OpenEnv (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
@@ -266,7 +270,7 @@ theorem lastAck_finAckedLog_of_run
     row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hmissing hchecks
     ⟨hsyn, rfl⟩ hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-    laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift hin hfin
+    laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩ hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
   obtain ⟨-, hframe⟩ := hstop hnotgo
   have hfinal_closed : final.state = .Closed := by
@@ -326,7 +330,7 @@ theorem lastAck_finAckedLog_of_run
   have hx_ack : x.seg.header.ack = UInt32.ofNat sg0.ack.val := hseg_rel.ack
   have hcmp := TcpLayerTopDataGeneralGoAckSeq.lifted_ack_cmp row.send.una.val row.send.max.val
     row.send.max_window.val sg0.ack.val (by omega) (by omega) (by omega) hmaxw sg0.ack.hBounds
-    (by rw [← hlift_v]; exact hin.1) (by rw [← hlift_v]; exact hin.2)
+    (by rw [← hlift_v]; exact hin.window_low) (by rw [← hlift_v]; exact hin.high)
   have hnew : acksNew inc.agreed inc.proto x = true := by
     rw [TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack inc.agreed inc.proto x rfl hack_a
       hiss_some, hst_una, hst_nxt, hx_ack, hcmp.2.1, hcmp.2.2.2.1, ← hlift_v]

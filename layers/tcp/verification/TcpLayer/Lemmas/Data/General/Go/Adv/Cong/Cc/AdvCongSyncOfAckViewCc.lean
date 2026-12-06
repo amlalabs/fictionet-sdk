@@ -124,11 +124,11 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
           wl2 := ack
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hmss notTimeWait accept hadv hle hnf hnoece sound
-  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
+  have inside := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   exact accept_ack_congestion_cases_cc lwE hsacked hlim hmss notTimeWait hgo hadv hle hnf hnoece hcms
 
@@ -540,11 +540,11 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     -- our SYN unacknowledged (SND.UNA = ISS): `handle_ece` returns at its guard
     exact ⟨ce, bE, aE, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13,
       (fun _ hne => absurd (congrArg UScalar.val initial) hne), floor⟩
-  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
+  have inside := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   exact accept_ack_congestion_cases_ece lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf hon hece
 
@@ -680,11 +680,11 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (outside (by omega)).1
-    cases h1
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    rangeInside.window_range
+  have inRangeFacts := inside rangeInside
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

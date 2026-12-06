@@ -3390,7 +3390,10 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
             · exact absurd hb hnack
             · rfl
           refine ⟨hack, ?_⟩
-          have hg : cfg.maxSndWndCap.getD (sndState a p).maxWnd = 0 := by rw [hcap]; exact hmw
+          have hg : ackReach cfg a p = 0 := by
+            unfold ackReach
+            simp only [hcap, Option.getD_none, hmw]
+            split <;> simp
           rw [hmit, hg] at h
           have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una :=
             UInt32.sub_zero _

@@ -129,6 +129,8 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   snd_nxt : (sndState a p).nxt = UInt32.ofNat c.send.max.val
   /-- `RowMatchesInc.snd_sync`. -/
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
+  /-- `RowMatchesInc.snd_sync` with SND.UNA = ISS: our SYN is not acknowledged. -/
+  syn_unacked : (sndState a p).synAcked = false
 
 /-- How a run of `arrive_open_general_with` on a `SYN-RECEIVED` row ended, with
 its reply. -/

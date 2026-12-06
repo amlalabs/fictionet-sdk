@@ -118,11 +118,9 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have hdef2 := (hin2 hrange).deferred_mask
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hdef2 := (hin2 hrangeInside).deferred_mask
   -- The ACK stage keeps the ACK owed, and the delayed-ACK timer unless it enters TIME-WAIT.
   have c2_owed := close_ack_stage_owed lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =

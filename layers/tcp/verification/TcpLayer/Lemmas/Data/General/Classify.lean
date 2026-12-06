@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AckReach
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
@@ -104,6 +105,28 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   snd_una : (sndState a p).una = UInt32.ofNat c.send.una.val
   snd_nxt : (sndState a p).nxt = UInt32.ofNat c.send.max.val
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
+  syn_acked : (sndState a p).synAcked = decide (c.send.iss.val < c.send.una.val)
+  /-- Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged after it. -/
+  acked : c.send.iss.val < c.send.una.val →
+    ackedStreamOffset a p = c.send.una.val - (c.send.iss.val + 1)
+
+/-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
+theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
+    (h : (sndState a p).synAcked = false) :
+    ackReach (tcpLocalConfigOf rb key) a p = (sndState a p).maxWnd := by
+  unfold ackReach
+  simp [tcpLocalConfigOf, h]
+
+/-- The fifth check's reach on an open row is SND.UNA less the row's low edge. -/
+theorem OpenEnv.ackReach_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (rb : Usize) (key : Std.Array U8 32#usize) :
+    ackReach (tcpLocalConfigOf rb key) a p = c.send.una.val - TcpEffect.ackLow c :=
+  TcpLayerAckReach.ackReach_eq rb key a p c env.snd_max_wnd env.syn_acked env.acked
+    (by
+      have h := env.iss_lo; have h2 := env.iss_le_una; have h3 := env.max_window_le
+      rw [seq.CYCLE_val] at h
+      exact (show c.send.max_window.val ≤ c.send.una.val by omega))
 
 /-- Row `c` with what it owes set. -/
 def owing (c : conn.Conn B E) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) :
@@ -163,6 +186,15 @@ theorem ackAction_open (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
         TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := fun x => hr (hmit.mpr x)
     simp only [hr, hr', not_false_eq_true, and_self, ↓reduceIte]
 
+/-- `ackAction_open` with the reach written as SND.UNA less a low edge `L`: the ACK is
+processed when it lies in `[L, SND.MAX]`. -/
+theorem ackAction_open_low (U N L w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
+    (hN2 : N ≤ U + 1073741826) (hL : L ≤ U) (hM : U - L ≤ 1073725440) (hw : w < 4294967296) :
+    TcpProtoSpec.ackAction true false (UInt32.ofNat U) (UInt32.ofNat N) (U - L) (UInt32.ofNat w) =
+      if L ≤ TcpLayerAcceptable.lifted U w ∧ TcpLayerAcceptable.lifted U w ≤ N
+      then .process else .replyAck := by
+  rw [ackAction_open U N (U - L) w hU hN hN2 hM hw, Nat.sub_sub_self hL]
+
 /-- How a run of `arrive_open_general_with` on an open row ended, with its reply. -/
 inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -195,7 +227,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hstep : ∃ ack step c2,
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2) ∧
         seq.lift_seq c.send.una sg.ack = ok ack ∧
-        c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
+        TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
         (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
       (hretransmit : ∀ ack step c2,

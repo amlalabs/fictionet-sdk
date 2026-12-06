@@ -53,6 +53,9 @@ structure EnvTrace {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : cor
     effectiveRcvWnd a p x = rxRcvWnd row
   rcv_shift : rcvShiftNow a p = row.agreed.receive_shift.val
   iss_lt_max : row.send.iss.val < row.send.max.val
+  /-- Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged after it. -/
+  acked : row.send.iss.val < row.send.una.val →
+    ackedStreamOffset a p = row.send.una.val - (row.send.iss.val + 1)
 
 private theorem phase_sync_of {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
@@ -116,7 +119,7 @@ theorem openEnv_of_slot
     rw [this]
     rcases hst with h | h | h | h | h | h <;> rw [h]
   obtain ⟨rs, hrs, hrs_nxt, -, -, -, -, -, -⟩ := hm.rcv_sync hft hnss
-  obtain ⟨hs_iss, hs_una, hs_nxt, -, hs_mw, -⟩ := hm.snd_sync hft htr.iss_lt_max
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_acked, hs_mw, -⟩ := hm.snd_sync hft htr.iss_lt_max
   obtain ⟨-, hrcv_sh, -, -, hpaws, -⟩ := hm.agreed_sync hft hnss
   have hts_some : rxTsOn row = true → (tsState inc.agreed inc.proto).isSome = true := by
     intro hon
@@ -167,6 +170,8 @@ theorem openEnv_of_slot
         omega
       snd_una := hs_una
       snd_nxt := hs_nxt
-      snd_max_wnd := hs_mw }
+      snd_max_wnd := hs_mw
+      syn_acked := hs_acked
+      acked := htr.acked }
 
 end TcpLayerTopDataGeneralEnv

@@ -181,12 +181,9 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin hrangeInside
   have hcms := inRangeFacts.cold_mask_sound
   have hiss := inRangeFacts.iss_kept
   have hmax := inRangeFacts.max_kept
@@ -235,12 +232,9 @@ theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin hrangeInside
   have huna := inRangeFacts.una_after
   have hnext := inRangeFacts.next_after
   have hset := inRangeFacts.settings_kept

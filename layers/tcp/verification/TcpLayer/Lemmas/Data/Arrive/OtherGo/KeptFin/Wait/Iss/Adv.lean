@@ -483,7 +483,8 @@ theorem fw1_iss_kept_adv_procRowOk
   have hkarnAdv : TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c c2 ack := by
     obtain ⟨_, c3, run3, karn⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _ (bufLaw laws)
-        (runsLaw laws) c sg sack sack_len ack hlift ⟨by omega, hack_le⟩ env.state env.cold
+        (runsLaw laws) c sg sack sack_len ack hlift
+        (TcpEffect.AckInside.of_una_le hadv.le hack_le) env.state env.cold
         env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -523,7 +524,8 @@ theorem fw1_iss_kept_adv_procRowOk
     · rw [List.mem_singleton] at h0; rw [h0]; rfl
   obtain ⟨_step2, c2', hrun2, synObs⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift ⟨hlo0, hhi0⟩ env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
+      (TcpEffect.AckInside.of_window_unacked hui hlo0 hhi0) env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -806,7 +808,7 @@ theorem fw1_iss_kept_adv_procRowOk
     hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv).1 (tcpOcts bytes.val) (ce && ecnOn c) []
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hlift ⟨by omega, hack_le⟩ hgo
+      (hRows.cold_mask_sound _ _ hslot) hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hc2tw : c2.state ≠ .TimeWait := by

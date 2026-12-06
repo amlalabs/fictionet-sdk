@@ -189,26 +189,22 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := ackInside.high
   have advancing : c.incarnation.send.una.val < ack.val := by
     by_contra h
-    have := hle hin1 hin2 (by omega)
+    have := hle ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, -, -, -, -, cmLim, mask, hacc⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_accept
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c sg sack sack_len state (by rw [limit] at recvLimit; exact recvLimit) shift ack hackL hin1 hin2
+      c sg sack sack_len state (by rw [limit] at recvLimit; exact recvLimit) shift ack hackL hin2
       advancing
   have hgo' := hgo
   rw [hacc] at hgo'

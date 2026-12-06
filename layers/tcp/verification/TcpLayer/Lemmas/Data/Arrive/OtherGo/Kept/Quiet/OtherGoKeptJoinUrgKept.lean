@@ -306,7 +306,7 @@ theorem peerFin_est_kept_quiet_procRowOk
   -- the ACK check's row and the receive tail's ECN steps
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have ackStage := open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+    (hRows.cold_mask_sound _ _ hslot) hliftL hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
@@ -411,10 +411,10 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
-    ⟨hlo, hhi⟩
+  have hrange : TcpEffect.AckInside c ack :=
+    TcpEffect.inside_of_go _ _ _ _ hgo hlift
   have k_una : c'.send.una = c.send.una := by
-    obtain ⟨ack', step', c2', hstep', hlift', -, hin2'⟩ :=
+    obtain ⟨ack', step', c2', hstep', hlift', hout, hin2'⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
         (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
         env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -423,7 +423,9 @@ theorem peerFin_est_kept_quiet_procRowOk
         env.cong env.rtt_valid env.rtt_bounded hfl
     rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
     rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-    have huna2 := (hin2' hrange).una_after
+    have hrangeInside : TcpEffect.AckInside c ack :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
+    have huna2 := (hin2' hrangeInside).una_after
     rw [htk.send, huna2]; simp [hnadv]
   have hretrans' : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by

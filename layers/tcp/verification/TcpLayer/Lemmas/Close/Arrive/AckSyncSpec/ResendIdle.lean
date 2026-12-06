@@ -79,7 +79,7 @@ theorem arrive_ack_with_resend_idle
       hvalid hbound hflight_usize
   rw [run] at run'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run')
-  by_cases hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
+  by_cases hir : TcpEffect.AckInside c ack
   · obtain ⟨step3, c3, r, run3, after, stage, -⟩ :=
       arrive_ack_with_sack_stage_spec iR iM eR eM lwB lwE c seg sack sack_len ack lifted hir
         hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim
@@ -115,7 +115,7 @@ theorem arrive_ack_with_resend_idle
         rw [ackedUna, ackedMax, idle] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
     rw [rowResend, selectedAcked, ackedPrepared, preparedResend]
-  · rw [(outside (by omega)).2]
+  · rw [(outside hir).2]
 
 end SyncAck
 

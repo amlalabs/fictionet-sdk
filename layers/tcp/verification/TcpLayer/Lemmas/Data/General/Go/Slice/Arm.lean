@@ -171,11 +171,9 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   subst hs1 hs2
   have hack_timer : c2.timers.ack = c.timers.ack :=
     hackk (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh) (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have h2recv := inRangeFacts.recv_kept
   have h2delay := inRangeFacts.ack_delay_kept
   have hfa := inRangeFacts.fin_transition

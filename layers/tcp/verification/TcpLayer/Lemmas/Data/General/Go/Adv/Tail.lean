@@ -188,13 +188,11 @@ theorem go_tail_keep {B E : Type}
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have h2mask := (hin hrange).cold_mask_sound
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have h2mask := (hin hrangeInside).cold_mask_sound
   have h2recv : c2.recv = c.recv :=
-    (hin hrange).recv_kept
+    (hin hrangeInside).recv_kept
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now

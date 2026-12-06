@@ -339,7 +339,7 @@ theorem fw1_kept_quiet_procRowOk
   -- the ACK check's row and the receive tail's ECN steps
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo).recv_kept
+    (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
   have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2
@@ -462,8 +462,8 @@ theorem fw1_kept_quiet_procRowOk
     have h := hsnd h1 h2
     rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
       TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
-    ⟨hlo, hhi⟩
+  have hrange : TcpEffect.AckInside c ack :=
+    TcpEffect.inside_of_go _ _ _ _ hgo hlift
   have k_una : c'.send.una = c.send.una := by
     rw [htk.send, una2]; simp [hnadv]
   have hiu' : c'.send.iss.val < c'.send.una.val := by rw [g_iss, k_una]; exact hiu

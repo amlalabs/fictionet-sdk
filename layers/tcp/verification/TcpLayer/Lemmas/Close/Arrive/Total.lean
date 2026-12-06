@@ -82,7 +82,7 @@ theorem sync_ack_text_input
       sound ring board iss issLim issUna unaMax
       (Nat.le_of_lt maxLimit) unaLim recvLim shift congestion rttConfig rtt flight
   refine ⟨step, next, run, ?_⟩
-  by_cases range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
+  by_cases range : TcpEffect.AckInside c ack
   · rcases inside range with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -123,7 +123,7 @@ theorem sync_ack_text_input
         exact ⟨fun _ => arrive.Step.noConfusion, fun _ => ⟨recv, by simp [nextState]⟩⟩
       · rw [(last st).1]
         exact ⟨fun _ => arrive.Step.noConfusion, fun h => arrive.Step.noConfusion h⟩
-  · have drop := (outside (by omega)).1
+  · have drop := (outside range).1
     constructor
     · intro reply reset
       rw [drop] at reset

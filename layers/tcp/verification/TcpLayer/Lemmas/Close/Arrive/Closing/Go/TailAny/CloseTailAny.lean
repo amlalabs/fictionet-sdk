@@ -193,12 +193,10 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have h2mask : ColdMaskSound c2 := (hin2 hrange).cold_mask_sound
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have h2mask : ColdMaskSound c2 := (hin2 hrangeInside).cold_mask_sound
+  have inRangeFacts := hin2 hrangeInside
   have hrecv2 := inRangeFacts.recv_kept
   have hfa := inRangeFacts.fin_transition
   have hst2 : c2.state = .CloseWait ∨ c2.state = .Closing ∨ c2.state = .LastAck ∨

@@ -353,7 +353,7 @@ theorem fw1_iss_kept_quiet_procRowOk
   -- the ACK check's row and the receive tail's ECN steps
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo).recv_kept
+    (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
   have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2
@@ -507,7 +507,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun hn => by
-        obtain ⟨ackD, stepD, c2D, hstepD, hliftD, -, hinD, -⟩ :=
+        obtain ⟨ackD, stepD, c2D, hstepD, hliftD, hout, hinD, -⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
             (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf
             env.sacked env.iss_lo
@@ -519,7 +519,9 @@ theorem fw1_iss_kept_quiet_procRowOk
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstepD)
         rw [hlift] at hliftD
         obtain rfl := TcpLayerArrive.ok_inj hliftD
-        obtain ⟨-, -, -, -, -, -, -, -, -, d_iss, -, -, d_next, -⟩ := hinD hrange
+        have hrangeInside : TcpEffect.AckInside c ack :=
+          TcpEffect.AckInside.of_out hout (by intro h; cases h)
+        obtain ⟨-, -, -, -, -, -, -, -, -, d_iss, -, -, d_next, -⟩ := hinD hrangeInside
         rw [htk.send, d_next, d_iss]
         simp only [hnadv, ↓reduceIte]
         exact hn)

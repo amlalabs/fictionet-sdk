@@ -93,6 +93,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,21 +176,13 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
       c2.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  obtain ⟨low, lowRun, lowVal⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_window_unacked hui hin1 hin2
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
   obtain ⟨-, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
+    bR bM eR eM c sg sack sack_len ack hlift inside hns
   obtain ⟨wnd, hwnd, -⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
@@ -320,8 +313,9 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
   rw [H.lift] at hl0
   have ha0 : a0 = ack := (TcpLayerArrive.ok_inj hl0).symm
   subst ha0
-  have hrng : c.send.una.val - c.send.max_window.val ≤ a0.val ∧ a0.val ≤ c.send.max.val := by
-    by_contra hn; cases (ho0 (by omega)).1
+  have hrngInside : TcpEffect.AckInside c a0 := TcpEffect.AckInside.of_out ho0 (by intro h; cases h)
+  have hrng : c.send.una.val - c.send.max_window.val ≤ a0.val ∧ a0.val ≤ c.send.max.val :=
+    hrngInside.window_range
   have hlt62 : c.recv.next.val < 2 ^ 62 := by
     rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact H.env.next_lim
@@ -335,7 +329,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
         (classS_ack_cover H hS a0.val hrng.2)
     obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sack_len a0 H.lift hrng H.env.state H.env.cold
+        (bufLaw laws) (runsLaw laws) c sg sack sack_len a0 H.lift hrngInside H.env.state H.env.cold
         H.env.send_buf H.env.sacked H.env.iss_lo
         (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
         H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
@@ -471,12 +465,14 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [H.lift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (ho0 (by omega)).1
-  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).iss_kept
+  have hrngInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out ho0 (by intro h; cases h)
+  have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrngInside.window_range
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrngInside).iss_kept
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).una_after
-  have max2 : c2.send.max = c.send.max := (hi0 hrng).max_kept
+    (hi0 hrngInside).una_after
+  have max2 : c2.send.max = c.send.max := (hi0 hrngInside).max_kept
   have hc'una : c'.send.una = ack := by rw [hsend', una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [hsend', iss2, max2]
@@ -508,7 +504,7 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
     exact decide_eq_true (by have := congrArg UScalar.val hui; omega)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 hrng
+    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 hrngInside
   exact ⟨hkeep, hunaq, hrng.2, by rw [hshape], by rw [hshape], by rw [hshape], hsend', hagr',
     ColdKeep.of_eq (by rw [hshape]), hsaq, hc'una, by rw [hsend', max2], by rw [hsend', iss2],
     hagr'.trans agr2, (show c'.ends = c2.ends by rw [hshape]).trans ends2,

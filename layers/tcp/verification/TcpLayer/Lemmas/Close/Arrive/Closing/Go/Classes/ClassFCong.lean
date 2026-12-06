@@ -224,11 +224,9 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   subst sameStep sameRow
   rw [H.lift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have inRangeFacts := inside rangeInside
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept
@@ -649,9 +647,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   rw [hlift] at liftAck
   have hack' : c.send.una = ack' := TcpLayerArrive.ok_inj liftAck
   rw [← hack'] at inside
-  have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
-      c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, H.env.una_le_max⟩
-  have inRangeFacts := inside range
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) H.env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

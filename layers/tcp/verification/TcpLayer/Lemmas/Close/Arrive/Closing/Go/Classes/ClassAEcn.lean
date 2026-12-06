@@ -255,12 +255,14 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [H.lift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (ho0 (by omega)).1
-  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).iss_kept
+  have hrngInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out ho0 (by intro h; cases h)
+  have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrngInside.window_range
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrngInside).iss_kept
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).una_after
-  have max2 : c2.send.max = c.send.max := (hi0 hrng).max_kept
+    (hi0 hrngInside).una_after
+  have max2 : c2.send.max = c.send.max := (hi0 hrngInside).max_kept
   have hc'una : c'.send.una = ack := by rw [hsend', una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [hsend', iss2, max2]; exact Nat.lt_of_lt_of_le hiu H.env.una_le_max
@@ -662,9 +664,7 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   rw [hlift] at liftAck
   have hack' : c.send.una = ack' := TcpLayerArrive.ok_inj liftAck
   rw [← hack'] at inside
-  have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
-      c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, H.env.una_le_max⟩
-  have inRangeFacts := inside range
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) H.env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

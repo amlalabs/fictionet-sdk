@@ -234,7 +234,7 @@ theorem kept_join_timers_fw
   obtain ⟨ackL, hliftL, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo).recv_kept
+      (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
       hrto2, hpersF2, hpersW2, htw2, htwf2, -, hwake2, hidleOff2,
@@ -254,9 +254,7 @@ theorem kept_join_timers_fw
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
-    have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout' (by omega)).1
-    have inRangeFacts := hin2' hr
+    have inRangeFacts := hin2' (TcpEffect.AckInside.of_out hout' (by intro h; cases h))
     have hn2 := inRangeFacts.nagle_kept
     have hop2 := inRangeFacts.opened_kept
     have hgen2 := inRangeFacts.generation_kept

@@ -263,8 +263,7 @@ theorem ack_stage_established_timer
   obtain ⟨rfl, rfl⟩ := ok_pair_inj ackRun
   rw [lifted] at ackLift
   obtain rfl := TcpLayerArrive.ok_inj ackLift
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by omega
-  have inRangeFacts := inside range
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le increased.le notFull.le)
   have afterSound := inRangeFacts.cold_mask_sound
   have afterRecv := inRangeFacts.recv_kept
   have transitions := inRangeFacts.fin_transition

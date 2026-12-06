@@ -221,13 +221,18 @@ theorem recvOk_of_advancing_ack {B E : Type}
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack unaLimit)
   rw [liftAck] at lift
   obtain rfl := TcpLayerArrive.ok_inj lift
-  have bounds : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
-    ⟨(Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le, sent⟩
+  have bounds : TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨(TcpEffect.ackLow_le_una c).trans advancing.le, sent⟩
   have processAck : ackAction true false (sndState a p).una (sndState a p).nxt
-      (sndState a p).maxWnd arv.segment.header.ack = .process := by
-    rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, segment.ack]
-    rw [TcpLayerTopDataGeneralClassify.ackAction_open _ _ _ _ unaLower env.una_le_max
-      (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le
+      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack = .process := by
+    rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, segment.ack]
+    rw [TcpLayerTopDataGeneralClassify.ackAction_open_low _ _ _ _ unaLower env.una_le_max
+      (by have := env.flight_le; have := env.una_le_max; omega) (TcpEffect.ackLow_le_una c)
+      (by
+        have h1 := TcpEffect.window_low_le_ackLow c
+        have h2 : c.incarnation.send.max_window.val ≤ 1073725440 := env.max_window_le
+        have h3 : c.send.una.val = c.incarnation.send.una.val := rfl
+        omega)
       (by simpa using sg.ack.hBounds), ← liftedAck]
     exact ite_eq_left_of_eq_true _ _ (eq_true bounds)
   open TcpLayerTopDataGeneralRx in

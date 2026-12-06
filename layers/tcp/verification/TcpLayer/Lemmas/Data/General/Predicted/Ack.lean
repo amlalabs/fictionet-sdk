@@ -12,6 +12,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
@@ -33,7 +34,8 @@ window:
   first, then `take_window` with the old SND.UNA, and `Go` with that row (a
   second `zwp_acked` on a zero window changes nothing).
 
-Each unfolds only `arrive_ack_with`.
+Each reads `arrive_ack_with` through `arrive_ack_with_accept_eq` and unfolds only
+`accept_ack`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -46,7 +48,7 @@ set_option linter.unusedVariables false
 namespace TcpLayerTopDataGeneralPredictedAck
 
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
-open TcpLayerAcceptable (ok_of_spec sub0_spec)
+open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopDataGeneralPredictedSpec TcpLayerTopDataGeneralPredictedWindow
 
 theorem arrive_ack_with_pred_data_eq {B E : Type}
@@ -72,9 +74,14 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
     arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, y) := by
   obtain ⟨-, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
-  obtain ⟨low, hlo, hlov⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
-  have hlow : ¬ (c.send.una < low) := by
-    intro hlt; have := (uscalar_lt_iff _ _).mp hlt; omega
+  have hst' : c.incarnation.state = .Established := hst
+  have inside : TcpEffect.AckInside c c.send.una :=
+    TcpEffect.AckInside.of_una_le (Nat.le_refl _) ((uscalar_le_iff _ _).mp huna)
+  have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
+      c.send.una.val ≤ c.incarnation.send.una.val) := by
+    rintro ⟨h, -⟩; rw [hst'] at h; cases h
+  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack 0#u8 c.send.una hlift inside fresh]
+  clear inside fresh hst'
   have hgt : ¬ (c.send.una > c.send.max) := by
     intro hlt; have := (uscalar_lt_iff _ _).mp hlt; have := (uscalar_le_iff _ _).mp huna; omega
   have hnlt : ¬ (c.send.una < c.send.una) := by
@@ -92,20 +99,20 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   clear hu
   cases c
   cases ‹conn.Incarnation›
-  simp only at hst hlift huna hoff hmw hpos htw hsw hlo hlow hgt hnlt hle ⊢
+  simp only at hst hlift huna hoff hmw hpos htw hsw  hgt hnlt hle ⊢
   subst hst
   cases ‹conn.Sending›
-  simp only at huna hlift hoff hmw hpos htw hsw hlo hlow hgt hnlt hle ⊢
+  simp only at huna hlift hoff hmw hpos htw hsw  hgt hnlt hle ⊢
   cases ‹conn.Agreed›
   simp only at hoff htw ⊢
-  unfold arrive.Conn.arrive_ack_with arrive.Conn.accept_ack
+  unfold arrive.Conn.accept_ack
   split at hmw
   all_goals
     rename_i hcmp
     subst hmw
     cases ‹conn.Sack› <;> cases ‹conn.Ecn›
   all_goals
-    simp only [hlift, hlo, bind_ok, lift, hlow, hgt, decide_false, Bool.false_or, Bool.or_false,
+    simp only [hlift, TcpEffect.isSynReceived, bind_ok, lift, hgt, decide_false, Bool.false_or, Bool.or_false,
       ↓reduceIte, Bool.false_eq_true, uncurry_apply_pair, hoff, hcmp, hs00, Bool.false_and, hece,
       Bool.and_false, hnlt, hfin, htz, decide_true, Bool.true_and, Bool.and_true, hle, huna,
       hpos, htw, hsw, hy0, idle_on_off iR iM eR eM y hyid, after_ack_none iR iM eR eM y hyfin,
@@ -137,9 +144,14 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
     arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, y) := by
   obtain ⟨-, -, hfin, -, hece, -, -⟩ := pred_has seg.flags hflg
-  obtain ⟨low, hlo, hlov⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
-  have hlow : ¬ (ack < low) := by
-    intro h1; have := (uscalar_lt_iff _ _).mp h1; have := (uscalar_lt_iff _ _).mp hlt; omega
+  have hst' : c.incarnation.state = .Established := hst
+  have inside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_una_le (Nat.le_of_lt ((uscalar_lt_iff _ _).mp hlt)) ((uscalar_le_iff _ _).mp hle)
+  have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
+      ack.val ≤ c.incarnation.send.una.val) := by
+    rintro ⟨h, -⟩; rw [hst'] at h; cases h
+  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack 0#u8 ack hlift inside fresh]
+  clear inside fresh hst'
   have hgt : ¬ (ack > c.send.max) := by
     intro h1; have := (uscalar_lt_iff _ _).mp h1; have := (uscalar_le_iff _ _).mp hle; omega
   have hule : c.send.una ≤ ack := (uscalar_le_iff _ _).mpr (by have := (uscalar_lt_iff _ _).mp hlt; omega)
@@ -150,20 +162,20 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     clear hy0
     cases c
     cases ‹conn.Incarnation›
-    simp only at hst hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
+    simp only at hst hsyn hlift hlt hle hoff hmw ha  hgt hule hu ⊢
     subst hst
     cases ‹conn.Sending›
-    simp only at hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
+    simp only at hsyn hlift hlt hle hoff hmw ha  hgt hule hu ⊢
     cases ‹conn.Agreed›
     simp only at hoff ha hu ⊢
-    unfold arrive.Conn.arrive_ack_with arrive.Conn.accept_ack
+    unfold arrive.Conn.accept_ack
     split at hmw
     all_goals
       rename_i hcmp
       subst hmw
       cases ‹conn.Sack› <;> cases ‹conn.Ecn›
     all_goals
-      simp only [hlift, hlo, bind_ok, lift, hlow, hgt, decide_false, Bool.false_or, Bool.or_false,
+      simp only [hlift, TcpEffect.isSynReceived, bind_ok, lift, hgt, decide_false, Bool.false_or, Bool.or_false,
         ↓reduceIte, Bool.false_eq_true, uncurry_apply_pair, hoff, hcmp, hs00, Bool.false_and, hece,
         Bool.and_false, hsyn, hlt, hle, decide_true, Bool.true_and, Bool.and_true, ha, hule, hzmax,
         hpos, hu, hz0, hyz, hzw, idle_on_off iR iM eR eM y hyid, after_ack_none iR iM eR eM y hyfin,
@@ -172,20 +184,20 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
   clear hy0
   cases c
   cases ‹conn.Incarnation›
-  simp only at hst hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
+  simp only at hst hsyn hlift hlt hle hoff hmw ha  hgt hule hu ⊢
   subst hst
   cases ‹conn.Sending›
-  simp only at hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule ⊢
+  simp only at hsyn hlift hlt hle hoff hmw ha  hgt hule ⊢
   cases ‹conn.Agreed›
   simp only at hoff ha ⊢
-  unfold arrive.Conn.arrive_ack_with arrive.Conn.accept_ack
+  unfold arrive.Conn.accept_ack
   split at hmw
   all_goals
     rename_i hcmp
     subst hmw
     cases ‹conn.Sack› <;> cases ‹conn.Ecn›
   all_goals
-    simp only [hlift, hlo, bind_ok, lift, hlow, hgt, decide_false, Bool.false_or, Bool.or_false,
+    simp only [hlift, TcpEffect.isSynReceived, bind_ok, lift, hgt, decide_false, Bool.false_or, Bool.or_false,
       ↓reduceIte, Bool.false_eq_true, uncurry_apply_pair, hoff, hcmp, hs00, Bool.false_and, hece,
       Bool.and_false, hsyn, hlt, hle, decide_true, Bool.true_and, Bool.and_true, ha, hule, hzmax,
       hpos, hu, hz0, hyz, idle_on_off iR iM eR eM y hyid, after_ack_none iR iM eR eM y hyfin,

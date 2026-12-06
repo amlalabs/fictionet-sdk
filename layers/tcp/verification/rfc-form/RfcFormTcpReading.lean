@@ -429,6 +429,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   rfc5961Syn := true
   rfc5961Ack := true
   maxSndWndCap := none
+  boundAckByAcknowledged := true
   ackThrottle := true
   rfc6191 := true
 

@@ -77,7 +77,7 @@ theorem closing_arrive_row_timeWait
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd row seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) :
     let useWith : Bool :=
@@ -237,7 +237,7 @@ theorem closing_take_general_timeWait
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd row seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hxt : x.t = row.now.val)
@@ -315,7 +315,7 @@ theorem closing_arrive_row_stay
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd row seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hnfa : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val) :
     let useWith : Bool :=
@@ -468,7 +468,7 @@ theorem closing_take_general_stay
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd row seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hnfa : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val) :
     let useWith : Bool :=

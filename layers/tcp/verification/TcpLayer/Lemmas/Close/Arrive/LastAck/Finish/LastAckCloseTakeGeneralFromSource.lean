@@ -82,7 +82,7 @@ theorem lastAck_arrive_row_closed
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) :
     let useWith : Bool :=
@@ -235,7 +235,7 @@ theorem lastAck_close_take_general
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row sg sack sack_len = ok (step, ackRow))
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
@@ -340,7 +340,7 @@ theorem lastAck_close_take_general_from_source
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto ackState)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)

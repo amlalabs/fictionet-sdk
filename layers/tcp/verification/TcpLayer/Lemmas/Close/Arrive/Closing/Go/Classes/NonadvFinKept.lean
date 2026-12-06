@@ -666,11 +666,9 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
   subst sameStep sameRow
   rw [H.lift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have inRangeFacts := inside rangeInside
   have hfa2 := inRangeFacts.fin_transition
   have hfa0 : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

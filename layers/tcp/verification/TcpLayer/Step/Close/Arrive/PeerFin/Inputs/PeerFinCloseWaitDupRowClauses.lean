@@ -239,9 +239,9 @@ theorem peerFin_closeWait_dup_row_clauses
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hcfg2 := inRangeFacts.rtt_config_kept
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
@@ -251,7 +251,7 @@ theorem peerFin_closeWait_dup_row_clauses
   have htso2 := inRangeFacts.ts_bytes_offset_kept
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrangeInside env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

@@ -284,11 +284,11 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   subst hs1 hs2
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have a_iss := inRangeFacts.iss_kept
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept

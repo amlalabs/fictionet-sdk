@@ -433,12 +433,10 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
   rw [run] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step row
-  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
+  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    (TcpEffect.AckInside.of_out outside (by intro h; cases h)).window_range
   exact (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env established run hkf1
-    lifted inRange (Nat.not_lt_of_ge unadvanced)).2
+    lifted (Nat.not_lt_of_ge unadvanced)).2
 
 #print axioms go_slice_duplicate_ack_outcome
 

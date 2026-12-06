@@ -126,11 +126,9 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept
   have a_now := inRangeFacts.clock_kept
@@ -158,7 +156,7 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -⟩ :=
       close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
         hlift hle (fun at' h => absurd h (hcwfin hcw at'))
-    have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrange hadv).1
+    have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrangeInside hadv).1
     have hlt0 : c.send.una.val < c.send.max.val := by
       rw [← e_una, ← e_max]
       exact hlt
@@ -240,11 +238,9 @@ theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept
   have a_now := inRangeFacts.clock_kept
@@ -272,7 +268,7 @@ theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -⟩ :=
       close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
         hlift hle (fun at' h => absurd h (hcwfin hcw at'))
-    have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrange hadv).1
+    have e_rtt : c'.rtt = c.rtt := k_rtt.trans (hsame hfw1 hcl hla hrangeInside hadv).1
     have hlt0 : c.send.una.val < c.send.max.val := by
       rw [← e_una, ← e_max]
       exact hlt

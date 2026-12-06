@@ -399,7 +399,14 @@ def arrive.Conn.arrive_ack_with
   := do
   let ack ← seq.lift_seq self.incarnation.send.una seg.ack
   let low ←
-    seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
+    if self.incarnation.send.una > self.incarnation.send.iss
+    then
+      do
+      let i ←
+        seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
+      let i1 ← self.incarnation.send.iss + 1#u64
+      seq.max64 i i1
+    else seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
   if (ack < low) || (ack > self.incarnation.send.max)
   then
     ok (arrive.Step.Drop,

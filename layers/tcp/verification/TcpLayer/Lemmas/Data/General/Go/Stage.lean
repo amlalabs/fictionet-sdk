@@ -152,11 +152,9 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin hrangeInside
   have hdef2 := inRangeFacts.deferred_mask
   have hrecv2 := inRangeFacts.recv_kept
   have hnow2 := inRangeFacts.clock_kept
@@ -322,11 +320,9 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [hgo] at hstep'
     obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
     subst hs1 hs2
-    have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-      by_contra hn
-      have h1 := (hout (by omega)).1
-      cases h1
-    have hrecv2 := (hin hrange).recv_kept
+    have hrangeInside : TcpEffect.AckInside c ack :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
+    have hrecv2 := (hin hrangeInside).recv_kept
     have hlim : c3.incarnation.recv.next.val < seq.LIMIT.val := by
       have hr : c3.recv = c.recv := by rw [hc3eq]; exact hrecv2
       change c3.recv.next.val < seq.LIMIT.val
@@ -378,10 +374,7 @@ theorem go_ack_in_range (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   rw [hgo] at hstep'
   obtain ⟨hs1, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1
-  refine ⟨ack, hl, ?_⟩
-  by_contra hn
-  have h1 := (hout (by omega)).1
-  cases h1
+  exact ⟨ack, hl, (TcpEffect.AckInside.of_out hout (fun h => by cases h)).window_range⟩
 
 /-- `RcvSyncAt`, `RecvBufAt` and `RecvEarlyAt` read the receiving side,
 the retained FIN marker and the urgent bookkeeping of the row. -/
@@ -559,13 +552,11 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have h2mask := (hin hrange).cold_mask_sound
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have h2mask := (hin hrangeInside).cold_mask_sound
   have h2recv : c2.recv = c.recv :=
-    (hin hrange).recv_kept
+    (hin hrangeInside).recv_kept
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
@@ -632,11 +623,9 @@ theorem go_stage_mask_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have h2mask := (hin hrange).cold_mask_sound
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have h2mask := (hin hrangeInside).cold_mask_sound
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'

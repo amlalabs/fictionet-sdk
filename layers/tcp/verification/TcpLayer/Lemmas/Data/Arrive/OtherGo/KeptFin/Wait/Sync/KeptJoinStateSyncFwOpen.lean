@@ -208,11 +208,10 @@ theorem ack_go_fin_una
   subst hs1 hc2'
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    cases (hout' (by omega)).1
-  have una := (hin' hrange).una_after
-  have inRangeFacts := hin' hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout' (by intro h; cases h)
+  have una := (hin' hrangeInside).una_after
+  have inRangeFacts := hin' hrangeInside
   have afterFin := inRangeFacts.fin_transition
   obtain ⟨-, st, -, -, -, fin, -⟩ :=
     TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin

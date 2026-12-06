@@ -492,7 +492,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
       have cleared2 : c2.karn.active = false := by simpa using act2
       have offc : c.agreed.stamps = .Off := stamps.symm.trans off
       obtain ⟨_, _, _, _, _, synSent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
-      obtain ⟨_, _, _, _, _, _, ack, lifted, una, lo, hi, -⟩ :=
+      obtain ⟨_, _, _, _, _, _, ack, lifted, una, -, hi, -⟩ :=
         TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
           henv hm synSent (by rw [hx]; exact segment) (by rw [hx]; rfl)
           (by rw [hx]; exact ackFlag) hack
@@ -541,7 +541,8 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
       · -- an ACK of nothing new clears the marker only entering fast recovery
         obtain ⟨step, final, run, clr⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_cleared _ _ _ _
-            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted ⟨lo, hi⟩ henv.state
+            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
+            (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state
             henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
             henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
             henv.cong henv.rtt_valid henv.rtt_bounded width adv

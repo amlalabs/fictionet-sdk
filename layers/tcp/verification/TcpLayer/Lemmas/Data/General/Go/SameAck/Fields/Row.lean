@@ -292,11 +292,8 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ position.val ∧
-      position.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
+  have range : TcpEffect.AckInside c position :=
+    TcpEffect.AckInside.of_out outside (fun h => by cases h)
   have noAdvance : ¬ c.send.una.val < position.val := Nat.not_lt.mpr unadvanced
   have inRangeFacts := inside range
   have una2 := inRangeFacts.una_after
@@ -654,11 +651,8 @@ theorem same_ack_iss_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ position.val ∧
-      position.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
+  have range : TcpEffect.AckInside c position :=
+    TcpEffect.AckInside.of_out outside (fun h => by cases h)
   have iss2 := (inside range).iss_kept
   rw [vsend, iss2]
 

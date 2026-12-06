@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong.Fw1IssMaxLe
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -703,21 +704,13 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
       c2.congestion = c.congestion ∧ c2.ecn = c.ecn := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  obtain ⟨low, lowRun, lowVal⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_window_unacked hui hin1 (Nat.le_trans hnadv hle)
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
   obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
+    bR bM eR eM c sg sack sack_len ack hlift inside hns
   rw [wrapper (fun h => absurd h.2 (by change ¬ c.send.una.val < ack.val; omega))] at hgo
   exact accept_ack_iss_dup_cong lwE hgo hsacked (by omega) hwfc (Or.inr hst) hui (by omega) hnadv
 

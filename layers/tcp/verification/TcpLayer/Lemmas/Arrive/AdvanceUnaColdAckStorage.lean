@@ -9,6 +9,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
@@ -366,56 +367,35 @@ variable (full : Bool)
 
 /-! ## The ACK check of the translation -/
 
-/-- An ACK outside `[SND.UNA - MAX.SND.WND, SND.NXT]` is dropped and answered
-with an unthrottled ACK (RFC 9293 §3.10.7.4 fifth check / RFC 5961 §5.2). -/
+/-- An ACK outside `[ackLow, SND.NXT]` is dropped and answered with an unthrottled ACK
+(RFC 9293 §3.10.7.4 fifth check / RFC 5961 §5.2). -/
 theorem arrive_ack_drop (x : conn.Conn B E) (sg : arrive.Seg)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)
-    (hout : ¬ (x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+    (hout : ¬ (TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
     arrive.Conn.arrive_ack iR iM eR eM x sg =
       ok (.Drop, { x with incarnation.ack_owed := true }) := by
-  unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with
+  unfold arrive.Conn.arrive_ack
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
-  rw [hp, bind_ok]
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
-  have hcn : lo.val ≤ p.val → ¬ p.val ≤ x.incarnation.send.max.val := by
-    rw [← hpv] at hout
-    intro h1 h2; exact hout ⟨by omega, h2⟩
-  have hc : (decide (p < lo) || decide (p > x.incarnation.send.max)) = true := by
-    by_cases h1 : lo.val ≤ p.val
-    · have h2 := hcn h1
-      simp only [Bool.or_eq_true, decide_eq_true_eq]; right; scalar_tac
-    · simp only [Bool.or_eq_true, decide_eq_true_eq]; left; scalar_tac
-  simp only [hlo, bind_ok, hc, ↓reduceIte]
+  exact (TcpEffect.arrive_ack_with_effect iR iM eR eM _ _ _ _ _).mpr
+    (.drop hp (fun inside => hout ⟨by rw [← hpv]; exact inside.low, by rw [← hpv]; exact inside.high⟩))
 
-/-- In SYN-RECEIVED an ACK inside `[SND.UNA - MAX.SND.WND, SND.UNA]` (i.e.
-passing RFC 5961 §5.2 but not advancing past SND.UNA) is answered with
-`<SEQ=SEG.ACK><CTL=RST>`. -/
+/-- In SYN-RECEIVED an ACK inside `[ackLow, SND.UNA]` (i.e. passing RFC 5961 §5.2 but not
+advancing past SND.UNA) is answered with `<SEQ=SEG.ACK><CTL=RST>`. -/
 theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62) (hst : x.incarnation.state = .SynReceived)
-    (hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+    (hin : TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hout : ¬ (x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
     arrive.Conn.arrive_ack iR iM eR eM x sg =
       ok (.Reset (.Reset sg.ack), x) := by
-  unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with
+  unfold arrive.Conn.arrive_ack
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
-  rw [hp, bind_ok]
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
-  rw [hlo, bind_ok]
-  have hc : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
-    rw [← hpv] at hin
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-  have hn : ¬ (x.incarnation.send.una < p) := by
-    rw [← hpv] at hin hout
-    intro hlt; exact hout ⟨hlt, hin.2⟩
-  have hle : p ≤ x.incarnation.send.una := by scalar_tac
-  simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hle,
-    decide_true, Bool.true_and]
-  have frame : { x with incarnation.state := .SynReceived } = x := by
-    rw [← hst]
-  rw [frame]
+  rw [← hpv] at hin hout
+  exact (TcpEffect.arrive_ack_with_effect iR iM eR eM _ _ _ _ _).mpr
+    (.reset hp ⟨hin.1, hin.2⟩ hst (by
+      by_contra hlt; exact hout ⟨Nat.lt_of_not_le hlt, hin.2⟩))
 
 theorem ingest_sack_ack_storage (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR -/
 
@@ -134,7 +135,7 @@ theorem arrive_ack_with_retransmit_at_far
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (inRange : TcpEffect.AckInside c ack)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
@@ -156,19 +157,13 @@ theorem arrive_ack_with_retransmit_at_far
       (c'.timers.retransmit = c.timers.retransmit ∧
         (c.send.una.val < ack.val → ack = c.send.max))) := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside := inRange
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
   obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=

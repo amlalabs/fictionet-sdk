@@ -12,6 +12,7 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Scoreboard
@@ -205,10 +206,9 @@ it is, unless SND.UNA = ISS and the ACK advances SND.UNA; then with the row
 `ack_of_syn` leaves (the window from the segment, RFC 9293 section 3.10.7.4). -/
 theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (ack low : U64)
+    (ack : U64)
     (hack : seq.lift_seq c.incarnation.send.una seg.ack = ok ack)
-    (hlow : seq.sub0 c.incarnation.send.una c.incarnation.send.max_window = ok low)
-    (hin : ((ack < low) || (ack > c.incarnation.send.max)) = false)
+    (hin : TcpEffect.AckInside c ack)
     (hns : c.incarnation.state ≠ .SynReceived) :
     (¬ (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val) →
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
@@ -226,6 +226,10 @@ theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
           arrive.Conn.accept_ack iR iM eR eM
             { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }
             seg sack sack_len ack) := by
+  have hns' : TcpEffect.isSynReceived c = false := by
+    cases h : TcpEffect.isSynReceived c
+    · rfl
+    · exact absurd ((TcpEffect.isSynReceived_iff c).mp h) hns
   have hhead : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
       (do
         let self1 ←
@@ -233,13 +237,9 @@ theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
             arrive.Conn.ack_of_syn iR iM eR eM c seg.seq seg.window ack
           else ok c
         arrive.Conn.accept_ack iR iM eR eM self1 seg sack sack_len ack) := by
-    unfold arrive.Conn.arrive_ack_with
-    rw [hack, bind_ok, hlow, bind_ok]
-    simp only [hin, Bool.false_eq_true, ↓reduceIte]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.state, false))).trans ?_
-    · cases hst : c.incarnation.state <;> first | exact absurd hst hns | rfl
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_or, Bool.false_eq_true,
-      ↓reduceIte]
+    rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack sack_len ack hack hin
+      (fun h => hns h.1)]
+    simp only [hns', Bool.false_or]
   refine ⟨fun hnt => ?_, fun ht wnd pos hpos hwnd => ?_⟩
   · have hc : (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -263,10 +263,9 @@ with the row `ack_of_syn` leaves: ESTABLISHED or FIN-WAIT-1 and the window from
 the segment (RFC 9293 section 3.10.7.4). -/
 theorem arrive_ack_with_syn_recv_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (ack low wnd pos : U64)
+    (ack wnd pos : U64)
     (hack : seq.lift_seq c.incarnation.send.una seg.ack = ok ack)
-    (hlow : seq.sub0 c.incarnation.send.una c.incarnation.send.max_window = ok low)
-    (hin : ((ack < low) || (ack > c.incarnation.send.max)) = false)
+    (hin : TcpEffect.AckInside c ack)
     (hsr : c.incarnation.state = .SynReceived) (hadv : c.incarnation.send.una.val < ack.val)
     (hpos : seq.lift_seq c.incarnation.recv.next seg.seq = ok pos)
     (hwnd : (core.convert.num.FromU64U16.from seg.window <<< c.incarnation.agreed.send_shift) = ok wnd) :
@@ -293,15 +292,11 @@ theorem arrive_ack_with_syn_recv_accept_spec (c : conn.Conn B E) (seg : arrive.S
   obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
     ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq seg.window ack wnd pos hsr hpos hwnd
   refine ⟨mw, cm, hmw, hcm, hdef, hsound, ?_⟩
-  have hnle : ¬ (ack ≤ c.incarnation.send.una) := by
-    intro h; have : ack.val ≤ c.incarnation.send.una.val := h; omega
+  have hsr' : TcpEffect.isSynReceived c = true := (TcpEffect.isSynReceived_iff c).mpr hsr
   have hlt : c.incarnation.send.una < ack := hadv
-  have heta : ({ c with incarnation.state := conn.State.SynReceived } : conn.Conn B E) = c := by
-    rw [← hsr]
-  unfold arrive.Conn.arrive_ack_with
-  rw [hack, bind_ok, hlow, bind_ok]
-  simp only [hin, Bool.false_eq_true, ↓reduceIte, hsr, bind_ok, uncurry_apply_pair, hnle,
-    decide_false, Bool.and_false, hlt, decide_true, Bool.true_or, Bool.and_self, heta, hrun]
+  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack sack_len ack hack hin
+    (fun h => by have := h.2; omega)]
+  simp only [hsr', Bool.true_or, Bool.true_and, decide_eq_true hlt, ↓reduceIte, hrun, bind_ok]
 
 end conn
 

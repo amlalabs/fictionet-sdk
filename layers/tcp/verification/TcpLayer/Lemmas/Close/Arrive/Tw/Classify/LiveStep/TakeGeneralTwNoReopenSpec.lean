@@ -39,6 +39,7 @@ import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -581,7 +582,7 @@ theorem take_general_tw_no_reopen_spec
             (by change row1b.agreed.send_shift.val ≤ 14; rw [hst02.pres.agreed]; exact hsh)
         have hstep : step = arrive.Step.Drop ∨
             (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
-          by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
+          by_cases hb : ¬ TcpEffect.AckInside row1b ack
           · exact Or.inl (hbad hb).1
           · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
             refine Or.inr ⟨hs, ?_⟩

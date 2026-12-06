@@ -135,11 +135,11 @@ theorem same_ack_retransmit_tail {B E : Type}
   rw [hgo] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have impossible := (outside (by omega)).1
-    cases impossible
-  have una := (inside range).una_after
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    rangeInside.window_range
+  have una := (inside rangeInside).una_after
   have notAdvancing : ¬ c.send.una.val < ack.val := by
     intro advancing
     have moved : c2.send.una = ack := by rw [una]; simp only [advancing, ↓reduceIte]
@@ -148,7 +148,7 @@ theorem same_ack_retransmit_tail {B E : Type}
     rw [moved] at advancing
     exact Nat.lt_irrefl _ advancing
   obtain ⟨_, _, _, timer, _⟩ :=
-    (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift range
+    (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift
       notAdvancing).1
   rw [sameTimer]
   exact timer

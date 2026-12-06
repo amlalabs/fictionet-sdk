@@ -165,6 +165,8 @@ structure TwBranchEnv
   hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val
   hsnd_nxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val
   hsnd_mw : (sndState inc.agreed inc.proto).maxWnd = row.send.max_window.val
+  hreach : ackReach (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto =
+    row.send.una.val - TcpEffect.ackLow row
   huna_nxt_p : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt
   hsnd_sh_eq : sndShiftNow inc.agreed inc.proto = inc.agreed.sndShift
   hag_snd : inc.agreed.sndShift = row.agreed.send_shift.val

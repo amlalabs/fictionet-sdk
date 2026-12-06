@@ -171,12 +171,10 @@ theorem go_slice_cold_kept {B E : Type}
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have h2recv : c2.recv = c.recv :=
-    (hin hrange).recv_kept
+    (hin hrangeInside).recv_kept
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, -, -, -, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
@@ -320,11 +318,8 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ position.val ∧
-      position.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
+  have range : TcpEffect.AckInside c position :=
+    TcpEffect.AckInside.of_out outside (fun h => by cases h)
   have inRangeFacts := inside range
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
@@ -650,9 +645,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
-      c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, env.una_le_max⟩
-  have inRangeFacts := inside range
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

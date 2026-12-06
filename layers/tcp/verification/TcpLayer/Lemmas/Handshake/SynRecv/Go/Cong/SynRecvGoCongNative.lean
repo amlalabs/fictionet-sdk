@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,7 +92,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (hmax2 : c.send.max.val ≤ c.send.iss.val + 2)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
-    (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
+    (hin2 : ack.val ≤ c.send.max.val)
     (hadv : c.send.una.val < ack.val) :
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
@@ -101,22 +102,15 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
           ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1) →
         c2.congestion.cwnd.val ≤ c.congestion.cwnd.val) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  obtain ⟨low, lowRun, lowVal⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack := by
+    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
+    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rw [show c.incarnation.state = .FinWait1 from hst] at e
     cases e
   obtain ⟨-, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
+    bR bM eR eM c sg sack sack_len ack hlift inside hns
   obtain ⟨wnd, hwnd, -⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
@@ -193,19 +187,17 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
       (by rw [limit] at recvLimit; exact recvLimit) shift
-  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
-    by_contra h
-    have := hout (Or.inl (by omega))
+  have ackInside : TcpEffect.AckInside c ack := by
+    by_contra outside
+    have := hout outside
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
-    by_contra h
-    have := hout (Or.inr (by omega))
-    rw [hgo] at this
-    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := ackInside.high
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val :=
+    ackInside.window_low
   have advancing : c.incarnation.send.una.val < ack.val := by
     by_contra h
-    have := hle hin1 hin2 (by omega)
+    have := hle ackInside (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
   obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv hin1 hin2 advancing

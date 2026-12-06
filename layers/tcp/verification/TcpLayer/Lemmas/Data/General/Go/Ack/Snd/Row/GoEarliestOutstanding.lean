@@ -146,17 +146,16 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     obtain rfl := TcpLayerArrive.ok_inj hack''
     exact hackv
   -- `Go`: the ACK is in range.
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
   have h2mw := inRangeFacts.max_window_after
-  obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrange
+  obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrangeInside
   -- SEG.SEQ lifted against RCV.NXT.
   have hR2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [hlim] at this; exact this
   obtain ⟨pos, hposr, hposv⟩ := TcpLayerAcceptable.ok_of_spec
@@ -309,12 +308,7 @@ theorem go_ack_sender_log
       env.rtt_valid env.rtt_bounded width
   rw [ackRun] at run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
-      ack.val ≤ c.send.max.val := by
-    by_contra excluded
-    have bad := (outside (by omega :
-      ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val)).1
-    cases bad
+  have inRange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_out outside (fun h => by cases h)
   have inRangeFacts := inside inRange
   have iss := inRangeFacts.iss_kept
   have una := inRangeFacts.una_after
@@ -336,7 +330,7 @@ theorem go_ack_sender_log
   obtain ⟨logAdvances, logIss, logNext, logUna⟩ :=
     TcpLayerTopDataGeneralGoAckSnd.snd_after_lifted_ack hm four synSent cycle
       env.una_le_max env.flight_le env.max_window_le processed ackFlag segment.ack wireBound
-      (by rw [← position]; exact inRange.1) (by rw [← position]; exact inRange.2)
+      (by rw [← position]; exact inRange.window_low) (by rw [← position]; exact inRange.2)
   have finalUna : UInt32.ofNat c2.send.una.val =
       UInt32.ofNat (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [una]
@@ -347,7 +341,7 @@ theorem go_ack_sender_log
     obtain ⟨_, _, _, _, same⟩ := TcpLayerTopDataGeneralGoAckSeq.lifted_ack_cmp
       c.send.una.val c.send.max.val c.send.max_window.val sg.ack.val cycle env.una_le_max
       (by have := env.flight_le; omega) env.max_window_le wireBound
-      (by rw [← position]; exact inRange.1) (by rw [← position]; exact inRange.2)
+      (by rw [← position]; exact inRange.window_low) (by rw [← position]; exact inRange.2)
     rw [← position] at same
     exact same.trans ⟨UScalar.eq_of_val_eq, fun h => congrArg UScalar.val h⟩
   obtain ⟨step, final, row, run, _, stage, stall, _, _, _, congestion, -⟩ :=
@@ -359,7 +353,7 @@ theorem go_ack_sender_log
   rw [ackRun] at run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   exact ⟨logUna.trans finalUna.symm, by rw [logIss]; rfl,
-    logNext, iss, max, lastSend, ack, lifted, una, inRange.1, inRange.2, logAdvances, wireSame, stall, row,
+    logNext, iss, max, lastSend, ack, lifted, una, inRange.window_low, inRange.2, logAdvances, wireSame, stall, row,
     congestion, stage⟩
 
 #print axioms go_ack_sender_log

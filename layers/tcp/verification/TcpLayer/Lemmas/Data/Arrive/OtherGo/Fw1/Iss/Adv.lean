@@ -209,7 +209,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨a0, st0, r0, hs0, hl0, _, hi0, -⟩ :=
+  obtain ⟨a0, st0, r0, hs0, hl0, houtAck, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -220,10 +220,12 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [hlift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have iss2 : c2.send.iss = c.send.iss := (hi0 ⟨hlo, hhi⟩).iss_kept
+  have ackInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out houtAck (by intro h; cases h)
+  have iss2 : c2.send.iss = c.send.iss := (hi0 ackInside).iss_kept
   have una2 : c2.send.una = ack := by
-    rw [(hi0 ⟨hlo, hhi⟩).una_after]; simp [hadv]
-  have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).max_kept
+    rw [(hi0 ackInside).una_after]; simp [hadv]
+  have max2 : c2.send.max = c.send.max := (hi0 ackInside).max_kept
   obtain ⟨t_rt, -, -, -, t_send, t_now, t_st, t_rtt, -, t_retrans, -, -, -, -, -, t_agr, t_cold,
     t_view, t_karn, -, -, -, -, t_has, t_last⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
@@ -333,7 +335,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       omega
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 ⟨hlo, hhi⟩
+    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 ackInside
   have n_rec : c2.congestion.recover = c.congestion.recover :=
     (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui
       hgo hlift hpos hlo hhi hadv).2.2.2.2.2.1
@@ -539,7 +541,8 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       -- section 5.7): `begin_data`, then the ACK's sample, kept by the receive tail
       obtain ⟨_step2, c2', hrun2, syn⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-          (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift ⟨hlo, hhi⟩ env.state env.cold
+          (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
+          (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
           env.send_buf env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

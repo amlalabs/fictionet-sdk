@@ -381,12 +381,13 @@ theorem nonProcExtra_of_sr_run {M : Type}
                     rw [hstop] at hst'
                     exact hState hst'
                 · exfalso
-                  have hrst_eq := hrst_a hrange.1 hrange.2 (Nat.le_of_not_gt hpast)
+                  have hrst_eq := hrst_a (TcpEffect.AckInside.of_window_unacked env.una_iss hrange.1 hrange.2)
+                    (Nat.le_of_not_gt hpast)
                   rw [hrst_eq] at hstep
                   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep)
                   obtain ⟨hrep_eq, _⟩ := hng nofun
                   simp [TcpLayerTopDataGeneralOpenBranch.stepReply] at hrep_eq
-              · have hout_eq := hout (by omega)
+              · have hout_eq := hout (TcpEffect.not_inside_of_window_out (by omega))
                 rw [hout_eq] at hstep
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hstep)
                 obtain ⟨_, rfl⟩ := hng nofun

@@ -540,8 +540,10 @@ structure OpenDataAckGoFacts {B E : Type} (c c2 : conn.Conn B E) (ack : U64)
   clock_kept : c2.now = c.now
   reports_kept : c2.reports = c.reports
 
-/-- Read the selected ACK stage before the text and peer FIN change the receiving state. -/
-theorem open_data_ack_go_fields
+/-- Read the selected ACK stage before the text and peer FIN change the receiving state,
+for an ACK inside `[TcpEffect.ackLow, SND.MAX]` or a run that answered `.Go` (which
+only such an ACK gets: `arrive_ack_with` drops the others). -/
+theorem open_data_ack_facts
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
@@ -551,7 +553,7 @@ theorem open_data_ack_go_fields
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (sound : ColdMaskSound c)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hcase : TcpEffect.AckInside c ack ∨ step = .Go)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
@@ -568,7 +570,7 @@ theorem open_data_ack_go_fields
   have unaLim := unaMax.trans_lt maxLimit
   have issLim := issUna.trans_lt unaLim
   have recvLim : c.recv.next.val < seq.LIMIT.val := by omega
-  obtain ⟨ack', step', c2', hrun', hlift', -, inside⟩ :=
+  obtain ⟨ack', step', c2', hrun', hlift', outside, inside⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -579,7 +581,12 @@ theorem open_data_ack_go_fields
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun')
   rw [hlift] at hlift'
   obtain rfl := Result.ok_injective hlift'
-  have inRangeFacts := inside hrange
+  have hin : TcpEffect.AckInside c ack := hcase.elim id (fun hs => by
+    by_contra hout
+    have hd := (outside hout).1
+    rw [hs] at hd
+    cases hd)
+  have inRangeFacts := inside hin
   have issRead := inRangeFacts.iss_kept
   have unaRead := inRangeFacts.una_after
   have maxRead := inRangeFacts.max_kept
@@ -612,8 +619,25 @@ theorem open_data_ack_go_fields
         iss_kept := issRead, max_kept := maxRead, clock_kept := clockRead, reports_kept := reports }
     | _ => simp [IsOpenDataState, state] at openRow
 
+/-- `open_data_ack_facts` for a run that answered `.Go`. -/
+theorem open_data_ack_go_fields
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
+    {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ack : U64}
+    (openRow : IsOpenDataState c.state)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (sound : ColdMaskSound c)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2)) :
+    OpenDataAckGoFacts c c2 ack .Go :=
+  open_data_ack_facts openRow wf sound hlift (Or.inr rfl) hgo
+
 /-- On any `IsOpenDataState` row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`),
-an in-range ACK in `arrive_ack_with` **always** answers `arrive.Step.Go`. Unlike
+an ACK inside `[TcpEffect.ackLow, SND.MAX]` in `arrive_ack_with` **always** answers `arrive.Step.Go`. Unlike
 `LastAck` (which returns `.Drop` on our FIN's ACK), open data states never take a
 non-`Go` exit after an in-range ACK. -/
 theorem open_data_ack_always_go
@@ -626,12 +650,12 @@ theorem open_data_ack_always_go
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (sound : ColdMaskSound c)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hrange : TcpEffect.AckInside c ack)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
     step = .Go :=
-  (open_data_ack_go_fields openRow wf sound hlift hrange hgo).step_go
+  (open_data_ack_facts openRow wf sound hlift (Or.inl hrange) hgo).step_go
 
 #print axioms open_data_ack_go_fields
 #print axioms open_data_ack_always_go

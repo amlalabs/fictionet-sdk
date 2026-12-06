@@ -132,7 +132,8 @@ theorem no_nonadv_entry_of_una_eq_max {mem : memory.Memory M Bf Rn Rw Ow}
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift ⟨hlo, hhi⟩ env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
+      (TcpEffect.inside_of_go _ _ _ _ hgo hlift) env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

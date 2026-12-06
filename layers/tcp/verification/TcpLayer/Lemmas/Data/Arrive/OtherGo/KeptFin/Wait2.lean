@@ -363,7 +363,7 @@ theorem fw2_kept_join_procRowOk
     hrfin htext
   -- the ACK check's row and the receive tail's ECN steps
   have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo).recv_kept
+    (hRows.cold_mask_sound _ _ hslot) hlift hgo).recv_kept
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
   have tecn := peerFin_tail_ecn env hseg hrst hsyn hack hverd hm hpass hgo hrun
     (by rw [hrecv2]; exact env.next_lim) hfromtw2

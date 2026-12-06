@@ -161,17 +161,16 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rw [hlift] at hack''
     obtain rfl := TcpLayerArrive.ok_inj hack''
     exact hackv
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
   have h2mw := inRangeFacts.max_window_after
-  obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrange
+  obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrangeInside
   -- Our SYN is acknowledged, or SND.UNA stays: the ACK is not above it.
   have hnadv : c.send.iss.val < c.send.una.val ∨ ¬ c.send.una.val < ack.val := by
     rcases hsa with hsa | ⟨hstay, -⟩
@@ -305,16 +304,15 @@ theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hhi : ack.val ≤ c.send.max.val := hrangeInside.high
+  have inRangeFacts := hin2 hrangeInside
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
   have hmax2 := inRangeFacts.max_kept
   have hgen2 : c2.generation = c.generation := by
-    have hg := (hin2 hrange).generation_kept
+    have hg := (hin2 hrangeInside).generation_kept
     exact hg
   have hsend : c'.send = c2.send := k_send
   have hgen : c'.generation = c2.generation := by rw [hshape]

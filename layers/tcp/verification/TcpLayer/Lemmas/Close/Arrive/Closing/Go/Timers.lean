@@ -246,11 +246,9 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
   have hnxt2 := inRangeFacts.next_after
@@ -266,7 +264,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨step3, c3, r, hrun3, r_st, r_now, -, -, -, -, r_kao, -, r_pers, r_tw, r_same, -, r_obs,
       r_held, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrange env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrangeInside env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -373,7 +371,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
           UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
         obtain ⟨step5, c5, hrun5, syn⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrange env.state env.cold
+            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrangeInside env.state env.cold
             env.send_buf env.sacked env.iss_lo
             (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
             env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

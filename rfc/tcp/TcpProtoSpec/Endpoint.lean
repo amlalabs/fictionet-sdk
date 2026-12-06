@@ -5966,18 +5966,6 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
   containing either a packet drop or an ECN indication.
 -/
 
-/-- Unbounded count of sent stream data octets cumulatively acknowledged by
-the peer (excluding the SYN sequence space octet), safe across 4 GiB wraps. -/
-def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
-  (withPrefix p).foldl (fun acc pe =>
-    let before := sndState a pe.1
-    let after := sndStep a before pe
-    if before.iss.isSome && lt32 before.una after.una then
-      let delta := (after.una - before.una).toNat
-      let synBytes := if !before.synAcked && after.synAcked then 1 else 0
-      acc + (delta - synBytes)
-    else acc) 0
-
 /-- Whether the `.congestion` entry immediately following `pre` is a
 fast-recovery or loss-episode (including NewReno partial-ACK) deflation of
 artificial dupACK inflation rather than a new congestion reduction

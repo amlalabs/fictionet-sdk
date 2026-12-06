@@ -175,9 +175,11 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have hcms2 := inRangeFacts.cold_mask_sound
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
@@ -200,7 +202,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hum := hfw2_um hfw2
     have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
     obtain ⟨hrtt2, hreop2, -, ⟨hrt_or, -⟩, hus2, hps2, hos2, hoff2, -⟩ :=
-      hsame_tot hns1 hns2 hns3 hrange hnadv
+      hsame_tot hns1 hns2 hns3 hrangeInside hnadv
     have hkao2 : c2.keep_alive_owed = c.keep_alive_owed := by
       refine bool_cases (b := match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
@@ -260,7 +262,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   obtain ⟨step3, c3, r, hrun3, _, r_now, -, -, -, -, r_kao, r_ack, r_pers, r_tw, r_same, -, r_obs,
       r_held, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrangeInside env.state env.cold
       env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -330,7 +332,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
           UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
         obtain ⟨step5, c5, hrun5, syn⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-            (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold
+            (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrangeInside env.state env.cold
             env.send_buf env.sacked env.iss_lo
             (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
             env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -540,7 +542,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     -, -, -, -, -, -⟩ := w_four hft
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift ⟨hlo, hhi⟩ hgo
+      hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
@@ -649,9 +651,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
-    have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout' (by omega)).1
-    have inRangeFacts := hin2' hr
+    have inRangeFacts := hin2' (TcpEffect.AckInside.of_out hout' (by intro h; cases h))
     have hn2 := inRangeFacts.nagle_kept
     have hop2 := inRangeFacts.opened_kept
     have htos2 := inRangeFacts.tos_kept

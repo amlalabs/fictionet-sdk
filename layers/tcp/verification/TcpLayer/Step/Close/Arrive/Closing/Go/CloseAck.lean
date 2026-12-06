@@ -183,7 +183,7 @@ theorem closing_take_general_timeWait_ticked
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd { row with now := now1 } seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hxt : x.t = now1.val)
@@ -230,7 +230,7 @@ theorem closing_take_general_timeWait_ticked
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨_, -, -, hnone, harr, htwF⟩ := closing_arrive_row_timeWait laws row0 s.key decoded sg
     bytes net decoded.fields.source_port decoded.fields.destination_port ce ends (openEnv_now env hle)
-    hcl hrfin hwake hends hsr hrst hsyn hack_flag hverd hlift hin hfin reply final run
+    hcl hrfin hwake hends hsr hrst hsyn hack_flag hverd hlift ⟨hin.low, hin.high⟩ hfin reply final run
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ := take_general_closing_ticked mem laws s net
     bytes sy ce now now1 hdec hseg hign hfind hslot (.inl hcl) hclk hle hwake htw harr
       ⟨by rw [htwF.state]; exact conn.State.noConfusion, by rw [htwF.state]; exact conn.State.noConfusion⟩
@@ -274,7 +274,7 @@ theorem closing_take_general_stay_ticked
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hverd : TcpLayerTopDataGeneralRx.rxVerd { row with now := now1 } seg = .accept)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hnfa : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val) :
     let useWith : Bool :=
@@ -310,7 +310,7 @@ theorem closing_take_general_stay_ticked
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨_, -, -, hnone, harr, hclF⟩ := closing_arrive_row_stay laws row0 s.key decoded sg
     bytes net decoded.fields.source_port decoded.fields.destination_port ce ends (openEnv_now env hle)
-    hcl hrfin hwake hends hsr hrst hsyn hack_flag hverd hlift hin hnfa reply final run
+    hcl hrfin hwake hends hsr hrst hsyn hack_flag hverd hlift ⟨hin.low, hin.high⟩ hnfa reply final run
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ := take_general_closing_ticked mem laws s net
     bytes sy ce now now1 hdec hseg hign hfind hslot (.inl hcl) hclk hle hwake htw harr
       ⟨by rw [hclF]; exact conn.State.noConfusion, by rw [hclF]; exact conn.State.noConfusion⟩

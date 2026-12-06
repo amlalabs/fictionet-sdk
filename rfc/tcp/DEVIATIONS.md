@@ -145,6 +145,22 @@ Kinds:
 - **Why:** Linux `tcp_create_openreq_child`; makes both open paths agree.
 - **Goes away:** no.
 
+## An ACK below the first octet sent is not acceptable
+
+- **Does:** once our SYN is acknowledged, the lower bound for an incoming ACK
+  is SND.UNA minus the smaller of MAX.SND.WND and the sequence positions
+  acknowledged after the SYN, so never below ISS + 1. An ACK below it is
+  answered with an ACK and the segment dropped. Duplicate ACKs for data that
+  was sent and acknowledged are still accepted. Before the SYN is acknowledged
+  the bound is SND.UNA - MAX.SND.WND, so SYN-RECEIVED still answers an
+  unacceptable ACK with a reset.
+- **RFC 5961 5.2:** uses `SND.UNA - MAX.SND.WND` as the lower bound.
+- **Kind:** Adds a limit.
+- **Why:** Linux `tcp_ack` caps the backward ACK window by the octets already
+  acknowledged ("do not accept ACK for bytes we never sent"), so the initial
+  window cannot admit an ACK of octets this end never sent.
+- **Goes away:** no.
+
 ## A SYN or SYN,ACK with no room to send data is reset
 
 - **Does:** if the peer's MSS leaves no room for any data, the connection is

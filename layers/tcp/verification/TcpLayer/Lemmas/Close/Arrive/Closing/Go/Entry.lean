@@ -236,11 +236,9 @@ theorem entry_state_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   subst hs1 hs2
   rw [H.lift] at hlift
   obtain rfl := TcpLayerArrive.ok_inj hlift
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have hfa := inRangeFacts.fin_transition
   cases hf : c.send.fin with
   | Sent at' =>

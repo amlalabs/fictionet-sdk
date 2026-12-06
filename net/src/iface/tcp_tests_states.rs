@@ -487,7 +487,9 @@ fn test_established_no_ack() {
 #[test]
 fn test_established_bad_ack() {
     let mut s = socket_established();
-    // Already acknowledged: ignored.
+    // Below anything this end sent (its ISS): outside the ACK range, which
+    // is capped at the octets acknowledged (Linux tcp_ack), so answered with
+    // an ACK and dropped (RFC 5961 section 5.2). smoltcp ignores it.
     s.send(
         0,
         &Repr {
@@ -495,7 +497,7 @@ fn test_established_bad_ack() {
             ..ack(0, 256)
         },
     );
-    recv_nothing(&mut s, 0);
+    recv(&mut s, 0, &[ours(0, 0)]);
     // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4).
     s.send(
         0,

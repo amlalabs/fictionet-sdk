@@ -252,9 +252,11 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have a_cong := inRangeFacts.congestion_wf
   have a_rb := inRangeFacts.rtt_bounded
   have a_rcfg := inRangeFacts.rtt_config_kept
@@ -276,7 +278,7 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
   have a_settings := inRangeFacts.settings_kept
   have a_has := inRangeFacts.has_rx_ack_window
   have a_last := inRangeFacts.last_rx_ack_window
-  obtain ⟨hw1, hw2, -, -⟩ := hwinp hrange
+  obtain ⟨hw1, hw2, -, -⟩ := hwinp hrangeInside
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
   have hprod : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073725440 :=
@@ -374,15 +376,17 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
   have h2isn := inRangeFacts.isn_kept
   have hfa := inRangeFacts.fin_transition
-  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
+  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrangeInside
   have hfin2 : c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

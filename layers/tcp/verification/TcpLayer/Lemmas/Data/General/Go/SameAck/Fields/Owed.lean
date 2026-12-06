@@ -160,11 +160,8 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ position.val ∧
-      position.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
+  have range : TcpEffect.AckInside c position :=
+    TcpEffect.AckInside.of_out outside (fun h => by cases h)
   have inRangeFacts := inside range
   have iss2 := inRangeFacts.iss_kept
   have next2 := inRangeFacts.next_after

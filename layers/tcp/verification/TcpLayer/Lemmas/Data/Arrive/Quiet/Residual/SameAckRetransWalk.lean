@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -227,18 +228,7 @@ theorem same_ack_retrans_walk {B E : Type}
   -- one run of the proof per state; each reduces the state matches the same way
   rcases hopen' with h | h | h | h | h | h
   all_goals
-    unfold arrive.Conn.arrive_ack_with at hgo
-    rw [hlift, bind_ok] at hgo
-    obtain ⟨low, -, hgo⟩ := bind_ok_inv hgo
-    split at hgo
-    · cases (Prod.mk.inj (ok_inj hgo)).1
-    -- the state match: not SYN-RECEIVED, so the row keeps its own state
-    rw [h] at hgo
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.false_or, hna, decide_false, Bool.and_false] at hgo
-    rw [← h] at hgo
-    have hc : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-    rw [hc] at hgo
+    have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => hna due.2)).1
     unfold arrive.Conn.accept_ack at hgo
     obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo

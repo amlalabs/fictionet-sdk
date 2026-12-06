@@ -179,11 +179,9 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have a_una := inRangeFacts.una_after
   have a_now := inRangeFacts.clock_kept
   have a_ends := inRangeFacts.ends_kept
@@ -641,12 +639,11 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [hlift] at hack''
     obtain rfl := TcpLayerArrive.ok_inj hack''
     exact hackv
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
   have h2max := inRangeFacts.max_kept
@@ -658,7 +655,7 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [hu] at hadv
     simp only [hn, ↓reduceIte] at hadv
     exact Nat.lt_irrefl _ hadv
-  obtain ⟨hupd0, -, -, -⟩ := hwinp hrange
+  obtain ⟨hupd0, -, -, -⟩ := hwinp hrangeInside
   have hR2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [hlim] at this; exact this
   obtain ⟨pos, hposr, hposv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hR2)

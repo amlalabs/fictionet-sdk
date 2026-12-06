@@ -243,12 +243,11 @@ theorem go_fw1SynCong
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [← hs1] at hout'
   rw [← hs2] at hin
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
-      omega
-    exact absurd (hout' hoor).1 (by intro h; cases h)
-  have inRangeFacts := hin hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout' (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin hrangeInside
   have hunaEq := inRangeFacts.una_after
   have hnextEq := inRangeFacts.next_after
   have hnadv : ¬ c.send.una.val < ack.val := by

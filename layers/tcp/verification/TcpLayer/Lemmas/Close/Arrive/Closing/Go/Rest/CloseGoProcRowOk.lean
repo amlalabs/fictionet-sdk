@@ -153,12 +153,12 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have h2una := (hin2 hrange).una_after
-  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have h2una := (hin2 hrangeInside).una_after
+  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrangeInside
   have huna' : c'.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
     rw [hsend, h2una]; split <;> rfl
   have hlen' : c'.send_buffer.len.val =
@@ -175,7 +175,7 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
         simp only [TcpLayerTopDataGeneralGoAckBuf.finAt, textStart, hf] at h ⊢ <;> omega
     · simp only [hadv, ↓reduceIte]
       rw [hnoadv hadv]
-  have h2isn := (hin2 hrange).isn_kept
+  have h2isn := (hin2 hrangeInside).isn_kept
   refine ⟨?_, TcpLayerTopDataGeneralGoAckBounds.sendEnd_ack_le env.iss_le_una env.max_lim hsmb hfinpos
     hrange.2 k.iss k.fin huna' hlen', by rw [show c'.incarnation.isn = c2.incarnation.isn by rw [hshape]]; exact h2isn⟩
   have hiss' : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k.iss
@@ -265,15 +265,13 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have inRangeFacts := hin2 hrangeInside
   have a_fa := inRangeFacts.fin_transition
   obtain ⟨step3, c3, r, hrun3, -, -, -, r_owed, -, -, -, r_ack, -, -, -, -, -, -, -, hfa⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _ lwB lwE c sg sack
-      sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked env.iss_lo
+      sack_len ack hlift hrangeInside env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

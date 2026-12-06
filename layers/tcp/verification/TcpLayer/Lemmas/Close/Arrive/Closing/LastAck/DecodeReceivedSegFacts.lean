@@ -95,46 +95,14 @@ theorem openEnv_now {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {n : U64}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs) (hle : c.now.val ≤ n.val) :
-    TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE { c with now := n } a p rs where
-  state := env.state
-  next_lo := env.next_lo
-  next_lim := env.next_lim
-  wnd_le := env.wnd_le
-  cold := env.cold
-  send_buf := env.send_buf
-  sacked := env.sacked
-  iss_lo := env.iss_lo
-  iss_le_una := env.iss_le_una
-  una_le_max := env.una_le_max
-  max_lim := env.max_lim
-  flight_le := env.flight_le
-  max_window_le := env.max_window_le
-  send_shift := env.send_shift
-  cong := env.cong
-  rtt_valid := env.rtt_valid
-  rtt_bounded := env.rtt_bounded
-  challenge_le := env.challenge_le
-  phase := env.phase
-  time_wait := env.time_wait
-  peer_syn := env.peer_syn
-  paws := env.paws
-  ts_now := env.ts_now
-  ts_some := env.ts_some
-  ts_sync := fun on tc htc => by
-    obtain ⟨h1, h2, h3, h4⟩ := env.ts_sync on tc htc
-    refine ⟨h1, h2, h3, fun hv => ?_⟩
-    have := h4 hv
-    change TcpProtoSpec.tsIdleLimitMs < n.val - c.recv_cold.ts_recent_at.val
-    omega
-  lr_le := env.lr_le
-  rcv := env.rcv
-  rcv_next := env.rcv_next
-  in_window := env.in_window
-  eff_wnd := env.eff_wnd
-  wnd_bound := env.wnd_bound
-  snd_una := env.snd_una
-  snd_nxt := env.snd_nxt
-  snd_max_wnd := env.snd_max_wnd
+    TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE { c with now := n } a p rs :=
+  { env with
+    ts_sync := fun on tc htc => by
+      obtain ⟨h1, h2, h3, h4⟩ := env.ts_sync on tc htc
+      refine ⟨h1, h2, h3, fun hv => ?_⟩
+      have := h4 hv
+      change TcpProtoSpec.tsIdleLimitMs < n.val - c.recv_cold.ts_recent_at.val
+      omega }
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -316,7 +284,7 @@ theorem lastAck_close_take_general_ticked
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto ackState)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
@@ -370,7 +338,7 @@ theorem lastAck_close_take_general_ticked
   obtain ⟨ackRow, hack, -, hframe, harr, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
     laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle) hla hreset hwake0 hends
-    hrst hmissing hchecks hsyn hack_flag hlift hin hfin reply c' run
+    hrst hmissing hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
   have hclose : LastAckCloseRel laws config i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
@@ -440,7 +408,7 @@ def FinAckedRun (mem : memory.Memory M Bf Rn Rw Ow)
   (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true ∧
   ∃ (ack : U64) (reply : arrive.Reply) (final : conn.Conn Bf Rn),
     seq.lift_seq row.send.una sg.ack = ok ack ∧
-    (row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val) ∧
+    TcpEffect.AckInside row ack ∧
     (∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) ∧
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

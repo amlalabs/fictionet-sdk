@@ -197,7 +197,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     -, -, -, -, -, -⟩ := w_four hft
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift ⟨hlo, hhi⟩ hgo
+      hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hst2_open : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
@@ -420,9 +420,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
-    have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout' (by omega)).1
-    have inRangeFacts := hin2' hr
+    have inRangeFacts := hin2' (TcpEffect.AckInside.of_out hout' (by intro h; cases h))
     have hn2 := inRangeFacts.nagle_kept
     have hop2 := inRangeFacts.opened_kept
     have htos2 := inRangeFacts.tos_kept

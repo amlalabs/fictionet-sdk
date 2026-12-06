@@ -159,11 +159,9 @@ theorem peerFin_go_host {B E : Type}
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackRun)
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have bad := (outside (by omega)).1
-    cases bad
-  have inRangeFacts := inside hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have inRangeFacts := inside hrangeInside
   have ackDeferred := inRangeFacts.deferred_mask
   have ackRecv := inRangeFacts.recv_kept
   have ackNow := inRangeFacts.clock_kept

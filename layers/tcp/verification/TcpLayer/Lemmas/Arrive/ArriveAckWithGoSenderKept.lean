@@ -8,6 +8,7 @@ import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -117,26 +118,17 @@ private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.S
     (hfull : full = false → ∀ ack, seq.lift_seq x.incarnation.send.una seg.ack = ok ack →
       ack.val < x.incarnation.send.max.val) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.arrive_ack_with at h
-  obtain ⟨ack, hackRun, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
-    · obtain ⟨opened, openedRun, h⟩ := bind_ok_inv h
-      have openedStorage : ackReceiveStorage full opened = ackReceiveStorage full x := by
-        split at openedRun
-        · have storage := ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ openedRun
-          exact storage
-        · rw [← ok_inj openedRun]
-      exact (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack h (fun hf => by
-        have hm : opened.incarnation.send.max = x.incarnation.send.max :=
-          congrArg (fun t => t.2.2.2.2.2.2.1) openedStorage
-        rw [hm]
-        exact hfull hf ack hackRun)).trans openedStorage
+  cases (TcpEffect.arrive_ack_with_effect iR iM eR eM x seg sack len _).mp h with
+  | @accept ack opened _ lift _ _ opening accept =>
+    have openedStorage : ackReceiveStorage full opened = ackReceiveStorage full x := by
+      cases opening with
+      | ackOfSyn _ run => exact ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ run
+      | kept _ => rfl
+    exact (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack accept (fun hf => by
+      have hm : opened.incarnation.send.max = x.incarnation.send.max :=
+        congrArg (fun t => t.2.2.2.2.2.2.1) openedStorage
+      rw [hm]
+      exact hfull hf ack lift)).trans openedStorage
 
 /-- The accepted ACK path preserves the backing receive ring and early runs,
 including when the ACK completes the local close and enters TIME-WAIT. -/

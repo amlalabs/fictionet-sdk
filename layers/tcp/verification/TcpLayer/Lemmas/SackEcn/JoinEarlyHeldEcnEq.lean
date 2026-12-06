@@ -17,6 +17,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.LossThreshold
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -666,19 +667,9 @@ theorem arrive_ack_with_flat_not_go
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (state : c.incarnation.state = .SynReceived) (flat : c.incarnation.send.una = c.incarnation.send.max)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2)) : False := by
-  unfold arrive.Conn.arrive_ack_with at h
-  obtain ⟨ack, -, h⟩ := bind_ok_inv h
-  obtain ⟨low, -, h⟩ := bind_ok_inv h
-  split at h
-  · cases (Prod.mk.inj (ok_inj h)).1
-  · rename_i inside
-    simp only [state, bind_ok, uncurry_apply_pair, Bool.true_and] at h
-    have below : ack ≤ c.incarnation.send.una := by
-      rw [flat]
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at inside
-      exact le_of_not_gt inside.2
-    simp only [below, decide_true, ↓reduceIte] at h
-    cases (Prod.mk.inj (ok_inj h)).1
+  cases TcpEffect.arrive_ack_with_to_run iR iM eR eM h with
+  | @accept ack _ _ _ inside fresh _ _ =>
+    exact fresh ⟨state, by rw [flat]; exact inside.high⟩
 
 /-- An ACK that reaches processing comes from a row outside the unsent SYN,ACK branch. -/
 theorem syn_ack_unsent_false_of_ack_go

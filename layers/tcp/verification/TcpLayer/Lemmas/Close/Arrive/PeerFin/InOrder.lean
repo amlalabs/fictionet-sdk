@@ -197,7 +197,7 @@ theorem peerFin_in_order_step
   have ackStage :=
     TcpLayerTopCloseArrivePeerFin.open_data_ack_go_fields hopen
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+      (hRows.cold_mask_sound _ _ hslot) hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hnow2 := ackStage.clock_kept

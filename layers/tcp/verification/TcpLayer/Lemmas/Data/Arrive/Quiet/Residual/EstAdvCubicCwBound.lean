@@ -84,6 +84,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -194,10 +195,8 @@ theorem adv_entry_budget {B E : Type}
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (outside (by omega)).1
-    cases h1
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    (TcpEffect.AckInside.of_out outside (by intro h; cases h)).window_range
   have hsum : c.congestion.recovery = .Fast →
       ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
     intro hF
@@ -542,17 +541,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
   -- one run of the proof per state; each reduces the state matches the same way
   rcases hopen' with h | h | h | h | h | h
   all_goals
-    unfold arrive.Conn.arrive_ack_with at hgo
-    rw [hlift, bind_ok] at hgo
-    obtain ⟨low, -, hgo⟩ := bind_ok_inv hgo
-    split at hgo
-    · cases (Prod.mk.inj (ok_inj hgo)).1
-    rw [h] at hgo
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.false_or, notAdvanced, decide_false, Bool.and_false] at hgo
-    rw [← h] at hgo
-    have hc : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-    rw [hc] at hgo
+    have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => notAdvanced due.2)).1
     unfold arrive.Conn.accept_ack at hgo
     obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
@@ -799,8 +788,8 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [lifted] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hlo : c.send.una.val - c.send.max_window.val ≤ ack.val := by
-    by_contra hn; cases (hout (by omega)).1
+  have hlo : c.send.una.val - c.send.max_window.val ≤ ack.val :=
+    (TcpEffect.AckInside.of_out hout (by intro h; cases h)).window_low
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hgo (Or.inl hfw1) hui
       env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted hlo unadvanced

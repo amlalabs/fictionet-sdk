@@ -132,16 +132,20 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
   obtain rfl := TcpLayerArrive.ok_inj hack''
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have haa : ackAction true false (sndState a p).una (sndState a p).nxt
-      (sndState a p).maxWnd arv.segment.header.ack =
-      (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
+      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack =
+      (if TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val
        then .process else .replyAck) := by
-    rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
-    exact ackAction_open _ _ _ _ hU env.una_le_max hspan env.max_window_le hw
-  by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
-      ack.val ≤ c.send.max.val
+    rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, hseg.ack, hackv]
+    exact ackAction_open_low _ _ _ _ hU env.una_le_max hspan (TcpEffect.ackLow_le_una c)
+      (by
+        have h1 := TcpEffect.window_low_le_ackLow c
+        have h2 : c.incarnation.send.max_window.val ≤ 1073725440 := env.max_window_le
+        have h3 : c.send.una.val = c.incarnation.send.una.val := rfl
+        omega) hw
+  by_cases hrange : TcpEffect.AckInside c ack
   · -- In range: the segment goes on to be processed.
     refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
-      ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
+      ⟨ack, step, c2, hstep, hack_l, hrange.low, hrange.high, hng, fun hs => (hg hs).1⟩
       (by
         intro actualAck actualStep actual run lifted
         rw [hstep] at run
@@ -152,15 +156,10 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
     show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
-      (sndState a p).maxWnd arv.segment.header.ack
-    rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
+      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
+    rw [haa, ite_eq_left_of_eq_true _ _ (eq_true ⟨hrange.low, hrange.high⟩)]
   · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
-    have houtside : ack.val < c.send.una.val - c.send.max_window.val ∨
-        c.send.max.val < ack.val := by
-      by_cases hlo : c.send.una.val - c.send.max_window.val ≤ ack.val
-      · exact Or.inr (Nat.lt_of_not_ge (fun hhi => hrange ⟨hlo, hhi⟩))
-      · exact Or.inl (Nat.lt_of_not_ge hlo)
-    obtain ⟨hst_d, hc2⟩ := hout houtside
+    obtain ⟨hst_d, hc2⟩ := hout hrange
     subst hst_d hc2
     obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
     rw [hcc]
@@ -173,8 +172,8 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
     show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
-      (sndState a p).maxWnd arv.segment.header.ack
-    rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
+      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
+    rw [haa, ite_eq_right_of_eq_false _ _ (eq_false fun h => hrange ⟨h.1, h.2⟩)]
 
 private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -465,8 +464,7 @@ theorem established_advancing_ack_go
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
   rw [lift] at read
   obtain rfl := TcpLayerArrive.ok_inj read
-  have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
-  have inRangeFacts := inside ⟨lower, sent⟩
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le advancing.le sent)
   have una := inRangeFacts.una_after
   have recv := inRangeFacts.recv_kept
   have after := inRangeFacts.fin_transition

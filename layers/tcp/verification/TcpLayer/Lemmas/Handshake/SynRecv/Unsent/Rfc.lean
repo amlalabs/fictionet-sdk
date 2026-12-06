@@ -98,8 +98,9 @@ theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Arra
   have hst := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil a p hsyns
   have e : ackAction (tcpLocalConfigOf rb key).rfc5961Ack (phase a p == .synReceived)
       (sndState a p).una (sndState a p).nxt
-      ((tcpLocalConfigOf rb key).maxSndWndCap.getD (sndState a p).maxWnd) x.seg.header.ack =
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack =
       if x.seg.header.ack = 0 then .replyRst else .replyAck := by
+    unfold ackReach
     rw [hst, hph]
     exact ackAction_unsent _
   unfold SyncedActionOk

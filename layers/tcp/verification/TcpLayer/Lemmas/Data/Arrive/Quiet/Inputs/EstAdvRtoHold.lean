@@ -65,6 +65,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,10 +207,10 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
     rw [hlift] at hlift'
     obtain rfl := TcpLayerArrive.ok_inj hlift'
-    have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout (by omega)).1
+    have hrngInside : TcpEffect.AckInside c ack :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
     have hagr2 : c2.agreed = c.agreed :=
-      (hin hrng).agreed_kept
+      (hin hrngInside).agreed_kept
     rw [tagr, hagr2] at hoff'
     exact hoff'
   by_contra hlt
@@ -240,18 +241,15 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     (hhold : c.ecn.timer_hold = true) :
     c2.ecn.timer_hold = true := by
   have hlim : c.send.una.val < seq.LIMIT.val := by omega
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by change ¬ ack.val < low.val; omega
-    have above : ¬ ack > c.send.max := by change ¬ c.send.max.val < ack.val; omega
-    simp [below, above]
+  have inside : TcpEffect.AckInside c ack := by
+    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
+    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
   have notSynReceived : c.state ≠ .SynReceived := by
     rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩; rw [same] at hiu; exact Nat.lt_irrefl _ hiu
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨_, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -469,7 +467,7 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   have a_now : c2.now = c.now :=
-    (hin hrange).clock_kept
+    (hin (TcpEffect.AckInside.of_una_le hadv.le hrange.2)).clock_kept
   obtain ⟨-, t_rtt, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hm hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
@@ -559,10 +557,10 @@ theorem est_tail_alive_fields {B E : Type}
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have h2recv : c2.recv = c.recv :=
-    (hin2 hrange).recv_kept
+    (hin2 hrangeInside).recv_kept
   obtain ⟨c3', hc3', hc3eq, -, -, -, -, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

@@ -188,7 +188,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
   have hsc := hrec.2.2.2
   have hft := hst.four
   have hagreed := go_agreed henv hout
-  obtain ⟨ack, lifted, lo, hi, -, -, -, una, smax, -⟩ :=
+  obtain ⟨ack, lifted, -, hi, -, -, -, una, smax, -⟩ :=
     ack_stage henv hack
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -200,7 +200,8 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
   obtain ⟨-, -, -, -, -, -, row, sk1, rowSacked, rowUna, rowMax, read, nadvEq, advEq⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted ⟨lo, hi⟩ henv.state henv.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
+      (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state henv.cold
       henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width hack
@@ -505,7 +506,7 @@ theorem ack_next :
     Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
   have issLimit : c.send.iss.val < seq.LIMIT.val :=
     Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
-  obtain ⟨ack, lifted, lo, hi, -, -, -, una, -, -⟩ := ack_stage henv hack
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ := ack_stage henv hack
   obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
@@ -517,7 +518,7 @@ theorem ack_next :
   rw [hack] at hstep'
   obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst e2
-  have hnext := (hin ⟨lo, hi⟩).next_after
+  have hnext := (hin (TcpEffect.inside_of_go _ _ _ _ hack lifted)).next_after
   rw [hnext, una]
   split_ifs with h1 h2 <;> simp only [UScalar.lt_equiv] at * <;> omega
 
@@ -542,7 +543,7 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   have notAdv2 : ¬ c.send.una.val < c2.send.una.val := fun adv =>
     (ack_adv_recovery (hR := hR) (hRows := hRows) (hslot := hslot) (hst := hst) (hcs := hcs)
       (hm := hm) (hrec := hrec) (henv := henv) (hack := hack) adv).1 hto
-  obtain ⟨ack, lifted, lo, hi, -, -, -, una, smax, -⟩ := ack_stage henv hack
+  obtain ⟨ack, lifted, -, -, -, -, -, una, smax, -⟩ := ack_stage henv hack
   have notAdv : ¬ c.send.una.val < ack.val := by
     intro a
     apply notAdv2
@@ -560,11 +561,12 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   rw [hack] at hstep'
   obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst e2
-  have hnext := (hin ⟨lo, hi⟩).next_after
+  have inside := TcpEffect.inside_of_go _ _ _ _ hack lifted
+  have hnext := (hin inside).next_after
   rw [ite_eq_right notAdv] at hnext
   obtain ⟨step, c3, run, frame⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_resend_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack' lifted ⟨lo, hi⟩ henv.state henv.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack' lifted inside henv.state henv.cold
       henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width notAdv

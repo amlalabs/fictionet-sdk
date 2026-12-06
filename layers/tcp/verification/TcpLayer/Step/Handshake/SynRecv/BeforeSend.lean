@@ -61,9 +61,10 @@ theorem arrive_ack_before_send_spec {B E : Type}
   unfold beforeSendAck
   split
   · rename_i inside
-    exact reset inside.1 (by rw [edge]; exact inside.2) inside.2
+    exact reset (TcpEffect.AckInside.of_window_unacked una inside.1 (by rw [edge]; exact inside.2))
+      inside.2
   · rename_i outside
-    exact drop (by omega)
+    exact drop (fun h => outside ⟨h.window_low, by have := h.high; omega⟩)
 
 theorem beforeSendAck_ne_go {B E : Type} (row final : conn.Conn B E)
     (segment : arrive.Seg) (ack : U64) :

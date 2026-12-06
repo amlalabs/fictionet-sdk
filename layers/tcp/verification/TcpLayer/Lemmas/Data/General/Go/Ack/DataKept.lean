@@ -88,11 +88,11 @@ theorem ack_ackData_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   rw [hgo] at selected
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-    cases dropped
-  have inRangeFacts := inside range
+  have rangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    rangeInside.window_range
+  have inRangeFacts := inside rangeInside
   have iss2 := inRangeFacts.iss_kept
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept

@@ -171,7 +171,7 @@ theorem actionOk_process_open_nofin (cfg : LocalConfig) (a : Agreed) (p : List E
     (hin : x.d.inWindow = true)
     (hact : x.d.action = .process)
     (hack_ok : ackAction cfg.rfc5961Ack false (sndState a p).una (sndState a p).nxt
-      (cfg.maxSndWndCap.getD (sndState a p).maxWnd) x.seg.header.ack = .process) :
+      (ackReach cfg a p) x.seg.header.ack = .process) :
     ActionOk cfg a p x := by
   have hne_sr : (Phase.synchronized == Phase.synReceived) = false := rfl
   unfold ActionOk
@@ -194,7 +194,7 @@ theorem actionOk_process_zeroWnd_open (cfg : LocalConfig) (a : Agreed) (p : List
     (hseq : x.seg.header.seq = x.d.rcvNxt)
     (hact : x.d.action = .process)
     (hack_ok : ackAction cfg.rfc5961Ack false (sndState a p).una (sndState a p).nxt
-      (cfg.maxSndWndCap.getD (sndState a p).maxWnd) x.seg.header.ack = .process) :
+      (ackReach cfg a p) x.seg.header.ack = .process) :
     ActionOk cfg a p x := by
   have hne_sr : (Phase.synchronized == Phase.synReceived) = false := rfl
   have hsync : SyncedActionOk cfg a p x x.d.action := by

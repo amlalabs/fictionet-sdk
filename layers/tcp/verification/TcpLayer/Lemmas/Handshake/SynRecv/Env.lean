@@ -109,7 +109,7 @@ theorem synRecvEnv_of_slot
   have htw : timeWait inc.agreed inc.proto = false := by
     rw [(hm.state_sync hft).1, hsr]
   obtain ⟨rs, hrs, hrs_nxt, -, -, -, -, hrem, -⟩ := hm.rcv_sync hft hnss
-  obtain ⟨hs_iss, hs_una, hs_nxt, -, hs_mw, -⟩ := hm.snd_sync hft hsent
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, -⟩ := hm.snd_sync hft hsent
   obtain ⟨-, hag_rcv, -, hag_ts, hpaws, hag_set⟩ := hm.agreed_sync hft hnss
   -- The log's trace: valid, our SYN in it, the handshake seen.
   obtain ⟨net0, -, -, het0⟩ :=
@@ -264,7 +264,8 @@ theorem synRecvEnv_of_slot
         omega
       snd_una := hs_una
       snd_nxt := hs_nxt
-      snd_max_wnd := hs_mw }
+      snd_max_wnd := hs_mw
+      syn_unacked := by rw [hs_sa, huna]; simp }
 
 #print axioms synRecvEnv_of_slot
 

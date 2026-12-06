@@ -133,15 +133,17 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hfl'
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn; cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept
   have a_now := inRangeFacts.clock_kept
   have hfa := inRangeFacts.fin_transition
   have hst2 := (open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
-    (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo).state_after
+    (hRows.cold_mask_sound _ _ hslot) hlift' hgo).state_after
   have hc2_ne : c2.state ≠ .Closed ∧ c2.state ≠ .TimeWait := by
     rcases TcpLayerTopDataArriveDueKeep.open_cases hst with h0 | h0 | h0 | h0 <;> rw [h0] at hst2
     · simp [hst2]
@@ -193,7 +195,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       by_cases hfw1 : c.state = .FinWait1
       · obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, -, r_after⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
-            (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrange env.state env.cold
+            (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrangeInside env.state env.cold
             env.send_buf env.sacked env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
             env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim
             env.send_shift env.cong env.rtt_valid env.rtt_bounded hfl'
@@ -211,7 +213,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
             obtain ⟨idl, w, e, -, -⟩ := hfw_on hri
             rw [e]; exact ⟨rfl, rfl⟩
         exact ⟨hcr.1.trans hrtt, by rw [hcr.2]; exact hrt⟩
-      · obtain ⟨hrtt, -, -, ⟨hrt, -⟩, -⟩ := hsame hfw1 hcl hla hrange hadv
+      · obtain ⟨hrtt, -, -, ⟨hrt, -⟩, -⟩ := hsame hfw1 hcl hla hrangeInside hadv
         exact ⟨hrtt, hrt⟩
     -- the timer hold is never cleared
     have hkeep : c.ecn.timer_hold = true → c2.ecn.timer_hold = true := by

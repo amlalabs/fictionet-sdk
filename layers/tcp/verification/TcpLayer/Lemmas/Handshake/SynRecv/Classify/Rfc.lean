@@ -221,7 +221,7 @@ theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hact : act = ackAction true true (sndState a p).una (sndState a p).nxt
-      (sndState a p).maxWnd x.seg.header.ack) :
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,

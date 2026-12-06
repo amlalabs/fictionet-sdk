@@ -194,10 +194,11 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     have := env.una_le_max; have := env.max_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this; omega
   have hackle : ack.val ≤ c.send.una.val := lift_le_una_of_not_lt32 hseg.ack hnoadv hU hU2 hlift
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hr
-    cases (hout (by omega)).1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have h2rtt := inRangeFacts.rtt_config_kept
   have h2iss := inRangeFacts.iss_kept
   have h2una := inRangeFacts.una_after
@@ -225,9 +226,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     exact bool_cases (fun h => ⟨(hF h).2.2.2.2.2.1, (hF h).2.2.2.2.2.2⟩)
       (fun h => ⟨((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.1,
         ((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.2⟩)
-  have h2buf : c2.send_buffer = c.send_buffer := (hwin2 hrange).2.2.2 hnlt
+  have h2buf : c2.send_buffer = c.send_buffer := (hwin2 hrangeInside).2.2.2 hnlt
   obtain ⟨s_rtt, s_ro, s_urg, s_rt, s_us, s_ps, s_os, s_off, -⟩ :=
-    (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 hlift hrange hnlt).1
+    (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 hlift hnlt).1
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now

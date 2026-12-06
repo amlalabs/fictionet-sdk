@@ -846,7 +846,7 @@ theorem closing_due_kept_plus
             TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hmatch hla hev_inc hiss_una (by omega)
               (span_of_room hflight) hfin_wf hmax_buf huna_iss x sg.ack.val ack.val cT0.send.max_window.val
               hact_proc hack_x (by rw [hxs, hsr.ack]) (by have := sg.ack.hBounds; simpa using this)
-              (by omega) hlift_v ⟨hlo, hhi⟩ hmaxw hfin_at
+              (by omega) hlift_v (TcpEffect.AckInside.mk hlo hhi).window_range hmaxw hfin_at
           have hws1 := TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet inc.proto [.received x]
             (by
               intro e he; rw [List.mem_singleton] at he; subst he

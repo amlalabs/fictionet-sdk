@@ -65,7 +65,6 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hkf1 : TextAckKept c sg) {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
     (hna : ¬ c.send.una.val < ack.val) :
     (c2.rtt = c.rtt ∧ c2.reopen = c.reopen ∧
         (c2.send_cold.urgent = c.send_cold.urgent ∧
@@ -110,7 +109,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   by_cases h1 : c.state = .FinWait1
   · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, -, -, same, dup, -, -, -, fa⟩ :=
-      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift hir
+      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
         env.state env.cold env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -137,10 +136,10 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     rw [hlift] at hlift'
     obtain rfl := TcpLayerArrive.ok_inj hlift'
     obtain ⟨rtt, reopen, urgent, timer, times, probe, outstanding, idleOff, idleOn⟩ :=
-      same h1 hest.ne_closing hest.ne_lastAck hir hna
+      same h1 hest.ne_closing hest.ne_lastAck (TcpEffect.inside_of_go iR iM eR eM hgo hlift) hna
     exact ⟨⟨rtt, reopen, urgent, timer,
       times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩,
-      dup h1 hest.ne_closing hest.ne_lastAck hir hna⟩
+      dup h1 hest.ne_closing hest.ne_lastAck (TcpEffect.inside_of_go iR iM eR eM hgo hlift) hna⟩
 
 #print axioms takesText_ack_same
 
@@ -187,7 +186,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     obtain rfl := TcpLayerArrive.ok_inj hlift'
     refine ⟨fun hsa hadv => obs h1 hsa hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
       persist h1⟩
-    · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack hir
+    · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
         env.cold env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -200,7 +199,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 (hiu h1) hadv hir.2 hlift hgo
   · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, persist, -, -, -, obs, held, advT, fa⟩ :=
-      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift hir
+      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
         env.state env.cold env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -225,7 +224,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       obtain ⟨-, hc2'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun')
       rw [hlift] at hlift'
       obtain rfl := TcpLayerArrive.ok_inj hlift'
-      have a_idle := (hin' hir).idle_kept
+      have a_idle := (hin' (TcpEffect.inside_of_go iR iM eR eM hgo hlift)).idle_kept
       subst hc' hc2'
       obtain ⟨-, hoff, hon⟩ := fa.2.1 hfa h1
       cases hid : r.idle with
@@ -268,10 +267,9 @@ theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   subst hs1 hc2'
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    cases (hout' (by omega)).1
-  have inRangeFacts := hin' hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout' (by intro h; cases h)
+  have inRangeFacts := hin' hrangeInside
   have afterFin := inRangeFacts.fin_transition
   exact (takesText_after_ack (ack := ack) hest afterFin).2.1
 

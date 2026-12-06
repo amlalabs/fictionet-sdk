@@ -200,7 +200,7 @@ theorem peerFin_closeWait_dup_step
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
   have ackStage :=
-    open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+    open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hrep2 := ackStage.reports_kept

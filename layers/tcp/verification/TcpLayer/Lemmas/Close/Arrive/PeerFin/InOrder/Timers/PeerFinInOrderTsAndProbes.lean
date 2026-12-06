@@ -173,7 +173,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift ⟨hlo, hhi⟩ hgo
+      hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
@@ -347,7 +347,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift ⟨hlo, hhi⟩ hgo
+      hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
@@ -445,9 +445,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
-    have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
-      by_contra hn; cases (hout' (by omega)).1
-    have inRangeFacts := hin2' hr
+    have inRangeFacts := hin2' (TcpEffect.AckInside.of_out hout' (by intro h; cases h))
     have hidle2 := inRangeFacts.idle_kept
     have hpr2 := inRangeFacts.probes_unanswered_kept
     obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now

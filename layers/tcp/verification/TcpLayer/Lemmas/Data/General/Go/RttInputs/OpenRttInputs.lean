@@ -320,7 +320,7 @@ theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
   have inRange : c.send.una.val < ack.val → ack.val ≤ c.send.max.val := by
     intro _
     by_contra hr
-    have dropped := (hout (Or.inr (by omega))).1
+    have dropped := (hout (fun h => hr h.high)).1
     cases dropped
   exact rtt_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
     env.una_le_max env.max_lim env.flight_le env.ts_now hseg hsyn hrst hack

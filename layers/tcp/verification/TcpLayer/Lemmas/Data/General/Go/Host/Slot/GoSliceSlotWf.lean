@@ -174,11 +174,11 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
-  have inRangeFacts := hin2 hrange
+  have hrangeInside : TcpEffect.AckInside c ack :=
+    TcpEffect.AckInside.of_out hout (by intro h; cases h)
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    hrangeInside.window_range
+  have inRangeFacts := hin2 hrangeInside
   have cg2 := inRangeFacts.congestion_wf
   have bounded := inRangeFacts.rtt_bounded
   have rttConfig := inRangeFacts.rtt_config_kept
@@ -197,7 +197,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have ad2 := inRangeFacts.ack_delay_kept
   have isn2 := inRangeFacts.isn_kept
   have ch2 := inRangeFacts.challenge_kept
-  have inRangeFacts := hin2 hrange
+  have inRangeFacts := hin2 hrangeInside
   have afterFin := inRangeFacts.fin_transition
   have finKept : c2.send.fin = c.send.fin := by
     exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
@@ -210,14 +210,14 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     have old := oldFin at' oldSent
     simp only [textStart] at old
     by_cases advancing : c.send.una.val < ack.val
-    · have removed := (hwin2 hrange).2.2.1 advancing
+    · have removed := (hwin2 hrangeInside).2.2.1 advancing
       simp only [oldSent] at removed
       rw [una, removed.1]
       unfold textStart
       rw [iss, una]
       simpa only [advancing, ↓reduceIte] using
         ack_fin_geometry c.send.iss.val c.send.una.val ack.val at'.val c.send_buffer.len.val old
-    · have buffer := (hwin2 hrange).2.2.2 advancing
+    · have buffer := (hwin2 hrangeInside).2.2.2 advancing
       rw [una, buffer]
       unfold textStart
       rw [iss, una]
@@ -231,7 +231,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
       _ = 1073725440 := by decide
   have r_wn : c'.send.window.val ≤ 1073741824 := by
     rw [e_send]
-    obtain ⟨hw1, hw2, -, -⟩ := hwin2 hrange
+    obtain ⟨hw1, hw2, -, -⟩ := hwin2 hrangeInside
     by_cases hua : c.send.una.val ≤ ack.val
     · obtain ⟨pos, -, ht, hf⟩ := hw1 hua
       by_cases hs : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
@@ -252,7 +252,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     rw [e_sk, e_send]; exact sk2
   have r_ad : c'.ack_delay_ms.val ≤ 200 := by rw [e_ad, ad2]; exact hwf.ack_delay_le
   have r_ch : c'.challenge.count.val ≤ c'.settings.challenge_limit.val := by
-    have inRangeFacts := hin2 hrange
+    have inRangeFacts := hin2 hrangeInside
     have settings := inRangeFacts.settings_kept
     rw [e_ch, e_limit, ch2, settings]
     exact hwf.challenge_le
@@ -287,13 +287,13 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [sent] at original
       simp only [finKept, sent]
       by_cases advancing : c.send.una.val < ack.val
-      · have removed := (hwin2 hrange).2.2.1 advancing
+      · have removed := (hwin2 hrangeInside).2.2.1 advancing
         simp only [sent, Nat.min_eq_left farAck] at removed
         unfold textStart at original ⊢
         rw [iss, una, maxSeq, removed.1]
         simp only [advancing, ↓reduceIte]
         omega
-      · have buffer := (hwin2 hrange).2.2.2 advancing
+      · have buffer := (hwin2 hrangeInside).2.2.2 advancing
         unfold textStart at original ⊢
         rw [iss, una, maxSeq, buffer]
         simpa only [advancing, ↓reduceIte] using original
@@ -329,11 +329,11 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
         (by
           split
           · rename_i hadv
-            rw [((hwin2 hrange).2.2.1 hadv).1]
+            rw [((hwin2 hrangeInside).2.2.1 hadv).1]
             unfold TcpLayerTopDataGeneralGoAckBuf.finAt textStart
             cases c.send.fin <;> dsimp only <;> omega
           · rename_i hadv
-            rw [(hwin2 hrange).2.2.2 hadv])
+            rw [(hwin2 hrangeInside).2.2.2 hadv])
     rw [sendEnd_congr e_send e_buffer, isnRoom_congr (isnView.trans isn2)]
     have := flightLimit.2
     omega

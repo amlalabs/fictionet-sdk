@@ -310,8 +310,7 @@ theorem advancing_ack_text_stage {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   rw [liftAck] at lifted
   obtain rfl := TcpLayerArrive.ok_inj lifted
-  have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
-  have inRangeFacts := inside ⟨lower, sent⟩
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le advancing.le sent)
   have mask := inRangeFacts.cold_mask_sound
   have ackDeferred := inRangeFacts.deferred_mask
   have una := inRangeFacts.una_after

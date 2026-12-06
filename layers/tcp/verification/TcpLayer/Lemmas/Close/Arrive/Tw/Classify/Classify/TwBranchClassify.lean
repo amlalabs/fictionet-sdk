@@ -21,6 +21,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Data.General.Env.Acked
+import TcpLayer.Lemmas.Arrive.AckReach
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
@@ -49,6 +51,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,25 +283,38 @@ private theorem tw_branch_ack_go
   have hM_lt : row.send.max_window.val < 1073741824 := by have := env.hmaxw_le; omega
   have hack_lift_row : seq.lift_seq row.send.una seg.ack = ok ack := by
     rw [← congrArg (fun s => s.una) env.hc1_pres.send]; exact hack_lift
+  have hlow_le : TcpEffect.ackLow row ≤ row.send.una.val := TcpEffect.ackLow_le_una row
+  have hlow_ge : row.send.una.val - row.send.max_window.val ≤ TcpEffect.ackLow row :=
+    TcpEffect.window_low_le_ackLow row
+  have hlow_eq : TcpEffect.ackLow c1 = TcpEffect.ackLow row := by
+    have hsend : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
+    unfold TcpEffect.ackLow; rw [hsend]
   have hack_act_eq : ackAction true false (sndState inc.agreed inc.proto).una
-      (sndState inc.agreed inc.proto).nxt (sndState inc.agreed inc.proto).maxWnd segSpec.header.ack =
-      if (ack.val < row.send.una.val - row.send.max_window.val ∨ ack.val > row.send.una.val)
+      (sndState inc.agreed inc.proto).nxt (row.send.una.val - TcpEffect.ackLow row) segSpec.header.ack =
+      if (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val)
       then .replyAck else .process := by
-    rw [env.hsnd_una, env.hsnd_nxt, ← env.huna_max, env.hsnd_mw]
-    exact ackAction_tw_iff hU_lo env.huna_lim hM_lt hack_tn hack_lift_row
-  by_cases hbad_p : ack.val < c1.send.una.val - c1.send.max_window.val ∨ ack.val > c1.send.max.val
+    rw [env.hsnd_una, env.hsnd_nxt, ← env.huna_max]
+    have hmw := env.hmaxw_le
+    have h := ackAction_tw_iff (M := row.send.una.val - TcpEffect.ackLow row) hU_lo env.huna_lim
+      (by omega) hack_tn hack_lift_row
+    rwa [Nat.sub_sub_self hlow_le] at h
+  by_cases hbad_p : ack.val < TcpEffect.ackLow c1 ∨ ack.val > c1.send.max.val
   · -- Bad ACK: `arrive_ack_with` drops it and owes an ACK (`.replyAck`); no timestamp update.
-    obtain ⟨rfl, hc2a_eq⟩ := hbad_sp hbad_p
+    obtain ⟨rfl, hc2a_eq⟩ := hbad_sp (fun hin => by
+      have h2 : TcpEffect.ackLow c1 ≤ ack.val := hin.low
+      have h3 : ack.val ≤ c1.send.max.val := hin.high
+      omega)
     have hc2_eq : c2 = { c2a with owes := if c2a.ack_owed then true else c2a.owes } := by
       rcases hstep_cases with ⟨_, h⟩ | ⟨h, _⟩
       · exact h
       · cases h
-    have hbad_row : ack.val < row.send.una.val - row.send.max_window.val ∨ ack.val > row.send.una.val := by
-      rw [env.hc1_pres.send, ← env.huna_max] at hbad_p; exact hbad_p
+    have hbad_row : ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val := by
+      rw [hlow_eq, env.hc1_pres.send, ← env.huna_max] at hbad_p; exact hbad_p
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) := by
       apply hgate
       unfold SyncedActionOk
+      rw [env.hreach]
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, hsyn_s, hack_fl,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
@@ -340,7 +356,9 @@ private theorem tw_branch_ack_go
       (by decide) (fun _ => rfl)
       (Or.inl env.hc1_pres.challenge)
   · -- Acceptable ACK (`.process`): heard, note_timestamp, CWR/CE, arrive_text, owes.
-    obtain ⟨rfl, maxw', hmaxw_v, hnt_sp, -⟩ := hgood_sp hbad_p
+    obtain ⟨rfl, maxw', hmaxw_v, hnt_sp, -⟩ := hgood_sp (fun hout => hout ⟨by
+      show TcpEffect.ackLow c1 ≤ ack.val
+      omega, (by omega : ack.val ≤ c1.send.max.val)⟩)
     have hncond : ¬ (c1.send.una = c1.send.iss ∧ c1.send.una.val < ack.val) := by
       rintro ⟨h, -⟩
       have hlt := env.hiss_lt_una
@@ -375,13 +393,14 @@ private theorem tw_branch_ack_go
       rcases hstep_cases with ⟨h, _⟩ | ⟨_, h⟩
       · cases h
       · exact h
-    have hbad_row : ¬ (ack.val < row.send.una.val - row.send.max_window.val ∨ ack.val > row.send.una.val) := by
+    have hbad_row : ¬ (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val) := by
       intro h; apply hbad_p
-      rw [env.hc1_pres.send, ← env.huna_max]; exact h
+      rw [hlow_eq, env.hc1_pres.send, ← env.huna_max]; exact h
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process) := by
       apply hgate
       unfold SyncedActionOk
+      rw [env.hreach]
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, hsyn_s, hack_fl,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
@@ -1038,7 +1057,16 @@ theorem tw_branch_classify
     have hofa : ourFinAcked inc.agreed inc.proto = true := by
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns
-  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, -, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
+  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, hsnd_sa, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
+  have hreach : ackReach (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto =
+      row.send.una.val - TcpEffect.ackLow row :=
+    TcpLayerAckReach.ackReach_eq config.receive_bytes key _ _ row hsnd_mw hsnd_sa
+      (TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) het0 hrmi h4t
+        hiss_una (by omega) (hwf0.connected h4t).send_room.1 (hRows.send_max_le_buf i row hslot h4t)
+        (hwf0.connected h4t).fin_sent)
+      (by
+        show row.send.max_window.val ≤ row.send.una.val
+        have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val; omega)
   have huna_nxt_p : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt := by
     rw [hsnd_una, hsnd_nxt, huna_max]
   have hfin_sent : ∃ at', row.send.fin = conn.Fin.Sent at' := by
@@ -1144,7 +1172,7 @@ theorem tw_branch_classify
         row2 seg sk' skl' hc1_st hc1_una hc1_rxl hc1_sh
     have hstep : step = arrive.Step.Drop ∨
         (step = arrive.Step.Go ∧ c2.state = row2.state ∧ c2.recv = row2.recv) := by
-      by_cases hb : ack.val < row2.send.una.val - row2.send.max_window.val ∨ ack.val > row2.send.max.val
+      by_cases hb : ¬ TcpEffect.AckInside row2 ack
       · exact Or.inl (hbad hb).1
       · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
         refine Or.inr ⟨hs, ?_⟩
@@ -1464,7 +1492,7 @@ theorem tw_branch_classify
       huna_max := huna_max, hiss_lo := hiss_lo, hiss_una := hiss_una,
       hiss_lt_una := by rw [huna_max]; exact hiss_lt, htext_le := htext_le,
       hph_sync := hph_sync, hpf_eq := hpf_eq, hsnd_iss := hsnd_iss, hsnd_una := hsnd_una,
-      hsnd_nxt := hsnd_nxt, hsnd_mw := hsnd_mw, huna_nxt_p := huna_nxt_p, hsnd_sh_eq := hsnd_sh_eq,
+      hsnd_nxt := hsnd_nxt, hsnd_mw := hsnd_mw, hreach := hreach, huna_nxt_p := huna_nxt_p, hsnd_sh_eq := hsnd_sh_eq,
       hag_snd := hag_snd, hseq_s := hseq_s, hack_s := hack_s, hwin_s := hwin_s, htxt_s := htxt_s,
       hfl_fin := hfl_fin, hfl_syn := hfl_syn, hfl_rst := hfl_rst, hfl_ack := hfl_ack,
       hfl_cwr := hfl_cwr, hsegLen_eq := hsegLen_eq, hc1_st := hc1_st, hc1_rfin := hc1_rfin,

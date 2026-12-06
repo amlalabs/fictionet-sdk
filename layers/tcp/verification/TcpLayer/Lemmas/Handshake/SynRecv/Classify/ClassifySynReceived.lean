@@ -125,11 +125,12 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rw [← hacke] at hackv
     have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
     have haa : ackAction true true (sndState a p).una (sndState a p).nxt
-        (sndState a p).maxWnd arv.segment.header.ack =
+        (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack =
         (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val then
           (if c.send.una.val < ack.val then .process else .replyRst)
          else .replyAck) := by
-      rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
+      rw [TcpLayerTopDataGeneralClassify.ackReach_of_unacked rb key a p env.syn_unacked, env.snd_una, env.snd_nxt, env.snd_max_wnd,
+        hseg.ack, hackv]
       exact ackAction_sr _ _ _ _ hU hun hspan hmw hw
     by_cases hrange : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val ∧
         ack.val ≤ c.incarnation.send.max.val
@@ -143,11 +144,12 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
         show RxAction.process = ackAction true true (sndState a p).una (sndState a p).nxt
-          (sndState a p).maxWnd arv.segment.header.ack
+          (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_left_of_eq_true _ _ (eq_true hpast)]
       · -- At or below SND.UNA: the reset <SEQ=SEG.ACK><CTL=RST>.
-        have hrst_eq := hrst hrange.1 hrange.2 (Nat.le_of_not_gt hpast)
+        have hrst_eq := hrst (TcpEffect.AckInside.of_window_unacked env.una_iss hrange.1 hrange.2)
+          (Nat.le_of_not_gt hpast)
         rw [hrst_eq] at hstep
         obtain ⟨e1, e2⟩ := ok_pair_inj hstep
         obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
@@ -157,11 +159,11 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
         show RxAction.replyRst = ackAction true true (sndState a p).una (sndState a p).nxt
-          (sndState a p).maxWnd arv.segment.header.ack
+          (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_right_of_eq_false _ _ (eq_false hpast)]
     · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
-      have hout_eq := hout (by omega)
+      have hout_eq := hout (TcpEffect.not_inside_of_window_out (by omega))
       rw [hout_eq] at hstep
       obtain ⟨e1, e2⟩ := ok_pair_inj hstep
       obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
@@ -174,7 +176,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
       refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
       show RxAction.replyAck = ackAction true true (sndState a p).una (sndState a p).nxt
-        (sndState a p).maxWnd arv.segment.header.ack
+        (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
       rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
   · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
     have has : arv.segment.header.flags.ack = false := by rw [hseg.flags]; exact hack'

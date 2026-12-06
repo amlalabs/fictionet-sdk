@@ -197,10 +197,8 @@ theorem open_go_ack_lift {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Receive
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hstep'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (hout (by omega)).1
-    cases h1
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    (TcpEffect.AckInside.of_out hout (by intro h; cases h)).window_range
   exact ⟨ack, hlift, hrange.1, hrange.2⟩
 
 end Moved
@@ -246,11 +244,9 @@ theorem open_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackRun)
-  have hrange : c.send.una.val - c.send.max_window.val ≤ ack0.val ∧ ack0.val ≤ c.send.max.val := by
-    by_contra hn
-    have bad := (outside (by omega)).1
-    cases bad
-  have ackUna := (inside hrange).una_after
+  have hrangeInside : TcpEffect.AckInside c ack0 :=
+    TcpEffect.AckInside.of_out outside (by intro h; cases h)
+  have ackUna := (inside hrangeInside).una_after
   obtain ⟨-, ackRecv, -, ackAgreed, -, -, -, -, ackState⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env go
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, hcl, htail⟩ :=

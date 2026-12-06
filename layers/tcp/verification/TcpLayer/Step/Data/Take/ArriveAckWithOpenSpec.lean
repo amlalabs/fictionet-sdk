@@ -627,14 +627,13 @@ theorem arrive_ack_with_open_spec {B E : Type}
     · exact Or.inl (hpers_est hest)
     · exact hpers0.imp_right (fun h => ⟨hest, h⟩)
   obtain ⟨htw_eq, -, hwake⟩ := htw hnot_closing hnot_lastack
-  by_cases hout : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val
+  by_cases hout : ¬ TcpEffect.AckInside c ack
   · obtain ⟨rfl, rfl⟩ := outside hout
     exact ⟨Or.inr rfl,
       openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
       fun _ => rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
-  · have hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-      simp only [not_or, Nat.not_lt] at hout; exact hout
+  · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hout
     have inRangeFacts := inside hin
     have i1 := inRangeFacts.cold_mask_sound
     have i2 := inRangeFacts.deferred_mask

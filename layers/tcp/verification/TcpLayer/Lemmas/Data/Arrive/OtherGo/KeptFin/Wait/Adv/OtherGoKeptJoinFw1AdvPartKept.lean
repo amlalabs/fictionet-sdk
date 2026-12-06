@@ -627,7 +627,7 @@ theorem fw1_kept_adv_procRowOk
     hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv).1 (tcpOcts bytes.val) (ce && ecnOn c) []
   have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hlift ⟨by omega, hack_le⟩ hgo
+      (hRows.cold_mask_sound _ _ hslot) hlift hgo
   have hst2 := ackStage.state_after
   have hrecv2 := ackStage.recv_kept
   have hc2tw : c2.state ≠ .TimeWait := by

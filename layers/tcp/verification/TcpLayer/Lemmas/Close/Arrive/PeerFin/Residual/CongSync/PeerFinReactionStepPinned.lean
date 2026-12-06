@@ -456,7 +456,7 @@ theorem peerFin_est_bare_adv_reaction_step
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have inRangeFacts := inside ⟨by omega, hle⟩
+  have inRangeFacts := inside (TcpEffect.AckInside.of_out outside (by intro h; cases h))
   have iss2 := inRangeFacts.iss_kept
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept

@@ -20,6 +20,7 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Effect.Arrive.ArriveAckWith
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,6 +32,28 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
+
+/-- How far below SND.UNA the row's ACK check reaches: MAX.SND.WND, capped once our SYN is
+acknowledged at the octets after it (`TcpEffect.ackLow`). Written out by a macro, so the
+statements checked by `#rfc_acceptance` name no package definition. -/
+local macro "reachOf⟦" c:term "⟧" : term =>
+  `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
+      (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
+    then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
+      ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
+        ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
+    else (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val)
+
+private theorem reach_lt {B E : Type} (c : conn.Conn B E)
+    (hM : c.incarnation.send.max_window.val < 1073741824) : reachOf⟦c⟧ < 1073741824 := by
+  split <;> omega
+
+private theorem una_sub_reach {B E : Type} (c : conn.Conn B E)
+    (hU : 4294967296 ≤ c.incarnation.send.una.val)
+    (hM : c.incarnation.send.max_window.val < 1073741824) :
+    c.incarnation.send.una.val - reachOf⟦c⟧ = TcpEffect.ackLow c := by
+  unfold TcpEffect.ackLow
+  split <;> omega
 
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
@@ -523,16 +546,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
       reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true → c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt c.incarnation.send.max_window.val s.header.ack = .replyRst →
+      TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes }) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -994,16 +1017,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have hsa : s.header.ack = UInt32.ofNat sg.ack.val := hack
   have ack_sync : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
       reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true } := by
     intro hv hr hnm hs ha hact
-    have hout : ¬ (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
+    have hout : ¬ (TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
       rw [hsa] at hact
       cases hsr : synReceived
-      · rw [hsr, ackAction_sync _ _ _ _ hU hN hN2 hM hw] at hact
+      · rw [hsr, ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
         intro hin; simp [hin] at hact
-      · rw [hsr, ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
+      · rw [hsr, ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
         intro hin; simp [hin] at hact; split at hact <;> simp at hact
     have hdrop : arrive.Conn.arrive_ack_with iR iM eR eM c sg
         (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
@@ -1025,12 +1048,12 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     | .beforeSynAck (checks := checks) (unsent := unsent) .. => rw [readUnsent checks] at unsent; cases unsent
   have ack_synrcvd : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
       c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt c.incarnation.send.max_window.val s.header.ack = .replyRst →
+      TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes } := by
     intro hv hr hnm hs ha hst hact
-    rw [hsa, ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
-    have hin_out : (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
+    rw [hsa, ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
+    have hin_out : (TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) ∧
         ¬ (c.incarnation.send.una.val < lifted c.incarnation.send.una.val sg.ack.val ∧
           lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
@@ -1061,7 +1084,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   have text_taken : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -1082,20 +1105,20 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
       intro e
       have hsyn' : synReceived = true := by simp only [synReceived, e]
-      rw [hsyn', ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
+      rw [hsyn', ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
       split at hact
       · split at hact
         · assumption
         · simp at hact
       · simp at hact
     have hsy : c.incarnation.state ≠ .SynReceived →
-        c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
+        TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
       intro e
       have hsyn' : synReceived = false := by
         show (match c.incarnation.state with | .SynReceived => true | _ => false) = false
         cases hc : c.incarnation.state <;> first | rfl | exact absurd hc e
-      rw [hsyn', ackAction_sync _ _ _ _ hU hN hN2 hM hw] at hact
+      rw [hsyn', ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
       split at hact
       · assumption
       · simp at hact
@@ -1353,16 +1376,16 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
       reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true → c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt c.incarnation.send.max_window.val s.header.ack = .replyRst →
+      TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes }) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -1515,15 +1538,15 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 hM hw]
+          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM]
           have hlft : lifted c.incarnation.send.una.val sg.ack.val = c.incarnation.send.una.val := by
             have := at_next c.incarnation.send.una.val sg.ack.val hU hw
             exact this.mpr (by rw [hack_eq, hi7v])
           rw [hlft]
-          simp [hN]
+          simp [hN, TcpEffect.ackLow_le_una c]
         -- Trace the fast-path data execution to get c'.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val.
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1617,11 +1640,12 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 hM hw]
-          have h1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val := by omega
+          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM]
+          have h1 : TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val :=
+            Nat.le_trans (TcpEffect.ackLow_le_una c) huna_lt.le
           simp [h1, hack_le]
         refine ⟨hpaws_ts,
           fun hv _ _ _ => absurd hverdict hv,

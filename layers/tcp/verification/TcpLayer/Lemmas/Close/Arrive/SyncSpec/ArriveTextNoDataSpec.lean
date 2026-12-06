@@ -23,6 +23,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.NoText
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec
@@ -89,7 +90,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (hsh : c.incarnation.agreed.send_shift.val ≤ 14) :
     ∃ ack : U64, seq.lift_seq c.incarnation.send.una seg.ack = ok ack ∧
       ∃ step c', arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
-        let bad := ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val
+        let bad := ¬ TcpEffect.AckInside c ack
         (bad → step = arrive.Step.Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
         (¬ bad → step = arrive.Step.Go ∧
           ∃ maxw' : U64,
@@ -109,31 +110,18 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
                   incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' }, recovery_exit := none })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
-  obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.incarnation.send.una c.incarnation.send.max_window
-  by_cases hbad : (ack < low) || (ack > c.incarnation.send.max)
-  · have hbadp : ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val := by
-      rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hbad
-      rcases hbad with h1 | h2
-      · left; have : ack.val < low.val := h1; omega
-      · right; exact h2
-    refine ⟨ack, hack, arrive.Step.Drop, { c with incarnation.ack_owed := true }, ?_,
-      fun _ => ⟨rfl, rfl⟩, fun hnot => absurd hbadp hnot⟩
-    unfold arrive.Conn.arrive_ack_with
-    rw [hack, bind_ok, hlow, bind_ok]
-    simp only [hbad, ↓reduceIte]
-  · have hgoodp : ¬ (ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val) := by
-      intro h; apply hbad
-      rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-      rcases h with h1 | h2
-      · left; change ack.val < low.val; omega
-      · right; exact h2
-    have hin : ((ack < low) || (ack > c.incarnation.send.max)) = false := Bool.eq_false_iff.mpr hbad
+  by_cases hbad : ¬ TcpEffect.AckInside c ack
+  · refine ⟨ack, hack, arrive.Step.Drop, { c with incarnation.ack_owed := true }, ?_,
+      fun _ => ⟨rfl, rfl⟩, fun hnot => absurd hbad hnot⟩
+    exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hbad)
+  · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hbad
+    have hgoodp : ¬ ¬ TcpEffect.AckInside c ack := hbad
     have hns : c.incarnation.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h
     obtain ⟨offered, hoff, hoff_val⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift hsh
     obtain ⟨hnt_run, ht_run⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack sack_len
-        ack low hack hlow hin hns
+        ack hack hin hns
     by_cases ht : c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val
     · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
       obtain ⟨cm, -, -, -, hrun⟩ := ht_run ht offered pos hpos hoff

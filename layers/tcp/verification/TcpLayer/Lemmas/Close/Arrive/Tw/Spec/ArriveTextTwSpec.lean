@@ -175,39 +175,39 @@ theorem lift_seq_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {s
       omega
 
 /-- Exact alignment between `arrive_ack`'s RFC 5961 §5.2 window check in `TimeWait` (`una = max`)
-and `TcpProtoSpec.ackAction true false`. -/
-theorem ackAction_tw_iff {una maxW ack : U64} {sg_ack : U32} {s_ack : UInt32}
+and `TcpProtoSpec.ackAction true false`, for any reach `M` below 2^30. -/
+theorem ackAction_tw_iff {una ack : U64} {M : Nat} {sg_ack : U32} {s_ack : UInt32}
     (hU : 4294967296 ≤ una.val) (hU2 : una.val < seq.LIMIT.val)
-    (hM : maxW.val < 1073741824)
+    (hM : M < 1073741824)
     (hack : s_ack.toNat = sg_ack.val)
     (hlift : seq.lift_seq una sg_ack = ok ack) :
-    ackAction true false (UInt32.ofNat una.val) (UInt32.ofNat una.val) maxW.val s_ack =
-      if (ack.val < una.val - maxW.val ∨ ack.val > una.val) then .replyAck else .process := by
+    ackAction true false (UInt32.ofNat una.val) (UInt32.ofNat una.val) M s_ack =
+      if (ack.val < una.val - M ∨ ack.val > una.val) then .replyAck else .process := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hsz : UInt32.size = 4294967296 := rfl
   obtain ⟨l', hl', hlv⟩ := ok_of_spec (lift_seq_spec una sg_ack (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
   have hsg_lt : sg_ack.val < 4294967296 := by scalar_tac
   have huna_tn : (UInt32.ofNat una.val).toNat = una.val % 4294967296 := by simp
-  have hlow_tn : (UInt32.ofNat una.val - UInt32.ofNat maxW.val).toNat =
-      (una.val % 4294967296 + 4294967296 - maxW.val) % 4294967296 := by
+  have hlow_tn : (UInt32.ofNat una.val - UInt32.ofNat M).toNat =
+      (una.val % 4294967296 + 4294967296 - M) % 4294967296 := by
     rw [UInt32.toNat_sub, huna_tn, UInt32.toNat_ofNat_of_lt' (by omega)]; omega
-  have hsub1_tn : (s_ack - (UInt32.ofNat una.val - UInt32.ofNat maxW.val)).toNat =
-      (sg_ack.val + 4294967296 - (una.val % 4294967296 + 4294967296 - maxW.val) % 4294967296) % 4294967296 := by
+  have hsub1_tn : (s_ack - (UInt32.ofNat una.val - UInt32.ofNat M)).toNat =
+      (sg_ack.val + 4294967296 - (una.val % 4294967296 + 4294967296 - M) % 4294967296) % 4294967296 := by
     rw [UInt32.toNat_sub, hack, hlow_tn]; omega
   have hsub2_tn : (UInt32.ofNat una.val - s_ack).toNat =
       (una.val % 4294967296 + 4294967296 - sg_ack.val) % 4294967296 := by
     rw [UInt32.toNat_sub, huna_tn, hack]; omega
-  have hle_iff : (le32 (UInt32.ofNat una.val - UInt32.ofNat maxW.val) s_ack = true ∧
+  have hle_iff : (le32 (UInt32.ofNat una.val - UInt32.ofNat M) s_ack = true ∧
       le32 s_ack (UInt32.ofNat una.val) = true) ↔
-      ¬ (ack.val < una.val - maxW.val ∨ ack.val > una.val) := by
+      ¬ (ack.val < una.val - M ∨ ack.val > una.val) := by
     rw [le32_iff_sub_lt, le32_iff_sub_lt, hsub1_tn, hsub2_tn, hlv]
     unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
     split <;> omega
   unfold ackAction
-  by_cases hbad : ack.val < una.val - maxW.val ∨ ack.val > una.val
+  by_cases hbad : ack.val < una.val - M ∨ ack.val > una.val
   · simp only [hbad, ↓reduceIte]
-    have hnot : ¬ (le32 (UInt32.ofNat una.val - UInt32.ofNat maxW.val) s_ack = true ∧
+    have hnot : ¬ (le32 (UInt32.ofNat una.val - UInt32.ofNat M) s_ack = true ∧
         le32 s_ack (UInt32.ofNat una.val) = true) := fun h => hle_iff.mp h hbad
     simp [hnot]
   · simp only [hbad, ↓reduceIte]

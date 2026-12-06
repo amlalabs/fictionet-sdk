@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 
+import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -248,17 +249,13 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     rcases hopen with state | state | state | state | state | state <;> rw [state] <;> exact nofun
   have notTimeWait : c.state ≠ .TimeWait := by
     rcases hopen with state | state | state | state | state | state <;> rw [state] <;> exact nofun
-  obtain ⟨low, lowRun, _⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
-  have inside : ((c.send.una < low) || (c.send.una > c.send.max)) = false := by
-    unfold arrive.Conn.arrive_ack_with at hgo
-    rw [hlift, bind_ok, lowRun, bind_ok] at hgo
-    by_contra outside
-    have isOutside := Bool.eq_true_of_not_eq_false outside
-    rw [isOutside] at hgo
-    simp only [↓reduceIte] at hgo
-    cases (Prod.mk.inj (ok_inj hgo)).1
+  have inside : TcpEffect.AckInside c c.send.una := by
+    cases (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mp hgo with
+    | @accept ack _ _ lift inRange _ _ _ =>
+      cases Result.ok_injective (hlift.symm.trans lift)
+      exact inRange
   have wrapper := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len c.send.una low hlift lowRun inside notSynReceived
+    iR iM eR eM c seg sack sack_len c.send.una hlift inside notSynReceived
   rw [wrapper.1 (fun ⟨_, lt⟩ => Nat.lt_irrefl _ lt)] at hgo
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
