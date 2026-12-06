@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerLink
 import LinkLayer.Effect.Discovery.Confirmed
 import ReceiveBufferProofs
@@ -315,29 +316,29 @@ private theorem ite_of_evict {s1 s2 : Link M A N O N6 R6 Ow} {fresh : Bool}
 set_option hygiene false in
 /-- A run's row write, read back into `place : Apply6Place … (decide (pl = len)) …`. -/
 local macro "place_to_run" : tactic => `(tactic| (
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨sl, hsl, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨before, hbefore, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨s2, hs2, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨same, hsame, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨nsf, hns, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨⟨w, b3⟩, hw, h⟩ := h
     try simp only [uncurry_apply_pair] at h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨w1, hw1, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨b4, hb4, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨⟨r, b5⟩, hr, h⟩ := h
     try simp only [uncurry_apply_pair] at h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨b6, hb6, h⟩ := h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨⟨i1, i2, i3⟩, ht, h⟩ := h
     try simp only [uncurry_apply_pair] at h
     have evict := evict_of mem hs2
@@ -361,9 +362,9 @@ local macro "place_to_run" : tactic => `(tactic| (
       replace ht := ite_ok_cases ht
       rcases ht with ⟨hc, ht⟩ | ⟨hc, ht⟩
       · rw [restamp_body] at hc
-        replace ht := ReceiveBufferProofs.bind_ok_inv ht
+        replace ht := Library.bind_ok_inv ht
         obtain ⟨i4, hi4, ht⟩ := ht
-        replace ht := ReceiveBufferProofs.bind_ok_inv ht
+        replace ht := Library.bind_ok_inv ht
         obtain ⟨i5, hi5, ht⟩ := ht
         simp only [ok.injEq, Prod.mk.injEq] at ht
         obtain ⟨rfl, rfl, rfl⟩ := ht
@@ -438,14 +439,14 @@ theorem apply6_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address : U128)
     (h : discovery.Link.apply6 mem s now address after actions confirmed = ok s') :
     Apply6Run mem s now address actions confirmed after s' := by
   unfold discovery.Link.apply6 at h
-  replace h := ReceiveBufferProofs.bind_ok_inv h
+  replace h := Library.bind_ok_inv h
   obtain ⟨b, hb, h⟩ := h
   obtain rfl : b = apply6Removes actions.routers := by
     cases hr : actions.routers <;> simp only [hr, ok.injEq] at hb <;> exact hb.symm
-  replace h := ReceiveBufferProofs.bind_ok_inv h
+  replace h := Library.bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := h
   have routers := routers_of mem hs1
-  replace h := ReceiveBufferProofs.bind_ok_inv h
+  replace h := Library.bind_ok_inv h
   obtain ⟨b1, hb1, h⟩ := h
   by_cases hq : actions.queued = .Unreachable
   · obtain rfl : b1 = true := by
@@ -458,26 +459,26 @@ theorem apply6_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address : U128)
     · exact hb1.symm
     · exact absurd hq' hq
   replace h := ite_ok_neg Bool.false_ne_true h
-  replace h := ReceiveBufferProofs.bind_ok_inv h
+  replace h := Library.bind_ok_inv h
   obtain ⟨pl, hpl, h⟩ := h
   cases after with
   | none =>
     try simp only [] at h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨len, hlen, h⟩ := h
     have settle : Apply6Settle mem s address actions s1 pl len :=
       { routers := routers, kept := hq, place := hpl, size := hlen }
     replace h := ite_ok_cases h
     rcases h with ⟨found, h⟩ | ⟨missing, h⟩
-    · obtain ⟨sl, hsl, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      replace h := ReceiveBufferProofs.bind_ok_inv h
+    · obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
+      replace h := Library.bind_ok_inv h
       obtain ⟨evicted, hrow, h⟩ := h
-      replace h := ReceiveBufferProofs.bind_ok_inv h
+      replace h := Library.bind_ok_inv h
       obtain ⟨s2, hnote, h⟩ := h
-      replace h := ReceiveBufferProofs.bind_ok_inv h
+      replace h := Library.bind_ok_inv h
       obtain ⟨⟨sl2, back⟩, hborrow, h⟩ := h
       try simp only [uncurry_apply_pair] at h
-      replace h := ReceiveBufferProofs.bind_ok_inv h
+      replace h := Library.bind_ok_inv h
       obtain ⟨sl3, hclear, h⟩ := h
       simp only [ok.injEq] at h
       subst h
@@ -487,13 +488,13 @@ theorem apply6_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address : U128)
       exact .kept settle (.absent missing)
   | some en =>
     try simp only [] at h
-    replace h := ReceiveBufferProofs.bind_ok_inv h
+    replace h := Library.bind_ok_inv h
     obtain ⟨len, hlen, h⟩ := h
     have settle : Apply6Settle mem s address actions s1 pl len :=
       { routers := routers, kept := hq, place := hpl, size := hlen }
     replace h := ite_ok_cases h
     rcases h with ⟨missing, h⟩ | ⟨found, h⟩
-    · obtain ⟨v, hv, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    · obtain ⟨v, hv, h⟩ := Library.bind_ok_inv h
       replace h := ite_ok_cases h
       rcases h with ⟨spare, h⟩ | ⟨spare, h⟩
       · rw [ok.injEq] at h

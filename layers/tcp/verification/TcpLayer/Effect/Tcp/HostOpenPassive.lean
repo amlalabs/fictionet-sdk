@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import ReceiveBufferProofs
 
@@ -104,8 +105,8 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
   unfold Tcp.host_open_passive
   constructor
   · intro h
-    obtain ⟨b, readBound, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨o, slot, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨b, readBound, h⟩ := Library.bind_ok_inv h
+    obtain ⟨o, slot, h⟩ := Library.bind_ok_inv h
     cases o with
     | none =>
       simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at h
@@ -114,16 +115,16 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
     | some c =>
       simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
         ↓reduceIte] at h
-      obtain ⟨o1, refusal, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨o1, refusal, h⟩ := Library.bind_ok_inv h
       cases o1 with
       | some e =>
         simp only [] at h
-        obtain ⟨te, error, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨te, error, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
         exact .refused slot refusal error
       | none =>
         simp only [] at h
-        obtain ⟨b2, reuse, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨b2, reuse, h⟩ := Library.bind_ok_inv h
         cases b2 with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -131,9 +132,9 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
           exact .busy slot refusal reuse
         | true =>
           simp only [↓reduceIte] at h
-          obtain ⟨s1, flush, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-          obtain ⟨g, next, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-          obtain ⟨⟨o2, back⟩, slot1, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+          obtain ⟨s1, flush, h⟩ := Library.bind_ok_inv h
+          obtain ⟨g, next, h⟩ := Library.bind_ok_inv h
+          obtain ⟨⟨o2, back⟩, slot1, h⟩ := Library.bind_ok_inv h
           simp only [uncurry_apply_pair] at h
           cases o2 with
           | none =>
@@ -142,7 +143,7 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
             exact .gone slot refusal reuse flush next slot1
           | some c1 =>
             simp only [] at h
-            obtain ⟨⟨r, c2⟩, run, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+            obtain ⟨⟨r, c2⟩, run, h⟩ := Library.bind_ok_inv h
             simp only [uncurry_apply_pair] at h
             cases r with
             | Ok u =>
@@ -151,7 +152,7 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
               exact .opened slot refusal reuse flush next slot1 readBound run
             | Err e =>
               simp only [] at h
-              obtain ⟨te, error, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+              obtain ⟨te, error, h⟩ := Library.bind_ok_inv h
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
               exact .failed slot refusal reuse flush next slot1 readBound run error
   · intro run

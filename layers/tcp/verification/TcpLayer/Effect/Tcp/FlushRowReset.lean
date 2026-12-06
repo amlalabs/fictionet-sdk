@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.TickRowForTake
 import ReceiveBufferProofs
@@ -92,7 +93,7 @@ theorem flush_row_reset_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (s' : Tcp M
   · intro h
     have run := h
     unfold Tcp.flush_row_reset at h
-    obtain ⟨⟨o, back⟩, slot, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨o, back⟩, slot, h⟩ := Library.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     cases o with
     | none =>

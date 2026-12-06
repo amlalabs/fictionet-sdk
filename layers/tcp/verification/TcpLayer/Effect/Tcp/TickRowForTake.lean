@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Reached
 import ReceiveBufferProofs
@@ -175,7 +176,7 @@ theorem tick_row_for_take_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U6
   · intro h
     have h0 := h
     unfold Tcp.tick_row_for_take at h0
-    obtain ⟨p, hm, h1⟩ := ReceiveBufferProofs.bind_ok_inv h0
+    obtain ⟨p, hm, h1⟩ := Library.bind_ok_inv h0
     obtain ⟨o, back⟩ := p
     cases o with
     | none =>
@@ -185,8 +186,8 @@ theorem tick_row_for_take_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U6
     | some row =>
       simp only [bind_ok, uncurry_apply_pair, clock_eq, TcpLayerTier1.seq_reached_eq] at h1
       rw [chain_eq] at h1
-      obtain ⟨x, hx, -⟩ := ReceiveBufferProofs.bind_ok_inv h1
-      obtain ⟨row1, hstep, -⟩ := ReceiveBufferProofs.bind_ok_inv hx
+      obtain ⟨x, hx, -⟩ := Library.bind_ok_inv h1
+      obtain ⟨row1, hstep, -⟩ := Library.bind_ok_inv hx
       rw [live_eq mem s at_ now hm hstep] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       exact .live hm ((tickRun_iff_step _ _ _ _ _ _ _).mpr hstep)

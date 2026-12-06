@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import ReceiveBufferProofs
 
@@ -330,18 +331,18 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
     (h : arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok row') :
     ArriveTextRun iR iM eR eM row seg bytes row' := by
   unfold arrive.Conn.arrive_text at h
-  obtain ⟨⟨state, takes⟩, readState, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨state, takes⟩, readState, h⟩ := Library.bind_ok_inv h
   have stateTakes : (state, takes) = (row.incarnation.state, takesText row.incarnation.state) := by
     cases hx : row.incarnation.state <;> simp only [hx] at readState ⊢ <;>
       exact (Result.ok_injective readState).symm
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj stateTakes
   simp only [uncurry_apply_pair, state_eta] at h
-  obtain ⟨position, liftSeq, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨syn, readSyn, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨position, liftSeq, h⟩ := Library.bind_ok_inv h
+  obtain ⟨syn, readSyn, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
-  obtain ⟨textPos, textAt, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨urg, readUrg, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨row1, step1, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨textPos, textAt, h⟩ := Library.bind_ok_inv h
+  obtain ⟨urg, readUrg, h⟩ := Library.bind_ok_inv h
+  obtain ⟨row1, step1, h⟩ := Library.bind_ok_inv h
   have urgent : ArriveTextUrgent iR iM eR eM row seg row1 := by
     split at step1
     · rename_i go
@@ -360,7 +361,7 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
         | true =>
           right; right
           simpa [takes] using stay
-  obtain ⟨⟨row2, whole⟩, step2, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨row2, whole⟩, step2, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have text : ArriveTextText iR iM eR eM row1 seg bytes textPos (takesText row.incarnation.state)
       row2 whole := by
@@ -368,10 +369,10 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
     · rename_i go
       simp only [Bool.and_eq_true, decide_eq_true_eq] at go
       obtain ⟨takes_, text⟩ := go
-      obtain ⟨window, readWindow, step2⟩ := ReceiveBufferProofs.bind_ok_inv step2
+      obtain ⟨window, readWindow, step2⟩ := Library.bind_ok_inv step2
       split at step2
       · rename_i open_
-        obtain ⟨⟨whole', row2'⟩, take, step2⟩ := ReceiveBufferProofs.bind_ok_inv step2
+        obtain ⟨⟨whole', row2'⟩, take, step2⟩ := Library.bind_ok_inv step2
         simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at step2
         obtain ⟨rfl, rfl⟩ := step2
         exact .taken takes_ text readWindow open_ take
@@ -385,7 +386,7 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
         have empty : seg.text = 0#usize := by
           simp only [takes_, Bool.true_and, decide_eq_true_eq] at notText
           scalar_tac
-        obtain ⟨⟨b2, b3⟩, inner, step2⟩ := ReceiveBufferProofs.bind_ok_inv step2
+        obtain ⟨⟨b2, b3⟩, inner, step2⟩ := Library.bind_ok_inv step2
         simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at step2
         obtain ⟨rfl, rfl⟩ := step2
         split at inner
@@ -395,8 +396,8 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
           rw [ack_owed_eta]
           exact .atNext takes_ empty atNext
         · rename_i away
-          obtain ⟨fin, readFin, inner⟩ := ReceiveBufferProofs.bind_ok_inv inner
-          obtain ⟨b5, owed, inner⟩ := ReceiveBufferProofs.bind_ok_inv inner
+          obtain ⟨fin, readFin, inner⟩ := Library.bind_ok_inv inner
+          obtain ⟨b5, owed, inner⟩ := Library.bind_ok_inv inner
           simp only [Result.ok.injEq, Prod.mk.injEq] at inner
           obtain ⟨rfl, rfl⟩ := inner
           have value : b5 = if fin && decide (textPos > row1.incarnation.recv.next) then true
@@ -408,8 +409,8 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
         simp only [Result.ok.injEq, Prod.mk.injEq] at step2
         obtain ⟨rfl, rfl⟩ := step2
         exact .ignored (by simpa using takes_)
-  obtain ⟨fin, readFin, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨row3, step3, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨fin, readFin, h⟩ := Library.bind_ok_inv h
+  obtain ⟨row3, step3, h⟩ := Library.bind_ok_inv h
   have finStep : ArriveTextFin iR iM eR eM row2 seg textPos (takesText row.incarnation.state)
       whole row3 := by
     split at step3
@@ -429,7 +430,7 @@ theorem arrive_text_to_run {row row' : conn.Conn B E} {seg : arrive.Seg} {bytes 
       · rename_i go
         simp only [Bool.and_eq_true] at go
         obtain ⟨rfl, takes_⟩ := go
-        obtain ⟨finAt, finAt_, hold⟩ := ReceiveBufferProofs.bind_ok_inv step3
+        obtain ⟨finAt, finAt_, hold⟩ := Library.bind_ok_inv step3
         exact .held readFin (by simpa using notWhole) takes_ finAt_ hold
       · rename_i notTakes
         rw [← Result.ok_injective step3]

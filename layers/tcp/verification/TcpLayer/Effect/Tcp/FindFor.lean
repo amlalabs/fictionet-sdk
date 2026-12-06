@@ -197,7 +197,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
             · exact Or.inr ⟨by omega, lans, lbefore⟩
       constructor
       · intro h
-        obtain ⟨o, ho, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨o, ho, h⟩ := Library.bind_ok_inv h
         cases o with
         | none =>
           simp only [] at h
@@ -206,7 +206,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
             (fun e => by cases e) (fun _ => rfl)).mp h
         | some r =>
           simp only [] at h
-          obtain ⟨m, hm, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+          obtain ⟨m, hm, h⟩ := Library.bind_ok_inv h
           have here : Answers mem t net sp dp at_ m := Or.inr ⟨r, ho, hm⟩
           cases m with
           | Connection =>
@@ -215,7 +215,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
             exact .connection hlt here pre
           | Listener =>
             simp only [] at h
-            obtain ⟨listener1, hl1, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+            obtain ⟨listener1, hl1, h⟩ := Library.bind_ok_inv h
             rw [hat1, bind_ok] at h
             refine (next .Listener here (fun e => by cases e) listener1 (fun _ => ?_)
               (fun e => by cases e)).mp h
@@ -311,7 +311,7 @@ theorem find_for_effect (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segme
   unfold Tcp.find_for
   constructor
   · intro h
-    obtain ⟨count, hc, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨count, hc, h⟩ := Library.bind_ok_inv h
     exact ⟨count, hc, (start count).mp h⟩
   · rintro ⟨count, hc, p⟩
     rw [hc, bind_ok]

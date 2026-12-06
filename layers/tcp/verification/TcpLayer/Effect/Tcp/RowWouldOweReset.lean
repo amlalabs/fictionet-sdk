@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import ReceiveBufferProofs
 import TcpLayer.Effect.Arrive.Has
@@ -145,11 +146,11 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
 theorem to_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : Bool}
     (h : Tcp.row_would_owe_reset mem s at_ sg = ok owes) : Run mem s at_ sg owes := by
   unfold Tcp.row_would_owe_reset at h
-  obtain ⟨o, slot, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨o, slot, h⟩ := Library.bind_ok_inv h
   cases o with
   | none => obtain rfl := Result.ok_injective h; exact .vacant slot
   | some row =>
-    obtain ⟨rst, readRst, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
     cases rst with
     | true =>
       simp only [↓reduceIte] at h
@@ -161,7 +162,7 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
       case Closed => obtain rfl := Result.ok_injective h; exact .closed slot readRst state
       case Listen => exact .listen slot readRst state h
       case SynSent =>
-        obtain ⟨ack, readAck, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨ack, readAck, h⟩ := Library.bind_ok_inv h
         cases ack with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -169,11 +170,11 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
           exact .synSentNoAck slot readRst state readAck
         | true =>
           simp only [↓reduceIte] at h
-          obtain ⟨lifted, liftRun, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+          obtain ⟨lifted, liftRun, h⟩ := Library.bind_ok_inv h
           obtain rfl := Result.ok_injective h
           exact .synSent slot readRst state readAck liftRun
       case SynReceived =>
-        obtain ⟨ack, readAck, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨ack, readAck, h⟩ := Library.bind_ok_inv h
         cases ack with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -181,8 +182,8 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
           exact .synReceivedNoAck slot readRst state readAck
         | true =>
           simp only [↓reduceIte] at h
-          obtain ⟨lifted, liftRun, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-          obtain ⟨low, lowRun, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+          obtain ⟨lifted, liftRun, h⟩ := Library.bind_ok_inv h
+          obtain ⟨low, lowRun, h⟩ := Library.bind_ok_inv h
           obtain rfl := Result.ok_injective h
           exact .synReceived slot readRst state readAck liftRun lowRun
       all_goals
