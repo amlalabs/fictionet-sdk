@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Server.MaskR
+import DhcpEngine.Effect.Server.Receive.Authority
+import DhcpEngine.Effect.Server.Receive.NetOf
 import DhcpEngine.Effect.Server.Config.LeaseSound
 import DhcpEngine.Effect.Server.Config.OwnAddress
 import DhcpEngine.Effect.Server.Config.PoolOf
@@ -158,11 +160,10 @@ theorem own_address_spec (pools : Slice server.config.Pool) (a : U32) :
 theorem authority_spec (c : server.config.Config) (a : U32) :
     ∃ b, server.receive.authority c a = ok b ∧ (b = true ↔ (specCfg c).authority (ip a)) := by
   obtain ⟨r, hr, hat, hlt⟩ := pool_of_spec c.pools a
-  unfold server.receive.authority
-  rw [hr, bind_ok]
+  have eff := DhcpServerRecv.authority_effect c a
   cases r with
   | none =>
-    refine ⟨false, rfl, ?_⟩
+    refine ⟨false, (eff _).2 (.no_pool hr), ?_⟩
     simp only [Option.bind_none] at hat
     simp only [specCfg, hat, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro p hp
@@ -170,16 +171,15 @@ theorem authority_spec (c : server.config.Config) (a : U32) :
   | some j =>
     have hj := hlt j rfl
     simp only [Option.bind_some] at hat
-    simp only
-    rw [index_of c.pools j _ (List.getElem?_eq_getElem hj), bind_ok]
+    have hidx := index_of c.pools j _ (List.getElem?_eq_getElem hj)
     rw [List.getElem?_eq_getElem hj] at hat
     cases ha : c.pools.val[j.val].authority with
     | Extends =>
-      refine ⟨true, rfl, ?_⟩
+      refine ⟨true, (eff _).2 (.extends_ hr hidx ha), ?_⟩
       simp only [specCfg, true_iff]
       exact ⟨_, hat, ha⟩
     | Defers =>
-      refine ⟨false, rfl, ?_⟩
+      refine ⟨false, (eff _).2 (.defers hr hidx ha), ?_⟩
       simp only [specCfg, Bool.false_eq_true, false_iff, not_exists, not_and]
       intro p hp hpa
       rw [hat] at hp
@@ -190,19 +190,20 @@ theorem authority_spec (c : server.config.Config) (a : U32) :
 theorem net_of_spec (r : server.request.Request) (m : Dhcp.Message) (iface : U32)
     {j : List U8} (hr : ReqOf r m j) (hk : r.kind = .Request) :
     ∃ n, server.receive.net_of r iface = ok n ∧ ip n = Dhcp.netOf m (ip iface) := by
-  unfold server.receive.net_of
-  rw [hk]
-  simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   have htype : m.msgType = some .request := by rw [hr.type, hk]; rfl
   have hinf : (m.msgType == some Dhcp.MessageType.inform) = false := by rw [htype]; rfl
+  have eff := DhcpServerRecv.net_of_effect r iface
+  have hni : ¬ (r.kind = .Inform ∧ r.header.ciaddr ≠ 0#u32) := fun h => by
+    rw [hk] at h
+    cases h.1
   unfold Dhcp.netOf
   rw [hinf, Bool.false_and]
   simp only [Bool.false_eq_true, ↓reduceIte, hr.giaddr, hr.ciaddr, ne_eq, ip_eq_zero]
   by_cases hg : r.header.giaddr = 0#u32
   · by_cases hc : r.header.ciaddr = 0#u32
-    · simp [hg, hc]
-    · simp [hg, hc]
-  · simp [hg]
+    · exact ⟨_, (eff _).2 (.direct hg hc), by simp [hg, hc]⟩
+    · exact ⟨_, (eff _).2 (.renewing hni hg hc), by simp [hg, hc]⟩
+  · exact ⟨_, (eff _).2 (.relayed hni hg), by simp [hg]⟩
 
 /-! ## Subnets -/
 

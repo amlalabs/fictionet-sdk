@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Server.ShouldR
+import DhcpEngine.Effect.Server.Receive.NetOf
+import DhcpEngine.Effect.Server.Receive.Row
 import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Notice.Named
@@ -34,10 +36,22 @@ theorem named_spec (inst : server.Memory M B O D J) {config : server.config.Conf
 theorem net_of_spec {r : server.request.Request} {m : Dhcp.Message} {j : List U8}
     (req : ReqOf r m j) (iface : U32) :
     ∃ x, server.receive.net_of r iface = ok x ∧ ip x = Dhcp.netOf m (ip iface) := by
-  unfold server.receive.net_of Dhcp.netOf
+  have eff := DhcpServerRecv.net_of_effect r iface
+  unfold Dhcp.netOf
   rw [req.type, req.ciaddr, req.giaddr]
-  by_cases hc : r.header.ciaddr = 0#u32 <;> by_cases hg : r.header.giaddr = 0#u32 <;>
-    cases hk : r.kind <;> simp [hc, hg, ip_eq_zero, DhcpDecode.typeOf]
+  by_cases hc : r.header.ciaddr = 0#u32 <;> by_cases hg : r.header.giaddr = 0#u32
+  · exact ⟨_, (eff _).2 (.direct hg hc), by
+      cases hk : r.kind <;> simp [hc, hg, ip_eq_zero, DhcpDecode.typeOf]⟩
+  · exact ⟨_, (eff _).2 (.relayed (fun h => h.2 hc) hg), by
+      cases hk : r.kind <;> simp [hc, hg, ip_eq_zero, DhcpDecode.typeOf]⟩
+  · by_cases hi : r.kind = .Inform
+    · exact ⟨_, (eff _).2 (.inform hi hc), by simp [hc, hi, ip_eq_zero, DhcpDecode.typeOf]⟩
+    · exact ⟨_, (eff _).2 (.renewing (fun h => hi h.1) hg hc), by
+        cases hk : r.kind <;> simp_all [ip_eq_zero, DhcpDecode.typeOf]⟩
+  · by_cases hi : r.kind = .Inform
+    · exact ⟨_, (eff _).2 (.inform hi hc), by simp [hc, hi, ip_eq_zero, DhcpDecode.typeOf]⟩
+    · exact ⟨_, (eff _).2 (.relayed (fun h => hi h.1) hg), by
+        cases hk : r.kind <;> simp_all [ip_eq_zero, DhcpDecode.typeOf]⟩
 
 /-- The scoped key of the request's client, as the spec reads it. -/
 theorem key_scoped (config : server.config.Config) (m : Dhcp.Message) (rx : Dhcp.IPv4) :
@@ -129,8 +143,7 @@ theorem row_eq {inst : server.Memory M B O D J} {sb : Slice server.Binding}
       x.arenas.bindings = ok sb)
     (j : Usize) (hj : j.val < sb.val.length) :
     server.receive.Server.row inst x j = ok sb.val[j.val] := by
-  unfold server.receive.Server.row
-  rw [hx, bind_ok, index_ok sb j hj]
+  rw [DhcpServerRecv.row_eq inst x j sb hx, index_ok sb j hj]
 
 /-- Slice view and write-back handle for a server's bindings arena. -/
 structure BindingsView (inst : server.Memory M B O D J) (s : server.Server M B O D J) where

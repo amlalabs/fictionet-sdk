@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Server.Discover.Helpers
+import DhcpEngine.Effect.Server.Receive.Available
+import DhcpEngine.Effect.Server.Receive.ServerAvailable
 import DhcpEngine.Effect.Server.Acknowledge.Slot
 import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Effect.Server.Table.OfferedElsewhere
@@ -36,14 +38,13 @@ theorem tables_ok (laws : Laws inst) (config : server.config.Config)
 theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p : Usize)
     (key : server.Key) (hk : key.length.val ≤ 255) (a : U32) :
     ∃ b, server.receive.available t p key a = ok b := by
-  unfold server.receive.available
+  have eff := DhcpServerRecv.available_effect t p key a
   obtain ⟨v, hv, -⟩ := may_give_tables_spec t p key hk ht.bindings a
-  rw [hv, bind_ok]
-  split
-  · simp only [DhcpServerEffect.offered_elsewhere_eq t.offers (Slice.len t.offers) t.now_ms p key a
-      (by simp) (by simpa using ht.offers) hk, bind_ok]
-    exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  cases v with
+  | false => exact ⟨_, (eff _).2 (.refused hv)⟩
+  | true =>
+    exact ⟨_, (eff _).2 (.open_ hv (DhcpServerEffect.offered_elsewhere_eq t.offers
+      (Slice.len t.offers) t.now_ms p key a (by simp) (by simpa using ht.offers) hk))⟩
 
 theorem available_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
@@ -51,7 +52,7 @@ theorem available_total (laws : Laws inst) (config : server.config.Config)
     ∃ b, server.receive.Server.available inst s p key a = ok b := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
   obtain ⟨b, hb⟩ := available_tables_total t hto p key hk a
-  exact ⟨b, by rw [server.receive.Server.available, ht, bind_ok, hb]⟩
+  exact ⟨b, by rw [DhcpServerRecv.server_available_eq inst s p key a t ht, hb]⟩
 
 theorem on_record_loop_total (s : Slice server.Binding) (a : U32) :
     ∀ (n : Nat) (i : Usize), s.val.length - i.val = n →

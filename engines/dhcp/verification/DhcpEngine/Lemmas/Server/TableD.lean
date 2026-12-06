@@ -1,4 +1,7 @@
 import DhcpEngine.Lemmas.Server.PoolsD
+import DhcpEngine.Effect.Server.Receive.Tables
+import DhcpEngine.Effect.Server.Receive.MayGive
+import DhcpEngine.Effect.Server.Receive.ServerMayGive
 import DhcpEngine.Effect.Server.Table.IsClient
 import DhcpEngine.Effect.Server.Table.Active
 import DhcpEngine.Effect.Server.Table.BindingFor
@@ -245,8 +248,7 @@ theorem tables_spec (inst : server.Memory M B O D J) (config : server.config.Con
   obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
       server.receive.Server.tables inst s = ok tbl ∧
         (tbl.bindings = tb ∧ tbl.offers = tof ∧ tbl.declined = td ∧ tbl.now_ms = s.now_ms) := by
-    unfold server.receive.Server.tables; simp only [hsb, bind_ok, htb, hso, hto, hsd, htd]
-    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨_, DhcpServerRecv.tables_eq inst s hsb htb hso hto hsd htd, rfl, rfl, rfl, rfl⟩
   obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
   exact ⟨{
     tables := tbl
@@ -267,9 +269,9 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
         ∀ b ∈ t.bindings.val, boundToOther p key a (t.now_ms.val / 1000) b = false) := by
   obtain ⟨r, hr, hrv⟩ := declined_row_spec t.declined (Slice.len t.declined) a
     (by rw [Slice.len_val])
-  unfold server.receive.may_give
+  have eff := DhcpServerRecv.may_give_effect t p key a
   cases r with
-  | some j => exact ⟨false, by simp [hr], by simp⟩
+  | some j => exact ⟨false, (eff _).2 (.declined hr), by simp⟩
   | none =>
     have hnd : ∀ d ∈ t.declined.val, d.address ≠ a := by
       have := hrv rfl
@@ -283,8 +285,7 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
       exact hrk b hb
     obtain ⟨v, hv, hvv⟩ := bound_elsewhere_spec t.bindings (Slice.len t.bindings) p key a q
       (by rw [Slice.len_val]) hrk' hk
-    refine ⟨decide (¬ v = true), by simp [hr, hq, hv],
-      fun hnv => ⟨hnd, fun b hb => ?_⟩⟩
+    refine ⟨!v, (eff _).2 (.open_ hr hq hv), fun hnv => ⟨hnd, fun b hb => ?_⟩⟩
     have := hvv (by simpa using hnv) b (by simpa using hb)
     rw [hqv] at this
     exact this
@@ -301,7 +302,8 @@ theorem may_give_spec (inst : server.Memory M B O D J)
   obtain ⟨rt⟩ := tables_spec inst config s laws inv
   obtain ⟨v, hv, hvv⟩ := may_give_tables_spec rt.tables p key hk
     (fun b hb => (inv.rows b (by rw [← rt.bindings]; exact hb)).key) a
-  refine ⟨v, by rw [server.receive.Server.may_give, rt.result, bind_ok, hv], fun h => ?_⟩
+  refine ⟨v, by rw [DhcpServerRecv.server_may_give_eq inst s p key a rt.tables rt.result, hv],
+    fun h => ?_⟩
   obtain ⟨h1, h2⟩ := hvv h
   rw [rt.declined] at h1
   rw [rt.bindings, rt.now_ms] at h2

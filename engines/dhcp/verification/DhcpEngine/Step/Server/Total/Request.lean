@@ -1,4 +1,9 @@
 import DhcpEngine.Lemmas.Server.Total.Offer
+import DhcpEngine.Effect.Server.Receive.InRange
+import DhcpEngine.Effect.Server.Receive.PolicyDuration
+import DhcpEngine.Effect.Server.Receive.ZeroSeconds
+import DhcpEngine.Effect.Server.Receive.Remaining
+import DhcpEngine.Effect.Server.Receive.RequestKind
 import DhcpEngine.Lemmas.Server.Total.Available
 import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.AckR
@@ -26,21 +31,29 @@ variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 theorem authority_total (c : server.config.Config) (a : U32) :
     ∃ b, server.receive.authority c a = ok b := by
-  unfold server.receive.authority
-  obtain ⟨po, hpo, -, hpol⟩ := DhcpServerPoolsD.pool_of_spec c.pools a
-  rw [hpo, bind_ok]
-  cases po with
-  | none => exact ⟨_, rfl⟩
-  | some p =>
-    simp only
-    rw [DhcpEncode.slice_idx _ _ (hpol p rfl), bind_ok]
-    ok_tac
+  obtain ⟨b, hb, -⟩ := DhcpServerConfigR.authority_spec c a
+  exact ⟨b, hb⟩
 
 theorem policy_duration_total (c : server.config.Config) (w : Option Duration) :
     ∃ d, server.receive.policy_duration c w = ok d := by
-  unfold server.receive.policy_duration server.receive.zero_seconds
-  simp only [DhcpEffect.dur_le_eq]
-  ok_tac
+  have eff := DhcpServerRecv.policy_duration_effect c w
+  cases w with
+  | none => exact ⟨_, (eff _).2 .no_ask⟩
+  | some w =>
+    cases hr : c.lease_requests with
+    | Ignored => exact ⟨_, (eff _).2 (.ignored hr)⟩
+    | Honored =>
+      obtain ⟨z, hz⟩ : ∃ z, server.receive.zero_seconds w = ok z := by
+        cases w with
+        | Seconds n => exact ⟨_, DhcpServerRecv.zero_seconds_seconds n⟩
+        | Infinity => exact ⟨_, DhcpServerRecv.zero_seconds_infinity⟩
+      obtain ⟨b, hb⟩ : ∃ b, dur_le w c.maximum_lease = ok b := ⟨_, DhcpEffect.dur_le_eq _ _⟩
+      cases z with
+      | true => exact ⟨_, (eff _).2 (.zero hr hz)⟩
+      | false =>
+        cases b with
+        | true => exact ⟨_, (eff _).2 (.within hr hz hb)⟩
+        | false => exact ⟨_, (eff _).2 (.capped hr hz hb)⟩
 
 theorem extendable_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
@@ -50,7 +63,7 @@ theorem extendable_total (laws : Laws inst) (config : server.config.Config)
   have hpool := DhcpEncode.slice_idx _ _ hp
   obtain ⟨b, hb⟩ := authority_total s.config a
   obtain ⟨rng, hrng⟩ : ∃ x, server.receive.in_range (s.config.pools.val[p.val]'hp) a = ok x :=
-    ⟨_, in_range_spec _ _⟩
+    ⟨_, DhcpServerRecv.in_range_eq _ _⟩
   cases hc : (b && rng) with
   | true =>
     simp only [Bool.and_eq_true] at hc
@@ -86,7 +99,7 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
     obtain ⟨kv, hkv, -⟩ := DhcpServerRequestB.live_binding_spec inst laws s
       (by rw [inv.cfg]; exact inv) row hrowl a
     obtain ⟨rng, hrng⟩ : ∃ x, server.receive.in_range (s.config.pools.val[p.val]'hp) a = ok x :=
-      ⟨_, in_range_spec _ _⟩
+      ⟨_, DhcpServerRecv.in_range_eq _ _⟩
     obtain ⟨res, hres, -⟩ := DhcpServerAnswered.answered_spec inst config laws s inv p key hk
       (.Selecting c a) xid
     cases rng with
@@ -141,7 +154,7 @@ theorem notion_wrong_total (laws : Laws inst) (config : server.config.Config)
     by_cases hd : bj.address = a
     · obtain ⟨v, hv⟩ := available_total inst laws config s inv p key hk a
       exact ⟨_, (eff _).2 (.same hbj htt ho hd (DhcpEncode.slice_idx _ _ hp) (active_spec _ _)
-        (in_range_spec _ _) hv)⟩
+        (DhcpServerRecv.in_range_eq _ _) hv)⟩
     · exact ⟨_, (eff _).2 (.moved hbj htt ho hd)⟩
 
 theorem should_nak_total (laws : Laws inst) (config : server.config.Config)
@@ -182,18 +195,15 @@ theorem should_nak_total (laws : Laws inst) (config : server.config.Config)
 
 theorem remaining_total (t : U64) (e : Option U64) :
     ∃ d, server.receive.remaining t e = ok d := by
-  unfold server.receive.remaining
+  have eff := DhcpServerRecv.remaining_effect t e
   cases e with
-  | none => exact ⟨_, rfl⟩
+  | none => exact ⟨_, (eff _).2 .infinite⟩
   | some x =>
-    simp only [lift]
     by_cases hgt : x > t
     · obtain ⟨z, hz, -⟩ := Library.ok_of_spec (U64.sub_spec (x := x) (y := t)
         (by have := (UScalar.lt_equiv _ _).1 hgt; omega))
-      simp only [hgt, ↓reduceIte, hz, bind_ok]
-      exact ⟨_, rfl⟩
-    · simp only [hgt, ↓reduceIte, bind_ok]
-      exact ⟨_, rfl⟩
+      exact ⟨_, (eff _).2 (.left hgt hz)⟩
+    · exact ⟨_, (eff _).2 (.gone hgt)⟩
 
 theorem new_lease_total (s : server.Server M B O D J) (inv : Inv inst s.config s)
     (r : server.request.Request) (offer : Option server.Offer) (auth : Bool) :
@@ -414,7 +424,15 @@ theorem request_total (config : server.config.Config) (s : server.Server M B O D
       { sound := inv.sound, pool := hp, req := hjv ▸ hreq, key := hkeyOf,
         keyLen := hklen, requests := hreqs, room := hroom }
     obtain ⟨rk, hrk⟩ : ∃ o, server.receive.request_kind r = ok o := by
-      unfold server.receive.request_kind; ok_tac
+      have eff := DhcpServerRecv.request_kind_effect r
+      cases hs : r.server_id <;> cases hq : r.requested <;>
+        by_cases hc : r.header.ciaddr = 0#u32
+      all_goals first
+        | exact ⟨_, (eff _).2 (.selecting hs hq hc)⟩
+        | exact ⟨_, (eff _).2 (.rebooting hs hq hc)⟩
+        | exact ⟨_, (eff _).2 (.extending hs hq hc)⟩
+        | exact ⟨_, (eff _).2 (.unformed (fun _ _ h1 h2 => by simp_all)
+            (fun _ h1 h2 => by simp_all) (fun h1 h2 => by simp_all))⟩
     cases rk with
     | none => exact ⟨_, .no_kind hnet hpo hrk⟩
     | some k =>

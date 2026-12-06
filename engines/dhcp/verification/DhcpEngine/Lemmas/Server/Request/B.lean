@@ -1,4 +1,7 @@
 import DhcpEngine.Lemmas.Server.Request.A
+import DhcpEngine.Effect.Server.Receive.Remaining
+import DhcpEngine.Effect.Server.Receive.ParamsOf
+import DhcpEngine.Effect.Server.Receive.RequestKind
 import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
 import DhcpEngine.Effect.Server.Acknowledge.KeepsExpiry
 import DhcpEngine.Effect.Server.Acknowledge.ForgetOffer
@@ -163,8 +166,7 @@ theorem kept_core (s : server.Server M B O D J) (hI : Inv inst s.config s) (j : 
   cases hexp : b.expires_s with
   | none =>
     rw [hexp] at hrem
-    simp [server.receive.remaining] at hrem
-    subst hrem
+    cases (DhcpServerRecv.remaining_effect t none lease).1 hrem
     exact ⟨trivial, rfl, rfl, fun _ h => (by cases h)⟩
   | some e =>
     have hlt := live_some b _ e hexp hl
@@ -309,14 +311,13 @@ theorem params_of_spec (laws : Laws inst) (s : server.Server M B O D J) (row : O
     ∃ prm, server.receive.Server.params_of inst s row = ok prm ∧
       (row = none → prm = server.Params.EMPTY) ∧
       (∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧ prm = b.params) := by
-  unfold server.receive.Server.params_of
+  have eff := DhcpServerRecv.params_of_effect inst s row
   cases row with
-  | none => exact ⟨_, rfl, fun _ => rfl, fun j h => by cases h⟩
+  | none => exact ⟨_, (eff _).2 .empty, fun _ => rfl, fun j h => by cases h⟩
   | some j =>
     have hj := hrow j rfl
-    simp only
-    rw [row_spec inst laws s j _ (List.getElem?_eq_getElem hj), bind_ok]
-    refine ⟨_, rfl, fun h => (by cases h), fun j' hj' => ?_⟩
+    refine ⟨_, (eff _).2 (.row (row_spec inst laws s j _ (List.getElem?_eq_getElem hj))),
+      fun h => (by cases h), fun j' hj' => ?_⟩
     cases hj'
     exact ⟨_, List.getElem?_eq_getElem hj, rfl⟩
 
@@ -451,30 +452,10 @@ theorem request_kind_spec (r : server.request.Request) (k : server.receive.Reque
     | .Rebooting a => r.server_id = .Absent ∧ r.requested = .Valid a ∧ r.header.ciaddr = 0#u32
     | .Extending a => r.server_id = .Absent ∧ r.requested = .Absent ∧
         r.header.ciaddr ≠ 0#u32 ∧ a = r.header.ciaddr := by
-  unfold server.receive.request_kind at h
-  cases hs : r.server_id <;> cases hq : r.requested <;> simp only [hs, hq] at h
-  · by_cases hc : r.header.ciaddr = 0#u32
-    · simp [hc] at h
-    · simp only [bne_iff_ne, ne_eq, hc, not_false_eq_true, ↓reduceIte, ok.injEq,
-        Option.some.injEq] at h
-      subst h
-      exact ⟨rfl, rfl, hc, rfl⟩
-  · simp at h
-  · by_cases hc : r.header.ciaddr = 0#u32
-    · simp only [hc, ↓reduceIte, ok.injEq, Option.some.injEq] at h
-      subst h
-      exact ⟨rfl, rfl, hc⟩
-    · simp [hc] at h
-  · simp at h
-  · simp at h
-  · simp at h
-  · simp at h
-  · simp at h
-  · by_cases hc : r.header.ciaddr = 0#u32
-    · simp only [hc, ↓reduceIte, ok.injEq, Option.some.injEq] at h
-      subst h
-      exact ⟨rfl, rfl, hc⟩
-    · simp [hc] at h
+  cases (DhcpServerRecv.request_kind_effect r _).1 h with
+  | selecting hs hq hc => exact ⟨hs, hq, hc⟩
+  | rebooting hs hq hc => exact ⟨hs, hq, hc⟩
+  | extending hs hq hc => exact ⟨hs, hq, hc, rfl⟩
 
 /-! ## INIT-REBOOT -/
 

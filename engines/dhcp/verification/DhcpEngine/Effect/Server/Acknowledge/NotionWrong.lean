@@ -51,9 +51,6 @@ inductive NotionRun (inst : server.Memory M B O D J) (s : server.Server M B O D 
       (available : server.receive.Server.available inst s pool key a = ok v) :
       NotionRun inst s pool key row a (!((inRange || held) && v))
 
-private theorem not_decide (x : Bool) : decide (¬ x = true) = !x := by
-  cases x <;> rfl
-
 /-- The effect lemma of `acknowledge::Server::notion_wrong`. -/
 theorem notion_wrong_effect (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (pool : Usize) (key : server.Key) (row : Usize) (a : U32) (res : Bool) :
@@ -74,7 +71,7 @@ theorem notion_wrong_effect (inst : server.Memory M B O D J) (s : server.Server 
         obtain ⟨rng, hr, h⟩ := bind_ok_iff.1 h
         obtain ⟨v, hv, h⟩ := bind_ok_iff.1 h
         cases ok_inj h
-        rw [not_decide]
+        rw [decide_not, Bool.decide_eq_true]
         exact .same hb ht he hd hp hh hr hv
       · simp only [bne_iff_ne, ne_eq, hd, not_false_eq_true, ↓reduceIte] at h
         cases ok_inj h
@@ -90,6 +87,6 @@ theorem notion_wrong_effect (inst : server.Memory M B O D J) (s : server.Server 
         not_false_eq_true]
     | same hb ht he hd hp hh hr hv =>
       simp only [hb, bind_ok, ht, he, Bool.false_eq_true, ↓reduceIte, hd, bne_self_eq_false, hp,
-        hh, hr, hv, not_decide]
+        hh, hr, hv, decide_not, Bool.decide_eq_true]
 
 end DhcpServerAck

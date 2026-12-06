@@ -1,4 +1,16 @@
 import DhcpEngine.Lemmas.Server.ConfigR
+import DhcpEngine.Effect.Server.Receive.BindingOf
+import DhcpEngine.Effect.Server.Receive.Row
+import DhcpEngine.Effect.Server.Receive.NowS
+import DhcpEngine.Effect.Server.Receive.Tables
+import DhcpEngine.Effect.Server.Receive.InRange
+import DhcpEngine.Effect.Server.Receive.ServerMayGive
+import DhcpEngine.Effect.Server.Receive.MayGive
+import DhcpEngine.Effect.Server.Receive.Grantable
+import DhcpEngine.Effect.Server.Receive.PolicyDuration
+import DhcpEngine.Effect.Server.Receive.ZeroSeconds
+import DhcpEngine.Effect.Server.Receive.DeadlineS
+import DhcpEngine.Effect.Server.Receive.Remaining
 
 /-! # The DHCPREQUEST path's server methods, as the spec sees them
 
@@ -119,8 +131,7 @@ theorem binding_of_spec (laws : Laws inst) (s : server.Server M B O D J)
       Found (fun b => keyAt s.config.pools.val b == scopedOf s.config.pools.val pool key)
         (viewB inst s) s.bindings_len.val 0 r := by
   obtain ⟨sl, hsl, hv⟩ := bindings_ref inst laws s
-  unfold server.receive.Server.binding_of
-  rw [hsl, bind_ok]
+  rw [DhcpServerRecv.binding_of_eq inst s pool key sl hsl]
   have hlen : s.bindings_len.val ≤ sl.val.length := by rw [hv]; exact hI.blen
   have hrows : RowsOk s.config.pools.val (sl.val.take s.bindings_len.val) := by
     rw [hv]
@@ -134,13 +145,12 @@ theorem row_spec (laws : Laws inst) (s : server.Server M B O D J) (j : Usize) (b
     (hb : (viewB inst s)[j.val]? = some b) :
     server.receive.Server.row inst s j = ok b := by
   obtain ⟨sl, hsl, hv⟩ := bindings_ref inst laws s
-  unfold server.receive.Server.row
-  rw [hsl, bind_ok]
+  rw [DhcpServerRecv.row_eq inst s j sl hsl]
   exact index_of sl j b (by rw [hv]; exact hb)
 
 theorem now_s_spec (s : server.Server M B O D J) :
     ∃ t, server.receive.Server.now_s inst s = ok t ∧ t.val = nowOf s := by
-  unfold server.receive.Server.now_s
+  rw [DhcpServerRecv.now_s_eq]
   obtain ⟨t, ht, hv⟩ := UScalar.div_spec s.now_ms (y := 1000#u64) (by decide)
   exact ⟨t, ht, by rw [hv]; rfl⟩
 
@@ -175,8 +185,7 @@ theorem tables_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv i
   obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
       server.receive.Server.tables inst s = ok tbl ∧
         (tbl.bindings = b1 ∧ tbl.offers = o1 ∧ tbl.declined = d1 ∧ tbl.now_ms = s.now_ms) := by
-    unfold server.receive.Server.tables; simp only [hb, hb1, ho, ho1, hd, hd1, bind_ok]
-    exact ⟨_, rfl, by exact ⟨rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨_, DhcpServerRecv.tables_eq inst s hb hb1 ho ho1 hd hd1, rfl, rfl, rfl, rfl⟩
   obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
   refine ⟨{
     tables := tbl
@@ -193,25 +202,29 @@ theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv
     (h : server.receive.Server.may_give inst s pool key a = ok true) :
     (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
   obtain ⟨rt⟩ := tables_spec inst laws s hI
-  unfold server.receive.Server.may_give at h
-  rw [rt.result, bind_ok] at h
-  unfold server.receive.may_give at h; dsimp only at h
-  obtain ⟨r, hr, hfound⟩ := declined_row_spec rt.tables.declined (Slice.len rt.tables.declined) a
-    (le_of_eq (len_eq _))
-  rw [hr, bind_ok] at h
-  cases r with
-  | some _ => simp at h
-  | none =>
-    simp only at h
-    obtain ⟨t1000, ht1000, hv1000⟩ := UScalar.div_spec rt.tables.now_ms (y := 1000#u64) (by decide)
-    rw [ht1000, bind_ok] at h
-    obtain ⟨e, he, hno⟩ := bound_elsewhere_spec s.config.pools.val (sound_of inst s hI).distinct
+  rw [DhcpServerRecv.server_may_give_eq inst s pool key a rt.tables rt.result] at h
+  generalize hv : true = v at h
+  cases (DhcpServerRecv.may_give_effect _ _ _ _ _).1 h with
+  | declined _ => cases hv
+  | @open_ t1000 e hdr ht1000 he =>
+    obtain ⟨r, hr, hfound⟩ := declined_row_spec rt.tables.declined (Slice.len rt.tables.declined) a
+      (le_of_eq (len_eq _))
+    rw [hdr] at hr
+    have hr := DhcpServerEffect.ok_inj hr
+    subst r
+    obtain ⟨t1, ht1, hv1000⟩ := UScalar.div_spec rt.tables.now_ms (y := 1000#u64) (by decide)
+    rw [ht1000] at ht1
+    have ht1 := DhcpServerEffect.ok_inj ht1
+    subst t1
+    obtain ⟨e', he', hno⟩ := bound_elsewhere_spec s.config.pools.val (sound_of inst s hI).distinct
       rt.tables.bindings (Slice.len rt.tables.bindings) pool key a t1000 (le_of_eq (len_eq _))
       (by simp only [len_eq, List.take_length, rt.bindings]; exact rows_ok inst s hI)
       hp hk
-    rw [he, bind_ok] at h
+    rw [he] at he'
+    have he' := DhcpServerEffect.ok_inj he'
+    subst e'
     cases e with
-    | true => simp at h
+    | true => cases hv
     | false =>
       have hnow : t1000.val = nowOf s := by rw [hv1000, rt.now_ms]; rfl
       constructor
@@ -233,7 +246,8 @@ theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv
 
 theorem in_range_spec (p : server.config.Pool) (a : U32) :
     server.receive.in_range p a = ok (decide (p.first.val ≤ a.val ∧ a.val ≤ p.last.val)) := by
-  simp [server.receive.in_range]
+  rw [DhcpServerRecv.in_range_eq]
+  simp
 
 /-- `grantable`: on the client's subnet, in the pool or the client's live
 lease, and `mayGive`. -/
@@ -248,37 +262,48 @@ theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
         b.address = a) ∧
     (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
   have hp : pool.val < s.config.pools.val.length := (List.getElem?_eq_some_iff.1 hpp).1
-  unfold server.receive.Server.grantable at h
-  rw [index_of s.config.pools pool p hpp, bind_ok, on_pool_spec, bind_ok] at h
-  by_cases hon : (a &&& p.mask) = p.network
-  · rw [ite_eq_left (by simp [hon])] at h
-    cases row with
-    | none =>
-      simp only at h
-      rw [in_range_spec, bind_ok] at h
-      by_cases hr : p.first.val ≤ a.val ∧ a.val ≤ p.last.val
-      · rw [ite_eq_left (by simp [hr])] at h
-        exact ⟨hon, Or.inl hr, may_give_spec inst laws s hI pool key a hp hk h⟩
-      · rw [ite_eq_right (by simp [hr])] at h
-        simp at h
-    | some j =>
-      have hj := hrow j rfl
-      simp only at h
-      rw [row_spec inst laws s j _ (List.getElem?_eq_getElem hj), bind_ok] at h
-      obtain ⟨t, ht, htv⟩ := now_s_spec inst s
-      rw [ht, bind_ok, active_spec, bind_ok, in_range_spec, bind_ok, htv] at h
-      by_cases hc : (decide (p.first.val ≤ a.val ∧ a.val ≤ p.last.val) ||
-          (live (viewB inst s)[j.val] (nowOf s) && decide ((viewB inst s)[j.val].address = a))) = true
-      · rw [ite_eq_left hc] at h
-        refine ⟨hon, ?_, may_give_spec inst laws s hI pool key a hp hk h⟩
-        simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hc
-        rcases hc with hc | ⟨hl, ha⟩
-        · exact Or.inl hc
-        · exact Or.inr ⟨j, _, rfl, ⟨List.getElem?_eq_getElem hj, hl, ha⟩⟩
-      · rw [ite_eq_right hc] at h
-        simp at h
-  · rw [ite_eq_right (by simp [hon])] at h
-    simp at h
+  have hpool := index_of s.config.pools pool p hpp
+  generalize hv : true = v at h
+  cases (DhcpServerRecv.grantable_effect inst s pool key row a _).1 h with
+  | off_pool _ _ => cases hv
+  | new_out _ _ _ => cases hv
+  | @new_in p' _ hp' hon hr hm =>
+    rw [hpool] at hp'
+    have hp' := DhcpServerEffect.ok_inj hp'
+    subst p'
+    subst hv
+    rw [on_pool_spec] at hon
+    rw [in_range_spec] at hr
+    exact ⟨by simpa using DhcpServerEffect.ok_inj hon, Or.inl (by simpa using DhcpServerEffect.ok_inj hr),
+      may_give_spec inst laws s hI pool key a hp hk hm⟩
+  | row_out _ _ _ _ _ _ _ => cases hv
+  | @row_in j p' b t act rng _ hp' hon hb ht hact hr hc hm =>
+    rw [hpool] at hp'
+    have hp' := DhcpServerEffect.ok_inj hp'
+    subst p'
+    subst hv
+    have hj := hrow j rfl
+    rw [row_spec inst laws s j _ (List.getElem?_eq_getElem hj)] at hb
+    have hb := DhcpServerEffect.ok_inj hb
+    subst b
+    obtain ⟨t', ht', htv⟩ := now_s_spec inst s
+    rw [ht] at ht'
+    have ht' := DhcpServerEffect.ok_inj ht'
+    subst t'
+    rw [active_spec] at hact
+    have hact := DhcpServerEffect.ok_inj hact
+    subst act
+    rw [in_range_spec] at hr
+    have hr := DhcpServerEffect.ok_inj hr
+    subst rng
+    rw [on_pool_spec] at hon
+    refine ⟨by simpa using DhcpServerEffect.ok_inj hon, ?_,
+      may_give_spec inst laws s hI pool key a hp hk hm⟩
+    rw [htv] at hc
+    simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hc
+    rcases hc with hc | ⟨hl, ha⟩
+    · exact Or.inl hc
+    · exact Or.inr ⟨j, _, rfl, ⟨List.getElem?_eq_getElem hj, hl, ha⟩⟩
 
 /-! ## The lease of an acknowledgement -/
 
@@ -324,46 +349,19 @@ theorem policy_duration_spec (c : server.config.Config) (w : Option Duration)
     (hd : LeaseOk c.default_lease) (hm : LeaseOk c.maximum_lease)
     (hw : ∀ n, w = some (.Seconds n) → n.val < 4294967295) (d : Duration)
     (h : server.receive.policy_duration c w = ok d) : LeaseOk d := by
-  unfold server.receive.policy_duration at h
-  cases w with
-  | none =>
-    simp only [ok.injEq] at h
-    subst h
-    exact hd
-  | some w =>
-    simp only at h
-    cases hlr : c.lease_requests with
-    | Ignored =>
-      rw [hlr] at h
-      simp only [ok.injEq] at h
-      subst h
-      exact hd
-    | Honored =>
-      rw [hlr] at h
-      simp only at h
-      obtain ⟨z, hz, h⟩ := bind_eq_ok.1 h
-      cases z with
-      | true =>
-        simp only [↓reduceIte, ok.injEq] at h
-        subst h
-        exact hd
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨b, _, h⟩ := bind_eq_ok.1 h
-        cases b with
-        | true =>
-          simp only [↓reduceIte, ok.injEq] at h
-          subst h
-          cases w with
-          | Infinity => trivial
-          | Seconds n =>
-            simp only [server.receive.zero_seconds, ok.injEq, decide_eq_false_iff_not] at hz
-            have hn : n.val ≠ 0 := fun h0 => hz ((UScalar.eq_equiv _ _).2 (by rw [h0]; rfl))
-            exact ⟨by omega, hw n rfl⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-          subst h
-          exact hm
+  cases (DhcpServerRecv.policy_duration_effect c w d).1 h with
+  | no_ask => exact hd
+  | ignored _ => exact hd
+  | zero _ _ => exact hd
+  | @within d _ hz _ =>
+    cases d with
+    | Infinity => trivial
+    | Seconds n =>
+      rw [DhcpServerRecv.zero_seconds_seconds] at hz
+      simp only [ok.injEq, decide_eq_false_iff_not] at hz
+      have hn : n.val ≠ 0 := fun h0 => hz ((UScalar.eq_equiv _ _).2 (by rw [h0]; rfl))
+      exact ⟨by omega, hw n rfl⟩
+  | capped _ _ _ => exact hm
 
 theorem deadline_s_spec (t : U64) (d : Duration) (ht : t.val ≤ 2 ^ 62) :
     ∃ e, server.receive.deadline_s t d = ok e ∧
@@ -371,29 +369,21 @@ theorem deadline_s_spec (t : U64) (d : Duration) (ht : t.val ≤ 2 ^ 62) :
         | .Seconds n => some (t.val + n.val)
         | .Infinity => none := by
   cases d with
-  | Infinity => exact ⟨none, rfl, rfl⟩
+  | Infinity => exact ⟨none, (DhcpServerRecv.deadline_s_effect t _ _).2 .infinity, rfl⟩
   | Seconds n =>
-    unfold server.receive.deadline_s
-    simp only [lift, bind_ok]
     have hc : (UScalar.cast .U64 n).val = n.val := by
       rw [UScalar.cast_val_eq]
       exact Nat.mod_eq_of_lt (by have := n.hBounds; simp at this ⊢; omega)
     have hn : n.val < 4294967296 := by have := n.hBounds; simpa using this
     obtain ⟨e, he, hv⟩ := okOf (UScalar.add_spec (x := t) (y := UScalar.cast .U64 n)
       (by rw [hc]; scalar_tac))
-    rw [he, bind_ok]
-    exact ⟨some e, rfl, by simp [hv, hc]⟩
+    exact ⟨some e, (DhcpServerRecv.deadline_s_effect t _ _).2 (.seconds he), by simp [hv, hc]⟩
 
 theorem remaining_spec (t e : U64) (hlt : t.val < e.val) (hfit : e.val < t.val + 4294967295) :
     ∃ c : U32, server.receive.remaining t (some e) = ok (.Seconds c) ∧ c.val = e.val - t.val := by
-  unfold server.receive.remaining
-  simp only
   have hgt : e > t := (UScalar.lt_equiv _ _).2 hlt
-  rw [ite_eq_left hgt]
   obtain ⟨l, hl, hlv⟩ := okOf (UScalar.sub_spec (x := e) (y := t) (by omega))
-  rw [hl, bind_ok]
-  simp only [lift, bind_ok]
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, (DhcpServerRecv.remaining_effect t _ _).2 (.left hgt hl), ?_⟩
   rw [UScalar.cast_val_eq, hlv.1]
   exact Nat.mod_eq_of_lt (by simp; omega)
 

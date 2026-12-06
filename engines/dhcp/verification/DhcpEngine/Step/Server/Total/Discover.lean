@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Total.Available
+import DhcpEngine.Effect.Server.Receive.InRange
 import DhcpEngine.Effect.Server.Request.AddressValid
 
 set_option linter.unusedSimpArgs false
@@ -29,7 +30,7 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
         | none => exact ⟨_, hfa⟩
         | some a =>
           obtain ⟨b1, hb1⟩ := hav a
-          simp only [in_range_spec, bind_ok, hb1]
+          simp only [DhcpServerRecv.in_range_eq, bind_ok, hb1]
           split
           · exact ⟨_, rfl⟩
           · exact ⟨_, hfa⟩)
@@ -46,19 +47,19 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
         | none => exact ⟨_, hfa⟩
         | some a =>
           obtain ⟨b1, hb1⟩ := hav a
-          simp only [in_range_spec, bind_ok, hb1]
+          simp only [DhcpServerRecv.in_range_eq, bind_ok, hb1]
           split
           · exact ⟨_, rfl⟩
           · exact ⟨_, hfa⟩)
     · obtain ⟨g, hg⟩ := hav b.address
-      simp only [in_range_spec, bind_ok, hg]
+      simp only [DhcpServerRecv.in_range_eq, bind_ok, hg]
       split
       · exact ⟨_, rfl⟩
       · (cases asked with
         | none => exact ⟨_, hfa⟩
         | some a =>
           obtain ⟨b1, hb1⟩ := hav a
-          simp only [in_range_spec, bind_ok, hb1]
+          simp only [DhcpServerRecv.in_range_eq, bind_ok, hb1]
           split
           · exact ⟨_, rfl⟩
           · exact ⟨_, hfa⟩)
@@ -93,8 +94,8 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
   have hrf := hpre.reqs_facts
   have hcfg := inv.cfg
   unfold server.receive.Server.discover
-  obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
-    unfold server.receive.net_of; ok_tac
+  obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n :=
+    DhcpServerDiscover.net_of_total r iface
   obtain ⟨po, hpo, hpov, hpol⟩ := pool_of_spec s.config.pools net
   rw [hnet, bind_ok, hpo, bind_ok]
   cases po with
