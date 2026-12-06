@@ -29,8 +29,12 @@ The rules (the generated libraries do not load the plugin):
   `maxSynthPendingDepth`, `debug.skipKernelTC`, any `synthInstance.*`
   option or any of this lint's own options (`fragile.*`: a file must not
   switch the lint) (as a command, with `in`, in a term or in a tactic block),
-  `unlock_limits`, or a tactic configuration setting `maxSteps`. Unlike the
-  other rules it is always on (`FragileLint.lean`);
+  `unlock_limits`, a tactic configuration setting `maxSteps`, `run_cmd`,
+  `run_elab` or `run_meta`, and (shape `meta`) naming a meta function that
+  changes the options or the scope (`modifyScope`, `withOptions`,
+  `Options.set`, …; `changesLimit`), so no elaborator, macro helper or
+  `#eval` of the file raises a limit. Unlike the other rules it is always on
+  (`FragileLint.lean`);
 - `restated`: a theorem whose statement is that of a shared lemma of
   `base/codec` or `base/core` the file imports (`FragileLint.Restated`). It
   is an error where `fragile.restated` is set (a package with no copies
@@ -171,6 +175,9 @@ partial def evaluations (ix : Index) (stx : Syntax) :
 def ofType (word : String) (ty : Name) : String :=
   if ty.isAnonymous then "" else s!" {word} {ty}"
 
+def limitMessage (what : Name) : String :=
+  s!"raised limit: {what} in hand-written Lean; make the proof smaller instead of raising the limit"
+
 def literalAdvice : String :=
   "; write `{ x with … }` of a value the code made, or use its frame"
 
@@ -213,9 +220,8 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         out := out.push <| site "literal" "structInst" s ty 0 true
           (s!"fragile proof (literal): a full structure literal of the native record {ty}" ++ literalAdvice)
     | .limit s opt =>
-      out := out.push <| site "limit" "set_option" s opt 0 true
-        s!"raised limit: {opt} in hand-written Lean; make the proof smaller instead of raising the limit"
-  -- Loops and uses: every constant the source names.
+      out := out.push <| site "limit" "set_option" s opt 0 true (limitMessage opt)
+  -- Loops, uses and meta code changing a limit: every constant the source names.
   let mut seen : Std.HashSet (Name × Nat) := {}
   for (n, id) in ix.refs do
     let pos := (id.getPos?.map (·.byteIdx)).getD 0
@@ -226,6 +232,8 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
         s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
     if generatedConst env n then
       out := out.push <| site "uses" "name" id n 0 false ""
+    if changesLimit env n then
+      out := out.push <| site "limit" "meta" id n 0 true (limitMessage n)
   -- Evaluation: `rfl` or `decide` closing a goal that names a translated
   -- function and needs its body (it does not close with them opaque).
   let (_, evals) ← (evaluations ix stx).run #[]

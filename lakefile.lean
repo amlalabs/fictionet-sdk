@@ -1360,6 +1360,8 @@ input_file stackAcceptancePins where
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
   roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptance, `RestsOnFoundations]
+  -- A checker, not proofs: it gives each check a heartbeat budget of its own.
+  leanOptions := #[⟨`weak.fragile.meta, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- The environment linters `cargo xtask verify` runs over the hand-written
@@ -1381,7 +1383,8 @@ no library. It shares the lint's modules that find what a site touches. -/
   srcDir := "tools/lean/lint"
   roots := #[`FragileFix]
   globs := #[.andSubmodules `FragileFix]
-  leanOptions := #[⟨`autoImplicit, false⟩]
+  -- A tool, not proofs: it sets its own printing options.
+  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.meta, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- `named_fields`, the tactic that proves the `of` and `to` lemmas of the
@@ -1402,7 +1405,8 @@ lean_lib toolsLintTest where
     `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
     `Step.Base, `Step.Import, `ChainedObtain, `GeneratedNames, `ChainedProjection, `ExistsIntro,
     `AndIntro, `OrChain, `SmallChains, `CasesIntro, `NamedProjection,
-    `MatchPattern, `CasesAlternatives, `SimpAt, `ExistsWitnesses, `UnfoldByRfl, `Restated, `RflOpaque]
+    `MatchPattern, `CasesAlternatives, `SimpAt, `ExistsWitnesses, `UnfoldByRfl, `Restated, `RflOpaque,
+    `MetaLimit]
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩,
     ⟨`weak.fragile.strict, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]

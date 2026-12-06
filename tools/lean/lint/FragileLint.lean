@@ -10,9 +10,11 @@ Aeneas and `cargo xtask aeneas` write (each crate's translation and its
 libraries' modules:
 
 - the `limit` rule (`FragileLint.Sites`) is always on: a `set_option` that
-  raises a resource limit or skips a check, `unlock_limits`, or a tactic
-  configuration raising `maxSteps` is an error, so the module fails to build
-  and `lake build` fails;
+  raises a resource limit or skips a check, `unlock_limits`, a tactic
+  configuration raising `maxSteps`, `run_cmd`, `run_elab`, `run_meta`, or
+  meta code naming a function that changes the options or the scope (an
+  `elab`, a command elaborator, a macro helper, an `#eval`) is an error, so
+  the module fails to build and `lake build` fails;
 - the other rules (the fragile proof shapes) are errors only in a library
   whose `leanOptions` set `fragile.enabled`; the `strict` sites (rules added
   after packages switched the lint on: chained reads and builds, `rfl`
@@ -22,7 +24,12 @@ libraries' modules:
 
 The plugin reads no option a file could use to turn the `limit` rule off,
 and a file that sets one of the lint's options (`fragile.*`) breaks that rule:
-the switches belong to the library's `leanOptions`.
+the switches belong to the library's `leanOptions`. One of them,
+`fragile.meta`, is for the libraries that are checkers or tools written as
+meta code, not proofs (`toolsAcceptance`, `FragileFix`): there, naming a meta
+function that changes the options or the scope (the `meta` sites of the
+`limit` rule) is allowed, since the tool sets its own printing options or
+heartbeat budget; `set_option`, `unlock_limits` and `run_cmd` stay refused.
 
 The site inventory (`cargo xtask lint sites`) runs the same walk with
 `-Dweak.fragile.sites=<folder>`. Then nothing is reported: every site,
@@ -55,6 +62,11 @@ register_option fragile.strict : Bool := {
   descr := "with fragile.enabled, report the strict sites too (the rules added after packages switched the lint on)"
 }
 
+register_option fragile.meta : Bool := {
+  defValue := false
+  descr := "the library is a checker or tool written as meta code, not proofs: naming a meta function that changes the options or the scope is allowed (set in a library's leanOptions; set_option, unlock_limits, run_cmd, run_elab and run_meta stay refused)"
+}
+
 /-- The JSON line of a site. -/
 def siteJson (fileMap : FileMap) (file : String) (mod : Name) (decl : Name) (s : Site) : String :=
   let (l, c, el, ec) := match s.ref.getRange? with
@@ -75,6 +87,10 @@ initialize writes : IO.Ref Nat ← IO.mkRef 0
 `<folder>/<part>.jsonl`. -/
 def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit := do
   let out := fragile.sites.get (← getOptions)
+  -- A tool library's meta code may set its own options (`fragile.meta`).
+  let sites := if fragile.meta.get (← getOptions) then
+      sites.map fun s => if s.shape == "meta" then { s with refused := false } else s
+    else sites
   if out.isEmpty then
     let all := fragile.enabled.get (← getOptions)
     let strict := fragile.strict.get (← getOptions)

@@ -37,8 +37,8 @@ inductive Shape where
   | unfold (ident : Syntax) (tactic : String)
   /-- `{ f := … }`: a structure instance with no `with` source. -/
   | literal (stx : Syntax)
-  /-- `set_option` of a resource limit, `unlock_limits`, or a tactic
-  configuration raising a step limit. -/
+  /-- `set_option` of a resource limit, `unlock_limits`, `run_cmd`,
+  `run_elab`, `run_meta`, or a tactic configuration raising a step limit. -/
   | limit (stx : Syntax) (opt : Name)
   deriving Inhabited
 
@@ -53,6 +53,42 @@ def limitOptions : List Name :=
 def raisesLimit (opt : Name) : Bool :=
   limitOptions.contains opt || (`synthInstance).isPrefixOf opt ||
     (`fragile).isPrefixOf opt || (`weak.fragile).isPrefixOf opt
+
+/-- The meta functions that change the options or the scope of the code
+they run, or reset the heartbeat count: an elaborator, a macro's helper or an
+`#eval` calling one raises a limit with no `set_option` in sight. -/
+def limitChangers : List Name :=
+  [``Lean.Elab.Command.modifyScope, ``Lean.Elab.Command.withScope,
+   ``Lean.Elab.Command.State.scopes, ``Lean.Elab.Command.Scope.opts,
+   ``Lean.MonadWithOptions.withOptions, ``Lean.Core.withOptionsUnrestricted,
+   ``Lean.withSetOption, ``Lean.withSetOptionByName, ``Lean.withAtLeastMaxRecDepth,
+   ``Lean.Core.withCurrHeartbeats, ``IO.addHeartbeats, ``Lean.Core.Context.Cold.options,
+   ``Lean.Options.insert, ``Lean.Options.set, ``Lean.Options.setBool, ``Lean.Option.set,
+   ``Lean.Option.setIfNotSet, ``Lean.KVMap.insert, ``Lean.KVMap.set, ``Lean.KVMap.setNat,
+   ``Lean.KVMap.setBool, ``Lean.KVMap.setInt, ``Lean.KVMap.setString, ``Lean.KVMap.setName,
+   ``Lean.KVMap.setSyntax, ``Lean.Elab.elabSetOption, ``Lean.Elab.Command.elabSetOption,
+   ``Lean.Elab.Term.elabSetOption, ``Lean.Elab.Tactic.elabSetOption]
+
+/-- Whether the constant `n` changes the options, the scope or a resource
+limit: one of `limitChangers`, or, declared in Lean's own library or in this
+lint, a name ending in a limit option (`Lean.maxHeartbeats`, the context
+field `Lean.Core.Context.Cold.maxHeartbeats`, `Lean.Meta.synthInstance.maxSize`,
+`FragileLint.fragile.enabled`) or `initHeartbeats`. -/
+def changesLimit (env : Environment) (n : Name) : Bool :=
+  limitChangers.contains n ||
+    (match env.getModuleIdxFor? n with
+      | some i => [`Init, `Std, `Lean, `FragileLint].contains
+          env.header.moduleNames[i.toNat]!.getRoot
+      | none => false) &&
+    ((match n with | .str _ s => s == "initHeartbeats" | _ => false) ||
+      -- each suffix of `n`: `c`, `b.c`, `a.b.c`
+      (n.components.reverse.foldl (init := (Name.anonymous, false)) fun (suffix, hit) c =>
+        (c ++ suffix, hit || raisesLimit (c ++ suffix))).2)
+
+/-- The commands that run meta code the file writes: it can change the
+options or the scope, so hand-written Lean must not use them. -/
+def metaCommands : List (SyntaxNodeKind × Name) :=
+  [(`Lean.runCmd, `run_cmd), (`Lean.runElab, `run_elab), (`Lean.runMeta, `run_meta)]
 
 /-- The configuration fields that raise a tactic's step limit (`simp`,
 `dsimp`, `simp_all`, `grind` and the rest), written as a configuration item
@@ -181,6 +217,8 @@ partial def walk (stx : Syntax) (tail : Bool := false) : StateM (Array Shape) Un
     return
   if k == unlockKind then
     modify (·.push (.limit stx `unlock_limits))
+  if let some (_, cmd) := metaCommands.find? (·.1 == k) then
+    modify (·.push (.limit stx cmd))
   for a in stx.getArgs do
     walk a
 

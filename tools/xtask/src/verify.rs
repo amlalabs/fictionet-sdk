@@ -57,7 +57,8 @@ pub const USAGE: &str = "cargo xtask verify\n\
         library's release theorems in tools/lean/required, checked to rest on propext,\n\
         Classical.choice and Quot.sound alone; every hand-written library loads the lint plugin,\n\
         which fails a set_option of maxHeartbeats, maxRecDepth, maxSynthPendingDepth,\n\
-        debug.skipKernelTC or synthInstance.*, unlock_limits and a maxSteps configuration; a\n\
+        debug.skipKernelTC or synthInstance.*, unlock_limits, a maxSteps configuration,\n\
+        run_cmd, run_elab, run_meta and meta code changing the options or the scope; a\n\
         sorry is a warning, which fails it); the Lean sources (every Lean file built by a default\n\
         library or a program, generated headers only on translations, every hand-written library\n\
         loading the lint plugin, generated libraries holding only translations); then, once the\n\
