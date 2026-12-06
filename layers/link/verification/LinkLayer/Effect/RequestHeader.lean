@@ -1,5 +1,4 @@
 import FictionetLayerLink
-import ReceiveBufferProofs
 import LinkLayer.Lemmas.U64
 import Library
 
@@ -127,14 +126,14 @@ theorem request_header_effect (s : Link M A N O N6 R6 Ow)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       exact .early early
     rw [ite_eq_right early] at h
-    obtain ⟨s1, fail, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨index, wanted, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s1, fail, h⟩ := Library.bind_ok_inv h
+    obtain ⟨index, wanted, h⟩ := Library.bind_ok_inv h
+    obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
     by_cases missing : index = count
     · rw [ite_eq_left missing] at h
-      obtain ⟨next, nextArp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨next, nextArp, h⟩ := Library.bind_ok_inv h
       rw [max_sub_one, Std.bind_ok] at h
-      obtain ⟨place, free, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨place, free, h⟩ := Library.bind_ok_inv h
       rw [due_ite] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       exact .scanned early fail (.idle wanted len missing nextArp free)

@@ -1,5 +1,4 @@
 import FictionetLayerLink
-import ReceiveBufferProofs
 import Library
 import CodecMeaning.Equality
 
@@ -143,8 +142,8 @@ private theorem before_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {befor
     LearnBefore mem s at_ count before := by
   by_cases inside : at_ < count
   · rw [ite_eq_left inside] at h
-    obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨n, read, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
+    obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     cases Result.ok_injective h
     exact .own inside asRef read
   · rw [ite_eq_right inside] at h
@@ -185,7 +184,7 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     (h : Link.learn mem s address link now insert announced = ok (merged, s')) :
     LearnRun mem s address link now insert announced merged s' := by
   unfold Link.learn at h
-  obtain ⟨isGroup, group, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨isGroup, group, h⟩ := Library.bind_ok_inv h
   cases isGroup with
   | true =>
     rw [ite_eq_left rfl] at h
@@ -194,14 +193,14 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
   simp only [lift, Std.bind_ok] at h
-  obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨at_, place, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨isHeld, held, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
+  obtain ⟨at_, place, h⟩ := Library.bind_ok_inv h
+  obtain ⟨isHeld, held, h⟩ := Library.bind_ok_inv h
   cases isHeld with
   | true =>
     rw [ite_eq_left rfl] at h
-    obtain ⟨⟨rows, back⟩, asMut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨⟨n, put⟩, write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨rows, back⟩, asMut, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
     have tail : (if learnLocks announced n link now = true then
           ok (true, { s with neighbours := back (put n) })
         else ok (true, { s with
@@ -226,16 +225,16 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     exact .refused group len place held rfl
   | Yes =>
   simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨⟨asked, origin⟩, kept, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨at1, taken, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨asked, origin⟩, kept, h⟩ := Library.bind_ok_inv h
+  obtain ⟨at1, taken, h⟩ := Library.bind_ok_inv h
   by_cases none : at1 = count
   · rw [ite_eq_left none] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     subst none
     exact .full group len place held rfl (before_of mem kept) (place_of' mem taken)
   · rw [ite_eq_right none] at h
-    obtain ⟨⟨rows, back⟩, asMut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨rows', write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨rows, back⟩, asMut, h⟩ := Library.bind_ok_inv h
+    obtain ⟨rows', write, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none asMut write
 

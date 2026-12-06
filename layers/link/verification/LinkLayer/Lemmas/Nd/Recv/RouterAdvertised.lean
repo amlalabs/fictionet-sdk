@@ -221,7 +221,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       have hset : retrans_new = LinkEffect.clampMs retrans_timer retrans_most := by
         simp [retrans_new, h0]
       have hmost : retrans_most.val = _root_.Link.Nd.Host.maxRetransTimer := by
-        rw [fromU64U32_val]; simp [core.num.U32.MAX, _root_.Link.Nd.Host.maxRetransTimer, U32.rMax, U32.numBits, UScalarTy.numBits]
+        rw [fromU64U32_val]; simp [core.num.U32.MAX, _root_.Link.Nd.Host.maxRetransTimer, U32.rMax]
       rw [hset, ite_eq_right hnz, LinkEffect.clampMs_val, hmost, hadvR]
   have hretrans_run : LinkEffect.RaRetrans retrans_timer s1.nd.retrans_ms retrans_new := by
     by_cases h0 : retrans_timer = 0#u32
@@ -343,7 +343,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             (if vars'.parameters = q.nd.vars.parameters then [] else [.parameters vars'.parameters]) := by
     by_cases hpc : ((hop_new != s1.nd.cur_hop_limit) || (mtu_new != s1.nd.link_mtu)) = true
     · have hne_p : vars'.parameters ≠ q.nd.vars.parameters := hparams_changed_iff.mp hpc
-      simp only [hpc, ↓reduceIte, hne_p]
+      simp only [↓reduceIte, hne_p]
       have upperHeadBound : s1_vars.owed_up_start.val < 32 := inv1.owed_up_start_lt
       have upperLengthBound : s1_vars.owed_up_len.val ≤ 32 := by simp [s1_vars, hs1_up_len]; exact hup_len
       obtain ⟨_, s2, owe_up_any_post⟩ :=
@@ -361,7 +361,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rw [hprev]; rfl
     · have heq_p : vars'.parameters = q.nd.vars.parameters := by
         by_contra hne; exact hpc (hparams_changed_iff.mpr hne)
-      simp only [hpc, ↓reduceIte, heq_p, _root_.Link.Calls.pushOwedUp, List.append_nil]
+      simp only [↓reduceIte, heq_p, _root_.Link.Calls.pushOwedUp, List.append_nil]
       refine ⟨s1_vars, .quiet (Bool.eq_false_iff.mpr hpc), rfl, by simp [s1_vars, hs1_up_len]; exact hup_len, ?_⟩
       have hs1_st : s1.owed_up_start = s.owed_up_start := by rw [hs1_eq]
       simp only [s1_vars, hs1_up, hs1_up_len, hs1_st, ite_self]

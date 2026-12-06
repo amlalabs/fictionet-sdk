@@ -1,6 +1,6 @@
 import FictionetLayerLink.Groups.discovery_dad_deadline
 import LinkLayer.Effect.Discovery.ClampMs
-import ReceiveBufferProofs
+import Library
 
 /-! # `discovery::Link::router_advertised`, the one place proofs read it
 
@@ -237,7 +237,7 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 Ow) (hop : U8) (reachable
   · intro h
     by_cases changed : ((reachable != 0#u64) && (reachable != n.base_reachable_ms)) = true
     · rw [ite_eq_left changed] at h
-      obtain ⟨⟨r, n1⟩, sample, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨⟨r, n1⟩, sample, h⟩ := Library.bind_ok_inv h
       try simp only [uncurry_apply_pair] at h
       simp only [ok.injEq] at h
       exact ⟨_, .draw changed sample, h.symm⟩
@@ -266,8 +266,8 @@ private theorem report_iff (s1 : Link M A N O N6 R6 Ow) (n : nd.Nd M A N O N6 R6
   · intro h
     by_cases changed : ((n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu)) = true
     · rw [ite_eq_left changed] at h
-      obtain ⟨lp, parameters, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨⟨owed, s3⟩, owe, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨lp, parameters, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨owed, s3⟩, owe, h⟩ := Library.bind_ok_inv h
       try simp only [uncurry_apply_pair] at h
       simp only [ok.injEq] at h
       subst h
@@ -293,8 +293,8 @@ private theorem deadlines_iff (s : Link M A N O N6 R6 Ow) (timing : Bool) (s' : 
   · intro h
     by_cases changed : timing = true
     · rw [ite_eq_left changed] at h
-      obtain ⟨s1, refresh, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨due, next, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨s1, refresh, h⟩ := Library.bind_ok_inv h
+      obtain ⟨due, next, h⟩ := Library.bind_ok_inv h
       rw [ok.injEq] at h
       subst h
       exact .refresh changed refresh next
@@ -316,27 +316,27 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : 
   | RouterAdvertisement hop managed other lifetime reachableTime retransTimer =>
     rw [header] at h
     dsimp only at h
-    obtain ⟨before, entry, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨after, learn, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨s1, apply6, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨before, entry, h⟩ := Library.bind_ok_inv h
+    obtain ⟨after, learn, h⟩ := Library.bind_ok_inv h
+    obtain ⟨s1, apply6, h⟩ := Library.bind_ok_inv h
+    obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
     rw [hop_ite, ok.injEq] at hi
     subst hi
-    obtain ⟨reachable, hreachable, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨t, ht, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨reachable, hreachable, h⟩ := Library.bind_ok_inv h
+    obtain ⟨t, ht, h⟩ := Library.bind_ok_inv h
     obtain ⟨n1, draw, rfl⟩ := (reachable_iff mem _ _ _ _).mp ht
     dsimp only [raTimes] at h
     try simp only [uncurry_apply_pair] at h
-    obtain ⟨retrans, hretrans, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨retrans, hretrans, h⟩ := Library.bind_ok_inv h
     have retrans_run := (retrans_iff _ _ _).mp hretrans
-    obtain ⟨mtu, hmtu, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨mtu, hmtu, h⟩ := Library.bind_ok_inv h
     rw [mtu_ite, ok.injEq] at hmtu
     subst hmtu
-    obtain ⟨s2, hs2, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
     have report := (report_iff mem s1
       { n1 with retrans_ms := retrans, link_mtu := raMtu rd.mtu n1.link_mtu } s2).mp hs2
-    obtain ⟨s3, lifetime_run, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨s4, hs4, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s3, lifetime_run, h⟩ := Library.bind_ok_inv h
+    obtain ⟨s4, hs4, h⟩ := Library.bind_ok_inv h
     rw [solicited_ite, ok.injEq] at hs4
     subst hs4
     have deadlines := (deadlines_iff mem (raSolicited lifetime s3)

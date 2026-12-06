@@ -1,6 +1,6 @@
 import LinkLayer.Effect.Nd.DrawFrom
 import Link.Spec.NdHost
-import ReceiveBufferProofs
+import Library
 
 /-! # `nd::sample_from` and `Nd::sample_reachable`, the one place proofs read them
 
@@ -91,7 +91,7 @@ theorem sample_reachable_keeps {M A N O N6 R6 W : Type} (mi : memory.Memory M A 
     (h : nd.Nd.sample_reachable mi self base = ok (sample, n)) :
     n = { self with random := n.random } := by
   unfold nd.Nd.sample_reachable at h
-  obtain ⟨⟨drawn, random'⟩, -, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨drawn, random'⟩, -, h⟩ := Library.bind_ok_inv h
   try simp only [uncurry_apply_pair] at h
   simp only [ok.injEq, Prod.mk.injEq] at h
   obtain ⟨-, rfl⟩ := h

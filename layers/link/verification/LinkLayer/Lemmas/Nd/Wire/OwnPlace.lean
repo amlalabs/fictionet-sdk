@@ -633,6 +633,8 @@ next hop before checking for an assigned or tentative source. -/
 theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (hhop : rq.next_hop = .V6 a) (hmed : s.medium = .Ethernet)
     (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (nonzero : core.num.U128.from_be_bytes a ≠ 0#u128)
+    (notLoopback : core.num.U128.from_be_bytes a ≠ 1#u128)
     (unresolved : Link.destination Mem s (.V6 a) = ok none)
     (cooling : Link.resolution_failed Mem s (.V6 a) = ok true) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
@@ -773,7 +775,7 @@ theorem header_v6_spec
           obtain ⟨btent, htent, -⟩ := nd_has_tentative_spec s.nd inv.own_len_le
           by_cases href_cond : (src = 0#u128) && (¬ btent)
           · have noSource : src = 0#u128 ∧ btent = false := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at href_cond
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
               obtain ⟨noAddress, notTentative⟩ := href_cond
               exact ⟨noAddress, by simpa using notTentative⟩
             refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 within inv.medium hhop

@@ -489,25 +489,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     ⟨nb, hs0_cache ▸ hnb, rfl, hn_live, hstale⟩ s2 hl1
   unfold discovery.Link.timers at htim
   rw [hl0, Std.bind_ok] at htim
-  have hs0_repack : ({
-      medium := s0.medium, address := s0.address, addresses := s0.addresses,
-      addresses_len := s0.addresses_len, ipv4_broadcasts := s0.ipv4_broadcasts,
-      neighbours := s0.neighbours, keep_ms := s0.keep_ms,
-      nd := {
-        own := s0.nd.own, own_len := s0.nd.own_len, cache := s0.nd.cache, routers := s0.nd.routers,
-        base_reachable_ms := s0.nd.base_reachable_ms, reachable_ms := s0.nd.reachable_ms,
-        retrans_ms := s0.nd.retrans_ms, cur_hop_limit := s0.nd.cur_hop_limit,
-        link_mtu := s0.nd.link_mtu, dad_transmits := s0.nd.dad_transmits,
-        loopback := s0.nd.loopback, solicitations := s0.nd.solicitations,
-        solicit_at := s0.nd.solicit_at, random := s0.nd.random, generation := s0.nd.generation,
-        dests := s0.nd.dests, enabled := s0.nd.enabled, enabled_at := s0.nd.enabled_at,
-        rs_delay := s0.nd.rs_delay, last_rs := s0.nd.last_rs, ns_unheld := s0.nd.ns_unheld,
-        dest_next := s0.nd.dest_next }
-      owed := s0.owed, owed_start := s0.owed_start, owed_len := s0.owed_len,
-      owed_up := s0.owed_up, owed_up_start := s0.owed_up_start, owed_up_len := s0.owed_up_len,
-      now := s0.now, due := s0.due, arp_due := s0.arp_due } : ArrayLink) = s0 := by
-    cases s0 with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
-  simp only [uncurry_apply_pair, hs0_repack, ← hs0_now, hl1, Std.bind_ok] at htim
+  simp only [uncurry_apply_pair, ← hs0_now, hl1, Std.bind_ok] at htim
   obtain ⟨n3, timers_loop2_pure_post⟩ :=
     timers_loop2_pure 2 s2.nd s0.now 0#usize (by decide) rfl
   have hl2 := timers_loop2_pure_post.run

@@ -1,5 +1,4 @@
 import FictionetLayerLink
-import ReceiveBufferProofs
 import CodecMeaning.Equality
 import Library
 
@@ -234,7 +233,7 @@ private theorem add_of {s1 s2 : Link M A N O N6 R6 Ow} {now : U64} {sender : U32
     exact .merged
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨held, s3⟩, learn, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨held, s3⟩, learn, h⟩ := Library.bind_ok_inv h
     obtain rfl : s3 = s2 := by simpa using h
     exact .added learn
 
@@ -260,11 +259,11 @@ private theorem answer_of {s2 s3 : Link M A N O N6 R6 Ow} {d : fictionet_proto_l
         ok s4
       else ok s2) = ok s3) :
     ArpAnswer mem s2 d senderLink sender target s3 := by
-  obtain ⟨op, opcode, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨op, opcode, h⟩ := Library.bind_ok_inv h
   by_cases request : op = 1#u16
   · rw [ite_eq_left request] at h
     subst request
-    obtain ⟨⟨queued, s4⟩, owe, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨queued, s4⟩, owe, h⟩ := Library.bind_ok_inv h
     obtain rfl : s4 = s3 := by simpa using h
     exact .request opcode owe
   · rw [ite_eq_right request, ok.injEq] at h
@@ -294,7 +293,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     (s' : Link M A N O N6 R6 Ow) (h : Link.arp mem s now p = ok s') :
     ArpRun mem s now p s' := by
   unfold Link.arp at h
-  obtain ⟨r, decode, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨r, decode, h⟩ := Library.bind_ok_inv h
   cases r with
   | Err e =>
     simp only [ok.injEq] at h
@@ -302,8 +301,8 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     exact .undecoded decode
   | Ok d =>
     dsimp only at h
-    obtain ⟨hardware, readHardware, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨protocol, readProtocol, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨hardware, readHardware, h⟩ := Library.bind_ok_inv h
+    obtain ⟨protocol, readProtocol, h⟩ := Library.bind_ok_inv h
     rw [header_ite] at h
     by_cases refused : arpHeaderRefused hardware protocol d = true
     · rw [ite_eq_left refused, ok.injEq] at h
@@ -316,7 +315,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       subst h
       exact .unaddressed decode readHardware readProtocol accepted unaddressed
     rw [ite_eq_right unaddressed] at h
-    obtain ⟨senderLink, link, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨senderLink, link, h⟩ := Library.bind_ok_inv h
     have header : ArpHeader s p d hardware protocol senderLink :=
       ⟨decode, readHardware, readProtocol, accepted, unaddressed, link⟩
     rw [sender_ite] at h
@@ -326,9 +325,9 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       exact .badSender header unusable
     have usable : arpSenderUnusable senderLink s.address = false := by simpa using unusable
     rw [ite_eq_right unusable] at h
-    obtain ⟨sender, spa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨target, tpa, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨senderIsGroup, senderGroup, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨sender, spa, h⟩ := Library.bind_ok_inv h
+    obtain ⟨target, tpa, h⟩ := Library.bind_ok_inv h
+    obtain ⟨senderIsGroup, senderGroup, h⟩ := Library.bind_ok_inv h
     cases senderIsGroup with
     | true =>
       simp only [↓reduceIte, ok.injEq] at h
@@ -336,7 +335,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       exact .groupSender header usable spa tpa senderGroup
     | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨targetIsGroup, targetGroup, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨targetIsGroup, targetGroup, h⟩ := Library.bind_ok_inv h
     cases targetIsGroup with
     | true =>
       simp only [↓reduceIte, ok.injEq] at h
@@ -345,8 +344,8 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
     | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [announced_eq, Std.bind_ok] at h
-    obtain ⟨⟨merged, s1⟩, merge, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨isOurs, ours, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨⟨merged, s1⟩, merge, h⟩ := Library.bind_ok_inv h
+    obtain ⟨isOurs, ours, h⟩ := Library.bind_ok_inv h
     cases isOurs with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
@@ -354,7 +353,7 @@ private theorem arp_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (p : Slice U8
       exact .elsewhere header usable spa tpa senderGroup targetGroup merge ours
     | true =>
     simp only [↓reduceIte] at h
-    obtain ⟨s2, added, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨s2, added, h⟩ := Library.bind_ok_inv h
     exact .toUs header usable spa tpa senderGroup targetGroup merge ours (add_of mem added)
       (answer_of mem h)
 

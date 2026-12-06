@@ -1,4 +1,4 @@
-import ReceiveBufferProofs
+import Library
 import FictionetLayerLink
 import LinkLayer.Effect.StaleWouldFillActive
 
@@ -219,11 +219,11 @@ private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
             ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
           else ok fictionet_core.layer.Sending.Later) = ok o) :
     HeaderV4 mem s a o := by
-  obtain ⟨dst, dest, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨dst, dest, h⟩ := Library.bind_ok_inv h
   cases dst with
   | some dst =>
     simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at h
-    obtain ⟨b, stale, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨b, stale, h⟩ := Library.bind_ok_inv h
     rw [stale_v4] at stale
     cases Result.ok_injective stale
     simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -231,7 +231,7 @@ private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
     exact .resolved dest (stale_v4 mem s a)
   | none =>
     simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨fail, failed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨fail, failed, h⟩ := Library.bind_ok_inv h
     cases fail with
     | true =>
       simp only [↓reduceIte] at h
@@ -300,11 +300,11 @@ private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize
   have cond : ((core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128)) = false := by
     simpa using unusable
   rw [cond, ite_eq_right Bool.false_ne_true] at h
-  obtain ⟨dst, dest, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨dst, dest, h⟩ := Library.bind_ok_inv h
   cases dst with
   | some dst =>
     simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at h
-    obtain ⟨b, stale, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨b, stale, h⟩ := Library.bind_ok_inv h
     cases b with
     | true =>
       simp only [↓reduceIte] at h
@@ -316,7 +316,7 @@ private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize
       exact .resolved unusable dest stale
   | none =>
     simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨fail, failed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨fail, failed, h⟩ := Library.bind_ok_inv h
     cases fail with
     | true =>
       simp only [↓reduceIte] at h
@@ -324,8 +324,8 @@ private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize
       exact .failed unusable dest failed
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨source, assigned, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨tentative, tentatives, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨source, assigned, h⟩ := Library.bind_ok_inv h
+      obtain ⟨tentative, tentatives, h⟩ := Library.bind_ok_inv h
       by_cases none : source = 0#u128 ∧ tentative = false
       · obtain ⟨zero, notTentative⟩ := none
         subst notTentative

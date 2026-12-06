@@ -1,4 +1,3 @@
-import ReceiveBufferProofs
 import LinkLayer.Effect.WhenReadyAt
 import Library
 
@@ -178,12 +177,12 @@ private theorem write_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ cou
         ok ready ∧
       Link.ask_at mem { s with neighbours := back (put (lookupRow at_ count pending address n)) } ready =
         ok s' := by
-  obtain ⟨⟨rowsMut, back⟩, asMut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨⟨n, put⟩, write, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨n1, start, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨rowsMut, back⟩, asMut, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
+  obtain ⟨n1, start, h⟩ := Library.bind_ok_inv h
   rw [start_eq] at start
   cases Result.ok_injective start
-  obtain ⟨ready, readyAt, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨ready, readyAt, h⟩ := Library.bind_ok_inv h
   exact ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, h⟩
 
 private theorem of_write {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ count p : Usize}
@@ -250,8 +249,8 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
           Link.ask_at mem { s with neighbours := t } ready
         else ok s) = ok s') :
     Resolve4Tail mem s address at_ count p s' := by
-  obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨before, read, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
+  obtain ⟨before, read, h⟩ := Library.bind_ok_inv h
   rw [flag_eq flagOf at_ count flag before, Std.bind_ok] at h
   by_cases pending : pendingAt at_ count before = true
   · rw [ite_eq_left (α := Result (Link M A N O N6 R6 Ow)) pending] at h
@@ -259,7 +258,7 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow} {address : U32} {at_ coun
     exact .write asRef read (by rw [pending]; exact .pending) asMut write readyAt ask
   · rw [ite_eq_right (α := Result (Link M A N O N6 R6 Ow)) pending] at h
     have settled : pendingAt at_ count before = false := by simpa using pending
-    obtain ⟨hasCredit, credit, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨hasCredit, credit, h⟩ := Library.bind_ok_inv h
     cases hasCredit with
     | true =>
       rw [ite_eq_left (α := Result (Link M A N O N6 R6 Ow)) rfl] at h
@@ -326,7 +325,7 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address
     (s' : Link M A N O N6 R6 Ow) (h : Link.resolve4 mem s now address = ok s') :
     Resolve4Run mem s now address s' := by
   unfold Link.resolve4 at h
-  obtain ⟨isGroup, group, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨isGroup, group, h⟩ := Library.bind_ok_inv h
   cases isGroup with
   | true =>
     rw [ite_eq_left rfl] at h
@@ -334,7 +333,7 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address
     exact .group group
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
-  obtain ⟨isFailed, failed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨isFailed, failed, h⟩ := Library.bind_ok_inv h
   cases isFailed with
   | true =>
     rw [ite_eq_left rfl] at h
@@ -347,22 +346,22 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (address
     cases Result.ok_injective h
     exact .unaddressed group failed unaddressed
   rw [ite_eq_right unaddressed] at h
-  obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨at_, place, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
+  obtain ⟨at_, place, h⟩ := Library.bind_ok_inv h
   by_cases lacks : at_ = count
   · rw [ite_eq_left lacks, ite_eq_left lacks] at h
-    obtain ⟨p, offered, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨p, offered, h⟩ := Library.bind_ok_inv h
     by_cases none : p = count
     · rw [ite_eq_left none] at h
-      obtain ⟨freed, freedAt, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨next, nextArp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨freed, freedAt, h⟩ := Library.bind_ok_inv h
+      obtain ⟨next, nextArp, h⟩ := Library.bind_ok_inv h
       rw [none] at offered
       exact .full group failed unaddressed len place lacks offered freedAt nextArp h
     · rw [ite_eq_right none] at h
       exact .taken group failed unaddressed len place (.fresh lacks offered none)
         (tail_of mem _ (fun before => by unfold pendingAt; rw [ite_eq_left lacks, ite_eq_left lacks]) h)
   · rw [ite_eq_right lacks] at h
-    obtain ⟨isHeld, held, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨isHeld, held, h⟩ := Library.bind_ok_inv h
     cases isHeld with
     | true =>
       rw [ite_eq_left rfl] at h

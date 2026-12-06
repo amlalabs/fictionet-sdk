@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import ReceiveBufferProofs
+import Library
 import LinkLayer.Effect.SameOrigin
 import LinkLayer.Effect.Spaced
 
@@ -98,7 +98,7 @@ private theorem oldest_loop_step (now : U64) (origin : Origin) (rows : Slice Nei
   rw [Link.oldest_of_loop.eq_1, ite_eq_left lt]
   constructor
   · intro h
-    obtain ⟨n, read, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     cases kept : n.kept
     all_goals
       simp only [kept, Std.bind_ok, same_origin_eq, spaced_eq] at h
@@ -150,7 +150,7 @@ theorem oldest_of_effect (s : Link M A N O N6 R6 Ow) (now : U64) (origin : Origi
   constructor
   · intro h
     unfold Link.oldest_of at h
-    obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
     obtain ⟨last, fold, rfl⟩ := (loop rows 0#usize (Slice.len rows, core.num.U64.MAX) r).mp h
     exact .scan asRef fold
   · rintro (⟨asRef, fold⟩)

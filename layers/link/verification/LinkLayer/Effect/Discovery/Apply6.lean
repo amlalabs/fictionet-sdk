@@ -1,7 +1,6 @@
 import Library
 import FictionetLayerLink
 import LinkLayer.Effect.Discovery.Confirmed
-import ReceiveBufferProofs
 
 /-! # `discovery::Link::apply6`, the one place proofs read it
 

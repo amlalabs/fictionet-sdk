@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import ReceiveBufferProofs
+import Library
 import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Effect.SpacedFrom
 
@@ -106,16 +106,16 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 Ow) (rows : Slice Neighb
   rw [Link.freed_at_loop.eq_1, ite_eq_left lt]
   constructor
   · intro h
-    obtain ⟨n, read, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     rw [LinkLayerArp.spaced_from_eq, Std.bind_ok] at h
     cases kept : n.kept with
     | Unresolved =>
       simp only [kept, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at h
-      obtain ⟨free, timed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨ready, readyAt, timed⟩ := ReceiveBufferProofs.bind_ok_inv timed
+      obtain ⟨free, timed, h⟩ := Library.bind_ok_inv h
+      obtain ⟨ready, readyAt, timed⟩ := Library.bind_ok_inv timed
       simp only [lift, Std.bind_ok] at timed
-      obtain ⟨retries, retry, timed⟩ := ReceiveBufferProofs.bind_ok_inv timed
-      obtain ⟨delay, hold, timed⟩ := ReceiveBufferProofs.bind_ok_inv timed
+      obtain ⟨retries, retry, timed⟩ := Library.bind_ok_inv timed
+      obtain ⟨delay, hold, timed⟩ := Library.bind_ok_inv timed
       cases Result.ok_injective timed
       rw [lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .unresolved read kept readyAt retry hold, h⟩
@@ -165,7 +165,7 @@ theorem freed_at_effect (s : Link M A N O N6 R6 Ow) (r : U64) :
   constructor
   · intro h
     unfold Link.freed_at at h
-    obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
     exact .scan asRef ((loop rows 0#usize core.num.U64.MAX r).mp h)
   · rintro (⟨asRef, fold⟩)
     unfold Link.freed_at

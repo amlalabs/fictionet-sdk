@@ -610,24 +610,6 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 -- Match `s1` with `s2` on `own`, `own_len`, `cache`!
                 have htim_u := htim
                 unfold discovery.Link.timers at htim_u
-                have hs_repack : ({
-                    medium := s.medium, address := s.address, addresses := s.addresses,
-                    addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts,
-                    neighbours := s.neighbours, keep_ms := s.keep_ms,
-                    nd := {
-                      own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache, routers := s.nd.routers,
-                      base_reachable_ms := s.nd.base_reachable_ms, reachable_ms := s.nd.reachable_ms,
-                      retrans_ms := s.nd.retrans_ms, cur_hop_limit := s.nd.cur_hop_limit,
-                      link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
-                      loopback := s.nd.loopback, solicitations := s.nd.solicitations,
-                      solicit_at := s.nd.solicit_at, random := s.nd.random, generation := s.nd.generation,
-                      dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
-                      rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
-                      dest_next := s.nd.dest_next }
-                    owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
-                    owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-                    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
-                  cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
                 rw [hl0, Std.bind_ok] at htim_u
                 simp only [uncurry_apply_pair, hl1, Std.bind_ok] at htim_u
                 obtain ⟨n3, timers_loop2_pure_post⟩ :=

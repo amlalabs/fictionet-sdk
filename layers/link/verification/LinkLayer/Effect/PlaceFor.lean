@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import ReceiveBufferProofs
+import Library
 
 /-! # `Link::place_for`, the one place proofs read it
 
@@ -53,14 +53,14 @@ theorem place_for_effect (s : Link M A N O N6 R6 Ow) (now : U64) (origin : Origi
   constructor
   · intro h
     unfold Link.place_for at h
-    obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨p, free, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
+    obtain ⟨p, free, h⟩ := Library.bind_ok_inv h
     by_cases inside : p < count
     · rw [ite_eq_left inside] at h
       cases Result.ok_injective h
       exact .free len free inside
     · rw [ite_eq_right inside] at h
-      obtain ⟨peer, oldest, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨peer, oldest, h⟩ := Library.bind_ok_inv h
       cases origin
       all_goals
         simp only [Std.bind_ok] at h

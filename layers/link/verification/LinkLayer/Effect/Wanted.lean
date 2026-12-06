@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import ReceiveBufferProofs
+import Library
 import LinkLayer.Effect.Spaced
 
 /-! # `Link::wanted`, the one place proofs read it
@@ -102,8 +102,8 @@ private theorem wanted_loop_step (s : Link M A N O N6 R6 Ow) (now : U64) (count 
   · intro h
     have h0 := h
     rw [Link.wanted_loop.eq_1, ite_eq_left lt] at h0
-    obtain ⟨rows, asRef, h0⟩ := ReceiveBufferProofs.bind_ok_inv h0
-    obtain ⟨n, read, -⟩ := ReceiveBufferProofs.bind_ok_inv h0
+    obtain ⟨rows, asRef, h0⟩ := Library.bind_ok_inv h0
+    obtain ⟨n, read, -⟩ := Library.bind_ok_inv h0
     rw [wanted_loop_body mem s now count at_ below asRef read] at h
     by_cases asks : asksNow n now = true
     · rw [ite_eq_left asks] at h
@@ -127,7 +127,7 @@ theorem wanted_effect (s : Link M A N O N6 R6 Ow) (now : U64) (r : Usize) :
   constructor
   · intro h
     unfold Link.wanted at h
-    obtain ⟨count, len, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
     by_cases unaddressed : s.addresses_len = 0#usize
     · rw [ite_eq_left unaddressed] at h
       cases Result.ok_injective h

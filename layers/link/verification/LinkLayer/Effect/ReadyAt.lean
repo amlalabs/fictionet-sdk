@@ -1,4 +1,4 @@
-import ReceiveBufferProofs
+import Library
 import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Effect.SpacedFrom
 
@@ -37,8 +37,8 @@ theorem ready_at_effect (s : Link M A N O N6 R6 Ow) (at_ : Usize) (r : U64) :
   constructor
   · intro h
     unfold Link.ready_at at h
-    obtain ⟨rows, asRef, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain ⟨n, read, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
+    obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     rw [LinkLayerArp.spaced_from_eq] at h
     cases Result.ok_injective h
     exact .ready asRef read
